@@ -8,8 +8,10 @@ is a verifiable claim rather than a slogan.
 
 **Settings → Features → Drop → Edit** is off by default. When enabled,
 starting another Drop within ten seconds in the same supported field sends
-the new transcript and the last verified Drop to your Smart text model,
-even in Fast. It also receives the normal app name, mode and language hints.
+the new transcript and the last verified Drop to the text model selected in
+**Keys & models → Models → Advanced → Edit**, even in Fast. The model also
+receives the normal app name, mode and language hints. On upgrade, Edit
+keeps the previous Smart model and provider. You can change them independently.
 Each successful revision or addition starts a new ten-second window and
 the next request includes the updated chain of dictated words. Earlier
 text in the field stays out of the request. The Agent is independent.

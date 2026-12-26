@@ -32,6 +32,11 @@ struct DirectLLMRouteResolver {
         DirectLLMRouteResolver(feature: feature, routing: .shared)
     }
 
+    /// A separate feature using the same routing and credential stores.
+    func forFeature(_ feature: AIFeature) -> Self {
+        Self(feature: feature, routing: routing, keys: keys)
+    }
+
     /// The feature's route, or nil when it has none (never set, a removed
     /// server, or a speech-to-text account that cannot serve an LLM). Read on
     /// the main actor at every call, so a change applies to the next one.

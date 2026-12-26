@@ -262,7 +262,7 @@ final class SettingsWindowControllerTests: XCTestCase {
 
         XCTAssertFalse(source.contains("tab: .models"), "the Models tab is gone")
         XCTAssertTrue(source.contains("openSettingsWindow(tab: .apiAndModels, feature: routeError.feature)"))
-        XCTAssertTrue(source.contains("openSettingsWindow(tab: .apiAndModels, feature: .dropSmartCleanup)"))
+        XCTAssertTrue(source.contains("openSettingsWindow(tab: .apiAndModels, feature: feature)"))
     }
 
     func test_settings_window_view_source_has_toolbox_case() throws {

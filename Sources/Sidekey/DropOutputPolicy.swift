@@ -40,16 +40,17 @@ struct DropOutputPolicy {
 
     /// Provider bodies and URLs can include dictated content or credentials.
     /// Only fixed copy and the numeric HTTP status reach the island or log.
-    static func failureMessage(for error: Error) -> String {
+    static func failureMessage(for error: Error, feature: AIFeature = .dropSmartCleanup) -> String {
+        let name = feature == .dropEdit ? "Edit" : "Smart"
         switch error as? OpenRouterLLMError {
         case .notConfigured, .missingKey, .missingBaseURL, .invalidBaseURL, .missingModel:
-            return "Set up Smart in Keys & models"
+            return "Set up \(name) in Keys & models"
         case .unexpectedStatus(let status, _):
-            return "Smart failed (\(status))"
+            return "\(name) failed (\(status))"
         case .emptyContent:
-            return "Smart returned no text"
+            return "\(name) returned no text"
         default:
-            return "Smart unavailable"
+            return "\(name) unavailable"
         }
     }
 

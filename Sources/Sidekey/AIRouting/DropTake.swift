@@ -26,6 +26,8 @@ final class DropTake {
     }
     var pendingRetry: Retry?
     var retryInFlight = false
+    /// The text request can be an Edit in either dictation mode.
+    var textFeature: AIFeature = .dropSmartCleanup
 
     init() {}
 
@@ -43,6 +45,7 @@ final class DropTake {
 
     func invalidate() {
         generation &+= 1
+        textFeature = .dropSmartCleanup
         serverBaseURL = nil
         pendingRetry = nil
         retryInFlight = false

@@ -233,7 +233,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
     }
 
     private let speechFeatures: [AIFeature] = [.dropFast, .dropSmart, .agentVoice, .voiceSearch, .meetings]
-    private let llmFeatures: [AIFeature] = [.dropSmartCleanup, .meetingNotes, .translation]
+    private let llmFeatures: [AIFeature] = [.dropSmartCleanup, .dropEdit, .meetingNotes, .translation]
 
     // MARK: - Your own server
 

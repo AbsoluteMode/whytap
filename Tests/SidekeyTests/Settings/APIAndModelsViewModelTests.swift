@@ -838,8 +838,8 @@ final class APIAndModelsViewModelTests: XCTestCase {
         XCTAssertNil(env.makeViewModel().unsetBanner)
 
         env.addKey(.soniox)
-        // Eight routes (the Agent's text runs on its harness); Subtitles run on the Soniox key itself.
-        XCTAssertEqual(env.makeViewModel().unsetBanner, "8 features have no model")
+        // Nine routes (the Agent's text runs on its harness); Subtitles run on the Soniox key itself.
+        XCTAssertEqual(env.makeViewModel().unsetBanner, "9 features have no model")
 
         for feature in AIFeature.allCases where feature != .dropFast {
             env.routing.setRoute(FeatureRoute(account: .soniox, model: "stt-rt-v6"), for: feature)
@@ -925,8 +925,9 @@ final class APIAndModelsProviderTests: XCTestCase {
         let (vm, _, _, _) = try make()
         let features = vm.groups.flatMap { $0.rows.map(\.feature) }
         XCTAssertEqual(features.sorted { $0.rawValue < $1.rawValue }, AIFeature.activeCases.sorted { $0.rawValue < $1.rawValue })
-        XCTAssertEqual(vm.groups.map(\.title), ["Drop Fast", "Drop Smart", "Meetings", "Agent voice", "Voice search", "Translation", "Subtitles"])
+        XCTAssertEqual(vm.groups.map(\.title), ["Drop Fast", "Drop Smart", "Edit", "Meetings", "Agent voice", "Voice search", "Translation", "Subtitles"])
         XCTAssertEqual(vm.groups.first { $0.title == "Drop Smart" }?.rows.map(\.feature), [.dropSmart, .dropSmartCleanup])
+        XCTAssertEqual(vm.groups.first { $0.title == "Edit" }?.rows.map(\.feature), [.dropEdit])
         XCTAssertEqual(vm.groups.first { $0.title == "Meetings" }?.rows.map(\.feature), [.meetings, .meetingNotes])
         XCTAssertEqual(vm.groups.first { $0.title == "Agent voice" }?.rows.map(\.feature), [.agentVoice])
         XCTAssertEqual(vm.groups.first { $0.title == "Translation" }?.rows.map(\.feature), [.translation])

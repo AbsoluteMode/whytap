@@ -28,6 +28,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
     case dropFast
     case dropSmart
     case dropSmartCleanup
+    case dropEdit
     // Retained only to decode historical usage and old routing documents.
     case dropSmartDecision
     case meetings
@@ -69,6 +70,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
         case .dropFast: return "Drop Fast"
         case .dropSmart: return "Drop Smart"
         case .dropSmartCleanup: return "Drop Smart cleanup"
+        case .dropEdit: return "Edit"
         case .dropSmartDecision: return "Drop Smart decision"
         case .meetings: return "Meetings"
         case .meetingNotes: return "Meeting notes"
@@ -87,7 +89,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
         switch self {
         case .dropFast, .dropSmart, .agentVoice, .voiceSearch, .subtitlesAudio, .retiredMeetingAudio: return .realtime
         case .meetings: return .recorded
-        case .dropSmartCleanup, .meetingNotes, .translation, .subtitlesTranslation: return .llm
+        case .dropSmartCleanup, .dropEdit, .meetingNotes, .translation, .subtitlesTranslation: return .llm
         case .agent, .retiredMeetingText: return .llmWithTools
         case .dropSmartDecision: return .decision
         }

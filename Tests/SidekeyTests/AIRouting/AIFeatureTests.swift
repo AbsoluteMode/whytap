@@ -12,9 +12,9 @@ final class AIFeatureTests: XCTestCase {
     // MARK: - Registry
 
     func test_features_follow_the_spec_table() {
-        XCTAssertEqual(AIFeature.activeCases, [.dropFast, .dropSmart, .dropSmartCleanup, .meetings, .meetingNotes, .agentVoice, .voiceSearch, .translation])
-        XCTAssertEqual(AIFeature.activeCases.map(\.title), ["Drop Fast", "Drop Smart", "Drop Smart cleanup", "Meetings", "Meeting notes", "Agent voice", "Voice search", "Translation"])
-        XCTAssertEqual(AIFeature.activeCases.map(\.mode.label), ["real-time", "real-time", "LLM", "recorded", "LLM", "real-time", "real-time", "LLM"])
+        XCTAssertEqual(AIFeature.activeCases, [.dropFast, .dropSmart, .dropSmartCleanup, .dropEdit, .meetings, .meetingNotes, .agentVoice, .voiceSearch, .translation])
+        XCTAssertEqual(AIFeature.activeCases.map(\.title), ["Drop Fast", "Drop Smart", "Drop Smart cleanup", "Edit", "Meetings", "Meeting notes", "Agent voice", "Voice search", "Translation"])
+        XCTAssertEqual(AIFeature.activeCases.map(\.mode.label), ["real-time", "real-time", "LLM", "LLM", "recorded", "LLM", "real-time", "real-time", "LLM"])
         // Subtitles run only on Audio translate: no route of their own.
         XCTAssertFalse(AIFeature.subtitlesAudio.isActive)
         XCTAssertFalse(AIFeature.subtitlesTranslation.isActive)
@@ -32,7 +32,7 @@ final class AIFeatureTests: XCTestCase {
     func test_feature_raw_values_are_the_persisted_route_keys() {
         XCTAssertEqual(
             AIFeature.allCases.map(\.rawValue),
-            ["dropFast", "dropSmart", "dropSmartCleanup", "dropSmartDecision", "meetings", "meetingNotes", "agent", "agentVoice", "meetingAssistant", "meetingAssistantAudio", "voiceSearch", "translation", "subtitlesAudio", "subtitlesTranslation"]
+            ["dropFast", "dropSmart", "dropSmartCleanup", "dropEdit", "dropSmartDecision", "meetings", "meetingNotes", "agent", "agentVoice", "meetingAssistant", "meetingAssistantAudio", "voiceSearch", "translation", "subtitlesAudio", "subtitlesTranslation"]
         )
     }
 
@@ -87,13 +87,13 @@ final class AIFeatureTests: XCTestCase {
                 openRouter: nil, anthropic: nil, openAICompatible: .realtimeSTT
             ),
             TableRow(
-                features: [.dropSmartCleanup, .meetingNotes, .translation],
+                features: [.dropSmartCleanup, .dropEdit, .meetingNotes, .translation],
                 soniox: nil, deepgram: nil, elevenLabs: nil,
                 openRouter: .chat, anthropic: .chat, openAICompatible: .chat
             ),
         ]
         // Every feature sits in exactly one row, so the loop below visits all
-        // 8 active features x 8 providers = 64 cells.
+        // 9 active features x 8 providers = 72 cells.
         XCTAssertEqual(
             rows.flatMap(\.features).map(\.rawValue).sorted(),
             AIFeature.activeCases.map(\.rawValue).sorted()
@@ -111,7 +111,7 @@ final class AIFeatureTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(visited, 64)
+        XCTAssertEqual(visited, 72)
     }
 
     func test_direct_llm_providers_serve_text_modes_and_openai_also_live_speech() {

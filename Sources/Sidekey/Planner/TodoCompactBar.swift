@@ -75,6 +75,7 @@ final class TodoCompactButton: NSButton {
     private let showDivider: Bool
     private var motion: Task<Void, Never>?
     private(set) var emphasis: CGFloat = 0 { didSet { needsDisplay = true } }
+    var ringAge: TimeInterval? { didSet { if oldValue != ringAge { needsDisplay = true } } }
     private let reduceMotion: () -> Bool
     private var tracking: NSTrackingArea?
     private let choose: () -> Void
@@ -152,8 +153,7 @@ final class TodoCompactButton: NSButton {
         if !isEnabled { context.setAlpha(0.42); return }
         if isHighlighted { context.setAlpha(0.62) }
         if emphasis > 0 && !isHighlighted {
-            let color = group?.color ?? .white
-            context.setShadow(offset: .zero, blur: 4, color: color.withAlphaComponent(0.55 * emphasis).cgColor)
+            context.setShadow(offset: .zero, blur: 4, color: NSColor.white.withAlphaComponent(0.55 * emphasis).cgColor)
         }
         guard !reduceMotion() else { return }
         let scale = isHighlighted ? 0.88 : 1 + 0.14 * emphasis
@@ -161,6 +161,27 @@ final class TodoCompactButton: NSButton {
         if group == .work { context.rotate(by: .pi / 2 * emphasis) }
         context.scaleBy(x: scale, y: scale)
         context.translateBy(x: -center.x, y: -center.y)
+    }
+
+    // The thin stroke stays outside the hover transform, even during a press.
+    private func drawRing(at center: CGPoint) {
+        guard let age = ringAge, let context = NSGraphicsContext.current?.cgContext else { return }
+        func ramp(_ start: TimeInterval, _ length: TimeInterval) -> CGFloat {
+            let t = min(1, max(0, (age - start) / length))
+            return t * t * (3 - 2 * t)
+        }
+        let alpha = 0.92 * ramp(0, 0.28) * (1 - ramp(1.02, 1.08))
+        let still = reduceMotion()
+        let start = still ? 0 : ramp(0.93, 1.17)
+        let end = still ? 1 : ramp(0, 0.98)
+        context.saveGState()
+        context.setStrokeColor(NSColor.white.withAlphaComponent(alpha).cgColor)
+        context.setLineWidth(0.85)
+        context.setLineCap(.round)
+        context.addArc(center: center, radius: 11.5, startAngle: -.pi / 2 + 2 * .pi * start,
+                       endAngle: -.pi / 2 + 2 * .pi * end, clockwise: false)
+        context.strokePath()
+        context.restoreGState()
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -184,17 +205,12 @@ final class TodoCompactButton: NSButton {
         } else if group == .work {
             Self.drawActivity(at: CGPoint(x: iconRect.midX, y: mid))
         } else {
-            let symbol = group == .review ? "checkmark" : "chevron.down"
-            let tint = group?.color ?? .white.withAlphaComponent(0.82)
-            let config = NSImage.SymbolConfiguration(pointSize: iconWidth, weight: group == .review ? .bold : .semibold)
-                .applying(.init(paletteColors: [tint]))
-            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
-                let ratio = min(iconRect.width / image.size.width, iconRect.height / image.size.height)
-                let w = image.size.width * ratio, h = image.size.height * ratio
-                image.draw(in: CGRect(x: iconRect.midX - w / 2, y: mid - h / 2, width: w, height: h))
-            }
+            let center = CGPoint(x: iconRect.midX, y: mid)
+            if group == .review { Self.drawReview(at: center) }
+            else { Self.drawSymbol("chevron.down", at: center, width: iconWidth, tint: .white.withAlphaComponent(0.82)) }
         }
         NSGraphicsContext.restoreGraphicsState()
+        drawRing(at: CGPoint(x: iconRect.midX, y: mid))
         string.draw(at: CGPoint(x: group == nil ? left : iconRect.maxX + gap, y: mid - size.height / 2))
         if window?.firstResponder === self {
             NSColor.white.withAlphaComponent(0.94).setStroke()
@@ -248,6 +264,8 @@ final class TodoCompactBar: NSView {
     private(set) var snapshot: TodoCompactSnapshot
     private(set) var changes: Set<TodoCompactStatus?> = []
     private let choose: (TodoCompactStatus?) -> Void
+    private var ringStarts: [TodoCompactStatus: TimeInterval] = [:]
+    private var ringAnimation: Task<Void, Never>?
 
     var move: ((CGPoint, CGPoint, Bool) -> Void)?
     private var press: (start: CGPoint, corner: CGPoint, button: TodoCompactButton?, moved: Bool)?
@@ -296,10 +314,33 @@ final class TodoCompactBar: NSView {
         guard next.entries != snapshot.entries else { return }
         // Preserve the Updated accessibility label until expansion. Removed
         // rows have no segment, so the chevron announces their change.
-        for (id, value) in next.entries where value != snapshot.entries[id] { changes.insert(value.group) }
+        let now = CACurrentMediaTime()
+        for (id, value) in next.entries where value != snapshot.entries[id] {
+            changes.insert(value.group)
+            if let old = snapshot.entries[id], let group = value.group, old.group != group {
+                ringStarts[group] = now
+            }
+        }
         if snapshot.entries.keys.contains(where: { next.entries[$0] == nil }) { changes.insert(nil) }
         snapshot = next
         rebuild()
+        ringAnimation?.cancel()
+        guard refreshRings() else { return }
+        ringAnimation = Task { @MainActor [weak self] in
+            while !Task.isCancelled, self?.window != nil {
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled, self?.refreshRings() == true else { return }
+            }
+        }
+    }
+
+    private func refreshRings() -> Bool {
+        let now = CACurrentMediaTime()
+        ringStarts = ringStarts.filter { snapshot.counts[$0.key] != nil && now - $0.value < 2.1 }
+        for case let button as TodoCompactButton in subviews {
+            button.ringAge = button.group.flatMap { ringStarts[$0] }.map { now - $0 }
+        }
+        return !ringStarts.isEmpty
     }
 
     private func rebuild() {

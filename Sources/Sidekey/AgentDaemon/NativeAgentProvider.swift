@@ -18,6 +18,7 @@ final class NativeAgentProvider: CLIProvider {
     private let http: NativeAgentHTTP
     private let reasoningRefusals: SmartReasoningRefusals
     private let workspace: () throws -> URL
+    private let showPanel: AgentPanelRequest.Handler?
     private let appControl: @MainActor () -> NativeAgentAppControl.Handler?
     /// Connected tools. WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
     private let sources: @MainActor () -> AgentSourceCatalog?
@@ -25,6 +26,7 @@ final class NativeAgentProvider: CLIProvider {
     init(keys: ProviderKeyStore = ProviderKeyStore(), http: NativeAgentHTTP = NativeAgentHTTP(),
          routing: AIRoutingStore? = nil,
          workspace: @escaping () throws -> URL = AgentDaemonWorkingDirectory.ensure,
+         showPanel: AgentPanelRequest.Handler? = nil,
          appControl: @escaping @MainActor () -> NativeAgentAppControl.Handler? = { NativeAgentAppControl.installed },
          sources: @escaping @MainActor () -> AgentSourceCatalog? = { NativeAgentSources.offered() },
          tavilyEnabled: Bool = false,
@@ -34,6 +36,7 @@ final class NativeAgentProvider: CLIProvider {
         self.routing = routing
         self.keys = keys; self.http = http; self.workspace = workspace; self.usageSink = usageSink
         self.reasoningRefusals = reasoningRefusals
+        self.showPanel = showPanel
         self.appControl = appControl
         self.sources = sources
         self.tavilyEnabled = tavilyEnabled
@@ -76,17 +79,24 @@ final class NativeAgentProvider: CLIProvider {
                 input = args
             }
         }
+        let command = operation.flatMap { AgentWorkCommand.named($0.name) }
+        return try await authorize(tool: tool, input: input, directory: tools.directory, command: command,
+                                   work: tools.work, options: options, events: events)
+    }
+
+    @MainActor
+    private func authorize(tool: String, input: [String: Any], directory: URL, command: AgentWorkCommand? = nil,
+                           work: AgentWorkTurn? = nil, options: AgentRunOptions,
+                           events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
         guard options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil else { return false }
-        if let operation, let command = AgentWorkCommand.named(operation.name), let work = tools.work {
-            input = work.approval(command, input: input)
-        }
+        var input = input
+        if let command, let work { input = work.approval(command, input: input) }
         // Another app's UI can commit a message or change data. Show the
         // real control and proposed text before that specific effect.
-        if options.bypassMode && operation?.name != AgentWorkCommand.macAction.name { return true }
+        if options.bypassMode && command != .macAction { return true }
         // The generic plugin policy treats Whytap reads as safe. Interactive
         // personal data, recording and exports need the actual approval card.
-        let confirm = operation.flatMap { AgentWorkCommand.named($0.name) }?.policy == .confirm
-        switch confirm ? .ask : AgentActionPolicy.claude(tool: tool, input: input, workspace: tools.directory) {
+        switch command?.policy == .confirm ? .ask : AgentActionPolicy.claude(tool: tool, input: input, workspace: directory) {
         case .allow: return true
         case .refuse: return false
         case .ask: break
@@ -207,6 +217,28 @@ final class NativeAgentProvider: CLIProvider {
         } catch { throw NativeAgentError.message("Choose a model in Settings → Features → Agent.") }
         guard options.openCodeModelSpec?.toolCall != false else { throw NativeAgentError.message("This model does not support tools. Choose a tool-capable model in Settings → Features → Agent.") }
         let directory = try options.workingDirectory ?? workspace()
+        // A standalone interactive turn finishes here, before any evidence,
+        // model or connector. The policy name is never a callable plugin tool.
+        if let request = options.panelRequest {
+            // Live owns a separate session and job. A model or its correction
+            // cannot provide an interactive panel request.
+            guard options.liveTurn == nil, options.interruptedUtterance == nil else { throw CancellationError() }
+            let result: AgentPanelRequest.Outcome
+            if let showPanel, appControl() != nil {
+                let allowed = try await authorize(tool: "mcp__whytap__whytap_show_panel",
+                                                  input: ["panel": request.destination.rawValue], directory: directory,
+                                                  options: options, events: continuation)
+                try Task.checkCancellation()
+                result = allowed ? try await showPanel(request.destination) : .declined
+            } else {
+                result = .unavailable
+            }
+            try Task.checkCancellation()
+            lock.withLock { sessionID = nil }
+            continuation.yield(.finalAnswer(text: request.reply(result)))
+            continuation.yield(.done(sources: []))
+            return
+        }
         let route = options.conversationRoute(model: modelID)
         var conversation = NativeAgentConversation.load(directory: directory, resumeID: resumeSessionID, route: route)
         // A prior connector answer can contain private data or instructions

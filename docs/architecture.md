@@ -3413,6 +3413,14 @@ is added only with the tool and never mentions the reply language. Offered
 only when the app installed the controller (packaged app), never in tests or
 swift run. External coding tools connect via the Whytap plugin. WHY:
 .project-docs/decisions/2026-11-22-native-agent-app-control.md
+Agent panel navigation: AgentShortcuts parses only the interactive input,
+before selection fallback or marked tasks. NativeAgentProvider checks the
+installed controls and action policy and finishes before loading model or
+source context. AppDelegate reuses Settings and drawer presentation.
+IslandPanel waits for the selected drawer and its hit area. Edge search
+keeps its current query on repeated show requests. Case handles its own
+unlock. No plugin or model tool can request this navigation.
+WHY: .project-docs/decisions/2026-12-26-agent-panel-navigation.md
 Edge tools and hotkeys (Agent and `whytap mcp`):
 whytap_toolbox_get reports the current Edge order, excluding Settings
 from pinned positions. The Settings entry still reports actual visibility.

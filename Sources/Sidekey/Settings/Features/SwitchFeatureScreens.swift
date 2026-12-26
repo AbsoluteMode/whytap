@@ -111,28 +111,7 @@ struct AgentModelSection: View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "Whytap Agent")
             MacCard(needsSetup: !model.connected) {
-                VStack(alignment: .leading, spacing: 0) {
-                    AgentModelControls(model: model, models: models, onAddKey: onAddKey)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                    let line = model.statusLine
-                    MacRowSeparator()
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if model.isChecking { ProgressView().controlSize(.mini) }
-                        Text(line.text)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(line.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        if let title = model.actionTitle {
-                            MacButton(title: title) { Task { await model.useModel() } }
-                                .fixedSize()
-                                .disabled(model.isChecking)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                }
+                AgentModelControls(model: model, models: models, onAddKey: onAddKey)
             }
         }
         .task {

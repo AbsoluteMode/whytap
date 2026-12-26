@@ -40,8 +40,13 @@ final class APIAndModelsViewTests: XCTestCase {
         XCTAssertEqual(view.components(separatedBy: "ModelMenu(").count - 1, 3)
         XCTAssertTrue(view.contains("ScrollViewReader"))
         XCTAssertTrue(view.contains("focusedFeature"))
-        XCTAssertFalse(view.contains("AgentModelsCard("), "The Agent model belongs in Features → Agent")
-        XCTAssertFalse(view.contains("AgentModelControls("))
+        let advanced = try XCTUnwrap(view.range(of: "if showAdvanced {"))
+        XCTAssertFalse(view[..<advanced.lowerBound].contains("AgentModelControls("))
+        XCTAssertTrue(view[advanced.upperBound...].contains("ForEach(viewModel.advancedGroups)"))
+        XCTAssertTrue(view.contains("AgentModelControls(model: viewModel.agentModel"))
+        let controls = try source("AgentModelControls.swift")
+        XCTAssertTrue(controls.contains("feature: .agent, label: model.menuLabel(for: row)"))
+        XCTAssertTrue(controls.contains("onSelected: { await model.useModel() }"))
     }
 
     func test_provider_icons_come_from_one_helper() throws {

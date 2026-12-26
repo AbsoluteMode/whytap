@@ -265,7 +265,7 @@ struct APIAndModelsView: View {
             advancedToggle
             if showAdvanced {
                 VStack(spacing: 10) {
-                    ForEach(viewModel.groups.filter { $0.audioTranslate == nil }) { group in
+                    ForEach(viewModel.advancedGroups) { group in
                         MacCard(needsSetup: group.needsSetup) {
                             groupRow(group)
                         }
@@ -512,10 +512,15 @@ struct APIAndModelsView: View {
 
             if expanded {
                 MacRowSeparator()
-                expandedSettings(group, paired: paired)
+                if group.covers(.agent) {
+                    AgentModelControls(model: viewModel.agentModel, models: viewModel,
+                                       onAddKey: showKeySetup, inAdvanced: true)
+                } else {
+                    expandedSettings(group, paired: paired)
+                }
             }
 
-            ForEach(group.rows) { row in
+            ForEach(group.rows.filter { $0.feature != .agent }) { row in
                 statusLines(for: row, prefix: paired ? row.fieldLabel : nil)
             }
             if let issue = group.audioTranslate?.issue {
@@ -766,7 +771,8 @@ struct APIAndModelsView: View {
     /// Scrolls to `target` and tints the rows of `features` for a moment.
     private func highlight(_ features: Set<AIFeature>, scrollTo target: AIFeature,
                            scroller: ScrollViewProxy, seconds: Double = 2.5) {
-        guard let group = viewModel.groups.first(where: { $0.covers(target) }) else { return }
+        let groups = target == .agent ? viewModel.advancedGroups : viewModel.groups
+        guard let group = groups.first(where: { $0.covers(target) }) else { return }
         if group.audioTranslate == nil { showAdvanced = true }
         expandedGroup = group.id
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {

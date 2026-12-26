@@ -2,12 +2,18 @@
 id: subtitle-overlay-move-resize-scroll-2026-11-25
 type: decision
 title: The subtitle overlay moves, resizes, remembers its place and scrolls back
-summary: The Subtitles box fills its panel and the user drags it anywhere and resizes it by edges and corners (minimum 480 x 150 pt); the frame is remembered across launches and restored on its display, or at the usual place when that display is gone. A scroll over the box reads back through up to 200 pairs while new pairs arrive below without moving the text; Latest follows again. Translation speed was measured live: the model, not the app, holds the delay, and a faster engine is the owner's choice.
+summary: The Subtitles box fills its panel and the user drags it anywhere and resizes it by edges and corners (minimum 480 x 150 pt); the frame is remembered across launches and restored on its display, or at the usual place when that display is gone. A scroll over the box reads back through up to 200 pairs while new pairs arrive below without moving the text. A down arrow resumes following. Translation speed was measured live: the model, not the app, holds the delay, and a faster engine is the owner's choice.
 status: confirmed
 tags: [translation, subtitles, overlay, window, scrolling, latency]
 canonical_for: [subtitle-overlay-frame, subtitle-caption-scroll]
 verified_at: 2026-11-25
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-26 the user selected a small return arrow outside the right edge, moving inside when there is no room.
+    confirmed_at: 2026-12-26
+  - type: repository
+    reference: Sources/Sidekey/Translation/SubtitleReturnArrow.swift
+    confirmed_at: 2026-12-26
   - type: user-confirmed
     reference: On 2026-11-25 the user asked, relayed by the orchestrating session (task 112), for a Subtitles window that can be enlarged, shrunk and moved, for scrolling back through the subtitles, and for model settings that would make the translation arrive faster.
     confirmed_at: 2026-11-25
@@ -53,7 +59,7 @@ background, but none of that reached the user:
   session the box shows its controls and one dim hint, "Start translates what
   this Mac plays.", instead of shrinking to the controls.
 - **Move and resize from the panel's events.** `TranslationPanel.sendEvent`
-  hands presses to `SubtitleOverlayFrameTracker`, after × / Start / Latest.
+  hands presses to `SubtitleOverlayFrameTracker`, after × / Start / the return arrow.
   The margin and 6 pt inside the box's edge resize (18 pt near a corner
   resizes both ways); anywhere else in the box moves it, except the language
   menus and the fix buttons. Control-click stays the context menu. The
@@ -73,9 +79,9 @@ background, but none of that reached the user:
   `SubtitleCaptionScroll`. Following (the usual state), the newest pair stays
   at the bottom. Scrolling toward older pairs anchors the caption to the pair
   at its top; `SteadyPairsLayout` then keeps that pair at the same height
-  while new pairs arrive below. A bottom fade and a Latest pill show. Latest,
-  or scrolling down to the newest pair, follows again; a new session or Clear
-  follows too. The caption never scrolls past the oldest pair, and one that
+  while new pairs arrive below. A bottom fade and down arrow appear.
+  Selecting the arrow, scrolling to the newest pair, starting a new
+  session or pressing Clear resumes following. The caption never scrolls past the oldest pair, and one that
   fits does not scroll. A session keeps 200 pairs (about a quarter of an hour
   of speech); following lays out at least 24 and enough to fill the caption
   with its shortest rows (`SubtitleCaptionScroll.followedLimit`), scrolled
@@ -86,11 +92,17 @@ background, but none of that reached the user:
   a measurement at the ideal size; Clear, a new session and a mode change
   drop the geometry.
 - **Buttons on the first click.** Open Keys & models and Open audio
-  permissions act through the panel's `sendEvent`, like Stop and Latest
+  permissions act through the panel's `sendEvent`, like Stop and the down arrow
   (`SubtitleOverlayHitTargets.buttons`). A Control-click never acts on a
-  button: it is the context menu's. Latest lightens under the pointer; the
-  idle hint is 68 % white, medium weight (about 7:1 measured on the
-  minimum-size render).
+  button. The idle hint is 68 % white, medium weight (about 7:1 measured
+  on the minimum-size render).
+- **Returning to the latest pair (2026-12-26).** A nonactivating child
+  panel fits the 32 × 32 pt target immediately to the right. If the whole
+  target cannot stay clear of the display edge, Edge controls, prompts
+  or Translate, the same button appears inside a reserved 42 pt gutter.
+  The gutter follows available space even while the arrow is hidden so
+  showing the arrow never rewraps the caption. Moving the target cancels
+  an unfinished press.
 
 ## Why
 

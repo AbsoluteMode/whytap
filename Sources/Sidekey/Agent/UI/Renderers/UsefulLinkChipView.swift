@@ -16,7 +16,7 @@ struct UsefulLinkChipView: View {
 
     let link: UsefulLink
 
-    @State private var hovered = false
+    @Environment(\.islandEdgeStyle) private var edge
     @State private var faviconImage: NSImage?
 
     var body: some View {
@@ -42,49 +42,11 @@ struct UsefulLinkChipView: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // Padding 10/6 → 8/4 so the capsule rides closer to its
-            // 18pt icon and 11pt text. Combined with the 1-line cap
-            // the chip lands in the ~30pt-tall envelope.
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            // Full-width chip — matches Pill 1 / Pill 2 panel width
-            // (~456pt usable inside the 480pt panel) so the chip row
-            // reads as a continuation of the same vertical stack.
-            // Empty trailing space is intentional; the description
-            // hugs the left edge next to its icon.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ZStack {
-                    // Frosted glass background — same NSVisualEffectView
-                    // material the pills above use so chips visually
-                    // belong to the same surface family.
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(.thickMaterial)
-                    // Hover lift: slight white tint when the mouse is
-                    // over the chip. Keeps the thickMaterial readable
-                    // and works in both light and dark mode.
-                    if hovered {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.white.opacity(0.08))
-                    }
-                }
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: edge ? 32 : 26, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { isInside in
-            hovered = isInside
-            if isInside {
-                NSCursor.pointingHand.push()
-            } else {
-                NSCursor.pop()
-            }
-        }
+        .modifier(UsefulActionButton())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint("Opens in browser")

@@ -151,13 +151,17 @@ final class EdgePopupTests: XCTestCase {
         let response = flow.responseStoreForViews
         let meeting = AppState()
         meeting.updateMeetingRecordingState(audioLevel: 0.2, duration: 765, paused: false)
+        let link = ActionItem.link(url: try XCTUnwrap(URL(string: "https://github.com/example")),
+                                   description: "Профиль на GitHub", provider: "github")
         await response.consume(AsyncStream { stream in
-            stream.yield(.summaryDelta(text: "Да, твоё сообщение дошло."))
+            stream.yield(.finalAnswer(text: "Вот ссылка на профиль разработчика."))
+            stream.yield(.blockComplete(.usefulActions(.init(items: [link]))))
+            stream.yield(.done(sources: []))
             stream.finish()
         })
-        response.showTitle("Привет, ты меня слышишь?")
+        response.showTitle("Где посмотреть репозитории?")
         flow.refreshFromResponseStore()
-        let answer = IslandAgentAnswerPanelView(responseStore: response, linksSelection: UsefulLinksSelectionState(),
+        let answer = IslandAgentAnswerPanelView(responseStore: response, linksSelection: UsefulLinksSelectionState(items: [link]),
                                                 panelWidth: EdgeAnchor.answerWidth)
             .environment(\.islandEdgeStyle, true)
         let event = LocalNotificationEvent(id: "fixture", source: "whytap", sourceName: "Whytap",
@@ -185,7 +189,7 @@ final class EdgePopupTests: XCTestCase {
             let edge = EdgeAnchor(side: side, fraction: 0.5)
             let model = EdgeFanModel()
             model.status = EdgeFanStatus(permitsHover: true, recording: busy, dimmed: false,
-                                          voice: speaking ? .dropVoice : nil, closesAnswer: true)
+                                          voice: speaking ? .dropVoice : nil, closesAnswer: true, showsAnswerEscape: !speaking)
             model.layout = EdgeFanLayout(anchor: edge, slots: [], in: area)
             if speaking {
                 flow.dropPhaseChanged(.recording)

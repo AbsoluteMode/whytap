@@ -73,7 +73,7 @@ final class WhatsNewWindowController: NSWindowController, NSWindowDelegate {
     var onClosed: () -> Void
 
     init(request: WhatsNewPresenter.Request, onLink: @escaping (SettingsWindowTab) -> Void,
-         onClosed: @escaping () -> Void) {
+         onClosed: @escaping () -> Void, availableSize: CGSize? = nil) {
         self.request = request
         self.onClosed = onClosed
         let window = WhatsNewWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: WhatsNewView.width, height: 400)),
@@ -94,12 +94,25 @@ final class WhatsNewWindowController: NSWindowController, NSWindowDelegate {
             WhatsNewView(releases: request.releases, since: request.since, scrolls: scrolls, onLink: onLink,
                          onClose: { [weak self] in self?.close() })
         }
-        let natural = Self.naturalHeight(of: request)
-        let height = Self.height(natural: natural, screen: NSScreen.main?.visibleFrame.height)
-        let hosting = NSHostingController(rootView: view(scrolls: natural > height))
-        hosting.sizingOptions = []
-        window.contentViewController = hosting
-        window.setContentSize(NSSize(width: WhatsNewView.width, height: height))
+        let screen = availableSize ?? NSScreen.main?.visibleFrame.size
+        if let latest = request.releases.first, let screen,
+           let playback = WhatsNewPlayback(release: latest, available: screen) {
+            let showcase = WhatsNewShowcase(playback: playback, release: latest,
+                earlier: Array(request.releases.dropFirst()), since: request.since,
+                onLink: onLink, onClose: { [weak self] in self?.close() })
+            let hosting = NSHostingController(rootView: showcase)
+            hosting.sizingOptions = []
+            window.contentViewController = hosting
+            window.setContentSize(NSSize(width: WhatsNewPlayback.width, height: playback.height))
+            window.playback = playback
+        } else {
+            let natural = Self.naturalHeight(of: request)
+            let height = Self.height(natural: natural, screen: screen?.height)
+            let hosting = NSHostingController(rootView: view(scrolls: natural > height))
+            hosting.sizingOptions = []
+            window.contentViewController = hosting
+            window.setContentSize(NSSize(width: WhatsNewView.width, height: height))
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -147,6 +160,14 @@ final class WhatsNewWindowController: NSWindowController, NSWindowDelegate {
 /// window and beep.
 final class WhatsNewWindow: NSWindow {
     static let escapeKeyCode: UInt16 = 53
+
+    weak var playback: WhatsNewPlayback?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown,
+           playback?.browse(key: event.keyCode, modifiers: event.modifierFlags) == true { return }
+        super.sendEvent(event)
+    }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == Self.escapeKeyCode { close() } else { super.keyDown(with: event) }

@@ -30,9 +30,23 @@ each new stroke from its center, let a pale glint pass, then fade. An
 addition opens only under the new words. A deletion ends on the old side.
 An unchanged result skips the glint. Reduce Motion keeps the strokes still.
 
-## What's New window — 2026-11-24
+## What's New window — 2026-12-26
 
-Opens once after an update and from the version in Settings. 440 pt wide, as
+The five 3.0.0 stories share an 880 × 608 pt window. Keep all titles and
+descriptions on the right. Selecting a row or pressing an arrow changes only
+the example on the left. Each example finishes on its own last step. Pause,
+seek and Replay keep the selection in place. With Reduce Motion, Next advances
+one step at a time. All example data is fictional. The system close button,
+Escape and Got it close the same window.
+
+The visible screen area excludes the menu bar and Dock. Short laptop displays
+use a shorter window, down to 540 pt. Only the reading pane scrolls. Earlier
+releases follow the five stories in that pane. The window uses an installed
+system image or a local gradient backdrop without reading the user's wallpaper.
+
+### Compact list
+
+Other release notes and smaller screens use the compact list. 440 pt wide, as
 tall as its list up to 740 pt, then the middle scrolls. Settings tokens,
 following the system appearance; a transparent title bar with the close
 button only. A mono caption ("WHAT'S NEW", or "WHAT'S NEW SINCE 2.2.25"

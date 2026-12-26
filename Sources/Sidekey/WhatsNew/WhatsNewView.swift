@@ -94,7 +94,7 @@ struct WhatsNewView: View {
 
 /// One release: a card of rows. The first row of the newest release carries
 /// its clip when the build has one.
-private struct WhatsNewReleaseCard: View {
+struct WhatsNewReleaseCard: View {
     let release: WhatsNewRelease
     let showsClip: Bool
     let playsVideo: Bool

@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-26
-related: [2026-12-19-native-agent-plugin.md, 2026-11-28-shot-ocr-warmup.md]
+related: [2026-12-19-native-agent-plugin.md, 2026-11-28-shot-ocr-warmup.md, 2026-12-26-agent-live.md]
 ---
 
 # Keep a working copy for follow-up requests

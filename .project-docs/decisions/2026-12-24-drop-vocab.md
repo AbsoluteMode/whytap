@@ -5,6 +5,7 @@ title: Share Vocab spellings with Drop Smart and Edit
 summary: Both Drop text requests carry the current list as spelling hints in user content.
 status: confirmed
 tags: [smart, edit, vocab, privacy]
+canonical_for: [drop-vocab]
 verified_at: 2026-12-24
 sources:
   - type: user-confirmed

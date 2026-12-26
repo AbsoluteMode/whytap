@@ -384,12 +384,17 @@ public final class LayoutSwitcher {
             }
         }
         let target = change.insert.prefix(while: \.isLetter).lowercased()
+        let typed = original.trimmingCharacters(in: .punctuationCharacters)
+        let model = models[change.layout]
         guard change.insert.dropFirst(target.count).allSatisfy(LayoutWriting.marks.contains),
               target.count >= (change.staysInLayout ? 5 : 3),
-              let frequency = models[change.layout].words[target], frequency >= -5,
-              !models[change.previousLayout].acceptsSpelling(original.trimmingCharacters(in: .punctuationCharacters))
+              !models[change.previousLayout].acceptsSpelling(typed)
         else { return false }
-        return change.corrections.contains(.layout) || change.corrections == .typos
+        if (model.words[target] ?? -.infinity) >= -5 {
+            return change.corrections.contains(.layout) || change.corrections == .typos
+        }
+        return change.staysInLayout && change.corrections == .typos && change.original == original
+            && model.russianForms?.confirmsFinalWord(target, for: typed, model: model) == true
     }
 
     private func endWord() -> LayoutReplacement? {

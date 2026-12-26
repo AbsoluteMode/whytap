@@ -89,7 +89,10 @@ with Backspace and manual layout changes discard this context.
 
 An ordinary Return can send the message. Check an obvious final word
 without inserting a space, carrying earlier layout guesses along or
-inferring a terminal period. Explicit punctuation and a pending particle
+inferring a terminal period. For inflections missing from the frequency
+table, require a long word, a unique repair, strong letter sequences
+and an unchanged ending. This covers «исправлеяет» without guessing at
+short names. Explicit punctuation and a pending particle
 can still resolve a phrase. Pass the real key through exactly once and
 clear undo. Modified and repeated Returns never trigger a correction.
 

@@ -1016,6 +1016,7 @@ final class SwitchWritingTests: XCTestCase {
                 (1, "вродебесполезен", "вроде бесполезен", .typos),
                 (0, "ghbdtnrfr", "привет, как", [.layout, .typos, .punctuation]),
                 (1, "ПРивет", "Привет", .typos), (0, "HEllo", "Hello", .typos),
+                (1, "исправлеяет", "исправляет", .typos), (1, "обаснованная!", "обоснованная!", .typos),
                 (0, "wrold", "world", .typos), (1, "лкчше", "лучше", .typos),
                 (0, "hello .", "hello.", .punctuation), (1, "ответ .", "ответ.", .punctuation),
                 (0, "great ;", "great;", .punctuation), (0, "great :", "great:", .punctuation)
@@ -1044,7 +1045,8 @@ final class SwitchWritingTests: XCTestCase {
             XCTAssertTrue(desk.edits.isEmpty)
         }
         for (layout, typed) in [(0, "the .env"), (0, "great ;)"), (0, "ghbdtn"), (0, "id"),
-                                (1, "гоща"), (1, "жеан"), (1, "жнна"), (1, "чет"), (1, "привет как")] {
+                                (1, "гоща"), (1, "жеан"), (1, "жнна"), (1, "чет"), (1, "привет как"),
+                                (1, "клицпера"), (1, "Маркку"), (1, "Пуллман"), (1, "скрейпить")] {
             let desk = Desk(layout)
             desk.session.exceptions = ["ghbdtn"]
             try desk.type(typed)

@@ -1,6 +1,22 @@
 import Foundation
 
 extension RussianWordForms {
+    /// Many ordinary inflections are absent from the frequency table.
+    /// Before Return, accept one only for a long word with an unlikely
+    /// sequence, a well-attested result and no competing reading. Short
+    /// fragments can too easily be names missing from both dictionaries.
+    func confirmsFinalWord(_ target: String, for word: String, model: LayoutLanguageModel) -> Bool {
+        guard word.count >= 10, word.suffix(2) == target.suffix(2), canSuggest(target),
+              model.rarestSequenceCount(in: word) <= 3, model.rarestSequenceCount(in: target) >= 40,
+              model.spelling(target) - model.spelling(word) >= 2.5 else { return false }
+        var found = false
+        var ambiguous = false
+        candidates(for: word, includeProtected: true) { candidate, _, _ in
+            if candidate == target { found = true } else { ambiguous = true }
+        }
+        return found && !ambiguous
+    }
+
     /// «Самоосознание» is a compound of «само» and «осознание».
     /// Removing one of those vowels would change the meaning.
     func hasCompoundBoundary(_ word: String, shortened: String) -> Bool {

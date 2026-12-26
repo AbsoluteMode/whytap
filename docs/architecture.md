@@ -2159,6 +2159,10 @@ input-source changes, pauses while Punto Switcher or Caramba runs and in
 terminals, code editors, password managers and remote desktops
 (`quietApps`), and publishes the layout code the island shows in the Drop
 Mode status slot. Replacement happens only at a space, never on Return.
+When another app launches or quits in the background, Switch rechecks
+competing switchers. It keeps the word and its undo only if the same known
+process remains in front and keyboard routing is unchanged. Activation
+and key-window changes still clear the word.
 When a Whytap window has the keyboard, including a nonactivating island
 panel above another app, the tap leaves all typing to AppKit. Only ordinary
 editors that opt in via `switchLayoutOnTyping()` or their own `keyDown`

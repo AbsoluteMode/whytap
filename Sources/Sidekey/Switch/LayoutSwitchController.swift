@@ -94,6 +94,7 @@ final class LayoutSwitchController: ObservableObject {
     /// The layout code on the island while its Backspace sign is shown.
     private var statusLabel: String?
     private var observers: [NSObjectProtocol] = []
+    private var lastFrontPID: pid_t?
 
     init(defaults: UserDefaults = .standard,
          tap: SwitchKeyTapping? = nil,
@@ -481,13 +482,13 @@ final class LayoutSwitchController: ObservableObject {
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updatePause() }
+                MainActor.assumeIsolated { self?.updatePause(for: name) }
             })
         }
         // One of Whytap's own windows took or gave up the keyboard.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updatePause() }
+                MainActor.assumeIsolated { self?.updatePause(for: name) }
             })
         }
     }
@@ -511,14 +512,32 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     /// Another app came to the front, started or quit.
-    private func updatePause() {
+    private func updatePause(for notification: Notification.Name? = nil) {
         guard isEnabled, state == .working || isPausedByOther else { return }
         let other = Self.otherSwitcher(among: NSWorkspace.shared.runningApplications.map {
             (bundleID: $0.bundleIdentifier, name: $0.localizedName)
         })
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let destination = Self.destination(front: front, ownsKeyboard: NSApp.keyWindow != nil || DropLocalEditor.keyWindow != nil,
+        let front = NSWorkspace.shared.frontmostApplication
+        let destination = Self.destination(front: front?.bundleIdentifier,
+                                           ownsKeyboard: NSApp.keyWindow != nil || DropLocalEditor.keyWindow != nil,
                                            otherSwitcher: other != nil)
+        updateDestination(destination, frontPID: front?.processIdentifier, other: other, for: notification)
+    }
+
+    func updateDestination(_ destination: SwitchSession.Destination, frontPID: pid_t?,
+                           other: String? = nil, for notification: Notification.Name?) {
+        let appListChanged = notification == NSWorkspace.didLaunchApplicationNotification
+            || notification == NSWorkspace.didTerminateApplicationNotification
+        let sameApp = (frontPID ?? 0) > 0 && frontPID == lastFrontPID
+        lastFrontPID = frontPID
+        // Login items can launch or quit in the middle of a word. Reassigning
+        // the same destination would discard it and invalidate an edit in flight.
+        // A paused destination still needs to report the current switcher.
+        if appListChanged && sameApp && destination != .paused {
+            var unchanged = false
+            tap.withSession { unchanged = $0.destination == destination }
+            if unchanged { return }
+        }
         state = other.map { .pausedBy($0) } ?? .working
         var ended = false
         tap.withSession { session in

@@ -42,9 +42,7 @@ paste the result of your local `swift test` into the PR instead.
 
 ## Ground rules
 
-- No Whytap-owned servers, accounts or telemetry. Network calls are limited
-  to user-configured providers, monitoring sources and credential stores,
-  model/OpenCode downloads and the Sparkle update feed. `Tests/SidekeyTests/CloudRemovalTests.swift`
+- No Whytap-owned servers, accounts or telemetry. Network calls are limited to the routes listed in [What can leave the device, and only when you choose it](docs/privacy.md#what-can-leave-the-device-and-only-when-you-choose-it). A new network route belongs in that table. `Tests/SidekeyTests/CloudRemovalTests.swift`
   enforces this at build time.
 - Privacy in logs: never interpolate transcripts, prompts, replies or API keys
   into `os_log`. `Tests/SidekeyTests/LLM/LocalPathLoggingInvariantTests.swift`

@@ -2628,7 +2628,9 @@ keyboard focus after menu tracking ends. IslandHoverHitBridge accepts
 only review controls during capture. HotkeyRecordingSession handles
 local events and Carbon edges redirected by HotkeyRecordingCapture.
 Drop, modifier actions and Type Helper leave these keys to the editor.
-The checkmark validates the binding through
+In Edge, plain Return and keypad Enter activate the button chosen with Tab,
+defaulting to the checkmark. The recorder consumes repeats and commits on\nmatching key-up, before handing control back to the picker.
+Keyboard and pointer confirmation share the draft, stale-binding check and
 HotkeyPreferences.assignToolShortcut. A conflict keeps the editor open. Cancelling,
 leaving the panel or resigning key releases capture. Help, the Edge
 labels and application controls read the same named tool map.

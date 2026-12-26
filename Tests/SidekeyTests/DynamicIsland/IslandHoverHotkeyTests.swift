@@ -49,10 +49,11 @@ final class IslandHoverHotkeyTests: XCTestCase {
         return try XCTUnwrap(bridge.hotkeyEditor)
     }
 
-    private func feed(_ type: NSEvent.EventType, _ code: Int, _ flags: NSEvent.ModifierFlags = []) {
+    private func feed(_ type: NSEvent.EventType, _ code: Int, _ flags: NSEvent.ModifierFlags = [],
+                      repeating: Bool = false) {
         let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0,
                                      windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
-                                     isARepeat: false, keyCode: UInt16(code))!
+                                     isARepeat: repeating, keyCode: UInt16(code))!
         XCTAssertNotNil(bridge.hotkeyEditor)
         XCTAssertNil(bridge.hotkeyEditor?.handle(event), "The recorder consumes every key")
     }
@@ -121,6 +122,130 @@ final class IslandHoverHotkeyTests: XCTestCase {
         XCTAssertNil(bridge.hotkeyEditor)
         XCTAssertNil(preferences.toolShortcuts[.notes])
         XCTAssertEqual(focusRequests, [true, false, true, false])
+    }
+
+    private func startEdge() throws -> IslandHoverHotkeyEditor {
+        bridge.setSurface(.edgeShortcuts)
+        XCTAssertTrue(bridge.editHotkey(for: .dropMode, in: .edgeShortcuts))
+        return try XCTUnwrap(bridge.hotkeyEditor)
+    }
+
+    func testEdgeReturnAndKeypadEnterConfirmOnceAfterRelease() throws {
+        for (index, code) in [kVK_Return, kVK_ANSI_KeypadEnter].enumerated() {
+            let editor = try startEdge()
+            option(index == 0 ? kVK_ANSI_D : kVK_ANSI_F)
+            let draft = try XCTUnwrap(editor.draft)
+            XCTAssertNotEqual(preferences.toolShortcuts[.dropMode], draft)
+            let flags: NSEvent.ModifierFlags = index == 0 ? [] : .numericPad
+            feed(.keyDown, code, flags)
+            for _ in 0..<3 { feed(.keyDown, code, flags, repeating: true) }
+            XCTAssertTrue(bridge.hotkeyEditor === editor)
+            XCTAssertNotEqual(preferences.toolShortcuts[.dropMode], draft)
+            feed(.keyUp, code, flags)
+            XCTAssertNil(bridge.hotkeyEditor)
+            XCTAssertTrue(bridge.edgePickerOwnsFocus)
+            XCTAssertFalse(HotkeyRecordingCapture.isActive)
+            XCTAssertEqual(HotkeyPreferences(defaults: defaults).configuration.edgeBindings()[.dropMode], draft)
+            editor.perform(.confirm)
+            XCTAssertEqual(focusRequests.count, (index + 1) * 2)
+        }
+        XCTAssertEqual(focusRequests, [true, false, true, false])
+    }
+
+    func testEdgeEnterIgnoresEmptyUnreleasedModifiedAndRepeatedInput() throws {
+        let editor = try startEdge()
+        feed(.keyDown, kVK_Return)
+        feed(.keyUp, kVK_Return)
+        feed(.flagsChanged, kVK_Option, .option)
+        feed(.keyDown, kVK_ANSI_D, .option)
+        feed(.flagsChanged, kVK_Option)
+        feed(.keyDown, kVK_ANSI_KeypadEnter, .numericPad)
+        XCTAssertNil(editor.draft)
+        feed(.keyUp, kVK_ANSI_KeypadEnter, .numericPad)
+        feed(.keyUp, kVK_ANSI_D)
+        XCTAssertTrue(editor.canConfirm)
+        for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
+            for flags: NSEvent.ModifierFlags in [.command, .option, .control, .shift] {
+                feed(.keyDown, code, flags)
+                feed(.keyUp, code, flags)
+            }
+            feed(.keyDown, code, repeating: true)
+            feed(.keyUp, code)
+        }
+        XCTAssertNil(preferences.toolShortcuts[.dropMode])
+        XCTAssertEqual(editor.draft, .combo(.optionD))
+        feed(.keyDown, kVK_Escape)
+        XCTAssertNil(bridge.hotkeyEditor)
+        XCTAssertNil(preferences.toolShortcuts[.dropMode])
+    }
+
+    func testEdgeEnterNeedsItsMatchingReleaseAndAnUninterruptedPress() throws {
+        let editor = try startEdge()
+        option(kVK_ANSI_D)
+        feed(.keyDown, kVK_Return)
+        feed(.keyUp, kVK_ANSI_KeypadEnter)
+        XCTAssertTrue(bridge.hotkeyEditor === editor)
+        feed(.keyDown, kVK_Tab)
+        feed(.keyUp, kVK_Tab)
+        feed(.keyUp, kVK_Return)
+        XCTAssertEqual(editor.focused, .confirm)
+        XCTAssertNil(preferences.toolShortcuts[.dropMode])
+        feed(.keyDown, kVK_ANSI_KeypadEnter)
+        feed(.keyUp, kVK_ANSI_KeypadEnter)
+        XCTAssertNil(bridge.hotkeyEditor)
+        XCTAssertEqual(preferences.toolShortcuts[.dropMode], .combo(.optionD))
+    }
+
+    func testEdgeEnterRespectsTabFocusAndSpaceStillActivatesTheButton() throws {
+        for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
+            let editor = try startEdge()
+            option(kVK_ANSI_D)
+            feed(.keyDown, kVK_Tab)
+            feed(.keyUp, kVK_Tab)
+            XCTAssertEqual(editor.focused, .confirm)
+            feed(.keyDown, kVK_Tab)
+            feed(.keyUp, kVK_Tab)
+            XCTAssertEqual(editor.focused, .cancel)
+            feed(.keyDown, code, repeating: true)
+            feed(.keyDown, code)
+            feed(.keyUp, code)
+            XCTAssertNil(bridge.hotkeyEditor)
+            XCTAssertNil(preferences.toolShortcuts[.dropMode])
+        }
+        _ = try startEdge()
+        option(kVK_ANSI_D)
+        feed(.keyDown, kVK_Tab)
+        feed(.keyDown, kVK_Space)
+        XCTAssertEqual(preferences.toolShortcuts[.dropMode], .combo(.optionD))
+    }
+
+    func testEdgeEnterRechecksConflictsAndConcurrentChanges() throws {
+        let editor = try startEdge()
+        option(kVK_ANSI_M)
+        feed(.keyDown, kVK_Return)
+        feed(.keyUp, kVK_Return)
+        XCTAssertNotNil(editor.warning)
+        XCTAssertNil(preferences.toolShortcuts[.dropMode])
+        option(kVK_ANSI_D)
+        feed(.keyDown, kVK_ANSI_KeypadEnter)
+        preferences.assignToolShortcut(.combo(.optionD), to: .notes)
+        feed(.keyUp, kVK_ANSI_KeypadEnter)
+        XCTAssertNotNil(editor.warning)
+        XCTAssertNil(preferences.toolShortcuts[.dropMode])
+        option(kVK_ANSI_F)
+        preferences.assignToolShortcut(.combo(.optionSpace), to: .dropMode)
+        feed(.keyDown, kVK_Return)
+        feed(.keyUp, kVK_Return)
+        XCTAssertTrue(editor.warning?.contains("elsewhere") == true)
+        feed(.keyDown, kVK_Return)
+        feed(.keyUp, kVK_Return)
+        XCTAssertEqual(preferences.toolShortcuts[.dropMode], .combo(.optionSpace))
+        option(kVK_ANSI_F)
+        feed(.keyDown, kVK_Return)
+        feed(.keyUp, kVK_Return)
+        XCTAssertNil(bridge.hotkeyEditor)
+        XCTAssertEqual(preferences.toolShortcuts[.dropMode], AppControlHotkeys.shortcut(from: "option+f"))
+        XCTAssertEqual(preferences.toolShortcuts[.notes], .combo(.optionD))
     }
 
     func testRegisteredShortcutIsCapturedInsteadOfFiringAndCanBeRetried() throws {

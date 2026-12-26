@@ -197,3 +197,265 @@ extension TodoCompactBarTests {
         XCTAssertEqual(NSRectFromString(saved), frame)
     }
 }
+
+extension TodoCompactBarTests {
+    private func settleUpdates() async {
+        await withCheckedContinuation { resume in DispatchQueue.main.async { resume.resume() } }
+    }
+
+    func testNoticesKeepBothRapidBrokerChangesAndShowLatestCounts() async throws {
+        let (model, controller, panel) = try setup(["В работе", "В работе"])
+        defer { controller.dock() }
+        let tasks = model.tasks
+        let broker = AppControlController(planner: { model.store })
+        controller.collapse()
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        XCTAssertNil(bar.notices.current)
+        for (i, status) in ["На приёмке", "Нужен ответ"].enumerated() {
+            let reply = await broker.handle(AppControlRequest("todo_update", arguments: [
+                "id": .string(tasks[i].id.uuidString), "status": .string(status)]))
+            XCTAssertTrue(reply.ok)
+        }
+        await settleUpdates()
+        XCTAssertEqual(bar.snapshot.counts, [.action: 1, .review: 1])
+        XCTAssertEqual(bar.notices.current, TodoCompactNotice(taskID: tasks[0].id,
+            title: tasks[0].title, from: "В работе", to: "На приёмке"))
+        XCTAssertTrue(model.store.setCompleted(tasks[0].id, true))
+        await settleUpdates()
+        XCTAssertEqual(bar.notices.current, TodoCompactNotice(taskID: tasks[1].id,
+            title: tasks[1].title, from: "В работе", to: "Нужен ответ"))
+        XCTAssertEqual(bar.snapshot.counts, [.action: 1])
+        XCTAssertTrue(model.store.deleteTask(tasks[1].id))
+        await settleUpdates()
+        XCTAssertNil(bar.notices.current)
+        XCTAssertTrue(bar.snapshot.counts.isEmpty)
+    }
+
+    func testSuccessiveSavesToSameTaskKeepIntermediateTransitionAndCancelOnExpand() async throws {
+        let (model, controller, panel) = try setup(["В работе"])
+        defer { controller.dock() }
+        let id = try XCTUnwrap(model.tasks.first?.id)
+        controller.collapse()
+        let first = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        for status in ["На приёмке", "Нужно решение"] {
+            try model.store.editTasks { try TodoTree.update(id, status: .set(status), in: &$0, now: Date()) }
+        }
+        await settleUpdates()
+        XCTAssertEqual(first.notices.current?.to, "На приёмке")
+        XCTAssertEqual(first.snapshot.counts, [.action: 1])
+        controller.expand(first: .action)
+        XCTAssertNil(first.notices.current)
+        try model.store.editTasks { try TodoTree.update(id, status: .set("Working"), in: &$0, now: Date()) }
+        controller.collapse()
+        let second = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        await settleUpdates()
+        XCTAssertEqual(second.snapshot.counts, [.work: 1])
+        XCTAssertTrue(second.changes.isEmpty)
+        XCTAssertNil(second.notices.current)
+        try model.store.editTasks { try TodoTree.update(id, status: .set("Нужны вы"), in: &$0, now: Date()) }
+        controller.expand(first: nil)
+        controller.collapse()
+        let third = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        await settleUpdates()
+        XCTAssertNil(second.notices.current)
+        XCTAssertNil(third.notices.current)
+        XCTAssertEqual(third.snapshot.counts, [.action: 1])
+        try model.store.editTasks { try TodoTree.update(id, status: .set("В работе"), in: &$0, now: Date()) }
+        await settleUpdates()
+        XCTAssertNotNil(third.notices.current)
+        controller.dock()
+        XCTAssertNil(third.notices.current)
+    }
+
+    func testNoticeSkipsTitlesInstructionsSubtasksAndNewOrReopenedRows() async throws {
+        let (model, controller, panel) = try setup(["В работе", "Ждёт установки"])
+        defer { controller.dock() }
+        let work = try XCTUnwrap(model.tasks.first { $0.status == "В работе" }?.id)
+        let other = try XCTUnwrap(model.tasks.first { $0.id != work }?.id)
+        let child = try XCTUnwrap(model.store.addTasks(["Child"], under: work).first?.id)
+        model.toggleOpened(work)
+        controller.collapse()
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        try model.store.editTasks { nodes in
+            try TodoTree.update(work, title: "Revised", status: .set("Working · clarify"), in: &nodes, now: Date())
+            try TodoTree.update(other, status: .set("ЖДЕТ установки · 23"), in: &nodes, now: Date())
+            try TodoTree.update(child, status: .set("На приёмке"), in: &nodes, now: Date())
+            _ = try TodoTree.add([TodoItem(title: "Added", status: "На приёмке")], under: nil, to: &nodes, now: Date())
+        }
+        await settleUpdates()
+        XCTAssertNil(bar.notices.current)
+        XCTAssertEqual(bar.snapshot.counts, [.review: 1, .work: 1])
+        XCTAssertTrue(model.store.setCompleted(other, true))
+        XCTAssertTrue(model.store.setCompleted(other, false))
+        await settleUpdates()
+        XCTAssertNil(bar.notices.current)
+        try model.store.editTasks { try TodoTree.update(work, status: .set("Ждёт установки"), in: &$0, now: Date()) }
+        await settleUpdates()
+        XCTAssertEqual(bar.notices.current?.title, "Revised")
+        XCTAssertEqual(bar.notices.current?.to, "Ждёт установки")
+        XCTAssertEqual(bar.snapshot.counts, [.review: 1])
+    }
+
+    func testNoticeExpiresInSequenceWithoutMutatingCounts() async throws {
+        let (model, controller, _) = try setup(["В работе", "Нужны вы"])
+        defer { controller.dock() }
+        let tasks = model.tasks
+        let snapshot = TodoCompactSnapshot(rows: model.rows)
+        let notices = TodoCompactNotices(duration: .milliseconds(50))
+        var seen: [UUID?] = []
+        let finished = expectation(description: "Both notices expired")
+        let observation = notices.$current.dropFirst().sink { notice in
+            seen.append(notice?.taskID)
+            if notice == nil { finished.fulfill() }
+        }
+        defer { observation.cancel() }
+        for task in tasks {
+            notices.receive([.init(taskID: task.id, title: task.title, from: nil, to: try XCTUnwrap(task.status))], visible: snapshot)
+        }
+        await fulfillment(of: [finished], timeout: 1)
+        XCTAssertEqual(seen, [tasks[0].id, tasks[1].id, nil])
+        XCTAssertNil(notices.current)
+        XCTAssertEqual(snapshot.counts, [.action: 1, .work: 1])
+    }
+}
+
+extension TodoCompactBarTests {
+    func testNoticeKeepsBarInPlaceAndOpensItsGroupWithoutChangingStoredOrder() async throws {
+        let (model, controller, panel) = try setup(["В работе", "На приёмке", "Нужны вы", "В работе"])
+        defer { controller.dock() }
+        let id = try XCTUnwrap(model.tasks.last { $0.status == "В работе" }?.id)
+        controller.collapse()
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        let initial = panel.frame
+        XCTAssertNil(panel.noticePanel)
+        panel.sharingType = .none
+        try model.store.editTasks {
+            try TodoTree.update(id, title: "Подсветка Edit", status: .set("На приёмке · проверка"), in: &$0, now: Date())
+        }
+        await settleUpdates()
+        let storedOrder = model.store.archive.tasks.map(\.id)
+        let card = try XCTUnwrap(panel.noticePanel)
+        let button = try XCTUnwrap(card.contentView as? TodoCompactNoticeButton)
+        XCTAssertEqual(button.accessibilityLabel(), "Подсветка Edit. В работе → На приёмке")
+        XCTAssertFalse(card.isVisible || card.canBecomeKey || card.canBecomeMain)
+        XCTAssertEqual(card.sharingType, .none)
+        panel.sharingType = .readOnly
+        XCTAssertEqual(card.sharingType, .readOnly)
+        XCTAssertEqual(card.frame.midX, panel.frame.midX, accuracy: 0.5)
+        XCTAssertEqual(card.frame.maxY, panel.frame.minY - 9)
+        XCTAssertEqual(card.frame.size, CGSize(width: 266, height: 60))
+        XCTAssertEqual(panel.frame, initial)
+        XCTAssertEqual(bar.snapshot.counts, [.work: 1, .action: 1, .review: 2])
+        for item in bar.subviews {
+            XCTAssertTrue(bar.hitTest(CGPoint(x: item.frame.midX, y: 17)) === item)
+        }
+        let hover = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero,
+            modifierFlags: [], timestamp: 1, windowNumber: card.windowNumber, context: nil,
+            eventNumber: 1, trackingNumber: 1, userData: nil))
+        button.mouseEntered(with: hover)
+        try await render(card, "notice-hover")
+        button.highlight(true)
+        try await render(card, "notice-pressed")
+        button.highlight(false)
+        button.mouseExited(with: hover)
+        button.performClick(nil)
+        XCTAssertNil(panel.noticePanel)
+        XCTAssertNil(bar.notices.current)
+        XCTAssertEqual(model.tasks.prefix(2).map { TodoCompactStatus.classify($0.status) }, [.review, .review])
+        XCTAssertEqual(model.store.archive.tasks.map(\.id), storedOrder)
+    }
+
+    func testNoticeFitsBothEdgesAndKeepsLongTitleAccessible() async throws {
+        let (model, controller, panel) = try setup(["В работе"])
+        defer { controller.dock() }
+        controller.collapse()
+        let id = try XCTUnwrap(model.tasks.first?.id)
+        let title = String(repeating: "Длинное название ", count: 8) + "Edit"
+        try model.store.editTasks {
+            try TodoTree.update(id, title: title, status: .set("needs_you"), in: &$0, now: Date())
+        }
+        await settleUpdates()
+        let card = try XCTUnwrap(panel.noticePanel)
+        let button = try XCTUnwrap(card.contentView as? TodoCompactNoticeButton)
+        XCTAssertEqual(button.accessibilityLabel(), "\(title). В работе → Needs your action")
+        XCTAssertEqual(card.frame.height, 77)
+        let screen = CGRect(x: -22000, y: -22000, width: 1400, height: 1000)
+        for x in [screen.minX, screen.maxX - panel.frame.width] {
+            for y in [screen.minY, screen.maxY - panel.frame.height] {
+                let widget = CGRect(origin: CGPoint(x: x, y: y), size: panel.frame.size)
+                card.position(around: widget, screen: screen)
+                XCTAssertTrue(screen.contains(card.frame))
+                XCTAssertFalse(widget.intersects(card.frame))
+                XCTAssertEqual(y == screen.minY ? card.frame.minY - widget.maxY : widget.minY - card.frame.maxY, 9)
+            }
+        }
+        controller.dock()
+        XCTAssertNil(panel.noticePanel)
+    }
+
+    func testAttachedNoticeLeavesCountersAndOtherWindowsAlone() async throws {
+        let (model, controller, panel) = try setup(["В работе", "На приёмке"])
+        defer { controller.dock() }
+        controller.collapse()
+        let id = try XCTUnwrap(model.tasks.first?.id)
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(panel) else { return XCTFail("No isolated window") }
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        try model.store.editTasks {
+            try TodoTree.update(id, status: .set("Нужны вы"), in: &$0, now: Date())
+        }
+        await settleUpdates()
+        let card = try XCTUnwrap(panel.noticePanel)
+        XCTAssertTrue(card.parent === panel)
+        XCTAssertTrue(card.isVisible)
+        XCTAssertFalse(panel.isKeyWindow || card.isKeyWindow)
+        XCTAssertEqual(card.frame.maxY, panel.frame.minY - 9)
+        let button = try XCTUnwrap(bar.subviews.first as? TodoCompactButton)
+        button.performClick(nil)
+        XCTAssertNil(panel.noticePanel)
+        XCTAssertNil(card.parent)
+        XCTAssertFalse(card.isVisible)
+    }
+
+    func testNativeNoticeSamples() async throws {
+        guard let directory = ProcessInfo.processInfo.environment["WHYTap_TODO_RENDER_DIR"] else { return }
+        let (model, controller, panel) = try setup(["В работе", "В работе", "В работе", "На приёмке", "На приёмке", "Нужны вы"])
+        defer { controller.dock() }
+        let id = try XCTUnwrap(model.tasks.first { $0.status == "В работе" }?.id)
+        let canvas = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1884, pixelsHigh: 328,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        canvas.size = CGSize(width: 942, height: 164)
+        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: canvas))
+        let examples = [("Подсветка Edit", "На приёмке"), ("Выбор модели для Translate", "Нужны вы"),
+                        ("Перенос длинного текста и подсветка последней строки во время диктовки", "В работе")]
+        for (index, sample) in examples.enumerated() {
+            controller.collapse()
+            try model.store.editTasks {
+                try TodoTree.update(id, title: sample.0, status: .set(sample.1), in: &$0, now: Date())
+            }
+            await settleUpdates()
+            let card = try XCTUnwrap(panel.noticePanel)
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = context
+            let area = CGRect(x: CGFloat(index * 314), y: 0, width: 314, height: 164)
+            NSGradient(starting: NSColor(srgbRed: 0.27, green: 0.36, blue: 0.46, alpha: 1),
+                       ending: NSColor(srgbRed: 0.19, green: 0.25, blue: 0.34, alpha: 1))?.draw(in: area, angle: 65)
+            for window in [panel as NSWindow, card] {
+                XCTAssertFalse(window.isKeyWindow || window.isVisible)
+                let view = try XCTUnwrap(window.contentView)
+                view.layoutSubtreeIfNeeded()
+                XCTAssertEqual(view.bounds.size, window.frame.size)
+                let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                let image = NSImage(size: view.bounds.size)
+                image.addRepresentation(bitmap)
+                image.draw(in: window.frame.offsetBy(dx: area.midX - panel.frame.midX,
+                                                     dy: area.maxY - 21 - panel.frame.maxY))
+            }
+            controller.expand(first: nil)
+        }
+        let png = try XCTUnwrap(canvas.representation(using: .png, properties: [:]))
+        try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("notifications-native.png"))
+    }
+}

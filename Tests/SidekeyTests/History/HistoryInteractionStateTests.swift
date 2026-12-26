@@ -19,9 +19,9 @@ final class HistoryInteractionStateTests: XCTestCase {
     func testLosingTheEditableTargetClearsThePasteDestination() {
         let history = HistoryInteractionState()
         XCTAssertNil(history.targetAppName)
-        history.setTargetAppName("TextEdit")
+        history.target = .init(pid: 300, name: "TextEdit")
         XCTAssertEqual(history.targetAppName, "TextEdit")
-        history.setTargetAppName(nil)
+        history.target = nil
         XCTAssertNil(history.targetAppName)
     }
 }

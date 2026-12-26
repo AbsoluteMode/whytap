@@ -180,7 +180,10 @@ starting. Changing the shortcut while holding it finishes the current take.
 The assigned History shortcut also works while dictating into another app.
 History takes the arrow keys while focused. Escape clears marked items or
 closes History first. Releasing the Drop key still finishes the take and
-returns the keyboard to the original field before delivery.
+returns the keyboard to the original field before delivery. The modifiers
+of a held Drop combination still let History handle arrows, Enter and Escape.
+After delivery the same open drawer can resume keyboard navigation if the
+original editor still has focus.
 
 With **Stop Drop automatically** on (Settings -> Features -> Drop), a Toggle
 Drop shortcut needs one press: recording ends when the speaker has finished,
@@ -464,7 +467,10 @@ entry. Click a tab name or a visible arrow beside the current tab to switch.
 With a paste target, Return or keypad Enter pastes the current entry.
 ⌘-click several entries to paste them together in the order you marked
 them. Marks survive a change of tab. Escape clears marks. Click to copy
-the current entry or all marked entries.
+the current entry or all marked entries. History checks the original app
+and clipboard before sending Paste. A single entry stays on the clipboard.
+After multiple entries, History restores the previous clipboard unless a
+newer copy has replaced it.
 
 ## Meeting-record hotkey
 

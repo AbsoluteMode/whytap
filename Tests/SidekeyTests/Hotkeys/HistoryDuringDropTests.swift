@@ -138,3 +138,87 @@ final class HistoryDuringDropTests: XCTestCase {
         }
     }
 }
+
+extension HistoryDuringDropTests {
+    func testHeldComboModifiersOnlyBelongToDropWhileHistoryIsFocused() throws {
+        var cancelled = 0
+        let monitor = SpaceHoldMonitor(
+            triggerKeyCode: UInt16(kVK_ANSI_D), requiredModifiers: .maskAlternate,
+            onHotkey: {}, onHotkeyReleased: {}, onCancel: { cancelled += 1 },
+            makeTap: { _ in nil }, enableTap: { _ in },
+            scheduleThreshold: { _ in }, cancelThreshold: {},
+            frontmostApp: { (1234, "com.example.app") }, isEditable: { _, _ in true },
+            postEvent: { _, _ in }, runOnDetectorQueue: { $0() }, runEditableCheckOffTapThread: { $0() },
+            dispatchCallback: { $0() }, log: { _, _ in }
+        )
+        func down(_ code: Int, _ flags: CGEventFlags, synthetic: Bool = false) -> SpaceHoldMonitor.TapDecision {
+            monitor.handleTapEvent(type: .keyDown, keyCode: UInt16(code), isRepeat: false,
+                                   flags: flags, isSynthetic: synthetic)
+        }
+        defer {
+            HistoryHotkeyRouting.setShortcut(nil)
+            HistoryHotkeyRouting.setKey(false)
+        }
+        _ = down(kVK_ANSI_D, .maskAlternate)
+        monitor.fireThreshold()
+        HistoryHotkeyRouting.setShortcut(key)
+        XCTAssertEqual(down(kVK_ANSI_X, .maskAlternate), .passThrough)
+        XCTAssertEqual(down(kVK_Return, .maskAlternate), .swallow)
+        HistoryHotkeyRouting.setKey(true)
+        for code in [kVK_LeftArrow, kVK_RightArrow, kVK_DownArrow, kVK_UpArrow,
+                     kVK_Return, kVK_ANSI_KeypadEnter, kVK_Escape] {
+            XCTAssertEqual(down(code, .maskAlternate), .passThrough)
+            XCTAssertEqual(down(code, []), .passThrough)
+        }
+        XCTAssertEqual(down(kVK_Return, [.maskAlternate, .maskCommand]), .swallow)
+        XCTAssertEqual(cancelled, 0)
+        let row = HistoryStripCard.clipboard(.init(id: 1, createdAt: Date(), payload: .text("fixture")))
+        func action(_ code: Int, _ flags: NSEvent.ModifierFlags) -> HistoryKeyAction {
+            HistoryKeyDecision.action(keyCode: UInt16(code), hovered: row, selection: [row],
+                                      modifiers: flags, heldDropModifiers: .maskAlternate)
+        }
+        XCTAssertEqual(action(kVK_DownArrow, .option), .move(1))
+        XCTAssertEqual(action(kVK_LeftArrow, .option), .switchSource(-1))
+        XCTAssertEqual(action(kVK_Escape, .option), .clearSelection)
+        XCTAssertTrue(HistoryKeyDecision.unmodified(.option, heldDropModifiers: .maskAlternate))
+        XCTAssertFalse(HistoryKeyDecision.unmodified([.option, .shift], heldDropModifiers: .maskAlternate))
+        XCTAssertEqual(action(kVK_Return, .option), .paste([row]))
+        XCTAssertEqual(action(kVK_Return, [.option, .shift]), .pass)
+        HistoryHotkeyRouting.setKey(false)
+        XCTAssertEqual(down(kVK_ANSI_V, .maskCommand), .swallow)
+        let event = try XCTUnwrap(AutoPasteEngine.targetedKeyEvent(
+            UInt16(kVK_ANSI_V), true, .maskCommand, source: CGEventSource(stateID: .privateState)
+        ))
+        let tag = event.getIntegerValueField(.eventSourceUserData)
+        XCTAssertEqual(tag, SpaceHoldMonitor.syntheticEventTag)
+        XCTAssertEqual(event.flags, .maskCommand)
+        XCTAssertEqual(down(kVK_ANSI_V, event.flags, synthetic: tag == SpaceHoldMonitor.syntheticEventTag), .passThrough)
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyUp, keyCode: UInt16(kVK_ANSI_D), isRepeat: false), .swallow)
+    }
+
+    func testOnlyTheOriginalOpenHistoryAndUnchangedFieldCanResumeOnce() {
+        let keys = HistoryHoverKeyMonitor()
+        var sameField = true
+        let field = AutoPasteEngine.ReturnedField { sameField }
+        var handoff = HistoryKeyboardHandoff()
+        func resume(_ current: HistoryHoverKeyMonitor?, _ focus: AutoPasteEngine.ReturnedField?,
+                    active: Bool = true, available: Bool = true) -> Bool {
+            handoff.resume(keys: current, field: focus, drawerActive: active, keyboardAvailable: available)
+        }
+        XCTAssertFalse(resume(keys, field))
+        handoff.yield(keys: keys, field: field)
+        XCTAssertTrue(resume(keys, field))
+        XCTAssertFalse(resume(keys, field))
+        handoff.yield(keys: keys, field: field)
+        XCTAssertFalse(resume(HistoryHoverKeyMonitor(), field))
+        handoff.yield(keys: keys, field: field)
+        XCTAssertFalse(resume(keys, .init { true }))
+        handoff.yield(keys: keys, field: field)
+        XCTAssertFalse(resume(keys, field, active: false))
+        handoff.yield(keys: keys, field: field)
+        XCTAssertFalse(resume(keys, field, available: false))
+        handoff.yield(keys: keys, field: field)
+        sameField = false
+        XCTAssertFalse(resume(keys, field))
+    }
+}

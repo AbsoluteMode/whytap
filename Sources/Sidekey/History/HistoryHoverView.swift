@@ -75,6 +75,7 @@ final class HistoryHoverKeyMonitor: ObservableObject {
     var onClearSelection: () -> Void = {}
     var onPaste: ([HistoryStripCard]) -> Void = { _ in }
     private var monitor: Any?
+    var isMonitoring: Bool { monitor != nil }
     private var resignKey: AnyCancellable?
     @Published private(set) var pressedKey: KeycapContent?
     private var release: Task<Void, Never>?
@@ -163,7 +164,8 @@ final class HistoryHoverKeyMonitor: ObservableObject {
         let active = activeCard
         switch HistoryKeyDecision.action(keyCode: keyCode, hovered: active,
                                          selection: selectedCards(), canPaste: canPaste,
-                                         modifiers: modifiers) {
+                                         modifiers: modifiers,
+                                         heldDropModifiers: HistoryHotkeyRouting.heldDropModifiers) {
         case .move(let step):
             guard !cards.isEmpty else { return true }
             let current = active.flatMap { cards.firstIndex(of: $0) } ?? -1

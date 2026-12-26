@@ -659,6 +659,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         IslandNotificationPanel.shared.hide()
         meetingsEventConsumer?.cancel()
         meetingsEventConsumer = nil
+        historyStore?.waitForPendingDropWrites()
     }
 
     // MARK: - Permission repair
@@ -808,6 +809,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The island and Settings are available immediately. Permissions and
         // provider configuration gate the corresponding action, never launch.
         IslandPanel.shared.actions = makeIslandActions()
+        IslandPanel.shared.historyFocus = { [weak self] in self?.historyInteraction?.target?.returnedField }
         configureSettingsDeps(from: IslandPanel.shared.actions)
         IslandPanel.shared.show()
         IslandNotificationPanel.shared.show()
@@ -1461,7 +1463,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Retain only the turn ID for the asynchronous Edit check.
             let turnID = dropTurnTrace?.turnId ?? "unavailable"
             completeDropTurnTelemetry()
-            dropHistoryRecorder?.record(rawTranscript: rawTranscript, formattedText: cleaned, targetApp: targetApp)
+            dropHistoryRecorder?.recordDelivery(pasted: pasted, rawTranscript: rawTranscript,
+                                                formattedText: cleaned, targetApp: targetApp)
             // The provider's own text: Smart can translate the pasted one.
             if pasted {
                 noteDeliveredDropForLanguageOffer(rawTranscript)
@@ -2095,125 +2098,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Copies the clicked row, or every marked row as one pasteboard. Either
     /// way the copy is suppressed from clipboard history: it is History's own.
     private func copyHistoryCardsFromIsland(_ cards: [HistoryStripCard]) {
-        guard let historyInteraction,
-              let assets = assetsDirectory,
-              !cards.isEmpty
-        else {
-            return
+        guard let assets = assetsDirectory, !cards.isEmpty else { return }
+        let result = HistoryPasteboardWriter.writeAll(
+            HistoryPastePlan.groups(for: cards), to: .general, assetsDirectory: assets
+        )
+        switch result {
+        case .written(let receipt):
+            ClipboardSuppression.shared.suppressThrough(changeCount: receipt.changeCount)
+            copiedToastController?.show()
+        case .failed(let cleared):
+            if let cleared { ClipboardSuppression.shared.suppressThrough(changeCount: cleared) }
+        case .nothing: break
         }
-
-        // Exactly the generation this write produced is skipped; a copy the
-        // user makes right after is recorded, and no timed flag can lift
-        // another owner's suppression.
-        // WHY: .project-docs/decisions/2026-11-28-clipboard-suppression-per-owner.md
-        historyInteraction.writeCardsToPasteboard(cards, assetsDirectory: assets)
-        ClipboardSuppression.shared.suppressThrough(changeCount: NSPasteboard.general.changeCount)
-        copiedToastController?.show()
     }
 
     private func pasteHistoryCardsFromIsland(_ cards: [HistoryStripCard]) {
-        guard let historyInteraction,
-              historyInteraction.targetAppName != nil,
-              let assets = assetsDirectory,
-              !cards.isEmpty
-        else {
-            return
-        }
-
-        if cards.count == 1, let card = cards.first {
-            historyInteraction.writeCardToPasteboard(card, assetsDirectory: assets)
-            Task { @MainActor in
-                _ = await autoPasteEngine.pasteAlreadyOnPasteboard()
-            }
-            return
-        }
-
-        // Several marked rows. Their combined pastes are not new copies:
-        // keep them out of clipboard history like History's own Copy.
-        // WHY: .project-docs/decisions/2026-11-22-history-multi-paste.md
-        // Every paste of the series goes only to the app Enter was pressed
-        // for: a later capture or that app quitting stops the rest.
+        guard let target = historyInteraction?.target,
+              let assets = assetsDirectory, !cards.isEmpty else { return }
         let engine = autoPasteEngine
-        guard let target = engine.currentTarget() else { return }
-        let groups = HistoryPastePlan.groups(for: cards)
-        // Each paste waits until the target read it, and the user's own
-        // clipboard comes back after the last one was read.
-        // WHY: .project-docs/decisions/2026-11-28-history-multi-paste-every-image.md
-        let reads = PasteboardReadMonitor()
-        let pasteboard = NSPasteboard.general
-        let waiter = HistoryPasteReadWaiter(
-            readCount: { reads.readCount },
-            changeCount: { pasteboard.changeCount },
-            nowMs: { DispatchTime.now().uptimeNanoseconds / 1_000_000 },
-            sleepMs: { ms in try? await Task.sleep(nanoseconds: ms * 1_000_000) }
-        )
-        // Only the series' own generations are kept out of clipboard history,
-        // each right after it is written (`suppressOwn`); a copy the user makes
-        // during the series is recorded and stops it.
-        // WHY: .project-docs/decisions/2026-11-28-clipboard-suppression-per-owner.md
-        let suppression = ClipboardSuppression.shared
+        let held = HistoryHotkeyRouting.heldDropModifiers
         Task { @MainActor in
-            // A Drop paste still waiting to give the clipboard back would
-            // otherwise leave its dictation in our snapshot.
-            await engine.waitForPendingRestore()
-            let originalGeneration = pasteboard.changeCount
-            guard let original = Pasteboard.snapshot(of: pasteboard) else {
+            await HistoryMultiPaster.paste(
+                cards, into: target, using: engine, pasteboard: .general,
+                assetsDirectory: assets, suppression: .shared, heldDropModifiers: held
+            ) {
                 await LocalNotificationHub.shared.receive(LocalNotificationEvent(
                     id: UUID().uuidString, source: "builtin.history", sourceName: "History",
                     title: "Couldn’t paste multiple items",
                     body: "Can’t preserve the clipboard right now. Try again later.",
                     link: nil, timestamp: Date()
                 ))
-                return
             }
-            var waits: [HistoryPasteWaitOutcome] = []
-            let paster = HistoryMultiPaster(
-                targetIsCurrent: { isFirst in
-                    engine.isSeriesTargetCurrent(target, requireFrontmost: !isFirst)
-                },
-                write: { group in
-                    HistoryPasteboardWriter.writeForPaste(
-                        group, to: pasteboard, assetsDirectory: assets, reads: reads
-                    )
-                },
-                paste: { isFirst, expected in
-                    await engine.pasteAlreadyOnPasteboard(
-                        into: target, restoringFocus: isFirst, expectedChangeCount: expected
-                    )
-                },
-                awaitConsumed: { receipt in waits.append(await waiter.wait(for: receipt)) },
-                changeCount: { pasteboard.changeCount },
-                restore: { Pasteboard.restore(original, into: pasteboard) },
-                suppressOwn: { suppression.suppressThrough(changeCount: $0) }
-            )
-            let posted = await paster.run(groups, originalGeneration: originalGeneration)
-            os_log(
-                "history_multi_paste_done groups=%{public}d posted=%{public}d read=%{public}d timeout=%{public}d gap=%{public}d replaced=%{public}d",
-                log: Self.log, type: .info,
-                groups.count, posted,
-                waits.filter { $0 == .read }.count, waits.filter { $0 == .timeout }.count,
-                waits.filter { $0 == .gap }.count, waits.filter { $0 == .replaced }.count
-            )
         }
     }
 
-    /// Capture the focused app before opening the island's History.
+    /// Capture before presenting the panel. The hint and the action use
+    /// the same recipient, even if Drop takes a new snapshot later.
     private func captureAndValidatePasteTargetForHistory() {
         autoPasteEngine.rememberTargetBeforeRecording()
-        historyInteraction?.setTargetAppName(validatedPasteTargetName())
-    }
-
-    private func validatedPasteTargetName() -> String? {
-        let target = autoPasteEngine.currentTarget()
-        if let pid = target?.pid,
-           PasteTargetValidator.appHasFocusedTextInput(
-               pid: pid,
-               bundleIdentifier: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-           )
-        {
-            return target?.name
+        guard var target = autoPasteEngine.currentTarget(),
+              let application = NSRunningApplication(processIdentifier: target.pid),
+              PasteTargetValidator.appHasFocusedTextInput(
+                  pid: target.pid, bundleIdentifier: application.bundleIdentifier
+              ) else {
+            historyInteraction?.target = nil
+            return
         }
-        return nil
+        target.returnedField = HistoryFocus.capture(application)
+        historyInteraction?.target = target
     }
 
     // MARK: - Capability reconciliation

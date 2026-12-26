@@ -13,6 +13,17 @@ struct DropHistoryRecorder {
         self.clock = clock
     }
 
+    /// Only a successful ordinary paste already has a copy in the editor.
+    /// A failed paste without Retry may have no copy outside this write.
+    func recordDelivery(pasted: Bool, rawTranscript: String, formattedText: String, targetApp: String?) {
+        guard pasted, let sqlite = store as? SQLiteHistoryStore else {
+            record(rawTranscript: rawTranscript, formattedText: formattedText, targetApp: targetApp)
+            return
+        }
+        sqlite.enqueueDropEntry(createdAt: clock(), rawTranscript: rawTranscript,
+                                formattedText: formattedText, targetApp: targetApp)
+    }
+
     @discardableResult
     func record(rawTranscript: String, formattedText: String, targetApp: String?) -> Bool {
         recordID(rawTranscript: rawTranscript, formattedText: formattedText, targetApp: targetApp) != nil

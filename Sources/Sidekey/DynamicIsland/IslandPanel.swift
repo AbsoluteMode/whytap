@@ -404,6 +404,8 @@ final class IslandPanel: NSPanel {
     private var host: ClickThroughHostingView<IslandView>!
     private var acceptsKeyboardFocus = false
     private var historyKeyboardObservation: AnyCancellable?
+    var historyFocus: () -> AutoPasteEngine.ReturnedField? = { nil }
+    private var historyHandoff = HistoryKeyboardHandoff()
     private var caseHistoryObservation: AnyCancellable?
     private var pendingCaseAlert: Task<Void, Never>?
     private var caseAlert: CaseHistoryAlertPanel?
@@ -696,8 +698,19 @@ final class IslandPanel: NSPanel {
 
         // A fast final transcript can be inserted before the next view update.
         historyKeyboardObservation = AppState.shared.$phase.sink { [weak self] phase in
-            if HistoryHotkeyRouting.isKey && HistoryHotkeyRouting.yieldsKeyboard(phase) {
-                self?.setKeyboardFocusRequested(false)
+            guard let self else { return }
+            if self.isKeyWindow, HistoryHotkeyRouting.isKey, HistoryHotkeyRouting.yieldsKeyboard(phase) {
+                self.historyHandoff.yield(keys: self.hoverHitBridge.edgeHistoryKeys, field: self.historyFocus())
+                self.setKeyboardFocusRequested(false)
+            } else if !phase.dropInFlight {
+                let keys = self.hoverHitBridge.edgeHistoryKeys
+                if self.historyHandoff.resume(
+                    keys: keys, field: self.historyFocus(),
+                    drawerActive: self.isVisible && self.hoverHitBridge.dispatchEnabled && keys?.isMonitoring == true,
+                    keyboardAvailable: NSApp.keyWindow == nil && NSApp.modalWindow == nil
+                ) {
+                    self.setKeyboardFocusRequested(true, history: true)
+                }
             }
         }
 
@@ -1474,6 +1487,7 @@ final class IslandPanel: NSPanel {
                 self?.setHoverExpanded(isHovering)
             },
             onKeyboardFocusRequest: { [weak self] wantsFocus in
+                self?.historyHandoff = HistoryKeyboardHandoff()
                 // Opening a tool during an external Drop shouldn't steal
                 // the keyboard. Its controls can still become key on click.
                 let state = AppState.shared

@@ -117,6 +117,9 @@ final class MeetingRecorder: MeetingRecording {
         /// "Transcribe" box): the Meeting notes model is not asked.
         // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
         var transcriptOnly: Bool = false
+        /// A completed WAV always participates in recovery, even when only
+        /// its checksum failed. Quit still reports the failed write.
+        var writeFailed: Bool = false
     }
 
     // MARK: - Dependencies
@@ -139,6 +142,7 @@ final class MeetingRecorder: MeetingRecording {
     /// Owned by `ChunkWriter`. The recorder calls into it via `await`.
     private var writer: ChunkWriter?
 
+    private var pauseTask: Task<Void, Never>?
     private var micDrainTask: Task<Void, Never>?
     private var systemDrainTask: Task<Void, Never>?
     private var micInUseDrainTask: Task<Void, Never>?
@@ -307,17 +311,16 @@ final class MeetingRecorder: MeetingRecording {
         segmentStartedAt = nil
 
         cancelAutoEndWatcher()
-        await micSource.stop()
-
-        // Flush in-flight (already-mixed) samples to a chunk, clear the
-        // input queues, and gate the writer so paused-era audio is
-        // discarded. The system tap keeps producing and its drain Task
-        // stays alive across pause (see doc above), so this writer-side
-        // gate — not `micSource.stop()` — is what enforces "no audio
-        // captured while paused reaches a chunk".
-        if let writer {
-            await writer.beginPause()
+        // A wake can arrive during hardware teardown. Gate the writer first
+        // and finish stopping the microphone before a new start.
+        let task = Task { [writer, micSource] in
+            await writer?.beginPause()
+            await micSource.stop()
         }
+        pauseTask = task
+        await task.value
+        pauseTask = nil
+        guard isRunning, isPaused else { return }
 
         // Force an immediate 0-level emission so the waveform visibly
         // dims; production observers can also key off `isPaused` if
@@ -334,8 +337,10 @@ final class MeetingRecorder: MeetingRecording {
     /// they pick up new samples as soon as the source starts yielding
     /// again.
     func resume() async throws {
+        await pauseTask?.value
         guard isRunning, isPaused else { return }
         try await micSource.start()
+        guard isRunning else { await micSource.stop(); return }
 
         // Re-open the writer gate so the drain Tasks' samples start
         // landing in chunks again. Queues were cleared in `beginPause()`,
@@ -345,6 +350,7 @@ final class MeetingRecorder: MeetingRecording {
             await writer.endPause()
         }
 
+        guard isRunning else { return }
         isPaused = false
         segmentStartedAt = Date()
 
@@ -381,9 +387,9 @@ final class MeetingRecorder: MeetingRecording {
         }
 
         isRunning = false
-        cancelDrainTasks()
         cancelPublisherTasks()
         cancelAutoEndWatcher()
+        await pauseTask?.value
         await micSource.stop()
         // Tear down the system-audio process tap too. Without this the
         // CoreAudio tap (and its aggregate-device IOProc) stays alive after
@@ -392,35 +398,26 @@ final class MeetingRecorder: MeetingRecording {
         // rebuilds the tap.
         // WHY: docs/decisions/2026-06-30-meetings-tap-teardown-and-polling-refresh.md
         await systemSource.stop()
+        // AsyncStream closes a cancelled iterator after delivering buffers
+        // already yielded. Wait for both consumers before closing the WAV.
+        micDrainTask?.cancel()
+        systemDrainTask?.cancel()
+        await micDrainTask?.value
+        await systemDrainTask?.value
+        micDrainTask = nil
+        systemDrainTask = nil
 
         if let started = segmentStartedAt {
             pausedElapsed += Date().timeIntervalSince(started)
             segmentStartedAt = nil
         }
 
-        let urls: [URL]
-        let audioDurationSeconds: TimeInterval
-        if let writer {
-            let finalized = await writer.finalize()
-            urls = finalized.chunkURLs
-            audioDurationSeconds = finalized.audioDurationSeconds
-        } else {
-            urls = []
-            audioDurationSeconds = 0
-        }
-
-        let event = FinalizedEvent(
-            meetingId: meetingId,
-            chunkURLs: urls,
-            totalDurationSeconds: audioDurationSeconds,
-            reason: reason,
-            interruptedBySleep: interruptedBySleep
-        )
+        let event = await finalizedSnapshot(meetingId: meetingId, reason: reason, interruptedBySleep: interruptedBySleep)
 
         os_log(
             "recorder finalized (meetingId: %{public}@, chunks: %{public}d, duration_s: %{public}.2f, reason: %{public}@, interruptedBySleep: %{public}@)",
             log: Self.log, type: .info,
-            meetingId.uuidString, urls.count, audioDurationSeconds,
+            meetingId.uuidString, event.chunkURLs.count, event.totalDurationSeconds,
             reasonLabel(reason),
             interruptedBySleep ? "true" : "false"
         )
@@ -428,6 +425,21 @@ final class MeetingRecorder: MeetingRecording {
         finalizedContinuation.yield(event)
         finalizedContinuation.finish()
         return event
+    }
+
+    /// Retry failed writes without emitting a second stop or opening inputs.
+    func retryFinalization(_ event: FinalizedEvent) async -> FinalizedEvent {
+        await writer?.retryWrites()
+        return await finalizedSnapshot(meetingId: event.meetingId, reason: event.reason,
+                                       interruptedBySleep: event.interruptedBySleep)
+    }
+
+    private func finalizedSnapshot(meetingId: UUID, reason: MeetingRecorderStopReason,
+                                   interruptedBySleep: Bool) async -> FinalizedEvent {
+        let result = await writer?.finalize()
+        return FinalizedEvent(meetingId: meetingId, chunkURLs: result?.chunkURLs ?? [],
+            totalDurationSeconds: result?.audioDurationSeconds ?? 0, reason: reason,
+            interruptedBySleep: interruptedBySleep, writeFailed: result?.writeFailed ?? true)
     }
 
     // MARK: - Drain tasks
@@ -452,13 +464,6 @@ final class MeetingRecorder: MeetingRecording {
                 await writer?.appendSystemSamples(chunk)
             }
         }
-    }
-
-    private func cancelDrainTasks() {
-        micDrainTask?.cancel()
-        micDrainTask = nil
-        systemDrainTask?.cancel()
-        systemDrainTask = nil
     }
 
     // MARK: - Publisher tasks
@@ -592,15 +597,11 @@ final class MeetingRecorder: MeetingRecording {
 /// the accumulated sample count for the current chunk exceeds the
 /// budget.
 ///
-/// File-write contract: each chunk is written as `chunk-NNN.wav.tmp`,
-/// flushed via `synchronizeFile`, then atomically renamed to
-/// `chunk-NNN.wav`. The SHA256 sidecar (`chunk-NNN.sha256`) is computed
-/// from the final bytes and written immediately after. Half-written
-/// files crashes are recoverable because the `.tmp` extension is never
-/// claimed as a real chunk by Stage 5 upload.
+/// Publish each WAV atomically before writing its independent checksum.
 private struct ChunkWriterFinalizeResult: Sendable {
     let chunkURLs: [URL]
     let audioDurationSeconds: TimeInterval
+    let writeFailed: Bool
 }
 
 private actor ChunkWriter {
@@ -649,6 +650,7 @@ private actor ChunkWriter {
 
     /// URLs of chunks written so far (rotation + finalize all push here).
     private var writtenChunks: [URL] = []
+    private var pendingWrites: [URL: Data] = [:]
     /// Exact duration of audio that successfully reached chunk files.
     private var writtenAudioDurationSeconds: TimeInterval = 0
 
@@ -717,9 +719,7 @@ private actor ChunkWriter {
             String(format: "chunk-%03d-prerecord.wav", currentChunkIndex)
         )
         try snapshot.write(to: url, options: [.atomic])
-        let hash = Self.hexSHA256(snapshot)
-        let sidecar = url.deletingPathExtension().appendingPathExtension("sha256")
-        try hash.write(to: sidecar, atomically: true, encoding: .utf8)
+        writeChecksum(snapshot, for: url)
         writtenChunks.append(url)
         writtenAudioDurationSeconds += Self.wavDurationSeconds(snapshot) ?? 0
     }
@@ -756,30 +756,13 @@ private actor ChunkWriter {
         drainAlignedPairs()
     }
 
-    /// Enter the paused state. Flush the in-flight chunk so legitimately
-    /// captured (and already mixed) pre-pause audio is persisted, then
-    /// clear BOTH input queues and flip the pause gate so subsequent
-    /// `appendMicSamples` / `appendSystemSamples` calls are dropped.
-    ///
-    /// Why clear the queues HERE (at pause) rather than at resume: after
-    /// the flush, anything left in `micQueue` / `systemQueue` is unpaired
-    /// residual — samples that arrived but never mixed with the other
-    /// source. Clearing them now guarantees two things the resume path
-    /// relies on: (i) no paused-era audio survives in a queue to be
-    /// written later; (ii) post-resume mic / system samples pair from a
-    /// clean slate, so the mix is not time-shifted by a pause-era backlog.
-    /// The trade-off — dropping the unpaired residual at the pause instant
-    /// (at most one un-mixed buffer per source, well under the 5 s
-    /// solo-drain grace) — is acceptable and strictly safer than the prior
-    /// behavior, which let paused-era system audio reach disk. `finalize()`
-    /// still solo-drains residuals on the Stop path, so a real mic-only or
-    /// system-only tail is preserved there; pause is the one place we
-    /// deliberately discard it.
+    /// All samples already in the mixer predate the pause. An unpaired
+    /// tail can be nearly five seconds when only one source is active.
     func beginPause() {
-        flushCurrentChunk(includeAnyResiduals: true)
-        micQueue.removeAll(keepingCapacity: true)
-        systemQueue.removeAll(keepingCapacity: true)
         isPaused = true
+        flushTail()
+        micRMSWindow.removeAll()
+        systemRMSWindow.removeAll()
     }
 
     /// Leave the paused state so the append entry points start accepting
@@ -811,7 +794,7 @@ private actor ChunkWriter {
     /// drained solo so a long mic-only or system-only tail is preserved
     /// — the prior implementation dropped these residuals and lost up to
     /// the full duration of any stalled-source segment.
-    func finalize() -> ChunkWriterFinalizeResult {
+    private func flushTail() {
         if !micQueue.isEmpty {
             drainSoloMic(count: micQueue.count)
         }
@@ -821,11 +804,12 @@ private actor ChunkWriter {
         flushCurrentChunk(includeAnyResiduals: true)
         micQueue.removeAll(keepingCapacity: false)
         systemQueue.removeAll(keepingCapacity: false)
+    }
 
-        return ChunkWriterFinalizeResult(
-            chunkURLs: writtenChunks,
-            audioDurationSeconds: writtenAudioDurationSeconds
-        )
+    func finalize() -> ChunkWriterFinalizeResult {
+        flushTail()
+        return ChunkWriterFinalizeResult(chunkURLs: writtenChunks,
+            audioDurationSeconds: writtenAudioDurationSeconds, writeFailed: !pendingWrites.isEmpty)
     }
 
     // MARK: - Mixing
@@ -922,21 +906,36 @@ private actor ChunkWriter {
 
     private func writeChunk(samples: [Int16], prefix: String, idx: Int) -> URL? {
         let url = meetingDir.appendingPathComponent(String(format: "%@%03d.wav", prefix, idx))
-        let tmpURL = url.appendingPathExtension("tmp")
         let wav = Self.wavData(samples: samples, sampleRate: sampleRate)
-        do {
-            try? FileManager.default.removeItem(at: tmpURL)
-            try wav.write(to: tmpURL, options: [.atomic])
-            try? FileManager.default.removeItem(at: url)
-            try FileManager.default.moveItem(at: tmpURL, to: url)
-            let hash = Self.hexSHA256(wav)
-            let sidecar = url.deletingPathExtension().appendingPathExtension("sha256")
-            try hash.write(to: sidecar, atomically: true, encoding: .utf8)
-            return url
-        } catch {
-            try? FileManager.default.removeItem(at: tmpURL)
+        do { try wav.write(to: url, options: .atomic) }
+        catch {
+            pendingWrites[url] = wav
             return nil
         }
+        writeChecksum(wav, for: url)
+        return url
+    }
+
+    private func writeChecksum(_ wav: Data, for url: URL) {
+        let sidecar = url.deletingPathExtension().appendingPathExtension("sha256")
+        let data = Data(Self.hexSHA256(wav).utf8)
+        do { try data.write(to: sidecar, options: .atomic) }
+        catch { pendingWrites[sidecar] = data }
+    }
+
+    func retryWrites() {
+        for (url, bytes) in pendingWrites {
+            do {
+                try bytes.write(to: url, options: .atomic)
+                pendingWrites[url] = nil
+                if url.pathExtension == "wav" {
+                    writtenChunks.append(url)
+                    writtenAudioDurationSeconds += Self.wavDurationSeconds(bytes) ?? 0
+                    writeChecksum(bytes, for: url)
+                }
+            } catch { continue }
+        }
+        writtenChunks.sort { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedAscending }
     }
 
     // MARK: - WAV header

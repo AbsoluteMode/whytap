@@ -61,7 +61,7 @@ struct DirectLLMRouteResolver {
 
         switch snapshot.route.account {
         case .openAI, .anthropic:
-            guard let account = snapshot.keyAccount, case .key(let key) = keys.lookup(account: account) else {
+            guard let account = snapshot.keyAccount, case .key(let key) = try keys.lookup(account: account, for: feature) else {
                 throw OpenRouterLLMError.missingKey
             }
             var endpoint: OpenAICompatibleLLMEndpoint = snapshot.route.account == .openAI
@@ -70,7 +70,7 @@ struct DirectLLMRouteResolver {
             return DirectLLMRoute(endpoint: endpoint, model: model,
                                   usageContext: .init(feature: feature, account: snapshot.route.account, model: model))
         case .openRouter:
-            guard let account = snapshot.keyAccount, case .key(let key) = keys.lookup(account: account) else {
+            guard let account = snapshot.keyAccount, case .key(let key) = try keys.lookup(account: account, for: feature) else {
                 throw OpenRouterLLMError.missingKey
             }
             var endpoint = OpenAICompatibleLLMEndpoint.openRouter(apiKey: key, provider: snapshot.route.provider,
@@ -92,7 +92,7 @@ struct DirectLLMRouteResolver {
             // The key is optional, but one that exists and cannot be read is
             // not "no key": the server may need it.
             let key: String?
-            switch keys.lookup(account: server.keyAccount) {
+            switch try keys.lookup(account: server.keyAccount, for: feature) {
             case .key(let stored): key = stored
             case .absent: key = nil
             case .unreadable: throw OpenRouterLLMError.missingKey

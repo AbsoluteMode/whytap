@@ -1136,9 +1136,11 @@ Meeting Notes:
   actions immediately.
   MeetingsCoordinator writes a partial MeetingFinalizeManifest before capture.
   After a crash it can recover complete WAV chunks in recording order.
-  Ordinary Quit refreshes that checkpoint, flushes captured audio and waits for
-  the local finalizer before exiting. A checkpoint write failure leaves the
-  active recording running and cancels Quit. A microphone still awaiting
+  Ordinary Quit flushes submitted edits from both Notes surfaces, refreshes
+  the recording checkpoint and waits for the audio writer. A failed checkpoint
+  leaves capture running. A failed WAV, checksum or final manifest cancels
+  Quit and can be retried on the next Quit. Completed WAVs stay recoverable
+  even if only the checksum failed. A microphone still awaiting
   permission cannot delay quitting. With Meeting Notes on, launch recovery
   gives an interrupted recording its first processing attempt even after 24 h.
   A failure then expires in the same pass. WHY:
@@ -1176,10 +1178,13 @@ Meeting Notes:
           marked failed with `MeetingsCoordinator.processorNotConfiguredMessage`
           and its audio stays staged; a `MeetingFinalizeManifest` re-dispatches it
           later with the language captured at Stop time, for at most 24 hours
-          after the last chunk. A recording without
-          speech is not a failure: a completed job without segments
-          stores a "No speech detected" note without the LLM and releases the
-          staged audio, so it is never retried. Model failures remain errors.
+          after the last chunk. A completed job without segments or an
+          explicit empty stream completion with no final words stores a
+          "No speech detected" note without the LLM and releases the staged
+          audio. A custom server must explicitly return an empty transcript
+          with no preceding text. Missing, invalid or contradictory results,
+          model errors and streams ending without words or a completion
+          keep the recording for recovery.
           WHY: .project-docs/decisions/2026-10-18-silent-meetings.md,
           .project-docs/decisions/2026-10-18-remove-local-models.md
        -> MeetingsStore (local SQLite) -> native SwiftUI reader in MeetingsDetailView
@@ -1237,16 +1242,23 @@ Meeting Notes:
   Meeting Notes capability off, the manual start shows the nudge as an
   enable-prompt. Auto-end when the system mic is released for 3s (not before
   the 30s startup grace). Every completed call starts processing immediately;
-  an auto-ended part remains a Reconnect candidate for three minutes and any
+  an auto-ended part with recorded frames remains eligible for three minutes. Any
   detector re-fire inside that window asks "Notes | Reconnect | Skip".
+  A zero-frame part offers a fresh recording on the next detection. A silent
+  WAV still qualifies. Older continuations with a verified empty parent can
+  supply the meeting's first audio and keep their own processing receipt.
   Reconnect captures a fresh part in a separate staging directory. When it ends,
   the same meeting shows Updating… while the earlier note stays readable; only
   fresh audio is transcribed, and its findings/transcript supplement the note.
   Per-meeting processing order, durable recording receipts/content snapshots and
   versioned additions protect recovery and edits. Both Notes hosts refresh the
   selected note/transcript after the list fetch and preserve its current tab.
-  Active drafts defer refresh; Done waits for the latest store-save acknowledgment,
-  while Cancel applies the deferred refresh. Speaker labels stay scoped to each
+  An active editor defers refresh. Done coalesces edits per meeting. A write
+  error or a conflicting manual edit keeps the draft on that surface until
+  retry or explicit Cancel. Only automatic additions can merge over its base.
+  The store locks SQLite before changing note or transcript files and retains
+  their prior bytes for rollback during edits and deletion.
+  Speaker labels stay scoped to each
   part. Manual Stop is final; timeout/Skip never resume recording. WHY:
   .project-docs/decisions/2026-10-20-meeting-continuations.md
   A meeting from an audio file: dragging an audio file from Finder onto the
@@ -1314,11 +1326,18 @@ Meeting Notes:
   .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
   A BYOK key read that fails with errSecInDarkWake (no Keychain prompt
   possible: dark wake or the lid closing) defers the meeting instead of
-  failing it: no failure event, the earlier failure reason is restored and
-  the manifest stays for the next pass (startReady() after a full wake, or
+  failing it. Both meeting routes propagate the error. A deferred continuation
+  restores its ready note or previous failure. The manifest stays for the next pass (startReady() after a full wake, or
   the next launch). WHY:
   .project-docs/decisions/2026-10-18-meeting-recovery-dark-wake.md
 
+  Stop drains the recorder's queued input. Pause writes the mixer's unpaired
+  tail before excluding paused samples. If a device switch is starting
+  the microphone when Pause arrives, Resume waits for that start to finish
+  and reacquires the microphone. A later Stop cancels the pending Resume.
+  The microphone and system tap remain eligible for a new device after
+  restart failures. Capture errors are reported without changing device or
+  provider choices. The VAD skips inference when no decision stream exists.
   Meeting microphone capture keeps its quiet-input boost with a peak limiter
   and gradual gain release. Retired research capture cannot be enabled.
   WHY: .project-docs/decisions/2026-10-20-meeting-source-noise-floor.md

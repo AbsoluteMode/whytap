@@ -35,6 +35,12 @@ final class MeetingsDetailView: NSView {
     var onTabState: ((_ current: Int, _ transcribeEnabled: Bool) -> Void)?
 
     var onEditingFinished: (() -> Void)?
+    var onDiscardFailedEdit: ((UUID) -> Void)?
+
+    func didSaveEdit(_ event: MeetingsEditBridge.EditEvent, result: MeetingsEditBridge.SaveResult) {
+        guard model.currentMeetingId == event.meetingId else { return }
+        model.acknowledge(result, base: event.clientVersion)
+    }
 
     private let model: MeetingDetailModel
     private weak var editBridge: MeetingsEditBridge?
@@ -78,6 +84,10 @@ final class MeetingsDetailView: NSView {
         // which debounces + persists through the coordinator (local store) —
         // the same path the old BlockNote webview used.
         model.onEditingFinished = { [weak self] in self?.onEditingFinished?() }
+        model.onDiscardFailedEdit = { [weak self] id in
+            self?.editBridge?.discardEdit(for: id)
+            self?.onDiscardFailedEdit?(id)
+        }
         model.onSave = { [weak self] markdown, version in
             self?.editBridge?.submitEdit(markdown: markdown, clientVersion: version)
         }
@@ -112,6 +122,8 @@ final class MeetingsDetailView: NSView {
         preservingTab: Bool = false
     ) async {
         let previousTab = currentTab
+        let failed = editBridge?.failedEdit(for: id)
+        let noteMarkdown = failed?.event.markdown ?? noteMarkdown
         let noteBlocks = MeetingNoteMarkdownParser.parse(noteMarkdown)
 
         let transcriptBlocks: [NoteBlock]
@@ -132,9 +144,10 @@ final class MeetingsDetailView: NSView {
             noteBlocks: noteBlocks,
             transcriptBlocks: transcriptBlocks,
             hasTranscript: hasTranscript,
-            version: version,
+            version: failed?.event.clientVersion ?? version,
             transcriptCopyText: transcript.map(TranscriptMarkdownFormatter.plainText) ?? ""
         )
+        model.saveIssue = failed?.message
         showTab(preservingTab ? previousTab : .note)
     }
 
@@ -240,6 +253,29 @@ final class MeetingDetailModel: ObservableObject {
     /// Raw note markdown — the source the editor edits and the renderer parses.
     private(set) var noteMarkdown = ""
     private(set) var version = 1
+    @Published var saveIssue: String?
+    var onDiscardFailedEdit: ((UUID) -> Void)?
+
+    func acknowledge(_ result: MeetingsEditBridge.SaveResult, base: Int) {
+        switch result {
+        case .failed(let message): saveIssue = message
+        case .deleted: saveIssue = nil
+        case .saved(let savedVersion):
+            saveIssue = nil
+            // A concurrent continuation needs the full merged snapshot.
+            if savedVersion - 1 == base { version = savedVersion }
+        }
+    }
+
+    func cancelFromEditor() {
+        if saveIssue != nil, let id = currentMeetingId {
+            saveIssue = nil
+            cancelEdit()
+            onDiscardFailedEdit?(id)
+        } else {
+            cancelEdit()
+        }
+    }
 
     /// Called on Done with the edited markdown + base version. Wired by
     /// `MeetingsDetailView` to the edit bridge.
@@ -267,6 +303,7 @@ final class MeetingDetailModel: ObservableObject {
         transcriptCopyText: String = ""
     ) {
         currentMeetingId = id
+        saveIssue = nil
         unavailableMessage = nil
         unavailableIsLoading = false
         onRetryNotes = nil
@@ -289,6 +326,7 @@ final class MeetingDetailModel: ObservableObject {
     /// and, worse, leave edits attached to the previous meeting id.
     func loadUnavailable(id: UUID, message: String, isLoading: Bool = false) {
         currentMeetingId = id
+        saveIssue = nil
         unavailableMessage = message
         unavailableIsLoading = isLoading
         noteMarkdown = ""
@@ -321,6 +359,7 @@ final class MeetingDetailModel: ObservableObject {
         noteBlocks = MeetingNoteMarkdownParser.parse(markdown)
         noteProtocol = MeetingProtocolParser.parse(markdown)
         isEditing = false
+        saveIssue = nil
         onSave?(markdown, version)
         onEditingFinished?()
     }
@@ -400,6 +439,11 @@ struct MeetingDetailContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top) {
+            if let issue = model.saveIssue, model.activeTab == .note {
+                Text(issue).font(.callout).foregroundStyle(.red).padding(.horizontal, 16)
+            }
+        }
     }
 
     private func unavailable(_ message: String) -> some View {
@@ -572,7 +616,7 @@ struct MeetingDetailContentView: View {
     private var editor: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button { model.cancelEdit() } label: {
+                Button { model.cancelFromEditor() } label: {
                     Text("Cancel")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(MacSettingsTheme.text2)

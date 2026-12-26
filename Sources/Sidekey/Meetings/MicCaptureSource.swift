@@ -1,4 +1,5 @@
 import AVFoundation
+import WhytapAudioTap
 import Foundation
 import os.log
 
@@ -48,15 +49,8 @@ final class AVAudioEngineMicOperator: MicEngineOperating, @unchecked Sendable {
             tapFormat?.sampleRate ?? 0,
             tapFormat?.channelCount ?? 0
         )
-        inputNode.installTap(
-            onBus: 0,
-            bufferSize: 1024,
-            format: tapFormat
-        ) { buffer, _ in
-            onBuffer(buffer)
-        }
-
         do {
+            try Self.installTap(on: inputNode, format: tapFormat, onBuffer: onBuffer)
             try engine.start()
         } catch {
             inputNode.removeTap(onBus: 0)
@@ -65,6 +59,16 @@ final class AVAudioEngineMicOperator: MicEngineOperating, @unchecked Sendable {
             }
             engine.reset()
             throw error
+        }
+    }
+
+    /// Device changes can invalidate the format between measurement and
+    /// installation. The shared Objective-C wrapper catches AVFAudio's
+    /// exception and lets the existing retry loop acquire a new format.
+    static func installTap(on input: AVAudioNode, format: AVAudioFormat?,
+                           onBuffer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+        guard let format, WhytapInstallInputTap(input, format, { buffer, _ in onBuffer(buffer) }) else {
+            throw StreamingAudioEngineError.invalidInputFormat
         }
     }
 
@@ -82,7 +86,7 @@ final class AVAudioEngineMicOperator: MicEngineOperating, @unchecked Sendable {
 /// Screen Recording indicator.
 final class MicCaptureSource: MicSourcing, @unchecked Sendable {
     private static let log = OSLog(subsystem: "com.sidekey.meetings", category: "recorder")
-    private static let restartRetryDelaysNanoseconds: [UInt64] = [
+    static let restartRetryDelaysNanoseconds: [UInt64] = [
         0,
         750_000_000,
         1_500_000_000,
@@ -115,12 +119,15 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
     private var converterInputSignature: MicInputFormatSignature?
     private var gainProcessor = MicSampleGainProcessor()
     private var isCaptureRequested = false
+    private var captureEpoch: UInt64 = 0
+    private let retryDelays: [UInt64]
+    private let routeDebounce: UInt64
+    private let onUnavailable: @MainActor @Sendable () -> Void
     private var isRunning = false
-    /// True while `start()` is awaiting off-main engine work. Closes the
-    /// re-entrancy window a second `start()` would otherwise slip through
-    /// (the window predates this flag — `ensureMicrophoneAccess` already
-    /// suspended — but widens with the engine hop).
-    private var isStarting = false
+    /// Concurrent callers in one recording interval share a real result.
+    /// Resume after a Stop waits for the old engine work to finish, then
+    /// acquires the microphone for its own interval.
+    @MainActor private var starting: (epoch: UInt64, task: Task<Void, Error>)?
     private var configurationObserver: NSObjectProtocol?
 
     /// Session counter for meeting-health telemetry (Task 7): every time the
@@ -135,7 +142,7 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
     private(set) var inputRouteChangeCount = 0
 
     private lazy var restartMonitor = AudioCaptureRestartMonitor(
-        debounceNanoseconds: MicRouteChangePolicy.restartDebounceNanoseconds
+        debounceNanoseconds: routeDebounce
     ) { [weak self] in
         await self?.restartAfterConfigurationChange()
     }
@@ -149,11 +156,17 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
     ///     no-op so `start()` reaches the engine path headlessly.
     init(
         engineOperator: MicEngineOperating = AVAudioEngineMicOperator(),
+        retryDelays: [UInt64] = MicCaptureSource.restartRetryDelaysNanoseconds,
+        routeDebounce: UInt64 = MicRouteChangePolicy.restartDebounceNanoseconds,
+        onUnavailable: @escaping @MainActor @Sendable () -> Void = {},
         ensureAccess: @escaping @Sendable () async throws -> Void = {
             try await MicCaptureSource.ensureMicrophoneAccess()
         }
     ) {
         self.engineOperator = engineOperator
+        self.retryDelays = retryDelays
+        self.routeDebounce = routeDebounce
+        self.onUnavailable = onUnavailable
         self.ensureAccess = ensureAccess
         self.targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -183,24 +196,31 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
 
     @MainActor
     func start() async throws {
-        guard !isRunning, !isStarting else {
-            isCaptureRequested = true
-            return
-        }
-
-        // Request BEFORE the first suspension so a concurrent stop() is the
-        // later call and wins: each `guard isCaptureRequested` below honors
-        // it after the corresponding await.
         isCaptureRequested = true
-        isStarting = true
-        defer { isStarting = false }
+        let epoch = captureEpoch
+        while let active = starting {
+            if active.epoch == epoch { return try await active.task.value }
+            _ = await active.task.result
+            guard captureEpoch == epoch else { return }
+        }
+        guard !isRunning else { return }
+        let task = Task { @MainActor in
+            defer { self.starting = nil }
+            try await self.startEngine(epoch: epoch)
+        }
+        starting = (epoch, task)
+        try await task.value
+    }
 
+    @MainActor
+    private func startEngine(epoch: UInt64) async throws {
+        guard captureEpoch == epoch else { return }
         // Gate on microphone permission. Without this, a denied/undetermined
         // grant leaves the input node with an invalid format -> the converter
         // is nil -> zero samples are produced, and the recording runs but
         // captures nothing (silent failure). Surface it instead.
         try await ensureAccess()
-        guard isCaptureRequested else { return }
+        guard captureEpoch == epoch else { return }
 
         resetConverter()
 
@@ -222,7 +242,7 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
             throw error
         }
 
-        guard isCaptureRequested else {
+        guard captureEpoch == epoch else {
             // stop() arrived while the engine was starting off-main —
             // honor it instead of leaving a live capture nobody asked for.
             await runEngineWork { engineOperator.stopCapture() }
@@ -237,6 +257,7 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
 
     @MainActor
     func stop() async {
+        captureEpoch &+= 1
         isCaptureRequested = false
         restartMonitor.setActive(false)
         guard isRunning else { return }
@@ -246,7 +267,10 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
 
     @MainActor
     private func restartAfterConfigurationChange() async {
-        guard isCaptureRequested, isRunning else { return }
+        // After the last failed restart the engine is stopped, but the
+        // recording is still requesting input. A new route gets a fresh try.
+        guard isCaptureRequested, starting == nil else { return }
+        let epoch = captureEpoch
         inputRouteChangeCount += 1
         restartMonitor.setActive(false)
         os_log(
@@ -254,15 +278,13 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
             log: Self.log,
             type: .info
         )
-        await stopEngine()
+        if isRunning { await stopEngine() }
 
-        let retrier = AudioCaptureRestartRetrier(
-            delaysNanoseconds: Self.restartRetryDelaysNanoseconds
-        )
+        let retrier = AudioCaptureRestartRetrier(delaysNanoseconds: retryDelays)
         do {
             try await retrier.run(
                 operation: { attempt in
-                    guard self.isCaptureRequested else {
+                    guard self.isCaptureRequested, self.captureEpoch == epoch else {
                         throw CancellationError()
                     }
                     try await self.start()
@@ -284,14 +306,16 @@ final class MicCaptureSource: MicSourcing, @unchecked Sendable {
                 }
             )
         } catch is CancellationError {
-            restartMonitor.setActive(false)
+            if isCaptureRequested, captureEpoch == epoch { restartMonitor.setActive(true) }
             os_log(
                 "MicCaptureSource: restart after configuration change cancelled",
                 log: Self.log,
                 type: .info
             )
         } catch {
-            restartMonitor.setActive(false)
+            guard isCaptureRequested, captureEpoch == epoch else { return }
+            restartMonitor.setActive(true)
+            onUnavailable()
             os_log(
                 "MicCaptureSource: restart after configuration change exhausted retries %{public}@",
                 log: Self.log,

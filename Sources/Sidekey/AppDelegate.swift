@@ -600,7 +600,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if finishingMeetingForQuit { return .terminateLater }
-        if let meetingsCoordinator, meetingsCoordinator.hasRecordingInProgress {
+        if let meetingsCoordinator, meetingsCoordinator.needsSaveBeforeQuit {
             finishingMeetingForQuit = true
             Task {
                 let ready = await meetingsCoordinator.finishRecordingForQuit()
@@ -610,7 +610,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if !ready {
                     let alert = NSAlert()
                     alert.messageText = "Whytap Couldn’t Save the Meeting"
-                    alert.informativeText = "Whytap is still open. Check that you have free disk space, then try quitting again."
+                    alert.informativeText = "Whytap is still open. Check your meeting edits and available disk space, then try quitting again."
                     alert.runModal()
                 }
             }
@@ -4535,10 +4535,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the same `MicInUseProbing` protocol downstream relies on.
         let micProbe: MicInUseProbing = MeetingContextActiveProbe()
         let vadAdapter = SileroVADAdapter()
-        let systemAudioSource = CoreAudioSystemAudioSource()
+        let report: @MainActor @Sendable (String) -> Void = { message in
+            Task { @MainActor in
+                let alert = NSAlert()
+                alert.messageText = "Meeting Recording"
+                alert.informativeText = message
+                alert.runModal()
+            }
+        }
+        let outputUnavailable: @MainActor @Sendable () -> Void = {
+            report("System audio capture failed. Check System Audio Recording access and the output device.")
+        }
+        let systemAudioSource = CoreAudioSystemAudioSource(onUnavailable: outputUnavailable)
         let vadProbe = SystemAudioVADProbe(
             vad: vadAdapter,
-            audioSource: systemAudioSource
+            audioSource: systemAudioSource,
+            onUnavailable: outputUnavailable
         )
         let detector = MeetingDetector(
             micProbe: micProbe,
@@ -4567,7 +4579,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let stagingRoot = Self.meetingsStagingRoot()
         let recorderFactory: MeetingsCoordinator.RecorderFactory = { meetingId in
             MeetingRecorder(
-                micSource: MicCaptureSource(),
+                micSource: MicCaptureSource(onUnavailable: {
+                    report("Microphone capture stopped. Check the input device or select another microphone.")
+                }),
                 systemSource: vadProbe,
                 micInUseProbe: micProbe,
                 stagingRoot: stagingRoot
@@ -4602,6 +4616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             meetingsEnabled: { UserPreferencesCache.shared.currentMeetingsEnabled },
             enableMeetingsCapability: { UserPreferencesCache.shared.setMeetingsEnabled(true) }
         )
+        coordinator.onRecordingProblem = report
         self.meetingsCoordinator = coordinator
         self.meetingsStore = store
         self.meetingPillController = pill

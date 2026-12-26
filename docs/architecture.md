@@ -467,6 +467,14 @@ Edit after Drop:
   extending the edit. Text marker lengths can confirm the end of a new
   paragraph even when the editor counts an extra separator.
   WHY: docs/decisions/2026-12-22-drop-edit-lines.md
+  A missed AX focus response can hide the hint without revoking its
+  original deadline. Recheck the same field, caret and exact text before
+  starting the repeat. A different field ends the offer. Reconcile block
+  separators only when the editor and every paragraph prove their lengths.
+  Measure adjacent text nodes in order. Reuse row positions while scrolling,
+  clipping to the field. When Chromium clips both edges, DropEditScroll
+  tracks wheel movement over that field and realigns to visible edges.
+  WHY: docs/decisions/2026-12-26-drop-edit-scroll.md
   DropEditGlow tracks the editor and preserves the sweep during reflow.
   During a continuous Edit, the highlight follows confirmation without
   delaying delivery. The final-only path can also animate before the paste.

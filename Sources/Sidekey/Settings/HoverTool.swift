@@ -94,7 +94,7 @@ enum HoverToolRegistry {
                                  description: "Start or stop a meeting recording")
         case .monitor:
             return HoverToolInfo(title: "Dash", sfSymbol: "rectangle.3.group", kind: .inlinePanel,
-                                 description: "View custom boards, reports and server status")
+                                 description: "View custom dashboards, metrics and server status")
         case .brightness:
             return HoverToolInfo(title: "Display", sfSymbol: "sun.max", kind: .inlinePanel,
                                  description: "Screen brightness and Extra boost")

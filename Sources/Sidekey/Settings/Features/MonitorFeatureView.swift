@@ -23,11 +23,11 @@ struct MonitorFeatureView: View {
                                                                     preferences: environment.hotkeys))
     }
 
-    static let about = "Open a report from a task or keep an eye on live numbers. "
+    static let about = "Track metrics, trends and server status in Dash. "
         + "Each board can have its own layout and size."
 
-    static let promptText = "Give this prompt to your coding agent. Describe what you want to see "
-        + "and name a task if you want the board attached to it."
+    static let promptText = "Give this prompt to your coding agent. Describe the metrics to track "
+        + "and where to get the data."
 
     private var isEmpty: Bool { store.dashboards.isEmpty && !store.serverStatusListed }
 
@@ -87,7 +87,7 @@ struct MonitorFeatureView: View {
                 MacCard {
                     if isEmpty {
                         MacRow(title: "No dashboards yet",
-                               subtitle: "Ask a coding agent for a report or live readings. Server status "
+                               subtitle: "Choose the metrics you want to track. Server status "
                                    + "(CPU, RAM, load and GPU) appears once your servers are set up.") { EmptyView() }
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -143,7 +143,7 @@ struct MonitorFeatureView: View {
             Row(id: dashboard.id, title: dashboard.title,
                 subtitle: dashboard.subtitle.isEmpty ? nil : dashboard.subtitle,
                 systemImage: dashboard.systemImage, state: dashboard.html != nil && dashboard.updatedAt == nil
-                    ? "Report" : stateText(dashboard.freshness(at: now)))
+                    ? "Snapshot" : stateText(dashboard.freshness(at: now)))
         }
         return rows
     }

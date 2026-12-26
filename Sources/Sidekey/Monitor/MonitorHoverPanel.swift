@@ -63,7 +63,7 @@ struct MonitorHoverPanel: View {
                 HStack(spacing: 4) {
                     if let selectedID {
                         headerButton("arrow.up.left.and.arrow.down.right", "Open Dash in a window") {
-                            DashPresenter.open(id: selectedID)
+                            MonitorWindowController.shared.show(id: selectedID)
                         }
                         headerButton("arrow.clockwise", "Refresh dashboard") {
                             refreshTask?.cancel()
@@ -98,7 +98,7 @@ struct MonitorHoverPanel: View {
                 } else if let dashboard = selectedDashboard {
                     if dashboard.html != nil {
                         // A collector may replace an open native board with a document.
-                        MonitorDashboardRowButton(title: "Open Dash", action: { DashPresenter.open(id: dashboard.id) }) {
+                        MonitorDashboardRowButton(title: "Open Dash", action: { MonitorWindowController.shared.show(id: dashboard.id) }) {
                             Label("Open Dash", systemImage: "arrow.up.right.square").padding(10)
                         }
                     } else {
@@ -161,7 +161,7 @@ struct MonitorHoverPanel: View {
 
     /// Nothing to choose: no custom board and no servers set up.
     static let emptyTitle = "No dashboards yet"
-    static let emptyText = "Ask your coding agent to create a report, a task handoff or a live dashboard."
+    static let emptyText = "Ask your coding agent to create a dashboard for your metrics."
 
     static func pickerIsEmpty(serverStatusListed: Bool, dashboardCount: Int) -> Bool {
         !serverStatusListed && dashboardCount == 0
@@ -225,7 +225,7 @@ struct MonitorHoverPanel: View {
                               document: Bool = false, accent: String? = nil,
                               onDelete: @escaping () -> Void) -> some View {
         MonitorDashboardRowButton(title: title, action: {
-            if document { DashPresenter.open(id: id) }
+            if document { MonitorWindowController.shared.show(id: id) }
             else { selectedID = id }
         }) {
             HStack(spacing: 8) {

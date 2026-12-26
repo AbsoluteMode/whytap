@@ -604,8 +604,8 @@ enum FeatureCatalog {
                 clipCaption: "A build finishes and its notification appears beside the island.")
         case .monitor:
             return FeatureInfo(
-                feature: feature, name: "Dash", kind: "Custom boards and reports",
-                line: "See a task result, explore a report or check live readings on a board your agent designs.",
+                feature: feature, name: "Dash", kind: "Custom dashboards",
+                line: "Track live metrics and charts on a dashboard with its own layout.",
                 video: .monitor, hotkeys: [.tool(.monitor)], activation: .islandTools([.monitor]), place: .screen,
                 clipCaption: "Open Dash in the island and pick a board.")
         }

@@ -56,6 +56,10 @@ struct StreamingFinishGate {
     private var silenceRunMs: Double = 0
     private var tailMs: Double = 0
 
+    /// Flush buffered speech at the original sample boundary even if the
+    /// first block overlapped release and another callback is needed.
+    var reachedSampleLimit: Bool { tailMs >= maxTailMs }
+
     init(
         silenceHoldMs: Double = 140,
         maxTailMs: Double = 450,
@@ -89,7 +93,9 @@ struct StreamingFinishGate {
     /// once the tail is complete; keeps returning it afterwards
     /// (terminal) so late tap callbacks racing the dispatched stop are
     /// harmless.
-    mutating func observe(level: Float, durationMs: Double) -> FireReason? {
+    mutating func observe(
+        level: Float, durationMs: Double, elapsedSinceReleaseMs: Double? = nil
+    ) -> FireReason? {
         // Exact-zero levels are glitch frames (AudioMeter.normalize collapses
         // silent/dropped buffers to 0.0): a single one would pin the running
         // min and freeze the threshold at floorDelta, turning the adaptive
@@ -107,7 +113,10 @@ struct StreamingFinishGate {
         }
         if silenceRunMs >= silenceHoldMs {
             fired = .silence
-        } else if tailMs >= maxTailMs {
+        } else if reachedSampleLimit && (elapsedSinceReleaseMs ?? tailMs) >= maxTailMs {
+            // A buffer straddling Stop contributes its full duration to
+            // tailMs. Never charge the pre-release part to the hard cap.
+            // WHY: docs/decisions/2026-12-24-drop-stop-paste-latency.md
             fired = .maxTail
         }
         return fired

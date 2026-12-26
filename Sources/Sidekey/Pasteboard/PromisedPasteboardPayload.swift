@@ -58,6 +58,16 @@ final class PromisedPasteboardPayload: NSObject, NSPasteboardItemDataProvider {
     /// they neither record the dictation nor trigger the read signal.
     static let transientMarker = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
+    /// Inspect only advertised types. Reading bytes here would consume the
+    /// promised value before the paste target can signal its first read.
+    @MainActor
+    static func publishesText(on board: NSPasteboard, generation: Int) -> Bool {
+        guard let types = board.types, types.contains(.string), types.contains(transientMarker) else {
+            return false
+        }
+        return board.changeCount == generation
+    }
+
     private let payload: [NSPasteboard.PasteboardType: Data]
     private let onRead: () -> Void
 

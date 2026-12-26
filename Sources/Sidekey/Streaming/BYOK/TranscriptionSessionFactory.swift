@@ -57,7 +57,7 @@ struct TranscriptionSessionFactory {
         }
         let adapter = try makeAdapter(resolved)
         return DirectProviderStreamingSession(
-            audioEngine: StreamingAudioEngine(),
+            audioEngine: StreamingAudioEngine(realtimeDrop: feature == .dropFast || feature == .dropSmart),
             adapter: adapter,
             language: language,
             terms: vocab.terms,

@@ -33,7 +33,7 @@ struct DropEditDiagnostics: Sendable {
     }
 
     enum Outcome: String {
-        case confirmed, unchanged, blocked, unconfirmed
+        case confirmed, unchanged, blocked, unconfirmed, partial
 
         init(delivered: Bool, mayHavePosted: Bool) {
             if delivered { self = mayHavePosted ? .confirmed : .unchanged }

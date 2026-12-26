@@ -307,6 +307,57 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
+    func testAuxiliaryRowsClearTheVoiceOrbWithoutMovingWhenSpeechStarts() {
+        let area = CGRect(x: -1460, y: -700, width: 1440, height: 868)
+        for side in sides {
+            for fraction: CGFloat in [0, 0.5, 1] {
+                let anchor = EdgeAnchor(side: side, fraction: fraction)
+                let ring = anchor.inputLayout(in: area).ring
+                let clearance = ring.insetBy(dx: -8, dy: -8)
+                var last: EdgeCommandLayout?
+                for mode: VoiceOrbMode? in [nil, .dropVoice, .dropProcessing, .agentVoice, .agentProcessing] {
+                    let status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                               voice: mode, indicatorOnly: true)
+                    let surface = EdgePresentation(fan: nil, showsIsland: true, wide: false,
+                                                   leading: false, indicator: status)
+                    let layout = EdgeCommandLayout(anchor: anchor, in: area, compact: anchor.compactFrame(in: area),
+                        presentation: surface, bandHeight: 198, wingWidth: 0, answerSize: .zero)
+                    XCTAssertEqual(layout.row, IslandCasePin.closeFrame(in: layout.compact))
+                    XCTAssertTrue(area.contains(layout.drawer))
+                    XCTAssertTrue(area.contains(layout.row))
+                    XCTAssertFalse(clearance.intersects(layout.row))
+                    XCTAssertFalse(clearance.intersects(layout.drawer))
+                    if let last {
+                        XCTAssertEqual(layout.row, last.row)
+                        XCTAssertEqual(layout.drawer, last.drawer)
+                    }
+                    last = layout
+                }
+            }
+        }
+    }
+
+    func testAnswerCrossHasNoIdleVoiceRingWithOrWithoutEscape() throws {
+        let area = CGRect(x: 0, y: 0, width: 220, height: 126)
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+        for showsEscape in [false, true] {
+            let model = EdgeFanModel()
+            model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: .right, fraction: 0.5), slots: [], in: area)
+            model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                         closesAnswer: true, showsAnswerEscape: showsEscape)
+            let view = EdgeFanView(model: model, flow: flow, meeting: AppState()).background(Color.black)
+            let image = try FeaturesFixture.render(view, size: area.size, dark: true, settle: 0.08)
+            let target = model.layout.rect(.closeAnswer, open: true)
+            let scale = CGFloat(image.pixelsWide) / area.width
+            // The old white orb crossed these side points. A bare cross and the Esc key do not.
+            for x in [target.midX - 17, target.midX + 17] {
+                let pixel = try XCTUnwrap(image.colorAt(x: Int(scale * x),
+                    y: Int(scale * (area.maxY - target.midY)))?.usingColorSpace(.sRGB))
+                XCTAssertLessThan(pixel.redComponent, 0.5)
+            }
+        }
+    }
+
     func testAgentWingAndAdjacentAnswerFitAndMatchDrawerHitArea() {
         for side in sides {
             for fraction: CGFloat in [0, 0.48, 0.55, 1] {
@@ -328,7 +379,7 @@ final class EdgeFanTests: XCTestCase {
                 XCTAssertFalse(answer.intersects(drawer))
                 XCTAssertEqual(min(abs(drawer.minX - answer.maxX), abs(answer.minX - drawer.maxX)), 8)
                 let row = EdgePresentation(fan: nil, showsIsland: true, wide: false, leading: edge.opensRight)
-                XCTAssertEqual(row.row(in: pill).width, IslandFrameLayout.leftSideWidth + IslandFrameLayout.rightSideWidth)
+                XCTAssertEqual(row.row(in: pill).width, IslandFrameLayout.rightSideWidth)
                 XCTAssertTrue(pill.contains(row.row(in: pill)))
             }
         }

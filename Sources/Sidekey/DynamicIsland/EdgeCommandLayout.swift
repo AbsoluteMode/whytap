@@ -48,7 +48,7 @@ struct EdgeCommandLayout {
             offset = .zero
         } else {
             let orb = anchor.orbCenter(in: area)
-            let inset = presentation.fan != nil ? Self.ringInset : Self.outerInset
+            let inset = presentation.boundaryInset
             var x = orb.x - primary.midX
             var y = orb.y - primary.midY
             switch anchor.side {
@@ -66,6 +66,9 @@ struct EdgeCommandLayout {
                 x = anchor.opensRight ? min(x, area.maxX - room - primary.maxX)
                                       : max(x, area.minX + room - primary.minX)
             }
+            // Keep the full indicator footprint free when the group must
+            // shift to fit. Use only the available room on a small screen.
+            let area = Self.commandArea(in: area, anchor: anchor, presentation: presentation, group: group)
             let marginX = min(10, max(0, (area.width - group.width) / 2))
             let marginY = min(10, max(0, (area.height - group.height) / 2))
             offset = CGPoint(
@@ -80,5 +83,22 @@ struct EdgeCommandLayout {
         self.drawer = place(drawer)
         self.row = place(row)
         self.answer = place(answer)
+    }
+
+    private static func commandArea(in area: CGRect, anchor: EdgeAnchor,
+                                    presentation: EdgePresentation, group: CGRect) -> CGRect {
+        guard presentation.indicator != nil else { return area }
+        let room = anchor.side.horizontal ? area.height - group.height : area.width - group.width
+        // Layout already adds the standard outer inset on each side.
+        let reserved = min(presentation.boundaryInset - outerInset, max(0, room - 2 * outerInset))
+        let edge: CGRectEdge
+        switch anchor.side {
+        case .left: edge = .minXEdge
+        case .right: edge = .maxXEdge
+        case .top: edge = .maxYEdge
+        case .bottom: edge = .minYEdge
+        case .notch: return area
+        }
+        return area.divided(atDistance: reserved, from: edge).remainder
     }
 }

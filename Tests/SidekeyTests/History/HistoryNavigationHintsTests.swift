@@ -220,12 +220,28 @@ extension HistoryNavigationHintsTests {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: delay))
             host.layoutSubtreeIfNeeded()
         }
-        func snapshot(_ name: String) throws {
-            guard let path = ProcessInfo.processInfo.environment["WHYTAP_HISTORY_RENDER_DIR"] else { return }
-            let directory = URL(fileURLWithPath: path)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        func snapshot(_ name: String, duringPress: Bool = false) throws {
+            let path = ProcessInfo.processInfo.environment["WHYTAP_HISTORY_RENDER_DIR"]
+            guard duringPress || path != nil else { return }
             let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: image)
+            if duringPress {
+                // Check the header and the leading edge of each entry. The
+                // synthetic image thumbnails intentionally retain their color.
+                let scale = CGFloat(image.pixelsWide) / host.bounds.width
+                var tinted = 0
+                for y in Int(20 * scale)..<Int(253 * scale) {
+                    let right = y < Int(55 * scale) ? 315 : 132
+                    for x in Int(18 * scale)..<Int(CGFloat(right) * scale) {
+                        guard let pixel = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                        if pixel.blueComponent - pixel.redComponent > 0.10 { tinted += 1 }
+                    }
+                }
+                XCTAssertEqual(tinted, 0, "Unexpected blue feedback in \(name)")
+            }
+            guard let path else { return }
+            let directory = URL(fileURLWithPath: path)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try XCTUnwrap(image.representation(using: .png, properties: [:]))
                 .write(to: directory.appendingPathComponent("history-\(name).png"))
         }
@@ -239,15 +255,22 @@ extension HistoryNavigationHintsTests {
         settle()
         XCTAssertEqual(keys.activeCard, clipboard.first)
         XCTAssertTrue(keys.handle(keyCode: 123))
-        settle(0.26)
+        settle(0.05)
+        try snapshot("key-drop", duringPress: true)
+        settle(0.21)
         XCTAssertEqual(keys.activeCard, drops.first)
         try snapshot("drop")
         XCTAssertTrue(keys.handle(keyCode: 125))
         settle(0.06)
         XCTAssertEqual(keys.activeCard, drops[1])
-        try snapshot("down")
+        try snapshot("down", duringPress: true)
+        XCTAssertTrue(keys.handle(keyCode: 126))
+        settle(0.05)
+        try snapshot("up", duringPress: true)
         XCTAssertTrue(keys.handle(keyCode: 123))
-        settle(0.26)
+        settle(0.05)
+        try snapshot("key-agent", duringPress: true)
+        settle(0.21)
         XCTAssertEqual(keys.activeCard, agents.first)
         try snapshot("agent")
         XCTAssertTrue(keys.handle(keyCode: 123))
@@ -270,6 +293,7 @@ extension HistoryNavigationHintsTests {
                 settle(0.04)
             }
             XCTAssertEqual(keys.activeCard?.id, card.id, line: line)
+            try snapshot("click-\(Int(x))", duringPress: true)
         }
         try click(76, expect: agents[0])      // No left arrow on Agent.
         try click(128, expect: drops[0])      // Agent →

@@ -181,9 +181,25 @@ final class DropEditScrollTests: XCTestCase {
                                                wheel1: amount, wheel2: 0, wheel3: 0))
                 let event = try XCTUnwrap(NSEvent(cgEvent: cg))
                 let expected = CGFloat(amount) * (unit == .pixel ? 1 : 40)
-                XCTAssertEqual(DropEditScroll.distance(event, inCodex: true), expected, accuracy: 0.01)
+                XCTAssertEqual(DropEditScroll.distance(event, inCodex: true, viewportHeight: 240),
+                               expected, accuracy: 0.01)
             }
         }
+    }
+
+    func testCompactCodexLimitsEachDiscreteStepButKeepsPreciseMovement() throws {
+        func distance(_ unit: CGScrollEventUnit, _ amount: Int32, _ height: CGFloat) throws -> CGFloat {
+            let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: unit, wheelCount: 1,
+                                           wheel1: amount, wheel2: 0, wheel3: 0))
+            let event = try XCTUnwrap(NSEvent(cgEvent: cg))
+            return DropEditScroll.distance(event, inCodex: true, viewportHeight: height)
+        }
+        XCTAssertEqual(try distance(.line, 1, 30), 30)
+        XCTAssertEqual(try distance(.line, -3, 30), -30)
+        XCTAssertEqual(try distance(.line, 1, 76), 40)
+        XCTAssertEqual(try distance(.line, -3, 76), -76)
+        XCTAssertEqual(try distance(.pixel, 120, 30), 120)
+        XCTAssertEqual(try distance(.pixel, -160, 30), -160)
     }
 
     func testDoubleClippingKeepsTheFirstMeasuredBaselineWithFractionalScroll() throws {
@@ -260,6 +276,25 @@ final class DropEditScrollTests: XCTestCase {
         XCTAssertEqual(rows.first?.local, NSRange(location: 0, length: 97))
         XCTAssertEqual(rows.last?.local, NSRange(location: 31_942, length: 58))
         XCTAssertEqual(try XCTUnwrap(rows.last).inkRect.width, 484, accuracy: 1)
+    }
+
+    func testLeadingSpacesStayOutsideInkAfterRestartingTheTypesetter() throws {
+        let line = "  Отправлю новый вариант в пятницу утром."
+        let text = Array(repeating: line, count: 180).joined(separator: "\n")
+        let style = NSAttributedString(string: text, attributes: [
+            .init("AXFont"): ["AXFontSize": 16], .kern: 0
+        ])
+        let width = ceil((line as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 16)]).width)
+        let block = DropEditTarget.TextBlock(rect: CGRect(x: 100, y: 123, width: width, height: 117),
+                                              paragraph: CGRect(x: 100, y: 120, width: 600, height: 120),
+                                              blankLineAdvance: 24)
+        let rows = block.lines(for: text, style: style, budget: .milliseconds(200))
+        XCTAssertEqual(rows.count, 180)
+        let first = try XCTUnwrap(rows.first)
+        let last = try XCTUnwrap(rows.last)
+        XCTAssertGreaterThan(first.inkRect.minX, first.rect.minX)
+        XCTAssertGreaterThan(last.local.location, 4096)
+        XCTAssertEqual(last.inkRect.minX, first.inkRect.minX, accuracy: 0.01)
     }
 
     func testSecondAndThirdDropReuseTheTailMeasuredAtTheOppositeEdge() async throws {

@@ -481,7 +481,8 @@ extension DropEditTarget.TextBlock {
                         trailing = max(0, CTLineGetTypographicBounds(full, nil, nil, nil) - width)
                     }
                     let start = ns.rangeOfCharacter(from: .whitespacesAndNewlines.inverted, range: local)
-                    let leading = start.location > offset ? CTLineGetOffsetForStringIndex(line, start.location, nil) : 0
+                    let leading = start.location > offset
+                        ? CTLineGetOffsetForStringIndex(line, start.location - base, nil) : 0
                     let visible = indent + width
                     widest = max(widest, visible)
                     widestWithSpaces = max(widestWithSpaces, visible + trailing)

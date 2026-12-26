@@ -30,7 +30,10 @@ field while its offer or recording watcher lives. For Codex, follow
 [Chromium's macOS wheel conversion](https://chromium.googlesource.com/chromium/src/+/main/components/input/web_input_event_builders_mac.mm)
 for continuous input and its
 [Cocoa tick size](https://chromium.googlesource.com/chromium/src/+/main/ui/events/cocoa/cocoa_event_utils.h)
-for a discrete wheel. Bound the offset by the measured paragraph and
+for a discrete wheel. In a two-row field a 40 pt tick can move only 30 pt.
+Match the [scroller limit](https://chromium.googlesource.com/chromium/src/+/main/cc/input/input_handler.cc)
+per discrete event. In the same field continuous input can move farther
+than one viewport. Bound the offset by the measured paragraph and
 recalibrate at either visible edge. A scrollbar
 drag or a programmatic scroll between identical clipped frames can still
 be invisible to Accessibility. Leave host accessibility settings alone.

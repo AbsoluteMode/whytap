@@ -23,13 +23,15 @@ final class DropEditScroll {
         NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.openai.codex"
     }
 
-    static func distance(_ event: NSEvent, inCodex: Bool) -> CGFloat {
+    static func distance(_ event: NSEvent, inCodex: Bool, viewportHeight: CGFloat) -> CGFloat {
         guard let cg = event.cgEvent else { return 0 }
         if inCodex {
             // Chromium's WebMouseWheelEventBuilder uses the point delta
-            // only for continuous devices. A discrete Cocoa tick is 40 px.
+            // only for continuous devices. A discrete Cocoa tick is 40 px,
+            // limited to one viewport per event even in a two-row editor.
             if cg.getIntegerValueField(.scrollWheelEventIsContinuous) == 0 {
-                return event.deltaY * 40
+                let delta = event.deltaY * 40
+                return min(viewportHeight, max(-viewportHeight, delta))
             }
             return CGFloat(cg.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
         }
@@ -45,10 +47,10 @@ final class DropEditScroll {
         let pid = target.recipient.pid
         let codex = Self.isCodex(pid)
         return NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, let point = event.cgEvent?.location, self.frame?.contains(point) == true,
+            guard let self, let frame = self.frame, let point = event.cgEvent?.location, frame.contains(point),
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                   event.modifierFlags.intersection([.command, .control, .shift]).isEmpty else { return }
-            self.move(by: Self.distance(event, inCodex: codex))
+            self.move(by: Self.distance(event, inCodex: codex, viewportHeight: frame.height))
         }
     }
 

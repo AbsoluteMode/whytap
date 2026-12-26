@@ -41,6 +41,21 @@ struct IslandDeliveryFailureView: View {
         }
     }
 
+    private struct MessageInset: ViewModifier {
+        @Environment(\.islandEdgeStyle) private var edge
+
+        @ViewBuilder func body(content: Content) -> some View {
+            if edge {
+                // Edge has no leading orb slot to absorb overflow at the cap.
+                let limit = IslandFrameLayout.agentWingDeliveryFailedWidth - 2 * horizontalPadding
+                    - 2 * spacing - retryWidth - closeWidth
+                content.frame(maxWidth: limit).frame(maxWidth: .infinity, alignment: .trailing)
+            } else {
+                content
+            }
+        }
+    }
+
     private var content: some View {
         HStack(spacing: Self.spacing) {
             Text(message)
@@ -49,6 +64,7 @@ struct IslandDeliveryFailureView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(MessageInset())
             DeliveryFailureAction(label: "Retry delivery", symbol: "arrow.clockwise",
                 width: Self.retryWidth, hitBridge: hitBridge, hitAction: .retry, action: onRetry)
             DeliveryFailureAction(label: "Dismiss failed dictation", symbol: "xmark",
@@ -68,6 +84,7 @@ private struct DeliveryFailureAction: View {
     let hitAction: IslandHoverHitTargetID.DeliveryFailureAction
     let action: () -> Void
     @FocusState private var focused: Bool
+    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
@@ -79,7 +96,17 @@ private struct DeliveryFailureAction: View {
         }
     }
 
-    private var button: some View {
+    @ViewBuilder private var button: some View {
+        if edge && hitAction == .dismiss {
+            EdgeCloseButton(width: width, height: IslandDeliveryFailureView.controlHeight,
+                            showsEscape: false, label: label, action: action)
+                .help(label)
+        } else {
+            actionButton
+        }
+    }
+
+    private var actionButton: some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: symbol)

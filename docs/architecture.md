@@ -1726,6 +1726,13 @@ Edge placement (Settings → General → Island position)
   the answer's Close action before hover. Its Esc hint uses the same
   AppState.canCloseAnswerWithEscape decision as the Notch wing and the
   keyboard handler. Voice activity owns the ring during dictation.
+  EdgeCloseLabel draws the close glyph and optional Esc key for the Edge
+  fan, Case, Agent and failed Drop. Each controller keeps its own action.
+  EdgePresentation.displayedFan can supply a passive boundary indicator
+  while an auxiliary row owns input. That row uses only the right band.
+  EdgeCommandLayout reserves the voice footprint through recording and
+  processing so the pinned editor stays under the pointer. The Notch keeps
+  both bands and its original close controls.
   UsefulActionRow keeps typed actions and legacy links aligned while
   UsefulLinksRollingHintView cycles the selected item's shortcuts.
   IslandScreenResolver adds the optional EdgeAnchor to its selected screen.

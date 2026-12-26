@@ -16,13 +16,18 @@ final class IslandDeliveryFailureViewTests: XCTestCase {
     }
 
     func testFirstMouseSeparatesRetryCloseAndTextWithDrawerClosed() {
+        for edge in [true, false] { checkDeliveryTargets(edge: edge) }
+    }
+
+    private func checkDeliveryTargets(edge: Bool) {
         let bridge = IslandHoverHitBridge()
         bridge.setEnabled(false); bridge.setSurface(.result); bridge.setContext("closed-drawer")
         var retries = 0, dismisses = 0
         let message = IslandAgentFlowStore.deliveryFailedMessage
         let width = IslandDeliveryFailureView.faceWidth(message: message)
         let host = NSHostingView(rootView: IslandDeliveryFailureView(message: message, height: 32,
-            hitBridge: bridge, onRetry: { retries += 1 }, onDismiss: { dismisses += 1 }))
+            hitBridge: bridge, onRetry: { retries += 1 }, onDismiss: { dismisses += 1 })
+            .environment(\.islandEdgeStyle, edge))
         let window = fixture(host: host, width: width)
         defer { window.close() }
         settle(host)

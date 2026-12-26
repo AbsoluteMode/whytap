@@ -303,25 +303,41 @@ struct IslandAgentWingView: View {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: feedback?.holding ?? true)) { _ in
                     let frame = feedback?.frame()
                     ZStack {
-                        // Idle feedback is passive. Escape still closes the answer.
-                        if showsEscape && !resultOnly {
-                            let mark = reduceMotion ? (frame == nil ? 0.0 : 1.0) : (frame?.opacity(reduceMotion: false) ?? 0)
-                            Text("Esc")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.65))
-                                .offset(x: -10 - 14 * mark)
-                        }
-                        if !resultOnly && (frame?.controls ?? 1) > 0 {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.85))
-                                .offset(x: showsEscape ? 12 : 0)
-                                .opacity(frame?.controls ?? 1)
-                                .accessibilityElement()
-                                .accessibilityLabel("Close")
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityAction { onCloseAnswer() }
-                                .accessibilityHidden(frame != nil)
+                        if edge {
+                            if !resultOnly && (frame?.controls ?? 1) > 0 {
+                                EdgeCloseButton(width: faceWidth, height: height, showsEscape: showsEscape,
+                                                label: "Close", action: onCloseAnswer)
+                                    .opacity(frame?.controls ?? 1)
+                                    .allowsHitTesting(frame == nil)
+                                    .accessibilityHidden(frame != nil)
+                            }
+                            if !resultOnly && showsEscape, let frame {
+                                EdgeCloseLabel.escape
+                                    .offset(x: -21)
+                                    .opacity(1 - frame.controls)
+                                    .allowsHitTesting(false)
+                            }
+                        } else {
+                            // Idle feedback is passive. Escape still closes the answer.
+                            if showsEscape && !resultOnly {
+                                let mark = reduceMotion ? (frame == nil ? 0.0 : 1.0) : (frame?.opacity(reduceMotion: false) ?? 0)
+                                Text("Esc")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.65))
+                                    .offset(x: -10 - 14 * mark)
+                            }
+                            if !resultOnly && (frame?.controls ?? 1) > 0 {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                    .offset(x: showsEscape ? 12 : 0)
+                                    .opacity(frame?.controls ?? 1)
+                                    .accessibilityElement()
+                                    .accessibilityLabel("Close")
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityAction { onCloseAnswer() }
+                                    .accessibilityHidden(frame != nil)
+                            }
                         }
                         if let frame {
                             ActionResultMark(.decision(frame))

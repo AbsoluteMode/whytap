@@ -185,7 +185,7 @@ travel and expansion. Keep labels and the remaining time readable.
 | Voice and meeting recording | Voice animates in place. The transcript grows inward. Stop and the timer stay together, clear of the transcript. |
 | Fast or Smart and a keyboard layout change | The panel and highlight move together on entry. Only the highlight changes position on repeat presses. Mode and keyboard layout feedback expire independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
-| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. When the ring can close the answer, show × at rest with Esc below it whenever Escape is available. |
+| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. When Close is available, center a plain × in the existing 48 pt target and show the Esc key below it only while Escape can close the answer. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
 | Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
 
@@ -1604,6 +1604,10 @@ In the island, + and the key pencil pin the selected project, clear the
 search filter and replace the project list with that project's keys. The editor
 stays mounted above the list when focus moves to another app. Save or Cancel
 returns to + Key in the same project. Esc and × in the right wing close the pin.
+On Edge the two share a single 70 pt control. The activity indicator stays
+at the screen boundary. The editor reserves its active size and an 8 pt gap
+so recording can start and stop without moving the form or its close target.
+The Notch retains its left orb and original inline hint.
 A vault lock discards the draft and removes the pin.
 
 A connected harness can request the same form by project ID with a suggested
@@ -2230,6 +2234,8 @@ The persistent “Couldn't deliver” face keeps Retry and adds a separate × bu
 Close returns Drop to idle and discards only that failed take's in-memory retry
 payload and paste target; saved history is untouched. A stale Close is ignored
 once Retry or a fresh recording has started.
+Edge uses the shared plain × in its full 22 pt target and always keeps the leading
+inset, including at the width cap. Only the Notch has a left orb slot.
 
 The face measures its message and fixed Retry/Close footprints, with 12 pt edge
 insets and 8 pt gaps, up to the existing 290 pt cap. Long messages truncate before

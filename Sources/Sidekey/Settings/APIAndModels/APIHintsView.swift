@@ -67,7 +67,7 @@ struct APIHintsView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Add keys in API keys. Choose language and speech models in Models. Whytap Agent uses your API key.")
+            Text("Add keys in API keys. Choose language and speech models in Models. Whytap Agent uses your API key or your own server.")
                 .font(.system(size: 11.5))
                 .foregroundStyle(MacSettingsTheme.text2)
 

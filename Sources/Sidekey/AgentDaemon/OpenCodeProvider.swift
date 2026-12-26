@@ -44,6 +44,7 @@ final class OpenCodeProvider: CLIProvider {
     /// Anthropic's from its own item.
     static func readKeychainKey(_ provider: OpenCodeModelProvider) throws -> String? {
         switch provider {
+        case .server: return nil
         case .openRouter: return try OpenRouterLLMKeyStore().read()
         case .openAI: return ProviderKeyStore().read(account: ProviderAccount.openAIKeychainAccount)
         case .anthropic: return ProviderKeyStore().read(account: ProviderAccount.anthropicKeychainAccount)
@@ -58,6 +59,7 @@ final class OpenCodeProvider: CLIProvider {
 
     static func validate(_ provider: OpenCodeModelProvider, key: String) async -> ConnectOutcome {
         switch provider {
+        case .server: return .notInstalled
         case .openRouter: return await validateOpenRouterKey(key)
         case .anthropic: return await validateAnthropicKey(key)
         case .openAI:
@@ -174,7 +176,7 @@ final class OpenCodeProvider: CLIProvider {
             } catch {
                 return fail("workspace_error", "Couldn’t create the local OpenCode workspace.")
             }
-            var args = ["run", "--format", "json", "--model", "\(provider.openCodeID)/\(model)",
+            var args = ["run", "--format", "json", "--model", "\(provider.rawValue)/\(model)",
                         "--title", "Whytap"]
             if let session = resumeSessionID { args += ["--session", session] }
             if options.allowActions { args.append("--auto") }

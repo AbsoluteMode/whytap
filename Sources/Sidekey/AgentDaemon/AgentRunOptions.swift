@@ -1,29 +1,45 @@
 import Foundation
 
-/// The OpenCode provider an app-owned run goes to: the provider of the
-/// `Agent` route. There is no fallback from one to the other.
-enum OpenCodeModelProvider: String, Equatable, Sendable {
-    case openRouter = "openrouter"
-    case openAI = "openai"
+/// The Agent route. Custom servers are used only by the native runtime.
+/// Capture the selected endpoint with the turn, without its credential.
+enum OpenCodeModelProvider: Equatable, Sendable {
+    case openRouter
+    case openAI
     case anthropic
+    case server(ServerEndpoint)
 
-    /// OpenCode's provider id, the prefix of `--model <id>/<model>`.
-    var openCodeID: String { rawValue }
+    var rawValue: String {
+        switch self {
+        case .openRouter: return "openrouter"
+        case .openAI: return "openai"
+        case .anthropic: return "anthropic"
+        case .server: return "server"
+        }
+    }
+
+    var usesChatCompletions: Bool {
+        switch self {
+        case .openRouter, .server: return true
+        case .openAI, .anthropic: return false
+        }
+    }
 
     var displayName: String {
         switch self {
         case .openRouter: return "OpenRouter"
         case .openAI: return "OpenAI"
         case .anthropic: return "Anthropic"
+        case .server(let endpoint): return endpoint.displayName
         }
     }
 
     /// The variable OpenCode reads the key from (`{env:…}` in its config).
-    var keyEnvironmentName: String {
+    var keyEnvironmentName: String? {
         switch self {
         case .openRouter: return "OPENROUTER_API_KEY"
         case .openAI: return "OPENAI_API_KEY"
         case .anthropic: return "ANTHROPIC_API_KEY"
+        case .server: return nil
         }
     }
 
@@ -32,16 +48,20 @@ enum OpenCodeModelProvider: String, Equatable, Sendable {
         case .openRouter: return .openRouter
         case .openAI: return .openAI
         case .anthropic: return .anthropic
+        case .server(let endpoint): return .server(endpoint.id)
         }
     }
 
-    /// The provider of an Agent route, or `nil` for one OpenCode cannot run.
-    init?(account: ProviderAccount) {
+    @MainActor
+    init?(account: ProviderAccount, routing: AIRoutingStore) {
         switch account {
         case .openRouter: self = .openRouter
         case .openAI: self = .openAI
         case .anthropic: self = .anthropic
-        case .soniox, .deepgram, .elevenLabs, .server, .thisMac: return nil
+        case .server(let id):
+            guard let endpoint = routing.server(id) else { return nil }
+            self = .server(endpoint)
+        case .soniox, .deepgram, .elevenLabs, .thisMac: return nil
         }
     }
 }
@@ -157,5 +177,35 @@ struct AgentRunOptions: Equatable {
         self.lowEffortSupport = lowEffortSupport
         self.openRouterReasoning = openRouterReasoning
         self.outputTokenLimit = outputTokenLimit
+    }
+}
+
+extension AgentRunOptions {
+    /// Resolve credentials just before use. A server may have no key, but it
+    /// must still be the selected server, with the same address and model.
+    @MainActor
+    func nativeAPIKey(keys: ProviderKeyStore, routing: AIRoutingStore? = nil) throws -> String? {
+        let routes = routing ?? .shared
+        let account = openCodeProvider.account
+        if case .server(let endpoint) = openCodeProvider {
+            guard let route = routes.route(for: .agent), route.account == account, route.model == model,
+                  let current = routes.server(endpoint.id), current.baseURL == endpoint.baseURL,
+                  current.keyAccount == endpoint.keyAccount, current.hasModel(route.model, kind: .llm),
+                  current.apiURL("chat/completions") != nil else { throw FeatureRouteError.notSet(.agent) }
+            return try FeatureRouteResolver(routing: routes, keys: keys).resolve(route, for: .agent).apiKey
+        }
+        guard let name = account.keychainAccount(in: routes), let key = keys.read(account: name) else {
+            throw FeatureRouteError.missingKey(.agent)
+        }
+        return key
+    }
+
+    /// Editing the address also starts a fresh conversation. Keep the URL out of the history file.
+    func conversationRoute(model: String) -> String {
+        if case .server(let endpoint) = openCodeProvider {
+            let digest = ModelCatalogStore.source(of: endpoint)
+            return "\(openCodeProvider.account.storageID)/\(digest)/\(model)"
+        }
+        return "\(openCodeProvider.rawValue)/\(model)/\(openRouterProvider ?? "")"
     }
 }

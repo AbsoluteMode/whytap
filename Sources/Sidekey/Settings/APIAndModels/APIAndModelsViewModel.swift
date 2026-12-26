@@ -219,7 +219,7 @@ final class APIAndModelsViewModel: ObservableObject {
     /// Speech and LLM, read from the per-feature routes.
     // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
     @Published private(set) var sharedRows: [SharedModelRow] = []
-    /// Whytap Agent has a separate model and API key.
+    /// Whytap Agent has its own model selection.
     let agentModel: AgentModelSettings
     @Published private(set) var aliasGroups: [AliasGroupAction] = []
     @Published private(set) var unsetBanner: String?
@@ -600,7 +600,7 @@ final class APIAndModelsViewModel: ObservableObject {
         } catch {
             return "Couldn't save the key"
         }
-        let before = Dictionary(uniqueKeysWithValues: AIFeature.activeCases.compactMap { feature in
+        let before = Dictionary(uniqueKeysWithValues: AIFeature.routableCases.compactMap { feature in
             routing.route(for: feature).flatMap { $0.account == account ? (feature, $0.model) : nil }
         })
         if current == nil {
@@ -1107,9 +1107,17 @@ final class APIAndModelsViewModel: ObservableObject {
         let outcome = await probe.probe(resolved, use: use, catalog: catalog)
         checking.subtract(shown)
 
+        if feature == .agent, let server = resolved.server {
+            guard let current = access(route.account), current.apiKey == resolved.apiKey,
+                  current.server?.baseURL == server.baseURL,
+                  current.server?.hasModel(route.model, kind: .llm) == true else {
+                setMessage("The server or its model changed during the check. Choose the model again.", on: shown)
+                return false
+            }
+        }
         checks.store(
             outcome,
-            for: ModelCheckKey(account: route.account.storageID, model: route.model, use: use),
+            for: resolver.checkKey(model: route.model, account: route.account, use: use),
             adapterVersion: ModelRegistry.adapterVersion(route.account.kind, use),
             at: now()
         )

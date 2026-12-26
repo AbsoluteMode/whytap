@@ -34,6 +34,7 @@ enum NativeAgentEffort {
         let extra = common + ["xhigh"]
         let all = extra + ["max"]
         switch provider {
+        case .server: return []
         case .openAI:
             switch base(model) {
             case "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra": return all
@@ -113,6 +114,7 @@ enum NativeAgentEffort {
     static func explicit(_ level: String, provider: OpenCodeModelProvider) -> Request? {
         guard order.contains(level), let effort = NativeAgentDiagnostics.Effort(rawValue: level) else { return nil }
         switch provider {
+        case .server: return nil
         case .anthropic:
             return Request(fields: ["output_config": ["effort": level]], effort: effort, thinking: nil)
         case .openRouter where level == "none":
@@ -127,6 +129,7 @@ enum NativeAgentEffort {
                               openRouter: OpenRouterReasoningCapabilities?, providerSearch: Bool) -> Request? {
         typealias Effort = NativeAgentDiagnostics.Effort
         switch provider {
+        case .server: return nil
         case .anthropic:
             // The Models API saying the model takes no effort setting: nothing
             // is sent, the thinking field included.
@@ -183,7 +186,7 @@ enum NativeAgentEffort {
         switch provider {
         case .anthropic: return .anthropic
         case .openAI: return .openAI
-        case .openRouter: return .chatCompletions
+        case .openRouter, .server: return .chatCompletions
         }
     }
 

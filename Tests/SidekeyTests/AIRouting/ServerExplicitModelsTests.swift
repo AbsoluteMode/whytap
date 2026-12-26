@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class ServerExplicitModelsTests: XCTestCase {
     private static let speechFeatures: [AIFeature] = [.dropFast, .dropSmart, .meetings, .agentVoice, .voiceSearch]
-    private static let textFeatures: [AIFeature] = [.dropSmartCleanup, .meetingNotes, .translation]
+    private static let textFeatures: [AIFeature] = [.dropSmartCleanup, .meetingNotes, .agent, .translation]
 
     // MARK: - Fakes
 
@@ -44,9 +44,14 @@ final class ServerExplicitModelsTests: XCTestCase {
 
     private final class Probe: ModelProbing, @unchecked Sendable {
         var models: [String] = []
+        var uses: [ModelUse] = []
+        var result: ProbeOutcome = .passed
+        var onProbe: (@MainActor () -> Void)?
         func probe(_ route: ResolvedRoute, use: ModelUse, catalog: CatalogModel?) async -> ProbeOutcome {
             models.append(route.model)
-            return .passed
+            uses.append(use)
+            await onProbe?()
+            return result
         }
     }
 
@@ -185,11 +190,75 @@ final class ServerExplicitModelsTests: XCTestCase {
         XCTAssertEqual(env.vm.chips.first { $0.account == account }?.title, Self.ollama)
         for feature in Self.textFeatures { XCTAssertEqual(env.offered(account, for: feature), ["ut-llm"], "\(feature)") }
         for feature in Self.speechFeatures { XCTAssertEqual(env.offered(account, for: feature), [], "\(feature)") }
-        XCTAssertNil(env.vm.sections(for: .agent).first { $0.account == account }, "a server still can't run the Agent")
         for _ in 0..<200 where env.vm.modelSuggestions(for: account).isEmpty {
             try? await Task.sleep(for: .milliseconds(2))  // the list loads after Save
         }
         XCTAssertEqual(env.vm.modelSuggestions(for: account), ["qwen3:0.6b", "whisper-large-v3"], "the list only suggests")
+    }
+
+    func test_agent_selects_an_existing_server_llm_only_after_its_own_tools_check() async throws {
+        let env = try makeEnv()
+        let account = try await connect(env)
+        let name = "vendor/chat:8b"
+        XCTAssertNil(env.vm.addServerModel(name, kind: .llm, checked: true, to: account))
+        XCTAssertNil(env.vm.addServerModel("voice", kind: .transcription, checked: true, to: account))
+        await env.vm.select(model: name, account: account, for: .dropSmartCleanup)
+        let previous = FeatureRoute(account: .openAI, model: "current")
+        env.routing.setRoute(previous, for: .agent)
+        let route = FeatureRoute(account: account, model: name)
+        XCTAssertEqual(env.offered(account, for: .agent), [name])
+        XCTAssertEqual(env.resolver.verdict(model: name, account: account, for: .agent), .new)
+        await env.vm.select(model: "voice", account: account, for: .agent)
+        XCTAssertEqual(env.probe.uses, [.chat])
+        XCTAssertEqual(env.routing.route(for: .agent), previous)
+
+        env.probe.result = .failed(reason: "Tools disabled")
+        await env.vm.select(model: name, account: account, for: .agent)
+        XCTAssertEqual(env.vm.agentModelRow?.message, "Tools disabled")
+        XCTAssertEqual(env.routing.route(for: .agent), previous)
+        XCTAssertEqual(env.offered(account, for: .agent), [name], "the user can retry after enabling tools")
+        env.probe.result = .passed
+        await env.vm.select(model: name, account: account, for: .agent)
+        XCTAssertEqual(env.probe.uses, [.chat, .chatWithTools, .chatWithTools])
+        XCTAssertEqual(env.routing.route(for: .agent), route)
+        XCTAssertEqual(env.routing.route(for: .dropSmartCleanup), route)
+        XCTAssertNil(env.routing.route(for: .agentVoice))
+        XCTAssertEqual(env.resolver.verdict(model: name, account: account, for: .agent), .verified)
+        try Self.syncBaseURL(env, account, to: "https://other.example.com/v1")
+        XCTAssertEqual(env.resolver.verdict(model: name, account: account, for: .agent), .new)
+    }
+
+    func test_agent_does_not_assign_a_server_changed_during_the_probe() async throws {
+        let env = try makeEnv()
+        let account = try await connect(env)
+        XCTAssertNil(env.vm.addServerModel("chat", kind: .llm, checked: true, to: account))
+        env.probe.onProbe = {
+            do { try Self.syncBaseURL(env, account, to: "https://other.example.com/v1") }
+            catch { XCTFail("Could not change the test server: \(error)") }
+        }
+        defer { env.probe.onProbe = nil }
+        let selected = await env.vm.select(model: "chat", account: account, for: .agent)
+        XCTAssertFalse(selected)
+        XCTAssertNil(env.routing.route(for: .agent))
+        XCTAssertEqual(env.resolver.verdict(model: "chat", account: account, for: .agent), .new)
+    }
+
+    func test_removing_the_server_llm_unsets_agent_and_keeps_speech() async throws {
+        let env = try makeEnv()
+        let account = try await connect(env)
+        XCTAssertNil(env.vm.addServerModel("both", kind: .llm, checked: true, to: account))
+        XCTAssertNil(env.vm.addServerModel("both", kind: .transcription, checked: true, to: account))
+        let route = FeatureRoute(account: account, model: "both")
+        env.routing.setRoute(route, for: .agent)
+        env.routing.setRoute(route, for: .agentVoice)
+        let edit = sheet(env, account)
+        edit.removeRow(edit.draft.rows[0].id)
+        let saved = await edit.save()
+        XCTAssertTrue(saved)
+        XCTAssertNil(env.routing.route(for: .agent))
+        XCTAssertEqual(env.routing.route(for: .agentVoice), route)
+        XCTAssertEqual(env.vm.agentModelRow?.message, "both was removed from \(Self.ollama)")
+        XCTAssertEqual(env.offered(account, for: .agent), [])
     }
 
     func test_save_needs_an_address_and_empty_rows_are_ignored() async throws {

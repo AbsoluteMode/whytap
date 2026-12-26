@@ -248,7 +248,7 @@ struct OnboardingSpeechPage: View {
         let action: String
 
         init(_ status: OnDeviceSpeechModelStatus, timeLeft: OnDeviceSpeechTimeLeft? = nil,
-             model: OnDeviceSpeechModel = .parakeetTdtV3) {
+             model: OnDeviceSpeechModel = .current) {
             let left = OnDeviceSpeechProgressText.timeLeft(timeLeft ?? .estimating)
             switch status {
             case .notDownloaded:

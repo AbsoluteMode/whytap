@@ -191,12 +191,14 @@ open and stop on quit; Whytap does not send notification content to a model or a
 Whytap server. Script output is not logged and stderr is discarded. History and
 source controls are in Notify. [Script contract](customization/notifications.md).
 
-## What can leave the device, and only when you choose it
+<a id="what-can-leave-the-device-and-only-when-you-choose-it"></a>
+
+## What can leave the device and when
 
 | Route | Where data goes | When |
 |---|---|---|
 | Meeting detector (FluidAudio Silero VAD) | nowhere; a one-time download from Hugging Face fetches the model | the first time the detector checks for speech |
-| On this Mac speech (Parakeet, optional) | nowhere: audio is recognized on the Mac. A one-time download from Hugging Face fetches the model | the download when you click Download in Keys & models; recognition while a feature set to On this Mac is in use |
+| On this Mac speech (Parakeet, optional) | Audio stays on the Mac for recognition. Hugging Face receives requests for model files without your audio or transcripts. | On Apple Silicon, choose **On this Mac** during setup or click **Download** in Settings for the first install. If Parakeet v3 is installed, Whytap automatically downloads Ultra (about 630 MB) in the background at launch. If the update fails, Whytap retries at the next launch. |
 | Your key: speech (Soniox, Deepgram, ElevenLabs, OpenAI, or a self-hosted endpoint speaking the OpenAI Realtime protocol) and text (OpenRouter, OpenAI, Anthropic or a custom OpenAI-compatible endpoint) | the provider or endpoint chosen for that feature in Keys & models, with your key (a custom endpoint may need none). Each feature's data goes only to its own provider, including its recovery path; nothing moves to another provider | while the feature's route is in use |
 | Agent (off by default) | Whytap Agent sends your request, Agent memory, recent conversation and tool results (including file contents, web pages or a requested screenshot) directly to your selected provider (OpenAI, Anthropic or OpenRouter) or custom server. A custom server receives only its own key, if configured. Whytap normally asks before file edits and commands. Reading, requested screen captures and some local changes such as adding a to-do can run without a card. [Bypass mode](agent.md#bypass-mode) skips the usual Agent cards. Local calculations and counts make no model request. | When you submit a request |
 | To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Features → To-do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |

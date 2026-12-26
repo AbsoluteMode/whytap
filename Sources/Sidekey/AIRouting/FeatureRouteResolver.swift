@@ -110,7 +110,8 @@ struct FeatureRouteResolver {
                 throw FeatureRouteError.notSet(feature)
             }
             guard onDevice.isReady() else { throw FeatureRouteError.missingKey(feature) }
-            return ResolvedRoute(feature: feature, account: route.account, model: model, apiKey: nil, server: nil)
+            return ResolvedRoute(feature: feature, account: route.account,
+                                 model: ModelRegistry.onDeviceSpeechModel, apiKey: nil, server: nil)
 
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic:
             // A built-in provider cannot run without its own key, absent or

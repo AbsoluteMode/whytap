@@ -2,22 +2,27 @@ import FluidAudio
 import Foundation
 import os.log
 
-/// The speech model the "On this Mac" provider runs. One model for now; the
-/// raw value is the model ID stored in a feature's route, so it must not change.
-// WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md
+/// One local speech route. A v3 installation stays usable until its
+/// background replacement has actually loaded and the last session ends.
+/// WHY: .project-docs/decisions/2026-12-24-parakeet-ultra.md
 enum OnDeviceSpeechModel: String, CaseIterable, Sendable {
     case parakeetTdtV3 = "parakeet-tdt-v3"
+    case parakeetUltra = "parakeet-ultra"
 
-    var displayName: String { "Parakeet v3" }
-
-    /// Shown before the download; the Core ML bundle measured on disk.
-    var approximateSize: String { "about 470 MB" }
-
-    var directoryName: String { "parakeet-tdt-0.6b-v3" }
-    var version: AsrModelVersion { .v3 }
+    var displayName: String { self == .parakeetUltra ? "Parakeet Ultra" : "Parakeet v3" }
+    var approximateSize: String { self == .parakeetUltra ? "about 630 MB" : "about 470 MB" }
+    var directoryName: String { repo.folderName }
+    var version: AsrModelVersion { self == .parakeetUltra ? .ultra : .v3 }
     var encoderPrecision: ParakeetEncoderPrecision { .int8 }
-    /// The Hugging Face repository FluidAudio downloads `version` from.
-    var repo: Repo { .parakeetV3 }
+    var repo: Repo { self == .parakeetUltra ? .parakeetUltra : .parakeetV3 }
+
+    static var current: Self { OnDeviceSpeechModelStore.shared.snapshot.model }
+
+    static func preferred(in root: URL) -> Self {
+        if OnDeviceSpeechModelStore.modelFilesExist(.parakeetUltra, root: root) { return .parakeetUltra }
+        if OnDeviceSpeechModelStore.modelFilesExist(.parakeetTdtV3, root: root) { return .parakeetTdtV3 }
+        return .parakeetUltra
+    }
 }
 
 enum OnDeviceSpeechModelStatus: Equatable, Sendable {
@@ -61,9 +66,9 @@ struct OnDeviceSpeechReadiness: Sendable {
     static let live = OnDeviceSpeechReadiness {
         !isTestRun && OnDeviceSpeechModelStore.isSupportedHost
             && !OnDeviceSpeechModelStore.shared.snapshot.isDownloading
-            && OnDeviceSpeechModelStore.modelFilesExist()
+            && OnDeviceSpeechModelStore.modelFilesExist(.current)
     }
-    private static let isTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    fileprivate static let isTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         || NSClassFromString("XCTestCase") != nil
     static let ready = OnDeviceSpeechReadiness { true }
     static let unavailable = OnDeviceSpeechReadiness { false }
@@ -91,6 +96,8 @@ protocol OnDeviceSpeechModelManaging: Sendable {
     func prepare() async -> Bool
     /// Whether a decode can start without loading the model first.
     func isLoaded() async -> Bool
+    /// Keep a live stream on one model even between two preview decodes.
+    func pinModel() async -> OnDeviceSpeechPin?
     /// Time left for the running preparation; nil when none runs.
     func preparationTimeLeft() async -> OnDeviceSpeechTimeLeft?
 }
@@ -101,11 +108,26 @@ extension OnDeviceSpeechModelManaging {
     @discardableResult
     func prepare() async -> Bool { await status() == .ready }
     func isLoaded() async -> Bool { await status() == .ready }
+    func pinModel() async -> OnDeviceSpeechPin? { nil }
+}
+
+/// A stream can end with Stop, Escape, failure, or its caller going away.
+final class OnDeviceSpeechPin: Sendable {
+    private let release: @Sendable () -> Void
+    init(release: @escaping @Sendable () -> Void) { self.release = release }
+    deinit { release() }
 }
 
 /// The store's state for synchronous readers (`OnDeviceSpeechReadiness`).
 final class OnDeviceSpeechStoreSnapshot: @unchecked Sendable {
     private let lock = NSLock()
+    private var selected: OnDeviceSpeechModel
+    init(model: OnDeviceSpeechModel) { selected = model }
+    var model: OnDeviceSpeechModel {
+        get { lock.withLock { selected } }
+        set { lock.withLock { selected = newValue } }
+    }
+
     private var downloading = false
     private var preparation: (startedAt: TimeInterval, kind: OnDeviceSpeechPreparationKind)?
 
@@ -147,7 +169,9 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     typealias LoadModel = @Sendable (URL, OnDeviceSpeechModel) async throws -> AsrManager
     typealias Sleep = @Sendable (Duration) async throws -> Void
 
-    static let shared = OnDeviceSpeechModelStore()
+    static let shared = OnDeviceSpeechModelStore(
+        model: OnDeviceSpeechReadiness.isTestRun ? .parakeetUltra : .preferred(in: defaultRootDirectory())
+    )
     static let folderName = "OnDeviceSpeechModels"
 
     /// Parakeet's Core ML build targets the Neural Engine; Intel is not offered.
@@ -155,9 +179,9 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
 
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "on-device-speech")
 
-    nonisolated let snapshot = OnDeviceSpeechStoreSnapshot()
+    nonisolated let snapshot: OnDeviceSpeechStoreSnapshot
 
-    private let model: OnDeviceSpeechModel
+    private var model: OnDeviceSpeechModel { snapshot.model }
     private let rootDirectory: URL
     private let downloadFiles: DownloadFiles
     private let loadModel: LoadModel
@@ -172,6 +196,11 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     private var failed = false
     private var evictionTask: Task<Void, Never>?
     private var inUse = 0
+    private var legacySessions = 0
+    private var upgrade: Task<Bool, Never>?
+    private var upgradeWaiter: CheckedContinuation<Void, Never>?
+    private static let pendingName = ".pending-upgrade"
+    private var upgradeRoot: URL { rootDirectory.appendingPathComponent(".ultra-update", isDirectory: true) }
 
     private var preparationTask: Task<Void, Never>?
     /// Bumped by `delete()`, so a preparation of removed files keeps nothing.
@@ -183,24 +212,27 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     private var lastLoadFailed = false
 
     init(
-        model: OnDeviceSpeechModel = .parakeetTdtV3,
+        model: OnDeviceSpeechModel = .parakeetUltra,
         rootDirectory: URL = OnDeviceSpeechModelStore.defaultRootDirectory(),
         idleEviction: Duration = .seconds(300),
         filesPresent: (@Sendable () -> Bool)? = nil,
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         machine: OnDeviceSpeechMachine = .current,
-        history: any OnDeviceSpeechPreparationHistory = UserDefaultsPreparationHistory(),
+        history: (any OnDeviceSpeechPreparationHistory)? = nil,
         downloadFiles: @escaping DownloadFiles = OnDeviceSpeechModelStore.defaultDownloadFiles,
         loadModel: @escaping LoadModel = OnDeviceSpeechModelStore.defaultLoad
     ) {
-        self.model = model
+        let snapshot = OnDeviceSpeechStoreSnapshot(model: model)
+        self.snapshot = snapshot
         self.rootDirectory = rootDirectory
         self.idleEviction = idleEviction
         self.filesPresent = filesPresent
         self.sleep = sleep
         self.uptime = uptime
-        self.estimator = OnDeviceSpeechPreparationEstimator(machine: machine, history: history)
+        self.estimator = OnDeviceSpeechPreparationEstimator(
+            machine: machine, history: history ?? UserDefaultsPreparationHistory { snapshot.model }
+        )
         self.downloadFiles = downloadFiles
         self.loadModel = loadModel
     }
@@ -215,17 +247,19 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     nonisolated static func modelDirectory(
-        _ model: OnDeviceSpeechModel = .parakeetTdtV3, root: URL = defaultRootDirectory()
+        _ model: OnDeviceSpeechModel = .parakeetUltra, root: URL = defaultRootDirectory()
     ) -> URL {
         root.appendingPathComponent(model.directoryName, isDirectory: true)
     }
 
     nonisolated static func modelFilesExist(
-        _ model: OnDeviceSpeechModel = .parakeetTdtV3, root: URL = defaultRootDirectory()
+        _ model: OnDeviceSpeechModel = .parakeetUltra, root: URL = defaultRootDirectory()
     ) -> Bool {
-        AsrModels.modelsExist(
-            at: modelDirectory(model, root: root), version: model.version, encoderPrecision: model.encoderPrecision
-        )
+        let directory = modelDirectory(model, root: root)
+        guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(pendingName).path) else {
+            return false
+        }
+        return AsrModels.modelsExist(at: directory, version: model.version, encoderPrecision: model.encoderPrecision)
     }
 
     private var directory: URL { Self.modelDirectory(model, root: rootDirectory) }
@@ -309,7 +343,116 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         startPreparationIfNeeded(reason: "download")
     }
 
+    // MARK: - In-place upgrade for Macs with an installed v3 package
+
+    func pinModel() async -> OnDeviceSpeechPin? {
+        guard model == .parakeetTdtV3 else { return nil }
+        legacySessions += 1
+        return OnDeviceSpeechPin { [weak self] in
+            Task { await self?.unpinModel() }
+        }
+    }
+
+    private func unpinModel() {
+        legacySessions -= 1
+        resumeUpgradeIfIdle()
+    }
+
+    private func resumeUpgradeIfIdle() {
+        guard legacySessions == 0, inUse == 0, preparationTask == nil else { return }
+        upgradeWaiter?.resume()
+        upgradeWaiter = nil
+    }
+
+    /// Called once at launch after the normal speech and OCR warmups.
+    /// This separate task never sets the foreground download flag: the
+    /// current model remains ready for local routes, including offline use.
+    // WHY: .project-docs/decisions/2026-12-24-parakeet-ultra.md
+    @discardableResult
+    func upgradeLegacyModelIfNeeded() async -> Bool {
+        if let upgrade { return await upgrade.value }
+        guard model == .parakeetTdtV3, downloadTask == nil, filesExist else { return false }
+        let task = Task(priority: .utility) { await self.prepareUpgrade() }
+        upgrade = task
+        let changed = await task.value
+        if upgrade == task { upgrade = nil }
+        return changed
+    }
+
+    private func prepareUpgrade() async -> Bool {
+        let fm = FileManager.default
+        let next = OnDeviceSpeechModel.parakeetUltra
+        let target = Self.modelDirectory(next, root: rootDirectory)
+        let staging = Self.modelDirectory(next, root: upgradeRoot)
+        let pending = target.appendingPathComponent(Self.pendingName)
+        do {
+            try Task.checkCancellation()
+            // Interrupted during compilation: retry from disk even if the
+            // network is down. Incomplete downloads live outside both slots.
+            if !fm.fileExists(atPath: pending.path) {
+                let stagedMarker = staging.appendingPathComponent(Self.pendingName)
+                // Interrupted just before the rename. The staging folder is
+                // never a selectable package, so it can be checked again.
+                if fm.fileExists(atPath: stagedMarker.path) { try fm.removeItem(at: stagedMarker) }
+                if !Self.modelFilesExist(next, root: upgradeRoot) {
+                    try await downloadFiles(staging, next) { _ in }
+                }
+                try Task.checkCancellation()
+                guard Self.modelFilesExist(next, root: upgradeRoot) else {
+                    throw OnDeviceSpeechError.modelNotDownloaded
+                }
+                // Put the marker in place before the rename. A relaunch
+                // between rename and Core ML success must still choose v3.
+                try Data().write(to: stagedMarker)
+                if fm.fileExists(atPath: target.path) {
+                    guard !Self.modelFilesExist(next, root: rootDirectory) else { return false }
+                    try fm.removeItem(at: target)
+                }
+                try fm.moveItem(at: staging, to: target)
+                try? fm.removeItem(at: upgradeRoot)
+            }
+            let started = ContinuousClock.now
+            let prepared = try await loadModel(target, next)
+            let elapsed = Self.milliseconds(since: started)
+            // Serialised with pinModel/acquire. A preview finishing does not
+            // end its take, and a recording can span many meeting phrases.
+            while legacySessions > 0 || inUse > 0 || preparationTask != nil {
+                try Task.checkCancellation()
+                await withCheckedContinuation { upgradeWaiter = $0 }
+            }
+            try Task.checkCancellation()
+            guard model == .parakeetTdtV3 else { return false }
+            try fm.removeItem(at: pending)
+            let previous = cachedManager
+            cachedManager = prepared
+            snapshot.model = next
+            preparedOnce = true
+            lastLoadFailed = false
+            estimator.history.record(.firstCompile, seconds: Double(elapsed) / 1000)
+            estimator.history.setCompiled(true)
+            scheduleEviction()
+            os_log("on-device model: upgraded ms=%{public}d", log: Self.log, type: .info, elapsed)
+            await previous?.cleanup()
+            return true
+        } catch {
+            // The download delegate may have finished writing after Remove.
+            // It can only write the private staging folder. Never touch the
+            // live destination once cancellation hands it back to the user.
+            try? fm.removeItem(at: upgradeRoot)
+            if !Task.isCancelled {
+                if fm.fileExists(atPath: pending.path) { try? fm.removeItem(at: target) }
+                os_log("on-device upgrade deferred error=%{public}@", log: Self.log,
+                       type: .error, Self.describe(error))
+            }
+            return false
+        }
+    }
+
     func delete() async throws {
+        upgrade?.cancel()
+        upgrade = nil
+        upgradeWaiter?.resume()
+        upgradeWaiter = nil
         downloadTask?.cancel()
         downloadTask = nil
         snapshot.setDownloading(false)
@@ -326,14 +469,18 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         finishWaiters(loaded: false)
         preparedOnce = false
         lastLoadFailed = false
-        // A decode in flight keeps its own reference and finishes on the
-        // loaded model; only an idle one is cleaned up here.
+        // An active decode keeps its reference to the loaded model.
         let manager = cachedManager
         cachedManager = nil
-        if inUse == 0 { await manager?.cleanup() }
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
+        // Remove covers the single local speech slot. Leaving either package
+        // behind would make it reappear at the next launch.
+        let cleanManager = inUse == 0
+        let folders = [upgradeRoot] + OnDeviceSpeechModel.allCases.map { Self.modelDirectory($0, root: rootDirectory) }
+        for folder in folders where FileManager.default.fileExists(atPath: folder.path) {
+            try FileManager.default.removeItem(at: folder)
         }
+        snapshot.model = .parakeetUltra
+        if cleanManager { await manager?.cleanup() }
     }
 
     func acquire() async throws -> AsrManager {
@@ -347,6 +494,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             return try await loadedManager(within: limit)
         } catch {
             inUse -= 1
+            resumeUpgradeIfIdle()
             if inUse == 0 { scheduleEviction() }
             throw error
         }
@@ -354,6 +502,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
 
     func release() {
         inUse = max(0, inUse - 1)
+        resumeUpgradeIfIdle()
         if inUse == 0 { scheduleEviction() }
     }
 
@@ -423,7 +572,8 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             estimator.history.setCompiled(true)
             preparedOnce = true
             lastLoadFailed = false
-            os_log("on-device model: ready ms=%{public}d", log: Self.log, type: .info, elapsed)
+            os_log("on-device model: ready ms=%{public}d model=%{public}@",
+                   log: Self.log, type: .info, elapsed, model.rawValue)
         case .failure(let error):
             preparedOnce = false
             lastLoadFailed = true
@@ -431,6 +581,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
                    log: Self.log, type: .error, elapsed, filesExist ? "true" : "false", Self.describe(error))
         }
         finishWaiters(loaded: cachedManager != nil)
+        resumeUpgradeIfIdle()
         if inUse == 0 { scheduleEviction() }
     }
 
@@ -534,13 +685,19 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         }
     }
 
-    // FluidAudio answers a failed model load by deleting the files and
-    // downloading them again (`DownloadUtils.loadModels`). The readiness check
-    // keeps a take from loading while files are still arriving.
+    // A take must never repair its model over the network.
+    // Keep the synchronous Core ML compile
+    // off the store actor so a cancelled caller or deadline can still return.
     private nonisolated static func defaultLoad(directory: URL, model: OnDeviceSpeechModel) async throws -> AsrManager {
-        let models = try await AsrModels.load(
-            from: directory, version: model.version, encoderPrecision: model.encoderPrecision
-        )
-        return AsrManager(config: .default, models: models)
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result {
+                    let models = try AsrModels.loadLocal(
+                        from: directory, version: model.version, encoderPrecision: model.encoderPrecision
+                    )
+                    return AsrManager(config: .default, models: models)
+                })
+            }
+        }
     }
 }

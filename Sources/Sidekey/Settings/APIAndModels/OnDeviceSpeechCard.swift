@@ -23,7 +23,7 @@ struct OnDeviceSpeechCard: View {
         let accessibilityValue: String
 
         init(_ status: OnDeviceSpeechModelStatus, timeLeft: OnDeviceSpeechTimeLeft? = nil,
-             model: OnDeviceSpeechModel = .parakeetTdtV3) {
+             model: OnDeviceSpeechModel = .current, upgrading: Bool = false) {
             let left = timeLeft ?? .estimating
             switch status {
             case .downloading(let fraction) where !Self.isStarting(fraction):
@@ -61,7 +61,9 @@ struct OnDeviceSpeechCard: View {
             case .ready:
                 symbol = "checkmark"
                 title = "\(model.displayName) is on this Mac"
-                detail = "Works offline. Choose On this Mac for Drop in Models."
+                detail = upgrading && model == .parakeetTdtV3
+                    ? "Updating to Parakeet Ultra in the background. You can keep dictating."
+                    : "Works offline. Choose On this Mac for Drop in Models."
                 action = "Remove"
             case .failed:
                 symbol = "exclamationmark.triangle"
@@ -85,7 +87,9 @@ struct OnDeviceSpeechCard: View {
         static func isStarting(_ fraction: Double) -> Bool { percent(fraction) == 0 }
     }
 
-    private var presentation: Presentation { Presentation(model.status, timeLeft: model.timeLeft) }
+    private var presentation: Presentation {
+        Presentation(model.status, timeLeft: model.timeLeft, upgrading: model.upgradingLegacyModel)
+    }
 
     private var tint: Color {
         switch model.status {

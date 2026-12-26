@@ -8,6 +8,13 @@ struct FeatureRoute: Codable, Equatable, Sendable {
     /// pinned to, with no fallback to other providers. `nil` is Auto, where
     /// OpenRouter picks. Belongs to `model`: a new model starts on Auto.
     var provider: String? = nil
+
+    func localSpeechRoute(using installed: @autoclosure () -> OnDeviceSpeechModel) -> Self? {
+        guard account == .thisMac, OnDeviceSpeechModel(rawValue: model) != nil else { return nil }
+        var copy = self
+        copy.model = installed().rawValue
+        return copy
+    }
 }
 
 /// Everything `AIRoutingStore` persists, as one JSON value.
@@ -87,6 +94,12 @@ final class AIRoutingStore: ObservableObject {
     // MARK: - Routes
 
     func route(for feature: AIFeature) -> FeatureRoute? {
+        // A synced local route follows this Mac's installed package in
+        // either direction without rewriting the other Mac's preferences.
+        if feature.supportsModelRoute, let stored = state.routes[feature.rawValue],
+           let local = stored.localSpeechRoute(using: .current) {
+            return local
+        }
         guard feature.supportsModelRoute else { return nil }
         // Partial documents stay read-only until the first explicit change.
         // Show the same destinations that change will preserve.

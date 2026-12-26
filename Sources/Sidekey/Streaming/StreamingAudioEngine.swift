@@ -52,6 +52,10 @@ protocol StreamingAudioSourcing: AnyObject, Sendable {
     /// the same single-actor engine-state contract as `stop()`.
     @MainActor
     func finish()
+    /// Finishes once the last captured bytes are available for batch recovery,
+    /// even if the socket writer is stuck. Sources without a separate producer
+    /// can rely on the bounded chunk drain instead.
+    var captureEnd: AsyncStream<Void>? { get }
     /// PCM16 captured this turn for batch fallback. Empty for test stubs.
     func capturedPCM16() -> Data
 }
@@ -69,6 +73,8 @@ extension StreamingAudioSourcing {
     /// `stop()` directly for immediate teardown (Escape, sleep, quit).
     @MainActor
     func finish() { stop() }
+
+    var captureEnd: AsyncStream<Void>? { nil }
 
     /// Default: test stubs have no real audio; return empty data.
     func capturedPCM16() -> Data { Data() }
@@ -127,7 +133,10 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
 
     /// Serial queue guarding the chunker — the audio tap callback can fire
     /// before the previous callback's chunker work has returned.
-    private let chunkerQueue = DispatchQueue(label: "com.rootwise.sidekey.streaming-chunker")
+    private let chunkerQueue: DispatchQueue
+    private let drain = AsyncStream<Void>.makeStream()
+    var captureEnd: AsyncStream<Void>? { drain.stream }
+    @MainActor private var finalDrainScheduled = false
 
     private var chunker = StreamingAudioChunker()
     private var finishGate = StreamingFinishGate()
@@ -226,7 +235,11 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     /// `AppState` after the engine has been torn down.
     private var levelTimer: Timer?
 
-    init(engine: StreamingCaptureEngine = AVAudioEngine()) {
+    init(
+        engine: StreamingCaptureEngine = AVAudioEngine(),
+        chunkerQueue: DispatchQueue = DispatchQueue(label: "com.rootwise.sidekey.streaming-chunker")
+    ) {
+        self.chunkerQueue = chunkerQueue
         self.engine = engine
         self.targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -261,6 +274,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         }
         restartMonitor.setActive(false)
         chunksContinuation.finish()
+        drain.continuation.finish()
         failuresContinuation.finish()
     }
 
@@ -349,29 +363,25 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         // we're about to finish.
         isCaptureRequested = false
         restartMonitor.setActive(false)
-        guard isRunning else {
-            // Stop arrived before start() ever ran — an instant tap-release
-            // during a slow session-setup window. The engine produced no audio,
-            // but the chunk stream must still be finished so the session's
-            // forward loop ends and sends endInput()/EOF upstream; otherwise the
-            // provider waits, the wing spins, and nothing is pasted until the
-            // stop watchdog fires (slow / VPN setup windows).
-            // WHY: docs/decisions/2026-06-16-streaming-stop-before-run.md
-            chunksContinuation.finish()
-            return
-        }
-        stopEngineOnly()
-        // Flush residual on the chunker queue so we don't race with an
-        // in-flight tap callback. The tap is already removed, but the
-        // callback may still be on the call stack.
-        chunkerQueue.async { [weak self] in
-            guard let self else { return }
-            if let residual = self.chunker.drain() {
-                self.accumulate(residual)            // tee residual into turn buffer
-                self.chunksContinuation.yield(residual)
+        let wasRunning = isRunning
+        if wasRunning { stopEngineOnly() }
+
+        // A second gate callback or the failsafe can arrive before the first
+        // stop has flushed the last partial chunk. Only the drain may close
+        // the stream. This also flushes buffered audio during a route restart
+        // and ends an empty stream on stop-before-start.
+        // WHY: docs/decisions/2026-06-16-streaming-stop-before-run.md
+        guard !finalDrainScheduled else { return }
+        finalDrainScheduled = true
+        chunkerQueue.async { [self] in
+            if let residual = chunker.drain() {
+                accumulate(residual)
+                chunksContinuation.yield(residual)
             }
-            self.chunksContinuation.finish()
+            chunksContinuation.finish()
+            drain.continuation.finish()
         }
+        guard wasRunning else { return }
         // Mirror the async path: collapse the orb's audio-level buffer
         // back to empty when the session ends so the next idle paint
         // doesn't briefly show the trailing wobble from the previous

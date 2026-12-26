@@ -37,15 +37,21 @@ struct StreamingAudioChunker {
             // -32767, which keeps the conversion symmetric around 0 and
             // avoids overflow at exact -1.0.
             let scaled = Int16(clamped * Float(Int16.max))
-            pending.append(scaled)
+            pending.append(scaled.littleEndian)
         }
 
+        let count = pending.count / chunkSampleCount
+        guard count > 0 else { return [] }
         var chunks: [Data] = []
-        while pending.count >= chunkSampleCount {
-            let slice = Array(pending.prefix(chunkSampleCount))
-            pending.removeFirst(chunkSampleCount)
-            chunks.append(Self.bytes(from: slice))
+        chunks.reserveCapacity(count)
+        let size = chunkSampleCount * MemoryLayout<Int16>.stride
+        pending.withUnsafeBytes { bytes in
+            for index in 0..<count {
+                let start = index * size
+                chunks.append(Data(bytes[start..<(start + size)]))
+            }
         }
+        pending.removeFirst(count * chunkSampleCount)
         return chunks
     }
 
@@ -54,19 +60,8 @@ struct StreamingAudioChunker {
     /// so the tail of the recording is not silently dropped.
     mutating func drain() -> Data? {
         guard !pending.isEmpty else { return nil }
-        let out = Self.bytes(from: pending)
+        let out = pending.withUnsafeBytes { Data($0) }
         pending.removeAll(keepingCapacity: true)
-        return out
-    }
-
-    /// Pack Int16 samples as little-endian bytes.
-    private static func bytes(from samples: [Int16]) -> Data {
-        var out = Data(capacity: samples.count * 2)
-        for sample in samples {
-            let unsigned = UInt16(bitPattern: sample)
-            out.append(UInt8(unsigned & 0xff))
-            out.append(UInt8((unsigned >> 8) & 0xff))
-        }
         return out
     }
 }

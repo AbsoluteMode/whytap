@@ -1,4 +1,4 @@
-// swift-tools-version:6.0
+// swift-tools-version:6.2
 import PackageDescription
 
 let package = Package(
@@ -32,17 +32,10 @@ let package = Package(
         // while still letting Dependabot bring in patch fixes.
         .package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMinor(from: "2.9.1")),
 
-        // FluidAudio — Silero VAD (Apache-2.0) running on the Apple Neural
-        // Engine. Used by Stage 2's `SystemAudioVADProbe` to detect speech
-        // in the explicit meeting-recording audio stream. Picked over
-        // Apple's `SpeechDetector` because the latter requires macOS 26
-        // (Tahoe) and Sidekey's deployment floor is macOS 14.
-        // Pin: 0.14.6 (released 2026-05-17, the latest stable tag at the
-        // time Stage 1a landed; verified via GitHub Releases API).
-        // `.upToNextMinor` is intentionally strict — FluidAudio is still
-        // pre-1.0 so we treat minor bumps as breaking and gate them on
-        // an explicit review.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", .upToNextMinor(from: "0.14.6"))
+        // Parakeet Ultra / v3 and Silero VAD only. Exclude speech synthesis,
+        // speaker diarization and the binary NeMo text-normalization engine.
+        .package(url: "https://github.com/FluidInference/FluidAudio.git",
+                 .upToNextMinor(from: "0.18.8"), traits: [])
     ],
     targets: [
         // App library — all application code. Entry lives in
@@ -110,7 +103,7 @@ let package = Package(
             path: "Tests/SidekeyTests"
         )
     ],
-    // Pin the package to Swift 5 language mode. The swift-tools-version 6.0
+    // Pin the package to Swift 5 language mode. The swift-tools-version 6.2
     // manifest is what enables the `swiftLanguageModes:` parameter below;
     // without it the package would default to Swift 6 and turn the existing
     // codebase's actor-isolation patterns into hard errors. A separate task

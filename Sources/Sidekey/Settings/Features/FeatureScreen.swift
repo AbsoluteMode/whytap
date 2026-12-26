@@ -403,7 +403,7 @@ struct FeatureNeedsBanner: View {
                 more: missing.count - 1,
                 action: first.action,
                 download: context.downloadFraction,
-                modelSize: OnDeviceSpeechModel.parakeetTdtV3.approximateSize,
+                modelSize: OnDeviceSpeechModel.current.approximateSize,
                 perform: context.perform)
         }
     }

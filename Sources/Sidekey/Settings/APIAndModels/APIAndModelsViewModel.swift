@@ -315,6 +315,9 @@ final class APIAndModelsViewModel: ObservableObject {
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .sink { [weak self] _ in Self.onMain { self?.defaultsChanged() } }
             .store(in: &observers)
+        NotificationCenter.default.publisher(for: OnDeviceSpeechModelController.upgraded)
+            .sink { [weak self] _ in Self.onMain { self?.recompute() } }
+            .store(in: &observers)
         NotificationCenter.default.publisher(for: .whytapTavilyKeyChanged)
             .sink { [weak self] _ in Self.onMain { self?.tavilyKeyChanged() } }
             .store(in: &observers)

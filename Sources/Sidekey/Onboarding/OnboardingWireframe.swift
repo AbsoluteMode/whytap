@@ -1098,7 +1098,7 @@ struct OnboardingSourceStage: View {
         case .ready where chosen == .laptop:
             return "Speech model ready · nothing leaves this Mac"
         default:
-            return "Private speech on this Mac, even offline. 470 MB."
+            return "Private speech on this Mac, even offline. \(OnDeviceSpeechModel.current.approximateSize.capitalized)."
         }
     }
 

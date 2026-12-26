@@ -86,4 +86,13 @@ final class StreamingAudioChunkerTests: XCTestCase {
         _ = chunker.feed(samples: Array(repeating: Float(0.5), count: 1920))
         XCTAssertNil(chunker.drain())
     }
+
+    func testUnevenFeedsKeepByteOrderAcrossSeveralChunksAndTheTail() {
+        var chunker = StreamingAudioChunker(chunkSampleCount: 2)
+        XCTAssertTrue(chunker.feed(samples: [0]).isEmpty)
+        let chunks = chunker.feed(samples: [1, -1, 0.5, -0.5, 2, -2])
+        XCTAssertEqual(chunks, [Data([0, 0, 255, 127]), Data([1, 128, 255, 63]), Data([1, 192, 255, 127])])
+        XCTAssertEqual(chunker.drain(), Data([1, 128]))
+        XCTAssertNil(chunker.drain())
+    }
 }

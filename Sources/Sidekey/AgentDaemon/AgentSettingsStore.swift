@@ -171,6 +171,11 @@ final class AgentSettingsStore: ObservableObject {
         return NativeAgentEffort.choices(provider: provider, model: model, entry: selectedCatalogEntry)
     }
 
+    var pendingNativeEffort: String? {
+        guard selectedOpenCodeProvider == .openRouter, let key = nativeKey("effort") else { return nil }
+        return NativeAgentEffort.pendingOpenRouterEffort(saved: nativeOptions[key], entry: selectedCatalogEntry)
+    }
+
     var nativeEffort: String? {
         get {
             guard let key = nativeKey("effort"), let value = nativeOptions[key], nativeEfforts.contains(value) else { return nil }
@@ -216,6 +221,18 @@ final class AgentSettingsStore: ObservableObject {
     /// The type and property names predate the direct API runtime.
     var selectedOpenCodeProvider: OpenCodeModelProvider? {
         routing.route(for: .agent).flatMap { OpenCodeModelProvider(account: $0.account, routing: routing) }
+    }
+
+    /// Check the same model and credential used at dispatch before starting
+    /// voice capture. A private server may legitimately return a nil key.
+    func canRunNativeAgent(keys: ProviderKeyStore) -> Bool {
+        guard selectedOpenCodeModel != nil, selectedCatalogEntry?.supportsTools != false else { return false }
+        do {
+            _ = try options(for: .native).nativeAPIKey(keys: keys, routing: routing)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// The dedicated Agent model. Only migration reads `agent.opencode.model`.

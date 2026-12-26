@@ -110,8 +110,8 @@ final class LiveSubtitleModel: ObservableObject {
     /// Another capture (a meeting, the detector) can prove the grant while
     /// the hint is already shown: it goes away then too.
     nonisolated(unsafe) private var accessObserver: NSObjectProtocol?
-    /// Opens Subtitles' engine (Soniox live translation, or OpenAI's without
-    /// a Soniox key), or says why it cannot (no key).
+    /// Opens the selected Subtitles engine. With both keys and no saved
+    /// choice, keep the original OpenAI route.
     private let openTranslator: (_ source: String?, _ target: String) async throws -> SpeechTranslationSession
     private var translator: SpeechTranslationSession?
     private var pairer = SubtitleSpeechPairer()

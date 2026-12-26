@@ -88,9 +88,9 @@ struct KeyChipPopover: View {
             HStack(spacing: 8) {
                 Spacer()
                 MacButton(title: "Cancel", style: .default) { confirmingRemoval = false }
-                MacButton(title: "Remove", style: .danger) {
-                    viewModel.remove(account)
-                    onDismiss()
+                MacButton(title: "Remove", style: .danger, isEnabled: !replacing) {
+                    message = viewModel.remove(account)
+                    if message == nil { onDismiss() }
                 }
             }
         }

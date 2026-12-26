@@ -37,6 +37,29 @@ struct DirectLLMRouteResolver {
         Self(feature: feature, routing: routing, keys: keys)
     }
 
+    /// A request can finish after Settings or Sync replaced its credential.
+    /// Recheck and update the badge in one main actor turn. A normal success
+    /// with no refusal to clear needs no additional Keychain read.
+    @MainActor
+    func updateRefusal(for request: DirectLLMRoute, refused: Bool, checks: ModelCheckStore?) {
+        let store = checks ?? .shared
+        guard refused || store.refusedModel(for: feature) == request.model,
+              let route = routing.route(for: feature),
+              request.usageContext?.feature == feature, route.account == request.usageContext?.account,
+              route.account != .openRouter || route.provider == request.endpoint.pinnedProvider,
+              let current = try? FeatureRouteResolver(routing: routing, keys: keys).resolve(route, for: feature),
+              current.model == request.model, current.apiKey == request.endpoint.apiKey else { return }
+        if let server = current.server {
+            let url = server.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard URL(string: url) == request.endpoint.baseURL else { return }
+        }
+        if refused {
+            store.recordRefusal(feature: feature, model: request.model, at: Date())
+        } else {
+            store.clearRefusal(feature: feature, model: request.model)
+        }
+    }
+
     /// The feature's route, or nil when it has none (never set, a removed
     /// server, or a speech-to-text account that cannot serve an LLM). Read on
     /// the main actor at every call, so a change applies to the next one.

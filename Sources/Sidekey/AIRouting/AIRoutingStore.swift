@@ -86,11 +86,7 @@ final class AIRoutingStore: ObservableObject {
         unreadRoutes = loaded.unreadRoutes
         if loaded.state != state { state = loaded.state }
         separateDropEditIfNeeded()
-        // Settings sync can bring a Meetings route from an older Mac that still
-        // names a streaming Scribe model: the row, Check now and the recording
-        // all use the recorded model.
-        // WHY: .project-docs/decisions/2026-11-21-recorded-meeting-models.md
-        moveMeetingsToRecordedModelIfNeeded()
+        AIRoutingMigration.upgradeSpeechModels(in: self)
         adoptExplicitServerModelsIfNeeded()
     }
 
@@ -263,7 +259,7 @@ final class AIRoutingStore: ObservableObject {
         for index in updated.servers.indices where updated.servers[index].models == nil {
             let account = ProviderAccount.server(updated.servers[index].id)
             var models: [ServerModel] = []
-            for feature in AIFeature.activeCases {
+            for feature in AIFeature.routableCases {
                 guard let route = updated.routes[feature.rawValue], route.account == account,
                       let kind = ServerModel.Kind(feature),
                       !models.contains(where: { $0.name == route.model && $0.kind == kind }) else { continue }

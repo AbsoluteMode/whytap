@@ -12,6 +12,13 @@ enum NativeAgentEffort {
     // WHY: .project-docs/decisions/2026-12-19-agent-reasoning-priority.md
     private static let order = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
+    /// Only show a known level, and only while the OpenRouter model entry is
+    /// missing. A catalog that lists the model decides what it supports.
+    static func pendingOpenRouterEffort(saved: String?, entry: CatalogModel?) -> String? {
+        guard entry == nil, let saved, order.contains(saved) else { return nil }
+        return saved
+    }
+
     /// OpenAI's Models API lists IDs only. Match documented models and their
     /// dated snapshots exactly, so a different variant never inherits a paid tier.
     private static func base(_ id: String) -> String {
@@ -80,11 +87,9 @@ enum NativeAgentEffort {
     /// - OpenRouter: `reasoning` from its catalog entry: off where reasoning
     ///   is optional, else the lowest level the entry lists.
     ///
-    /// `providerSearch`: the turn uses the provider's own web search. Two
-    /// settings do not work with it and step up one level: OpenAI refuses
-    /// `minimal` beside its search tool (`low` is sent), and Claude Sonnet 5.5
-    /// with `between_tools` repeats `finish_answer` after a search (no
-    /// `thinking` field is sent, low effort stays).
+    /// `providerSearch`: OpenAI refuses `minimal` beside its search tool, so
+    /// send `low`. Sonnet 5.5 keeps `between_tools`. NativeAgentProvider
+    /// handles repeated `finish_answer` calls after a search.
     ///
     /// `refused`: the provider refused these fields for this model before.
     /// Direct OpenAI then gets `low`, which every reasoning model takes (the

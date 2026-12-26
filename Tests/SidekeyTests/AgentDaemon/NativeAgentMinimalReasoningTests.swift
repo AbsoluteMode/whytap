@@ -135,7 +135,7 @@ final class NativeAgentMinimalReasoningTests: XCTestCase {
         let store = AgentProviderStore(defaults: defaults)
         store.markConnected(.native)
         let settings = AgentSettingsStore(defaults: defaults, routing: routing, catalogs: catalogs, whytapMCPCommand: { nil })
-        let model = AgentModelSettings(store: store, settings: settings, probe: { .connected(sessionID: nil) })
+        let model = AgentModelSettings(store: store, settings: settings, keys: keys, probe: { .connected(sessionID: nil) })
         let vm = APIAndModelsViewModel(routing: routing, keys: keys, catalogs: catalogs,
             checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults),
             probe: Offline(), inputLanguage: { nil }, onDevice: OnDeviceSpeechReadiness(isReady: { false }),

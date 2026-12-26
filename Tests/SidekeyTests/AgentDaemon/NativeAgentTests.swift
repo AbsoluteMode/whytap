@@ -1516,7 +1516,7 @@ final class NativeAgentTests: XCTestCase {
         settings.nativePriority = true
         let store = AgentProviderStore(defaults: defaults)
         store.markConnected(.native)
-        let model = AgentModelSettings(store: store, settings: settings, probe: { .connected(sessionID: nil) })
+        let model = AgentModelSettings(store: store, settings: settings, keys: keys, probe: { .connected(sessionID: nil) })
         let models = APIAndModelsViewModel(routing: routing, keys: keys, agentSettings: settings, agentModel: model)
         let destination = URL(fileURLWithPath: output)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)

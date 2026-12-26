@@ -571,12 +571,10 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
                     OpenRouterChatMessage(role: "user", content: context.joined(separator: "\n\n")),
                 ]
             )
-            // The model works: an earlier refusal badge for it goes.
-            checks.clearRefusal(feature: .meetingNotes, model: route.model)
+            notesRoute.updateRefusal(for: route, refused: false, checks: checks)
             return markdown
         } catch let error as OpenRouterLLMError where error.isModelRefusal {
-            // The Meeting notes row shows the refusal until this model works or is picked again.
-            checks.recordRefusal(feature: .meetingNotes, model: route.model, at: Date())
+            notesRoute.updateRefusal(for: route, refused: true, checks: checks)
             throw error
         }
     }

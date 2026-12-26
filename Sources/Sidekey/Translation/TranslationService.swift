@@ -149,6 +149,10 @@ struct TranslationService: TextTranslating {
     let route: DirectLLMRoute
     let client: OpenRouterLLMClienting
 
+    /// Only public model capabilities outlive a translation. Resolve the
+    /// current endpoint, key and per-feature settings on every invocation.
+    private static let reasoningCatalog = OpenRouterReasoningCatalog()
+
     @MainActor static func live(
         for feature: AIFeature = .translation,
         routing: AIRoutingStore? = nil,
@@ -158,12 +162,16 @@ struct TranslationService: TextTranslating {
         guard let route = try await resolver.routeIfEnabled() else {
             throw OpenRouterLLMError.notConfigured
         }
-        let configuration = URLSessionConfiguration.ephemeral
+        return TranslationService(route: route, client: makeClient())
+    }
+
+    static func makeClient(configuration: URLSessionConfiguration = .ephemeral) -> OpenRouterLLMClient {
         configuration.timeoutIntervalForRequest = 25
         configuration.timeoutIntervalForResource = 30
-        return TranslationService(route: route, client: OpenRouterLLMClient(
-            session: URLSession(configuration: configuration), profile: .dictation
-        ))
+        return OpenRouterLLMClient(
+            session: URLSession(configuration: configuration), profile: .dictation,
+            reasoningCatalog: reasoningCatalog
+        )
     }
 
     static func messages(_ text: String, target: TranslationTarget) -> [OpenRouterChatMessage] {

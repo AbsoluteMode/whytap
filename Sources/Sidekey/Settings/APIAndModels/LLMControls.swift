@@ -17,6 +17,11 @@ struct LLMControls: View {
     private var name: String { feature?.title ?? "the shared LLM" }
 
     var body: some View {
+        if let saved = settings.pendingEffort(for: feature, route: route, catalogs: catalogs) {
+            field("Reasoning") { PendingReasoningLabel(level: saved) }
+                .padding(.horizontal, feature == nil ? 14 : 0)
+                .padding(.bottom, feature == nil ? 12 : 0)
+        }
         if let feature {
             if !levels.isEmpty {
                 field("Reasoning") { reasoning }
@@ -119,5 +124,16 @@ struct LLMControls: View {
                 }
             }), minWidth: 180, maxWidth: 180, showsFeedback: true)
             .accessibilityLabel("Priority for \(name), higher cost")
+    }
+}
+
+struct PendingReasoningLabel: View {
+    let level: String
+
+    var body: some View {
+        Text("Auto · \(AgentModelSettings.effortLabel(level)) saved, waiting for model details")
+            .font(.system(size: 11.5))
+            .foregroundStyle(MacSettingsTheme.text2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

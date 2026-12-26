@@ -7,39 +7,55 @@ import Foundation
 @MainActor
 final class AgentModelSettings: ObservableObject {
     private let store: AgentProviderStore
+    private let keys: ProviderKeyStore
+    private var revision = 0
     let settings: AgentSettingsStore
     private let probe: () async -> ConnectOutcome
     private var forwarding: [AnyCancellable] = []
     @Published private(set) var isChecking = false
     @Published private var problem: String?
 
-    init(store: AgentProviderStore, settings: AgentSettingsStore,
+    init(store: AgentProviderStore, settings: AgentSettingsStore, keys: ProviderKeyStore,
          probe: @escaping () async -> ConnectOutcome = { await NativeAgentProvider().probe() }) {
         self.store = store
+        self.keys = keys
         self.settings = settings
         self.probe = probe
         forwarding = [store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
                       settings.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }]
     }
 
-    var connected: Bool { store.activeProvider == .native }
+    var connected: Bool { store.activeProvider == .native && settings.canRunNativeAgent(keys: keys) }
+
+    /// Do not let a late probe reconnect a removed model or restore a stale
+    /// error after the user changed its credential.
+    func connectionChanged(removed: Bool) {
+        revision += 1
+        problem = nil
+        if removed { store.disconnect() }
+    }
 
     func refresh() async {
-        guard connected else { return }
+        guard store.activeProvider == .native else { return }
         await useModel()
     }
 
     func useModel() async {
         guard !isChecking else { return }
-        let revision = store.connectionRevision
+        let providerRevision = store.connectionRevision
+        let revision = self.revision
+        let provider = settings.selectedOpenCodeProvider
+        let model = settings.selectedOpenCodeModel
         isChecking = true
         problem = nil
         defer { isChecking = false }
         let result = await probe()
-        guard !Task.isCancelled, store.connectionRevision == revision else { return }
+        guard !Task.isCancelled, store.connectionRevision == providerRevision, self.revision == revision,
+              provider == settings.selectedOpenCodeProvider, model == settings.selectedOpenCodeModel else { return }
         switch result {
         case .connected:
-            if !connected { store.markConnected(.native) }
+            guard settings.canRunNativeAgent(keys: keys) else { return }
+            if store.activeProvider != .native { store.markConnected(.native) }
         case .notLoggedIn:
             problem = "Add the model’s API key in Keys & models → API keys."
         case .failed(_, let message):

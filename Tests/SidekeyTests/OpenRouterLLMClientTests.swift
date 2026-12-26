@@ -25,6 +25,30 @@ final class OpenRouterLLMClientTests: XCTestCase {
         super.tearDown()
     }
 
+    func testFreshTranslationClientsShareOnlyPublicCatalogMetadata() async throws {
+        StubURLProtocol.handler = { request in
+            XCTAssertEqual(request.url?.host, "fixture.invalid")
+            if request.httpMethod == "GET" {
+                XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+                return (200, [:], Data(#"{"data":[{"id":"vendor/test","reasoning":{"mandatory":true,"supported_efforts":["low","high"]}}]}"#.utf8))
+            }
+            return (200, [:], Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8))
+        }
+        for key in ["first", "second"] {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.protocolClasses = [StubURLProtocol.self]
+            let client = TranslationService.makeClient(configuration: configuration)
+            defer { client.session.invalidateAndCancel() }
+            let endpoint = OpenAICompatibleLLMEndpoint(baseURL: URL(string: "https://fixture.invalid/v1")!,
+                apiKey: key, requiresAPIKey: true, sendsOpenRouterHeaders: true)
+            let service = TranslationService(route: .init(endpoint: endpoint, model: "vendor/test"), client: client)
+            _ = try await service.translate("input", target: .language("en"))
+        }
+        XCTAssertEqual(StubURLProtocol.capturedRequests.compactMap(\.httpMethod), ["GET", "POST", "POST"])
+        XCTAssertEqual(StubURLProtocol.capturedRequests.compactMap { $0.value(forHTTPHeaderField: "Authorization") },
+                       ["Bearer first", "Bearer second"])
+    }
+
     func testListModelsSendsBearerAndDecodesTextModels() async throws {
         StubURLProtocol.handler = { request in
             XCTAssertEqual(request.url?.absoluteString, "https://openrouter.ai/api/v1/models")

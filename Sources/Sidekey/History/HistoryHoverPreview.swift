@@ -98,7 +98,7 @@ extension View {
 struct HistoryHoverPreviewBubble: View {
     let card: HistoryStripCard
     /// Root of the clipboard image sidecar store; `nil` falls back to the
-    /// 64×64 thumbnail bytes embedded in the payload.
+    /// thumbnail bytes embedded in the payload.
     let assetsDirectory: URL?
 
     var body: some View {

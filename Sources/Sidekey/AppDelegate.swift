@@ -1964,8 +1964,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openScreenshot() {
         if screenshotCoordinator == nil {
             screenshotCoordinator = ScreenshotCoordinator(
-                activityChanged: { AppState.shared.screenshotActive = $0 },
+                activityChanged: { active in
+                    if !active { ShotHotkeyRouting.isActive = false }
+                    AppState.shared.screenshotActive = active
+                },
                 preparationChanged: { [weak self] preparing in
+                    ShotHotkeyRouting.isActive = !preparing && self?.screenshotCoordinator?.isActive == true
                     AppState.shared.screenshotPreparing = preparing
                     if !preparing { self?.registerIslandHotkeyActivity() }
                 }

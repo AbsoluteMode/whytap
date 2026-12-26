@@ -40,7 +40,15 @@ enum ScreenshotTextCopy {
     // WHY: .project-docs/decisions/2026-11-28-shot-ocr-warmup.md
     nonisolated static func read(_ image: CGImage, after preparation: Task<Void, Never>,
                                  with recognize: @Sendable (CGImage) async throws -> String) async throws -> String {
-        await preparation.value
+        try Task.checkCancellation()
+        // A direct await on a shared task cannot be interrupted. Only the signal
+        // waits for warmup after Escape, so the cancelled reader can drop its crop.
+        let (ready, signal) = AsyncStream<Void>.makeStream()
+        Task {
+            await preparation.value
+            signal.finish()
+        }
+        for await _ in ready {}
         try Task.checkCancellation()
         return try await recognize(image)
     }

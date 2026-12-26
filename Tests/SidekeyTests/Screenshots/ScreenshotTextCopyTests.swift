@@ -152,16 +152,32 @@ final class ScreenshotTextCopyTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "Ready 123")
         XCTAssertEqual(events.withLock { $0 }, ["prepare start", "prepare end", "read"])
 
+        let previous = Pasteboard.snapshot(of: board), count = board.changeCount
+        let entered = expectation(description: "Copy started during warmup")
+        let discarded = expectation(description: "Escape returns before warmup finishes")
         let slow = Task.detached(priority: .utility) { gate.wait() }
         let cancelled = Task {
-            try await ScreenshotTextCopy.read(image, after: slow) { _ in
-                events.withLock { $0.append("read after Escape") }
-                return "Late"
-            }
+            defer { discarded.fulfill() }
+            return await ScreenshotTextCopy.perform(source: image, size: CGSize(width: 40, height: 20), annotations: [],
+                crop: CGRect(x: 0, y: 0, width: 40, height: 20), pasteboard: board,
+                recognize: { image in
+                    entered.fulfill()
+                    return try await ScreenshotTextCopy.read(image, after: slow) { _ in
+                        events.withLock { $0.append("read after Escape") }
+                        return "Late"
+                    }
+                }, isCurrent: { true })
         }
-        try await Task.sleep(nanoseconds: 100_000_000)
-        cancelled.cancel(); gate.signal()
-        do { _ = try await cancelled.value; XCTFail("a cancelled copy must not read") } catch is CancellationError {}
+        await fulfillment(of: [entered], timeout: 2)
+        cancelled.cancel()
+        await fulfillment(of: [discarded], timeout: 2)
+        gate.signal()
+        let outcome = await cancelled.value
+        await slow.value
+        XCTAssertFalse(slow.isCancelled)
+        XCTAssertEqual(outcome, .discarded)
+        XCTAssertEqual(board.changeCount, count)
+        XCTAssertEqual(Pasteboard.snapshot(of: board), previous)
         XCTAssertFalse(events.withLock { $0 }.contains("read after Escape"))
     }
 

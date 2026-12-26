@@ -74,12 +74,33 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(CGRect(x: 0, y: 0, width: 400, height: 300).contains(narrow))
     }
 
-    func testBlurDetectionFindsWordsAndStandaloneNumbers() throws {
-        let boxes = try ScreenshotTextDetector.boxes(fixture())
+    func testCancellationReachesEveryVisionRequestWhilePerformIsRunning() async throws {
+        final class Request: VNRequest {
+            var didCancel = false
+            override func cancel() { didCancel = true }
+        }
+        final class Handler: VNImageRequestHandler {
+            override func perform(_ requests: [VNRequest]) throws {
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        let handler = try Handler(cgImage: fixture(text: false))
+        let requests = [Request(), Request()]
+        let task = Task { try await handler.performCancellable(requests) }
+        do {
+            try await task.value
+            XCTFail("An interrupted Vision batch must not return results")
+        } catch is CancellationError {}
+        XCTAssertTrue(requests.allSatisfy(\.didCancel))
+    }
+
+    func testBlurDetectionFindsWordsAndStandaloneNumbers() async throws {
+        let boxes = try await ScreenshotTextDetector.boxes(fixture())
         for point in [CGPoint(x: 0.2, y: 0.8), CGPoint(x: 0.775, y: 0.54), CGPoint(x: 0.17, y: 0.25)] {
             XCTAssertTrue(boxes.contains { $0.contains(point) }, "Missing text or standalone digits near \(point)")
         }
-        XCTAssertTrue(try ScreenshotTextDetector.boxes(fixture(text: false)).isEmpty)
+        let empty = try await ScreenshotTextDetector.boxes(fixture(text: false))
+        XCTAssertTrue(empty.isEmpty)
     }
 
     func testCopyTextRecognizesEnglishCyrillicAndCodesOnLightAndDarkRetinaImages() async throws {
@@ -120,7 +141,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(editedText.contains("PLACED 902"))
     }
 
-    func testBlurDetectionIncludesSmallDigitsAndCyrillicInBothAppearances() throws {
+    func testBlurDetectionIncludesSmallDigitsAndCyrillicInBothAppearances() async throws {
         for scale in [1, 2] {
             for dark in [false, true] {
                 let context = try XCTUnwrap(CGContext(data: nil, width: 500 * scale, height: 180 * scale, bitsPerComponent: 8,
@@ -136,7 +157,7 @@ final class ScreenshotTests: XCTestCase {
                     (text as NSString).draw(at: CGPoint(x: x, y: 80), withAttributes: attributes)
                 }
                 NSGraphicsContext.current = previous
-                let boxes = try ScreenshotTextDetector.boxes(XCTUnwrap(context.makeImage()))
+                let boxes = try await ScreenshotTextDetector.boxes(XCTUnwrap(context.makeImage()))
                 for x in [24.0, 108, 220, 370] {
                     let point = CGPoint(x: x / 500, y: 88.0 / 180)
                     XCTAssertTrue(boxes.contains { $0.insetBy(dx: -0.005, dy: -0.01).contains(point) }, "Missing \(x) at \(scale)x, dark=\(dark)")
@@ -160,7 +181,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(try pixels(actual), try pixels(expected))
     }
 
-    func testIsolatedDigitsAcrossFontSizesAndRetinaScales() throws {
+    func testIsolatedDigitsAcrossFontSizesAndRetinaScales() async throws {
         for scale in [1, 2] { for fontSize: CGFloat in [11, 14, 18] { for dark in [false, true] {
             let context = try XCTUnwrap(CGContext(data: nil, width: 500 * scale, height: 100 * scale, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -174,7 +195,7 @@ final class ScreenshotTests: XCTestCase {
                     .foregroundColor: dark ? NSColor.white : NSColor.black])
             }
             NSGraphicsContext.current = previous
-            let boxes = try ScreenshotTextDetector.boxes(XCTUnwrap(context.makeImage()))
+            let boxes = try await ScreenshotTextDetector.boxes(XCTUnwrap(context.makeImage()))
             for x: CGFloat in [40, 150, 260, 370] {
                 let point = CGPoint(x: (x + fontSize * 0.3) / 500, y: (40 + fontSize * 0.6) / 100)
                 XCTAssertTrue(boxes.contains { $0.insetBy(dx: -0.005, dy: -0.01).contains(point) }, "Missing digit at \(x), \(fontSize)pt, \(scale)x, dark=\(dark)")
@@ -182,7 +203,7 @@ final class ScreenshotTests: XCTestCase {
         } } }
     }
 
-    func testLargeTextGetsItsOwnBlurStrengthBesideSmallLabels() throws {
+    func testLargeTextGetsItsOwnBlurStrengthBesideSmallLabels() async throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 1400, height: 640, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(NSColor.white.cgColor); context.fill(CGRect(x: 0, y: 0, width: 1400, height: 640))
@@ -195,7 +216,8 @@ final class ScreenshotTests: XCTestCase {
         }
         NSGraphicsContext.current = previous
         let source = try XCTUnwrap(context.makeImage())
-        let result = try ScreenshotRenderer.blurred(source, boxes: ScreenshotTextDetector.boxes(source))
+        let boxes = try await ScreenshotTextDetector.boxes(source)
+        let result = try ScreenshotRenderer.blurred(source, boxes: boxes)
         let readable = try ScreenshotTextDetector.analyze(result, detectAdditionalBoxes: false).text.filter(\.isNumber)
         XCTAssertFalse(readable.contains("4821307"), "Small labels must not weaken the large amount's mask")
         if let directory = ProcessInfo.processInfo.environment["SCREENSHOT_TEST_RENDER_DIR"] {

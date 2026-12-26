@@ -106,7 +106,7 @@ final class EdgeSurfaceTests: XCTestCase {
                     screen.edge = anchor
                     let frame = MeetingPillPanel.suggestionFrame(on: screen)
                     let input = anchor.inputLayout(in: area)
-                    XCTAssertEqual(frame.size, EdgeMeetingPrompt.size(on: side))
+                    XCTAssertEqual(frame.size, EdgeMeetingRibbon.detected.size)
                     XCTAssertTrue(area.contains(frame))
                     if fraction == 0.5 {
                         XCTAssertEqual(side.horizontal ? frame.midX : frame.midY,
@@ -122,10 +122,32 @@ final class EdgeSurfaceTests: XCTestCase {
         }
     }
 
-    func testPromptFitsWithoutGrowingWhenChoicesChange() {
-        for gap: TimeInterval? in [nil, 7, 179] {
-            let view = EdgeMeetingPrompt(side: .bottom, deadline: .now.addingTimeInterval(20), gap: gap, reduced: true) { _ in }
-            XCTAssertEqual(NSHostingView(rootView: view).fittingSize, EdgeMeetingPrompt.size(on: .bottom))
+    func testPromptMatchesReservedSpaceAtEveryEdgeIncludingNarrowDisplays() {
+        for width: CGFloat in [360, 1440] {
+            let area = CGRect(x: -480, y: 28, width: width, height: 640)
+            for side in sides {
+                let anchor = EdgeAnchor(side: side, fraction: 0.5)
+                var screen = IslandScreenDescriptor(uuid: nil, frame: area, visibleFrame: area, safeAreaTopInset: 0,
+                    auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+                screen.edge = anchor
+                let input = anchor.inputLayout(in: area)
+                for ribbon: EdgeMeetingRibbon in [.detected, .enable, .reconnect(7), .reconnect(179)] {
+                    let view = EdgeMeetingPrompt(side: side, deadline: .now.addingTimeInterval(20),
+                                                 ribbon: ribbon, maximumWidth: MeetingPillPanel.edgeWidth(on: screen),
+                                                 reduced: true) { _ in }
+                    let frame = MeetingPillPanel.suggestionFrame(on: screen, ribbon: ribbon)
+                    XCTAssertEqual(NSHostingView(rootView: view).fittingSize, frame.size)
+                    XCTAssertTrue(area.contains(frame))
+                    if width == 360, ribbon.gapLabel != nil {
+                        XCTAssertEqual(frame.size, CGSize(width: 236, height: 92))
+                    }
+                    let live = EdgePopupLayout(anchor: anchor, voice: true)
+                        .place(frame.size, in: area, kind: .request)
+                    XCTAssertTrue(area.contains(live))
+                    XCTAssertFalse(live.intersects(input.ring))
+                    XCTAssertFalse(live.intersects(input.strip(width: input.maximumWidth)))
+                }
+            }
         }
     }
 
@@ -134,10 +156,10 @@ final class EdgeSurfaceTests: XCTestCase {
             var received: [MeetingNudgeAction] = []
             let deadline = Date().addingTimeInterval(0.35)
             func view(_ side: IslandPosition) -> some View {
-                EdgeMeetingPrompt(side: side, deadline: deadline, gap: 42, reduced: reduced) { received.append($0) }
+                EdgeMeetingPrompt(side: side, deadline: deadline, ribbon: .reconnect(42), reduced: reduced) { received.append($0) }
             }
             let host = NSHostingView(rootView: view(.left))
-            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: EdgeMeetingPrompt.size(on: .left)),
+            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: EdgeMeetingRibbon.reconnect(42).size),
                                   styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
@@ -217,16 +239,20 @@ final class EdgeSurfaceTests: XCTestCase {
         let state = AppState()
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
                                         agentProviderBrand: { nil })
-        for (index, side) in sides.enumerated() {
-            let work = CGRect(x: 0, y: 0, width: side.horizontal ? 668 : 530, height: 334)
-            let anchor = EdgeAnchor(side: side, fraction: side.horizontal ? 0.12 : 0.5)
+        func render(_ name: String, _ side: IslandPosition, _ ribbon: EdgeMeetingRibbon,
+                    size: CGSize = CGSize(width: 538, height: 260), light: Bool = false) throws {
+            let work = CGRect(origin: .zero, size: size)
+            let anchor = EdgeAnchor(side: side, fraction: 0.5)
+            var screen = IslandScreenDescriptor(uuid: nil, frame: work, visibleFrame: work, safeAreaTopInset: 0,
+                auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+            screen.edge = anchor
             let model = EdgeFanModel()
             model.layout = EdgeFanLayout(anchor: anchor, slots: [], in: work)
             model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, hasRequest: true)
-            let panel = anchor.fanFrame(in: work)
-            let frame = EdgePopupLayout(anchor: anchor).place(EdgeMeetingPrompt.size(on: side), in: work, kind: .request)
+            let panel = anchor.fanFrame(in: work, size: model.layout.size)
+            let frame = MeetingPillPanel.suggestionFrame(on: screen, ribbon: ribbon)
             let view = ZStack(alignment: .topLeading) {
-                if index.isMultiple(of: 2) {
+                if light {
                     Color(white: 0.94)
                 } else {
                     LinearGradient(colors: [Color(red: 0.11, green: 0.14, blue: 0.25),
@@ -235,12 +261,20 @@ final class EdgeSurfaceTests: XCTestCase {
                 }
                 EdgeFanView(model: model, flow: flow, meeting: state)
                     .position(x: panel.midX, y: work.height - panel.midY)
-                EdgeMeetingPrompt(side: side, deadline: .now.addingTimeInterval(index == 1 ? 4 : 19),
-                                  gap: index.isMultiple(of: 2) ? nil : 179, enabling: index == 2, reduced: index == 2) { _ in }
+                EdgeMeetingPrompt(side: side, deadline: .now.addingTimeInterval(16.95),
+                                  ribbon: ribbon, maximumWidth: MeetingPillPanel.edgeWidth(on: screen),
+                                  reduced: light) { _ in }
                     .position(x: frame.midX, y: work.height - frame.midY)
             }
-            try FeaturesFixture.render(view, size: work.size, dark: true,
-                                       to: directory.appendingPathComponent("meet-\(side.rawValue).png"), settle: 0.75)
+            try FeaturesFixture.render(view.frame(width: work.width, height: work.height), size: size, dark: !light,
+                                       to: directory.appendingPathComponent("meet-\(name).png"), settle: 0.45)
         }
+        for side in sides {
+            try render(side.rawValue, side, .detected)
+            try render("reconnect-\(side.rawValue)", side, .reconnect(29), light: true)
+        }
+        try render("narrow", .left, .reconnect(179), size: CGSize(width: 360, height: 640))
+        try render("enable", .left, .enable)
+        try render("desktop", .left, .detected, size: CGSize(width: 1440, height: 900))
     }
 }

@@ -151,11 +151,12 @@ a meeting and amber while paused. Keep elapsed time and Stop within the five
 visible commands regardless of scroll position. Opening tools next to a
 completed answer moves that answer toward the center of the display.
 
-On meeting detection a single blue-violet pulse leads into a short sweep
-across six bars. The mark then rests. The countdown shows seconds above
-the choices on a side edge, or beside them at the top and bottom. Keep
-Take notes and Skip visible together. A reconnect offer includes the gap,
-Notes for a new meeting, Reconnect for the previous one and Skip. A manual
+On meeting detection the existing Edge light signals a pending request.
+Keep the title and countdown together in a 290 × 52 pt dark ribbon.
+Place the seconds beside a thin bar under the title. Take notes is light
+and Skip is secondary. A reconnect offer widens to show the gap, Notes for
+a new meeting, Reconnect for the previous one and Skip. On narrow displays
+the buttons move below the countdown at their original size. A manual
 request while the feature is off asks to enable Meeting Notes.
 
 Center each card on the light along the selected edge. Move only as far

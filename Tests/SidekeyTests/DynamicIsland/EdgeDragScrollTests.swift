@@ -54,6 +54,72 @@ final class EdgeDragScrollTests: XCTestCase {
         }
     }
 
+    func testLongListScrollsPastSearchAndAddWithoutTurningThemIntoDropTargets() throws {
+        let saved = tools + [.meetingRecord, .outputLang, .hotkeys, .brightness, .caseVault, .vocab, .filler]
+        for side in [IslandPosition.left, .right] {
+            for fraction: CGFloat in [0, 0.47, 1] {
+                for step in [-1, 1] {
+                    let anchor = EdgeAnchor(side: side, fraction: fraction)
+                    func page(_ offset: Int) -> EdgeFanLayout {
+                        EdgeFanLayout(anchor: anchor, slots: saved, in: area, offset: offset,
+                                      search: EdgeFanSearch(savedOffset: offset))
+                    }
+                    let pickup = page(step < 0 ? saved.count - EdgeFanWindow.limit : 0)
+                    let source = step < 0 ? saved.last! : saved.first!
+                    let card = pickup.rect(.tool(source), open: true)
+                    let start = CGPoint(x: card.midX, y: card.midY)
+                    let y: CGFloat = step < 0 ? pickup.size.height : 0
+                    let limit = CGPoint(x: start.x, y: y)
+                    let button = pickup.rect(step < 0 ? .search : .add, open: true)
+                    let control = CGPoint(x: button.midX, y: button.midY)
+                    for pointer in [control, limit, CGPoint(x: start.x, y: y - CGFloat(step) * 20)] {
+                        var lift = EdgeToolDrag(source: source, start: start, cursor: start, pickup: pickup)
+                        lift.move(to: pointer, in: pickup, preview: true)
+                        var cancelled = lift
+                        cancelled.move(to: pointer, in: pickup)
+                        XCTAssertNil(cancelled.destination, "A quick release past the end row cancels")
+                        for distance in 0...pickup.window.maxOffset {
+                            let current = page(pickup.window.offset + step * distance)
+                            lift.move(to: pointer, in: current, preview: true)
+                            XCTAssertEqual(lift.edge?.step, step)
+                            XCTAssertEqual(lift.destination, step < 0 ? current.tools.first : current.tools.last)
+                            XCTAssertFalse(lift.frame(in: current, magnified: true).intersects(button))
+                        }
+                        let end = page(step < 0 ? 0 : pickup.window.maxOffset)
+                        lift.move(to: pointer, in: end)
+                        if pointer == limit {
+                            let target = try XCTUnwrap(lift.destination)
+                            let rest = saved.filter { $0 != source }
+                            XCTAssertEqual(end.window.moving(source, to: target),
+                                           step < 0 ? [source] + rest : rest + [source])
+                        } else {
+                            XCTAssertNil(lift.destination, "Releasing outside or on Search/Add cancels")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testDragLaneStopsAfterOneCardOfOvershootAndOnSidewaysExit() {
+        for side in [IslandPosition.right, .left] {
+            let layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5), slots: tools,
+                                       in: area, offset: 2, search: EdgeFanSearch(savedOffset: 2))
+            let card = layout.rect(.tool(.dropMode), open: true)
+            let start = CGPoint(x: card.midX, y: card.midY)
+            var lift = EdgeToolDrag(source: .dropMode, start: start, cursor: start, pickup: layout)
+            let top = layout.size.height + EdgeFanLayout.buttonHeight
+            for exit in [CGPoint(x: start.x, y: top + 1),
+                         CGPoint(x: side == .left ? layout.size.width : 0, y: layout.size.height),
+                         CGPoint(x: start.x, y: layout.size.height / 2)] {
+                lift.move(to: CGPoint(x: start.x, y: top), in: layout, preview: true)
+                XCTAssertEqual(lift.edge?.step, -1)
+                lift.move(to: exit, in: layout, preview: true)
+                XCTAssertNil(lift.edge)
+            }
+        }
+    }
+
     /// Drive the offscreen AppKit panel once per pointer movement. The long
     /// stretches of this drag deliberately deliver no events at all.
     func testOneGrabTraversesBothEndsAndStopsInTheMiddle() async throws {
@@ -126,11 +192,34 @@ final class EdgeDragScrollTests: XCTestCase {
             XCTAssertNil(model.lift)
             XCTAssertEqual(panel.currentLayout.window.offset, 2)
             XCTAssertEqual(store.edgeTools, saved)
+            // A stationary pointer just beyond Search must keep scrolling.
+            // Repeated moves on the other side must not reset the dwell timer.
+            // Exercise both sides of the ordinary hover boundary. The
+            // panel can close after committing a drop in its outer margin.
+            let edgeY = side == .left ? initial.size.height - 1 : initial.menuBounds.maxY - 1
+            let edge = CGPoint(x: last.x, y: edgeY)
             try send(.leftMouseDown, last)
-            try send(.leftMouseDragged, top)
+            try send(.leftMouseDragged, edge)
+            if side == .left {
+                let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+                while panel.currentLayout.window.offset != 0 && ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(16))
+                    try send(.leftMouseDragged, edge)
+                }
+                XCTAssertEqual(panel.currentLayout.window.offset, 0)
+            }
             try await reach(0)
-            try send(.leftMouseUp, top)
+            XCTAssertEqual(panel.currentLayout.labels, initial.labels)
+            try send(.leftMouseUp, edge)
+            XCTAssertNil(model.lift)
             XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, [.dropMode] + saved.filter { $0 != .dropMode })
+            XCTAssertEqual(panel.isExpanded, initial.menuBounds.contains(edge))
+            if !panel.isExpanded {
+                // Outside search only the pinned commands have labels.
+                XCTAssertEqual(panel.currentLayout.labels, initial.labels.filter { initial.window.savedTools.contains($0.key) })
+                panel.openFan(at: anchor.orbCenter(in: visible))
+            }
+            XCTAssertEqual(panel.currentLayout.tools.first, .dropMode)
             XCTAssertEqual(panel.currentLayout.labels, initial.labels)
             XCTAssertEqual(store.slots, saved + [.settings])
         }

@@ -63,24 +63,36 @@ struct EdgeToolDrag: Equatable {
         return inward <= EdgeFanLayout.buttonHeight / 2
     }
 
-    /// The lifted card stops at the last slot, but the pointer can continue
-    /// into the gap above Add or below Search. Give the grip another half
-    /// row of travel there. A wrapped fan must respect adjacent columns.
-    private mutating func trackEdge(in layout: EdgeFanLayout, hit: EdgeFanTarget?) -> Bool {
+    /// After pickup the pointer can pass Search or Add while the card
+    /// stays on the end row. Scrolling follows the whole column, so a
+    /// shorter title sliding beneath a stationary pointer cannot stop it.
+    /// Release on a control or outside the window still cancels.
+    private mutating func trackEdge(in layout: EdgeFanLayout, hit: EdgeFanTarget?, preview: Bool) -> Bool {
         let previous = edge
         edge = nil
         guard !layout.anchor.side.horizontal, layout.window.maxOffset > 0 else { return false }
         for step in [-1, 1] {
             guard let tool = step < 0 ? layout.tools.first : layout.tools.last,
-                  layout.window.canMove(tool), hit == nil || hit == .tool(tool) else { continue }
+                  layout.window.canMove(tool) else { continue }
             let slot = layout.rect(.tool(tool), open: true)
             let depth = CGFloat(step) * (slot.midY - cursor.y)
             let half = slot.height / 2
-            let limit = layout.singleColumn ? slot.height : half + 4
-            guard (-half ... limit).contains(depth) else { continue }
+            guard depth >= -half else { continue }
             let grip = previous?.step == step ? previous?.entryX : nil
-            guard followsColumn(in: layout) || (slot.minX...slot.maxX).contains(cursor.x)
-                    || grip.map({ abs(cursor.x - $0) <= half }) == true else { continue }
+            if layout.singleColumn {
+                guard (layout.menuBounds.minX...layout.menuBounds.maxX).contains(cursor.x) else { continue }
+                // A quick release past the end row cancels. After scrolling,
+                // accept a drop on the previewed slot up to the panel boundary.
+                if !preview {
+                    guard hit == nil || hit == .tool(tool),
+                          depth <= slot.height || layout.window.offset != pickup.window.offset else { continue }
+                }
+            } else {
+                // On a small display columns can share a row with controls.
+                guard depth <= half + 4, hit == nil || hit == .tool(tool),
+                      (slot.minX...slot.maxX).contains(cursor.x)
+                        || grip.map({ abs(cursor.x - $0) <= half }) == true else { continue }
+            }
             let fraction = min(1, (depth + half) / slot.height)
             // Let the previous row finish its 230 ms entrance even at full speed.
             edge = ScrollEdge(step: step, entryX: grip ?? cursor.x,
@@ -130,13 +142,16 @@ struct EdgeToolDrag: Equatable {
     mutating func move(to point: CGPoint, in layout: EdgeFanLayout, preview: Bool = false) {
         cursor = point
         destination = nil
+        // Tolerate a fast vertical drag overshooting the window by one
+        // card height. Further travel or a sideways exit stops scrolling.
+        let overshoot = preview && layout.singleColumn ? EdgeFanLayout.buttonHeight : 0
         guard layout.window.canMove(source), (0...layout.size.width).contains(point.x),
-              (0...layout.size.height).contains(point.y) else {
+              (-overshoot ... layout.size.height + overshoot).contains(point.y) else {
             edge = nil
             return
         }
         let hit = layout.target(at: point, open: true)
-        if trackEdge(in: layout, hit: hit) { return }
+        if trackEdge(in: layout, hit: hit, preview: preview) { return }
         // Crossing the ring on a diagonal should not send every neighbour
         // back to its starting point. Releasing on it still cancels.
         if let hit, !(preview && layout.singleColumn && hit == .orb) {

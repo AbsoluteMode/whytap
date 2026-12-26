@@ -216,7 +216,8 @@ actor MCPClient {
     /// `maxCharacters`. Sent only if, at the moment of sending, `lease` is
     /// valid, the list is still `epoch` and the tool's pin is `expectedPin`.
     func callTool(_ name: String, arguments: MCPValue, timeout: TimeInterval, maxCharacters: Int,
-                  lease: SourceLease, epoch: Int, expectedPin: String) async throws -> MCPToolResult {
+                  lease: SourceLease, epoch: Int, expectedPin: String,
+                  requireSendReceipt: Bool = false) async throws -> MCPToolResult {
         let authority = authority
         let result = try await request("tools/call", params: .object(["name": .string(name), "arguments": arguments]),
                                        deadline: Date().addingTimeInterval(timeout),
@@ -229,6 +230,14 @@ actor MCPClient {
         // notice or a new list that arrived first voids it.
         guard lease.isValid, isOpen, listEpoch == epoch, pinsEpoch == epoch, pins[name] == expectedPin else {
             throw MCPError.notAllowed
+        }
+        // A missing result or malformed error flag must not become a successful
+        // send through the read renderer's default isError = false.
+        if requireSendReceipt, result["isError"]?.bool != true {
+            guard result["content"]?.array != nil,
+                  result["isError"] == nil || result["isError"]?.bool == false else {
+                throw MCPError.invalidResponse
+            }
         }
         return Self.toolResult(result, maxCharacters: maxCharacters, mask: mask)
     }

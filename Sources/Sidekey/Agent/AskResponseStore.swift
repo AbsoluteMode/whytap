@@ -239,6 +239,9 @@ final class AskResponseStore: ObservableObject {
             case .error(let code, let message, let retryable):
                 // The native turn deadline can expire while a card is open.
                 if code == "native_agent" { denyAllPending() }
+                // A fast failure can arrive while the approval check is still
+                // visible. It must not cover the result or suggest success.
+                if approvalFeedback?.allow == true { clearApprovalFeedback() }
                 didFireError = true
                 toolLabelTypewriter.clear()
                 errorCode = code

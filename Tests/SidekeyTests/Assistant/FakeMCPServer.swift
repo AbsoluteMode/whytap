@@ -84,6 +84,8 @@ enum FakeMCPServer {
         my $name = $msg->{params}{name};
         if ($log) { open(my $fh, '>>', $log); print $fh $name, ' ', $json->encode($msg->{params}{arguments} // {}), "\n"; close $fh; }
         exit 3 if $mode eq 'crash_on_call';
+        if ($mode eq 'telegram_missing_receipt') { reply($id, undef); next; }
+        if ($mode eq 'telegram_bad_flag') { reply($id, {content => [], isError => "false"}); next; }
         if ($mode eq 'clip') {
           my $t = $ENV{SECRET_TOKEN} // '';
           my $q = $msg->{params}{arguments}{query} // '';

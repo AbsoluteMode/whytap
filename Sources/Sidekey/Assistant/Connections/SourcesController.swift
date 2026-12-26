@@ -513,7 +513,8 @@ final class SourcesController: ObservableObject {
         let result: MCPToolResult
         do {
             result = try await client.callTool(tool, arguments: arguments, timeout: timeout, maxCharacters: limit,
-                                               lease: lease, epoch: validation.epoch, expectedPin: pin)
+                                               lease: lease, epoch: validation.epoch, expectedPin: pin,
+                                               requireSendReceipt: approvedSend != nil)
         } catch let error as MCPError { throw mask.error(error) }
         // Revoked or reclassified while the server answered: discard it.
         // The client returned it only under the approved list; the controller

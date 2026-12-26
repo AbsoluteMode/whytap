@@ -206,7 +206,7 @@ final class NativeAgentTests: XCTestCase {
     }
 
     func testActionOnlyCompletionRequiresRealCommandSuccessAndNoAnswer() async throws {
-        for scenario in ["copy", "convert", "conversionFailed", "open", "failed", "none", "read", "answer"] {
+        for scenario in ["copy", "fileCopy", "missingFile", "convert", "conversionFailed", "open", "failed", "none", "read", "answer"] {
             let (directory, keys, http) = try fixture()
             try keys.save("fixture", account: OpenRouterLLMKeyStore.account)
             // Stand-ins confined to the fixture. Never change the system pasteboard or launch an app.
@@ -219,18 +219,24 @@ final class NativeAgentTests: XCTestCase {
             let command: String
             switch scenario {
             case "read": command = "pwd"
+            case "fileCopy", "missingFile":
+                if scenario == "fileCopy" {
+                    try Data("42".utf8).write(to: directory.appendingPathComponent("sample file"))
+                }
+                command = #"./pbcopy < sample\ file"#
             case "open": command = "./open document"
             case "convert": command = "set -o pipefail; printf 'abc' | tr a-z A-Z | ./pbcopy"
             case "conversionFailed": command = "set -o pipefail; false | ./pbcopy"
             default: command = "printf '42' | ./pbcopy"
             }
+            let arguments = String(decoding: try JSONSerialization.data(withJSONObject: ["command": command]), as: UTF8.self)
             var count = 0
             StubURLProtocol.handler = { _ in
                 count += 1
                 if count == 1, scenario != "none" {
                     return self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
                         ["id": "run", "type": "function", "function": ["name": "run_command",
-                            "arguments": "{\"command\":\"\(command)\"}"]]
+                            "arguments": arguments]]
                     ]], finish: "tool_calls"))
                 }
                 return self.serve(scenario == "answer" ? self.completion("42") : self.completion("", status: "done"))
@@ -240,12 +246,18 @@ final class NativeAgentTests: XCTestCase {
             await store.consume(provider.run(prompt: "Fixture", resumeSessionID: nil,
                                              options: .init(model: "model", allowActions: true, bypassMode: true)))
             XCTAssertEqual(count, scenario == "none" ? 1 : 2)
-            XCTAssertEqual(store.actionCompleted, ["copy", "convert", "open"].contains(scenario), scenario)
+            XCTAssertEqual(store.actionCompleted, ["copy", "fileCopy", "convert", "open"].contains(scenario), scenario)
             XCTAssertEqual(store.streamingText, scenario == "answer" ? "42" : "", scenario)
-            XCTAssertEqual(store.status == .failed, ["failed", "conversionFailed", "none", "read"].contains(scenario), scenario)
-            if scenario == "copy" || scenario == "convert" {
+            let failed = ["failed", "missingFile", "conversionFailed"].contains(scenario)
+            let uncertain = ["none", "read"].contains(scenario)
+            XCTAssertEqual(store.status == .failed, failed || uncertain, scenario)
+            if failed || uncertain {
+                XCTAssertFalse(store.isErrorRetryable, scenario)
+                XCTAssertEqual(store.errorCode, failed ? "action_failed" : "action_unconfirmed", scenario)
+            }
+            if ["copy", "fileCopy", "convert"].contains(scenario) {
                 XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("captured"), encoding: .utf8),
-                               scenario == "copy" ? "42" : "ABC")
+                               scenario == "convert" ? "ABC" : "42")
                 XCTAssertNotNil(provider.lastSessionID)
             }
         }

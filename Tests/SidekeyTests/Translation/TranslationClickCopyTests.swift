@@ -49,7 +49,7 @@ final class TranslationClickCopyTests: XCTestCase {
             textModel: text ?? TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: subtitles,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "translation-click-copy-\(UUID())")),
             pasteboard: pasteboard, openSettings: { _ in }, activityChanged: { _ in })
-        controller.edgePanels.anchorOverride = { nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
         return controller
     }
 

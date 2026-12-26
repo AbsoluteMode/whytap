@@ -90,7 +90,7 @@ struct InputLanguageSuggestion {
             title: "Dictating in \(language.englishName)?",
             body: "Click to set \(language.englishName) as the input language. Auto stays if you don’t.",
             link: nil, timestamp: now, customDuration: 12, customTint: "#299FD6", customLogo: "whytap",
-            inputLanguageCode: language.code
+            inputLanguageCode: language.code, compactBody: "Click to set it. Skip to keep Auto."
         )
     }
 

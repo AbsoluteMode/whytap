@@ -59,7 +59,7 @@ struct IslandCaseConnectedApps: View {
             .help("Connect an agent and choose its access")
             .accessibilityIdentifier("case.access.open")
         }
-        .frame(height: 30)
+        .frame(height: IslandCaseVaultStyle.accessHeight)
     }
 
     /// Only external clients use bundled artwork. Whytap draws its ring at the slot size.

@@ -890,7 +890,7 @@ final class IslandHoverHitBridge: ObservableObject {
     /// `includesInactive`: also targets whose primary action is disabled;
     /// only the context menu asks for them, clicks never reach them.
     private func snapshots(in window: NSWindow, allowsHover: Bool, allowsAnswer: Bool,
-                           includesInactive: Bool = false) -> [IslandHoverHitSnapshot] {
+                           compact: IslandHoverHitTargetID.Surface? = nil, includesInactive: Bool = false) -> [IslandHoverHitSnapshot] {
         targets = targets.filter { $0.value.view != nil }
         modals = modals.filter { $0.value.view != nil }
         let modalShown = modals.values.contains { entry in
@@ -901,7 +901,7 @@ final class IslandHoverHitBridge: ObservableObject {
             guard let view = entry.view,
                   view.activates || includesInactive,
                   !modalShown || view.targetID.isModal,
-                  accepts(view, allowsHover: allowsHover, allowsAnswer: allowsAnswer),
+                  accepts(view, allowsHover: allowsHover, allowsAnswer: allowsAnswer, compact: compact),
                   view.window === window, !view.isHiddenOrHasHiddenAncestor,
                   let region = regions[view.targetID.surface]?.view, region.surface == view.targetID.surface,
                   region.window === window,
@@ -918,13 +918,16 @@ final class IslandHoverHitBridge: ObservableObject {
         .sorted { $0.owner.uuidString < $1.owner.uuidString }
     }
 
-    private func accepts(_ view: IslandHoverHitTargetView, allowsHover: Bool, allowsAnswer: Bool) -> Bool {
+    private func accepts(_ view: IslandHoverHitTargetView, allowsHover: Bool, allowsAnswer: Bool,
+                         compact: IslandHoverHitTargetID.Surface?) -> Bool {
         let surface = view.targetID.surface
         guard view.targetID.isHotkeyAction == (hotkeyEditor != nil) else { return false }
         if let hotkeyEditor, surface != hotkeyEditor.surface { return false }
         if surface == .agentAnswer { return allowsAnswer }
-        return allowsHover && view.targetContext == context
-            && (surface == .update || surface == .deliveryFailure
+        guard view.targetContext == context else { return false }
+        if surface == .update { return allowsHover || compact == surface }
+        return allowsHover
+            && (surface == .deliveryFailure
                 || (enabled && (surface == activeSurface || Self.isCompanion(surface, of: activeSurface))))
     }
 
@@ -934,14 +937,15 @@ final class IslandHoverHitBridge: ObservableObject {
         active == .tile && (surface == .moreTools || surface == .moreToggle)
     }
 
-    func mouseDown(at point: CGPoint, in window: NSWindow, allowed: Bool, allowsAnswer: Bool = false) -> Bool {
+    func mouseDown(at point: CGPoint, in window: NSWindow, allowed: Bool, allowsAnswer: Bool = false,
+                   compact: IslandHoverHitTargetID.Surface? = nil) -> Bool {
         finishReorder()
         if allowed, enabled, activeSurface == .navigation, todoDrag.begin(point, in: window) {
             tracking.discardSequence()
             return true
         }
-        let targets = snapshots(in: window, allowsHover: allowed, allowsAnswer: allowsAnswer)
-        let consumed = tracking.begin(at: point, targets: targets, enabled: allowed || allowsAnswer)
+        let targets = snapshots(in: window, allowsHover: allowed, allowsAnswer: allowsAnswer, compact: compact)
+        let consumed = tracking.begin(at: point, targets: targets, enabled: allowed || allowsAnswer || compact != nil)
         pressedID = tracking.captured?.id
         pressWindow = window
         pressPoint = point
@@ -952,19 +956,21 @@ final class IslandHoverHitBridge: ObservableObject {
         return consumed
     }
 
-    func mouseDragged(at point: CGPoint, in window: NSWindow, allowed: Bool, allowsAnswer: Bool = false) {
+    func mouseDragged(at point: CGPoint, in window: NSWindow, allowed: Bool, allowsAnswer: Bool = false,
+                      compact: IslandHoverHitTargetID.Surface? = nil) {
         if todoDrag.active { todoDrag.move(point, in: window); return }
         if reorder == nil, startsDrag(at: point) { liftPressedTool(allowed: allowed) }
         if reorder != nil {
             if allowed { moveLiftedTool(to: point) }
             return
         }
-        let targets = snapshots(in: window, allowsHover: allowed, allowsAnswer: allowsAnswer)
-        tracking.move(at: point, targets: targets, enabled: allowed || allowsAnswer)
+        let targets = snapshots(in: window, allowsHover: allowed, allowsAnswer: allowsAnswer, compact: compact)
+        tracking.move(at: point, targets: targets, enabled: allowed || allowsAnswer || compact != nil)
         pressedID = tracking.captured?.id
     }
 
-    func mouseUp(at point: CGPoint, in window: NSWindow, allowed: Bool, allowsAnswer: Bool = false) {
+    func mouseUp(at point: CGPoint, in window: NSWindow, allowed: Bool, allowsAnswer: Bool = false,
+                 compact: IslandHoverHitTargetID.Surface? = nil) {
         if todoDrag.active { todoDrag.finish(at: point, in: window); return }
         dragCandidate = nil
         if let reorder {
@@ -986,8 +992,8 @@ final class IslandHoverHitBridge: ObservableObject {
             pressedID = nil
             return
         }
-        let liveTargets = snapshots(in: window, allowsHover: allowed, allowsAnswer: allowsAnswer)
-        let owner = tracking.end(at: point, targets: liveTargets, enabled: allowed || allowsAnswer)
+        let liveTargets = snapshots(in: window, allowsHover: allowed, allowsAnswer: allowsAnswer, compact: compact)
+        let owner = tracking.end(at: point, targets: liveTargets, enabled: allowed || allowsAnswer || compact != nil)
         let action = owner.flatMap { targets[$0]?.view?.activate }
         // After the action, and only if it did not already: an add or remove
         // releases the press inside its own transaction (`editLayout`).

@@ -1548,12 +1548,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerToolHotkeys()
         registerMeetingRecordHotkey()
         if openEdgeHotkey == nil {
-            openEdgeHotkey = Self.observeOpenEdgeShortcut(.shared, placement: .shared, state: .shared) { [weak self] shortcut in
+            openEdgeHotkey = Self.observeOpenEdgeShortcut(.shared, state: .shared) { [weak self] shortcut in
                 HotkeyShortcutMonitor(
                     shortcut: shortcut,
                     hotKeyIDValue: CarbonHotkeyMonitor.openEdgeHotKeyID,
                     onHotkey: {
-                        guard let self, EdgeFanPreferences.shared.mode == .edge, !AppState.shared.hotkeyRecordingActive else { return }
+                        guard let self, !AppState.shared.hotkeyRecordingActive else { return }
                         self.registerIslandHotkeyActivity()
                         IslandPanel.shared.openEdgeFromShortcut()
                     }
@@ -1700,18 +1700,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &hotkeyPreferenceCancellables)
     }
 
-    /// Release the global binding in Notch and during shortcut recording:
-    /// the Settings recorder must receive the key before Carbon takes it.
+    /// Release the global binding during shortcut recording so
+    /// the Settings recorder receives the key before Carbon takes it.
     /// Moving between edges needs no new monitor.
     static func observeOpenEdgeShortcut(
-        _ preferences: HotkeyPreferences, placement: EdgeFanPreferences, state: AppState,
+        _ preferences: HotkeyPreferences, state: AppState,
         makeMonitor: @escaping (HotkeyShortcut) -> HotkeyShortcutMonitoring
     ) -> AnyCancellable {
         var monitor: HotkeyShortcutMonitoring?
         let observation = preferences.$openEdgeShortcut
-            .combineLatest(placement.$position, state.$hotkeyRecordingActive)
-            .map { shortcut, position, recording in
-                recording || position == .notch || shortcut == .holdSpace ? nil : shortcut
+            .combineLatest(state.$hotkeyRecordingActive)
+            .map { shortcut, recording in
+                recording || shortcut == .holdSpace ? nil : shortcut
             }
             .removeDuplicates()
             .sink { [weak preferences] shortcut in
@@ -3628,7 +3628,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 title: "Check the last insertion",
                 body: saved ? "Couldn’t verify the change. A copy is in History → Drop."
                             : "Couldn’t verify the change in the editor.",
-                link: nil, timestamp: Date(), dropHistoryID: context.historyID
+                link: nil, timestamp: Date(), dropHistoryID: context.historyID,
+                compactBody: saved ? "Unverified. See History → Drop." : nil
             )
             Task { await LocalNotificationHub.shared.receive(notice) }
             AppState.shared.phase = .idle
@@ -4670,7 +4671,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             publishStaging: { AppState.shared.meetingImportStaging = $0 }
         )
         let dropZone = MeetingFileDropZone(
-            islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
             // Closing the eye also disables the hover drop area.
             isEnabled: { [weak coordinator] in
                 !DisplayPreferences.shared.hideIslandHoverWidgets && coordinator?.canImportAudioFiles == true
@@ -4967,7 +4967,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // already published on main — a `.receive(on: RunLoop.main)` hop here
         // deferred the WAKE by a runloop turn (and RunLoop-scheduled delivery
         // stalls in tracking modes), which read as visible lag when hovering
-        // to the notch (founder feedback 2026-07-06).
+        // over the light.
         controller.$visibility
             .removeDuplicates()
             .sink { visibility in

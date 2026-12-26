@@ -359,13 +359,8 @@ final class IslandHoverUnpinTests: XCTestCase {
         XCTAssertFalse(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: 9))
         XCTAssertEqual(IslandHoverMoreToolsLayout.listHeight(toolCount: 0), IslandHoverMoreToolsLayout.emptyHeight,
                        "After the last tool was added the section says every tool is in Hover")
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .controls, toolCount: 6, moreTools: 3),
-                       IslandDropModeControl.controlsHoverPanelHeight(toolCount: 6, moreTools: 3), accuracy: 0.001)
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor, toolCount: 6, moreTools: 3),
-                       collapsed, accuracy: 0.001, "Other panels never include the section")
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .controls), 0)
     }
-
-    // MARK: - Shortcuts and search
 
     func testARemovedToolKeepsItsShortcutAndSearchStillFindsIt() async throws {
         let fixture = try await FeaturesFixture(.usual)

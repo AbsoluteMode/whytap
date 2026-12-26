@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class EdgeTranslationTests: XCTestCase {
     func testEdgeAnswerLeavesAFullLineWhenResizedToTheIdleHeight() {
-        var layout = TranslationPaletteLayout(edge: true)
+        var layout = TranslationPaletteLayout()
         XCTAssertEqual(layout.idealHeight, 48 + 8 + 48)
         layout.resultHeight = 24 * 5 + 2 * layout.outputInset
         for height in stride(from: EdgeTranslationLayout.editorSize.height, through: 180, by: 1) {
@@ -168,7 +168,7 @@ final class EdgeTranslationTests: XCTestCase {
         let controller = TranslationWindowController(textModel: text, subtitleModel: model, defaults: defaults,
                                                       openSettings: { _ in }, activityChanged: { _ in })
         let area = CGRect(x: -20000, y: -20000, width: 1152, height: 720)
-        var anchor: EdgeAnchor? = EdgeAnchor(side: .right, fraction: 0.5)
+        var anchor = EdgeAnchor(side: .right, fraction: 0.5)
         controller.monitorGlobalMouse = { _, _ in nil }
         controller.edgePanels.anchorOverride = { anchor }
         controller.displays = { [.init(id: "test", frame: area)] }

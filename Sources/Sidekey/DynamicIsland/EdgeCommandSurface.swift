@@ -280,24 +280,20 @@ struct EdgeCommandMotion: Equatable {
 /// of changes to its intrinsic height, keyboard focus or search results.
 struct EdgeCommandEntrance: ViewModifier {
     let mode: IslandHoverPanelMode
-    let side: IslandPosition?
+    let side: IslandPosition
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered: IslandHoverPanelMode?
 
     @ViewBuilder func body(content: Content) -> some View {
-        if let side {
-            let motion = EdgeCommandMotion(mode)
-            // While switching in place, keep the desktop covered. Fading
-            // from zero again produces a bright flash on a light wallpaper.
-            let start: CGFloat = entered == nil ? 0 : 0.76
-            content
-                .modifier(EdgeCommandPhase(motion: motion, side: side,
-                    progress: reduceMotion || entered == mode ? 1 : start))
-                .animation(reduceMotion ? nil : motion.animation, value: entered)
-                .onChange(of: mode, initial: true) { _, next in entered = next }
-        } else {
-            content
-        }
+        let motion = EdgeCommandMotion(mode)
+        // While switching in place, keep the desktop covered. Fading
+        // from zero again produces a bright flash on a light wallpaper.
+        let start: CGFloat = entered == nil ? 0 : 0.76
+        content
+            .modifier(EdgeCommandPhase(motion: motion, side: side,
+                progress: reduceMotion || entered == mode ? 1 : start))
+            .animation(reduceMotion ? nil : motion.animation, value: entered)
+            .onChange(of: mode, initial: true) { _, next in entered = next }
     }
 }
 

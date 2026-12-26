@@ -998,8 +998,9 @@ Translation tools:
   palette is visible, pointer observers pass clicks through, ignore the subtitle
   panel and EdgeFanPanel, and pause during menus or modal interaction.
   The borderless Subtitles overlay stays visible across app changes. It has
-  one dark caption box and, when idle or hovered, a row of source/target
-  language, Start/Stop and ×. Capture requires Start.
+  one dark caption box and a row of source/target language, Start/Stop and ×.
+  The row stays visible when idle, hovered, using VoiceOver or when the panel
+  has keyboard focus. Capture requires Start.
   It never takes keyboard focus when shown. WHY:
   .project-docs/decisions/2026-11-21-compact-subtitle-overlay.md
   The box shows phrase pairs: original (left, a fixed 38 %) and its
@@ -1010,7 +1011,7 @@ Translation tools:
   The box fills the panel (less a 10 pt transparent margin for its shadow),
   so its size depends only on the panel, never on what it shows: the
   controls row above the caption when stopped, the caption alone while
-  running (controls on hover), a hint before the first session. The audio
+  running (controls overlay the caption), a hint before the first session. The audio
   permissions link sits inside the caption. The user drags the box anywhere
   and resizes it by any edge or corner. The overlay shares PanelResizeHandle,
   PanelResize and PanelResizeHint with the detached task list. The grip covers
@@ -1091,7 +1092,9 @@ Translation tools:
   (SubtitleSessionAction: Start, Cancel or Stop with its session, run by
   LiveSubtitleModel.perform only while it is still the action shown), and
   dims the button since SwiftUI never sees it; the running overlay keeps
-  them 1 s after hover ends. Stop shows the stopped box at once
+  them 1 s after hover ends or longer for keyboard and VoiceOver access.
+  The caption also exposes session-bound Cancel/Stop and Close accessibility
+  actions. Stop shows the stopped box at once
   (SubtitlePhase.isRunning) while the tail settles; Start then drops it.
   Audio is sent off the main actor. A delta can publish the caption once
   80 ms have passed since the last flush, and an 80 ms timer also flushes.
@@ -1811,7 +1814,13 @@ Hover tool search and pointer routing:
   Geometry reporters and decorative overlays never catch clicks themselves.
   The 42 pt search band and fixed overlaid shortcut hints participate in shared
   layout; hints do not shift buttons. Output language retains its Smart-mode
-  requirement. WHY:
+  requirement. In either Notch language picker the search field accepts
+  Up/Down and Return. Escape clears search, leaves a group or closes the
+  picker. A focused language field in the key window handles Escape before
+  an open Agent answer. Leaving the field or its window returns Escape to
+  the answer. Pinned approvals retain priority.
+  The current language has the selected trait, separate from the
+  keyboard highlight. Reduce Motion keeps a static hint and flag size. WHY:
   .project-docs/decisions/2026-10-17-hover-tool-search.md,
   .project-docs/decisions/2026-10-17-native-hover-glass.md
 
@@ -1983,6 +1992,21 @@ Edge placement (Settings → General → Island position)
   to Notify and the passive EdgeFeedbackPanel. Each controller owns its
   lifetime and input. On a translation resize, the coordinator places
   companions itself only if the host did not already call follow().
+  In Notch, the coordinator uses the Agent answer's
+  live hit rectangle and places Meeting, Case and Switch in that order.
+  Each panel retains its original frame for when the panels above it
+  close. Cards touching the island keep the straight seam. Detached
+  prompts round their upper corners without creating new views.
+  The screen cache rebuilds its descriptors before announcing a change.
+  For both hardware changes and manual placement, the host moves first
+  and synchronously publishes the Agent hit zones. Open companion panels
+  then use the new screen and its updated occupied areas together.
+  When audio import boxes move below a request, the compact island
+  and both boxes still accept files. The space between them rejects
+  drops at every stage. The usual full drop area returns when the
+  intervening request closes. PrivacyPreferences updates auxiliary
+  window sharing modes for both local and synced changes, including
+  deletion of the synced preference and approvals awaiting a decision.
   EdgeMeetingPrompt uses the deadline of the current suggestion.
   EdgeMeetingRibbon measures the choices for the selected screen, including
   a second row on narrow displays. The view, nonactivating panel and popup
@@ -1991,11 +2015,18 @@ Edge placement (Settings → General → Island position)
   EdgeSurfacePhase opens a detached card inside its final bounds.
   EdgePanelSurface draws the card rim and the speech and editor capsules.
   IslandNotificationPill shares one hover anchor between its native insets,
-  visible bounds and hit testing. EdgeWindowArrival animates the presentation
+  visible bounds and hit testing. Notify measures replacement cards before
+  layout. On a narrow display, the Notch card fits the remaining space
+  including hover overflow. Built-in cards can supply a shorter second
+  line while History and VoiceOver retain the original body.
+  EdgeWindowArrival animates the presentation
   layer of a newly opened window. It leaves dragging, the native editor,
   focus and window placement under AppKit's control.
   EdgeInputLayout places the ring, speech viewport and the separate
-  IslandAgentComposerPanel. The visible Edge ticker owns its measurement.
+  IslandAgentComposerPanel. On short Notch displays the field reduces vertical
+  insets to fit the text line and placeholder. The native editor exposes the
+  current Agent or Google prompt to accessibility clients.
+  The visible Edge ticker owns its measurement.
   The hidden row no longer mounts a second ticker or controls input focus.
   IslandAgentFlowStore.dropFace carries the current take independently
   of the answer wing. The original host moves with the measured answer
@@ -2091,7 +2122,12 @@ Update flow (download-on-action):
   version without its entry (`scripts/whats-new.py check`). WHY:
   .project-docs/decisions/2026-11-24-whats-new-window.md
   Update/Not now and Restart/Later use measured NSWindow down/up dispatch for
-  first mouse, including alongside a different open hover tool. Native buttons
+  first mouse, including alongside a different open hover tool. Hovering
+  the compact row reveals the actions in Edge and Notch even with hover
+  widgets hidden. The row can dispatch its own measured Update or meeting
+  Stop clicks while the drawer is closed. During a failed Drop in Notch,
+  Stop moves next to the orb while Retry and Close keep the right band.
+  Native buttons
   retain keyboard/accessibility activation and hover/pressed/focus feedback.
   A download click publishes the spinner immediately, before Sparkle reports
   its first bytes; repeated or stale clicks do not repeat the action. Moving

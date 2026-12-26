@@ -380,7 +380,7 @@ extension HotkeyInterceptionGuard.System {
         Self(
             watchedKeys: {
                 HotkeyInterceptionGuard.watchedKeys(
-                    in: HotkeyPreferences.shared.monitoredConfiguration,
+                    in: HotkeyPreferences.shared.configuration,
                     agentEnabled: UserPreferencesCache.shared.currentAgentEnabled,
                     googleEnabled: UserPreferencesCache.shared.currentGoogleEnabled)
             },

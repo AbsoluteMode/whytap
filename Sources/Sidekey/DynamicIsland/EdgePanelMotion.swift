@@ -8,7 +8,6 @@ extension IslandPosition {
         case .right: .trailing
         case .top: .top
         case .bottom: .bottom
-        case .notch: .center
         }
     }
 
@@ -18,7 +17,6 @@ extension IslandPosition {
         case .right: CGSize(width: distance, height: 0)
         case .top: CGSize(width: 0, height: -distance)
         case .bottom: CGSize(width: 0, height: distance)
-        case .notch: .zero
         }
     }
 }
@@ -58,18 +56,14 @@ struct EdgeSurfacePhase: ViewModifier, Animatable {
 /// The compact row stays mounted for native pointer routing. Hide it in
 /// the same frame as the host moves, then reveal a new face as a unit.
 struct EdgeCompactReveal: ViewModifier {
-    let side: IslandPosition?
+    let side: IslandPosition
     let visible: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     @ViewBuilder func body(content: Content) -> some View {
-        if let side {
-            content
-                .modifier(EdgeSurfacePhase(side: side, progress: visible ? 1 : 0))
-                .animation(visible && !reduced ? EdgeSurfacePhase.arrival : nil, value: visible)
-        } else {
-            content
-        }
+        content
+            .modifier(EdgeSurfacePhase(side: side, progress: visible ? 1 : 0))
+            .animation(visible && !reduced ? EdgeSurfacePhase.arrival : nil, value: visible)
     }
 }
 
@@ -77,7 +71,6 @@ struct EdgeCompactReveal: ViewModifier {
 /// path and highlight the full result, even if its label is just one word.
 struct EdgeResultAction: ViewModifier {
     let action: () -> Void
-    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduced
     @GestureState private var down = false
@@ -85,47 +78,39 @@ struct EdgeResultAction: ViewModifier {
     @FocusState private var focused: Bool
 
     @ViewBuilder func body(content: Content) -> some View {
-        if edge {
-            let amount = down ? 0.26 : focused ? 0.20 : hovered ? 0.15 : 0.0
-            content
-                .frame(width: IslandFrameLayout.rightSideWidth - 4, height: 26)
-                .background(.white.opacity(enabled ? amount : 0), in: Capsule())
-                .opacity(enabled ? 1 : 0.42)
-                .contentShape(Capsule())
-                .onHover { hovered = $0 }
-                .animation(reduced || down ? nil : .easeOut(duration: 0.1), value: hovered)
-                .simultaneousGesture(DragGesture(minimumDistance: 0)
-                    .updating($down) { _, value, _ in value = true })
-                .onTapGesture(perform: action)
-                .focusable(enabled)
-                .focused($focused)
-                .focusEffectDisabled()
-                .onKeyPress(keys: [.space, .return]) { _ in
-                    guard enabled else { return .ignored }
-                    action()
-                    return .handled
-                }
-        } else {
-            content.contentShape(Capsule()).onTapGesture(perform: action)
-        }
+        let amount = down ? 0.26 : focused ? 0.20 : hovered ? 0.15 : 0.0
+        content
+            .frame(width: IslandFrameLayout.rightSideWidth - 4, height: 26)
+            .background(.white.opacity(enabled ? amount : 0), in: Capsule())
+            .opacity(enabled ? 1 : 0.42)
+            .contentShape(Capsule())
+            .onHover { hovered = $0 }
+            .animation(reduced || down ? nil : .easeOut(duration: 0.1), value: hovered)
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .updating($down) { _, value, _ in value = true })
+            .onTapGesture(perform: action)
+            .focusable(enabled)
+            .focused($focused)
+            .focusEffectDisabled()
+            .onKeyPress(keys: [.space, .return]) { _ in
+                guard enabled else { return .ignored }
+                action()
+                return .handled
+            }
     }
 }
 
 /// Apply inside a prompt's existing identity. A resize, a timer tick or
 /// another popup arriving must never replay it or remount an editor.
 struct EdgeSurfaceEntrance: ViewModifier {
-    let side: IslandPosition?
+    let side: IslandPosition
     @State private var entered = false
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     @ViewBuilder func body(content: Content) -> some View {
-        if let side {
-            content
-                .modifier(EdgeSurfacePhase(side: side, progress: reduced || entered ? 1 : 0))
-                .onAppear { withAnimation(reduced ? nil : EdgeSurfacePhase.arrival) { entered = true } }
-        } else {
-            content
-        }
+        content
+            .modifier(EdgeSurfacePhase(side: side, progress: reduced || entered ? 1 : 0))
+            .onAppear { withAnimation(reduced ? nil : EdgeSurfacePhase.arrival) { entered = true } }
     }
 }
 
@@ -150,23 +135,6 @@ struct EdgePanelSurface: View {
             .background(shape.fill(.black.opacity(0.52)))
             .overlay(shape.strokeBorder(.white.opacity(0.185), lineWidth: 0.8))
             .allowsHitTesting(false)
-    }
-}
-
-/// A notch question joins the camera at the top. Away from the camera,
-/// the same card has four corners and a complete rim.
-struct IslandQuestionBackground: View {
-    @Environment(\.islandEdgeStyle) private var edge
-
-    var body: some View {
-        let radius = CaseApprovalView.bottomCornerRadius
-        if edge {
-            EdgePanelSurface(radius: radius)
-        } else {
-            UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: radius,
-                                   bottomTrailingRadius: radius, topTrailingRadius: 0, style: .continuous)
-                .fill(Color.black)
-        }
     }
 }
 

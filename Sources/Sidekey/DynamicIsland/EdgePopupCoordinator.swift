@@ -27,10 +27,11 @@ final class EdgePopupCoordinator {
     private var entries: [Request: Entry] = [:]
     private var layout: EdgePopupLayout?
     private var followRevision: UInt = 0
+    private var hostScreen: IslandScreenDescriptor?
     private(set) var translationFrames: [CGRect] = []
     var onTranslationChange: (() -> Void)?
     var commandFrames: [CGRect] {
-        guard let layout else { return [] }
+        guard let layout, screen() == hostScreen else { return [] }
         guard layout.voice, !layout.expanded else { return layout.occupied }
         let input = layout.anchor.inputLayout(in: screen().visibleFrame)
         return layout.occupied + [input.strip(width: input.maximumWidth)]
@@ -48,6 +49,7 @@ final class EdgePopupCoordinator {
 
     private var feedback = EdgeFeedback()
     private let screen: @MainActor () -> IslandScreenDescriptor
+    var edgeSide: IslandPosition { screen().edge.side }
     private let publish: @MainActor (EdgePopupLayout?, EdgeFeedback) -> Void
 
     init(screen: @escaping @MainActor () -> IslandScreenDescriptor = { IslandScreenResolver.currentDescriptor() },
@@ -60,6 +62,7 @@ final class EdgePopupCoordinator {
 
     func follow(_ layout: EdgePopupLayout?, feedback: EdgeFeedback = EdgeFeedback()) {
         followRevision &+= 1
+        hostScreen = layout == nil ? nil : screen()
         self.layout = layout
         self.feedback = feedback
         arrange()
@@ -67,17 +70,11 @@ final class EdgePopupCoordinator {
 
     /// Only the painted surface occupies space. Shadow margins stay transparent
     /// and a hover label grows from the same icon even beside a large command.
-    func position(_ panel: NSPanel, for request: Request, fallback: NSRect,
+    func position(_ panel: NSPanel, for request: Request, size: CGSize,
                   padding: CGFloat = 0, expandedSize: CGSize? = nil) {
-        let display = screen()
-        guard let edge = display.edge else {
-            remove(panel, for: request)
-            panel.setFrame(fallback, display: true, animate: false)
-            return
-        }
-        let size = fallback.insetBy(dx: padding, dy: padding).size
-        entries[request] = Entry(panel: panel, size: size, reservedSize: expandedSize ?? size, padding: padding)
-        arrange(fallback: EdgePopupLayout(anchor: edge))
+        entries[request] = Entry(panel: panel, size: size,
+                                 reservedSize: expandedSize ?? size, padding: padding)
+        arrange()
     }
 
     func remove(_ panel: NSPanel, for request: Request) {
@@ -86,12 +83,17 @@ final class EdgePopupCoordinator {
         arrange()
     }
 
-    private func arrange(fallback: EdgePopupLayout? = nil) {
-        guard var layout = layout ?? fallback else {
+    private func arrange() {
+        let display = screen()
+        // A prompt may precede the first host frame, or outlive a hidden
+        // host. Use the current display, keeping only live reservations.
+        let host = hostScreen == display ? layout : nil
+        guard host != nil || !entries.isEmpty || !translationFrames.isEmpty else {
             publish(nil, EdgeFeedback())
             return
         }
-        let area = screen().visibleFrame
+        var layout = host ?? EdgePopupLayout(anchor: display.edge)
+        let area = display.visibleFrame
         layout.occupied += translationFrames
         for request in Request.allCases {
             guard let entry = entries[request], let panel = entry.panel else { continue }
@@ -99,10 +101,12 @@ final class EdgePopupCoordinator {
             let visible = CGRect(x: layout.anchor.opensRight ? slot.minX : slot.maxX - entry.size.width,
                                  y: slot.minY + ((slot.height - entry.size.height) / 2).rounded(),
                                  width: entry.size.width, height: entry.size.height)
-            layout.occupied.append(visible)
             let frame = visible.insetBy(dx: -entry.padding, dy: -entry.padding)
             if panel.frame != frame { panel.setFrame(frame, display: true, animate: false) }
+            // AppKit may snap a fractional slot to the window's backing grid.
+            // The next panel must avoid the actual surface, excluding shadows.
+            layout.occupied.append(panel.frame.insetBy(dx: entry.padding, dy: entry.padding))
         }
-        if self.layout != nil { publish(layout, feedback) }
+        publish(layout, host == nil ? EdgeFeedback() : feedback)
     }
 }

@@ -68,7 +68,7 @@ enum ConfigBackupRegistry {
         // WHY: .project-docs/decisions/2026-11-23-drop-learning-shelved.md
         add(.vocabulary, .strings, [VocabularyCache.defaultsKey, "sidekey.replace.terms",
             ShelvedDropLearningData.replacementsKey])
-        add(.toolbox, .strings, ["sidekey.b2b.hover.layout"])
+        add(.toolbox, .strings, [HoverLayoutStore.defaultsKey, HoverLayoutStore.edgeKey])
         add(.other, .bool, ["sidekey.privacy.screenshotProtectionEnabled", "sidekey.preferences.hideHelpers",
             "sidekey.preferences.hideIslandHoverWidgets", "sidekey.preferences.agentEnabled", "sidekey.preferences.meetingsEnabled",
             "sidekey.preferences.googleEnabled", "com.sidekey.meetings.enabled", "com.sidekey.volumeduck.enabled",
@@ -287,6 +287,18 @@ enum ConfigBackupRegistry {
                       credential.expiresAt.timeIntervalSince1970.isFinite else { throw ConfigBackupError.invalidArchive }
             }
         }
+    }
+
+    /// Local history and portable backups encode Edge separately so older
+    /// readers can validate their known keys. Reject conflicting copies
+    /// before the normal validation and section filtering run.
+    static func decodedPreferences(_ values: [String: ConfigBackupValue],
+                                   edgeShortcuts: ConfigBackupValue?) throws -> [String: ConfigBackupValue] {
+        guard let edgeShortcuts else { return values }
+        guard values[HoverLayoutStore.edgeKey] == nil else { throw ConfigBackupError.invalidArchive }
+        var decoded = values
+        decoded[HoverLayoutStore.edgeKey] = edgeShortcuts
+        return decoded
     }
 
     /// Frozen defaults names from v2.2.27, the last release without knownKeys.

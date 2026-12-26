@@ -14,7 +14,7 @@ enum NotificationCountdown {
     }
 }
 
-/// Notification pill shown in the island's left morph slot. Icon + title + body
+/// Notification pill next to Edge. Icon + title + body
 /// with a draining tint wash countdown. Dark surfaces only (project theme).
 struct IslandNotificationPill: View {
     let event: LocalNotificationEvent
@@ -23,9 +23,8 @@ struct IslandNotificationPill: View {
     let duration: TimeInterval
     var onTap: () -> Void = {}
     var onHoverChanged: (Bool) -> Void = { _ in }
-    var side: IslandPosition?
+    var side: IslandPosition = .right
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var edge: Bool { side != nil }
     @GestureState private var pressed = false
 
     /// Effective Island lifetime: payload override, else the config default.
@@ -60,8 +59,7 @@ struct IslandNotificationPill: View {
     /// Reserve the whole enlarged surface, including its antialiasing pixel.
     static var panelLeadingOverflow: CGFloat { ceil(pillMaxWidth * (hoverScale - 1)) + 1 }
     static var panelBottomOverflow: CGFloat { ceil(pillHeight * (hoverScale - 1)) + 1 }
-    static func panelInsets(side: IslandPosition?) -> EdgeInsets {
-        guard let side else { return EdgeInsets(top: 0, leading: panelLeadingOverflow, bottom: panelBottomOverflow, trailing: 8) }
+    static func panelInsets(side: IslandPosition) -> EdgeInsets {
         let anchor = side.surfaceAnchor
         let dx = panelLeadingOverflow
         let dy = panelBottomOverflow
@@ -76,52 +74,24 @@ struct IslandNotificationPill: View {
                       height: pill.height + insets.top + insets.bottom)
     }
     // WHY: .project-docs/decisions/2026-10-20-notification-cards-and-sounds.md
-    private static let cornerRadius: CGFloat = 12
+    static let cornerRadius: CGFloat = 12
 
     // Pill content geometry (kept in sync with the `HStack`/padding below).
     private static let iconSize: CGFloat = 22
     private static let contentSpacing: CGFloat = 7
     private static let leadingPadding: CGFloat = 10
     private static let trailingPadding: CGFloat = 12
-    /// Gap between the pill and the island, applied by `IslandView` only when
-    /// a pill is shown (`.padding(.trailing, 8)` on the reserved left slot).
-    private static let slotTrailingGap: CGFloat = 8
+    static let pillMaxWidth: CGFloat = 292
+    static let textColumnMaxWidth = pillMaxWidth - leadingPadding - iconSize - contentSpacing - trailingPadding
 
-    /// Upper bound on the text column's width so the whole pill can never grow
-    /// past its reserved slot. Under `.fixedSize(horizontal: true)` the parent
-    /// proposes the content's *ideal* width; capping the text column's ideal
-    /// with `.frame(maxWidth:)` means short text still hugs (pill shrinks below
-    /// the cap) while long text is clamped here so `lineLimit(1)` truncates
-    /// with a tail ellipsis instead of overflowing the island.
-    ///
-    /// Derived so the pill's total width never exceeds the available slot:
-    ///   slot(leftNotificationWidth) − slotTrailingGap
-    ///     − leadingPadding − iconSize − contentSpacing − trailingPadding
-    ///   = 300 − 8 − 10 − 22 − 7 − 12 = 241
-    static let textColumnMaxWidth: CGFloat =
-        IslandFrameLayout.leftNotificationWidth
-        - slotTrailingGap
-        - leadingPadding
-        - iconSize
-        - contentSpacing
-        - trailingPadding
-
-    /// Worst-case rendered width of the whole pill: the capped text column
-    /// plus every fixed horizontal segment (icon + spacing + paddings). Locked
-    /// by an invariant test against the reserved slot so the cap can never be
-    /// raised past what the slot can hold.
-    static let pillMaxWidth: CGFloat =
-        leadingPadding
-        + iconSize
-        + contentSpacing
-        + textColumnMaxWidth
-        + trailingPadding
-
-    /// Width actually available to the pill inside its reserved slot
-    /// (`leftNotificationWidth` minus the trailing gap `IslandView` adds when a
-    /// pill is shown). `pillMaxWidth` must stay ≤ this.
-    static let availableSlotWidth: CGFloat =
-        IslandFrameLayout.leftNotificationWidth - slotTrailingGap
+    /// Measure the same SwiftUI text, icon and padding before replacing a
+    /// card. Measuring a live transitioning view can return its old width.
+    @MainActor
+    static func fittedWidth(for event: LocalNotificationEvent, isTask: Bool) -> CGFloat {
+        let view = Self(event: event, deadline: .now, isTask: isTask, duration: event.resolvedDuration)
+        let host = NSHostingView(rootView: view.content(progress: 1, hovered: false))
+        return min(pillMaxWidth, ceil(host.fittingSize.width))
+    }
 
     /// Hover holds both the visual countdown and the coordinator's real timer.
     @State private var hovering = false
@@ -176,15 +146,16 @@ struct IslandNotificationPill: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Text(event.body)
+                Text(event.compactBody ?? event.body)
                     .font(.system(size: 9.5, weight: .medium))
+                    .minimumScaleFactor(event.compactBody == nil ? 1 : 0.9)
                     .underline(event.dropHistoryID != nil && hovered)
                     .foregroundStyle(.white.opacity(event.dropHistoryID == nil ? 0.68 : 0.86))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .frame(maxWidth: !isTask ? Self.textColumnMaxWidth :
-                    Self.pillMaxWidth - Self.leadingPadding - Self.trailingPadding, alignment: .leading)
+            .frame(maxWidth: Self.textColumnMaxWidth + (isTask ? Self.iconSize + Self.contentSpacing : 0),
+                   alignment: .leading)
             .privacySensitive(isTask)
         }
         .padding(.leading, Self.leadingPadding)
@@ -194,31 +165,19 @@ struct IslandNotificationPill: View {
         .background {
             if !isTask { wash(progress: progress).clipShape(shape) }
         }
-        // Dark frame: product is dark-only, but `.popover` material is
-        // translucent enough that a light window/wallpaper behind bleeds
-        // through and washes the pill out (visible over a light Linear UI).
-        // An opaque-ish dark layer over the material keeps the pill readable
-        // regardless of what sits behind the island.
-        .background {
-            if edge {
-                EdgePanelSurface(radius: Self.cornerRadius)
-            } else {
-                Color.black.opacity(0.8).clipShape(shape)
-            }
-        }
+        .background { EdgePanelSurface(radius: Self.cornerRadius) }
         .background(IslandVisualEffectBackground().clipShape(shape))
-        .overlay { if !edge { borders(shape: shape) } }
         .contentShape(shape)
-        .scaleEffect(hovered && !reduceMotion ? Self.hoverScale : 1, anchor: side?.surfaceAnchor ?? .topTrailing)
-        .brightness((edge || event.dropHistoryID != nil) && pressed ? 0.12 : hovered ? 0.06 : 0)
+        .scaleEffect(hovered && !reduceMotion ? Self.hoverScale : 1, anchor: side.surfaceAnchor)
+        .brightness(pressed ? 0.12 : hovered ? 0.06 : 0)
     }
 
     /// GeometryReader reports layout bounds, before scaleEffect. The hosting
     /// view must accept clicks in the transformed area while the card is grown.
     static func visualFrame(for layout: CGRect, hovered: Bool, reduceMotion: Bool,
-                            side: IslandPosition? = nil) -> CGRect {
+                            side: IslandPosition) -> CGRect {
         let scale = hovered && !reduceMotion ? hoverScale : 1
-        let anchor = side?.surfaceAnchor ?? .topTrailing
+        let anchor = side.surfaceAnchor
         return CGRect(x: layout.minX - layout.width * (scale - 1) * anchor.x,
                       y: layout.minY - layout.height * (scale - 1) * anchor.y,
                       width: layout.width * scale, height: layout.height * scale)
@@ -246,19 +205,7 @@ struct IslandNotificationPill: View {
         }
     }
 
-    /// Single-line contour: top edge-light + faint sides, no full-perimeter
-    /// double border.
-    @ViewBuilder
-    private func borders(shape: RoundedRectangle) -> some View {
-        shape
-            .strokeBorder(
-                LinearGradient(
-                    colors: [.white.opacity(0.13), .white.opacity(0.05), .clear],
-                    startPoint: .top, endPoint: .bottom
-                ),
-                lineWidth: 0.5
-            )
-    }
+
 }
 
 @MainActor

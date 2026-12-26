@@ -133,6 +133,37 @@ final class SettingsSyncTests: XCTestCase {
 
     // MARK: Scenarios
 
+    func testExplicitEdgeOrderIncludingAnEmptyListSurvivesLegacyToolboxEdits() async throws {
+        let first = mac(), second = mac(at: 10)
+        let key = HoverLayoutStore.edgeKey
+        let legacy = HoverLayoutStore.defaultsKey
+        first.defaults.set(["notes", "settings"], forKey: legacy)
+        first.defaults.set([String](), forKey: key)
+        first.defaults.set("left", forKey: "sidekey.dynamicIsland.position")
+        first.defaults.set(0.07, forKey: "sidekey.dynamicIsland.edgeFraction")
+        second.defaults.set("top", forKey: "sidekey.dynamicIsland.position")
+        second.defaults.set(0.82, forKey: "sidekey.dynamicIsland.edgeFraction")
+        await first.turnOn()
+        await second.turnOn()
+        XCTAssertEqual(second.defaults.stringArray(forKey: key), [])
+        XCTAssertTrue(second.reloaded.contains { $0.contains(SettingsSyncItem.preference(key)) })
+        second.defaults.set(["monitor", "settings"], forKey: legacy)
+        await second.sync()
+        await first.sync(after: 20)
+        XCTAssertEqual(first.defaults.stringArray(forKey: legacy), ["monitor", "settings"])
+        XCTAssertEqual(HoverLayoutStore(defaults: first.defaults).edgeTools, [])
+        first.defaults.set(["settings", "notes"], forKey: key)
+        await first.sync()
+        await second.sync()
+        XCTAssertEqual(HoverLayoutStore(defaults: second.defaults).edgeTools, [.settings, .notes])
+        let position = EdgeFanPreferences(defaults: second.defaults, center: NotificationCenter())
+        XCTAssertEqual(position.edge, EdgeAnchor(side: .top, fraction: 0.82))
+        first.defaults.removeObject(forKey: key)
+        await first.sync()
+        await second.sync()
+        XCTAssertEqual(HoverLayoutStore(defaults: second.defaults).edgeTools, [.monitor, .settings])
+    }
+
     func testFirstMacUploadsItsSettingsAndKeysButNotItsDisplay() async throws {
         let first = mac()
         first.defaults.set("smart", forKey: mode)
@@ -985,6 +1016,24 @@ final class SettingsSyncLiveReloadTests: XCTestCase {
         XCTAssertEqual(preferences.meetingRecordShortcut, replacement)
         XCTAssertEqual(published, 0, "an unchanged shortcut is not reassigned, so its hotkey is not rebuilt")
         subscription.cancel()
+    }
+
+    func testLiveReloadReadsBothToolListsWithExplicitEdgeFirst() {
+        let store = HoverLayoutStore(defaults: defaults)
+        let vocabulary = VocabularyCache(defaults: defaults)
+        func reload(_ key: String) {
+            SettingsSyncLiveReload.reload(items: [SettingsSyncItem.preference(key)], defaults: defaults,
+                                          vocabulary: vocabulary, hoverStore: store)
+        }
+        defaults.set([String](), forKey: HoverLayoutStore.edgeKey)
+        reload(HoverLayoutStore.edgeKey)
+        XCTAssertEqual(store.edgeTools, [])
+        defaults.set(["monitor", "notes"], forKey: HoverLayoutStore.defaultsKey)
+        reload(HoverLayoutStore.defaultsKey)
+        XCTAssertEqual(store.edgeTools, [])
+        defaults.removeObject(forKey: HoverLayoutStore.edgeKey)
+        reload(HoverLayoutStore.edgeKey)
+        XCTAssertEqual(store.edgeTools, [.monitor, .notes, .settings])
     }
 
     func testToolboxLayoutReloads() {

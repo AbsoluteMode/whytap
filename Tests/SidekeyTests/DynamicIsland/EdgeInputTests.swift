@@ -38,7 +38,7 @@ final class EdgeInputTests: XCTestCase {
     func testEdgeComposerCentersTheLineAndKeepsScrolling() throws {
         let panel = IslandAgentComposerPanel()
         defer { panel.close() }
-        panel.layoutForTesting(width: 248, height: 36, edge: true)
+        panel.layoutForTesting(width: 248, height: 36)
         let text = panel.composerTextViewForTesting
         let placeholder = panel.composerPlaceholderForTesting
         let scroll = try XCTUnwrap(text.enclosingScrollView)
@@ -57,8 +57,8 @@ final class EdgeInputTests: XCTestCase {
         XCTAssertGreaterThan(scroll.documentVisibleRect.minX, 0)
         XCTAssertFalse(panel.isVisible || panel.isKeyWindow)
         panel.layoutForTesting(width: 146, height: 30)
-        XCTAssertEqual(scroll.frame.minX, 12)
-        XCTAssertEqual(text.textContainerInset.height, 7)
+        XCTAssertEqual(scroll.frame.minX, 14)
+        XCTAssertEqual(text.textContainerInset.height + height / 2, 15, accuracy: 1)
         XCTAssertEqual(panel.contentView?.layer?.cornerRadius, 0)
     }
 
@@ -120,7 +120,7 @@ final class EdgeInputTests: XCTestCase {
             let input = anchor.inputLayout(in: area)
             let field = input.composer
             let editor = IslandAgentComposerPanel()
-            editor.layoutForTesting(width: field.width, height: field.height, edge: true)
+            editor.layoutForTesting(width: field.width, height: field.height)
             defer { editor.close() }
             let cases = side == .right ? ["agent", "typed", "voice", "plain"] : ["agent", "voice"]
             for name in cases {

@@ -8,7 +8,7 @@ import XCTest
 /// island's order, switch off a tool they don't need and back on, move one
 /// without a mouse, and keep its shortcut. Every change lands in the one
 /// layout the island observes, and survives a restart. Dragging tools happens
-/// in the island itself (`IslandHoverReorderTests`).
+/// in the Edge fan (`EdgeToolInteractionTests`).
 @MainActor
 final class HoverFeatureTests: XCTestCase {
     private func fixture(_ state: FeaturesFixture.State = .usual) async throws -> FeaturesFixture {
@@ -19,7 +19,7 @@ final class HoverFeatureTests: XCTestCase {
 
     /// What the island will show after a restart: a new store on the same defaults.
     private func restored(_ fixture: FeaturesFixture) -> [HoverTool] {
-        HoverLayoutStore(defaults: fixture.defaults).slots
+        HoverLayoutStore(defaults: fixture.defaults).edgeTools
     }
 
     // MARK: - Opening
@@ -36,41 +36,40 @@ final class HoverFeatureTests: XCTestCase {
 
     func testListShowsTheIslandOrderThenEveryOtherTool() async throws {
         let fixture = try await fixture()
-        let layout = HoverToolLayout(slots: fixture.hoverStore.slots)
-        XCTAssertEqual(layout.inIsland, [.inputLang, .notes, .meetingRecord, .hotkeys, .monitor])
-        XCTAssertFalse(layout.offIsland.contains(.settings), "Settings is drawn pinned, not as a tool to switch")
-        XCTAssertEqual(Set(layout.inIsland + layout.offIsland), Set(HoverTool.allCases).subtracting([.settings]),
+        let layout = HoverToolLayout(slots: fixture.hoverStore.edgeTools)
+        XCTAssertEqual(layout.inIsland, [.inputLang, .notes, .meetingRecord, .hotkeys, .monitor, .settings])
+        XCTAssertEqual(Set(layout.inIsland + layout.offIsland), Set(HoverTool.allCases),
                        "Every tool is on the screen exactly once")
-        XCTAssertEqual(layout.offIsland, HoverTool.allCases.filter { !fixture.hoverStore.slots.contains($0) },
+        XCTAssertEqual(layout.offIsland, HoverTool.allCases.filter { !fixture.hoverStore.edgeTools.contains($0) },
                        "Tools that are off keep the catalog order")
     }
 
     // MARK: - Toggle
 
-    func testSwitchingAToolOffTakesItOutOfTheIslandAndOnPutsItBackBeforeSettings() async throws {
+    func testSwitchingAToolOnAppendsItAsInEdge() async throws {
         let fixture = try await fixture()
         let store = fixture.hoverStore
-        var layout = HoverToolLayout(slots: store.slots)
+        var layout = HoverToolLayout(slots: store.edgeTools)
         layout.set(.notes, on: false, in: store)
-        XCTAssertFalse(store.slots.contains(.notes))
-        XCTAssertEqual(restored(fixture), store.slots, "The island reads the same layout after a restart")
+        XCTAssertFalse(store.edgeTools.contains(.notes))
+        XCTAssertEqual(restored(fixture), store.edgeTools, "The island reads the same layout after a restart")
 
-        layout = HoverToolLayout(slots: store.slots)
+        layout = HoverToolLayout(slots: store.edgeTools)
         XCTAssertTrue(layout.offIsland.contains(.notes))
         layout.set(.notes, on: true, in: store)
-        XCTAssertEqual(store.slots.suffix(2), [.notes, .settings], "A tool switched on joins the end, Settings stays last")
-        XCTAssertEqual(restored(fixture), store.slots)
+        XCTAssertEqual(store.edgeTools.suffix(2), [.settings, .notes], "A tool switched on joins the end of the saved list")
+        XCTAssertEqual(restored(fixture), store.edgeTools)
     }
 
-    func testEveryToolCanBeSwitchedOffAndSettingsStaysAlone() async throws {
+    func testEveryToolCanBeSwitchedOffIncludingSettings() async throws {
         let fixture = try await fixture()
         let store = fixture.hoverStore
-        for tool in HoverToolLayout(slots: store.slots).inIsland {
-            HoverToolLayout(slots: store.slots).set(tool, on: false, in: store)
+        for tool in HoverToolLayout(slots: store.edgeTools).inIsland {
+            HoverToolLayout(slots: store.edgeTools).set(tool, on: false, in: store)
         }
-        XCTAssertEqual(store.slots, [.settings])
-        XCTAssertTrue(HoverToolLayout(slots: store.slots).inIsland.isEmpty)
-        XCTAssertEqual(restored(fixture), [.settings])
+        XCTAssertEqual(store.edgeTools, [])
+        XCTAssertTrue(HoverToolLayout(slots: store.edgeTools).inIsland.isEmpty)
+        XCTAssertEqual(restored(fixture), [])
     }
 
     func testAToolKeepsItsShortcutWhenItIsSwitchedOff() async throws {
@@ -78,7 +77,7 @@ final class HoverFeatureTests: XCTestCase {
         let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x2D, modifiers: CarbonHotkeyMonitor.optionModifier,
                                                            keyTitle: "N"))
         XCTAssertEqual(fixture.hotkeys.assignToolShortcut(shortcut, to: .notes), .saved)
-        HoverToolLayout(slots: fixture.hoverStore.slots).set(.notes, on: false, in: fixture.hoverStore)
+        HoverToolLayout(slots: fixture.hoverStore.edgeTools).set(.notes, on: false, in: fixture.hoverStore)
         XCTAssertEqual(fixture.hotkeys.toolShortcuts[.notes], shortcut,
                        "Search and the shortcut still reach a tool that is not in the island")
     }
@@ -88,24 +87,47 @@ final class HoverFeatureTests: XCTestCase {
     func testMoveUpDownAndToTopWithoutAMouse() async throws {
         let fixture = try await fixture()
         let store = fixture.hoverStore
-        var layout = HoverToolLayout(slots: store.slots)
+        var layout = HoverToolLayout(slots: store.edgeTools)
         XCTAssertFalse(layout.canMoveUp(.inputLang))
-        XCTAssertFalse(layout.canMoveDown(.monitor))
+        XCTAssertTrue(layout.canMoveDown(.monitor))
+        XCTAssertFalse(layout.canMoveDown(.settings))
         XCTAssertFalse(layout.canMoveUp(.vocab), "A tool that is off has no place to move")
 
         layout.move(.monitor, by: -1, in: store)
-        XCTAssertEqual(store.slots, [.inputLang, .notes, .meetingRecord, .monitor, .hotkeys, .settings])
-        layout = HoverToolLayout(slots: store.slots)
+        XCTAssertEqual(store.edgeTools, [.inputLang, .notes, .meetingRecord, .monitor, .hotkeys, .settings])
+        layout = HoverToolLayout(slots: store.edgeTools)
         layout.move(.notes, by: 1, in: store)
-        XCTAssertEqual(store.slots, [.inputLang, .meetingRecord, .notes, .monitor, .hotkeys, .settings])
+        XCTAssertEqual(store.edgeTools, [.inputLang, .meetingRecord, .notes, .monitor, .hotkeys, .settings])
+        layout = HoverToolLayout(slots: store.edgeTools)
         layout.move(.hotkeys, by: .min, in: store)
-        XCTAssertEqual(store.slots.first, .hotkeys)
+        XCTAssertEqual(store.edgeTools.first, .hotkeys)
 
-        let before = store.slots
-        layout = HoverToolLayout(slots: store.slots)
+        let before = store.edgeTools
+        layout = HoverToolLayout(slots: store.edgeTools)
         layout.move(.monitor, by: 5, in: store)
         layout.move(.hotkeys, by: -1, in: store)
-        XCTAssertEqual(store.slots, before, "Past either end nothing moves, and Settings stays last")
+        XCTAssertEqual(store.edgeTools, before, "Past either end nothing moves")
+    }
+
+    func testEdgeSelectionWinsWithoutChangingLegacyLayout() async throws {
+        let fixture = try await fixture()
+        let store = fixture.hoverStore
+        let old: [HoverTool] = [.hotkeys, .monitor, .settings]
+        let selection: [HoverTool] = [.notes, .settings, .screenshot]
+        fixture.defaults.set(old.map(\.rawValue), forKey: HoverLayoutStore.defaultsKey)
+        fixture.defaults.set(selection.map(\.rawValue), forKey: HoverLayoutStore.edgeKey)
+        store.reloadFromDefaults()
+        let layout = HoverToolLayout(slots: store.edgeTools)
+        XCTAssertEqual(layout.inIsland, selection)
+        layout.move(.settings, by: -1, in: store)
+        XCTAssertEqual(restored(fixture), [.settings, .notes, .screenshot])
+        layout.move(.screenshot, by: -1, in: store)
+        XCTAssertEqual(restored(fixture), [.settings, .notes, .screenshot], "Stale menus cannot overwrite a newer list")
+        let current = HoverToolLayout(slots: store.edgeTools)
+        current.set(.settings, on: false, in: store)
+        current.set(.settings, on: false, in: store)
+        XCTAssertEqual(restored(fixture), [.notes, .screenshot])
+        XCTAssertEqual(fixture.defaults.stringArray(forKey: HoverLayoutStore.defaultsKey), old.map(\.rawValue))
     }
 
     // MARK: - Looks
@@ -114,7 +136,7 @@ final class HoverFeatureTests: XCTestCase {
         let fixture = try await fixture()
         let selection = SettingsWindowSelection(selectedTab: .toolbox)
         XCTAssertEqual(selection.shownFeature, .hover)
-        let before = fixture.hoverStore.slots
+        let before = fixture.hoverStore.edgeTools
         for dark in [false, true] {
             for width in [960.0, 1280.0] {
                 try FeaturesFixture.render(

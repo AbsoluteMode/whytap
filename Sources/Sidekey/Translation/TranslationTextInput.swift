@@ -6,28 +6,21 @@ import SwiftUI
 /// If both texts are long on a short display, give each about half.
 struct TranslationPaletteLayout {
     static let minimumInput: CGFloat = 28
-    static let verticalPadding: CGFloat = 18
-    static let compactHeight: CGFloat = 140
-    static let resultPadding: CGFloat = 14
     static let maximumLines = 10
-    // SwiftUI's 24 pt medium result lays out in 28 pt lines.
-    private static let resultLine: CGFloat = 28
+    private let line: CGFloat = 24
 
     var inputHeight = minimumInput
     var lineHeight: CGFloat = 26
     var resultHeight: CGFloat = 0
 
-    var edge = false
     var detachedTargets = false
-
-    var rowGap: CGFloat { edge ? EdgeTranslationLayout.rowGap : 0 }
-    var inputInset: CGFloat { edge ? (EdgeInputLayout.diameter - Self.minimumInput) / 2 : Self.verticalPadding }
-    var outputInset: CGFloat { edge ? 12 : Self.resultPadding }
-    private var line: CGFloat { edge ? 24 : Self.resultLine }
+    let rowGap = EdgeTranslationLayout.rowGap
+    let inputInset = (EdgeInputLayout.diameter - Self.minimumInput) / 2
+    let outputInset: CGFloat = 12
 
     private var result: CGFloat {
         if detachedTargets { return EdgeTranslationLayout.targetHeight }
-        let compactResult = edge ? EdgeInputLayout.diameter : Self.compactHeight - Self.minimumInput - 2 * inputInset
+        let compactResult = EdgeInputLayout.diameter
         let limit = line * CGFloat(Self.maximumLines) + 2 * outputInset
         return min(max(compactResult, resultHeight), limit)
     }
@@ -35,7 +28,7 @@ struct TranslationPaletteLayout {
 
     func editorHeight(in height: CGFloat) -> CGFloat {
         let available = height - 2 * inputInset - rowGap
-        let reserved = min(result, max(edge ? EdgeInputLayout.diameter : 56, available / 2))
+        let reserved = min(result, max(EdgeInputLayout.diameter, available / 2))
         if inputHeight + reserved <= available { return inputHeight }
         let lines = floor((available - reserved) / lineHeight)
         return min(inputHeight, max(Self.minimumInput, lines * lineHeight))
@@ -44,7 +37,6 @@ struct TranslationPaletteLayout {
     /// A manual resize can leave only the chip strip's height for an answer.
     /// Give the text a full line before spending space on padding.
     func visibleOutputInset(in height: CGFloat) -> CGFloat {
-        guard edge else { return outputInset }
         let band = height - editorHeight(in: height) - 2 * inputInset - rowGap
         return min(outputInset, max(0, floor((band - line) / 2)))
     }
@@ -97,7 +89,7 @@ struct TranslationTextInput: NSViewRepresentable {
         editor.submit = submit
         editor.measure = measure
         editor.edited = { text = $0 }
-        let pointSize: CGFloat = presentation.edge == nil ? 22 : 20
+        let pointSize: CGFloat = 20
         if editor.font?.pointSize != pointSize {
             editor.font = .systemFont(ofSize: pointSize)
             editor.measureAfterLayout()

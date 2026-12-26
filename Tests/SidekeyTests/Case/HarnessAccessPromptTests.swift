@@ -131,25 +131,28 @@ final class HarnessAccessPromptTests: XCTestCase {
         XCTAssertNil(controller.connected)
     }
 
-    /// The island squares its bottom edge while a card is attached. The
-    /// confirmation is still that card, so the island must not round its
-    /// corners under it; and the card overlaps the island's edge by the seam.
-    func test_the_confirmation_stays_attached_like_the_question() throws {
+    func test_the_confirmation_keeps_edge_active_like_the_question() throws {
         let source = try String(contentsOf: Self.repository.appendingPathComponent("Sources/Sidekey/AppDelegate.swift"), encoding: .utf8)
         let attached = try XCTUnwrap(source.range(of: "caseCardCancellable = approvals.$current"))
         let geometry = source[attached.lowerBound...].prefix(260)
-        XCTAssertTrue(geometry.contains(".combineLatest(approvals.$connected)"), "the island would round its corners under the confirmation")
+        XCTAssertTrue(geometry.contains(".combineLatest(approvals.$connected)"))
         XCTAssertTrue(geometry.contains("AppState.shared.caseCardAttached = attached"))
         let islandView = try String(contentsOf: Self.repository.appendingPathComponent("Sources/Sidekey/DynamicIsland/IslandView.swift"), encoding: .utf8)
         XCTAssertTrue(geometry.contains("$0?.harness != nil || $1 != nil"))
         XCTAssertTrue(islandView.contains("|| appState.caseCardAttached"))
-        XCTAssertFalse(islandView.contains("|| appState.caseApprovalActive || appState.caseCardAttached"))
-
-        let island = NSRect(x: 600, y: 1_000, width: 312, height: 32)
-        for card in [NSHostingView(rootView: AnyView(CaseApprovalConnectedView(client: claude, width: 312, fixedStep: 4))).fittingSize.height, 120] {
-            let frame = CaseApprovalPanel.frame(islandFrame: island, cardHeight: card, meetingNudgeVisible: false, attached: true)
-            XCTAssertEqual(frame.maxY, island.minY + CaseApprovalView.islandSeam)
-            XCTAssertGreaterThan(CaseApprovalView.islandSeam, 0)
+        let area = CGRect(x: -20000, y: -20000, width: 800, height: 1280)
+        let confirmation = NSHostingView(rootView: CaseApprovalConnectedView(
+            client: claude, width: 310, fixedStep: 4)).fittingSize
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            let edge = EdgeAnchor(side: side, fraction: 0.47)
+            let layout = EdgePopupLayout(anchor: edge)
+            let question = layout.place(CGSize(width: 310, height: 120), in: area, kind: .request)
+            let response = layout.place(confirmation, in: area, kind: .request)
+            XCTAssertTrue(area.contains(response))
+            XCTAssertEqual(question.width, response.width)
+            XCTAssertEqual(side.horizontal ? question.midX : question.midY,
+                           side.horizontal ? response.midX : response.midY, accuracy: 0.5)
+            XCTAssertFalse(response.contains(edge.orbCenter(in: area)))
         }
         // The question and its confirmation keep the marks at the same place.
         XCTAssertGreaterThan(CaseApprovalController.connectedDuration,

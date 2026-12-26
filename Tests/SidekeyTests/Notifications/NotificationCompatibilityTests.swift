@@ -2,39 +2,40 @@ import XCTest
 @testable import Sidekey
 
 final class NotificationCompatibilityTests: XCTestCase {
-    func testCardPanelFitsUnnotchedAndNotchedDisplaysAndKeepsTopAlignment() {
+    func testNotificationFitsBesideHardwareCutoutAndOnExternalDisplays() {
         for x: CGFloat in [-1920, 0, 1920] {
             for inset: CGFloat in [0, 38] {
-                let screen = IslandScreenDescriptor(uuid: "fixture", frame: NSRect(x: x, y: 0, width: 1920, height: 1080),
-                    visibleFrame: NSRect(x: x, y: 0, width: 1920, height: 1055), safeAreaTopInset: inset,
-                    auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
-                let panel = IslandFrameLayout.notificationPanelFrame(on: screen)
-                let island = IslandFrameLayout.islandFrame(on: screen)
-                XCTAssertGreaterThanOrEqual(panel.height, IslandNotificationPill.pillHeight * IslandNotificationPill.hoverScale)
-                XCTAssertEqual(panel.maxY, island.maxY)
-                XCTAssertEqual(panel.maxX, island.minX)
-                XCTAssertEqual(panel.width, IslandFrameLayout.leftNotificationWidth + IslandNotificationPill.panelLeadingOverflow)
-                XCTAssertTrue(screen.frame.contains(panel))
+                let frame = NSRect(x: x, y: 0, width: 1920, height: 1080)
+                let visible = NSRect(x: x, y: 52, width: 1920, height: 1028 - max(inset, 24))
+                var screen = IslandScreenDescriptor(uuid: "fixture", frame: frame, visibleFrame: visible,
+                    safeAreaTopInset: inset, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+                for side in [IslandPosition.left, .right, .top, .bottom] {
+                    screen.edge = EdgeAnchor(side: side, fraction: 0.47)
+                    let panel = IslandFrameLayout.notificationPanelFrame(on: screen)
+                    XCTAssertGreaterThanOrEqual(panel.height, IslandNotificationPill.pillHeight * IslandNotificationPill.hoverScale)
+                    XCTAssertEqual(panel.width, IslandNotificationPill.pillMaxWidth + IslandNotificationPill.panelLeadingOverflow)
+                    XCTAssertTrue(visible.contains(panel))
+                    XCTAssertFalse(panel.contains(screen.edge.orbCenter(in: visible)))
+                }
             }
         }
     }
 
     func testEnlargedCardAndClickAreaFitInsidePanelAndReduceMotionKeepsOriginalSize() {
-        let layout = CGRect(x: IslandNotificationPill.panelLeadingOverflow, y: 0,
-                            width: IslandNotificationPill.pillMaxWidth, height: IslandNotificationPill.pillHeight)
-        let panel = CGRect(x: 0, y: 0,
-                           width: IslandFrameLayout.leftNotificationWidth + IslandNotificationPill.panelLeadingOverflow,
-                           height: IslandNotificationPill.pillHeight + IslandNotificationPill.panelBottomOverflow)
-        let enlarged = IslandNotificationPill.visualFrame(for: layout, hovered: true, reduceMotion: false)
-        XCTAssertEqual(enlarged.width, layout.width * 1.03, accuracy: 0.001)
-        XCTAssertEqual(enlarged.height, layout.height * 1.03, accuracy: 0.001)
-        XCTAssertEqual(enlarged.maxX, layout.maxX)
-        XCTAssertEqual(enlarged.minY, layout.minY)
-        XCTAssertTrue(panel.contains(enlarged))
-        XCTAssertTrue(enlarged.contains(CGPoint(x: layout.minX - 1, y: layout.midY)),
-                      "The visible enlarged edge must remain clickable")
-        XCTAssertEqual(IslandNotificationPill.visualFrame(for: layout, hovered: false, reduceMotion: false), layout)
-        XCTAssertEqual(IslandNotificationPill.visualFrame(for: layout, hovered: true, reduceMotion: true), layout)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            let insets = IslandNotificationPill.panelInsets(side: side)
+            let layout = CGRect(x: insets.leading, y: insets.top,
+                                width: IslandNotificationPill.pillMaxWidth, height: IslandNotificationPill.pillHeight)
+            let panel = CGRect(origin: .zero, size: IslandNotificationPill.panelFrame(around: layout, side: side).size)
+            let enlarged = IslandNotificationPill.visualFrame(for: layout, hovered: true, reduceMotion: false, side: side)
+            XCTAssertEqual(enlarged.width, layout.width * 1.03, accuracy: 0.001)
+            XCTAssertEqual(enlarged.height, layout.height * 1.03, accuracy: 0.001)
+            XCTAssertTrue(panel.contains(enlarged))
+            let x = side == .left ? layout.maxX + 1 : layout.minX - 1
+            XCTAssertTrue(enlarged.contains(CGPoint(x: x, y: layout.midY)))
+            XCTAssertEqual(IslandNotificationPill.visualFrame(for: layout, hovered: false, reduceMotion: false, side: side), layout)
+            XCTAssertEqual(IslandNotificationPill.visualFrame(for: layout, hovered: true, reduceMotion: true, side: side), layout)
+        }
     }
 
     @MainActor

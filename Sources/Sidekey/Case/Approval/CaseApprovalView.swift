@@ -57,10 +57,6 @@ struct CaseApprovalView: View {
         client.scope == .liveDictation ? liveDictationDetail(client.name) : harnessDetail
     }
 
-    /// The card overlaps the island's bottom edge by this much, so no line of
-    /// the island's rim or of the desktop shows between the two surfaces.
-    static let islandSeam: CGFloat = 1
-
     static func harnessConnectedTitle(_ client: HarnessClient) -> String {
         "\(client.name) connected"
     }
@@ -82,10 +78,10 @@ struct CaseApprovalView: View {
         if let harness = request.harness {
             harnessContent(harness)
                 .padding(.horizontal, 12)
-                .padding(.top, 8 + Self.islandSeam)
+                .padding(.top, 9)
                 .padding(.bottom, 12)
                 .frame(width: width, alignment: .leading)
-                .background(alignment: .top) { IslandQuestionBackground() }
+                .background(alignment: .top) { EdgePanelSurface(radius: CaseApprovalView.bottomCornerRadius) }
                 .environment(\.colorScheme, .dark)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(Self.harnessTitle(harness)) \(Self.harnessDetail(for: harness))")
@@ -429,14 +425,13 @@ private struct CaseApprovalButton: View {
 struct CaseApprovalButtonStyle: ButtonStyle {
     let prominent: Bool
     let focused: Bool
-    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background {
-                RoundedRectangle(cornerRadius: edge ? 9 : 14, style: edge ? .continuous : .circular)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(fill(pressed: configuration.isPressed))
                     .brightness(isEnabled && focused && prominent ? 0.12 : 0)
             }
@@ -547,10 +542,10 @@ struct CaseApprovalConnectedView: View {
             .opacity(step == 0 ? 0.55 : 1)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 8 + CaseApprovalView.islandSeam)
+        .padding(.top, 9)
         .padding(.bottom, 14)
         .frame(width: width)
-        .background(alignment: .top) { IslandQuestionBackground() }
+        .background(alignment: .top) { EdgePanelSurface(radius: CaseApprovalView.bottomCornerRadius) }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
         .task {
@@ -571,7 +566,7 @@ struct CaseApprovalHostView: View {
     @ObservedObject var controller: CaseApprovalController
     let width: CGFloat
     let reviewLimit: CGFloat
-    var edgeSide: IslandPosition?
+    let edgeSide: IslandPosition
     let onResize: (Int, CGFloat) -> Void
     @State private var heldFor: Int?
 
@@ -617,10 +612,7 @@ struct CaseApprovalHostView: View {
     }
 }
 
-/// Borderless non-activating panel that attaches the prompt directly under the
-/// island (under the meeting nudge or the agent answer card when one is up), at
-/// the island's width. A
-/// separate panel like `MeetingPillPanel`, so its buttons get clicks without
+/// Each request uses a separate panel like `MeetingPillPanel`, so its buttons get clicks without
 /// widening the island window's hit zones. It becomes key only for an explicit
 /// click in the minutes field; otherwise answer keys come from `CaseApprovalKeyTap`.
 @MainActor
@@ -636,6 +628,7 @@ final class CaseApprovalPanel: NSPanel {
         host = CaseApprovalHostingView(rootView: AnyView(EmptyView()))
         super.init(contentRect: NSRect(x: 0, y: 0, width: 312, height: 140),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        PrivacyPreferences.shared.trackScreenshotProtection(of: self)
         isFloatingPanel = true
         level = .screenSaver
         collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .stationary, .ignoresCycle,
@@ -665,7 +658,7 @@ final class CaseApprovalPanel: NSPanel {
             .removeDuplicates()
             .sink { [weak self] _ in self?.finishMinutesEditing() }
             .store(in: &cancellables)
-        // A queued request can change both height and attachment while
+        // A queued request can change height while
         // the panel stays visible (key use ↔ harness connection).
         controller.$promptSerial
             .dropFirst()
@@ -686,17 +679,7 @@ final class CaseApprovalPanel: NSPanel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshFrameIfVisible() }
             .store(in: &cancellables)
-        AppState.shared.$meetingSuggestionActive
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshFrameIfVisible() }
-            .store(in: &cancellables)
-        AppState.shared.$agentAnswerCardHeight
-            .combineLatest(AppState.shared.$casePin.map { $0 != nil }.removeDuplicates())
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshFrameIfVisible() }
-            .store(in: &cancellables)
-        for name in [NSApplication.didChangeScreenParametersNotification,
+        for name in [IslandScreenCache.didRefreshNotification,
                      IslandScreenResolver.selectionDidChangeNotification] {
             NotificationCenter.default.publisher(for: name)
                 .receive(on: DispatchQueue.main)
@@ -710,27 +693,8 @@ final class CaseApprovalPanel: NSPanel {
 
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    /// Gap between the agent answer card and the prompt under it.
-    static let agentCardGap: CGFloat = 6
-
-    /// Where the card goes: centered under the island, below the meeting nudge or
-    /// the agent answer card (which hangs `agentWingGap` under the island) if shown.
-    /// The built-in agent running `whytap case run` shows both at once.
-    /// Harness and layout-switch cards retain their original attached placement.
-    static func frame(islandFrame: NSRect, cardHeight: CGFloat, meetingNudgeVisible: Bool,
-                      agentAnswerHeight: CGFloat = 0, attached: Bool = true) -> NSRect {
-        let nudge = meetingNudgeVisible ? MeetingPillPanel.suggestionNudgeHeight : 0
-        let agent = agentAnswerHeight > 0
-            ? IslandFrameLayout.agentWingGap + agentAnswerHeight + agentCardGap : 0
-        let gap = attached ? -CaseApprovalView.islandSeam : IslandAgentAnswerPanelView.approvalGap
-        let top = islandFrame.minY - max(nudge, agent) - (agent > 0 ? 0 : gap)
-        return NSRect(x: islandFrame.midX - islandFrame.width / 2, y: top - cardHeight,
-                      width: islandFrame.width, height: cardHeight)
-    }
-
     private func apply(visible: Bool) {
         if visible {
-            sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
             refreshFrame()
             finishMinutesEditing()
             present(self)
@@ -755,13 +719,10 @@ final class CaseApprovalPanel: NSPanel {
     private func refreshFrame() {
         let screen = IslandScreenResolver.currentDescriptor()
         let islandFrame = IslandFrameLayout.islandFrame(on: screen)
-        let top = targetFrame(islandFrame: islandFrame, height: 0).maxY
-        // Leave room for the header, duration row, scroll hint and margins
-        // even when an Agent answer already occupies most of a small screen.
-        let available = screen.edge == nil ? top - screen.visibleFrame.minY : screen.visibleFrame.height
-        let limit = min(270, max(64, available - 160))
+        // Reserve room for the header, duration row, scroll hint and margins.
+        let limit = min(270, max(64, screen.visibleFrame.height - 160))
         host.rootView = AnyView(CaseApprovalHostView(controller: controller, width: islandFrame.width,
-                                                    reviewLimit: limit, edgeSide: screen.edge?.side) {
+                                                    reviewLimit: limit, edgeSide: screen.edge.side) {
             [weak self] serial, height in
             // Scroll content is measured by SwiftUI after the first layout.
             // Update only the window frame, preserving focus and scroll state.
@@ -772,22 +733,14 @@ final class CaseApprovalPanel: NSPanel {
                 else { return }
                 self.position(islandFrame: islandFrame, height: ceil(height))
             }
-        }.environment(\.islandEdgeStyle, screen.edge != nil))
+        }.environment(\.islandEdgeStyle, true))
         position(islandFrame: islandFrame, height: ceil(host.fittingSize.height))
     }
 
-    private func targetFrame(islandFrame: NSRect, height: CGFloat) -> NSRect {
-        Self.frame(islandFrame: IslandCasePin.anchor(below: islandFrame, pinned: AppState.shared.casePin != nil),
-                   cardHeight: height,
-                   meetingNudgeVisible: AppState.shared.meetingSuggestionActive,
-                   agentAnswerHeight: AppState.shared.agentAnswerCardHeight,
-                   attached: controller.current?.harness != nil || controller.connected != nil)
-    }
-
     private func position(islandFrame: NSRect, height: CGFloat) {
-        let target = targetFrame(islandFrame: islandFrame, height: max(height, 1))
-        EdgePopupCoordinator.shared.position(self, for: .approval, fallback: target)
-        host.frame = NSRect(origin: .zero, size: target.size)
+        let size = CGSize(width: islandFrame.width, height: max(height, 1))
+        EdgePopupCoordinator.shared.position(self, for: .approval, size: size)
+        host.frame = NSRect(origin: .zero, size: size)
     }
 }
 

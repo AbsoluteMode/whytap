@@ -155,6 +155,18 @@ struct IslandUpdateAvailablePill: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(compactAccessibilityLabel)
+        .accessibilityActions {
+            switch stage {
+            case .available:
+                Button("Update", action: onDownload)
+                Button("Not now", action: onSkip)
+            case .readyToInstall:
+                Button("Restart to update", action: onInstall)
+                Button("Later", action: onLater)
+            case .downloading:
+                EmptyView()
+            }
+        }
         .accessibilityHint(restartDeferralReason ?? "")
         .help(restartDeferralReason ?? compactAccessibilityLabel)
     }
@@ -181,9 +193,7 @@ struct IslandUpdateAvailablePill: View {
         }
     }
 
-    /// Hover-expanded layout for `.available` — [Update ↓] [✕ Skip this
-    /// version]. Installation after download is immediate only while idle.
-    /// ✕ skips THIS build (future versions still prompt).
+    /// The close action hides this reminder for the current launch only.
     private var expandedDownloadBody: some View {
         HStack(spacing: IslandUpdateAvailablePillStyle.actionSpacing) {
             IslandUpdatePillAction(

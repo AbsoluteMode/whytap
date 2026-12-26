@@ -14,13 +14,17 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     enum Mode: String, CaseIterable { case text = "Text", subtitles = "Subtitles" }
     final class Presentation: ObservableObject {
         @Published var mode: Mode
-        @Published var edge: EdgeAnchor?
+        @Published var edge: EdgeAnchor
         @Published var isTextPresented = false
+        @Published var subtitleWindowKey = false
 
         var open: (Mode) -> Void = { _ in }
         weak var inputEditor: TranslationInputEditor?
 
-        init(mode: Mode = .text) { self.mode = mode }
+        @MainActor init(mode: Mode = .text) {
+            self.mode = mode
+            self.edge = IslandScreenResolver.currentDescriptor().edge
+        }
     }
     let text: TextTranslationModel
     let subtitles: LiveSubtitleModel
@@ -61,7 +65,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     private var textWidth: CGFloat
     private var applyingLayout = false
     private var compactSubtitleSetup = false
-    private var textHeight = TranslationPaletteLayout.compactHeight
+    private var textHeight = EdgeTranslationLayout.editorSize.height
     private var pendingTextFit = false
     /// The user's chosen centre outlives temporary clamping at a screen edge.
     private var preferredTextCenter: NSPoint?
@@ -85,8 +89,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         self.defaults = defaults
         let storedWidth = defaults.double(forKey: Self.textWidthKey)
         textWidth = storedWidth >= 360 ? CGFloat(storedWidth) : Self.defaultTextWidth
-        textPanel = TranslationPanel(size: NSSize(width: Self.defaultTextWidth,
-                                                 height: TranslationPaletteLayout.compactHeight))
+        textPanel = TranslationPanel(size: EdgeTranslationLayout.editorSize)
         subtitlePanel = TranslationPanel(size: Self.subtitleSize)
         super.init()
         preferences = TranslationPreferences(defaults: defaults).bind(text: text, subtitles: subtitles)
@@ -133,9 +136,11 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         let targets = isText ? hitTargets : subtitleHitTargets
         state.open = { [weak self] in self?.show($0) }
         panel.title = isText ? "Whytap Translate" : "Whytap Subtitles"
-        panel.hasShadow = isText
+        // A shared window shadow would fill the transparent space between the rows.
+        panel.hasShadow = false
         panel.becomesKeyOnlyIfNeeded = !isText
-        panel.minSize = isText ? NSSize(width: Self.minimumWidth, height: 120) : SubtitleOverlayFrame.minimumSize
+        panel.minSize = isText ? NSSize(width: Self.minimumWidth, height: EdgeTranslationLayout.editorSize.height)
+                               : SubtitleOverlayFrame.minimumSize
         panel.hitTargets = targets
         let host = FirstClickHostingView(rootView: TranslationView(
             text: text, subtitles: subtitles, presentation: state,
@@ -156,9 +161,8 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         host.sizingOptions = []
         panel.contentView = host
         host.wantsLayer = true
-        // Subtitles draw their own shadow inside the transparent panel.
         if isText {
-            panel.contentView?.layer?.cornerRadius = 16
+            targets.copyCornerRadius = EdgeTranslationLayout.rowRadius
             panel.contentView?.layer?.masksToBounds = true
         }
     }
@@ -177,7 +181,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         case .subtitles:
             // Leave focus on the call, the video or the Translate editor.
             subtitlePanel.orderFrontRegardless()
-            if opening, subtitlePresentation.edge != nil, textPanel.isVisible,
+            if opening, textPanel.isVisible,
                !edgePanels.manualText, textPanel.frame.intersects(subtitlePanel.frame) {
                 // A restored subtitle window owns its saved position.
                 fitTextPalette()
@@ -190,17 +194,11 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     /// Reopening after Tab to the result also needs an explicit responder.
     func prepareTextInput() {
         presentation.isTextPresented = true
-        textPanel.animationBehavior = presentation.edge == nil ? .default : .none
+        textPanel.animationBehavior = .none
         textPanel.contentView?.layoutSubtreeIfNeeded()
         guard let editor = presentation.inputEditor, editor.window === textPanel else { return }
         textPanel.initialFirstResponder = editor
         textPanel.makeFirstResponder(editor)
-    }
-
-    /// The subtitle overlay's frame for this launch and these displays.
-    func subtitleFrame() -> NSRect {
-        SubtitleOverlayFrame.restored(saved: SubtitleOverlayFrame.load(from: defaults), displays: displays(),
-                                      fallback: islandScreen())
     }
 
     /// A move or resize by the user is the overlay's place from now on.
@@ -222,7 +220,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     func resize(for mode: Mode) {
         switch mode {
         case .text:
-            setTextAnchor(edgePanels.anchor)
+            presentation.edge = edgePanels.anchor
             applyTextFrame(textFrame(opening: !textPanel.isVisible))
         case .subtitles:
             subtitlePresentation.edge = edgePanels.anchor
@@ -234,8 +232,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     func refreshEdgeLayout() {
         guard textPanel.isVisible || subtitlePanel.isVisible else { return }
         let anchor = edgePanels.anchor
-        guard anchor != nil || presentation.edge != nil || subtitlePresentation.edge != nil else { return }
-        setTextAnchor(anchor)
+        presentation.edge = anchor
         subtitlePresentation.edge = anchor
         if subtitlePanel.isVisible, !frameTracker.isTracking, !subtitlePanel.inLiveResize {
             // Automatic editors will be repositioned after the captions.
@@ -243,32 +240,17 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
             edgePanels.moved(subtitlePanel, mode: .subtitles)
         }
         if textPanel.isVisible, !textPanel.inLiveResize {
-            applyTextFrame(textFrame(opening: anchor == nil || !edgePanels.manualText))
+            applyTextFrame(textFrame(opening: !edgePanels.manualText))
         }
-    }
-
-    private func setTextAnchor(_ anchor: EdgeAnchor?) {
-        let changedMode = (presentation.edge == nil) != (anchor == nil)
-        presentation.edge = anchor
-        guard changedMode else { return }
-        let compact = EdgeTranslationLayout.editorSize.height
-        // A shared window shadow would fill the transparent space between Edge rows.
-        textPanel.hasShadow = anchor == nil
-        hitTargets.copyCornerRadius = anchor == nil ? 0 : EdgeTranslationLayout.rowRadius
-        textPanel.contentView?.layer?.cornerRadius = anchor == nil ? 16 : 0
-        textHeight = anchor == nil ? TranslationPaletteLayout.compactHeight : compact
-        applyingLayout = true
-        textPanel.minSize = NSSize(width: Self.minimumWidth, height: anchor == nil ? 120 : compact)
-        applyingLayout = false
     }
 
     private func placeSubtitles(avoidingText: Bool = true) {
         let saved = SubtitleOverlayFrame.load(from: defaults)
         var proposed = SubtitleOverlayFrame.restored(saved: saved, displays: displays(), fallback: islandScreen())
         var minimum = SubtitleOverlayFrame.minimumSize
-        compactSubtitleSetup = subtitlePresentation.edge != nil && saved == nil
+        compactSubtitleSetup = saved == nil
             && subtitles.phase == .idle && subtitles.lines.isEmpty && subtitles.issue == nil
-        if subtitlePresentation.edge != nil, saved == nil {
+        if saved == nil {
             proposed.size = EdgeTranslationLayout.captionSize(setup: compactSubtitleSetup)
             minimum.height = min(minimum.height, proposed.height)
         }
@@ -301,8 +283,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         }
         let anchor = preferredTextCenter ?? NSPoint(x: screen.midX, y: screen.midY)
         let visible = screen.insetBy(dx: 16, dy: 24)
-        let desiredWidth = presentation.edge == nil ? textWidth : edgeWidth
-        let width = max(textPanel.minSize.width, min(desiredWidth, visible.width))
+        let width = max(textPanel.minSize.width, min(edgeWidth, visible.width))
         let height = max(textPanel.minSize.height, min(textHeight, visible.height))
         let x = min(max(anchor.x - width / 2, visible.minX), visible.maxX - width)
         let y = min(max(anchor.y - height / 2, visible.minY), visible.maxY - height)
@@ -417,6 +398,14 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     @discardableResult
     func cancel() -> Task<Void, Never> { text.cancel(); return subtitles.cancel() }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        if notification.object as? NSWindow === subtitlePanel { subtitlePresentation.subtitleWindowKey = true }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if notification.object as? NSWindow === subtitlePanel { subtitlePresentation.subtitleWindowKey = false }
+    }
+
     func windowWillClose(_ notification: Notification) {
         dismiss(notification.object as? NSWindow === subtitlePanel ? .subtitles : .text)
     }
@@ -463,15 +452,9 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     }
 
     private func rememberTextWidth(_ width: CGFloat) {
-        if presentation.edge != nil {
-            if width >= Self.minimumWidth, abs(width - edgeWidth) >= 0.5 {
-                defaults.set(Double(width), forKey: Self.edgeWidthKey)
-            }
-            return
+        if width >= Self.minimumWidth, abs(width - edgeWidth) >= 0.5 {
+            defaults.set(Double(width), forKey: Self.edgeWidthKey)
         }
-        guard width >= 360, abs(width - textWidth) >= 0.5 else { return }
-        textWidth = width
-        defaults.set(Double(width), forKey: Self.textWidthKey)
     }
 
     deinit {

@@ -97,12 +97,9 @@ final class EdgeCommandTests: XCTestCase {
 
     func testShortAndTallCommandsIgnoreTheNumberOfShortcuts() {
         for mode in IslandHoverPanelMode.allCases where mode != .controls {
-            let one = IslandView.hoverPanelHeight(for: mode, toolCount: 1, edge: true)
-            let many = IslandView.hoverPanelHeight(for: mode, toolCount: 15, edge: true)
-            XCTAssertEqual(one, many, "\(mode)")
+            let one = IslandView.hoverPanelHeight(for: mode)
             let stale = EdgeContentHeight(mode: .controls, height: 900)
-            XCTAssertEqual(one, IslandView.hoverPanelHeight(for: mode, toolCount: 1,
-                                                            edge: true, measured: stale))
+            XCTAssertEqual(one, IslandView.hoverPanelHeight(for: mode, measured: stale))
             for side in sides {
                 let motion = EdgeCommandMotion(mode)
                 let delta = motion.offset(from: side)
@@ -140,10 +137,8 @@ final class EdgeCommandTests: XCTestCase {
 
     func testEdgeCatalogHasNoVisibleOrInteractiveAreaEvenWithStaleMeasurements() {
         let oldGrid = EdgeContentHeight(mode: .controls, height: 340)
-        let band = IslandView.hoverPanelHeight(for: .controls, toolCount: 12, moreTools: 10,
-                                              edge: true, measured: oldGrid)
+        let band = IslandView.hoverPanelHeight(for: .controls, measured: oldGrid)
         XCTAssertEqual(band, 0)
-        XCTAssertGreaterThan(IslandView.hoverPanelHeight(for: .controls, toolCount: 12), 0)
         let area = CGRect(x: 0, y: 0, width: 1200, height: 700)
         for side in sides {
             let edge = EdgeAnchor(side: side, fraction: 0.5)
@@ -166,7 +161,7 @@ final class EdgeCommandTests: XCTestCase {
                     for selected in [false, true] {
                         for canPaste in [false, true] {
                             let height = HistoryHoverView.edgeHeight(count: count, selected: selected, canPaste: canPaste)
-                            let band = IslandView.hoverPanelHeight(for: .history, edge: true,
+                            let band = IslandView.hoverPanelHeight(for: .history,
                                 measured: EdgeContentHeight(mode: .history, height: height))
                             let layout = EdgeCommandLayout(anchor: edge, in: work, compact: edge.compactFrame(in: work),
                                 presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: .zero)
@@ -199,7 +194,7 @@ final class EdgeCommandTests: XCTestCase {
                         status.command = mode.edgeTool
                         let presentation = EdgePresentation(fan: status, showsIsland: true, wide: false, leading: edge.opensRight)
                         for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
-                            let band = IslandView.hoverPanelHeight(for: mode, toolCount: 12, edge: true)
+                            let band = IslandView.hoverPanelHeight(for: mode)
                             let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
                                 presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer)
                             let shift = EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: band, answerHeight: answer.height)
@@ -262,7 +257,7 @@ final class EdgeCommandTests: XCTestCase {
 
         var body: some View {
             let edge = ring.layout.anchor
-            let band = IslandView.hoverPanelHeight(for: mode, edge: true, measured: measured)
+            let band = IslandView.hoverPanelHeight(for: mode, measured: measured)
             let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
                 presentation: EdgePresentation(fan: ring.status, showsIsland: true, wide: false, leading: edge.opensRight),
                 bandHeight: band, wingWidth: 0, answerSize: .zero)
@@ -735,8 +730,6 @@ final class EdgeCommandTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: settingsSuite))
         defer { defaults.removePersistentDomain(forName: settingsSuite) }
         let center = NotificationCenter()
-        let placement = EdgeFanPreferences(defaults: defaults, center: center)
-        placement.mode = .edge
         let display = DisplayPreferences(defaults: defaults)
         let picker = DisplayPickerViewModel(defaults: defaults, screens: { [("1", "Studio Display")] }, center: center)
         for dark in [false, true] {
@@ -744,7 +737,7 @@ final class EdgeCommandTests: XCTestCase {
             let general = SettingsOtherView(displayPicker: picker,
                 islandIdlePreferences: IslandIdlePreferences(defaults: defaults, center: center),
                 privacyPreferences: PrivacyPreferences(defaults: defaults),
-                placement: placement, displayPreferences: display)
+                displayPreferences: display)
                 .background(Color(nsColor: .windowBackgroundColor))
             try FeaturesFixture.render(general, size: NSSize(width: dark ? 540 : 808, height: 740), dark: dark,
                                        to: directory.appendingPathComponent("edge-general-\(dark ? "dark" : "light").png"))

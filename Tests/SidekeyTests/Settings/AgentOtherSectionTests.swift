@@ -52,7 +52,7 @@ final class AgentOtherSectionTests: XCTestCase {
         XCTAssertFalse(source.contains("http"), "feature videos must never be fetched")
     }
 
-    /// Every bundled clip is shown somewhere in Settings: on its feature's
+    /// Every current clip is shown somewhere in Settings: on its feature's
     /// screen (the catalog's clip) or as a ▶ on a settings row.
     func test_every_feature_video_has_a_place() throws {
         let root = try projectRoot().appendingPathComponent("Sources/Sidekey/Settings")
@@ -62,7 +62,7 @@ final class AgentOtherSectionTests: XCTestCase {
         let onScreens = Set(FeatureCatalog.all.flatMap(\.clips).compactMap(\.video))
         XCTAssertEqual(FeatureCatalog.info(for: .drop).clips.compactMap(\.video), [.dropFast],
                        "Edit has a row button and keeps the original Drop overview in place")
-        for video in FeatureVideo.allCases {
+        for video in FeatureVideo.allCases where !video.showsRetiredControls {
             XCTAssertTrue(onScreens.contains(video) || sources.contains("FeatureVideoButton(video: .\(video)"),
                           "\(video) is shown nowhere")
         }

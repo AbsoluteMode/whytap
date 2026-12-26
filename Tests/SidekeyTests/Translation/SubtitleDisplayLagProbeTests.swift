@@ -19,7 +19,7 @@ final class SubtitleDisplayLagProbeTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "display-lag-\(UUID())")),
             openSettings: { _ in }, activityChanged: { _ in })
-        controller.edgePanels.anchorOverride = { nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
         controller.resize(for: .subtitles)
         controller.subtitleWindow.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)
         controller.subtitleWindow.orderFrontRegardless()

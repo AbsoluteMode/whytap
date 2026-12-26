@@ -389,51 +389,31 @@ final class MeetingPillControllerTests: XCTestCase {
         XCTAssertTrue(state.meetingRecordingLevels.isEmpty)
     }
 
-    func test_suggestion_nudge_positions_below_dynamic_island() {
+    func test_suggestion_follows_edge_inside_the_usable_screen() {
         let frame = NSRect(x: 0, y: 0, width: 1512, height: 982)
         let visible = NSRect(x: 0, y: 76, width: 1512, height: 868)
         let auxLeft = NSRect(x: 0, y: 944, width: 670, height: 38)
         let auxRight = NSRect(x: 842, y: 944, width: 670, height: 38)
 
-        let islandFrame = IslandFrameLayout.islandFrame(
-            frame: frame,
-            visibleFrame: visible,
-            safeAreaTopInset: 38,
-            auxiliaryTopLeftArea: auxLeft,
-            auxiliaryTopRightArea: auxRight
-        )
-        let suggestionFrame = MeetingPillPanel.suggestionFrame(
-            frame: frame,
-            visibleFrame: visible,
-            safeAreaTopInset: 38,
-            auxiliaryTopLeftArea: auxLeft,
-            auxiliaryTopRightArea: auxRight
-        )
-
-        let nudgeSize = MeetingPillPanel.suggestionNudgeSize(forIslandFrame: islandFrame)
-        let panelSize = MeetingPillPanel.suggestionPanelSize(forIslandFrame: islandFrame)
-
-        XCTAssertEqual(MeetingPillPanel.suggestionGapBelowIsland, 0, accuracy: 0.001)
-        XCTAssertEqual(nudgeSize.width, islandFrame.width, accuracy: 0.001)
-        XCTAssertEqual(nudgeSize.height, 32, accuracy: 0.001)
-        XCTAssertEqual(MeetingPillPanel.suggestionNudgeTopCornerRadius, 0, accuracy: 0.001)
-        XCTAssertEqual(panelSize, nudgeSize)
-        XCTAssertEqual(suggestionFrame.width, panelSize.width, accuracy: 0.001)
-        XCTAssertEqual(suggestionFrame.height, panelSize.height, accuracy: 0.001)
-        XCTAssertEqual(suggestionFrame.midX, islandFrame.midX, accuracy: 0.001)
-        XCTAssertEqual(
-            suggestionFrame.maxY,
-            islandFrame.minY - MeetingPillPanel.suggestionGapBelowIsland,
-            accuracy: 0.001
-        )
+        var screen = IslandScreenDescriptor(uuid: "internal", frame: frame, visibleFrame: visible,
+            safeAreaTopInset: 38, auxiliaryTopLeftArea: auxLeft, auxiliaryTopRightArea: auxRight)
+        for side in [IslandPosition.left, .top, .right, .bottom] {
+            screen.edge = EdgeAnchor(side: side, fraction: 0.47)
+            let request = MeetingPillPanel.suggestionFrame(on: screen)
+            XCTAssertEqual(request.size, EdgeMeetingRibbon.detected.size)
+            XCTAssertTrue(visible.contains(request))
+            let orb = screen.edge.orbCenter(in: visible)
+            XCTAssertFalse(request.contains(orb))
+            XCTAssertEqual(side.horizontal ? request.midX : request.midY, side.horizontal ? orb.x : orb.y, accuracy: 0.5)
+        }
     }
 
     func test_suggestion_nudge_has_no_inline_progress_surface() throws {
-        let nudgeSource = try loadSource(named: "Meetings/MeetingNudgeView.swift")
+        let nudgeSource = try loadSource(named: "Meetings/EdgeMeetingPrompt.swift")
 
         XCTAssertFalse(
             nudgeSource.contains("DrainProgressSurface"),
-            "The meeting nudge should stay a clean two-action row; the countdown lives in the Dynamic Island right band."
+            "The Edge light announces the meeting."
         )
         XCTAssertFalse(
             nudgeSource.contains("Canvas"),
@@ -442,19 +422,12 @@ final class MeetingPillControllerTests: XCTestCase {
     }
 
     func test_suggestion_nudge_is_keyed_by_meeting_id_for_reconnects() throws {
-        let pillSource = try loadSource(named: "Meetings/MeetingPillView.swift")
-        let nudgeSource = try loadSource(named: "Meetings/MeetingNudgeView.swift")
-
-        XCTAssertTrue(
-            pillSource.contains("case .suggesting(let meetingId, let deadline):"),
-            "The suggesting branch must bind meetingId so each reconnect can get fresh SwiftUI state."
-        )
-        XCTAssertTrue(
-            pillSource.contains("MeetingNudgeHostView(")
-                && pillSource.contains("meetingId: meetingId")
-                && nudgeSource.contains(".id(meetingId)"),
-            "MeetingNudgeView must be keyed by meetingId; otherwise leaving/remaining @State can hide the next detected meeting."
-        )
+        let source = try loadSource(named: "Meetings/MeetingPillView.swift")
+        XCTAssertTrue(source.contains(".suggesting(let meetingId, let deadline)"))
+        XCTAssertTrue(source.contains(".suggestingReconnect(let meetingId, _, _, let deadline)"))
+        XCTAssertTrue(source.contains("EdgeMeetingPrompt("))
+        XCTAssertTrue(source.contains(".id(meetingId)"))
+        XCTAssertTrue(source.contains("guard controller.state == expected"))
     }
 
     func test_meeting_prompt_and_recording_states_do_not_draw_panel_shadow() {
@@ -538,8 +511,8 @@ final class MeetingPillControllerTests: XCTestCase {
     }
 
     func test_reconnect_gap_label_is_compact_and_exact() {
-        XCTAssertEqual(MeetingNudgeView.gapLabel(94), "after 1m 34s")
-        XCTAssertEqual(MeetingNudgeView.gapLabel(8), "after 8s")
+        XCTAssertEqual(EdgeMeetingRibbon.reconnect(94).gapLabel, "after 1m 34s")
+        XCTAssertEqual(EdgeMeetingRibbon.reconnect(8).gapLabel, "after 8s")
     }
 
     // MARK: - (4) No button emits .dismiss with reason .user
@@ -631,35 +604,17 @@ final class MeetingPillControllerTests: XCTestCase {
         }
     }
 
-    // MARK: - (5) Position top-center on active screen
-
-    /// The pill anchors at top-center, ~60pt below the menu bar (so it
-    /// does not collide with the system menu). We test the pure math
-    /// helper instead of the live panel so the test does not need a
-    /// real `NSScreen`.
-    func test_pill_position_top_center_on_active_screen() {
-        // Simulate a 1920×1200 visible frame (Retina MBP-ish).
-        let screenFrame = NSRect(x: 0, y: 0, width: 1920, height: 1200)
-        let pillSize = MeetingPillPanel.panelSize
-
-        let frame = MeetingPillPanel.topCenterFrame(
-            on: screenFrame,
-            pillSize: pillSize
-        )
-
-        // Centered horizontally on the screen midpoint.
-        XCTAssertEqual(frame.midX, screenFrame.midX, accuracy: 0.5,
-                       "Pill must be horizontally centered on the active screen")
-        // Anchored near the top — `frame.maxY` sits below `screenFrame.maxY`
-        // by exactly `MeetingPillPanel.topInset`.
-        XCTAssertEqual(
-            frame.maxY,
-            screenFrame.maxY - MeetingPillPanel.topInset,
-            accuracy: 0.5,
-            "Pill must hang `topInset` points below the top of the visible frame"
-        )
-        // Pill size unchanged by the position math.
-        XCTAssertEqual(frame.size, pillSize,
-                       "topCenterFrame must not resize the pill")
+    func test_narrow_external_screen_uses_two_rows_for_reconnect() {
+        let visible = NSRect(x: -22500, y: -20300, width: 380, height: 820)
+        var screen = IslandScreenDescriptor(uuid: "auxiliary", frame: visible, visibleFrame: visible,
+            safeAreaTopInset: 0, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+        let ribbon = EdgeMeetingRibbon.reconnect(42)
+        for side in [IslandPosition.top, .bottom, .left, .right] {
+            screen.edge = EdgeAnchor(side: side, fraction: 1)
+            let frame = MeetingPillPanel.suggestionFrame(on: screen, ribbon: ribbon)
+            XCTAssertEqual(frame.size, ribbon.size(fitting: MeetingPillPanel.edgeWidth(on: screen)))
+            XCTAssertEqual(frame.height, 92)
+            XCTAssertTrue(visible.contains(frame))
+        }
     }
 }

@@ -64,11 +64,11 @@ final class ActiveToolAccessTests: XCTestCase {
         }
     }
 
-    func testCommandsSurviveDictationAndAgentReplyOnEitherEdgeAndNotch() async throws {
+    func testCommandsSurviveDictationAndAgentReplyOnEveryEdge() async throws {
         // Calendar's view refreshes on appearance. Never use a connected account.
         try XCTSkipUnless(CalendarConnections.shared.accounts.isEmpty && !CalendarConnections.shared.appleEnabled)
-        for side in [IslandPosition.left, .right, nil] {
-            try await exercise(edge: side.map { EdgeAnchor(side: $0, fraction: 0.5) })
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            try await exercise(edge: EdgeAnchor(side: side, fraction: 0.5))
         }
     }
 
@@ -99,7 +99,7 @@ final class ActiveToolAccessTests: XCTestCase {
         }
     }
 
-    private func exercise(edge: EdgeAnchor?) async throws {
+    private func exercise(edge: EdgeAnchor) async throws {
         let tasks = TodoHoverModel.shared
         let previousDraft = tasks.draft
         defer { tasks.draft = previousDraft; tasks.end(); CalendarHoverModel.shared.end() }
@@ -130,13 +130,11 @@ final class ActiveToolAccessTests: XCTestCase {
         func checkPanel(_ tool: HoverTool) {
             XCTAssertTrue(bridge.dispatchEnabled)
             XCTAssertNotNil(bridge.drawerFrame(in: window))
-            if edge != nil {
-                XCTAssertEqual(presentation?.fan?.command, tool)
-                XCTAssertEqual(presentation?.showsIsland, true)
-                XCTAssertEqual(presentation?.showsRow, false)
-                if state.phase.dropInFlight || state.agentPhase != .idle {
-                    XCTAssertNotNil(presentation?.fan?.drawerActivity)
-                }
+            XCTAssertEqual(presentation?.fan?.command, tool)
+            XCTAssertEqual(presentation?.showsIsland, true)
+            XCTAssertEqual(presentation?.showsRow, false)
+            if state.phase.dropInFlight || state.agentPhase != .idle {
+                XCTAssertNotNil(presentation?.fan?.drawerActivity)
             }
         }
         try await settle()
@@ -144,16 +142,11 @@ final class ActiveToolAccessTests: XCTestCase {
         flow.dropPhaseChanged(.recording)
         flow.dropTranscriptUpdated("Schedule a call")
         try await settle()
-        if edge != nil {
-            XCTAssertEqual(presentation?.fan?.working, true)
-            bridge.edgeActions.send(.tool(.meetingRecord))
-            bridge.edgeActions.send(.tool(.notes))
-            XCTAssertEqual(notes, 1)
-            bridge.edgeActions.send(.tool(.calendar))
-        } else {
-            state.programmaticHoverExpansion = true
-            state.programmaticHoverPanelRequest = .init(panel: .calendar, token: 1)
-        }
+        XCTAssertEqual(presentation?.fan?.working, true)
+        bridge.edgeActions.send(.tool(.meetingRecord))
+        bridge.edgeActions.send(.tool(.notes))
+        XCTAssertEqual(notes, 1)
+        bridge.edgeActions.send(.tool(.calendar))
         try await settle()
         checkPanel(.calendar)
         state.dropTargetsHoverEditor = true
@@ -169,7 +162,7 @@ final class ActiveToolAccessTests: XCTestCase {
             try await settle()
             checkPanel(.calendar)
         }
-        if edge != nil { bridge.edgeActions.send(.orb) } else { bridge.dismissals.send() }
+        bridge.edgeActions.send(.orb)
         try await settle()
         XCTAssertFalse(bridge.dispatchEnabled)
         XCTAssertEqual(state.phase, .inserting)
@@ -178,14 +171,9 @@ final class ActiveToolAccessTests: XCTestCase {
         state.agentPhase = .voiceRecording
         flow.agentPhaseChanged(.voiceRecording)
         try await settle()
-        if edge != nil {
-            bridge.edgeActions.send(.tool(.notes))
-            XCTAssertEqual(notes, 2)
-            bridge.edgeActions.send(.tool(.tasks))
-        } else {
-            state.programmaticHoverExpansion = true
-            state.programmaticHoverPanelRequest = .init(panel: .tasks, token: 2)
-        }
+        bridge.edgeActions.send(.tool(.notes))
+        XCTAssertEqual(notes, 2)
+        bridge.edgeActions.send(.tool(.tasks))
         try await settle()
         checkPanel(.tasks)
         tasks.draft = "Keep this draft"
@@ -210,11 +198,9 @@ final class ActiveToolAccessTests: XCTestCase {
         try await settle()
         XCTAssertFalse(bridge.dispatchEnabled)
         XCTAssertEqual(cancels, 0)
-        if edge != nil {
-            XCTAssertEqual(presentation?.fan?.closesAnswer, true)
-            bridge.edgeActions.send(.closeAnswer)
-            XCTAssertEqual(cancels, 1)
-        }
+        XCTAssertEqual(presentation?.fan?.closesAnswer, true)
+        bridge.edgeActions.send(.closeAnswer)
+        XCTAssertEqual(cancels, 1)
         XCTAssertFalse(window.isKeyWindow || window.isVisible)
     }
 }

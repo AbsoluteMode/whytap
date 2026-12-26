@@ -9,13 +9,53 @@ final class EdgeFanTests: XCTestCase {
     let sides: [IslandPosition] = [.left, .right, .top, .bottom]
     let slots: [HoverTool] = [.clipboard, .notes, .inputLang, .tasks, .monitor, .settings]
 
-    func testPreferenceIsOptInAndSurvivesReopening() throws {
+    func testNewMacStartsOnRightEdgeAndKeepsItAcrossOnboarding() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenter()
+        let first = EdgeFanPreferences(defaults: defaults, center: center)
+        XCTAssertEqual(first.mode, .edge)
+        XCTAssertEqual(first.edge, EdgeAnchor(side: .right, fraction: 0.47))
+        XCTAssertTrue(OnboardingLaunch.consume(in: defaults))
+        XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, first.edge)
+        OnboardingLaunch.finish(in: defaults)
+        XCTAssertFalse(OnboardingLaunch.consume(in: defaults))
+        XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, first.edge)
+    }
+
+    func testUpdateKeepsImplicitNotchForPreviousLaunches() throws {
+        for marker in [OnboardingLaunch.presentedKey, OnboardingLaunch.legacyCompletedKey, OnboardingLaunch.pendingKey] {
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(true, forKey: marker)
+            let current = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
+            XCTAssertEqual(current.mode, .notch, marker)
+            XCTAssertNil(defaults.object(forKey: "sidekey.dynamicIsland.position"), marker)
+        }
+    }
+
+    func testSavedPositionTakesPrecedenceEvenWithoutOnboardingMarkers() throws {
+        for side in sides + [.notch] {
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(side.rawValue, forKey: "sidekey.dynamicIsland.position")
+            defaults.set(0.23, forKey: "sidekey.dynamicIsland.edgeFraction")
+            let current = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
+            XCTAssertEqual(current.position, side)
+            XCTAssertEqual(current.fraction, 0.23)
+        }
+    }
+
+    func testPositionChangesNotifyAndSurviveReopening() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let center = NotificationCenter()
         let settings = EdgeFanPreferences(defaults: defaults, center: center)
-        XCTAssertNil(settings.edge)
+        XCTAssertEqual(settings.position, .right)
         let changed = expectation(forNotification: IslandScreenResolver.selectionDidChangeNotification,
                                   object: nil, notificationCenter: center)
         settings.set(.bottom, fraction: 0.25)
@@ -43,7 +83,9 @@ final class EdgeFanTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let center = NotificationCenter()
         let fresh = EdgeFanPreferences(defaults: defaults, center: center)
-        XCTAssertEqual(fresh.mode, .notch)
+        XCTAssertEqual(fresh.mode, .edge)
+        fresh.mode = .notch
+        XCTAssertNil(fresh.edge)
         fresh.mode = .edge
         XCTAssertEqual(fresh.position, .right)
         defaults.set("left", forKey: "sidekey.dynamicIsland.position")

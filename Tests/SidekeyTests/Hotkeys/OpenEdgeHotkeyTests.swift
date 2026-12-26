@@ -29,6 +29,7 @@ final class OpenEdgeHotkeyTests: XCTestCase {
         let preferences = HotkeyPreferences(defaults: defaults)
         let placement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         let state = AppState()
+        placement.mode = .notch
         var monitors: [Monitor] = []
         let subscription = AppDelegate.observeOpenEdgeShortcut(preferences, placement: placement, state: state) { key in
             let monitor = Monitor(key)

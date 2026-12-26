@@ -692,6 +692,13 @@ Agent flow (native Whytap runtime):
        -> voice: the same STT factory as Drop, route of agentVoice
        -> NativeAgentProvider -> direct model HTTP -> local tool -> model loop
        -> validated finish_answer object -> text and typed cards in the island
+  NativeAgentQuickRequest handles standalone Russian and English commands
+  to add Case keys or list Case keys, projects, tasks or hotkeys. It skips
+  selection fallback and provider requests. An existing selection or marked
+  task keeps the model path. The same installed plugin, authorization and
+  broker scope apply. Local answers use the normal conversation and history.
+  Clarification status stays internal. Only the question appears in Edge.
+  WHY: .project-docs/decisions/2026-12-26-agent-local-requests.md
   Final answers use compact Markdown. Comparisons adapt to the
   available width, and completed answers open with the conclusion at the top.
   An ordered list keeps its first marker's number (CommonMark start), so a list

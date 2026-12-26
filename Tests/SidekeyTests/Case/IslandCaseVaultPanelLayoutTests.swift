@@ -411,6 +411,64 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         }
     }
 
+    func test_agent_two_keys_need_two_explicit_saves_in_the_same_pinned_project() async throws {
+        var payload = samplePayload()
+        payload.values = []
+        payload.secrets = []
+        payload.apps = [.init(id: UUID(), displayName: "Whytap Agent", identity: .builtInOpenCode,
+                              defaultMode: .approve, projectModes: [:], createdAt: Date())]
+        let state = AppState()
+        let fixture = try await PanelFixture(payload: payload, width: 325, height: 360, island: state)
+        defer { fixture.close() }
+        let broker = NativeCaseFixture.makeBroker(state: state, service: fixture.service)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let provider = NativeAgentProvider(
+            keys: ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0) }), workspace: { directory },
+            appControl: { broker.handleAgentTool }, sources: { nil }, usageSink: { _ in }, diagnosticsSink: { _ in })
+        var answer = ""
+        let stream = provider.run(prompt: "User request:\nСоздай два ключа в проекте General",
+                                  resumeSessionID: nil, options: .init(model: "fixture"))
+        for await event in stream {
+            if case .finalAnswer(let text) = event { answer = text }
+            if case .error = event { XCTFail("Local request failed") }
+        }
+        XCTAssertTrue(answer.contains("+ Key in General"))
+        fixture.settle(0.55)
+        let pin = try XCTUnwrap(state.casePin)
+        XCTAssertEqual(pin.projectID, CaseProject.generalID)
+        func click(_ x: CGFloat, _ y: CGFloat) throws {
+            let height = try XCTUnwrap(state.casePin?.panelHeight)
+            XCTAssertEqual(fixture.band.height, height + IslandDropModeControl.detachedPanelGap)
+            XCTAssertLessThan(y, 32 + fixture.band.height, "The real hit zone must reach the control")
+            let point = fixture.host.convert(CGPoint(x: x, y: y), to: nil)
+            let bridge = fixture.bridge
+            XCTAssertTrue(bridge.mouseDown(at: point, in: fixture.window, allowed: fixture.band.expanded))
+            bridge.mouseUp(at: point, in: fixture.window, allowed: fixture.band.expanded)
+            fixture.settle()
+        }
+        let model = fixture.viewModel
+        for (index, name) in ["FIRST_KEY", "SECOND_KEY"].enumerated() {
+            if index == 1 { try click(90, 90) } // + Key in General
+            XCTAssertEqual(state.casePin?.id, pin.id)
+            let nameField = try XCTUnwrap(fixture.fields.first)
+            let valueField = try XCTUnwrap(fixture.fields.last as? NSSecureTextField)
+            XCTAssertTrue(nameField.stringValue.isEmpty && valueField.stringValue.isEmpty)
+            try fixture.saveImage("agent-key-\(index + 1)")
+            fixture.type(name, in: nameField)
+            fixture.type("fixture", in: valueField)
+            XCTAssertEqual(model.secretRows(inProject: pin.projectID).count, index)
+            try click(260, 166) // Add Key
+            XCTAssertEqual(model.secretRows(inProject: pin.projectID).count, index + 1)
+            XCTAssertTrue(fixture.fields.isEmpty)
+            try fixture.saveImage("agent-saved-\(index + 1)")
+        }
+        XCTAssertEqual(state.casePin?.id, pin.id)
+        XCTAssertFalse(fixture.isWindowVisible)
+        XCTAssertEqual(fixture.pasteboard.writes, 0)
+    }
+
     func test_pinned_case_handles_first_mouse_in_agent_form_without_key_window() async throws {
         let state = AppState()
         let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 0), width: 325,
@@ -1428,7 +1486,7 @@ private final class PanelFixture {
         var expanded = false
     }
     let band = Band()
-    private let service: CaseVaultService
+    let service: CaseVaultService
     private let suite = "CasePinTest.\(UUID().uuidString)"
 
     init(payload: CaseVaultPayload, width: CGFloat = 310, height: CGFloat = 480,

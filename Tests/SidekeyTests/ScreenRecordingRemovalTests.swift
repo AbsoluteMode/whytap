@@ -72,12 +72,31 @@ final class ScreenRecordingRemovalTests: XCTestCase {
             "SCStreamOutput",
             "SCStreamConfiguration"
         ]
-        let offenders = try appSourceFiles().compactMap { url -> String? in
+        // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+        // The Shot workspace can take one explicit still. It must never start a stream.
+        let files = try appSourceFiles()
+        let paths = Set(candidateSourceRoots().map {
+            $0.appendingPathComponent("Sources/Sidekey/Agent/Workspace/AgentShotCapture.swift").standardizedFileURL.path
+        })
+        let shot = try XCTUnwrap(files.first { paths.contains($0.standardizedFileURL.path) })
+        let capture = try String(contentsOf: shot, encoding: .utf8)
+        XCTAssertEqual(capture.components(separatedBy: "SCScreenshotManager.captureImage(").count - 1, 1)
+        XCTAssertTrue(capture.contains("ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: windows)"))
+        XCTAssertTrue(capture.contains("let ids = excluded(in: NSApp.windows)"))
+        XCTAssertTrue(capture.contains("excludingWindows: content.windows.filter { ids.contains($0.windowID) }"))
+        XCTAssertFalse(capture.contains(".startCapture("))
+
+        let offenders = files.compactMap { url -> String? in
             if url.path.hasSuffix("/Screenshots/ScreenshotCoordinator.swift") { return nil }
             if url.path.hasSuffix("/Agent/AgentScreenCapture.swift") { return nil }
             if url.lastPathComponent == "PermissionsHelper.swift" { return nil }
             guard let source = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-            let hits = forbidden.filter { source.contains($0) }
+            let hits = forbidden.filter { token in
+                if url == shot && (token == "import ScreenCaptureKit" || token == "SCShareableContent") {
+                    return false
+                }
+                return source.contains(token)
+            }
             guard !hits.isEmpty else { return nil }
             return "\(url.lastPathComponent): \(hits.joined(separator: ", "))"
         }
@@ -116,6 +135,32 @@ final class ScreenRecordingRemovalTests: XCTestCase {
         XCTAssertFalse(source.contains("SCStream("))
         XCTAssertFalse(source.contains(".startCapture("))
         XCTAssertFalse(source.contains("SCStreamOutput"))
+    }
+
+    func testWorkspaceShotRequiresPermissionBeforeFetchingOneRequestedFrame() async throws {
+        let source = try AgentFixture.screen()
+        let requested = expectation(description: "Injected permission request")
+        var granted = false
+        var displays: [CGDirectDisplayID?] = []
+        let access = ScreenRecordingAccess(isGranted: { granted }, request: { requested.fulfill() })
+        let camera = AgentShotCapture(permission: ScreenshotPermissionGate(access: access), fetch: { display in
+            displays.append(display)
+            return source
+        })
+        XCTAssertFalse(access.requested)
+        XCTAssertTrue(displays.isEmpty)
+        do {
+            _ = try await camera.take(source.display)
+            XCTFail("A denied request cannot return a frame")
+        } catch AgentWorkError.issue(let code, _) {
+            XCTAssertEqual(code, "screen_permission")
+        }
+        await fulfillment(of: [requested], timeout: 2)
+        XCTAssertTrue(displays.isEmpty)
+        granted = true
+        let frame = try await camera.take(source.display)
+        XCTAssertEqual(displays, [source.display])
+        XCTAssertTrue(frame.image === source.image)
     }
 
     private func loadSource(named filename: String) throws -> String {

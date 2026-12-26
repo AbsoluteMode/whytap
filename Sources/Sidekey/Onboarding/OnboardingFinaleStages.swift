@@ -248,7 +248,7 @@ struct OnboardingToolboxStage: View {
     }
 
     /// The Hover catalog, including tools that are off: every tool
-    /// but Settings (always on the island), tools not out yet included.
+    /// but Settings (the light already opens it), tools not out yet included.
     // Help is not a ring tile: the last step already says where to ask.
     // Switch's word lists are a tool of a feature that is off until turned on,
     // and the ring has room for the catalog as it was.
@@ -274,8 +274,6 @@ struct OnboardingToolboxStage: View {
     static func guidance(for position: IslandPosition) -> (title: String, lede: String) {
         let location: String
         switch position {
-        case .notch:
-            return ("Tools above the island.", "Choose your island tools in Settings → Features → Hover.")
         case .right: location = "on the right"
         case .left: location = "on the left"
         case .top: location = "at the top"

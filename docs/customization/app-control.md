@@ -201,15 +201,17 @@ There is no Replace list: it came with Drop learning, which was shelved on
 
 ## Island tools and their hotkeys
 
-`whytap_toolbox_get` returns `pinned` (tool ids shown in the island, in order;
-Settings always stays last and is not listed) and `tools`: every tool with
-`tool`, `title`, `description`, `pinned`, `position`, `comingSoon`, `hotkey`
-(`{keys, display}`, e.g. `option+s` / `⌥S`, or `null`) and
-`hotkeyAssignable`. `whytap_toolbox_set` takes `tool`, `pinned`, an optional
-`position` (1 is the first tool) and `expected`, the exact `pinned` list; it
-uses the same layout store as Settings → Features → Hover, so the island and Settings
-show the change at once. Removing a tool keeps its hotkey. Settings cannot be
-moved or removed (`not_movable`).
+`whytap_toolbox_get` returns `pinned` (Edge tool IDs in order, excluding
+Settings) and `tools`. Each tool has `tool`, `title`, `description`, `pinned`,
+`position`, `comingSoon`, `hotkey` (`{keys, display}` or `null`) and
+`hotkeyAssignable`. The Settings entry reports its actual visibility. Its
+`position` is always `null` because it is outside the editable list.
+
+`whytap_toolbox_set` takes `tool`, `pinned`, an optional `position` (1 is the
+first tool in `pinned`) and `expected`, the exact `pinned` list. Edge and
+Settings → Features → Hover show the change at once. Removing a tool keeps
+its hotkey. Only the user can move or remove the Settings shortcut
+(`not_movable`).
 
 The legacy form of `whytap_hotkey_set` takes `tool`, `keys` (or `null` to clear) and `expected`,
 the tool's current `keys` (any modifier order) or `null`. Keys follow the

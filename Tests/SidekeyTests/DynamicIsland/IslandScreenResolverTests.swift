@@ -129,21 +129,20 @@ final class IslandScreenResolverTests: XCTestCase {
 
     // MARK: - Cross-surface consistency
 
-    func test_dynamicIslandAndMeetingSuggestionUseSameSelectedScreenSnapshot() {
-        let descriptor = makeNotchedDescriptor(
-            uuid: "selected", x: 100, width: 1512, notchLeft: 670, notchRight: 842
-        )
-
-        let islandFrame = IslandFrameLayout.islandFrame(on: descriptor)
-        let suggestionFrame = MeetingPillPanel.suggestionFrame(on: descriptor)
-
-        XCTAssertEqual(suggestionFrame.width, islandFrame.width, accuracy: 0.001)
-        XCTAssertEqual(suggestionFrame.midX, islandFrame.midX, accuracy: 0.001)
-        XCTAssertEqual(
-            suggestionFrame.maxY,
-            islandFrame.minY - MeetingPillPanel.suggestionGapBelowIsland,
-            accuracy: 0.001
-        )
+    func testSelectedDisplayAndHostKeepTheirAnchorAfterDisconnectAndReconnection() {
+        var laptop = makeNotchedDescriptor(uuid: "laptop", x: 100, width: 1512, notchLeft: 670, notchRight: 842)
+        var external = makePlainDescriptor(uuid: "external", x: -1920)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            let anchor = EdgeAnchor(side: side, fraction: 0.32)
+            laptop.edge = anchor
+            external.edge = anchor
+            for devices in [[laptop, external], [laptop], [external, laptop]] {
+                let screen = IslandScreenResolver.selectDescriptor(preferredUUID: "external", descriptors: devices)
+                XCTAssertEqual(screen.uuid, devices.count == 2 ? external.uuid : laptop.uuid)
+                XCTAssertEqual(screen.edge, anchor)
+                XCTAssertEqual(IslandFrameLayout.islandFrame(on: screen), anchor.compactFrame(in: screen.visibleFrame))
+            }
+        }
     }
 
     // MARK: - IslandScreenCache end-to-end (no NSScreen involved)

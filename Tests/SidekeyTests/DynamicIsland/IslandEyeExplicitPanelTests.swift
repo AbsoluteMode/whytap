@@ -47,9 +47,11 @@ final class IslandEyeExplicitPanelTests: XCTestCase {
         bridge.dragEffects = .silent
         let store = HoverLayoutStore(defaults: defaults)
         let size = CGSize(width: 700, height: 520)
+        var actions = IslandActions.noOp
+        actions.currentDropMode = { .smart }
         let view = IslandView(appState: state, onHoverChange: { [unowned self] in expansions.append($0) },
                               onKeyboardFocusRequest: { [unowned self] in keyboardFocus.append($0) },
-                              hoverHitBridge: bridge, displayPreferences: prefs, hoverLayout: store)
+                              hoverHitBridge: bridge, actions: actions, displayPreferences: prefs, hoverLayout: store)
             .frame(width: size.width, height: size.height, alignment: .top)
         hosting = NSHostingView(rootView: AnyView(view))
         window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: size),
@@ -224,22 +226,20 @@ final class IslandEyeExplicitPanelTests: XCTestCase {
 
         bridge.dismissals.send()
         settle(0.4)
-        state.programmaticHoverExpansion = true
-        settle(0.6)
-        // Pinning holds the tools open like a pointer over the offscreen drawer.
-        XCTAssertTrue(bridge.pin(.brightness))
+        bridge.edgeActions.send(.tool(.brightness))
         settle(0.5)
-        try click(tile)
-        XCTAssertNotNil(bridge.targetFrame(back, in: window), "Opening from the tile restores Back")
+        XCTAssertNotNil(bridge.targetFrame(back, in: window), "Opening from Edge restores Back")
         request(.brightness, token: 112, glance: true)
         settle(0.4)
+        XCTAssertEqual(keyboardFocus.last, true, "A brightness key does not replace an explicit command")
         try click(back)
-        XCTAssertNotNil(bridge.targetFrame(tile, in: window), "Back still returns to tools after adjusting the level")
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertNil(bridge.targetFrame(tile, in: window), "Closing an Edge command never shows a second launcher")
 
         request(.brightness, token: 113, glance: true)
         settle(0.4)
-        XCTAssertEqual(keyboardFocus.last, true, "The pointer holds the strip open")
-        XCTAssertNil(bridge.targetFrame(back, in: window), "A key opened Display over the tools")
+        XCTAssertNotEqual(keyboardFocus.last, true)
+        XCTAssertNil(bridge.targetFrame(back, in: window), "A key opened a temporary glance")
         request(.brightness, token: 114)
         settle(0.4)
         XCTAssertNotNil(bridge.targetFrame(back, in: window), "Explicitly opening the visible strip restores Back")

@@ -3,7 +3,9 @@ import CoreGraphics
 import Foundation
 
 struct IslandScreenDescriptor: Equatable {
-    var edge: EdgeAnchor?
+    // Hardware descriptors are cached independently of the user's current
+    // placement. currentDescriptor() applies the saved anchor on every read.
+    var edge: EdgeAnchor = .defaultPosition
     let uuid: String?
     let frame: NSRect
     let visibleFrame: NSRect
@@ -75,6 +77,17 @@ enum IslandScreenResolver {
         "sidekey.dynamicIsland.screenSelectionDidChange"
     )
 
+    static let repositionHostNotification = Notification.Name("IslandScreenResolver.repositionHost")
+
+    /// The host publishes the new screen-space Agent hit zones synchronously.
+    /// A single broadcast cannot guarantee which panel observes it first.
+    static func announcePlacementChange(in center: NotificationCenter,
+                                        name: Notification.Name = selectionDidChangeNotification,
+                                        object: Any? = nil) {
+        center.post(name: repositionHostNotification, object: nil)
+        center.post(name: name, object: object)
+    }
+
     static let fallbackDescriptor = IslandScreenDescriptor(
         uuid: nil,
         frame: NSRect(x: 0, y: 0, width: 1280, height: 824),
@@ -122,7 +135,7 @@ enum IslandScreenResolver {
         } else {
             defaults.removeObject(forKey: preferredDisplayUUIDKey)
         }
-        center.post(name: selectionDidChangeNotification, object: nil)
+        announcePlacementChange(in: center)
     }
 
     /// Selection order: the user's explicit pick, else the screen with the
@@ -177,6 +190,8 @@ enum IslandScreenResolver {
 @MainActor
 final class IslandScreenCache {
     static let shared = IslandScreenCache()
+    /// Panels must not race the system notification's observer order.
+    static let didRefreshNotification = Notification.Name("IslandScreenCache.didRefresh")
 
     private(set) var descriptors: [IslandScreenDescriptor] = []
     private(set) var descriptorsByUUID: [String: IslandScreenDescriptor] = [:]
@@ -189,8 +204,12 @@ final class IslandScreenCache {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in
-                self?.rebuild()
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.rebuild()
+                IslandScreenResolver.announcePlacementChange(
+                    in: notificationCenter, name: Self.didRefreshNotification, object: self
+                )
             }
         }
     }

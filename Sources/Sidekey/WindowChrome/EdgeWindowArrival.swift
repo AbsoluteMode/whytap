@@ -15,7 +15,7 @@ enum EdgeWindowArrival {
         view.layer?.removeAnimation(forKey: key)
         view.layer?.removeAnimation(forKey: opacityKey)
         backdrop?.layer?.removeAnimation(forKey: key)
-        guard let side, side != .notch, !reduced, surface.bounds.width > 0, surface.bounds.height > 0 else { return }
+        guard let side, !reduced, surface.bounds.width > 0, surface.bounds.height > 0 else { return }
         view.wantsLayer = true
         surface.wantsLayer = true
         guard let layer = surface.layer, let host = view.layer else { return }

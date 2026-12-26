@@ -2,11 +2,7 @@ import AppKit
 import XCTest
 @testable import Sidekey
 
-/// Pure-function tests for `IslandFrameLayout`. We avoid constructing a
-/// real `NSScreen` (which is non-trivial — `NSScreen` has no public
-/// initializer) by passing raw `CGRect` / `NSEdgeInsets` values to the
-/// helper. The live `IslandPanel` call site is responsible for reading
-/// those values off `NSScreen.main`.
+/// Geometry tests use only synthetic screen descriptors.
 ///
 /// **Geometry baseline (notched 14"/16" MBP):**
 /// - `frame = {0, 0, 1512, 982}` (M1 14" Retina, points)
@@ -19,15 +15,15 @@ final class IslandFrameLayoutTests: XCTestCase {
 
     // MARK: - Sizing constants
 
-    func test_custom_tools_height_preserves_inline_panel_sizes() {
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .history, toolCount: 13),
-                       IslandDropModeControl.historyHoverPanelHeight)
-        // The language pickers' drawer fits their four-row grid; see
-        // IslandLanguagePickerGridTests.
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .languagePicker, toolCount: 13),
-                       IslandDropModeControl.languagePickerHoverPanelHeight)
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .vocabularyEditor, toolCount: 13),
-                       IslandDropModeControl.hoverPanelHeight)
+    @MainActor
+    func testEdgeContentHeightsAreSpecificToTheirCommands() {
+        let gap = IslandDropModeControl.detachedPanelGap
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .history),
+                       gap + HistoryHoverView.edgeHeight(count: 0, selected: false, canPaste: false))
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .languagePicker),
+                       gap + EdgeCommandHeader.height + EdgeLanguagePicker.height)
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .vocabularyEditor),
+                       gap + EdgeCommandHeader.height + 114)
     }
 
     func test_leftSideWidth_isTunablePositiveConstant() {
@@ -48,25 +44,9 @@ final class IslandFrameLayoutTests: XCTestCase {
         XCTAssertEqual(IslandFrameLayout.rightSideWidth, 70, accuracy: 0.001)
     }
 
-    func test_rightTriggerOrbGroupMovesSevenPointsRightFromSafeBaseline() {
-        XCTAssertEqual(IslandFrameLayout.rightTriggerOrbGroupOffsetX, -3, accuracy: 0.001)
-    }
-
     func test_hostPanelFrameExtendsBelowCompactIslandForHoverControls() {
-        let compactFrame = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        let hostFrame = IslandFrameLayout.hostPanelFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
+        let compactFrame = IslandFrameLayout.islandFrame(on: Self.notchedScreen)
+        let hostFrame = IslandFrameLayout.hostPanelFrame(on: Self.notchedScreen)
 
         XCTAssertEqual(hostFrame.width, compactFrame.width, accuracy: 0.001)
         XCTAssertEqual(hostFrame.maxY, compactFrame.maxY, accuracy: 0.001)
@@ -79,21 +59,8 @@ final class IslandFrameLayoutTests: XCTestCase {
     }
 
     func test_collapsedHostPanelFrameMatchesCompactIslandForLayoutHelper() {
-        let compactFrame = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        let collapsedFrame = IslandFrameLayout.hostPanelFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight,
-            expanded: false
-        )
+        let compactFrame = IslandFrameLayout.islandFrame(on: Self.notchedScreen)
+        let collapsedFrame = IslandFrameLayout.hostPanelFrame(on: Self.notchedScreen, expanded: false)
 
         XCTAssertEqual(collapsedFrame, compactFrame)
     }
@@ -239,23 +206,8 @@ final class IslandFrameLayoutTests: XCTestCase {
     }
 
     func test_hostPanelFrame_agentActive_extendsRightAndDown() {
-        let base = IslandFrameLayout.hostPanelFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight,
-            expanded: false
-        )
-        let agent = IslandFrameLayout.hostPanelFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight,
-            expanded: false,
-            agentActive: true
-        )
+        let base = IslandFrameLayout.hostPanelFrame(on: Self.notchedScreen, expanded: false)
+        let agent = IslandFrameLayout.hostPanelFrame(on: Self.notchedScreen, expanded: false, agentActive: true)
 
         XCTAssertEqual(
             agent.maxX,
@@ -274,21 +226,8 @@ final class IslandFrameLayoutTests: XCTestCase {
     // MARK: - Left notification frame (morphs island leftward)
 
     func test_leftNotificationFrameExpandsLeftFromCompact() {
-        let compact = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        let expanded = IslandFrameLayout.leftNotificationFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight,
-            expanded: true
-        )
+        let compact = IslandFrameLayout.islandFrame(on: Self.notchedScreen)
+        let expanded = IslandFrameLayout.leftNotificationFrame(on: Self.notchedScreen, expanded: true)
 
         XCTAssertEqual(expanded.maxX, compact.maxX, accuracy: 0.5)        // right edge stays (joined to island)
         XCTAssertEqual(expanded.maxY, compact.maxY, accuracy: 0.5)        // top-flush, same top edge
@@ -302,40 +241,15 @@ final class IslandFrameLayoutTests: XCTestCase {
     }
 
     func test_collapsedLeftNotificationFrameMatchesCompact() {
-        let compact = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        let collapsed = IslandFrameLayout.leftNotificationFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight,
-            expanded: false
-        )
+        let compact = IslandFrameLayout.islandFrame(on: Self.notchedScreen)
+        let collapsed = IslandFrameLayout.leftNotificationFrame(on: Self.notchedScreen, expanded: false)
 
         XCTAssertEqual(collapsed, compact)
     }
 
     func test_panelWindowFrameStaysExpandedAcrossHoverStateChanges() {
-        let compactFrame = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        let expandedFrame = IslandFrameLayout.hostPanelFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
+        let compactFrame = IslandFrameLayout.islandFrame(on: Self.notchedScreen)
+        let expandedFrame = IslandFrameLayout.hostPanelFrame(on: Self.notchedScreen)
 
         XCTAssertEqual(
             IslandPanelFramePolicy.windowFrame(
@@ -520,20 +434,12 @@ final class IslandFrameLayoutTests: XCTestCase {
     }
 
     func test_syntheticNotchWidth_isTunablePositiveConstant() {
-        // Used on non-notched screens as a visual placeholder in the
-        // middle of the pill — keeps the orb-left / trigger-right design
-        // language consistent on external monitors.
         XCTAssertGreaterThan(IslandFrameLayout.syntheticNotchWidth, 80)
         XCTAssertLessThan(IslandFrameLayout.syntheticNotchWidth, 280)
     }
 
     func test_cameraShapeKeepsSquareTopAndSubtleBottomCorners() {
         XCTAssertEqual(IslandFrameLayout.cameraTopCornerRadius, 0)
-        XCTAssertEqual(
-            IslandFrameLayout.cameraCornerRenderer,
-            .systemContinuousUnevenRectangle
-        )
-
         let bottomRadius = IslandFrameLayout.cameraBottomCornerRadius(compactHeight: 38)
 
         XCTAssertEqual(bottomRadius, 10, accuracy: 0.001)
@@ -648,167 +554,38 @@ final class IslandFrameLayoutTests: XCTestCase {
     private static let externalVisible = NSRect(x: 0, y: 0, width: 1920, height: 1176)
     // menuBarHeight = 24 on external monitor
 
-    // MARK: - Compact frame placement on a notched screen
+    private static let notchedScreen = IslandScreenDescriptor(
+        uuid: "internal", frame: notchedFrame, visibleFrame: notchedVisible, safeAreaTopInset: notchedSafeAreaTop,
+        auxiliaryTopLeftArea: notchedAuxLeft, auxiliaryTopRightArea: notchedAuxRight
+    )
 
-    func test_compactFrame_notchedScreen_pillWrapsTheNotch() {
-        // Pill must straddle the notch: left panel sits at
-        // auxLeft.maxX - leftSideWidth, right panel ends at
-        // auxRight.minX + rightSideWidth. Notch is in the middle.
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
+    func testEdgeLayoutClearsMenuBarCameraAndDockOnBothDisplays() {
+        let external = IslandScreenDescriptor(
+            uuid: "external", frame: Self.externalFrame, visibleFrame: Self.externalVisible, safeAreaTopInset: 0,
+            auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil
         )
-
-        let leftWidth = IslandFrameLayout.leftSideWidth
-        let rightWidth = IslandFrameLayout.rightSideWidth
-        let notchMinX = Self.notchedAuxLeft.maxX  // 670
-        let notchMaxX = Self.notchedAuxRight.minX // 842
-
-        XCTAssertEqual(pill.minX, notchMinX - leftWidth, accuracy: 0.5,
-                       "pill.minX must equal notch.minX - leftSideWidth")
-        XCTAssertEqual(pill.maxX, notchMaxX + rightWidth, accuracy: 0.5,
-                       "pill.maxX must equal notch.maxX + rightSideWidth")
-    }
-
-    func test_compactFrame_notchedScreen_topEdgeFlushWithScreenTop() {
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        // Top edge of pill flush with top of screen (= top of notch).
-        XCTAssertEqual(pill.maxY, Self.notchedFrame.maxY, accuracy: 0.5)
-    }
-
-    func test_compactFrame_notchedScreen_heightEqualsNotchHeight() {
-        // Compact pill height = menu-bar / notch height (clamped to
-        // [24, 44]). 38pt menu bar is within range, so pill height = 38.
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        XCTAssertEqual(pill.height, 38, accuracy: 0.5)
-        // Bottom edge of compact pill = top of visibleFrame (below notch line).
-        XCTAssertEqual(pill.minY, Self.notchedVisible.maxY, accuracy: 0.5)
-    }
-
-    func test_compactFrame_realNotchUsesSafeAreaHeightWhenMenuBarHeightDiffers() {
-        let frame = NSRect(x: 0, y: 0, width: 1728, height: 1117)
-        let visible = NSRect(x: 0, y: 94, width: 1728, height: 990)
-        let safeAreaTop: CGFloat = 32
-        let auxLeft = NSRect(x: 0, y: 1085, width: 771, height: 32)
-        let auxRight = NSRect(x: 956, y: 1085, width: 772, height: 32)
-
-        let pill = IslandFrameLayout.islandFrame(
-            frame: frame,
-            visibleFrame: visible,
-            safeAreaTopInset: safeAreaTop,
-            auxiliaryTopLeftArea: auxLeft,
-            auxiliaryTopRightArea: auxRight
-        )
-
-        XCTAssertEqual(pill.height, safeAreaTop, accuracy: 0.5)
-        XCTAssertEqual(pill.minY, auxLeft.minY, accuracy: 0.5)
-        XCTAssertNotEqual(pill.minY, visible.maxY, accuracy: 0.5)
-    }
-
-    func test_compactFrame_notchedScreen_widthEqualsLeftPlusNotchPlusRight() {
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        let notchWidth = Self.notchedAuxRight.minX - Self.notchedAuxLeft.maxX // 172
-        let expectedWidth =
-            IslandFrameLayout.leftSideWidth + notchWidth + IslandFrameLayout.rightSideWidth
-        XCTAssertEqual(pill.width, expectedWidth, accuracy: 0.5)
-    }
-
-    // MARK: - Compact frame placement on a non-notched screen
-
-    func test_compactFrame_externalScreen_isTopCentered() {
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.externalFrame,
-            visibleFrame: Self.externalVisible,
-            safeAreaTopInset: 0,
-            auxiliaryTopLeftArea: nil,
-            auxiliaryTopRightArea: nil
-        )
-        XCTAssertEqual(pill.midX, Self.externalFrame.midX, accuracy: 0.5)
-    }
-
-    func test_compactFrame_externalScreen_widthUsesSyntheticNotch() {
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.externalFrame,
-            visibleFrame: Self.externalVisible,
-            safeAreaTopInset: 0,
-            auxiliaryTopLeftArea: nil,
-            auxiliaryTopRightArea: nil
-        )
-        let expectedWidth =
-            IslandFrameLayout.leftSideWidth
-            + IslandFrameLayout.syntheticNotchWidth
-            + IslandFrameLayout.rightSideWidth
-        XCTAssertEqual(pill.width, expectedWidth, accuracy: 0.5)
-    }
-
-    func test_compactFrame_externalScreen_topEdgeFlushWithScreenTop() {
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.externalFrame,
-            visibleFrame: Self.externalVisible,
-            safeAreaTopInset: 0,
-            auxiliaryTopLeftArea: nil,
-            auxiliaryTopRightArea: nil
-        )
-        XCTAssertEqual(pill.maxY, Self.externalFrame.maxY, accuracy: 0.5)
-        XCTAssertEqual(pill.height, 24, accuracy: 0.5) // = menuBarHeight
-    }
-
-    // MARK: - Defensive: notched safe area but one aux rect missing
-
-    func test_compactFrame_notchedSafeAreaButAuxLeftMissing_fallsBackToCenteredLayout() {
-        // safeAreaInsets.top > 0 but auxLeft is nil — defensive path,
-        // fall back to centered (synthetic notch) layout instead of
-        // crashing or producing an invalid frame.
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: nil,
-            auxiliaryTopRightArea: Self.notchedAuxRight
-        )
-        XCTAssertEqual(pill.midX, Self.notchedFrame.midX, accuracy: 0.5)
-        let expectedWidth =
-            IslandFrameLayout.leftSideWidth
-            + IslandFrameLayout.syntheticNotchWidth
-            + IslandFrameLayout.rightSideWidth
-        XCTAssertEqual(pill.width, expectedWidth, accuracy: 0.5)
-    }
-
-    func test_compactFrame_notchedSafeAreaButAuxRightMissing_fallsBackToCenteredLayout() {
-        let pill = IslandFrameLayout.islandFrame(
-            frame: Self.notchedFrame,
-            visibleFrame: Self.notchedVisible,
-            safeAreaTopInset: Self.notchedSafeAreaTop,
-            auxiliaryTopLeftArea: Self.notchedAuxLeft,
-            auxiliaryTopRightArea: nil
-        )
-        XCTAssertEqual(pill.midX, Self.notchedFrame.midX, accuracy: 0.5)
-        let expectedWidth =
-            IslandFrameLayout.leftSideWidth
-            + IslandFrameLayout.syntheticNotchWidth
-            + IslandFrameLayout.rightSideWidth
-        XCTAssertEqual(pill.width, expectedWidth, accuracy: 0.5)
+        XCTAssertTrue(Self.notchedScreen.hasRealNotch)
+        XCTAssertFalse(external.hasRealNotch)
+        for var screen in [Self.notchedScreen, external] {
+            for side in [IslandPosition.top, .right, .bottom, .left] {
+                for fraction: CGFloat in [0, 0.47, 0.5, 1] {
+                    screen.edge = EdgeAnchor(side: side, fraction: fraction)
+                    let area = screen.visibleFrame
+                    let compact = IslandFrameLayout.islandFrame(on: screen)
+                    XCTAssertEqual(compact, screen.edge.compactFrame(in: area))
+                    XCTAssertTrue(area.contains(compact))
+                    XCTAssertEqual(compact.size, CGSize(width: 310, height: 38))
+                    XCTAssertTrue(area.contains(screen.edge.fanFrame(in: area)))
+                    let ring = screen.edge.orbCenter(in: area)
+                    switch side {
+                    case .top: XCTAssertEqual(ring.y, area.maxY)
+                    case .bottom: XCTAssertEqual(ring.y, area.minY)
+                    case .left: XCTAssertEqual(ring.x, area.minX)
+                    case .right: XCTAssertEqual(ring.x, area.maxX)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Notch metrics helper

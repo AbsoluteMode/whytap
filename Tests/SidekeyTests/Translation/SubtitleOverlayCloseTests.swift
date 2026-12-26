@@ -29,7 +29,8 @@ final class SubtitleOverlayCloseTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "subtitle-close-\(UUID())")),
             openSettings: { _ in }, activityChanged: { _ in })
-        controller.edgePanels.anchorOverride = { nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        controller.islandScreen = { CGRect(x: -22000, y: -22000, width: 1440, height: 900) }
         model.start()
         for _ in 0..<200 where model.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
         speech.yieldRecorded(until: 20_000)
@@ -154,7 +155,8 @@ final class SubtitleOverlayCloseTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "subtitle-press-phase-\(UUID())")),
             openSettings: { _ in }, activityChanged: { _ in })
-        controller.edgePanels.anchorOverride = { nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        controller.islandScreen = { CGRect(x: -22000, y: -22000, width: 1440, height: 900) }
         controller.resize(for: .subtitles)
         let panel = controller.subtitleWindow
         panel.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)
@@ -186,6 +188,50 @@ final class SubtitleOverlayCloseTests: XCTestCase {
         await controller.cancel().value
     }
 
+    func testConnectingAndListeningControlsSurvivePointerExitWhilePanelHasKeyboardFocus() async throws {
+        let connection = AsyncStream<Void>.makeStream()
+        let speech = FixtureSubtitleUpstream()
+        let model = LiveSubtitleModel(systemAudioHeard: { true }, makeAudio: { FixtureSubtitleAudio() },
+                                      openTranslator: { _, _ in
+            for await _ in connection.stream { break }
+            return speech
+        })
+        let suite = "subtitle-key-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = TranslationWindowController(
+            textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
+            defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        controller.islandScreen = { CGRect(x: -22000, y: -22000, width: 1440, height: 900) }
+        let panel = controller.subtitleWindow
+        panel.setFrame(NSRect(x: -20_000, y: -20_000, width: 540, height: 190), display: false)
+        panel.orderFrontRegardless()
+        defer {
+            connection.continuation.finish()
+            controller.dismiss(.subtitles)
+        }
+        XCTAssertFalse(panel.isKeyWindow)
+        model.start()
+        controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: panel))
+        try await Task.sleep(for: .milliseconds(250))
+        panel.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(model.phase, .connecting)
+        XCTAssertNotNil(controller.subtitleHitTargets.frame(of: .session, in: panel))
+        connection.continuation.yield(())
+        try await Task.sleep(for: TranslationView.controlsLinger + .milliseconds(200))
+        panel.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(model.phase, .listening)
+        let stop = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .session, in: panel))
+        let close = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .close, in: panel))
+        XCTAssertFalse(stop.intersects(close))
+        click(panel, at: CGPoint(x: stop.midX, y: stop.midY))
+        XCTAssertFalse(model.phase.isRunning)
+        controller.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: panel))
+        XCTAssertFalse(controller.subtitlePresentation.subtitleWindowKey)
+        XCTAssertFalse(panel.isKeyWindow)
+    }
+
     /// The build queue's #485 case: a press begun on Cancel, the same session
     /// connects, the mouse-up before SwiftUI redraws Cancel as Stop. Releasing
     /// it never runs the graceful Stop: Cancel and Stop are different actions.
@@ -200,7 +246,8 @@ final class SubtitleOverlayCloseTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "subtitle-press-cancel-\(UUID())")),
             openSettings: { _ in }, activityChanged: { _ in })
-        controller.edgePanels.anchorOverride = { nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        controller.islandScreen = { CGRect(x: -22000, y: -22000, width: 1440, height: 900) }
         controller.resize(for: .subtitles)
         let panel = controller.subtitleWindow
         panel.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)

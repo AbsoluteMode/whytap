@@ -1191,7 +1191,7 @@ struct OnboardingCustomizePage: View {
                             .accessibilityLabel("Open Hotkeys settings")
                     }
                     OnboardingSelectableRow(icon: "square.grid.3x2", title: "Hover tools",
-                                            detail: "What the island shows.",
+                                            detail: "Choose the tools shown in Edge.",
                                             selected: selected == .hover, select: { model.customizeVideo = .hover }) {
                         OnboardingOutlineButton(title: "Open", action: model.openToolbox)
                             .accessibilityLabel("Open Hover settings")

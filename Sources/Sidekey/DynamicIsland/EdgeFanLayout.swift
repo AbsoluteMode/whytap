@@ -1,13 +1,8 @@
 import AppKit
 import Combine
 
-enum IslandPlacement: String, CaseIterable {
-    case notch = "Notch"
-    case edge = "Edge"
-}
-
 enum IslandPosition: String {
-    case notch, right, left, top, bottom
+    case right, left, top, bottom
     var horizontal: Bool { self == .top || self == .bottom }
 }
 
@@ -23,53 +18,44 @@ final class EdgeFanPreferences: ObservableObject {
 
     @Published private(set) var position: IslandPosition
     private(set) var fraction: CGFloat
-    private var lastEdge: IslandPosition
 
     init(defaults: UserDefaults = .standard, center: NotificationCenter = .default) {
         self.defaults = defaults
         self.center = center
-        // The island starts before onboarding marks this Mac as launched. Save the
-        // first position once so a relaunch keeps Edge. A missing key on an older
-        // installation means the user stayed on the original Notch default.
-        if defaults.object(forKey: Self.positionKey) == nil && !OnboardingLaunch.hasRunBefore(in: defaults) {
-            defaults.set(IslandPosition.right.rawValue, forKey: Self.positionKey)
-        }
-        position = IslandPosition(rawValue: defaults.string(forKey: Self.positionKey) ?? "") ?? .notch
-        let previous = IslandPosition(rawValue: defaults.string(forKey: Self.lastEdgeKey) ?? "") ?? .right
-        lastEdge = previous == .notch ? .right : previous
-        let saved = defaults.object(forKey: Self.fractionKey) as? Double ?? 0.47
-        fraction = saved.isFinite ? min(1, max(0, saved)) : 0.47
-        if position != .notch { lastEdge = position }
-    }
-
-    var mode: IslandPlacement {
-        get { position == .notch ? .notch : .edge }
-        set { set(newValue == .notch ? .notch : lastEdge) }
+        // Older builds stored "notch" (or no position at all) and kept the
+        // previous edge separately. Resolve it without rewriting either key
+        // on launch. The next drag saves the user's new choice.
+        position = defaults.string(forKey: Self.positionKey).flatMap(IslandPosition.init(rawValue:))
+            ?? defaults.string(forKey: Self.lastEdgeKey).flatMap(IslandPosition.init(rawValue:))
+            ?? EdgeAnchor.defaultPosition.side
+        let saved = defaults.object(forKey: Self.fractionKey) as? Double
+        fraction = saved.flatMap { $0.isFinite ? min(1, max(0, CGFloat($0))) : nil }
+            ?? EdgeAnchor.defaultPosition.fraction
     }
 
     func set(_ side: IslandPosition, fraction value: CGFloat? = nil) {
         let next = value.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? fraction
         guard side != position || next != fraction else { return }
         fraction = next
-        if side != .notch { lastEdge = side }
         position = side
-        defaults.set(lastEdge.rawValue, forKey: Self.lastEdgeKey)
+        defaults.set(side.rawValue, forKey: Self.lastEdgeKey)
         defaults.set(side.rawValue, forKey: Self.positionKey)
         defaults.set(Double(next), forKey: Self.fractionKey)
-        center.post(name: IslandScreenResolver.selectionDidChangeNotification, object: nil)
+        IslandScreenResolver.announcePlacementChange(in: center)
     }
 
-    var edge: EdgeAnchor? {
-        position == .notch ? nil : EdgeAnchor(side: position, fraction: fraction)
+    var edge: EdgeAnchor {
+        EdgeAnchor(side: position, fraction: fraction)
     }
 }
 
 struct EdgeAnchor: Equatable {
+    static let defaultPosition = EdgeAnchor(side: .right, fraction: 0.47)
     let side: IslandPosition
     let fraction: CGFloat
 
     /// Direction with more room for the answer, previews and secondary cards.
-    var alignsToBottom: Bool { side == .bottom || (!side.horizontal && side != .notch && fraction < 0.5) }
+    var alignsToBottom: Bool { side == .bottom || (!side.horizontal && fraction < 0.5) }
     var opensRight: Bool { side == .left || (side.horizontal && fraction < 0.5) }
     var fanSize: CGSize {
         side.horizontal ? CGSize(width: 548, height: 200) :

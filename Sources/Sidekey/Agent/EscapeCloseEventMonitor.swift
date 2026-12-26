@@ -247,11 +247,29 @@ private final class EscapeCloseTapSession: @unchecked Sendable {
     var dispose: () -> Void = {}
 }
 
+/// Publish just the focused field identity. The tap runs off the main
+/// thread and cannot ask AppKit for the current first responder.
+enum LanguageSearchEscapeRouting {
+    private static let owner = OSAllocatedUnfairLock<ObjectIdentifier?>(initialState: nil)
+
+    @MainActor static func setFocused(_ field: NSTextView, _ focused: Bool) {
+        let id = ObjectIdentifier(field)
+        owner.withLock {
+            if focused { $0 = id }
+            else if $0 == id { $0 = nil }
+        }
+    }
+
+    static var isFocused: Bool { owner.withLock { $0 != nil } }
+}
+
 private func escapeCloseTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                                     userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    // Escape belongs to the foreground History drawer before the underlying
-    // Agent answer or Toggle Edit. Pinned approvals have their own priority tap.
-    if type == .keyDown && HistoryHotkeyRouting.isKey { return Unmanaged.passUnretained(event) }
+    // A foreground drawer handles Escape before the underlying Agent answer
+    // or Toggle Edit. Pinned approvals have their own priority tap.
+    if type == .keyDown, HistoryHotkeyRouting.isKey || LanguageSearchEscapeRouting.isFocused {
+        return Unmanaged.passUnretained(event)
+    }
     return handleEscapeEvent(type, event, session: activeEscapeCloseTapSession.withLock { $0 })
 }
 

@@ -8,6 +8,9 @@ enum IslandCaseVaultStyle {
     static let horizontalPadding: CGFloat = 10
     static let topPadding: CGFloat = 8
     static let rowSpacing: CGFloat = 5
+    static let accessHeight: CGFloat = 30
+    static let accessTopPadding: CGFloat = 6
+    static let bottomPadding: CGFloat = 7
     static let inputHeight: CGFloat = 32
     static let rowHeight: CGFloat = 30
     static let childRowHeight: CGFloat = 28
@@ -159,12 +162,13 @@ struct IslandCaseVaultPanel: View {
 
     @ViewBuilder private var rootPanel: some View {
         if edge {
+            let needsEditorSpace = busy || lastError != nil
             VStack(spacing: 0) {
                 edgeHeader
                 unlockedPanel
             }
             .transformPreference(EdgeContentHeight.self) { size in
-                if busy || lastError != nil {
+                if needsEditorSpace {
                     size = .init(mode: .caseVault, height: IslandCaseVaultStyle.panelHeight + EdgeCommandHeader.height)
                 }
             }
@@ -452,7 +456,7 @@ struct IslandCaseVaultPanel: View {
                     .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
             }
         }
-        .padding(.bottom, 7)
+        .padding(.bottom, IslandCaseVaultStyle.bottomPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
@@ -677,9 +681,13 @@ struct IslandCaseVaultPanel: View {
                         Color.clear.frame(height: 1).id(bottomScrollID)
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
+                    // The whole list must fit when collapsed. Even a clipped
+                    // bottom spacer can make LazyVStack alternate height estimates
+                    // and keep the previous viewport when a question opens.
                     .edgeContentHeight(.caseVault, adding: EdgeCommandHeader.height
                         + IslandCaseVaultStyle.topPadding + IslandCaseVaultStyle.inputHeight
-                        + IslandCaseVaultStyle.rowSpacing * 2 + 34 + 7)
+                        + IslandCaseVaultStyle.rowSpacing * 2 + IslandCaseVaultStyle.accessHeight
+                        + IslandCaseVaultStyle.accessTopPadding + IslandCaseVaultStyle.bottomPadding)
                 }
                 .onChange(of: pendingDeletion?.id) { _, ticket in
                     if let ticket { proxy.scrollTo(ticket) }
@@ -878,7 +886,7 @@ struct IslandCaseVaultPanel: View {
             showingAllow = true
             onOpenAccessScreen?()
         }, justAllowed: allowedFeedback != nil)
-        .padding(.top, 6)
+        .padding(.top, IslandCaseVaultStyle.accessTopPadding)
         .overlay(alignment: .top) {
             Rectangle().fill(IslandInk.color.opacity(0.10)).frame(height: 0.5)
         }

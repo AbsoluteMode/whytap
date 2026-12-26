@@ -409,7 +409,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         let content = TodoHoverView(model: model, floating: self, onBack: window.dock)
             .coordinateSpace(name: HistoryHoverView.hoverZoneSpaceName)
             .islandHoverGlassSurface()
-            .environment(\.islandEdgeStyle, edge != nil)
+            .environment(\.islandEdgeStyle, true)
             .environment(\.colorScheme, .dark)
             .overlay {
                 TodoPanelGripOverlay(hint: window.resizeHint)
@@ -437,7 +437,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         host.addTrackingArea(NSTrackingArea(rect: .zero,
             options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: window.resizeHint))
         window.updateCorners()
-        if !moving { EdgeWindowArrival.prepare(window, from: edge?.side) }
+        if !moving { EdgeWindowArrival.prepare(window, from: edge.side) }
         window.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)

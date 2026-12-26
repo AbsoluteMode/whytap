@@ -31,6 +31,12 @@ final class FeatureClipPosterTests: XCTestCase {
         FeatureCatalog.all.flatMap(\.clips).compactMap(\.video)
     }
 
+    func testRetiredControlsStayOutOfSettingsWithoutRemovingBundledClips() throws {
+        let retired: Set<FeatureVideo> = [.hover, .autoHide, .screenshotProtection]
+        XCTAssertEqual(Set(FeatureVideo.allCases.filter(\.showsRetiredControls)), retired)
+        for video in retired { XCTAssertNotNil(video.url(in: resources)) }
+    }
+
     func testEveryScreenClipHasAPosterInsideTheClip() async throws {
         XCTAssertFalse(screenClips.isEmpty)
         for video in FeatureVideo.allCases {

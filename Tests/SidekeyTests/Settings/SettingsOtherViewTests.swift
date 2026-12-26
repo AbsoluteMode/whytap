@@ -21,11 +21,13 @@ final class SettingsOtherViewTests: XCTestCase {
 
     /// Every feature's switches moved to its screen in Features; General keeps
     /// only what belongs to no feature.
-    func test_generalHoldsOnlyTheIslandAndPrivacy() throws {
+    func test_generalHoldsEdgeAndPrivacyWithoutAPlacementMode() throws {
         let s = try source()
-        for title in ["\"Island\"", "\"Privacy\"", "Auto-hide island", "Show island on", "Screenshot protection"] {
+        for title in ["\"Edge\"", "\"Privacy\"", "Dim edge light when idle", "Show edge light on", "Show tools on hover", "Screenshot protection"] {
             XCTAssertTrue(s.contains(title), title)
         }
+        XCTAssertFalse(s.contains("IslandPlacementControl"))
+        XCTAssertFalse(s.contains("placement.mode"))
         for moved in ["Lower other audio while speaking", "Stop Drop automatically", "MacSwitch(isOn: meetings",
                       "MacSwitch(isOn: google", "agentSection", "MacGroupTitle(title: \"Drop\")",
                       "MacGroupTitle(title: \"Features\")"] {

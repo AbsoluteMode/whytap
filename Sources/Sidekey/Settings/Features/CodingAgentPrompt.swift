@@ -50,7 +50,7 @@ enum CodingAgentPrompt {
     // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
     static func todoConnector() -> String {
         """
-        I use Whytap, a macOS app that lives in the notch. I want Tasks to collect items from one more service.
+        I use Whytap, a macOS app that sits at the edge of my screen. I want Tasks to collect items from one more service.
 
         The service: <say which service and what should become a task, for example "Linear: issues assigned to me that changed">
 
@@ -78,7 +78,7 @@ enum CodingAgentPrompt {
         let sources = root.appendingPathComponent("sources", isDirectory: true).path
         let logos = root.appendingPathComponent("logos", isDirectory: true).path
         return """
-        I use Whytap, a macOS app that lives in the notch. Help me add my own notification source to its Notify tool.
+        I use Whytap, a macOS app that sits at the edge of my screen. Help me add my own notification source to its Notify tool.
 
         Read the setup guide Whytap keeps on this Mac before you start. It has the full contract, the limits and how to verify delivery:
         \(root.appendingPathComponent("README.md").path)
@@ -121,7 +121,7 @@ enum CodingAgentPrompt {
         2. Write the snapshot privately to a temporary file in the same folder, then rename it atomically. Only live boards need a separate collector. Set updatedAt to the measurement time.
         3. Show missing or failed values as unavailable, never as zero, and never present old numbers as fresh.
         4. If I name a task, attach the saved board with whytap_todo_update (id, dashID) or whytap todo set TASK_ID --dash BOARD_ID. Verify the link with whytap_todo_list. Keep the same board id on follow-ups.
-        5. Tell me what you verified and how to stop any collector. To check the result, open Dash and select the board.
+        5. Tell me what you verified and how to stop any collector. To check the result, hover over the edge light, open Dash and select the board.
 
         Use my existing SSH and credential configuration. Do not restart services or change anything on my servers, and keep keys and passwords out of the snapshot, the collector's arguments and any repository.
         """

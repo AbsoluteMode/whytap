@@ -2,30 +2,84 @@ import AppKit
 import Combine
 import SwiftUI
 
-private final class NotifyHostingView<Content: View>: NSHostingView<Content> {
-    var interactiveRect: NSRect = .zero
+final class NotifyHostingView: NSHostingView<NotifyPanelRoot> {
+    static func make(hub: LocalNotificationHub, side: IslandPosition) -> NotifyHostingView {
+        let host = NotifyHostingView(rootView: NotifyPanelRoot(hub: hub, edgeSide: side, onRect: { _, _ in }))
+        host.rootView = NotifyPanelRoot(hub: hub, edgeSide: side) { [weak host] rect, _ in
+            host?.interactiveSize = rect.size
+        }
+        host.sizingOptions = []
+        return host
+    }
+
+    // SwiftUI may report the new card before AppKit resizes the old panel.
+    // Resolve and clip its target against the live bounds at hit-test time.
+    private var interactiveSize: CGSize = .zero
+    func clearInteractiveRect() { interactiveSize = .zero }
+
+    var interactiveRect: NSRect {
+        guard interactiveSize != .zero else { return .zero }
+        var rect = rootView.alignedRect(for: interactiveSize, in: bounds.size)
+        if !isFlipped { rect.origin.y = bounds.height - rect.maxY }
+        return rect.intersection(bounds)
+    }
+
+    override var needsPanelToBecomeKey: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard interactiveRect.contains(point) else { return nil }
+        let interactiveRect = self.interactiveRect
+        guard interactiveRect.contains(point),
+              RoundedRectangle(cornerRadius: IslandNotificationPill.cornerRadius, style: .continuous)
+                .path(in: interactiveRect).contains(point) else { return nil }
         return super.hitTest(point)
     }
 }
 
 struct NotifyPanelRoot: View {
     @ObservedObject var hub: LocalNotificationHub
-    var edgeSide: IslandPosition?
+    var edgeSide: IslandPosition = .right
+    private var alignment: Alignment {
+        switch edgeSide {
+        case .left: .leading
+        case .right: .trailing
+        case .top: .top
+        case .bottom: .bottom
+        }
+    }
     let onRect: (CGRect, CGFloat) -> Void
-    @State private var hovered = false
+    @State private var hoveredPresentationID: UUID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Insets and hover growth share the same anchor as the overlay.
+    func alignedRect(for size: CGSize, in panel: CGSize) -> CGRect {
+        let anchor = edgeSide.surfaceAnchor
+        return CGRect(x: (panel.width - size.width) * anchor.x,
+                      y: (panel.height - size.height) * anchor.y,
+                      width: size.width, height: size.height)
+    }
+
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        GeometryReader { panel in
+            cards(in: panel.size)
+                .padding(IslandNotificationPill.panelInsets(side: edgeSide))
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: hub.presentationID)
+        .ignoresSafeArea()
+    }
+
+    private func cards(in panel: CGSize) -> some View {
+        // Outgoing cards must not participate in sizing the next card.
+        Color.clear.overlay(alignment: alignment) {
             if let event = hub.current, let deadline = hub.deadline {
                 let presentationID = hub.presentationID
+                let hovered = hoveredPresentationID == presentationID
                 IslandNotificationPill(event: event, deadline: deadline, isTask: hub.showingTask,
                     duration: event.resolvedDuration, onTap: { hub.activatePresentation(presentationID) },
                     onHoverChanged: { hover($0, presentationID: presentationID) }, side: edgeSide)
                     .fixedSize(horizontal: true, vertical: false)
                     .background(GeometryReader { geometry in
-                        let layout = geometry.frame(in: .named("notify-panel"))
+                        // A frame converted through the entrance transition includes
+                        // its temporary scale. Local size stays at the final layout.
+                        let layout = alignedRect(for: geometry.size, in: panel)
                         let visual = IslandNotificationPill.visualFrame(for: layout, hovered: hovered,
                                                                          reduceMotion: reduceMotion, side: edgeSide)
                         // The outgoing card can still report geometry for the
@@ -37,22 +91,17 @@ struct NotifyPanelRoot: View {
                             if hub.presentationID == presentationID { onRect(value, layout.width) }
                         }
                     })
-                    .transition(edgeSide.map { EdgeSurfacePhase.transition(from: $0, reduced: reduceMotion) }
-                        ?? (reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity)))
+                    .transition(EdgeSurfacePhase.transition(from: edgeSide, reduced: reduceMotion))
+                    // Equal-size successors still need a first geometry report,
+                    // a fresh hover state and a new countdown.
                     .id(presentationID)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        .padding(IslandNotificationPill.panelInsets(side: edgeSide))
-        .coordinateSpace(name: "notify-panel")
-        .onChange(of: hub.presentationID) { _, _ in hovered = false }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: hub.presentationID)
-        .ignoresSafeArea()
     }
 
     private func hover(_ value: Bool, presentationID: UUID) {
         guard hub.presentationID == presentationID else { return }
-        hovered = value
+        hoveredPresentationID = value ? presentationID : nil
         hub.setHovered(value)
     }
 }
@@ -208,8 +257,9 @@ final class IslandNotificationPanel: NSPanel {
     private static var storage = IslandNotificationPanel(protected: PrivacyPreferences.shared.screenshotProtectionEnabled)
     static var shared: IslandNotificationPanel { storage }
     private let protected: Bool
-    private var host: NotifyHostingView<NotifyPanelRoot>!
+    private let host: NotifyHostingView
     private var cancellable: AnyCancellable?
+    private var layoutObservation: AnyCancellable?
     private var isEnabled = false
     private var pillWidth = IslandNotificationPill.pillMaxWidth
     private var companions: EdgePopupLayout?
@@ -237,7 +287,10 @@ final class IslandNotificationPanel: NSPanel {
 
     private init(protected: Bool) {
         self.protected = protected
-        let frame = IslandFrameLayout.notificationPanelFrame(on: IslandScreenResolver.currentDescriptor())
+        let screen = IslandScreenResolver.currentDescriptor()
+        let hub = LocalNotificationHub.shared
+        host = NotifyHostingView.make(hub: hub, side: screen.edge.side)
+        let frame = IslandFrameLayout.notificationPanelFrame(on: screen)
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         isOpaque = false; backgroundColor = .clear; hasShadow = false; isMovable = false
@@ -246,29 +299,30 @@ final class IslandNotificationPanel: NSPanel {
         collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         sharingType = protected ? .none : .readOnly
         level = .screenSaver
-        let host = NotifyHostingView(rootView: NotifyPanelRoot(hub: .shared, onRect: { _, _ in }))
-        self.host = host
-        host.rootView = NotifyPanelRoot(hub: .shared, edgeSide: IslandScreenResolver.currentDescriptor().edge?.side,
-                                         onRect: { [weak self] rect, width in
-            guard let self else { return }
-            self.host.interactiveRect = NSRect(x: rect.minX, y: self.host.isFlipped ? rect.minY : self.host.bounds.height - rect.maxY,
-                                               width: rect.width, height: rect.height)
-            let measured = min(IslandNotificationPill.pillMaxWidth, ceil(width))
-            if measured > 0, self.pillWidth != measured {
-                self.pillWidth = measured
-                DispatchQueue.main.async { [weak self] in self?.reposition() }
+        host.frame = NSRect(origin: .zero, size: frame.size)
+        host.autoresizingMask = [.width, .height]
+        contentView = host
+        cancellable = hub.$current
+            .handleEvents(receiveOutput: { [weak self, weak hub] event in
+                // Measure before SwiftUI lays out the next card.
+                guard let self else { return }
+                self.host.clearInteractiveRect()
+                guard let event, let hub else { return }
+                self.pillWidth = IslandNotificationPill.fittedWidth(for: event, isTask: hub.showingTask)
+            })
+            .receive(on: RunLoop.main)
+            .sink { [weak self, weak hub] _ in
+                guard let self, let hub else { return }
+                self.exitTask?.cancel()
+                self.ignoresMouseEvents = hub.current == nil
+                if hub.current != nil && self.isEnabled { self.reposition(); self.orderFrontRegardless() }
+                else if hub.current == nil { self.dismissNotification() }
             }
-        })
-        host.sizingOptions = []; host.frame = NSRect(origin: .zero, size: frame.size)
-        host.autoresizingMask = [.width, .height]; contentView = host
-        cancellable = LocalNotificationHub.shared.$current.receive(on: RunLoop.main).sink { [weak self] event in
-            guard let self else { return }
-            self.exitTask?.cancel()
-            self.ignoresMouseEvents = event == nil
-            if event != nil && self.isEnabled { self.reposition(); self.orderFrontRegardless() }
-            else if event == nil { self.dismissNotification() }
-        }
-        for name in [NSApplication.didChangeScreenParametersNotification, IslandScreenResolver.selectionDidChangeNotification] {
+        // $current fires in willSet. Resizing there can lay out the previous
+        // card in the new window. The hub sets its deadline immediately after
+        // committing the replacement, before the first drawing pass.
+        layoutObservation = hub.$deadline.sink { [weak self] _ in self?.reposition() }
+        for name in [IslandScreenCache.didRefreshNotification, IslandScreenResolver.selectionDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(reposition), name: name, object: nil)
         }
     }
@@ -286,9 +340,8 @@ final class IslandNotificationPanel: NSPanel {
     }
 
     private func dismissNotification() {
-        host.interactiveRect = .zero
-        guard isVisible, host.rootView.edgeSide != nil,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        host.clearInteractiveRect()
+        guard isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             orderOut(nil)
             reposition()
             return
@@ -313,19 +366,19 @@ final class IslandNotificationPanel: NSPanel {
     }
     @objc private func reposition() {
         let screen = IslandScreenResolver.currentDescriptor()
-        if host.rootView.edgeSide != screen.edge?.side { host.rootView.edgeSide = screen.edge?.side }
+        if host.rootView.edgeSide != screen.edge.side { host.rootView.edgeSide = screen.edge.side }
         let placement = companions.map { EdgeReadoutPlacement(feedback, layout: $0, area: screen.visibleFrame) }
         let target = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: pillWidth, companions: placement?.reserved)
         if target != frame {
             setFrame(target, display: true)
             host.frame = NSRect(origin: .zero, size: target.size)
         }
-        if isEnabled, let edge = screen.edge, feedbackPanel == nil {
+        if isEnabled, feedbackPanel == nil {
             let panel = EdgeFeedbackPanel(protected: protected)
-            if feedback.mode == nil { panel.prepareModeReadout(from: edge.side) }
+            if feedback.mode == nil { panel.prepareModeReadout(from: screen.edge.side) }
             feedbackPanel = panel
         }
-        guard isEnabled, screen.edge != nil, let placement else {
+        guard isEnabled, let placement else {
             feedbackPanel?.dismiss(animated: false)
             meetingPanel?.dismiss()
             return

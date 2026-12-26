@@ -126,6 +126,7 @@ final class NotifyMonitorFeatureTests: XCTestCase {
             XCTAssertTrue(prompt.contains(kind))
         }
         XCTAssertTrue(prompt.contains("never as zero"))
+        XCTAssertTrue(prompt.contains("hover over the edge light, open Dash"))
         XCTAssertTrue(prompt.contains("open Dash"))
         XCTAssertTrue(prompt.contains("html"))
         XCTAssertTrue(prompt.contains("dashID"))

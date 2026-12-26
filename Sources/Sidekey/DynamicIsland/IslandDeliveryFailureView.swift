@@ -41,19 +41,9 @@ struct IslandDeliveryFailureView: View {
         }
     }
 
-    private struct MessageInset: ViewModifier {
-        @Environment(\.islandEdgeStyle) private var edge
-
-        @ViewBuilder func body(content: Content) -> some View {
-            if edge {
-                // Edge has no leading orb slot to absorb overflow at the cap.
-                let limit = IslandFrameLayout.agentWingDeliveryFailedWidth - 2 * horizontalPadding
-                    - 2 * spacing - retryWidth - closeWidth
-                content.frame(maxWidth: limit).frame(maxWidth: .infinity, alignment: .trailing)
-            } else {
-                content
-            }
-        }
+    private static var messageLimit: CGFloat {
+        IslandFrameLayout.agentWingDeliveryFailedWidth - 2 * horizontalPadding
+            - 2 * spacing - retryWidth - closeWidth
     }
 
     private var content: some View {
@@ -67,14 +57,14 @@ struct IslandDeliveryFailureView: View {
                 .truncationMode(.tail)
                 .help(message)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .modifier(MessageInset())
+                .frame(maxWidth: Self.messageLimit)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             DeliveryFailureAction(label: "Retry delivery", symbol: "arrow.clockwise",
                 width: Self.retryWidth, hitBridge: hitBridge, hitAction: .retry, action: onRetry)
             DeliveryFailureAction(label: "Dismiss failed dictation", symbol: "xmark",
                 width: Self.closeWidth, hitBridge: hitBridge, hitAction: .dismiss, action: onDismiss)
         }
-        // The orb already reserves a full left slot. Use that space for
-        // capped messages before scaling the type, leaving both actions fixed.
+        // A long message reaches its cap before either action loses space.
         .padding(.leading, Self.faceWidth(message: message) < IslandFrameLayout.agentWingDeliveryFailedWidth
                   ? Self.horizontalPadding : 0)
         .padding(.trailing, Self.horizontalPadding)
@@ -91,7 +81,6 @@ private struct DeliveryFailureAction: View {
     let hitAction: IslandHoverHitTargetID.DeliveryFailureAction
     let action: () -> Void
     @FocusState private var focused: Bool
-    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
@@ -104,7 +93,7 @@ private struct DeliveryFailureAction: View {
     }
 
     @ViewBuilder private var button: some View {
-        if edge && hitAction == .dismiss {
+        if hitAction == .dismiss {
             EdgeCloseButton(width: width, height: IslandDeliveryFailureView.controlHeight,
                             showsEscape: false, label: label, action: action)
                 .help(label)

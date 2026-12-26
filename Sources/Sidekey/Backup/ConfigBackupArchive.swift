@@ -63,6 +63,38 @@ struct ConfigBackupSnapshot: Codable, Equatable, Identifiable {
     }
 }
 
+// Readers predating Edge backups validate the entire preferences dictionary
+// before restoring *any* block. Keep the optional selection outside that
+// dictionary on disk, just as in portable archives.
+extension ConfigBackupSnapshot {
+    private struct Archive: Codable {
+        let schemaVersion: Int
+        let id: UUID
+        let createdAt: Date
+        let reason: String
+        let preferences: [String: ConfigBackupValue]
+        let credentials: [String: String]?
+        let knownKeys: [String]?
+        let edgeShortcuts: ConfigBackupValue?
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var shared = preferences
+        let edge = shared.removeValue(forKey: HoverLayoutStore.edgeKey)
+        try Archive(schemaVersion: schemaVersion, id: id, createdAt: createdAt, reason: reason,
+                    preferences: shared, credentials: credentials, knownKeys: knownKeys,
+                    edgeShortcuts: edge).encode(to: encoder)
+    }
+
+    init(from decoder: Decoder) throws {
+        let archive = try Archive(from: decoder)
+        let values = try ConfigBackupRegistry.decodedPreferences(archive.preferences, edgeShortcuts: archive.edgeShortcuts)
+        self.init(schemaVersion: archive.schemaVersion, id: archive.id, createdAt: archive.createdAt,
+                  reason: archive.reason, preferences: values, credentials: archive.credentials,
+                  knownKeys: archive.knownKeys)
+    }
+}
+
 struct ConfigBackupEnvelope: Codable {
     var format = "exodia.settings"
     var version = 1

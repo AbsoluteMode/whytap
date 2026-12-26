@@ -188,8 +188,7 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Cleared by the next phase change.
     private var dropModelPreparing = false
 
-    /// Edge can present the live take even while the answer owns the Notch wing.
-    /// Keep processing labels and provider attribution identical in both layouts.
+    /// Keep the live take and its provider visible alongside an Agent answer.
     struct DropFace {
         let wing: Wing
         var label = ""
@@ -223,17 +222,17 @@ final class IslandAgentFlowStore: ObservableObject {
         return EdgeEditHint(shortcut: shortcut, gesture: gesture)
     }
 
-    func showsAgentSurface(edge: Bool) -> Bool {
+    var showsAgentSurface: Bool {
         // Keep the flow's own priority even during an invisible delivery.
         // Only the passive Edge legend is exempt from that priority.
-        if edge, case .editHint = wing { return answerPanelVisible }
+        if case .editHint = wing { return answerPanelVisible }
         return isActive
     }
 
     /// The retry buttons must stay hittable even with an answer on screen.
-    func visibleWing(edge: Bool) -> Wing {
-        if edge, case .editHint = wing { return .hidden }
-        if edge && answerPanelVisible && dropPhase == .deliveryFailed { return dropFace.wing }
+    var visibleWing: Wing {
+        if case .editHint = wing { return .hidden }
+        if answerPanelVisible && dropPhase == .deliveryFailed { return dropFace.wing }
         return wing
     }
 
@@ -248,9 +247,9 @@ final class IslandAgentFlowStore: ObservableObject {
         }
     }
 
-    func visibleWingWidth(edge: Bool) -> CGFloat {
+    var visibleWingWidth: CGFloat {
         if showsPassiveResult { return IslandFrameLayout.agentWingInCapsuleWidth }
-        switch visibleWing(edge: edge) {
+        switch visibleWing {
         case .hidden: return 0
         case .deliveryFailed(let message): return IslandDeliveryFailureView.faceWidth(message: message)
         default: return wingFaceWidth

@@ -30,7 +30,6 @@ struct IslandJustUpdatedPill: View {
     /// `UpdateController.dismissJustInstalledIndicator()`, which clears
     /// `AppState.justUpdatedVersion` and cancels the pending auto-dismiss.
     let onDismiss: () -> Void
-    @Environment(\.islandEdgeStyle) private var edge
 
     // MARK: - Testable computed properties
 
@@ -43,9 +42,9 @@ struct IslandJustUpdatedPill: View {
         HStack(spacing: 4) {
             Image(systemName: IslandJustUpdatedPillStyle.systemImage)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(edge ? Color.mint : .white)
+                .foregroundStyle(Color.mint)
             Text(label)
-                .font(.system(size: 10, weight: edge ? .semibold : .medium, design: edge ? .rounded : .monospaced))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.85))
         }
         .modifier(EdgeResultAction(action: onDismiss))

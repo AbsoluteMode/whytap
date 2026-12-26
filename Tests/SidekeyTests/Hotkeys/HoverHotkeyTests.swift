@@ -27,6 +27,8 @@ final class HoverHotkeyTests: XCTestCase {
     func test_saved_legacy_slots_migrate_to_current_tools_only_once() {
         let defaults = makeDefaults()
         defaults.set(["vocab", "brightness", "settings"], forKey: HoverLayoutStore.defaultsKey)
+        // Slot bindings predate Edge, even if the user now has another order.
+        defaults.set(["notes", "monitor"], forKey: HoverLayoutStore.edgeKey)
         defaults.set(HotkeyShortcut.combo(.optionD).rawValue, forKey: "hotkeys.hoverSlot1Shortcut")
         defaults.set(HotkeyShortcut.combo(.optionTwo).rawValue, forKey: "hotkeys.hoverSlot2Shortcut")
         defaults.set(HotkeyShortcut.combo(.optionFive).rawValue, forKey: "hotkeys.hoverSlot5Shortcut")

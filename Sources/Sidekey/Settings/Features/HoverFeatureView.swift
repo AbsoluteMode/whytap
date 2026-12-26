@@ -1,12 +1,7 @@
 import SwiftUI
 
-/// Settings -> Features -> Hover: the island's tools as a list. The order of
-/// the list is the order in the island; a switch takes a tool out of the
-/// island or puts it back. Tools are reordered in the island itself (hold a
-/// tile, drag it); here the order is shown, with Move Up/Down in the context
-/// menu and VoiceOver actions for keyboard use. Every change goes straight to
-/// `HoverLayoutStore`, which the island observes. A tool's own shortcut stays
-/// on its row.
+/// The same saved order as the Edge fan, including Settings if the user
+/// chose it. Turning off a tool keeps its shortcut and search result.
 // WHY: .project-docs/decisions/2026-11-24-hover-notify-monitor-screens.md
 // WHY: .project-docs/decisions/2026-11-25-island-hover-reorder.md
 @MainActor
@@ -15,19 +10,15 @@ struct HoverFeatureView: View {
     @ObservedObject private var store: HoverLayoutStore
     @ObservedObject private var hotkeys: HotkeyPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let environment: FeaturesEnvironment
 
     init(selection: SettingsWindowSelection, environment: FeaturesEnvironment) {
         self.selection = selection
-        self.environment = environment
         self.store = environment.hoverStore
         self.hotkeys = environment.hotkeys
     }
 
-    static let about = "Small tools that open when you hover the notch. The island shows them in this order, "
-        + "left to right, row by row. To change the order, hold a tool in the island and drag it; "
-        + "switch off the ones you don’t need here, or drag one out of the island. "
-        + "Search all tools in the island still finds a tool that is off, and its shortcut keeps working."
+    static let about = "Hover over the edge light to see your tools. Drag a tool there to reorder it, "
+        + "or right-click a row here to move it. Hiding a tool keeps it in search and preserves its assigned hotkey."
 
     var body: some View {
         ScrollViewReader { reader in
@@ -41,29 +32,32 @@ struct HoverFeatureView: View {
     }
 
     private var tools: some View {
-        let layout = HoverToolLayout(slots: store.slots)
+        let layout = HoverToolLayout(slots: store.edgeTools)
         let info = FeatureCatalog.info(for: .hover)
         return FeatureScreenScaffold {
             FeatureScreenHeader(info: info, about: Self.about) {
                 selection.shownFeature = nil
             }
-            FeatureVideoStrip(info: info)
-            VStack(alignment: .leading, spacing: 0) {
-                MacGroupTitle(title: "In the island", trailing: HoverToolLayout.countText(layout.inIsland.count))
-                MacCard {
-                    ForEach(Array(layout.inIsland.enumerated()), id: \.element) { index, tool in
-                        if index > 0 { MacRowSeparator() }
-                        row(tool, isOn: true, layout: layout)
+            if info.video?.showsRetiredControls != true {
+                FeatureVideoStrip(info: info)
+            }
+            if !layout.inIsland.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    MacGroupTitle(title: "In Edge", trailing: HoverToolLayout.countText(layout.inIsland.count))
+                    MacCard {
+                        ForEach(Array(layout.inIsland.enumerated()), id: \.element) { index, tool in
+                            if index > 0 { MacRowSeparator() }
+                            row(tool, isOn: true, layout: layout)
+                        }
                     }
-                    if !layout.inIsland.isEmpty { MacRowSeparator() }
-                    HoverPinnedSettingsRow()
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
-                MacGroupTitle(title: "More tools", trailing: layout.offIsland.isEmpty ? nil : "Off")
+                MacGroupTitle(title: layout.inIsland.isEmpty ? "Tools" : "More tools",
+                              trailing: layout.offIsland.isEmpty ? nil : "Off")
                 MacCard {
                     if layout.offIsland.isEmpty {
-                        Text("Every tool is in the island.")
+                        Text("Every tool is in Edge.")
                             .font(.system(size: 12))
                             .foregroundStyle(MacSettingsTheme.text2)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -133,16 +127,14 @@ struct HoverFeatureView: View {
     }
 }
 
-/// The island's tools split the way the screen shows them: the ones in the
-/// island in their order (Settings, always last, is drawn on its own), and
-/// the others in the catalog order.
+/// Every tool appears once, in saved order if enabled or catalog order otherwise.
 struct HoverToolLayout: Equatable {
     let inIsland: [HoverTool]
     let offIsland: [HoverTool]
 
     init(slots: [HoverTool]) {
-        inIsland = slots.filter { $0 != .settings }
-        offIsland = HoverLayoutStore.unpinnedTools(from: slots)
+        inIsland = slots
+        offIsland = HoverTool.allCases.filter { !slots.contains($0) }
     }
 
     static func countText(_ count: Int) -> String {
@@ -159,19 +151,20 @@ struct HoverToolLayout: Equatable {
         return index < inIsland.count - 1
     }
 
-    /// A switched-on tool joins the end of the island, before Settings.
     @MainActor
     func set(_ tool: HoverTool, on: Bool, in store: HoverLayoutStore) {
-        if on { store.pin(tool) } else { store.unpin(tool) }
+        guard store.edgeTools.contains(tool) != on else { return }
+        store.toggleEdgeTool(tool)
     }
 
     /// One place up (-1), down (+1), or to the top (`Int.min`).
     @MainActor
     func move(_ tool: HoverTool, by step: Int, in store: HoverLayoutStore) {
-        guard let index = store.slots.firstIndex(of: tool), tool != .settings else { return }
+        guard let index = inIsland.firstIndex(of: tool) else { return }
         let target = step == .min ? 0 : index + step
-        guard target >= 0, target < store.lockSlotIndex else { return }
-        store.placeTool(tool, at: target)
+        guard inIsland.indices.contains(target) else { return }
+        let window = EdgeFanWindow(selection: inIsland, recording: false, offset: 0)
+        store.moveEdgeTool(tool, to: inIsland[target], in: window)
     }
 }
 
@@ -225,7 +218,8 @@ struct HoverToolRow: View {
                 .focused($chevronFocused)
                 .help(expanded ? "Hide shortcut and options" : "Shortcut and options")
                 .accessibilityLabel(expanded ? "Hide \(info.title) shortcut and options" : "\(info.title) shortcut and options")
-                MacSwitch(isOn: Binding(get: { isOn }, set: setOn), label: "Show \(info.title) in the island")
+                MacSwitch(isOn: Binding(get: { isOn }, set: { setOn($0) }),
+                          isEnabled: isOn || !tool.isComingSoon, label: "Show \(info.title) in Edge")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
@@ -249,7 +243,7 @@ struct HoverToolRow: View {
         .contextMenu { menu }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(info.title)
-        .accessibilityValue(isOn ? "In the island" : "Off")
+        .accessibilityValue(isOn ? "In Edge" : "Off")
         .accessibilityActions {
             if canMoveUp {
                 Button("Move up") { move(-1) }
@@ -296,41 +290,9 @@ struct HoverToolRow: View {
             Button("Move Down") { move(1) }.disabled(!canMoveDown)
             Button("Move to Top") { move(.min) }.disabled(!canMoveUp)
             Divider()
-            Button("Remove from the Island") { setOn(false) }
+            Button("Remove from Edge") { setOn(false) }
         } else {
-            Button("Add to the Island") { setOn(true) }
+            Button("Add to Edge") { setOn(true) }.disabled(tool.isComingSoon)
         }
-    }
-}
-
-/// Settings closes the island's tools and cannot be moved or switched off.
-struct HoverPinnedSettingsRow: View {
-    var body: some View {
-        let info = HoverToolRegistry.info(for: .settings)
-        HStack(spacing: 11) {
-            ZStack {
-                Circle().fill(MacSettingsTheme.hover).frame(width: 28, height: 28)
-                Image(systemName: info.sfSymbol)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-            }
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(info.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(MacSettingsTheme.text)
-                Text("Always last in the island, so Settings is one hover away.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-            }
-            Spacer(minLength: 10)
-            Label("Always on", systemImage: "lock.fill")
-                .font(.system(size: 12))
-                .foregroundStyle(MacSettingsTheme.text3)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .frame(minHeight: 50)
-        .accessibilityElement(children: .combine)
     }
 }

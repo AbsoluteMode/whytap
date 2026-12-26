@@ -24,6 +24,11 @@ final class MeetingReadyNotifications: ObservableObject {
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
     }
 
+    private static func bannerBody(for event: MeetingsCoordinatorEvent) -> String? {
+        guard case .meetingTranscriptAvailable = event else { return nil }
+        return "Open transcript. No notes model."
+    }
+
     @discardableResult
     func receive(_ event: MeetingsCoordinatorEvent) async -> Bool {
         guard enabled else { return false }
@@ -48,7 +53,7 @@ final class MeetingReadyNotifications: ObservableObject {
             source: Self.sourceID, sourceName: "Meeting notes",
             title: title, body: body,
             link: nil, timestamp: Date(), customTint: "#785EFF", customLogo: "whytap",
-            meetingID: id
+            meetingID: id, compactBody: Self.bannerBody(for: event)
         ))
     }
 

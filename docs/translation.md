@@ -130,6 +130,7 @@ when you release the pointer, and new subtitles keep that size.
 
 Hover over the box to reach the languages, **Stop** and **×**. They cover
 the top of the caption without moving it and stay a second after the pointer leaves.
+With VoiceOver on or keyboard focus in the subtitle window, the row stays visible.
 **Copy
 translation** in the box's context menu copies the completed translations.
 

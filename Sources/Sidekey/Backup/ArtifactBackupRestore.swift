@@ -1480,6 +1480,33 @@ struct ArtifactSettingsPayload: Codable, Equatable {
     }
 }
 
+// Older readers reject unknown keys inside `values`, but skip optional
+// top-level fields. Carry the Edge selection exactly once, then put it back
+// into the normal registry validation, rollback and restore path on decode.
+extension ArtifactSettingsPayload {
+    private struct Archive: Codable {
+        let schema: Int
+        let values: [String: ConfigBackupValue]
+        let selectedSections: [ConfigBackupSection]?
+        let knownKeys: [String]?
+        let edgeShortcuts: ConfigBackupValue?
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var shared = values
+        let edge = shared.removeValue(forKey: HoverLayoutStore.edgeKey)
+        try Archive(schema: schema, values: shared, selectedSections: selectedSections,
+                    knownKeys: knownKeys, edgeShortcuts: edge).encode(to: encoder)
+    }
+
+    init(from decoder: Decoder) throws {
+        let archive = try Archive(from: decoder)
+        let values = try ConfigBackupRegistry.decodedPreferences(archive.values, edgeShortcuts: archive.edgeShortcuts)
+        self.init(schema: archive.schema, values: values,
+                  selectedSections: archive.selectedSections, knownKeys: archive.knownKeys)
+    }
+}
+
 struct ArtifactCredentialsPayload: Codable, Equatable {
     static let currentSchema = 1
     var schema: Int = ArtifactCredentialsPayload.currentSchema

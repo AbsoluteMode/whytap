@@ -120,7 +120,6 @@ struct AppControlHotkeys {
             switch self {
             case .row(.agentClose), .row(.linkInsert), .row(.linkOpen), .row(.linkNext), .row(.linkPrevious):
                 return "while an Agent answer is on screen"
-            case .row(.openEdge): return "while the island is set to Edge"
             default: return "in every app"
             }
         }
@@ -178,8 +177,6 @@ struct AppControlHotkeys {
 
     private static func note(_ target: Target, _ configuration: HotkeyConfiguration) -> String? {
         switch target {
-        case .row(.openEdge):
-            return "This shortcut works only when the island is set to Edge."
         case .row(.dropVoice) where configuration.dropVoiceShortcut == .holdSpace:
             return "Space is hold-only: a tap of Space is typing a space."
         case .tool(let tool) where tool.isComingSoon:

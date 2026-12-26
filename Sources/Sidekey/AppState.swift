@@ -87,12 +87,8 @@ final class AppState: ObservableObject {
     /// Native calendar permission or browser OAuth in either Settings or Planner.
     @Published var calendarConnectionActive = false
 
-    /// Dynamic Island idle-hide visibility, mirrored from `IslandIdleController`
-    /// by `AppDelegate` (controller-owns-logic / AppState-mirrors-for-view).
-    /// `IslandView` reads this to fade the
-    /// compact content to the bare notch after the idle timeout; `IslandPanel`
-    /// reads it to gate the compact hit-rect. Default `.active` so the island is
-    /// visible on launch and before the controller is installed.
+    /// The idle controller dims the Edge light and releases inactive hit
+    /// regions. Default to active until the controller is installed.
     @Published private(set) var idleVisibility: IdleVisibility = .active
 
     /// Setter for `AppDelegate`'s controller→AppState mirror. Kept a method (not
@@ -122,7 +118,7 @@ final class AppState: ObservableObject {
     @Published var edgeSearchActive = false
     @Published var editEscapeActive = false
 
-    /// The Notch wing, Edge ring and Escape handler share one decision.
+    /// The Edge ring and Escape handler share one decision.
     nonisolated static func canCloseAnswerWithEscape(
         phase: AppPhase, screenshot: Bool, approval: Bool, recordingShortcut: Bool, pinned: Bool,
         searchingEdge: Bool, editing: Bool = false

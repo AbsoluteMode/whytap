@@ -559,6 +559,32 @@ final class NativeAgentAppControlTests: XCTestCase {
         addTeardownBlock { await MainActor.run { AppControlToolbox.keyboardCharacter = saved } }
     }
 
+    func testToolboxUsesTheActualEdgeSelectionAndPreservesSettings() throws {
+        let e = try env()
+        let api = AppControlToolbox(layout: { e.layout }, hotkeys: { e.hotkeys })
+        let old = e.layout.slots
+        e.defaults.set(["notes", "settings", "monitor"], forKey: HoverLayoutStore.edgeKey)
+        e.layout.reloadFromDefaults()
+        let read = api.handle("toolbox_get", [:])
+        let pinned: AppControlValue = .array([.string("notes"), .string("monitor")])
+        XCTAssertEqual(read.data.object?["pinned"], pinned)
+        let move = api.handle("toolbox_set", ["tool": .string("monitor"), "pinned": .bool(true),
+                                              "position": .int(1), "expected": pinned])
+        XCTAssertTrue(move.ok)
+        XCTAssertEqual(e.layout.edgeTools, [.monitor, .settings, .notes])
+        e.defaults.set([String](), forKey: HoverLayoutStore.edgeKey)
+        e.layout.reloadFromDefaults()
+        let empty = api.handle("toolbox_get", [:])
+        XCTAssertEqual(empty.data.object?["pinned"], .array([]))
+        let settings = empty.data.object?["tools"]?.array?.first { $0.object?["tool"] == .string("settings") }
+        XCTAssertEqual(settings?.object?["pinned"], .bool(false))
+        XCTAssertEqual(settings?.object?["movable"], .bool(false))
+        XCTAssertTrue(api.handle("toolbox_set", ["tool": .string("notes"), "pinned": .bool(true),
+                                                "expected": .array([])]).ok)
+        XCTAssertEqual(HoverLayoutStore(defaults: e.defaults).edgeTools, [.notes])
+        XCTAssertEqual(e.layout.slots, old)
+    }
+
     /// Maxim's acceptance request, word for word: "quick actions (hover)" is
     /// the island's hover tools and "option f" is ⌥F. One request pins Shot,
     /// assigns ⌥F and answers with one line that warns about ƒ.
@@ -571,7 +597,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_hotkey_set", ["tool": "screenshot", "keys": "option f", "expected": NSNull()], id: "h"),
             final("Готово.")
         ])
-        XCTAssertEqual(e.layout.slots.suffix(2), [.screenshot, .settings])
+        XCTAssertEqual(e.layout.edgeTools.suffix(2), [.screenshot, .settings])
         XCTAssertEqual(e.hotkeys.toolShortcuts[.screenshot], combo("option+f"))
         XCTAssertEqual(result.finalText, "Toolbox + Shot · ⌥F (no longer types “ƒ” in text fields)\n\nГотово.")
         XCTAssertEqual(result.labels.last { $0.hasPrefix("Toolbox") }, "Toolbox + Shot · ⌥F (no longer types “ƒ” in text fields)")
@@ -620,7 +646,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_hotkey_set", ["tool": "screenshot", "keys": "option+s", "expected": NSNull()], id: "h"),
             final("Готово.")
         ])
-        XCTAssertEqual(e.layout.slots, [.inputLang, .notes, .meetingRecord, .hotkeys, .monitor, .screenshot, .settings])
+        XCTAssertEqual(e.layout.edgeTools, [.inputLang, .notes, .meetingRecord, .hotkeys, .monitor, .screenshot, .settings])
         XCTAssertEqual(e.hotkeys.toolShortcuts[.screenshot], combo("option+s"))
         XCTAssertEqual(result.finalText, "Toolbox + Shot · ⌥S (no longer types “ß” in text fields)\n\nГотово.")
         XCTAssertTrue(result.labels.contains("Reading Whytap tools"), "\(result.labels)")
@@ -630,7 +656,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         let read = try XCTUnwrap(result.toolResults().first)
         XCTAssertTrue(read.contains(#""hotkey":null"#) && read.contains(#""tool":"screenshot""#), read)
         // Saved where Settings and the island read them.
-        XCTAssertEqual(HoverLayoutStore(defaults: e.defaults).slots, e.layout.slots)
+        XCTAssertEqual(HoverLayoutStore(defaults: e.defaults).edgeTools, e.layout.edgeTools)
         XCTAssertEqual(HotkeyPreferences(defaults: e.defaults).toolShortcuts[.screenshot], combo("option+s"))
         XCTAssertEqual(ToolHotkeyBinding.resolve(e.hotkeys.toolShortcuts).map(\.tool), [.screenshot])
     }
@@ -643,7 +669,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_toolbox_set", ["tool": "monitor", "pinned": false, "expected": defaultPinned], id: "p"),
             final("Убрал.")
         ])
-        XCTAssertEqual(e.layout.slots, [.inputLang, .notes, .meetingRecord, .hotkeys, .settings])
+        XCTAssertEqual(e.layout.edgeTools, [.inputLang, .notes, .meetingRecord, .hotkeys, .settings])
         XCTAssertEqual(e.hotkeys.toolShortcuts[.monitor], combo("option+d"))
         XCTAssertEqual(result.finalText, "Toolbox − Dash\n\nУбрал.")
     }
@@ -654,7 +680,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_toolbox_set", ["tool": "monitor", "pinned": true, "position": 1, "expected": defaultPinned], id: "p"),
             final("Готово.")
         ])
-        XCTAssertEqual(e.layout.slots, [.monitor, .inputLang, .notes, .meetingRecord, .hotkeys, .settings])
+        XCTAssertEqual(e.layout.edgeTools, [.monitor, .inputLang, .notes, .meetingRecord, .hotkeys, .settings])
         XCTAssertEqual(result.finalText, "Toolbox: Dash → place 1\n\nГотово.")
     }
 
@@ -686,9 +712,9 @@ final class NativeAgentAppControlTests: XCTestCase {
             self.final("Готово.")
         ] }
         _ = try await turn(e, "добавь Shot и поставь ⌥S", steps(defaultPinned, NSNull()))
-        let saved = (e.layout.slots, e.hotkeys.configuration)
+        let saved = (e.layout.edgeTools, e.hotkeys.configuration)
         let again = try await turn(e, "добавь Shot и поставь ⌥S", steps(defaultPinned + ["screenshot"], "option+s"))
-        XCTAssertEqual(e.layout.slots, saved.0)
+        XCTAssertEqual(e.layout.edgeTools, saved.0)
         XCTAssertEqual(e.hotkeys.configuration, saved.1)
         XCTAssertEqual(again.finalText, "Готово.")
         let repeated = again.toolResults().suffix(2) // the stub keeps the first turn's bodies too
@@ -699,7 +725,7 @@ final class NativeAgentAppControlTests: XCTestCase {
 
     func testUnknownToolsDisallowedKeysAndStaleExpectedChangeNothing() async {
         let e = try! env()
-        let layout = e.layout.slots, hotkeys = e.hotkeys.configuration
+        let layout = e.layout.edgeTools, hotkeys = e.hotkeys.configuration
         func code(_ operation: String, _ arguments: [String: Any]) async -> String {
             let result = await NativeAgentAppControl.execute(dispatch(operation, arguments)) { request in
                 await e.controller.handle(request)
@@ -726,7 +752,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             let text = await code(operation, arguments)
             XCTAssertTrue(text.contains(#""code":"\#(expected)""#), "\(operation) \(arguments): \(text)")
         }
-        XCTAssertEqual(e.layout.slots, layout)
+        XCTAssertEqual(e.layout.edgeTools, layout)
         XCTAssertEqual(e.hotkeys.configuration, hotkeys)
     }
 
@@ -1116,14 +1142,14 @@ final class NativeAgentAppControlTests: XCTestCase {
     func testScreenshotHotkeyQuestionSuggestsShotWithItsHotkey() async throws {
         let e = try env()
         XCTAssertEqual(e.hotkeys.assignToolShortcut(combo("option+s"), to: .screenshot), .saved)
-        let layout = e.layout.slots, hotkeys = e.hotkeys.configuration
+        let layout = e.layout.edgeTools, hotkeys = e.hotkeys.configuration
         let result = try await turn(e, "Какой хоткей у скриншотов?", [
             app("whytap_toolbox_get", [:], id: "g"),
             final("Нажми ⌥S — это Shot.")
         ])
         XCTAssertEqual(result.finalText, "Нажми ⌥S — это Shot.", "a read adds no change line")
         XCTAssertEqual(result.labels.first, "Reading Whytap tools")
-        XCTAssertEqual(e.layout.slots, layout)
+        XCTAssertEqual(e.layout.edgeTools, layout)
         XCTAssertEqual(e.hotkeys.configuration, hotkeys)
         // The read names Shot by the registry's own description and hotkey.
         let shot = try XCTUnwrap(toolEntry(result.toolResults().first, "screenshot"))

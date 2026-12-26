@@ -5,19 +5,24 @@ enum NotifySetupGuide {
         """
         # Whytap Notify: local script sources
 
-        Notifications appear as the existing compact pill LEFT of the island.
-        All notifications use a text card. Hover pauses dismissal, brightens
-        and enlarges the card by 3% without clipping its rounded edges. Reduce
-        Motion disables enlargement. Cards retain arrival order; the
-        presentation is bounded to 33 events. Legacy presentation fields in source
-        manifests, payloads and history are ignored. A missing title uses the source
-        name, so former icon-only sources still work as cards.
-        History (including each event's color and logo) and source controls are in
-        Notify. Find Notify with Search all tools or add it through Settings > Features > Hover.
-        History keeps the newest 500 events. Unseen events leave a red dot on
-        Notify in hover/search until history is opened, including after a restart;
-        Dash is not highlighted. Clear All clears history and current events
-        immediately, without confirmation, and keeps connected sources enabled.
+        Notifications appear as compact text cards near the Edge light on the
+        selected display. Hovering pauses dismissal, brightens the card and
+        enlarges it by 3%. Reduce Motion disables enlargement. Cards appear
+        in arrival order, with up to 33 events shown or queued. Whytap ignores
+        legacy presentation fields in source manifests, payloads and history.
+        A missing title uses the source name, so former icon-only sources
+        still work as cards.
+
+        To open Notify, hover over the Edge light, click the magnifying glass,
+        type “Notify” in Search tools and select Notify. You can also click
+        Open in Settings > Features > Notify. To keep Notify on Edge, add it
+        in Settings > Features > Hover.
+
+        History keeps the newest 500 events, including their colors and logos.
+        Opening History marks the events as read. Clear All clears history
+        and current events immediately, without confirmation, and keeps
+        connected sources enabled.
+
         Settings > Features > Notify lists all sources with individual on/off switches
         and a speaker icon for the notification sound: Off (default, crossed out),
         Glass, Ping or Pop. Choosing a sound plays a preview. Only new accepted arrivals sound; duplicates, restored
@@ -110,7 +115,7 @@ enum NotifySetupGuide {
         Tell the user which source/filter was connected and what was verified.
         Don't claim a Telegram connection from a synthetic test alone.
 
-        Settings > Features > Notify and the island's Notify > Sources show
+        Settings > Features > Notify and Notify > Sources on Edge show
         runtime/configuration errors and an enable switch. Disabling keeps the
         setup and event history.
         Removing a source deletes only its manifest and stops it; script files,

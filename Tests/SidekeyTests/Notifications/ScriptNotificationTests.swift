@@ -105,17 +105,24 @@ final class LocalNotificationHubTests: XCTestCase {
         XCTAssertGreaterThan(hub.deadline?.timeIntervalSinceNow ?? 0, 1.5)
         hub.setSuspended(true)
     }
-    func testNotifyRoutingAndOriginalLeftGeometry() {
+    func testScriptSetupGuideUsesTheActiveEdgeSearchAndHistory() {
+        let guide = NotifySetupGuide.contents(directory: FileManager.default.temporaryDirectory)
+        var search = EdgeFanSearch(savedOffset: 0)
+        search.setQuery("Notify")
+        XCTAssertTrue(search.matches?.contains(.notifs) == true)
+        XCTAssertTrue(guide.contains("Edge light"))
+        XCTAssertTrue(guide.contains("Search tools"))
+        XCTAssertTrue(guide.contains("Settings > Features > Notify"))
+        XCTAssertTrue(guide.contains("newest \(NotifyArchive.eventLimit) events"))
+        XCTAssertFalse(guide.contains("LEFT of the island"))
+        XCTAssertFalse(guide.contains("red dot"))
+    }
+
+    func testNotifyRoutingAndBoundedTextWidth() {
         XCTAssertEqual(HoverSlotRouter.effect(for: .notifs), .openPanel(.notifications))
         XCTAssertEqual(HoverToolRegistry.info(for: .notifs).title, "Notify")
         XCTAssertTrue(IslandHoverToolSearch.results(for: "уведомления").contains(.notifs))
-        XCTAssertLessThanOrEqual(IslandNotificationPill.pillMaxWidth, IslandNotificationPill.availableSlotWidth)
-        let frame = NSRect(x: 0, y: 0, width: 1512, height: 982)
-        let visible = NSRect(x: 0, y: 0, width: 1512, height: 944)
-        let pill = IslandFrameLayout.notificationPanelFrame(frame: frame, visibleFrame: visible, safeAreaTopInset: 38,
-                                                          auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
-        let island = IslandFrameLayout.islandFrame(frame: frame, visibleFrame: visible, safeAreaTopInset: 38,
-                                                   auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
-        XCTAssertEqual(pill.maxX, island.minX); XCTAssertEqual(pill.maxY, island.maxY)
+        XCTAssertEqual(IslandNotificationPill.pillMaxWidth, 292)
+        XCTAssertEqual(IslandNotificationPill.textColumnMaxWidth, 241)
     }
 }

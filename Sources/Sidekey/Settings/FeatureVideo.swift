@@ -46,7 +46,7 @@ enum FeatureVideo: String, CaseIterable {
         case .edit: return "Edit"
         case .dropAutoStop: return "Stop Drop automatically"
         case .screenshotProtection: return "Screenshot protection"
-        case .autoHide: return "Auto-hide island"
+        case .autoHide: return "Dim edge light when idle"
         case .dropFast: return "Drop"
         case .screenshot: return "Shot"
         case .translate: return "Translate"
@@ -91,6 +91,15 @@ enum FeatureVideo: String, CaseIterable {
         }
     }
 
+    /// These bundled demos walk through removed controls. Retain the resource
+    /// identifiers for existing release notes and replace the clips in place.
+    var showsRetiredControls: Bool {
+        switch self {
+        case .hover, .autoHide, .screenshotProtection: true
+        default: false
+        }
+    }
+
     func url(in bundle: Bundle = FeatureVideo.resourceBundle) -> URL? {
         bundle.url(forResource: rawValue, withExtension: "mp4", subdirectory: Self.subdirectory)
     }
@@ -115,7 +124,7 @@ struct FeatureVideoButton: View {
     @State private var presented = false
 
     var body: some View {
-        if let url = video.url(in: bundle) {
+        if !video.showsRetiredControls, let url = video.url(in: bundle) {
             Button { presented.toggle() } label: {
                 Image(systemName: "play.circle")
                     .font(.system(size: 17, weight: .regular))

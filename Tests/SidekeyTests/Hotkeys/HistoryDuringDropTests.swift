@@ -71,7 +71,7 @@ final class HistoryDuringDropTests: XCTestCase {
     // Invoke the Carbon callback directly. No registered hotkey, event posting,
     // microphone, pasteboard or real history store.
     func testHistoryShortcutOpensAndClosesDuringDictationAndAgentWork() async throws {
-        for side in [IslandPosition.left, .right, nil] {
+        for side in [IslandPosition.left, .right, .top, .bottom] {
             let state = AppState()
             let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
                                             dropCleanupBrand: { nil }, agentProviderBrand: { nil })
@@ -85,7 +85,7 @@ final class HistoryDuringDropTests: XCTestCase {
             }
             actions.historyPasteTargetName = { "Test editor" }
             actions.pasteHistoryCards = { _ in XCTFail("Opening and closing never pastes") }
-            let view = IslandView(compactHeight: 38, edge: side.map { EdgeAnchor(side: $0, fraction: 0.5) },
+            let view = IslandView(compactHeight: 38, edge: EdgeAnchor(side: side, fraction: 0.5),
                 onEdgeChange: { presentation = $0 }, appState: state,
                 onKeyboardFocusRequest: { if !$0 { hasFocus = false } },
                 onHistoryFocusRequest: { hasFocus = true }, hoverHitBridge: bridge, actions: actions,
@@ -123,7 +123,7 @@ final class HistoryDuringDropTests: XCTestCase {
                 try await settle()
                 XCTAssertTrue(bridge.dispatchEnabled && hasFocus)
                 XCTAssertEqual(opens, requests)
-                if side != nil { XCTAssertEqual(presentation?.fan?.command, .clipboard) }
+                XCTAssertEqual(presentation?.fan?.command, .clipboard)
                 XCTAssertNotNil(bridge.edgeHistoryKeys)
                 bridge.dismissals.send()
                 try await settle()

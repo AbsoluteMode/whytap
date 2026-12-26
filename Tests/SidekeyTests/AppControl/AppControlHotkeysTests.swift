@@ -269,7 +269,7 @@ final class AppControlHotkeysTests: XCTestCase {
         XCTAssertNil(AppControlHotkeys.shortcut(from: "option+option+m"))
     }
 
-    func testOpenEdgeIsAnOptionalTapWithScopedCaptureAndReversibleChanges() throws {
+    func testOpenEdgeIsAnOptionalGlobalTapWithReversibleChanges() throws {
         let id = AppControlValue.string("openEdge")
         let initial = try XCTUnwrap(rows()["openEdge"])
         XCTAssertEqual(initial["title"], .string("Open Edge"))
@@ -288,7 +288,7 @@ final class AppControlHotkeysTests: XCTestCase {
         let reply = set(assign)
         XCTAssertTrue(reply.ok)
         XCTAssertEqual(preferences.openEdgeShortcut, keys("k"))
-        XCTAssertTrue(reply.data.object?["takenEverywhere"]?.string?.contains("while the island is set to Edge") == true)
+        XCTAssertTrue(reply.data.object?["takenEverywhere"]?.string?.contains("in every app") == true)
         XCTAssertTrue(set(try XCTUnwrap(reply.data.object?["undo"]?.object)).ok)
         XCTAssertNil(preferences.openEdgeShortcut)
         XCTAssertTrue(set(assign).ok)

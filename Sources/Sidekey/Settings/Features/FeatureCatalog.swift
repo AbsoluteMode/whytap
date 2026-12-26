@@ -121,7 +121,7 @@ enum FeatureHotkey: Hashable {
         case .agentLinkPrevious: return "Previous link"
         case .tool(.translate): return "Open Translate"
         case .tool(.subtitles): return "Start Subtitles"
-        case .tool(.screenshot): return "Capture an area"
+        case .tool(.screenshot): return "Capture an area or press twice for the full screen"
         case .tool(.notifs): return "Open Notify"
         case .tool(.monitor): return "Open Monitor"
         case .tool(.tasks): return "Open To-do"
@@ -527,12 +527,13 @@ enum FeatureCatalog {
         case .screenshots:
             return FeatureInfo(
                 feature: feature, name: "Screenshots", kind: "Island tool Shot",
-                line: "Capture an area, annotate it, blur text and numbers.",
+                line: "Capture an area, a full screen or a scrolling page.",
                 video: .screenshot, hotkeys: [.tool(.screenshot)],
                 activation: .islandTools([.screenshot]), place: .screen,
-                about: "Pick an area of the screen, draw arrows and text on it, blur anything private, "
-                    + "then copy or save it. In the island it is called Shot.",
-                clipCaption: "Shot, drag over an area, blur the private details, add an arrow, copy.")
+                about: "In Shot, drag to select an area or press the shortcut twice for the screen under the pointer. "
+                    + "For a long page, select an area, click Scroll, scroll down and click Done. "
+                    + "Add labels and arrows or use Redact to cover private details in black. Press Return to copy.",
+                clipCaption: "Select an area in Shot, hide private details, add an arrow and copy.")
         // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
         case .history:
             return FeatureInfo(

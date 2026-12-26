@@ -42,6 +42,30 @@ enum ScreenshotCaptureConfiguration {
     }
 }
 
+// Keep both explicit Shot capture paths together. The scrolling editor
+// requests individual stills only after the user chooses Scroll.
+extension ScreenshotScrollCrop {
+    @MainActor
+    func capture(displayID: CGDirectDisplayID, excluding panels: [NSPanel]) async throws -> CGImage {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        try Task.checkCancellation()
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw ScreenshotCaptureConfiguration.Failure.displayUnavailable
+        }
+        let excluded = ScreenshotCaptureConfiguration.excludedWindowIDs(in: NSApp.windows)
+            .union(panels.compactMap { CGWindowID(exactly: $0.windowNumber) })
+        let filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { excluded.contains($0.windowID) })
+        let config = ScreenshotCaptureConfiguration.make(contentRect: capturePoints, pointPixelScale: filter.pointPixelScale)
+        config.sourceRect = capturePoints
+        config.width = Int(capturePixels.width)
+        config.height = Int(capturePixels.height)
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        guard image.width == config.width, image.height == config.height,
+              let exact = image.cropping(to: localPixels) else { throw ScreenshotImageError.rendering }
+        return exact
+    }
+}
+
 @MainActor
 final class ScreenshotCapturePanel: NSPanel {
     weak var keyboardCanvas: ScreenshotCanvas?
@@ -82,6 +106,7 @@ struct ScreenshotCaptureEnvironment {
     let applicationNotifications: NotificationCenter
     let workspaceNotifications: NotificationCenter
     let frontmostApplication: () -> NSRunningApplication?
+    var publishPNG: @MainActor (Data) -> Bool = { ScreenshotPNGExport.commit($0, to: .general) }
 
     static var system: Self {
         Self(applicationNotifications: .default, workspaceNotifications: NSWorkspace.shared.notificationCenter,
@@ -108,6 +133,8 @@ final class ScreenshotCoordinator: NSObject {
     private let activityChanged: (Bool) -> Void
     private let preparationChanged: (Bool) -> Void
     private var preparing = false
+    private var requestedDisplayPoint: CGPoint?
+    private var scrolling: ScreenshotScrollSession?
     private let captureOverride: (() async throws -> [(NSScreen, CGImage)])?
     private let captureTimeout: Duration
     private let captureFailure: (String) -> Void
@@ -153,8 +180,13 @@ final class ScreenshotCoordinator: NSObject {
         }
     }
 
-    func start() {
+    func start(fullDisplay: Bool = false) {
         guard !isActive else {
+            if fullDisplay && selectedCanvas == nil {
+                if preparing { requestedDisplayPoint = NSEvent.mouseLocation }
+                else { selectDisplay(at: NSEvent.mouseLocation) }
+                return
+            }
             os_log("screenshot_start ignored_already_active", log: Self.log, type: .info)
             return
         }
@@ -182,6 +214,7 @@ final class ScreenshotCoordinator: NSObject {
             }
             return
         }
+        requestedDisplayPoint = fullDisplay ? NSEvent.mouseLocation : nil
         previousApp = environment.frontmostApplication()
         // Freeze Edit before the shortcut can change focus or its animation ends.
         let ink = captureOverride == nil ? ScreenshotEditInk.capture(in: NSApp.windows,
@@ -286,26 +319,49 @@ final class ScreenshotCoordinator: NSObject {
             window.keyboardCanvas = canvas
             window.onAdvanceFocus = { [weak self] backwards in self?.advanceFocus(backwards: backwards) }
             window.contentView = canvas
-            canvas.onSelection = { [weak self, weak canvas] in
-                guard let self, let canvas, !canvas.selection.isEmpty else {
-                    self?.settingsPanel?.orderOut(nil); self?.toolbarPanel?.orderOut(nil); return
-                }
-                if self.selectedCanvas == nil {
-                    self.selectedCanvas = canvas
-                    Self.releaseOtherDisplays(&self.windows, keeping: canvas.window)
-                    self.createToolbar(for: canvas)
-                }
-                self.positionToolbar()
-            }
-            canvas.onChange = { [weak self] in self?.toolbar?.refresh() }
-            canvas.onCommand = { [weak self] command in self?.perform(command) }
-            canvas.onBlur = { [weak self, weak canvas] rect, mode in
-                guard let canvas else { return }; self?.blur(rect, mode: mode, canvas: canvas)
-            }
+            connect(canvas)
             windows.append(window); window.orderFrontRegardless()
         }
         let underPointer = windows.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? windows.first
         underPointer?.makeKey(); underPointer?.makeFirstResponder(underPointer?.contentView)
+        if let point = requestedDisplayPoint {
+            requestedDisplayPoint = nil
+            selectDisplay(at: point)
+        }
+    }
+
+    // A second hotkey press can land either side of the asynchronous capture.
+    // Use the first frozen frame. Never overwrite a gesture on another display.
+    private func selectDisplay(at point: CGPoint) {
+        guard selectedCanvas == nil, scrolling == nil,
+              let panel = Self.displayPanel(in: windows, at: point), let canvas = panel.keyboardCanvas else { return }
+        panel.makeKey()
+        panel.makeFirstResponder(canvas)
+        canvas.selectEntireDisplay()
+    }
+
+    static func displayPanel(in windows: [ScreenshotCapturePanel], at point: CGPoint) -> ScreenshotCapturePanel? {
+        guard windows.allSatisfy({ $0.keyboardCanvas?.isAwaitingSelection == true }) else { return nil }
+        return windows.first(where: { $0.frame.contains(point) }) ?? windows.first
+    }
+
+    private func connect(_ canvas: ScreenshotCanvas) {
+        canvas.onSelection = { [weak self, weak canvas] in
+            guard let self, let canvas, !canvas.selection.isEmpty else {
+                self?.settingsPanel?.orderOut(nil); self?.toolbarPanel?.orderOut(nil); return
+            }
+            if self.selectedCanvas == nil {
+                self.selectedCanvas = canvas
+                Self.releaseOtherDisplays(&self.windows, keeping: canvas.window)
+                self.createToolbar(for: canvas)
+            }
+            self.positionToolbar()
+        }
+        canvas.onChange = { [weak self] in self?.toolbar?.refresh() }
+        canvas.onCommand = { [weak self] command in self?.perform(command) }
+        canvas.onBlur = { [weak self, weak canvas] rect, mode in
+            guard let canvas else { return }; self?.redact(rect, mode: mode, canvas: canvas)
+        }
     }
 
     /// Undo stays on the selected display. Drop other canvases and their backing
@@ -351,8 +407,16 @@ final class ScreenshotCoordinator: NSObject {
         }
         toolbar.configure(availableWidth: parent.frame.width)
         let size = toolbar.fittingSize, safeTop = parent.screen?.safeAreaInsets.top ?? 0
-        let frame = ScreenshotGeometry.toolbarFrame(selection: parent.convertToScreen(canvas.selection), screen: parent.frame,
-                                                     size: CGSize(width: max(240, size.width), height: max(43, size.height)), safeAreaTop: safeTop)
+        let frame: CGRect
+        if let preview = parent.contentView as? ScreenshotLongPreview {
+            frame = CGRect(x: parent.frame.midX - size.width / 2, y: parent.frame.maxY - safeTop - 8 - size.height,
+                           width: size.width, height: size.height).integral
+            let accessory = toolbar.toolSettings.isHidden ? 0 : toolbar.toolSettings.fittingSize.height + 6
+            preview.layoutForToolbar(topInset: parent.frame.maxY - frame.minY + accessory + 8)
+        } else {
+            frame = ScreenshotGeometry.toolbarFrame(selection: parent.convertToScreen(canvas.selection), screen: parent.frame,
+                size: CGSize(width: max(240, size.width), height: max(43, size.height)), safeAreaTop: safeTop)
+        }
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         if !panel.isVisible { panel.orderFrontRegardless() }
         if let settingsPanel {
@@ -388,43 +452,53 @@ final class ScreenshotCoordinator: NSObject {
         generation = nil; task?.cancel(); task = nil
         captureDeadlineTask?.cancel(); captureDeadlineTask = nil
         setPreparing(false)
+        requestedDisplayPoint = nil
+        scrolling?.stop(); scrolling = nil
         copyWaitReason = nil; copyAfterProcessing = false
-        toolbar?.closeAuxiliaryWindows(); ScreenshotHoverHint.shared.hide()
-        if let settingsPanel { settingsPanel.parent?.removeChildWindow(settingsPanel); settingsPanel.orderOut(nil); settingsPanel.close() }
-        settingsPanel = nil
-        if let toolbarPanel { toolbarPanel.parent?.removeChildWindow(toolbarPanel); toolbarPanel.orderOut(nil); toolbarPanel.close() }
-        toolbarPanel = nil; toolbar = nil; selectedCanvas = nil
+        closeToolbar()
+        selectedCanvas = nil
         for window in windows { window.orderOut(nil); window.close() }; windows.removeAll()
         activityChanged(false)
         let target = previousApp; previousApp = nil
         if restoreFocus, target?.processIdentifier != ProcessInfo.processInfo.processIdentifier { target?.activate(options: []) }
     }
 
+    private func closeToolbar() {
+        toolbar?.closeAuxiliaryWindows(); ScreenshotHoverHint.shared.hide()
+        if let settingsPanel { settingsPanel.parent?.removeChildWindow(settingsPanel); settingsPanel.orderOut(nil); settingsPanel.close() }
+        settingsPanel = nil
+        if let toolbarPanel { toolbarPanel.parent?.removeChildWindow(toolbarPanel); toolbarPanel.orderOut(nil); toolbarPanel.close() }
+        toolbarPanel = nil; toolbar = nil
+    }
+
     private func report(_ text: String, canvas: ScreenshotCanvas) { canvas.message = text; canvas.needsDisplay = true }
 
-    private func blur(_ rect: CGRect, mode: ScreenshotBlurMode, canvas: ScreenshotCanvas) {
+    private func redact(_ rect: CGRect, mode: ScreenshotBlurMode, canvas: ScreenshotCanvas) {
         guard !canvas.busy, let token = generation else { return }
+        let points = [rect.origin, CGPoint(x: rect.maxX, y: rect.maxY)]
+        if mode == .entireArea {
+            canvas.commit(ScreenshotAnnotation(tool: .blur, points: points))
+            report("Area redacted · ⌘Z Undo", canvas: canvas)
+            return
+        }
         let source = canvas.source, size = canvas.documentSize, annotations = canvas.annotations
-        canvas.busyMessage = "Blurring on this Mac… · Return: copy when ready · Esc: cancel capture"
-        canvas.busy = true; copyWaitReason = "Blur"
+        canvas.busyMessage = "Finding text on this Mac… · Return: copy when ready · Esc: cancel capture"
+        canvas.busy = true; copyWaitReason = "redaction"
         task = Task { [weak self, weak canvas] in
             do {
-                let worker = Task.detached(priority: .userInitiated) { () throws -> CGImage in
+                let worker = Task.detached(priority: .userInitiated) { () throws -> [CGRect] in
                     try Task.checkCancellation()
                     let image = try ScreenshotRenderer.image(source: source, size: size, annotations: annotations, crop: rect)
-                    let boxes: [CGRect]
-                    if mode == .textAndNumbers {
-                        boxes = try await ScreenshotTextDetector.boxes(image)
-                        guard !boxes.isEmpty else { throw ScreenshotImageError.noText }
-                    } else { boxes = [CGRect(x: 0, y: 0, width: 1, height: 1)] }
+                    let boxes = try await ScreenshotTextDetector.boxes(image)
                     try Task.checkCancellation()
-                    return try ScreenshotRenderer.blurred(image, boxes: boxes)
+                    let masks = try ScreenshotRenderer.redactionRects(in: image, boxes: boxes, crop: rect, size: size, source: source)
+                    return masks
                 }
-                let patch = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
+                let masks = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
                 guard let self, let canvas, self.generation == token, !Task.isCancelled else { return }
-                canvas.commit(ScreenshotAnnotation(tool: .blur, points: [rect.origin, CGPoint(x: rect.maxX, y: rect.maxY)], patch: patch))
+                canvas.commit(ScreenshotAnnotation(tool: .blur, points: points, redactions: masks))
                 canvas.busy = false; self.copyWaitReason = nil
-                self.report(mode == .textAndNumbers ? "Text and numbers blurred · Check the result · ⌘Z Undo" : "Area blurred · ⌘Z Undo", canvas: canvas)
+                self.report("Text redacted · Check for missed details · ⌘Z Undo", canvas: canvas)
                 if self.copyAfterProcessing { self.copyAfterProcessing = false; self.perform(.copy) }
             } catch {
                 guard let self, let canvas, self.generation == token else { return }
@@ -436,7 +510,7 @@ final class ScreenshotCoordinator: NSObject {
 
     func perform(_ command: ScreenshotCommand) {
         if case .cancel = command { cancel(); return }
-        guard let canvas = selectedCanvas, canvas.canExportSelection else { return }
+        guard scrolling == nil, let canvas = selectedCanvas, canvas.canExportSelection else { return }
         if canvas.busy {
             if case .copy = command, let reason = copyWaitReason {
                 copyAfterProcessing = true
@@ -447,6 +521,7 @@ final class ScreenshotCoordinator: NSObject {
         }
         canvas.finishTextEditing()
         switch command {
+        case .scroll: beginScrolling(canvas)
         case .copy: export(canvas, download: false)
         case .copyText: copyText(canvas)
         case .download: export(canvas, download: true)
@@ -454,9 +529,47 @@ final class ScreenshotCoordinator: NSObject {
         }
     }
 
+    private func beginScrolling(_ canvas: ScreenshotCanvas) {
+        guard canvas.canStartScrolling, let token = generation, let parent = canvas.window as? ScreenshotCapturePanel,
+              let screen = parent.screen else { return }
+        let sourceSize = CGSize(width: canvas.source.width, height: canvas.source.height)
+        guard let crop = try? ScreenshotScrollCrop(selection: canvas.selection, display: parent.frame, imageSize: sourceSize),
+              let first = canvas.source.cropping(to: crop.pixels) else {
+            report("Select a larger scrolling area.", canvas: canvas)
+            return
+        }
+        let scale = sourceSize.width / canvas.documentSize.width
+        let session = ScreenshotScrollSession(screen: screen, crop: crop) { [weak self, weak parent, weak canvas] result in
+            guard let self, let parent, let canvas, self.generation == token else { return }
+            self.scrolling?.stop()
+            self.scrolling = nil
+            switch result {
+            case .finished(let image):
+                let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+                let document = ScreenshotCanvas(image: image, size: size, isLongCapture: true)
+                document.selection = document.bounds
+                self.connect(document)
+                self.selectedCanvas = document
+                parent.keyboardCanvas = document
+                parent.contentView = ScreenshotLongPreview(canvas: document, size: parent.frame.size)
+            case .cancelled: break
+            case .failed: self.report("Couldn’t capture the scroll. Check the area and try again.", canvas: canvas)
+            }
+            parent.orderFrontRegardless()
+            parent.makeKey()
+            parent.makeFirstResponder(parent.keyboardCanvas)
+            if let current = parent.keyboardCanvas { self.createToolbar(for: current) }
+        }
+        scrolling = session
+        closeToolbar()
+        parent.orderOut(nil)
+        session.start(first: first)
+    }
+
     private func export(_ canvas: ScreenshotCanvas, download: Bool) {
         guard let token = generation else { return }
         let source = canvas.source, size = canvas.documentSize, annotations = canvas.annotations, crop = canvas.selection
+        let publish = environment.publishPNG
         canvas.busyMessage = download ? "Downloading to Downloads…" : "Preparing clipboard…"
         copyWaitReason = download ? "Download" : nil
         canvas.busy = true
@@ -465,7 +578,7 @@ final class ScreenshotCoordinator: NSObject {
                 let image = try ScreenshotRenderer.image(source: source, size: size, annotations: annotations, crop: crop)
                 try Task.checkCancellation()
                 return try ScreenshotDownload.png(image, scale: CGFloat(source.width) / size.width)
-            }, copyRequested: { self?.copyAfterProcessing == true }, isCurrent: { self?.generation == token })
+            }, copyRequested: { self?.copyAfterProcessing == true }, isCurrent: { self?.generation == token }, publish: publish)
             guard let self, let canvas, self.generation == token, !Task.isCancelled else { return }
             canvas.busy = false; self.copyWaitReason = nil; self.copyAfterProcessing = false
             switch result {

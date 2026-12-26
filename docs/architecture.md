@@ -3316,19 +3316,20 @@ real Space/display changes and focus. Production uses the system environment.
 Both bars avoid the display's top safe area. PNG stores
 Retina point scale as well as full-resolution pixels. The visible Hover state
 is held until capture freezes its pixels; Whytap surfaces are included, and no
-island wake or dismissal happens first. Only a dragged area is exported: Enter
-without selection does nothing, double-click does not select a full display,
-and the passive instruction strip is removed. Return copies the selected area
-and closes, waiting for pending Blur. Download writes collision-safe timestamped
+island wake or dismissal happens first. Two distinct presses of the configured tool shortcut within the
+system double-click interval select the display under the pointer, using
+the original frozen frame. Enter without selection does nothing. Mouse
+double-clicks never select a display. Return copies the selected area
+and closes, waiting for pending redaction. Download writes collision-safe timestamped
 PNG files into Downloads and shows the actual filename without closing. Arrow,
-Shape, Pen, Text, Blur, Numbered steps and Copy text remain on the main toolbar.
+Shape, Pen, Text, Redact, Numbered steps, Scroll and Copy text remain on the main toolbar.
 Pen with Shift held draws one straight line from the press, snapped to
 45 degrees and shortened (never bent) at the crop edge. There is no Select/crop button or V shortcut; initial area selection
 remains a drag. Clicking the active tool again stops drawing and permits
 selection/annotation adjustment without an extra selector. Highlighter,
 Spotlight, Pin above windows and
 Output size are removed, including their commands/shortcuts. Copy text uses accurate
-on-device Vision recognition on the flattened, edited crop, including Blur,
+on-device Vision recognition on the flattened, edited crop, including black masks,
 then copies plain text and closes. Empty/error results keep the editor open;
 Escape cancels the Vision request and generation checks reject late results.
 Rendering and OCR run off the UI thread. Whytap starts one utility-priority
@@ -3340,7 +3341,7 @@ Copy text can also be assigned to an arrow without
 changing existing bindings. Cmd-Z / Shift-Cmd-Z undo/redo screenshot edits
 from every screenshot panel through both key-equivalent and direct window dispatch,
 using physical Z so Russian input works; focused text fields retain native text undo.
-ScreenshotToolbar contains four grouped shortcut buttons, each enclosing its tool icon and arrow keycap: Up Blur, Left Shape, Right Pen, Down Text by default.
+ScreenshotToolbar contains four grouped shortcut buttons, each enclosing its tool icon and arrow keycap: Up Redact, Left Shape, Right Pen, Down Text by default.
 The whole pair shares its border, hover, pressed, focus and drop target; wider gaps separate assignments.
 Drag a toolbar tool/action or an existing assignment onto a pair to replace
 only that destination, or click anywhere in the pair for a native assignment menu and per-arrow
@@ -3353,14 +3354,14 @@ An arrow assigned to another tool also switches from a new empty label.
 Entered text and marked input keep native cursor navigation.
 Shift-arrows move the crop and Option-arrows resize it. Agent Useful Links
 releases its Carbon registrations while Screenshot is active, restores the
-latest visible actions afterwards, and invalidates stale callbacks. Blur defaults to Text and numbers, including
-standalone digits, using fast Vision regions plus a bounded isolated-glyph atlas
-without language correction. Dark crops are
-normalized only for detection; output keeps original colors. Each text region
-gets its own blur strength, with stronger masks applied last. Crop-first compositing, Blur and PNG export run off the UI
-thread; a shared hardware Core Image context avoids per-gesture setup.
-Entire area is the alternative. Detection is
-best-effort and the visible result must be checked. Exports flatten edited
+latest visible actions afterwards, and invalidates stale callbacks. Redact defaults to an opaque black rectangle. The optional Text and
+numbers mode uses fast Vision regions plus a bounded isolated-glyph atlas.
+Both modes store mask coordinates in the document. Old arrow assignments
+retain the stored blur identifier. Scroll reads only on demand during a
+manual downward scroll. An actor verifies overlap and retains strips until
+Done returns a native-size document to the scrollable Shot editor.
+WHY: docs/decisions/2026-12-26-shot-scroll-redact.md.
+Exports flatten edited
 pixels. No capture is persisted before an
 explicit export. Active editing/processing/dialogs block app-initiated update
 restarts; screen/Space changes and sleep cancel stale captures. This system OCR

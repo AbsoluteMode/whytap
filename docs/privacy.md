@@ -371,15 +371,17 @@ the Screenshot tool or its Allow button in Settings → Permissions; refreshing
 the displayed status never requests access. Screenshot capture requests permission
 on invocation. Shot keeps the capture and edit history in memory. Copy & exit
 puts the edited selection on the clipboard, Copy text copies the recognized
-text, and Download saves a PNG in Downloads. Text-and-number
-blur and Copy text use on-device Vision; no provider receives the screenshot.
+text, and Download saves a PNG in Downloads. Entire area covers the selected rectangle with opaque black.
+Automatic text redaction and Copy text use on-device Vision. Scroll collects
+overlapping stills of the selected area as you scroll. The assembled image
+stays in memory until you choose an export action. No provider receives a Shot.
 With Screenshot protection off, Shot adds visible Edit decoration locally.
 Both Shot and Agent screen capture exclude protected Case banners. Agent
 capture always excludes the Edit decoration. This leaves the underlying text
 in the original application visible. Crop out secrets before sharing a Shot.
 Exports contain flattened edited pixels. Clipboard copies may enter ordinary
-clipboard history. OCR and blur do not guarantee irreversible anonymization;
-check the visible result. See [screenshots](screenshots.md).
+clipboard history. Automatic detection can miss sensitive details.
+Inspect the image and cover missed text using Entire area. See [screenshots](screenshots.md).
 
 When a Right Command request needs screen context, the selected Agent can
 ask Whytap for a single frame of one display. Whytap uses its Screen Recording

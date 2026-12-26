@@ -1,3 +1,5 @@
+import Carbon.HIToolbox
+import CoreGraphics
 import XCTest
 @testable import Sidekey
 
@@ -33,6 +35,8 @@ final class SwitchWritingTests: XCTestCase {
         var edits: [SwitchEdit] = []
         var selections: [Int] = []
         var suggestions: [SwitchSuggestion] = []
+        private var feedback = TypeHelperFeedback()
+        var statuses: [LayoutSwitchIslandStatus] = []
 
         init(_ active: Int, typos: Bool = true, punctuation: Bool = true, language: String = "ru") {
             let core = LayoutSwitcher(layouts: layouts, models: SwitchSessionTests.models, active: active,
@@ -46,9 +50,12 @@ final class SwitchWritingTests: XCTestCase {
             for press in try XCTUnwrap(layout.presses(typing: string), string) { key(press.key, shift: press.shift) }
         }
 
-        func key(_ code: UInt16, shift: Bool = false) {
+        func key(_ code: UInt16, shift: Bool = false, option: Bool = false) {
             time += 0.1
-            let outcome = session.keyDown(keyCode: code, modifiers: .init(shift: shift), now: time)
+            let outcome = session.keyDown(keyCode: code, modifiers: .init(shift: shift, option: option), now: time)
+            if let status = feedback.receive(outcome, languages: ["en", "ru"], now: time) {
+                statuses.append(status)
+            }
             if let suggestion = outcome.suggestion { suggestions.append(suggestion) }
             if let full = outcome.edit {
                 XCTAssertTrue(outcome.swallow)
@@ -67,6 +74,81 @@ final class SwitchWritingTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testIslandShowsOnlyWhatChangedEvenWithAllOptionsOn() throws {
+        for (active, keys, typed, actions, language) in [
+            (0, 0, "ghbdtn ", TypeHelperOptions.layout, "RU" as String?),
+            (1, 0, "hello ", .layout, "EN"),
+            (1, 1, "Првет ", .typos, nil),
+            (0, 0, "teh ", .typos, nil),
+            (1, 1, "вродебесполезен ", .typos, nil),
+            (1, 1, "ответ ?", .punctuation, nil),
+            (0, 0, "Switcher !", .punctuation, nil),
+            (1, 1, "привет как ", .punctuation, nil),
+            (0, 1, "првет ", [.layout, .typos], "RU"),
+            (0, 1, "приветбкак ", [.layout, .punctuation], "RU"),
+            (1, 1, "приветмир ", [.typos, .punctuation], nil),
+            (1, 1, "привет чт ", [.typos, .punctuation], nil),
+            (1, 1, "Првиет,как? ", [.typos, .punctuation], nil),
+            (0, 1, "приветмир ", .all, "RU"),
+        ] {
+            let desk = Desk(active)
+            try desk.type(typed, keys: keys)
+            let badge = try XCTUnwrap(desk.statuses.last, typed)
+            XCTAssertEqual(badge.action, .correction(actions), typed)
+            XCTAssertEqual(badge.label, language, typed)
+            XCTAssertTrue(badge.undoable, typed)
+            XCTAssertEqual(badge.accessibilityLabel.contains("Layout"), language != nil, typed)
+            XCTAssertEqual(badge.accessibilityLabel.contains("Typo"), actions.contains(.typos), typed)
+            XCTAssertEqual(badge.accessibilityLabel.contains("Punctuation"), actions.contains(.punctuation), typed)
+            desk.key(51)
+            let undo = try XCTUnwrap(desk.statuses.last, typed)
+            XCTAssertEqual(undo.action, .undo, typed)
+            XCTAssertEqual(undo.label, language == nil ? nil : (active == 1 ? "RU" : "EN"), typed)
+            XCTAssertFalse(undo.undoable, typed)
+        }
+    }
+
+    func testNextKeyDropsOnlyTheHintAndLateKeysDoNotReviveTheIsland() throws {
+        let desk = Desk(1)
+        try desk.type("ответ ")
+        XCTAssertTrue(desk.statuses.isEmpty)
+        try desk.type("?")
+        let mark = try XCTUnwrap(desk.statuses.last)
+        try desk.type(" да ")
+        let faded = try XCTUnwrap(desk.statuses.last)
+        XCTAssertEqual(desk.statuses.count, 2)
+        XCTAssertEqual(faded.action, .correction(.punctuation))
+        XCTAssertNil(faded.label)
+        XCTAssertFalse(faded.undoable)
+        XCTAssertNotEqual(faded.token, mark.token)
+        try desk.type("првет ")
+        let last = try XCTUnwrap(desk.statuses.last)
+        XCTAssertEqual(last.action, .correction(.typos))
+        desk.time += SwitchSession.undoWindow
+        try desk.type("мир")
+        XCTAssertEqual(desk.statuses.last, last)
+        desk.key(49)
+        XCTAssertEqual(desk.statuses.last?.action, .correction(.punctuation))
+        XCTAssertEqual(desk.text, "ответ? да привет, мир ")
+    }
+
+    func testManualFlipAndPunctuationImmediatelyAfterSwitchHaveDifferentIndicators() throws {
+        let desk = Desk(0)
+        try desk.type("ghbdtn ")
+        XCTAssertEqual(desk.statuses.last?.label, "RU")
+        try desk.type("?")
+        XCTAssertEqual(desk.statuses.last?.action, .correction(.punctuation))
+        XCTAssertNil(desk.statuses.last?.label)
+        XCTAssertEqual(desk.text, "привет?")
+        desk.key(51)
+        XCTAssertEqual(desk.text, "привет ?")
+        XCTAssertNil(desk.statuses.last?.label)
+        let manual = Desk(0)
+        try manual.type("ghbdtn")
+        manual.key(6, option: true)
+        XCTAssertEqual(manual.statuses, [.init(label: "RU", undoable: false, token: 1)])
     }
 
     func testLayoutKeepsMarksAndRecognizesShortAnswersWithoutWritingHelp() throws {
@@ -266,6 +348,37 @@ final class SwitchWritingTests: XCTestCase {
         XCTAssertEqual(desk.text, "xпривт ")
     }
 
+    func testOnlyLayoutModifiersProtectFirstKeysBeforeTheFirstPoll() throws {
+        for code in [kVK_Function, kVK_CapsLock, kVK_Shift, kVK_Option, kVK_Command, kVK_Control] {
+            let event = try XCTUnwrap(CGEvent(source: nil))
+            event.type = .flagsChanged
+            event.setIntegerValueField(.keyboardEventKeycode, value: Int64(code))
+            let manual = code == kVK_Function || code == kVK_CapsLock
+            XCTAssertEqual(SwitchKeyTap.canSwitchLayout(event), manual)
+            event.setIntegerValueField(.eventSourceUserData, value: SpaceHoldMonitor.syntheticEventTag)
+            XCTAssertFalse(SwitchKeyTap.canSwitchLayout(event))
+        }
+        let desk = Desk(0)
+        try desk.type("x")
+        desk.session.preserveTypedPrefixOnLayoutChange()
+        desk.session.systemLayoutChanged(to: 1)
+        try desk.type("привт ")
+        XCTAssertEqual(desk.text, "xпривет ")
+        desk.key(51)
+        XCTAssertEqual(desk.text, "xпривт ")
+    }
+
+    func testModifierAloneNeverDiscardsAWordOrUndo() throws {
+        let desk = Desk(0)
+        try desk.type("gh")
+        desk.session.preserveTypedPrefixOnLayoutChange()
+        try desk.type("bdtn ")
+        XCTAssertEqual(desk.text, "привет ")
+        desk.session.preserveTypedPrefixOnLayoutChange()
+        desk.key(51)
+        XCTAssertEqual(desk.text, "ghbdtn ")
+    }
+
     func testTypoInOtherLayoutKeepsTheTypedMarkOrRealFinalLetter() throws {
         for (keys, result) in [
             ("ghdtn.", "привет."), ("ghbdn...", "привет..."), ("ghdtn?", "привет?"),
@@ -303,11 +416,98 @@ final class SwitchWritingTests: XCTestCase {
         let actualKeys = undo.text
         undo.key(49)
         XCTAssertEqual(undo.text, "что делаешь ")
+        XCTAssertEqual(undo.statuses.last?.action, .correction([.layout, .typos]))
         undo.key(51)
         XCTAssertEqual(undo.text, "xn делаешь ")
+        XCTAssertEqual(undo.statuses.last?.action, .undoEarlier)
+        XCTAssertNil(undo.statuses.last?.label)
+        XCTAssertEqual(undo.statuses.last?.undoable, true)
         undo.key(51)
         XCTAssertEqual(undo.text, actualKeys + " ")
+        XCTAssertEqual(undo.statuses.last?.action, .undo)
+        XCTAssertEqual(undo.statuses.last?.label, "EN")
         XCTAssertEqual(undo.selections, [1, 1, 0])
+    }
+
+    func testQuestionCorrectionsWorkInPlaceAndAfterSwitchingFromEnglish() throws {
+        for layout in [0, 1] {
+            for (typos, punctuation, expected) in [
+                (true, true, "что ты думаешь по этому поводу как дела, а? "),
+                (true, false, "что ты думаешь по этому поводу как дела а? "),
+                (false, true, "что ты дмаешь по э тому воводу кк дела, а? "),
+                (false, false, "что ты дмаешь по э тому воводу кк дела а? "),
+            ] {
+                let desk = Desk(layout, typos: typos, punctuation: punctuation)
+                try desk.type("что ты дмаешь по э тому воводу кк дела а? ", keys: 1)
+                XCTAssertEqual(desk.text, expected)
+                XCTAssertEqual(desk.selections, layout == 0 ? [1] : [])
+                let changes = desk.statuses.filter(\.undoable)
+                XCTAssertEqual(changes.filter { $0.action == .correction(.typos) }.count, typos ? 4 : 0)
+                XCTAssertEqual(changes.filter { $0.action == .correction(.punctuation) }.count, punctuation ? 1 : 0)
+            }
+        }
+    }
+
+    func testContextRepairsKeepCaseAndUndoExactlyOneBoundary() throws {
+        for (input, output) in [
+            ("Дмаешь?", "Думаешь?"), ("чт дмаешь?", "что думаешь?"),
+            ("Кк дела?", "Как дела?"), ("кк работает", "как работает"),
+            ("э тому", "этому"), ("Э тот", "Этот"), ("э том", "этом"),
+            ("такому воводу", "такому поводу"), ("по воводу", "по поводу"),
+            ("Что то пошло", "Что-то пошло"), ("что то вообще", "что-то вообще"),
+            ("что то случилось?", "что-то случилось?"), ("чотбы", "чтобы"), ("нарвится", "нравится")
+        ] {
+            let desk = Desk(1, punctuation: false)
+            try desk.type(input + " ")
+            XCTAssertEqual(desk.text, output + " ", input)
+            XCTAssertEqual(desk.edits.count, 1, input)
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.typos), input)
+            desk.key(51)
+            XCTAssertEqual(desk.text, input + " ", input)
+            XCTAssertTrue(desk.selections.isEmpty)
+            try desk.type(input + " ")
+            XCTAssertEqual(desk.text, input + " " + input + " ", input)
+        }
+    }
+
+    func testNoGuessingBetweenInflectionsInitialsOrProtectedPairs() throws {
+        for input in [
+            "воводу", "по этому доводу", "по этому проводу", "по тому", "а том", "э Тому", "э  тому",
+            "кк", "КК дела", "кк проекта", "кк  дела", "что то", "что то, что", "что то самое", "что то  вообще",
+            "пункт а?", "сказла", "свего", "думла", "стрна", "арфистка", "вдеть", "железой", "покакать"
+        ] {
+            let desk = Desk(1)
+            try desk.type(input + " ")
+            XCTAssertEqual(desk.text, input + " ", input)
+            XCTAssertTrue(desk.statuses.isEmpty, input)
+        }
+        for input in ["э тому", "кк дела", "что то вообще"] {
+            for word in input.split(separator: " ") {
+                let desk = Desk(1)
+                desk.session.exceptions = [String(word)]
+                try desk.type(input + " ")
+                XCTAssertEqual(desk.text, input + " ", "\(word) in \(input)")
+            }
+        }
+    }
+
+    func testAmbiguousPairNeedsBothLayoutAndTypoEvidenceToBringTheFirstWordAlong() throws {
+        for excepted in [[], ["кк"], ["rr"]] as [Set<String>] {
+            let desk = Desk(0)
+            desk.session.exceptions = excepted
+            try desk.type("кк дела? ", keys: 1)
+            XCTAssertEqual(desk.text, excepted.isEmpty ? "как дела? " : "rr дела? ")
+            XCTAssertEqual(desk.statuses.last?.action, .correction(excepted.isEmpty ? [.layout, .typos] : .layout))
+            desk.key(51)
+            if excepted.isEmpty {
+                XCTAssertEqual(desk.text, "rr дела? ")
+                desk.key(51)
+            }
+            XCTAssertEqual(desk.text, "rr ltkf? ")
+        }
+        let layoutOnly = Desk(0, typos: false)
+        try layoutOnly.type("кк дела ", keys: 1)
+        XCTAssertEqual(layoutOnly.text, "rr дела ")
     }
 
     func testMissingSpaceIsASingleTypoWithPreciseUndo() throws {

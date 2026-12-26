@@ -18,9 +18,13 @@ The layout decision can wait for the next word. Apply writing rules from
 left to right to every word that changed layout. Keep the original keys
 for undo. Use the neighboring word to disambiguate a short form such as
 «чт» in «чт делаешь» while leaving «в чт» alone.
-If a system poll confirms the layout while a first word is in progress,
-a subsequent layout change starts a fresh word. Before that confirmation
-the first keys can still belong to a delayed focus change notification.
+On the first word after focus, macOS may have switched layouts before
+the first key and reported it late. Keep those keys unless a poll already
+confirmed their source or a Globe or Caps Lock event preceded the new
+layout. Only an actual input source change starts a fresh word. The tap
+passes modifiers through without counting them or reading characters. Local
+editors check the input source on every key. A silent change without
+either signal can still resemble a late focus notification.
 
 Waiting for the space after a question mark misses the end of a message.
 With punctuation enabled, remove a single observed space when the mark
@@ -29,11 +33,14 @@ physical key in the new word in case a comma turns out to be the first
 letter of a Russian word. When that happens, restore the separator.
 
 The word tables are finite. A rare inflected word can be just one letter
-away from an unrelated common word. Outside specific common slips, require
-an unseen character sequence, a frequent single-edit candidate, a clear
-lead over alternatives and an improvement in the spelling score. Restoring
-a missing letter adds a probability to the sum, so it gets a smaller
-threshold. Limit the search to short words and reuse the bundled models.
+away from an unrelated common word. Require a frequent single-edit candidate,
+a clear lead over alternatives and an improvement in the spelling score.
+An unseen four-letter sequence usually triggers the search. In Russian,
+«дмаешь» contains only known sequences. Allow rare sequences for a clear
+missing letter or a swap with a large lead. Avoid picking an ending
+in «сказла» where either «сказал» or «сказала» fits. An initial letter
+substitution needs additional evidence from a preceding word that predicts
+the dative ending. Limit the search to short words and reuse the bundled models.
 The event tap cannot wait for a remote request or a spelling service.
 
 Treat a missing space as one typo. Consider only splits of an unknown
@@ -45,9 +52,11 @@ model loads. Case changes inside a token and long repeated letters skip
 this search. A comma between the two words still requires punctuation
 correction to be on.
 
-One preceding plain word suffices for common comma constructions and a
-few ambiguous spellings. A space gives no evidence that the sentence
-has ended. Do not infer a terminal period or intercept Return. Focus
+One preceding word suffices for common comma constructions and a few
+ambiguous spellings. Keep the literal pair «что то» for one more word to
+distinguish «что-то случилось» from «что то, что». A space gives no
+evidence that the sentence has ended. Do not infer a terminal period
+or intercept Return. Focus
 changes, shortcuts, extra separators, crossing the previous word with
 Backspace and manual layout changes discard this context.
 
@@ -57,3 +66,9 @@ text in place. This avoids retyping an entire preceding word to add a
 comma. Taking back a phrase suppresses that exact change in the current
 context. Offering to exclude its individual words would affect unrelated
 sentences. A correction never selects an input source solely to fix text.
+
+Several rules can apply at one boundary. Carry their categories through
+the edit, including delayed layout changes. The island shows a language
+code only when the keyboard changes, Aa✓ for spelling, !? for punctuation
+and an arrow for undo. These marks do not need the typed text. Ending an
+undo window early removes only the Backspace hint from the last action.

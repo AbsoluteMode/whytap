@@ -20,18 +20,25 @@ struct TypeHelperCorrections: View {
             .padding(.horizontal, 6)
             MacCard {
                 option(.layout, "Switch keyboard layouts", controller.singleLanguage == nil
-                    ? "Retype words in the correct layout and switch to it."
+                    ? "Retype words and switch to the correct layout."
                     : "Add a second supported layout in System Settings → Keyboard to use automatic switching.")
                 MacRowSeparator()
-                option(.typos, "Fix typos", "Correct common typing mistakes like “teh” → “the” and “првет” → “привет”.")
+                option(.typos, "Fix typos", "Correct common mistakes like “teh” → “the” and “првет” → “привет”.")
                 MacRowSeparator()
-                option(.punctuation, "Fix punctuation", "Remove spaces before punctuation as you type and add common missing commas.")
+                option(.punctuation, "Fix punctuation", "Remove spaces before punctuation and add missing commas in common phrases.")
             }
         }
     }
 
     private func option(_ option: TypeHelperOptions, _ title: String, _ detail: String) -> some View {
-        MacRow(title: title, subtitle: detail) {
+        let language = option == .layout ? (controller.currentLanguage ?? "en").uppercased() : nil
+        return MacRow(title: title, subtitle: detail) {
+            IslandLayoutSwitchStatusView(status: .init(label: language, undoable: false, token: 0,
+                                                       action: .correction(option)))
+                .frame(width: 38, height: 23)
+                .background(.black, in: Capsule())
+                .accessibilityHidden(true)
+        } trailing: {
             MacSwitch(isOn: Binding(get: { controller.activeCorrections.contains(option) },
                                     set: { controller.setCorrection(option, enabled: $0) }), label: title)
         }
@@ -104,7 +111,7 @@ struct LayoutSwitchSettings: View {
                     MacRowSeparator()
                 }
                 MacRow(title: "Take a change back",
-                       subtitle: "Press Backspace while the island shows the layout to restore the original text and layout.") { EmptyView() } trailing: {
+                       subtitle: "Press Backspace while its icon is visible on the island.") { EmptyView() } trailing: {
                     LayoutSwitchKeys(keys: ["⌫"])
                 }
                 MacRowSeparator()

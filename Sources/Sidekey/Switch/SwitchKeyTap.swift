@@ -46,6 +46,7 @@ final class SwitchKeyTap: SwitchKeyTapping {
         session.owner = self
         activeSwitchKeyTapSession.withLock { $0 = session }
         let mask = CGEventMask((1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.flagsChanged.rawValue)
             | (1 << CGEventType.leftMouseDown.rawValue)
             | (1 << CGEventType.rightMouseDown.rawValue)
             | (1 << CGEventType.otherMouseDown.rawValue))
@@ -66,6 +67,14 @@ final class SwitchKeyTap: SwitchKeyTapping {
     }
 
     var eventCount: Int { session?.events.withLock { $0 } ?? -1 }
+
+    /// Globe and Caps Lock can switch the input source without a keyDown.
+    /// A modifier alone never changes the tracked layout or ends undo.
+    nonisolated static func canSwitchLayout(_ event: CGEvent) -> Bool {
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        return (key == kVK_Function || key == kVK_CapsLock)
+            && event.getIntegerValueField(.eventSourceUserData) != SpaceHoldMonitor.syntheticEventTag
+    }
 
     func withSession(_ body: (SwitchSession) -> Void) {
         guard let session else { return }
@@ -158,6 +167,16 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         session.lock.unlock()
         DispatchQueue.main.async {
             MainActor.assumeIsolated { session.owner?.tapWasDisabled(session, attempt: attempt) }
+        }
+        return unchanged
+    }
+    // Modifier changes pass through untouched. In particular, Shift must
+    // never enter the mouse/focus reset path below.
+    if type == .flagsChanged {
+        if SwitchKeyTap.canSwitchLayout(event) {
+            session.lock.lock()
+            if session.core.destination == .external { session.core.preserveTypedPrefixOnLayoutChange() }
+            session.lock.unlock()
         }
         return unchanged
     }

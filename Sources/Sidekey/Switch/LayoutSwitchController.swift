@@ -3,27 +3,61 @@ import Carbon
 import Combine
 import Foundation
 
-/// What the island shows for a moment after Switch changed the layout.
+/// Only the actions applied, never the text that triggered them.
 struct LayoutSwitchIslandStatus: Equatable {
-    /// "EN", "RU".
-    let label: String
-    /// Backspace takes the change back while this is shown.
-    let undoable: Bool
-    let token: Int
+    /// The destination code is present only if the input source changed.
+    let label: String?
+    var undoable: Bool
+    var token: Int
+    var action: SwitchKeyOutcome.Action = .correction(.layout)
+
+    var accessibilityLabel: String {
+        var changes: [String] = []
+        switch action {
+        case .correction(let applied):
+            if let label { changes.append("Layout switched to \(label).") }
+            if applied.contains(.typos) { changes.append("Typo corrected.") }
+            if applied.contains(.punctuation) { changes.append("Punctuation corrected.") }
+            if changes.isEmpty { changes.append("Letter corrected.") }
+        case .undoEarlier:
+            changes.append("Earlier words restored.")
+        case .undo:
+            changes.append("Correction undone.")
+            if let label { changes.append("Layout restored to \(label).") }
+        }
+        if undoable {
+            changes.append(action == .undoEarlier ? "Backspace restores the last word." : "Backspace takes it back.")
+        }
+        return changes.joined(separator: " ")
+    }
 }
 
-/// The master switch pauses the current selection. An individual control
-/// can also start just that correction without briefly enabling the others.
-struct TypeHelperOptions: OptionSet, Sendable {
-    let rawValue: UInt8
-    static let layout = Self(rawValue: 1)
-    static let typos = Self(rawValue: 2)
-    static let punctuation = Self(rawValue: 4)
-    static let all: Self = [.layout, .typos, .punctuation]
+/// A click or the next key removes just the Backspace hint. It must not
+/// replace a writing indicator with the current language or revive a timeout.
+struct TypeHelperFeedback {
+    private var token = 0
+    private var pending: (status: LayoutSwitchIslandStatus, expires: TimeInterval)?
 
-    var writing: LayoutWriting? {
-        guard !isDisjoint(with: [.typos, .punctuation]) else { return nil }
-        return LayoutWriting(typos: contains(.typos), punctuation: contains(.punctuation))
+    mutating func receive(_ outcome: SwitchKeyOutcome, languages: [String],
+                          now: TimeInterval) -> LayoutSwitchIslandStatus? {
+        if let edit = outcome.edit, let action = outcome.action {
+            guard languages.indices.contains(edit.layout) else { return nil }
+            // The first step of a two-step undo keeps the last word and its layout.
+            let keepsLanguage = outcome.keepsLayout || action == .undoEarlier
+            token += 1
+            let status = LayoutSwitchIslandStatus(label: keepsLanguage ? nil : languages[edit.layout].uppercased(),
+                                                  undoable: edit.undoable, token: token, action: action)
+            pending = edit.undoable ? (status, now + SwitchSession.undoWindow) : nil
+            return status
+        }
+        guard outcome.undoEnded, let last = pending else { return nil }
+        pending = nil
+        guard now < last.expires else { return nil }
+        token += 1
+        var status = last.status
+        status.undoable = false
+        status.token = token
+        return status
     }
 }
 
@@ -108,9 +142,7 @@ final class LayoutSwitchController: ObservableObject {
     private var models: [LayoutLanguageModel]?
     private var loading = false
     private var showStatus: (@MainActor (LayoutSwitchIslandStatus) -> Void)?
-    private var statusToken = 0
-    /// The layout code on the island while its Backspace sign is shown.
-    private var statusLabel: String?
+    private var feedback = TypeHelperFeedback()
     private var observers: [NSObjectProtocol] = []
 
     init(defaults: UserDefaults = .standard,
@@ -169,14 +201,11 @@ final class LayoutSwitchController: ObservableObject {
             listen()
             return
         }
-        var ended = false
-        tap.withSession { session in
-            ended = session.canTakeBack
+        updateContext { session in
             session.forget()
             session.automaticLayout = next.contains(.layout)
             session.writing = next.writing
         }
-        if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
     }
 
     /// Settings shows the switch: a tap macOS refused earlier may be allowed now.
@@ -484,7 +513,7 @@ final class LayoutSwitchController: ObservableObject {
     private func pollLayout() {
         guard state == .working || isPausedByOther else { return }
         let index = currentLayoutIndex
-        tap.withSession { $0.syncSystemLayout(index) }
+        updateContext { $0.syncSystemLayout(index) }
     }
 
     /// With the debug switch on, the counts are refreshed every few seconds.
@@ -507,6 +536,7 @@ final class LayoutSwitchController: ObservableObject {
     private func stopListening() {
         localEditor = nil
         tap.stop()
+        applied(SwitchKeyOutcome(undoEnded: true))
         // Off means nothing runs: no tap and no timers.
         diagnosticsTimer?.invalidate()
         diagnosticsTimer = nil
@@ -522,19 +552,10 @@ final class LayoutSwitchController: ObservableObject {
     private func applied(_ outcome: SwitchKeyOutcome) {
         if let answer = outcome.answer { answerSuggestion(answer) }
         if let asked = outcome.suggestion { ask(asked) }
-        // The Backspace sign is shown exactly as long as Backspace takes the
-        // change back: another key or a click ends it at once.
-        if outcome.undoEnded, outcome.edit == nil, let label = statusLabel {
-            statusLabel = nil
-            statusToken += 1
-            showStatus?(LayoutSwitchIslandStatus(label: label, undoable: false, token: statusToken))
-            return
+        if let status = feedback.receive(outcome, languages: pair.map(\.language),
+                                         now: ProcessInfo.processInfo.systemUptime) {
+            showStatus?(status)
         }
-        guard let edit = outcome.edit, pair.indices.contains(edit.layout) else { return }
-        statusToken += 1
-        statusLabel = edit.undoable ? pair[edit.layout].language.uppercased() : nil
-        showStatus?(LayoutSwitchIslandStatus(label: pair[edit.layout].language.uppercased(),
-                                             undoable: edit.undoable, token: statusToken))
     }
 
     // MARK: - What macOS and other apps do
@@ -570,7 +591,7 @@ final class LayoutSwitchController: ObservableObject {
     private func systemLayoutChanged() {
         guard state == .working || isPausedByOther else { return }
         let index = currentLayoutIndex
-        tap.withSession { $0.systemLayoutChanged(to: index) }
+        updateContext { $0.systemLayoutChanged(to: index) }
     }
 
     /// The person added or removed a layout in System Settings.
@@ -599,6 +620,17 @@ final class LayoutSwitchController: ObservableObject {
         tap.withSession { session in
             ended = session.canTakeBack
             session.destination = destination
+        }
+        if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
+    }
+
+    /// A manual input-source change can also retire an undo without a key press.
+    private func updateContext(_ change: (SwitchSession) -> Void) {
+        var ended = false
+        tap.withSession { session in
+            let before = session.canTakeBack
+            change(session)
+            ended = before && !session.canTakeBack
         }
         if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
     }

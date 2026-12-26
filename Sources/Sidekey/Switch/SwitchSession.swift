@@ -59,11 +59,18 @@ struct SwitchShortcut: Equatable, Codable {
 
 /// What the key tap does with one press.
 struct SwitchKeyOutcome: Equatable {
+    enum Action: Equatable {
+        case correction(TypeHelperOptions)
+        case undoEarlier
+        case undo
+    }
+
     /// The press does not reach the app (it was Switch's own command, or the
     /// space that the typed `edit` already ends with).
     var swallow = false
     var edit: SwitchEdit?
     var keepsLayout = false
+    var action: Action?
     /// The same replacement was taken back twice: worth offering an exception.
     var suggestion: SwitchSuggestion?
     /// The person answered the exception question with its keys.
@@ -170,9 +177,7 @@ final class SwitchSession {
             return
         }
         guard !layoutInPair || index != switcher.active else {
-            // These keys really were typed in this layout. Don't re-read
-            // them if the person switches partway through the first word.
-            if switcher.hasCurrentWord { justArrived = false }
+            preserveTypedPrefixOnLayoutChange()
             return
         }
         count("polled")
@@ -232,6 +237,12 @@ final class SwitchSession {
     /// The first word may still belong to a late layout notice after focus.
     private var justArrived = true
 
+    /// The keys already in the field predate a possible manual switch.
+    /// Keep following the word as usual unless macOS actually switches.
+    func preserveTypedPrefixOnLayoutChange() {
+        if switcher.hasCurrentWord { justArrived = false }
+    }
+
     /// `printed` is the character the key event carries; it is compared with
     /// the core's layout for diagnostics only.
     func keyDown(keyCode: UInt16, modifiers: Modifiers, printed: String? = nil, now: TimeInterval,
@@ -270,7 +281,8 @@ final class SwitchSession {
             lastChange = nil
             guard let flipped = switcher.flipLast() else { return SwitchKeyOutcome(swallow: true) }
             return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
-                original: flipped.original, text: flipped.insert, layout: flipped.layout, undoable: false))
+                original: flipped.original, text: flipped.insert, layout: flipped.layout, undoable: false),
+                action: .correction(.layout))
         }
         // A shortcut of the app in front, or an Option character the tables do not cover.
         if modifiers.command || modifiers.control || modifiers.option {
@@ -296,7 +308,8 @@ final class SwitchSession {
         let change: Change
         if let (word, mark) = switcher.attachPunctuation(press) {
             let removeSpace = LayoutReplacement(deleteCount: word.unicodeScalars.count + 1, insert: word,
-                                                layout: activeLayout, original: word + " ", staysInLayout: true)
+                                                layout: activeLayout, original: word + " ", staysInLayout: true,
+                                                corrections: .punctuation)
             change = Change(replacement: removeSpace, time: now, boundary: mark)
         } else {
             if switcher.isSeparator(press) { count("spaces"); justArrived = false }
@@ -308,7 +321,7 @@ final class SwitchSession {
         let replacement = change.replacement
         return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
             original: replacement.original, text: replacement.insert + change.boundary, layout: replacement.layout,
-            undoable: true), keepsLayout: replacement.staysInLayout)
+            undoable: true), keepsLayout: replacement.staysInLayout, action: .correction(replacement.corrections))
     }
 
     /// One letter taken back says nothing about the next time: the same key
@@ -336,6 +349,7 @@ final class SwitchSession {
             return SwitchKeyOutcome(
                 swallow: true,
                 edit: SwitchEdit(original: whole.insert + " ", text: mixed + " ", layout: whole.layout, undoable: true),
+                action: .undoEarlier,
                 suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                     && unanswered[key, default: 0] < Self.questionsWithoutAnswer
                     ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + 1))) : nil)
@@ -353,6 +367,7 @@ final class SwitchSession {
                              text: change.replacement.original + change.boundary,
                              layout: change.replacement.previousLayout, undoable: false),
             keepsLayout: whole.staysInLayout,
+            action: .undo,
             suggestion: !phrase && undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                 && unanswered[key, default: 0] < Self.questionsWithoutAnswer
                 ? SwitchSuggestion(typed: change.replacement.original, converted: change.replacement.insert) : nil)

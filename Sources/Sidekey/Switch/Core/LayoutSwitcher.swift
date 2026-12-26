@@ -15,11 +15,16 @@ public struct LayoutReplacement: Equatable, Sendable {
     public let anchorInsert: String?
     /// The edit changes text only and leaves the input source alone.
     public let staysInLayout: Bool
+    /// Report only changes that made it into the replacement, including
+    /// writing corrections made at the same time as a layout switch.
+    public let corrections: TypeHelperOptions
     /// The layout that was on before this replacement.
     public var previousLayout: Int { staysInLayout ? layout : 1 - layout }
 
     public init(deleteCount: Int, insert: String, layout: Int, original: String = "",
-                anchorOriginal: String? = nil, anchorInsert: String? = nil, staysInLayout: Bool = false) {
+                anchorOriginal: String? = nil, anchorInsert: String? = nil, staysInLayout: Bool = false,
+                corrections: TypeHelperOptions = .layout) {
+        self.corrections = corrections
         self.staysInLayout = staysInLayout
         self.deleteCount = deleteCount
         self.insert = insert
@@ -345,7 +350,8 @@ public final class LayoutSwitcher {
             // if the key turns out to be a letter in the other layout.
             if let change = replacement, !change.staysInLayout, change.insert.first?.isLetter == true {
                 replacement = LayoutReplacement(deleteCount: change.deleteCount, insert: " " + change.insert,
-                                                layout: change.layout, original: change.original)
+                                                layout: change.layout, original: change.original,
+                                                corrections: change.corrections)
             }
             run.removeAll()
         }
@@ -356,11 +362,11 @@ public final class LayoutSwitcher {
             label = 2
         }
         lastWord = replacement == nil && !current.isEmpty && !joinedMark ? (current, active) : nil
-        if writing != nil {
+        if let writing {
             let text = replacement?.insert ?? layouts[active].render(current)
             let tail = String(text.split(separator: " ").last ?? "")
-            previous = tail.utf8.count <= 48 && tail.contains { $0.isLetter || $0.isNumber }
-                && !protected(tail) ? tail : nil
+            let usable = tail.utf8.count <= 48 && tail.contains { $0.isLetter || $0.isNumber } && !protected(tail)
+            previous = usable ? writing.context(tail, after: replacement == nil ? previous : nil) : nil
         }
         if replacement == nil, !current.isEmpty || run.isEmpty {
             // The word stays as typed in the active layout.
@@ -483,7 +489,7 @@ public final class LayoutSwitcher {
             confirmed += 1
             if streak > config.homeWindow { home = nil }
             return LayoutReplacement(deleteCount: original.unicodeScalars.count, insert: edit.insert,
-                                     layout: active, original: original, staysInLayout: true)
+                                     layout: active, original: original, staysInLayout: true, corrections: edit.corrections)
         }
         guard automaticLayout else { return keep("writingOnly") }
         // Kazakh letters sit on the digit row: "8i3y" is "үшін", so a
@@ -649,9 +655,23 @@ public final class LayoutSwitcher {
         run.removeAll()
         // Two Latin layouts can print the same text: nothing to replace.
         guard !converted.isEmpty else { return nil }
+        // A short abbreviation may have looked equally plausible in
+        // English. Only bring it along when a spelling rule needs the
+        // exact pair in Russian (e.g. "кк дела"). Respect both word lists.
+        if converted.count == 1, writing?.typos == true, russianPair, target.script == .native,
+           let previous, let lastWord, lastWord.layout == active, lastWord.presses.count == 2,
+           previous == layouts[active].render(lastWord.presses) {
+            let short = layouts[1 - active].render(lastWord.presses)
+            if !protected(short),
+               let pair = writingEdit(converted[0].text, mirror: shown, after: short, model: target),
+               pair.rule == .spelling, pair.original == short + " " + converted[0].text {
+                converted.insert((shown: previous, text: short), at: 0)
+            }
+        }
         // A layout change can be delayed until the next word. Correct the
         // entire run from left to right, retaining the exact original keys.
         var insert = ""
+        var corrections: TypeHelperOptions = .layout
         var preceding: String?
         var anchor: String?
         for token in converted {
@@ -663,6 +683,7 @@ public final class LayoutSwitcher {
             let preview = converted.count == 1 ? repair : nil
             let edit = preview ?? writingEdit(token.text, mirror: token.shown, after: preceding, model: target)
             if let edit, insert.hasSuffix(edit.original) {
+                corrections.formUnion(edit.corrections)
                 insert.removeLast(edit.original.count)
                 insert += edit.insert
                 anchor = edit.original == token.text ? edit.insert : edit.insert.split(separator: " ").last.map(String.init)
@@ -686,7 +707,7 @@ public final class LayoutSwitcher {
             layout: active,
             original: converted.map(\.shown).joined(separator: " "),
             anchorOriginal: anchored ? converted.last?.shown : nil,
-            anchorInsert: anchored ? anchor : nil)
+            anchorInsert: anchored ? anchor : nil, corrections: corrections)
     }
 
     // MARK: Reading a token as a word of one language

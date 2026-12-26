@@ -66,11 +66,14 @@ public struct LayoutLanguageModel: Sendable {
 
     /// Missing from the word list does not mean misspelled. A common
     /// ending on a rare stem can still consist entirely of familiar grams.
-    func hasUnseenSequence(in word: String) -> Bool {
+    func rarestSequenceCount(in word: String) -> Float {
         let padded = Array(String(repeating: "^", count: Self.order - 1) + word + "$")
-        return (Self.order...padded.count).contains { end in
-            grams[String(padded[(end - Self.order)..<end])] == nil
+        var minimum = Float.infinity
+        for end in Self.order...padded.count {
+            guard let count = grams[String(padded[(end - Self.order)..<end])] else { return 0 }
+            minimum = min(minimum, count)
         }
+        return minimum
     }
 
     /// log10 probability of the letter sequence under the n-gram model.

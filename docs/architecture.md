@@ -2142,12 +2142,19 @@ layout change needs stronger evidence. With typo correction enabled, a
 confident spelling repair in the other layout can supply that evidence
 for English and Russian. If a later word confirms a layout change, the
 entire run can change together. A system layout poll that agrees while
-typing confirms the keys already entered. A later manual switch leaves
-them alone, even in the first word after a focus change.
+typing confirms the keys already entered. The local editor checks the
+input source on every key. The external tap passes modifier changes
+through, using Globe or Caps Lock during a word to distinguish a manual
+switch from a late focus notification. A modifier by itself changes
+neither the tracked layout nor the text.
 
 `SwitchSession` handles Backspace immediately after a replacement, before
-any other key and for up to ten seconds. The island shows Backspace for
-that window. When earlier words only followed the last one, the first
+any other key and for up to ten seconds. `LayoutReplacement.corrections`
+records which actions actually contributed to a replacement. `SwitchKeyOutcome`
+distinguishes those actions from undo. `TypeHelperFeedback` passes only the
+action, optional destination language and undo state to the island. It
+keeps the same marks when the Backspace hint ends. The settings rows use
+the same marks. When earlier words only followed the last one, the first
 Backspace restores those words and the next restores the rest. Option-Z
 (`SwitchShortcut`, configurable in Type Helper) manually turns the last
 word even with automatic switching off. The optional diagnostics switch
@@ -2183,7 +2190,9 @@ After choosing a layout, the switcher reuses a single preview or checks
 each word in a group with its preceding word. This works on English words
 in every pair and Russian words in the Russian pair. `LayoutSpelling`
 checks common slips, a bounded set of single edits and a missing space
-between two words. When loading the model off the keyboard thread,
+between two words. In Russian, it also checks for an extra space inside
+a demonstrative and can wait for the word after «что то» to decide on
+a hyphen. When loading the model off the keyboard thread,
 `LayoutLanguageModel` counts how often words also occur as prefixes and
 suffixes to help distinguish compounds from two separate words. Word
 checks run at a space. When punctuation follows a single observed space,

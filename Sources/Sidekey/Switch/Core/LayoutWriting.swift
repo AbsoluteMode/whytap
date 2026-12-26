@@ -1,8 +1,24 @@
 import Foundation
 
+/// The same three categories describe what is enabled and what a particular
+/// replacement actually did. A replacement can combine several of them.
+public struct TypeHelperOptions: OptionSet, Sendable {
+    public let rawValue: UInt8
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
+    public static let layout = Self(rawValue: 1)
+    public static let typos = Self(rawValue: 2)
+    public static let punctuation = Self(rawValue: 4)
+    public static let all: Self = [.layout, .typos, .punctuation]
+
+    var writing: LayoutWriting? {
+        guard !isDisjoint(with: [.typos, .punctuation]) else { return nil }
+        return LayoutWriting(typos: contains(.typos), punctuation: contains(.punctuation))
+    }
+}
+
 /// Optional writing corrections share Switch's physical-key boundary and
-/// undo. Only the preceding word, in the same uninterrupted field, can
-/// supply context.
+/// undo. Context is the preceding word in the same uninterrupted field,
+/// or a pending two-part pronoun.
 // WHY: docs/decisions/2026-12-26-switch-writing.md
 public struct LayoutWriting: Equatable, Sendable {
     public var typos: Bool
@@ -16,15 +32,34 @@ public struct LayoutWriting: Equatable, Sendable {
     struct Edit {
         enum Rule: String {
             case spelling, spacing, comma, mark
+
+            var correction: TypeHelperOptions { self == .spelling ? .typos : .punctuation }
         }
 
         let original: String
         let insert: String
         let rule: Rule
+        let corrections: TypeHelperOptions
+
+        init(original: String, insert: String, rule: Rule, including other: TypeHelperOptions = []) {
+            self.original = original
+            self.insert = insert
+            self.rule = rule
+            self.corrections = other.union(rule.correction)
+        }
     }
 
     static let marks: Set<Character> = [",", ".", "!", "?", ":", ";", "…"]
     private static let separated: Set<String> = [",", ".", "!", "?", ":", ";", "...", "?!", "!?", "!!", "!!!", "??", "???"]
+
+    /// "что то" may be the beginning of "что то, что ...". Wait for
+    /// another word before deciding whether the particle needs a hyphen.
+    func context(_ word: String, after previous: String?) -> String {
+        if typos, word == "то", let previous, previous == "что" || previous == "Что" {
+            return previous + " то"
+        }
+        return word
+    }
 
     func correction(of typed: String, mirror: String, after previous: String?, model: LayoutLanguageModel) -> Edit? {
         guard typos || punctuation, !typed.isEmpty, typed.utf8.count <= 64 else { return nil }
@@ -45,18 +80,18 @@ public struct LayoutWriting: Equatable, Sendable {
 
         var word = letters
         var rule: Edit.Rule?
+        var extra: TypeHelperOptions = []
         // A doubled vowel in "историию" is much better explained by
         // "историю" than by interpreting the final Ю as a period.
-        if typos, word == "чт", let previous, Self.greetings.contains(previous.lowercased()) {
-            // "чт" is a valid abbreviation for Thursday. Only expand it
-            // with good evidence of a question.
-            word = "что"
+        if typos, let previous, Self.greetings.contains(previous.lowercased()), word == "чт" || word == "кк" {
+            word = word == "чт" ? "что" : "как"
             rule = .spelling
-        } else if typos, let corrected = LayoutSpelling.corrected(word, model: model) {
+        } else if typos, let corrected = LayoutSpelling.corrected(word, model: model, after: previous) {
             word = corrected
             rule = .spelling
         } else if typos, let (first, second) = LayoutSpelling.missingSpace(word, model: model) {
             let separator = punctuation && Self.comma(after: first.lowercased(), before: second) ? ", " : " "
+            if separator == ", " { extra.insert(.punctuation) }
             word = first + separator + second
             rule = .spelling
         } else if punctuation, model.script == .native {
@@ -69,24 +104,29 @@ public struct LayoutWriting: Equatable, Sendable {
             }
         }
         let result = word + marks
+        let edit = rule.map { Edit(original: typed, insert: result, rule: $0, including: extra) }
         if let previous {
+            let corrections = edit?.corrections ?? []
             let left = previous.lowercased(), right = word.prefix(while: \.isLetter).lowercased()
-            if typos, previous == "чт" || previous == "Чт",
-               ["делаешь", "делаете", "думаешь", "думаете", "скажешь", "случилось", "происходит", "значит"].contains(right) {
-                let fixed = previous == "Чт" ? "Что" : "что"
-                return Edit(original: previous + " " + typed, insert: fixed + " " + result, rule: .spelling)
+            if typos, let fixed = Self.expanded(previous, before: right) {
+                return Edit(original: previous + " " + typed, insert: fixed + " " + result,
+                            rule: .spelling, including: corrections)
             }
-            if typos, left == "evry", previous == "evry" || previous == "Evry",
-               let reading = Self.everyOrVery(before: right) {
-                let fixed = previous == "Evry" ? reading.capitalized : reading
-                return Edit(original: previous + " " + typed, insert: fixed + " " + result, rule: .spelling)
+            // A single broken-off Э can form a demonstrative. Preserve
+            // genuine pairs of words ("по тому", "а том") and initials.
+            if typos, previous == "э" || previous == "Э", word == right,
+               ["то", "тот", "та", "ти", "ту", "того", "тому", "том", "той", "тим", "тих", "тими"].contains(right),
+               model.knows(left + right) {
+                return Edit(original: previous + " " + typed, insert: previous + result,
+                            rule: .spelling, including: corrections)
             }
-            if punctuation, Self.comma(after: left, before: right) {
-                return Edit(original: previous + " " + typed, insert: previous + ", " + result, rule: .comma)
+            if punctuation, Self.comma(after: left, before: right)
+                || (result == "а?" && ["дела", "думаешь", "скажешь", "согласен", "согласна", "правда"].contains(left)) {
+                return Edit(original: previous + " " + typed, insert: previous + ", " + result,
+                            rule: .comma, including: corrections)
             }
         }
-        guard let rule else { return nil }
-        return Edit(original: typed, insert: result, rule: rule)
+        return edit
     }
 
     /// A literal mark between two known words. A dot could be part of a
@@ -109,7 +149,8 @@ public struct LayoutWriting: Equatable, Sendable {
         guard let a = model.words[left.lowercased()], let b = model.words[right.lowercased()],
               min(a, b) >= -5.0 else { return nil }
         return Edit(original: detached ? first + " " + typed : typed,
-                    insert: left + marks + " " + right + typed[last.endIndex...], rule: .spacing)
+                    insert: left + marks + " " + right + typed[last.endIndex...], rule: .spacing,
+                    including: left != first || right != last ? .typos : [])
     }
 
     /// A comma pressed on the Б key with both words run together. Only
@@ -132,11 +173,36 @@ public struct LayoutWriting: Equatable, Sendable {
         guard word.count >= 5, !model.knows(word.lowercased()),
               (word.last == "б" && mirror.last == ",") || (word.last == "ю" && mirror.last == "."),
               word.dropFirst().allSatisfy(\.isLowercase),
-              model.hasUnseenSequence(in: word.lowercased()) else { return nil }
+              model.rarestSequenceCount(in: word.lowercased()) == 0 else { return nil }
         let count = word.hasSuffix("ююю") && mirror.hasSuffix("...") ? 3 : 1
         let stem = word.dropLast(count).lowercased()
         guard let score = model.words[stem], score >= -4.5 else { return nil }
         return String(mirror.suffix(count))
+    }
+
+    /// Short words can be abbreviations. Wait for an actual question
+    /// or a word which disambiguates the two English readings.
+    private static func expanded(_ previous: String, before word: String) -> String? {
+        let reading: String
+        switch previous {
+        case "чт", "Чт":
+            guard ["делаешь", "делаете", "думаешь", "думаете", "скажешь", "случилось", "происходит", "значит"]
+                .contains(word) else { return nil }
+            reading = "что"
+        case "кк", "Кк":
+            guard ["дела", "жизнь", "ты", "вы", "сам", "сама", "быть", "сделать", "работает", "думаешь", "думаете"]
+                .contains(word) else { return nil }
+            reading = "как"
+        case "что то", "Что то":
+            guard ["вообще", "опять", "вдруг", "случилось", "пошло", "происходит", "странное", "интересное",
+                   "новое", "сделать", "сказать", "ещё", "еще", "подобное", "похожее"].contains(word) else { return nil }
+            reading = "что-то"
+        case "evry", "Evry":
+            guard let expansion = everyOrVery(before: word) else { return nil }
+            reading = expansion
+        default: return nil
+        }
+        return previous.first?.isUppercase == true ? reading.prefix(1).uppercased() + reading.dropFirst() : reading
     }
 
     private static func everyOrVery(before word: String) -> String? {

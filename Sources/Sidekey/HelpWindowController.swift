@@ -144,7 +144,7 @@ enum HelpWindowContent {
             // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
             HelpHotkeyRowSpec(
                 title: "Type Helper — take back",
-                detail: "Restore the original text and layout immediately after a correction, while the island shows the layout.",
+                detail: "Restore the original text and layout while the island shows the Backspace icon.",
                 iconName: "delete.left",
                 prefix: nil,
                 contents: [.text("\u{232B}")]

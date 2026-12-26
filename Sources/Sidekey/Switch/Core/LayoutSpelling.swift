@@ -109,15 +109,21 @@ enum LayoutSpelling {
         return false
     }
 
-    static func corrected(_ word: String, model: LayoutLanguageModel) -> String? {
+    static func corrected(_ word: String, model: LayoutLanguageModel, after previous: String? = nil) -> String? {
         guard (3...16).contains(word.count), word.dropFirst().allSatisfy(\.isLowercase) else { return nil }
         let lower = word.lowercased()
         let fix: String
         if let known = slips[lower] {
             fix = known
         } else {
-            guard !model.knows(lower), lower.count >= 5, model.hasUnseenSequence(in: lower),
-                  let match = match(lower, model: model) else { return nil }
+            guard !model.knows(lower), lower.count >= 5 else { return nil }
+            let count = model.rarestSequenceCount(in: lower)
+            // A dative phrase gives independent evidence for the ending.
+            // Only then risk changing the first letter of an unknown word.
+            let dative = word == lower && lower.count >= 6 && lower.hasSuffix("у")
+                && previous.map { Self.dativeCues.contains($0.lowercased()) } == true
+            guard count == 0 || dative || (model.script == .native && count <= 16),
+                  let match = match(lower, model: model, unseen: count == 0, dative: dative) else { return nil }
             // A unit or acronym such as kbps is weak evidence of a typo.
             if model.script == .latin, !match.contains(where: { "aeiouy".contains($0) }) { return nil }
             fix = match
@@ -125,20 +131,37 @@ enum LayoutSpelling {
         return word.first?.isUppercase == true ? fix.prefix(1).uppercased() + fix.dropFirst() : fix
     }
 
-    private static func match(_ word: String, model: LayoutLanguageModel) -> String? {
+    private static let dativeCues: Set<String> = [
+        "по", "этому", "тому", "такому", "какому", "любому", "каждому", "данному", "другому", "одному"
+    ]
+
+    private enum Change {
+        case duplicate, swap, missing, initial, interior
+
+        var bonus: Float {
+            switch self {
+            case .duplicate: return 0.85
+            case .swap: return 1.1
+            case .missing: return -0.15
+            case .initial, .interior: return 0
+            }
+        }
+    }
+
+    private static func match(_ word: String, model: LayoutLanguageModel, unseen: Bool, dative: Bool) -> String? {
         var letters = Array(word)
         let n = letters.count
         guard !hasLongRepeat(letters) else { return nil }
-        var best: (word: String, score: Float)?
+        var best: (word: String, score: Float, change: Change)?
         var runnerUp = -Float.infinity
-        func consider(_ candidate: String, bonus: Float) {
+        func consider(_ candidate: String, _ change: Change) {
             guard let frequency = model.words[candidate] else { return }
-            let score = frequency + bonus
+            let score = frequency + change.bonus
             if let winner = best, candidate == winner.word {
-                if score > winner.score { best = (candidate, score) }
+                if score > winner.score { best = (candidate, score, change) }
             } else if score > (best?.score ?? -Float.infinity) {
                 runnerUp = best?.score ?? -Float.infinity
-                best = (candidate, score)
+                best = (candidate, score, change)
             } else {
                 runnerUp = max(runnerUp, score)
             }
@@ -149,27 +172,32 @@ enum LayoutSpelling {
         for i in 1..<n {
             if letters[i] == letters[i - 1] {
                 let removed = letters.remove(at: i)
-                consider(String(letters), bonus: 0.85)
+                consider(String(letters), .duplicate)
                 letters.insert(removed, at: i)
             } else {
                 letters.swapAt(i - 1, i)
-                consider(String(letters), bonus: 1.1)
+                consider(String(letters), .swap)
                 letters.swapAt(i - 1, i)
             }
         }
-        // Guess only inside a word. Dropping or adding an ending silently
+        // Keep the end of the word. Dropping or adding an ending silently
         // changes inflection. A short unknown is often a name or acronym.
         let alphabet = model.script == .latin ? "abcdefghijklmnopqrstuvwxyz" : "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+        if dative {
+            for letter in alphabet where letter != letters[0] {
+                consider(String(letter) + word.dropFirst(), .initial)
+            }
+        }
         for i in 1..<n {
             let original = letters[i]
             for letter in alphabet {
                 if n >= 7, i < n - 2, letter != original {
                     letters[i] = letter
-                    consider(String(letters), bonus: 0)
+                    consider(String(letters), .interior)
                     letters[i] = original
                 }
                 letters.insert(letter, at: i)
-                consider(String(letters), bonus: -0.15)
+                consider(String(letters), .missing)
                 letters.remove(at: i)
             }
         }
@@ -178,9 +206,23 @@ enum LayoutSpelling {
         // A rare adjective can be one vowel away from a common one. Demand
         // a large improvement in the letter sequences outside familiar slips.
         let gain = model.spelling(best.word) - model.spelling(word)
+        let margin = best.score - runnerUp
+        if best.change == .initial {
+            return gain >= 1.5 && margin >= 1.5 ? best.word : nil
+        }
+        // A swap in a frequent word can leave all sequences familiar. Do
+        // not guess between plausible endings ("сказла": сказал / сказала).
+        if best.change == .swap, model.script == .native, best.score >= -2.9, margin >= 2, gain >= 0.9 {
+            return best.word
+        }
+        if !unseen {
+            // Low counts alone also occur in real inflections. Require a
+            // clear missing letter, not a substitution, deletion or ending.
+            return best.change == .missing && margin >= 1.5 && gain >= 1.3 ? best.word : nil
+        }
         // A candidate with a missing letter restored has one additional
         // log probability in the sum. Account for that extra term.
-        let clear = best.score >= -4 && best.score - runnerUp >= 2
+        let clear = best.score >= -4 && margin >= 2
         let threshold: Float
         if best.word.count > n {
             threshold = clear ? 0.75 : 1

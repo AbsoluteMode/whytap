@@ -31,7 +31,7 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
-| Undo the last Type Helper correction while the island shows the layout. Undoing a removed space keeps the punctuation you typed. | <kbd>⌫</kbd> |
+| Undo the last Type Helper correction while the island shows the Backspace icon. Undoing a removed space keeps the punctuation you typed. | <kbd>⌫</kbd> |
 | Turn the last word to the other layout while Type Helper is on, even with automatic switching off | <kbd>⌥</kbd> <kbd>Z</kbd> (change it in Settings → Features → Type Helper) |
 | Answer the Type Helper question under the island. Stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 

@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import Combine
 
 /// One draft in one visible cell. Releasing keys only previews a binding.
-/// The checkmark revalidates against the *current* Hotkeys configuration.
+/// Confirmation revalidates against the current Hotkeys configuration.
 // WHY: docs/decisions/2026-12-15-hover-set-hotkey.md
 @MainActor
 final class IslandHoverHotkeyEditor: ObservableObject {
@@ -20,6 +20,7 @@ final class IslandHoverHotkeyEditor: ObservableObject {
     @Published private(set) var draft: HotkeyShortcut?
     @Published private(set) var warning: String?
     @Published private(set) var focused: Action?
+    private var pendingEdgeEnter: UInt16?
 
     init(tool: HoverTool, surface: IslandHoverHitTargetID.Surface, preferences: HotkeyPreferences,
          finished: @escaping () -> Void) {
@@ -55,6 +56,7 @@ final class IslandHoverHotkeyEditor: ObservableObject {
     }
 
     private func stop() {
+        pendingEdgeEnter = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         finished()
@@ -65,11 +67,24 @@ final class IslandHoverHotkeyEditor: ObservableObject {
     @discardableResult
     func handle(_ event: NSEvent) -> NSEvent? {
         guard recording.isRecording(tool) else { return event }
+        let code = Int(event.keyCode)
+        let bare = event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+        let enter = code == kVK_Return || code == kVK_ANSI_KeypadEnter
+        if surface == .edgeShortcuts, enter {
+            // Keep repeats inside the recorder until release. The picker below
+            // it still owns the keyboard when the editor goes away.
+            if event.type == .keyDown, !event.isARepeat {
+                pendingEdgeEnter = bare && (canConfirm || focused == .cancel) ? event.keyCode : nil
+            } else if event.type == .keyUp, pendingEdgeEnter == event.keyCode {
+                pendingEdgeEnter = nil
+                if bare { perform(focused ?? .confirm) }
+            }
+            return nil
+        }
+        if event.type == .keyDown || event.type == .flagsChanged { pendingEdgeEnter = nil }
         if event.type == .keyDown {
-            let code = Int(event.keyCode)
-            let bare = event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
             // Tab is recordable from the empty field. Once released, Tab
-            // moves between the review buttons. Return alone never saves.
+            // moves between the review buttons.
             if code == kVK_Tab, bare, draft != nil, !recording.isBuilding {
                 if !event.isARepeat { focused = focused == .confirm || !canConfirm ? .cancel : .confirm }
                 return nil
@@ -78,7 +93,7 @@ final class IslandHoverHotkeyEditor: ObservableObject {
                 if !event.isARepeat { perform(focused) }
                 return nil
             }
-            if code == kVK_Return || code == kVK_ANSI_KeypadEnter { return nil }
+            if enter { return nil }
             clearPreview()
         }
         let result = recording.handle(event)
@@ -95,6 +110,7 @@ final class IslandHoverHotkeyEditor: ObservableObject {
     }
 
     private func clearPreview() {
+        pendingEdgeEnter = nil
         draft = nil
         warning = nil
         focused = nil

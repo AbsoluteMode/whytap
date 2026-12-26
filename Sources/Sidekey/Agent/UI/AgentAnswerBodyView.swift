@@ -34,6 +34,18 @@ struct AgentAnswerBodyView: View {
 
     var body: some View {
         let blocks = displayBlocks
+        if store.status == .failed, store.displayedPermission == nil,
+           blocks.count == 1, case .stateError(let failure) = blocks.first {
+            // The error owns its surface. A second Edge panel behind it leaves
+            // two different corner radii and an extra strip below the message.
+            StateErrorView(block: failure, maxHeight: contentMaxHeight)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            answerStack(blocks)
+        }
+    }
+
+    private func answerStack(_ blocks: [UIBlock]) -> some View {
         VStack(alignment: .leading, spacing: Self.pillSpacing) {
             if hasHeader {
                 header

@@ -95,7 +95,9 @@ struct IslandHoverMenuDismissObserver: NSViewRepresentable {
                   !NSApp.windows.contains(where: { $0.isVisible && ($0 is NSSavePanel || $0.attachedSheet != nil) }),
                   let view, let window = view.window else { return false }
             if event.type == .keyDown {
-                return event.keyCode == 53 && event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+                guard event.keyCode == HistoryKeyDecision.escapeKeyCode else { return false }
+                let held = event.window === window ? HistoryHotkeyRouting.heldDropModifiers : []
+                return HistoryKeyDecision.unmodified(event.modifierFlags, heldDropModifiers: held)
             }
             if dismissOnClickThrough && event.window !== window { return true }
             let point = view.convert(window.convertPoint(fromScreen: screenPoint ?? NSEvent.mouseLocation), from: nil)

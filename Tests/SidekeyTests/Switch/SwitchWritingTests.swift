@@ -499,6 +499,40 @@ final class SwitchWritingTests: XCTestCase {
         }
     }
 
+    func testRussianInflectionKeepsItsFinalLetterAfterAnInteriorSlip() throws {
+        for (typed, fixed) in [("стптью", "статью"), ("дуерью", "дверью")] {
+            for active in [0, 1] {
+                for punctuation in [true, false] {
+                    let desk = Desk(active, punctuation: punctuation)
+                    try desk.type(typed, keys: 1)
+                    let original = desk.text
+                    desk.key(49)
+                    XCTAssertEqual(desk.text, fixed + " ", typed)
+                    XCTAssertEqual(desk.statuses.last?.action,
+                                   .correction(active == 1 ? .typos : [.layout, .typos]), typed)
+                    desk.key(51)
+                    XCTAssertEqual(desk.text, original + " ", typed)
+                    XCTAssertEqual(desk.session.activeLayout, active)
+                }
+            }
+        }
+        // Replacing «скмью» with «семь.» would discard an ambiguous
+        // ending («семью» or «скамью»). A Latin guess is no better.
+        for typed in ["скмью", "сеаью", "дчерью", "тайпы", "дверью", "статью"] {
+            let desk = Desk(1)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, typed + " ", typed)
+            XCTAssertTrue(desk.edits.isEmpty, typed)
+            XCTAssertTrue(desk.selections.isEmpty, typed)
+        }
+        for typed in ["crvm.", "wtim.", "wtom."] {
+            let desk = Desk(0)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, typed + " ", typed)
+            XCTAssertTrue(desk.edits.isEmpty, typed)
+        }
+    }
+
     func testDraggedWordSuggestionExcludesTheAutomaticComma() throws {
         let desk = Desk(1)
         for _ in 0..<2 {
@@ -1017,6 +1051,7 @@ final class SwitchWritingTests: XCTestCase {
                 (0, "ghbdtnrfr", "привет, как", [.layout, .typos, .punctuation]),
                 (1, "ПРивет", "Привет", .typos), (0, "HEllo", "Hello", .typos),
                 (1, "исправлеяет", "исправляет", .typos), (1, "обаснованная!", "обоснованная!", .typos),
+                (1, "стптью", "статью", .typos), (0, "cngnm.", "статью", [.layout, .typos]),
                 (0, "wrold", "world", .typos), (1, "лкчше", "лучше", .typos),
                 (0, "hello .", "hello.", .punctuation), (1, "ответ .", "ответ.", .punctuation),
                 (0, "great ;", "great;", .punctuation), (0, "great :", "great:", .punctuation)

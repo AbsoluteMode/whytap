@@ -226,6 +226,9 @@ public struct LayoutWriting: Equatable, Sendable {
             || (typos && LayoutSpelling.isCommonSlip(stem)) else { return nil }
         let fixed = typos ? LayoutSpelling.corrected(stem, model: model) ?? stem : stem
         guard let score = model.words[fixed.lowercased()], score >= -4.5 else { return nil }
+        // «скмью» could mean «семью» or «скамью». A repair that still
+        // forms a word with the final letter cannot justify deleting it.
+        if fixed != stem, model.acceptsSpelling(fixed.lowercased() + word.suffix(count)) { return nil }
         return (fixed, String(mirror.suffix(count)), fixed != stem)
     }
 

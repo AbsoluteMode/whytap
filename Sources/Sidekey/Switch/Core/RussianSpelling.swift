@@ -28,17 +28,20 @@ extension RussianWordForms {
         return false
     }
 
-    /// A four-letter fragment can be too ambiguous to fix but still be
-    /// much more plausible than an unknown Latin transliteration.
-    func plausibleShortTypo(_ word: String, model: LayoutLanguageModel) -> Bool {
-        guard word.count == 4, word.allSatisfy(\.isLowercase) else { return false }
+    /// A short typo can be too ambiguous to fix, yet more likely than
+    /// an unknown Latin reading. Б and Ю double as punctuation keys.
+    func plausibleShortTypo(_ word: String, plain: Bool, model: LayoutLanguageModel) -> Bool {
+        let length = word.count
+        let sharedKey = word.last == "б" || word.last == "ю"
+        guard (plain && length == 4) || (sharedKey && (4...6).contains(length)),
+              word.allSatisfy(\.isLowercase) else { return false }
         var plausible = false
         candidates(for: word, includeProtected: true) { candidate, _, _ in
-            if model.knows(candidate) { plausible = true }
+            if (length == 4 || candidate.last == word.last), model.knows(candidate) { plausible = true }
         }
         // Inflections are too ambiguous to replace. Still recognize an
         // adjacent key at the end of an otherwise familiar word.
-        guard !plausible, let last = word.last else { return plausible }
+        guard length == 4, !plausible, let last = word.last else { return plausible }
         return Self.positions.keys.contains { letter in
             Self.adjacent(last, letter) && model.knows(String(word.dropLast()) + String(letter))
         }
@@ -268,7 +271,15 @@ extension RussianWordForms {
            best.gain >= (best.frequency >= -6 ? 0.5 : 1.25) { return best.word }
         if rarest > 30, ![.phonetic, .neighbor, .swapped, .doubled].contains(slip) { return nil }
         if best.frequency >= -5.25 {
-            if n < 7, slip == .neighbor, rarest > 3 || best.frequency < -4.6 || support == 0 { return nil }
+            if n < 7, slip == .neighbor {
+                guard rarest <= 3, support > 0 else { return nil }
+                // An interior slip in «стптью» can leave «стать.» as a
+                // competing reading. Require stronger spelling evidence
+                // to recover a less frequent six-letter form.
+                if best.frequency < -4.6 {
+                    guard n == 6, rarest == 0, support >= 5, best.gain >= 2 else { return nil }
+                }
+            }
             guard best.gain >= slip.evidence.minimumGain, best.gain >= 1 || support >= 5 else { return nil }
             if rarest > 0, support < rarest, best.frequency < -4.5,
                ![.doubled, .swapped, .missing].contains(slip) || best.gain < 1.3 { return nil }

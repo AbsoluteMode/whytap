@@ -64,6 +64,12 @@ letters, require an unseen sequence and a common result with a clear
 lead. Compare an interior repair with missing initial and final letters
 so a common «движение» can outweigh «видение» for «вижение».
 
+An interior typo can make a final Ю look like a period. Accept a less
+frequent six-letter form such as «статью» after an adjacent key slip
+only if it removes an unseen sequence and clearly improves the spelling.
+If repairing the stem still leaves a dictionary word with its final Б
+or Ю, keep the final letter. An ambiguous «скмью» stays as typed.
+
 Treat a missing space as one typo. Prefer a confident split that keeps
 every letter to an obscure spelling candidate. Consider only splits of an unknown
 token into two known words. The best pair must be at least ten times

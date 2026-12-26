@@ -491,19 +491,23 @@ public final class LayoutSwitcher {
         guard writing.typos else { return nil }
         func repair(_ text: String) -> LayoutWriting.Edit? {
             let clear = (here?.spelling ?? Self.noReading) < config.minSpelling || LayoutSpelling.isCommonSlip(text)
-            // A marginal Latin reading like "krxit" can still be a typo
-            // on the Russian keys. Both spellings need unseen sequences
-            // and the repair must yield a frequent dictionary word.
+            // A marginal Latin reading like "krxit" needs an unseen
+            // sequence on both keyboards. A final period can instead
+            // complete a Russian inflection, as in "lethm." → «дверью».
+            let inflected = there.letters >= 6 && text.hasSuffix("ью") && shown.last == "."
+                && shown.dropLast().allSatisfy(\.isLowercase)
             if !clear {
                 guard target.russianForms != nil, there.letters >= 5, text.allSatisfy(\.isLetter),
-                      shown.allSatisfy(\.isLowercase), models[active].rarestSequenceCount(in: shown) == 0,
+                      inflected || (shown.allSatisfy(\.isLowercase) && models[active].rarestSequenceCount(in: shown) == 0),
                       target.rarestSequenceCount(in: text.lowercased()) == 0 else { return nil }
             }
             guard let edit = writingEdit(text, mirror: shown, after: nil, model: target),
                   edit.rule == .spelling else { return nil }
             if !clear {
                 let fixed = edit.insert.lowercased()
-                guard (target.words[fixed] ?? -.infinity) >= -4.5, target.russianForms?.canSuggest(fixed) == true,
+                guard !inflected || fixed.hasSuffix("ью"),
+                      (target.words[fixed] ?? -.infinity) >= (inflected ? -5 : -4.5),
+                      target.russianForms?.canSuggest(fixed) == true,
                       target.spelling(fixed) - target.spelling(text.lowercased()) >= 3 else { return nil }
             }
             return edit
@@ -516,10 +520,10 @@ public final class LayoutSwitcher {
         let periods = shown.reversed().prefix(while: { $0 == "." }).count
         guard (1...3).contains(periods), other.hasSuffix(String(repeating: "ю", count: periods)) else { return nil }
         guard let edit = repair(String(other.dropLast(periods)) + shown.suffix(periods)) else { return nil }
-        // Splitting a word shouldn't turn an inflection into a shorter
-        // dictionary word plus a full stop ("своей мудростью").
-        if periods == 1, let split = edit.insert.lastIndex(of: " "),
-           target.knows(String(edit.insert[edit.insert.index(after: split)...].dropLast()) + "ю") { return nil }
+        // A typo or a missing space must not turn the ending of
+        // «дверью» or «своей мудростью» into a full stop.
+        if periods == 1, let final = edit.insert.split(separator: " ").last,
+           target.acceptsSpelling(final.dropLast().lowercased() + "ю") { return nil }
         return edit
     }
 
@@ -672,7 +676,7 @@ public final class LayoutSwitcher {
         // not even a word in the other language ("лкчше" vs "krxit").
         if russianPair, target.script == .latin, !there.known, !there.acronym, !roman,
            writing?.typos == true, localEdit?.corrections.contains(.typos) == true
-            || (plain && models[active].russianForms?.plausibleShortTypo(shown, model: models[active]) == true) {
+            || models[active].russianForms?.plausibleShortTypo(shown, plain: plain, model: models[active]) == true {
             run.removeAll()
             return keep("localSpelling")
         }

@@ -1983,7 +1983,8 @@ Edge placement:
   focus and window placement under AppKit's control.
   EdgeInputLayout places the ring, speech viewport and the separate
   IslandAgentComposerPanel. The native editor exposes the current Agent
-  or Google prompt to accessibility clients.
+  or Google prompt to accessibility clients. AppKit draws and blinks
+  the caret in both prompts. The composer sets only its color.
   The visible Edge ticker owns its measurement.
   The hidden row no longer mounts a second ticker or controls input focus.
   IslandAgentFlowStore.dropFace carries the current take independently

@@ -505,6 +505,12 @@ final class EdgeFanPanel: NSPanel {
         pendingOpen?.cancel()
         pendingOpen = nil
         guard !preparingShot else { return }
+        // A first press can take over a passing hover. A second dismisses
+        // the fan even if the editor is still mounting or contains a query.
+        if fromShortcut && openedByShortcut {
+            collapse()
+            return
+        }
         openedByShortcut = fromShortcut
         if !model.expanded && model.layout.window.offset != 0 {
             updateLayout(for: currentAnchor, status: model.status, offset: 0)

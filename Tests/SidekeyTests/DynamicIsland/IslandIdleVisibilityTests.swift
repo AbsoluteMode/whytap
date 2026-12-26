@@ -124,7 +124,6 @@ final class IslandIdleVisibilityTests: XCTestCase {
             meetingRecordingActive: false,
             updateAvailable: false,
             justUpdatedVisible: false,
-            nowPlayingActive: false,
             rightModifierHeld: false,
             programmaticHoverExpansion: false
         )
@@ -159,9 +158,6 @@ final class IslandIdleVisibilityTests: XCTestCase {
 
         b = allClear; b.justUpdatedVisible = true
         XCTAssertTrue(b.isBusy, "B13 post-relaunch Updated indicator (invariant #4)")
-
-        b = allClear; b.nowPlayingActive = true
-        XCTAssertTrue(b.isBusy, "B9 now playing")
 
         b = allClear; b.rightModifierHeld = true
         XCTAssertTrue(b.isBusy, "B11 right modifier held")

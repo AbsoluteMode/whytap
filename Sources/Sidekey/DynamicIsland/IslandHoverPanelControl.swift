@@ -55,6 +55,8 @@ struct IslandHoverPanelControl: View {
     @State private var pull: CGSize = .zero
     @GestureState private var pressed = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.islandEdgeStyle) private var edge
+    @FocusState private var focused: Bool
     @Environment(\.islandHoverNativePressed) private var nativePressed
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var hovering: Bool { isEnabled && pointerInside }
@@ -89,12 +91,15 @@ struct IslandHoverPanelControl: View {
 
     var body: some View {
         Button(action: action) {
-            content
-                .offset(isEnabled ? pull : .zero)
+            Group {
+                if edge { edgeContent } else { content }
+            }
+                .offset(isEnabled && !edge ? pull : .zero)
                 .scaleEffect(visualScale)
                 .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.76), value: hovering)
         }
         .buttonStyle(.plain)
+            .focused($focused)
             .frame(width: width, height: Self.tileHeight, alignment: .center)
             .contentShape(Rectangle())
             .overlay(alignment: .topTrailing) {
@@ -134,6 +139,29 @@ struct IslandHoverPanelControl: View {
             .accessibilityLabel(spokenLabel)
             .accessibilityValue(showsDot ? "New notifications" : "")
             .accessibilityAddTraits(.isButton)
+    }
+
+    private var edgeContent: some View {
+        VStack(spacing: 4) {
+            iconView
+                .frame(width: 21, height: 20)
+                .overlay(alignment: .topTrailing) {
+                    if showsDot {
+                        Circle().fill(.red).frame(width: 6, height: 6).offset(x: 4, y: -1)
+                    }
+                }
+            if showsLabel {
+                Text(Self.displayTitle(title))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1).minimumScaleFactor(0.82)
+                    .foregroundStyle(.white.opacity(0.96))
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(width: width, height: Self.tileHeight)
+        .opacity(isDimmed ? 0.5 : 1)
+        .background(EdgeControlSurface(highlighted: hovering, pressed: isPressed, focused: isEnabled && focused))
+        .contentShape(Rectangle())
     }
 
     private var content: some View {
@@ -218,7 +246,7 @@ struct IslandHoverPanelControl: View {
         case .systemImage(let systemImage):
             Image(systemName: systemImage)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(isRecording ? Color.red : Color.blue)
+                .foregroundStyle(isRecording ? Color.red : edge ? .white : .blue)
                 .symbolRenderingMode(.monochrome)
                 // A changed symbol (Drop Mode bolt <-> sparkles) replaces itself
                 // natively inside the caller's animation.
@@ -240,7 +268,7 @@ struct IslandHoverPanelControl: View {
                     design: .monospaced
                 ))
                 .tracking(0.3)
-                .foregroundStyle(Color.blue)
+                .foregroundStyle(edge ? Color.white : .blue)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
                 .frame(
@@ -301,7 +329,7 @@ struct IslandHoverPanelControl: View {
     private var fallbackSystemIcon: some View {
         Image(systemName: systemImage)
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(isRecording ? Color.red : Color.blue)
+            .foregroundStyle(isRecording ? Color.red : edge ? .white : .blue)
             .symbolRenderingMode(.monochrome)
     }
 }

@@ -7,6 +7,8 @@ import SwiftUI
 @MainActor
 struct IslandSwitchWordsPanel: View {
     @ObservedObject var controller: LayoutSwitchController
+    @Environment(\.islandEdgeStyle) private var edge
+    @State private var focused = true
     @State private var draft = ""
     @State private var refused = false
 
@@ -21,24 +23,28 @@ struct IslandSwitchWordsPanel: View {
             HStack(spacing: 6) {
                 ZStack(alignment: .leading) {
                     if draft.isEmpty {
-                        Text("Type a word as it comes out, e.g. ддь")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(IslandInk.color.opacity(0.42))
+                        Text(edge ? "Word, e.g. ддь" : "Type a word as it comes out, e.g. ддь")
+                            .lineLimit(edge ? 1 : nil)
+                            .font(.system(size: edge ? 11.5 : 10.5, weight: .medium))
+                            .foregroundStyle(IslandInk.color.opacity(edge ? 0.66 : 0.42))
                             .padding(.leading, 10)
                             .allowsHitTesting(false)
                     }
-                    IslandFillerInputField(text: $draft, isFocused: true, onSubmit: { add(always: true) })
+                    IslandFillerInputField(text: $draft, isFocused: !edge || focused,
+                                           onSubmit: { add(always: true) },
+                                           onFocusChange: { if edge { focused = $0 } })
+                        .accessibilityLabel("Word typed in the wrong keyboard layout")
                         .padding(.horizontal, 10)
                 }
                 .frame(height: 30)
-                .background(Capsule().fill(IslandInk.color.opacity(0.13)))
-                .overlay(Capsule().stroke(refused ? Color.red.opacity(0.62) : IslandInk.color.opacity(0.18), lineWidth: 0.8))
+                .modifier(EdgeEditorSurface(focused: focused, invalid: refused,
+                    border: refused ? Color.red.opacity(0.62) : IslandInk.color.opacity(0.18)))
                 IslandSwitchWordsButton(title: "Always", enabled: !typed.isEmpty) { add(always: true) }
                 IslandSwitchWordsButton(title: "Never", enabled: !typed.isEmpty) { add(always: false) }
             }
             Text(hint)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(IslandInk.color.opacity(0.55))
+                .font(.system(size: edge ? 11 : 10, weight: .medium))
+                .foregroundStyle(edge && refused ? Color.orange : IslandInk.color.opacity(edge ? 0.74 : 0.55))
                 .lineLimit(1)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -46,6 +52,7 @@ struct IslandSwitchWordsPanel: View {
                     group("Never replace", controller.exceptions, remove: controller.removeException)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+                .edgeContentHeight(.switchWords, adding: 80)
             }
         }
         .padding(.horizontal, 12)
@@ -57,7 +64,7 @@ struct IslandSwitchWordsPanel: View {
 
     private var hint: String {
         if refused { return "That word reads the same in both layouts." }
-        if typed.isEmpty { return "Enter adds to Always replace." }
+        if typed.isEmpty { return edge ? "Press Return to always replace this word." : "Enter adds to Always replace." }
         return Self.pair(typed, controller.counterpart(of: typed))
     }
 
@@ -67,7 +74,7 @@ struct IslandSwitchWordsPanel: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
                     .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(IslandInk.color.opacity(0.5))
+                    .foregroundStyle(IslandInk.color.opacity(edge ? 0.72 : 0.5))
                 IslandFillerFlowLayout(spacing: 6) {
                     ForEach(words, id: \.self) { word in
                         IslandFillerChip(term: Self.pair(word, controller.counterpart(of: word))) { remove(word) }
@@ -105,7 +112,7 @@ private struct IslandSwitchWordsButton: View {
                 .background(Capsule().fill(IslandInk.color.opacity(hovering && enabled ? 0.22 : 0.13)))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .modifier(EdgeButton(radius: 15))
         .disabled(!enabled)
         .onHover { hovering = $0 }
     }

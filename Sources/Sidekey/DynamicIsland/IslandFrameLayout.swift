@@ -384,7 +384,8 @@ enum IslandFrameLayout {
     }
 
     static func islandFrame(on screen: IslandScreenDescriptor) -> NSRect {
-        islandFrame(
+        if let edge = screen.edge { return edge.compactFrame(in: screen.visibleFrame) }
+        return islandFrame(
             frame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTopInset: screen.safeAreaTopInset,
@@ -445,7 +446,16 @@ enum IslandFrameLayout {
         expanded: Bool = true,
         agentActive: Bool = false
     ) -> NSRect {
-        hostPanelFrame(
+        if screen.edge != nil {
+            var rect = islandFrame(on: screen)
+            let extra = (expanded ? IslandDropModeControl.hoverPanelHeight : 0)
+                + (agentActive ? agentWingGap + agentAnswerZoneHeight : 0)
+            rect.origin.y -= extra
+            rect.size.height += extra
+            if agentActive { rect.size.width += rightAgentZoneWidth }
+            return rect
+        }
+        return hostPanelFrame(
             frame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTopInset: screen.safeAreaTopInset,
@@ -499,7 +509,11 @@ enum IslandFrameLayout {
         on screen: IslandScreenDescriptor,
         expanded: Bool = true
     ) -> NSRect {
-        leftNotificationFrame(
+        if screen.edge != nil {
+            let rect = islandFrame(on: screen)
+            return expanded ? rect.union(rect.offsetBy(dx: -leftNotificationWidth, dy: 0)) : rect
+        }
+        return leftNotificationFrame(
             frame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTopInset: screen.safeAreaTopInset,
@@ -540,8 +554,20 @@ enum IslandFrameLayout {
         )
     }
 
-    static func notificationPanelFrame(on screen: IslandScreenDescriptor) -> NSRect {
-        notificationPanelFrame(
+    static func notificationPanelFrame(
+        on screen: IslandScreenDescriptor, pillWidth: CGFloat = IslandNotificationPill.pillMaxWidth,
+        companions: EdgePopupLayout? = nil
+    ) -> NSRect {
+        if let edge = screen.edge {
+            let layout = companions ?? EdgePopupLayout(anchor: edge)
+            let pill = layout.place(CGSize(width: ceil(pillWidth), height: IslandNotificationPill.pillHeight),
+                                    in: screen.visibleFrame)
+            let leading = IslandNotificationPill.panelLeadingOverflow
+            let bottom = IslandNotificationPill.panelBottomOverflow
+            return NSRect(x: pill.minX - leading, y: pill.minY - bottom,
+                          width: pill.width + leading + 8, height: pill.height + bottom)
+        }
+        return notificationPanelFrame(
             frame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTopInset: screen.safeAreaTopInset,

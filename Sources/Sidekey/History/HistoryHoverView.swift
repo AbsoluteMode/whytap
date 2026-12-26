@@ -113,6 +113,15 @@ struct HistoryHoverView: View {
         + rowSpacing * CGFloat(visibleRowCount - 1)
     static let topPadding: CGFloat = 4
     static let hintHeight: CGFloat = 23
+    static let edgeHintHeight: CGFloat = 34
+    static let edgeInset: CGFloat = 8
+
+    /// A constrained ScrollView can only report the old viewport. Instead the
+    /// loaded feed drives both the visible plate and AppKit's pointer band.
+    static func edgeHeight(count: Int, selected: Bool, canPaste: Bool) -> CGFloat {
+        let footer = count > 0 || selected ? rowSpacing + (canPaste ? edgeHintHeight : hintHeight) : 0
+        return 2 * edgeInset + rowHeight + rowSpacing + viewportHeight(forCardCount: count) + footer
+    }
 
     /// Results viewport height for the rows the feed actually has (capped
     /// at `visibleRowCount`). A near-empty feed must not stretch to the
@@ -133,6 +142,8 @@ struct HistoryHoverView: View {
     /// overlay is anchored.
     static let hoverZoneSpaceName = "islandHoverZone"
 
+    @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var mode: HistoryStripMode
     let cards: [HistoryStripCard]
     let targetAppName: String?
@@ -145,6 +156,9 @@ struct HistoryHoverView: View {
     let onPreviewAnchorChange: (HistoryStripCard, CGRect?) -> Void
     /// Pastes the hovered row, or every ⌘-click-marked row in mark order.
     let onPaste: ([HistoryStripCard]) -> Void
+    var onEdgeBack: (() -> Void)? = nil
+    /// Keep the previous footprint while the new tab loads, never its clickable rows.
+    var pendingRowCount: Int? = nil
     var allowsKeyboardPaste = true
     /// Rows already marked when the panel appears (offscreen review renders).
     var initialSelection: [HistoryStripCard] = []
@@ -187,23 +201,54 @@ struct HistoryHoverView: View {
         marked.isEmpty ? [clicked] : marked
     }
 
-    var body: some View {
+    private var canPaste: Bool {
+        Self.canPaste(allowsKeyboardPaste: allowsKeyboardPaste, targetAppName: targetAppName)
+    }
+
+    private var contents: some View {
         VStack(spacing: Self.rowSpacing) {
-            modeRow
-            if cards.isEmpty && selection.isEmpty {
-                emptyStateRow
-            } else if cards.isEmpty {
-                // Another tab may hold marked rows: keep Enter's promise visible.
-                emptyStateRow
-                hintRow
+            if edge {
+                HStack(spacing: 8) {
+                    IslandHoverBackButton(destination: HoverTool.clipboard.rawValue) { onEdgeBack?() }
+                    modeRow
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("History")
             } else {
-                results
-                hintRow
+                modeRow
+            }
+            if let pendingRowCount {
+                Text("Loading…")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(IslandInk.color.opacity(0.65))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Self.viewportHeight(forCardCount: pendingRowCount))
+            } else if cards.isEmpty {
+                emptyStateRow
+            } else {
+                results.id(mode)
+            }
+            if !cards.isEmpty || !selection.isEmpty { hintRow }
+        }
+        .padding(.horizontal, Self.edgeInset)
+        .padding(.top, edge ? Self.edgeInset : Self.topPadding)
+        .padding(.bottom, edge ? Self.edgeInset : 0)
+    }
+
+    var body: some View {
+        Group {
+            if edge {
+                let height = Self.edgeHeight(count: pendingRowCount ?? cards.count, selected: !selection.isEmpty,
+                                             canPaste: canPaste)
+                contents
+                    .frame(height: height, alignment: .top)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .clipped()
+                    .preference(key: EdgeContentHeight.self, value: .init(mode: .history, height: height))
+            } else {
+                contents.animation(.easeOut(duration: 0.14), value: cards.count)
             }
         }
-        .animation(.easeOut(duration: 0.14), value: cards.count)
-        .padding(.horizontal, 8)
-        .padding(.top, Self.topPadding)
         .onAppear {
             keyMonitor.onPaste = onPaste
             keyMonitor.selectedCards = { [selection] in selection.cards }
@@ -234,13 +279,16 @@ struct HistoryHoverView: View {
         HStack(spacing: 0) {
             ForEach(Self.modeOrder, id: \.self) { candidate in
                 Button {
-                    mode = candidate
+                    guard mode != candidate else { return }
+                    if let hoveredCard { onPreviewAnchorChange(hoveredCard, nil) }
                     hoveredCard = nil
+                    keyMonitor.hoveredCard = nil
+                    mode = candidate
                     onSelectMode(candidate)
                 } label: {
                     Text(title(for: candidate))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(candidate == mode ? IslandInk.color : IslandInk.color.opacity(0.58))
+                        .font(.system(size: edge ? 11 : 10, weight: .semibold))
+                        .foregroundStyle(candidate == mode ? IslandInk.color : IslandInk.color.opacity(edge ? 0.72 : 0.58))
                         .frame(maxWidth: .infinity, minHeight: 24)
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -254,13 +302,20 @@ struct HistoryHoverView: View {
                         // filterButton (HistoryStripSidebarView).
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .modifier(EdgeButton(radius: 8))
                 .accessibilityLabel(title(for: candidate))
+                .accessibilityAddTraits(candidate == mode ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, edge ? 3 : 9)
         .frame(height: Self.rowHeight)
-        .background(rowBackground(isHovered: false))
+        .background {
+            if edge {
+                RoundedRectangle(cornerRadius: 10).fill(IslandInk.plate(0.22))
+            } else {
+                rowBackground(isHovered: false)
+            }
+        }
     }
 
     private var results: some View {
@@ -290,7 +345,9 @@ struct HistoryHoverView: View {
                                 if let frame,
                                    HistoryHoverPreviewPolicy.needsPreview(
                                        for: card,
-                                       availableTextWidth: frame.width - 24
+                                       availableTextWidth: HistoryHoverRow.textWidth(in: frame.width,
+                                           edge: edge, selected: selection.position(of: card) != nil),
+                                       edge: edge
                                    ) {
                                     onPreviewAnchorChange(card, frame)
                                 } else {
@@ -318,7 +375,7 @@ struct HistoryHoverView: View {
             // and the top (most relevant) row ends up clipped. Re-pin to
             // the top after the spring settles (response 0.24s).
             .onAppear {
-                guard let firstID = cards.first?.id else { return }
+                guard !edge, let firstID = cards.first?.id else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
@@ -332,11 +389,11 @@ struct HistoryHoverView: View {
 
     private var emptyStateRow: some View {
         Text(emptyStateText)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(IslandInk.color.opacity(0.45))
+            .font(.system(size: edge ? 12 : 10.5, weight: .medium))
+            .foregroundStyle(IslandInk.color.opacity(edge ? 0.72 : 0.45))
             .frame(maxWidth: .infinity)
             .frame(height: Self.rowHeight)
-            .background(rowBackground(isHovered: false))
+            .background { if !edge { rowBackground(isHovered: false) } }
     }
 
     private var emptyStateText: String {
@@ -347,7 +404,33 @@ struct HistoryHoverView: View {
         }
     }
 
+    @ViewBuilder
     private var hintRow: some View {
+        if edge {
+            let count = selection.count
+            VStack(spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(count == 0 ? "Click to copy" : "Click to copy \(count)")
+                    IslandInk.color.opacity(0.24).frame(width: 1, height: 10)
+                    Text(count == 0 ? "⌘-click to select" : allowsKeyboardPaste ? "Esc to clear" : "⌘-click to unmark")
+                }
+                if canPaste, let targetAppName {
+                    Text("Return to paste in \(targetAppName)")
+                        .truncationMode(.tail)
+                        .help(targetAppName)
+                }
+            }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(IslandInk.color.opacity(0.74))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .frame(height: canPaste ? Self.edgeHintHeight : Self.hintHeight)
+        } else {
+            standardHintRow
+        }
+    }
+
+    private var standardHintRow: some View {
         HistoryHintBar(hints: Self.hints(
             targetAppName: targetAppName,
             selectedCount: selection.count,
@@ -445,6 +528,8 @@ private struct HistoryHintBar: View {
 }
 
 private struct HistoryHoverRow: View {
+    @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let card: HistoryStripCard
     let isHovered: Bool
     /// 1-based paste order when the row is marked with ⌘-click.
@@ -457,27 +542,78 @@ private struct HistoryHoverRow: View {
 
     @State private var rowFrame: CGRect = .zero
 
-    var body: some View {
+    static func textWidth(in width: CGFloat, edge: Bool, selected: Bool) -> CGFloat {
+        guard edge else { return width - 24 }
+        // Inner margins, the time/selection column, and the gap before it.
+        return width - 20 - (selected ? 18 : 54) - 8
+    }
+
+    private var label: some View {
         HStack(spacing: 8) {
+            if edge, case .clipboard(let item) = card {
+                switch item.payload {
+                case .image(let payload):
+                    EdgeHistoryThumbnail(payload: payload)
+                case .fileURLs:
+                    Image(systemName: "doc")
+                        .font(.system(size: 13))
+                        .foregroundStyle(IslandInk.color.opacity(0.72))
+                        .accessibilityHidden(true)
+                case .text: EmptyView()
+                }
+            }
             Text(HistoryHoverContent.rowText(for: card))
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: edge ? 12 : 10.5, weight: edge ? .medium : .semibold))
                 .foregroundStyle(IslandInk.color.opacity(0.84))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let selectionPosition {
                 HistorySelectionBadge(position: selectionPosition)
+            } else if edge {
+                Text(card.createdAt, style: .time)
+                    .font(.system(size: 10, weight: .regular).monospacedDigit())
+                    .foregroundStyle(IslandInk.color.opacity(0.64))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .frame(width: 54, alignment: .trailing)
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, selectionPosition == nil ? 12 : 8)
+        .padding(.leading, edge ? 10 : 12)
+        .padding(.trailing, edge ? 10 : selectionPosition == nil ? 12 : 8)
         .frame(height: HistoryHoverView.rowHeight)
-        .background(rowBackground(isHovered: isHovered, isSelected: selectionPosition != nil))
+        .background {
+            if edge && selectionPosition == nil {
+                RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.06))
+            } else {
+                rowBackground(isHovered: isHovered, isSelected: selectionPosition != nil)
+            }
+        }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onCopy)
+    }
+
+    var body: some View {
+        Group {
+            if edge {
+                Button(action: onCopy) { label }
+                    .modifier(EdgeButton(radius: 8))
+                    .accessibilityHint("Click to copy. Command-click to mark several items.")
+            } else {
+                label.onTapGesture(perform: onCopy)
+            }
+        }
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(HistoryHoverView.hoverZoneSpaceName))
-        } action: { rowFrame = $0 }
+        } action: { frame in
+            rowFrame = frame
+            if edge && isHovered { onAnchorChange(frame) }
+        }
+        .onDisappear {
+            if edge && isHovered {
+                onHover(false)
+                onAnchorChange(nil)
+            }
+        }
         .onHover { hovering in
             onHover(hovering)
             onAnchorChange(hovering ? rowFrame : nil)
@@ -487,9 +623,37 @@ private struct HistoryHoverRow: View {
                 NSCursor.arrow.set()
             }
         }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
-        .animation(.easeOut(duration: 0.12), value: selectionPosition)
+        .animation(edge && reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .animation(edge && reduceMotion ? nil : .easeOut(duration: 0.12), value: selectionPosition)
         .accessibilityAddTraits(selectionPosition == nil ? [] : .isSelected)
+    }
+}
+
+/// Uses the embedded 64 pt thumbnail only. Never open a full image just to list it.
+private struct EdgeHistoryThumbnail: View {
+    let payload: ClipboardImagePayload
+    @State private var thumbnail: NSImage?
+
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        Group {
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "photo")
+                    .font(.system(size: 13))
+                    .foregroundStyle(IslandInk.color.opacity(0.72))
+            }
+        }
+        .frame(width: 34, height: 24)
+        .clipShape(outline)
+        .overlay(outline.strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+        .accessibilityHidden(true)
+        .task(id: payload.uuid) {
+            thumbnail = NSImage(data: payload.thumbnailData)
+        }
     }
 }
 

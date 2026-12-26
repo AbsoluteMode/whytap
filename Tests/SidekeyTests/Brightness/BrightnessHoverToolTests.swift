@@ -49,10 +49,9 @@ final class BrightnessHoverToolTests: XCTestCase {
 
     // MARK: Island
 
-    func testStripBandIsShortWithAndWithoutMusic() {
+    func testStripBandIsShortForAllToolCounts() {
         for count in [1, 6, 13] {
-            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, musicActive: false, toolCount: count), 76)
-            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, musicActive: true, toolCount: count), 126)
+            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, toolCount: count), 76)
         }
         XCTAssertEqual(IslandDropModeControl.detachedPanelGap + IslandBrightnessStrip.contentHeight, 76)
     }

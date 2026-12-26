@@ -17,6 +17,26 @@ final class ConfigBackupRegistryTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "SUFeedURL"), "keep")
     }
 
+    func testOlderPlayerPreferenceIsAcceptedButNeverRestoredCapturedOrSynced() throws {
+        let suite = "ConfigBackupTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let retired = "com.sidekey.nowplaying.enabled"
+        let duck = "com.sidekey.volumeduck.enabled"
+        let values: [String: ConfigBackupValue] = [retired: .bool(true), duck: .bool(true)]
+        let payload = ArtifactSettingsPayload(values: values, selectedSections: [.other])
+        try payload.validate()
+        try ConfigBackupRegistry.apply(values, sections: [.other], to: defaults)
+        XCTAssertNil(defaults.object(forKey: retired))
+        XCTAssertTrue(defaults.bool(forKey: duck))
+        defaults.set(true, forKey: retired)
+        XCTAssertNil(try ConfigBackupRegistry.capture(defaults)[retired])
+        XCTAssertFalse(SettingsSyncItem.syncsPreference(retired))
+        XCTAssertThrowsError(try ConfigBackupRegistry.validate([retired: .string("invalid")]))
+        XCTAssertThrowsError(try ArtifactSettingsPayload(values: [retired: .bool(true)],
+                                                         selectedSections: [.models]).validate())
+    }
+
     func testUnknownPreferencesCredentialAccountsAndWrongTypesRejectBeforeMutation() throws {
         XCTAssertThrowsError(try ConfigBackupRegistry.validate(["SUFeedURL": .string("https://example.com")]))
         XCTAssertThrowsError(try ConfigBackupRegistry.validate(["sidekey.models.byokProvider": .bool(true)]))

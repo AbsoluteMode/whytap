@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 /// Pure decisions for the History hover preview bubble: when a row needs
@@ -19,7 +20,7 @@ enum HistoryHoverPreviewPolicy {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func needsPreview(for card: HistoryStripCard, availableTextWidth: CGFloat) -> Bool {
+    static func needsPreview(for card: HistoryStripCard, availableTextWidth: CGFloat, edge: Bool = false) -> Bool {
         if case .clipboard(let c) = card {
             switch c.payload {
             case .image, .fileURLs: return true
@@ -28,7 +29,8 @@ enum HistoryHoverPreviewPolicy {
         }
         let text = previewText(for: card)
         if text.contains(where: \.isNewline) { return true }
-        let width = (text as NSString).size(withAttributes: [.font: rowTextFont]).width
+        let font = edge ? NSFont.systemFont(ofSize: 12, weight: .medium) : rowTextFont
+        let width = (text as NSString).size(withAttributes: [.font: font]).width
         return width > availableTextWidth
     }
 
@@ -51,18 +53,42 @@ enum HistoryHoverPreviewPolicy {
         return bounds.height > bubbleMaxContentHeight
     }
 
-    /// Full-size image for the bubble — same sidecar-then-thumbnail
-    /// resolution as `HistoryExpandedView`.
-    static func previewImage(
-        for payload: ClipboardImagePayload,
-        assetsDirectory: URL?
-    ) -> NSImage? {
-        if let assetsDirectory,
-           let data = try? Data(contentsOf: payload.sidecarURL(in: assetsDirectory)),
-           let image = NSImage(data: data) {
+}
+
+/// Serialize thumbnail work separately from the UI. When scrolling quickly,
+/// skip previews the pointer already left, including requests queued while
+/// a large image was decoding.
+actor HistoryHoverImageLoader {
+    static let shared = HistoryHoverImageLoader()
+    private static let maximumPixels = 2 * Int(HistoryHoverPreviewPolicy.bubbleMaxContentHeight)
+
+    func preview(for payload: ClipboardImagePayload, assetsDirectory: URL?) -> CGImage? {
+        guard !Task.isCancelled else { return nil }
+        if let sourceURL = assetsDirectory.map(payload.sidecarURL(in:)),
+           FileManager.default.fileExists(atPath: sourceURL.path),
+           let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
+           let image = Self.decode(source) {
             return image
         }
-        return NSImage(data: payload.thumbnailData)
+        // A clipboard entry can outlive its original image on disk.
+        return Task.isCancelled ? nil : Self.embedded(payload)
+    }
+
+    /// The embedded thumbnail is tiny and already in memory. A preview
+    /// with no image store can use it in the first sizing pass.
+    static func embedded(_ payload: ClipboardImagePayload) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(payload.thumbnailData as CFData, nil) else { return nil }
+        return decode(source)
+    }
+
+    private static func decode(_ source: CGImageSource) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Self.maximumPixels
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 
@@ -101,13 +127,26 @@ struct HistoryHoverPreviewBubble: View {
     /// 64×64 thumbnail bytes embedded in the payload.
     let assetsDirectory: URL?
 
+    @State private var resolved: (id: UUID, image: CGImage?)?
+
     var body: some View {
-        // A solid plate, not the drawer's backdrop: over a bright window the
-        // adaptive backdrop of macOS 26+ turned light under the white text.
-        // WHY: .project-docs/decisions/2026-11-30-history-preview-solid-plate.md
-        content
-            .padding(HistoryHoverPreviewPolicy.contentPadding)
-            .hoverPreviewPlate(cornerRadius: 11)
+        if let assetsDirectory, case .clipboard(let entry) = card, case .image(let payload) = entry.payload,
+           resolved?.id != payload.uuid {
+            // Keep the plate hidden until this exact row is ready. Merely
+            // moving its anchor must not start another read.
+            Color.clear.frame(width: 0, height: 0)
+                .task(id: payload.uuid) {
+                    let image = await HistoryHoverImageLoader.shared.preview(for: payload, assetsDirectory: assetsDirectory)
+                    guard !Task.isCancelled else { return }
+                    resolved = (payload.uuid, image)
+                }
+        } else {
+            // Use a solid plate to keep white text legible over bright windows.
+            // WHY: .project-docs/decisions/2026-11-30-history-preview-solid-plate.md
+            content
+                .padding(HistoryHoverPreviewPolicy.contentPadding)
+                .hoverPreviewPlate(cornerRadius: 11)
+        }
     }
 
     @ViewBuilder
@@ -118,7 +157,8 @@ struct HistoryHoverPreviewBubble: View {
         case .clipboard(let c):
             switch c.payload {
             case .text: textBody(HistoryHoverPreviewPolicy.previewText(for: card))
-            case .image(let image): imageBody(image)
+            case .image(let payload):
+                imageBody(assetsDirectory == nil ? HistoryHoverImageLoader.embedded(payload) : resolved?.image)
             case .fileURLs(let urls): filesBody(urls)
             }
         }
@@ -161,17 +201,16 @@ struct HistoryHoverPreviewBubble: View {
     }
 
     @ViewBuilder
-    private func imageBody(_ payload: ClipboardImagePayload) -> some View {
-        if let image = HistoryHoverPreviewPolicy.previewImage(
-            for: payload, assetsDirectory: assetsDirectory
-        ) {
+    private func imageBody(_ preview: CGImage?) -> some View {
+        if let image = preview {
             let cap = CGSize(
                 width: HistoryHoverPreviewPolicy.bubbleWidth
                     - HistoryHoverPreviewPolicy.contentPadding * 2,
                 height: HistoryHoverPreviewPolicy.bubbleMaxContentHeight
             )
-            let size = HistoryHoverPreviewPolicy.imageDisplaySize(natural: image.size, cap: cap)
-            Image(nsImage: image)
+            let natural = CGSize(width: image.width, height: image.height)
+            let size = HistoryHoverPreviewPolicy.imageDisplaySize(natural: natural, cap: cap)
+            Image(decorative: image, scale: 1)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size.width, height: size.height)

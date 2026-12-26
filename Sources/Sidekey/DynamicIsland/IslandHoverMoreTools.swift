@@ -118,11 +118,15 @@ enum IslandHoverToolMenu {
 final class IslandHoverToolMenuItem: NSMenuItem {
     private let run: () -> Void
 
-    init(item: IslandHoverToolMenu.Item, run: @escaping () -> Void) {
+    convenience init(item: IslandHoverToolMenu.Item, run: @escaping () -> Void) {
+        self.init(title: item.title, enabled: item.isEnabled, run: run)
+    }
+
+    init(title: String, enabled: Bool = true, run: @escaping () -> Void) {
         self.run = run
-        super.init(title: item.title, action: #selector(fire), keyEquivalent: "")
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
         target = self
-        isEnabled = item.isEnabled
+        isEnabled = enabled
     }
 
     @available(*, unavailable)
@@ -146,20 +150,20 @@ enum IslandHoverMoreToolsLayout {
         toolCount <= 0 ? 0 : (toolCount - 1) / HoverLayoutStore.columns + 1
     }
 
-    static func requiresScrolling(toolCount: Int) -> Bool {
-        rowCount(toolCount: toolCount) > maxVisibleRows
+    static func requiresScrolling(toolCount: Int, limit: Int = maxVisibleRows) -> Bool {
+        rowCount(toolCount: toolCount) > limit
     }
 
     /// The scroll viewport of the rows (or the empty message).
-    static func listHeight(toolCount: Int) -> CGFloat {
-        let rows = min(maxVisibleRows, rowCount(toolCount: toolCount))
+    static func listHeight(toolCount: Int, limit: Int = maxVisibleRows) -> CGFloat {
+        let rows = min(limit, rowCount(toolCount: toolCount))
         guard rows > 0 else { return emptyHeight }
         return CGFloat(rows) * rowHeight + CGFloat(rows - 1) * rowSpacing + verticalInset * 2
     }
 
     /// Everything the expanded section adds below the footer.
-    static func sectionHeight(toolCount: Int) -> CGFloat {
-        dividerHeight + listHeight(toolCount: toolCount)
+    static func sectionHeight(toolCount: Int, limit: Int = maxVisibleRows) -> CGFloat {
+        dividerHeight + listHeight(toolCount: toolCount, limit: limit)
     }
 }
 
@@ -231,6 +235,7 @@ struct IslandHoverMoreToolsStrip: View {
 @MainActor
 struct IslandHoverMoreToolsSection: View {
     let tools: [HoverTool]
+    var rowLimit = IslandHoverMoreToolsLayout.maxVisibleRows
     let panelWidth: CGFloat
     @ObservedObject var bridge: IslandHoverHitBridge
     let hitContext: String
@@ -266,7 +271,7 @@ struct IslandHoverMoreToolsSection: View {
                     .padding(.vertical, IslandHoverMoreToolsLayout.verticalInset)
                     // A scroll container only when the rows overflow; laid out
                     // directly it costs nothing extra per animation frame.
-                    if IslandHoverMoreToolsLayout.requiresScrolling(toolCount: tools.count) {
+                    if IslandHoverMoreToolsLayout.requiresScrolling(toolCount: tools.count, limit: rowLimit) {
                         ScrollViewReader { scroll in
                             ScrollView(.vertical) { rows }
                                 .scrollDisabled(bridge.hotkeyEditor != nil)
@@ -279,7 +284,7 @@ struct IslandHoverMoreToolsSection: View {
                     }
                 }
             }
-            .frame(height: IslandHoverMoreToolsLayout.listHeight(toolCount: tools.count))
+            .frame(height: IslandHoverMoreToolsLayout.listHeight(toolCount: tools.count, limit: rowLimit))
             .clipped()
             // Measure the clipped viewport, never the whole scrolling list.
             .islandHoverHitRegion(bridge: bridge, surface: .moreTools)
@@ -334,6 +339,7 @@ struct IslandHoverMoreToolMetrics {
 
 @MainActor
 private struct IslandHoverMoreToolRow: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let tool: HoverTool
     let width: CGFloat
     let bridge: IslandHoverHitBridge
@@ -359,7 +365,7 @@ private struct IslandHoverMoreToolRow: View {
                 onActivate(tool)
             }) {
                 HStack(spacing: IslandHoverMoreToolMetrics.spacing) {
-                    Image(systemName: info.sfSymbol)
+                    Image(systemName: edge ? tool.edgeSymbol(mode: mode) : info.sfSymbol)
                         .resizable()
                         .scaledToFit()
                         .frame(width: metrics.iconSize, height: metrics.iconSize)
@@ -386,8 +392,14 @@ private struct IslandHoverMoreToolRow: View {
             }
             .accessibilityLabel("Add \(info.title) to Hover")
         }
-        .background(Capsule().fill(.white.opacity(0.085)))
-        .clipShape(Capsule())
+        .background {
+            if edge {
+                EdgeControlSurface(radius: 9)
+            } else {
+                Capsule().fill(.white.opacity(0.085))
+            }
+        }
+        .clipShape(edge ? AnyShape(RoundedRectangle(cornerRadius: 9)) : AnyShape(Capsule()))
         .accessibilityElement(children: .contain)
     }
 

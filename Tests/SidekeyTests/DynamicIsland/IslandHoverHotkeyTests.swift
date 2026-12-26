@@ -97,6 +97,32 @@ final class IslandHoverHotkeyTests: XCTestCase {
         XCTAssertEqual(settings.shortcut, AppControlHotkeys.shortcut(from: "option+f"))
     }
 
+    func testEdgeCanBindAnUnpinnedToolAndReleasesTheRecorderOnNavigation() throws {
+        let before = layout.slots
+        XCTAssertFalse(bridge.editHotkey(for: .clipboard, in: .edgeShortcuts))
+        bridge.setSurface(.edgeShortcuts)
+        XCTAssertTrue(bridge.editHotkey(for: .clipboard, in: .edgeShortcuts))
+        let editor = try XCTUnwrap(bridge.hotkeyEditor)
+        option(kVK_ANSI_M)
+        XCTAssertFalse(editor.canConfirm)
+        XCTAssertNotNil(editor.warning)
+        option(kVK_ANSI_D)
+        XCTAssertTrue(editor.canConfirm)
+        XCTAssertNil(preferences.toolShortcuts[.clipboard])
+        editor.perform(.confirm)
+        XCTAssertEqual(preferences.configuration.edgeBindings()[.clipboard], .combo(.optionD))
+        XCTAssertNil(preferences.configuration.edgeBindings(unavailable: [.clipboard])[.clipboard])
+        XCTAssertEqual(preferences.configuration.edgeBindings()[.meetingRecord], .combo(.optionM))
+        XCTAssertEqual(layout.slots, before)
+        XCTAssertTrue(bridge.editHotkey(for: .notes, in: .edgeShortcuts))
+        option(kVK_ANSI_S)
+        bridge.setSurface(.navigation)
+        XCTAssertFalse(HotkeyRecordingCapture.isActive)
+        XCTAssertNil(bridge.hotkeyEditor)
+        XCTAssertNil(preferences.toolShortcuts[.notes])
+        XCTAssertEqual(focusRequests, [true, false, true, false])
+    }
+
     func testRegisteredShortcutIsCapturedInsteadOfFiringAndCanBeRetried() throws {
         let editor = try start()
         var fired = 0

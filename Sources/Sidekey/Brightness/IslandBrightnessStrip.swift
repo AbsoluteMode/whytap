@@ -72,6 +72,7 @@ struct IslandBrightnessStrip: View {
             }
         }
         .padding(10)
+        .edgeContentHeight(.brightness)
         // Without a status line the control row stays centered in the strip.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {

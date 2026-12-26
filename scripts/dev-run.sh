@@ -301,26 +301,6 @@ fi
 # Stage the notices before signing so the app signature seals them.
 /usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" install "${APP_BUNDLE}"
 
-# --- Bundle the MediaRemote adapter (prompt-free Now Playing source) --------
-# Mirror build-dmg.sh: copy run.pl into Contents/Resources/MediaRemoteAdapter/
-# and the framework into Contents/Frameworks/. Guarded so a dev tree without
-# the vendored assets still runs (it just falls back to AppleScript). The
-# framework is signed below before the app sign; dev entitlements already
-# inject disable-library-validation so the dlopen'd framework loads.
-MRA_PL_SRC="${PROJECT_DIR}/Resources/MediaRemoteAdapter/run.pl"
-MRA_FW_SRC="${PROJECT_DIR}/Resources/MediaRemoteAdapter/MediaRemoteAdapter.framework"
-if [ -f "${MRA_PL_SRC}" ] && [ -d "${MRA_FW_SRC}" ]; then
-    echo "▶ Bundling MediaRemoteAdapter (run.pl + framework)..."
-    mkdir -p "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter"
-    cp "${MRA_PL_SRC}" "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
-    chmod 0644 "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
-    mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
-    rm -rf "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-    ditto "${MRA_FW_SRC}" "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-else
-    echo "⚠ MediaRemoteAdapter assets missing — Now Playing will use AppleScript fallback." >&2
-fi
-
 # --- Embed Sparkle.framework -----------------------------------------------
 #
 # Stage 5 (#23) wired Sparkle into AppDelegate, so the linked binary now
@@ -365,15 +345,6 @@ if [ -d "${SPARKLE_BUNDLE}/Updater.app" ]; then
     codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${SPARKLE_BUNDLE}/Updater.app"
 fi
 codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${SPARKLE_BUNDLE}"
-
-# Sign the MediaRemote adapter framework before the app sign (deepest-first,
-# no --deep) so the dlopen'd framework satisfies the hardened runtime. Guarded
-# on presence so a dev tree without the vendored framework still signs.
-MRA_FW_DST="${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-if [ -d "${MRA_FW_DST}" ]; then
-    echo "▶ Signing MediaRemoteAdapter.framework (${SIGN_LABEL})..."
-    codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${MRA_FW_DST}"
-fi
 
 echo "▶ Signing whytap helper (${SIGN_LABEL})..."
 codesign --force --sign "${SIGN_IDENTITY}" --options runtime \

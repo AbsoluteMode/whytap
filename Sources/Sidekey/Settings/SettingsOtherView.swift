@@ -25,17 +25,23 @@ struct SettingsOtherView: View {
     private let open: (SettingsWindowTab) -> Void
 
     @State private var islandAutoHideEnabled: Bool
+    @ObservedObject private var placement: EdgeFanPreferences
+    @ObservedObject private var displayPreferences: DisplayPreferences
     @State private var screenshotProtectionEnabled: Bool
 
     init(
         displayPicker: DisplayPickerViewModel,
         islandIdlePreferences: IslandIdlePreferences? = nil,
         privacyPreferences: PrivacyPreferences? = nil,
+        placement: EdgeFanPreferences? = nil,
+        displayPreferences: DisplayPreferences? = nil,
         screenshotProtectionChanged: @escaping (Bool) -> Void = { _ in },
         open: @escaping (SettingsWindowTab) -> Void = { _ in }
     ) {
         self.open = open
         self.displayPicker = displayPicker
+        self.placement = placement ?? .shared
+        self.displayPreferences = displayPreferences ?? .shared
         let resolvedIdlePrefs = islandIdlePreferences ?? IslandIdlePreferences()
         self.islandIdlePreferences = resolvedIdlePrefs
         let resolvedPrivacy = privacyPreferences ?? .shared
@@ -61,6 +67,14 @@ struct SettingsOtherView: View {
          FeatureVideoShortcut(label: "Voice", contents: configuration.googleSearchVoiceShortcut.contents)]
     }
 
+    private var idleTitle: String {
+        placement.mode == .notch ? "Auto-hide island" : "Dim edge light when idle"
+    }
+
+    private var displayTitle: String {
+        placement.mode == .notch ? "Show island on" : "Show edge light on"
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -69,7 +83,7 @@ struct SettingsOtherView: View {
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(MacSettingsTheme.text)
                         .accessibilityAddTraits(.isHeader)
-                    Text("The island itself, your privacy and the rest of Whytap. Each feature’s own settings are on its screen in Features.")
+                    Text("Choose where Whytap appears. You can adjust individual tools in Features.")
                         .font(.system(size: 13))
                         .foregroundStyle(MacSettingsTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -79,18 +93,45 @@ struct SettingsOtherView: View {
                     MacGroupTitle(title: "Island")
                     MacCard {
                         MacRow(
-                            title: "Auto-hide island",
-                            subtitle: "Fades into the notch after a while of no use. Hover it or press a hotkey to bring it back."
+                            title: "Island position",
+                            subtitle: placement.mode == .notch
+                                ? "Choose Edge to move Whytap around the screen."
+                                : "Drag the light to any edge. Click it to search all tools."
                         ) {
-                            FeatureVideoButton(video: .autoHide)
-                        } trailing: {
-                            MacSwitch(isOn: islandAutoHideToggleBinding, label: "Auto-hide island")
+                            IslandPlacementControl(selection: $placement.mode)
                         }
 
                         MacRowSeparator()
                         MacRow(
-                            title: "Show island on",
-                            subtitle: "Automatic picks the screen with the notch, else your primary display."
+                            title: idleTitle,
+                            subtitle: placement.mode == .notch
+                                ? "Fades into the notch after a while of no use. Hover it or press a hotkey to bring it back."
+                                : "Move the pointer over the light to brighten it."
+                        ) {
+                            if placement.mode == .notch { FeatureVideoButton(video: .autoHide) }
+                        } trailing: {
+                            MacSwitch(isOn: islandAutoHideToggleBinding, label: idleTitle)
+                        }
+
+                        if placement.mode == .edge {
+                            // The compact Notch eye is absent in Edge. Keep its saved
+                            // preference accessible even when hover is already off.
+                            MacRowSeparator()
+                            MacRow(
+                                title: "Show tools on hover",
+                                subtitle: "Hover over the light to open your shortcuts. Turning this off also disables audio file drops."
+                            ) {
+                                MacSwitch(isOn: Binding(
+                                    get: { !displayPreferences.hideIslandHoverWidgets },
+                                    set: { displayPreferences.hideIslandHoverWidgets = !$0 }
+                                ), label: "Show tools on hover")
+                            }
+                        }
+
+                        MacRowSeparator()
+                        MacRow(
+                            title: displayTitle,
+                            subtitle: "Automatic prefers a display with a notch. Otherwise it uses the main display."
                         ) {
                             MacPopup(
                                 items: displayPicker.options.map {
@@ -101,7 +142,7 @@ struct SettingsOtherView: View {
                                     set: { displayPicker.selection = $0 }
                                 )
                             )
-                            .accessibilityLabel("Show island on")
+                            .accessibilityLabel(displayTitle)
                         }
                     }
                 }
@@ -111,7 +152,9 @@ struct SettingsOtherView: View {
                     MacCard {
                         MacRow(
                             title: "Screenshot protection",
-                            subtitle: "Hide the island from screenshots and screen shares."
+                            subtitle: placement.mode == .notch
+                                ? "Hide the island from screenshots and screen shares."
+                                : "Hide the edge light and tools from screenshots and screen shares."
                         ) {
                             FeatureVideoButton(video: .screenshotProtection)
                         } trailing: {

@@ -278,6 +278,14 @@ struct HotkeyHintView: View {
         return caps.reduce(0, +) + CGFloat(max(0, caps.count - 1)) * elementSpacing
     }
 
+    /// Unpadded graphite row, including the optional gesture before the keys.
+    var graphiteRowWidth: CGFloat {
+        guard let label else { return graphiteCapsWidth }
+        let font = NSFont.systemFont(ofSize: labelFontSize, weight: .medium)
+        return ceil((label as NSString).size(withAttributes: [.font: font]).width)
+            + elementSpacing + graphiteCapsWidth
+    }
+
     /// Inter-element spacing for the active size tier.
     private var elementSpacing: CGFloat {
         switch size {

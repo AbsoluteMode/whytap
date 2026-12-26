@@ -20,7 +20,7 @@ struct IslandHoverHotkeyCell: View {
 
     var body: some View {
         Group {
-            if editor.surface == .moreTools {
+            if editor.surface == .moreTools || editor.surface == .edgeShortcuts {
                 compactCell
             } else {
                 pinnedCell
@@ -75,7 +75,7 @@ struct IslandHoverHotkeyCell: View {
     /// Keep a normal chord in a single 30 pt chip. For long chords the
     /// recorder covers one disabled neighbour, without moving any grid cell.
     private var compactCell: some View {
-        let expanded = editor.keys.count > 2
+        let expanded = editor.surface == .moreTools && editor.keys.count > 2
         let actualWidth = expanded ? width * 2 + IslandHoverControlsLayout.columnSpacing : width
         return HStack(spacing: 4) {
             Group {
@@ -114,7 +114,7 @@ struct IslandHoverHotkeyCell: View {
 
     private func button(_ action: IslandHoverHotkeyEditor.Action) -> some View {
         let save = action == .confirm
-        let compact = editor.surface == .moreTools
+        let compact = editor.surface == .moreTools || editor.surface == .edgeShortcuts
         let size: CGFloat = compact ? 21 : 26
         let label = save ? "Save hotkey for \(editor.title)" : "Cancel"
         return Button { editor.perform(action) } label: {
@@ -174,7 +174,7 @@ struct IslandHoverHotkeyHint: View {
         "Home": "arrow.up.left", "End": "arrow.down.right", "Tab": "arrow.right.to.line"
     ]
 
-    private var caps: [KeycapContent] {
+    static func compactKeys(_ contents: [KeycapContent]) -> [KeycapContent] {
         contents.map { key in
             guard case .text(let name) = key else { return key }
             guard let symbol = Self.symbols[name] else { return key }
@@ -187,6 +187,7 @@ struct IslandHoverHotkeyHint: View {
     }
 
     var body: some View {
+        let caps = Self.compactKeys(contents)
         let natural = Self.naturalWidth(contents)
         let scale = min(saved ? Self.savedScale : 1, width / max(1, natural))
         HotkeyHintView(contents: caps, style: .keycaps, size: .compact)

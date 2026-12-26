@@ -186,10 +186,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// so it cancels cleanly on teardown.
     private var meetingsEventConsumer: Task<Void, Never>?
 
-    /// Now Playing (Dynamic Island music) coordinator + controller. Held
-    /// strongly so the `weak` ref in `AppState` survives. Feature-flag
-    /// gated (`NowPlayingConfig`); when off, `start()` is a logged no-op.
-    private var nowPlayingCoordinator: NowPlayingCoordinator?
     /// Case broker socket for the bundled `whytap` helper; running app only.
     private var caseBrokerServer: CaseBrokerServer?
     private var appControlController: AppControlController?
@@ -200,7 +196,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var layoutSwitchPanel: SwitchExceptionPanel?
     private var caseApprovalCancellable: AnyCancellable?
     private var caseCardCancellable: AnyCancellable?
-    private var nowPlayingController: NowPlayingController?
 
     /// Volume ducking: smoothly lowers the system output volume while the user
     /// records voice (Drop / agent-voice) and restores it after — only if WE
@@ -508,7 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = updateController
 
         installMeetingsCoordinator()
-        installNowPlayingCoordinator()
+        installVolumeDuck()
         installCaseBroker()
         installDisplayPreferenceObserver()
         installWorkspacePowerObservers()
@@ -554,12 +549,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // is not the end of the onboarding: the relaunch continues it.
             // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
             if self?.isTerminating != true { OnboardingLaunch.finish(in: .standard) }
-            NowPlayingAutomationConsent.promptsDeferred = false
             // Released after AppKit finishes closing the window.
             DispatchQueue.main.async { self?.onboardingWindowController = nil }
         }
         onboardingWindowController = controller
-        NowPlayingAutomationConsent.promptsDeferred = true
         controller.show()
     }
 
@@ -643,9 +636,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkey?.stop()
         agentController?.stop()
         clipboardWatcher?.stop()
-        // Terminate the MediaRemote `run.pl stream` child synchronously;
-        // otherwise it outlives the app as an orphan (PPID 1).
-        nowPlayingCoordinator?.shutdown()
         // Waiting Approve prompts are denied (and the key tap removed) before the socket closes.
         caseApprovalController?.cancelAll()
         caseBrokerServer?.stop()
@@ -847,9 +837,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // quitting is processed on the next launch.
             AppState.shared.meetingsCoordinator?.resumePendingProcessingOnLaunch()
         }
-        // Now Playing: gated `start()`. `NowPlayingConfig` defaults to on;
-        // an explicit stored `false` is a logged kill-switch no-op.
-        nowPlayingCoordinator?.start()
         print("Ready. Press \(HotkeyPreferences.shared.dropVoiceShortcut.title) to start/stop recording.")
     }
 
@@ -1256,15 +1243,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             dismissDeliveryFailure: { [weak self] in
                 self?.dismissPendingDelivery()
-            },
-            musicPrevious: { [weak self] in
-                self?.nowPlayingCoordinator?.previous()
-            },
-            musicPlayPause: { [weak self] in
-                self?.nowPlayingCoordinator?.playPause()
-            },
-            musicNext: { [weak self] in
-                self?.nowPlayingCoordinator?.next()
             },
             currentLanguage: {
                 PrivacyPreferences.shared.selectedLanguage
@@ -4313,7 +4291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let dropZone = MeetingFileDropZone(
             islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
-            // The island's eye: hidden hover and music also means no drop area.
+            // Closing the eye also disables the hover drop area.
             isEnabled: { [weak coordinator] in
                 !DisplayPreferences.shared.hideIslandHoverWidgets && coordinator?.canImportAudioFiles == true
             },
@@ -4335,13 +4313,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.resumePendingProcessingOnLaunch()
     }
 
-    /// Build the Now Playing coordinator + controller and mirror the
-    /// coordinator weakly on `AppState`. Constructed unconditionally so the
-    /// launch path stays simple; the coordinator gates on
-    /// `NowPlayingConfig.isEnabled` before any polling runs. `start()` is
-    /// invoked from `startReady()` beside the meetings coordinator so it
-    /// only begins after auth + permissions match the rest of the ready
-    /// subsystems. When the flag is off, `start()` is a logged no-op.
     /// Starts the Case broker socket. Only a packaged app serves it (tests
     /// and `swift run` never do); the helper is trusted by the cdhash of
     /// `Contents/Helpers/whytap` in this same bundle. Approve requests show the
@@ -4424,22 +4395,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             os_log("case_broker start_failed", log: Self.lifecycleLog, type: .error)
         }
-    }
-
-    private func installNowPlayingCoordinator() {
-        let config = NowPlayingConfig()
-        // Pick the data source once per session: the prompt-free MediaRemote
-        // adapter when healthy, else the AppleScript fallback. The MediaRemote
-        // source starts its own streaming process inside the factory.
-        let selection = NowPlayingSourceFactory.makeSelection()
-        let controller = NowPlayingController(source: selection.source)
-        let coordinator = NowPlayingCoordinator(config: config, controller: controller)
-        self.nowPlayingController = controller
-        self.nowPlayingCoordinator = coordinator
-        AppState.shared.nowPlayingCoordinator = coordinator
-        AppState.shared.nowPlayingSourceKind = selection.kind
-
-        installVolumeDuck()
     }
 
     /// Builds the volume-duck controller (+ CoreAudio volume reader and fader)
@@ -4679,7 +4634,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             meetingImportVisible: appState.meetingImportStatus != nil,
             updateAvailable: appState.updateAvailable != nil,
             justUpdatedVisible: appState.justUpdatedVersion != nil,
-            nowPlayingActive: appState.nowPlaying != nil,
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,

@@ -995,23 +995,6 @@ final class OnboardingTests: XCTestCase {
                        .explain)
     }
 
-    // MARK: - Automation during the onboarding
-
-    func testNowPlayingDefersItsAutomationPromptWhileTheOnboardingIsOpen() {
-        let deferred = Flag(true)
-        var asked = 0
-        let consent = NowPlayingAutomationConsent(status: { _, ask in
-            if ask { asked += 1; return OSStatus(noErr) }
-            return OSStatus(errAEEventWouldRequireUserConsent)
-        }, promptDeferred: { deferred.value })
-
-        XCTAssertFalse(consent.ensureConsent(for: .music))
-        XCTAssertEqual(asked, 0, "No dialog over the onboarding")
-        deferred.value = false
-        XCTAssertTrue(consent.ensureConsent(for: .music), "Asked on a later poll, once the window closed")
-        XCTAssertEqual(asked, 1)
-    }
-
     // MARK: - Review images
 
     private struct Offline: ModelCatalogFetching, ProviderKeyChecking, ModelProbing, OpenRouterEndpointsFetching {

@@ -4,6 +4,7 @@ import SwiftUI
 /// standalone Monitor. No window activation or collector implementation here.
 @MainActor
 struct MonitorHoverPanel: View {
+    @Environment(\.islandEdgeStyle) private var edge
     @StateObject private var store: MonitorStore
     @State private var selectedID: String?
     @State private var deleting = false
@@ -52,12 +53,12 @@ struct MonitorHoverPanel: View {
                     if selectedID == nil { onBack() }
                     else { selectedID = nil }
                 }
-                .frame(width: 88, alignment: .leading)
+                .frame(width: edge ? 32 : 88, alignment: .leading)
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: edge ? .leading : .center)
                 Group {
                     if selectedID != nil {
                         Button { store.requestRefresh() } label: {
@@ -66,16 +67,17 @@ struct MonitorHoverPanel: View {
                                 .frame(width: 24, height: 24)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .modifier(EdgeButton())
                         .accessibilityLabel("Refresh dashboard")
                     } else {
                         Color.clear.frame(width: 24, height: 24)
                             .accessibilityHidden(true)
                     }
                 }
-                .frame(width: 88, alignment: .trailing)
+                .frame(width: edge ? 28 : 88, alignment: .trailing)
             }
             .frame(height: 26)
+            .padding(.horizontal, edge ? 2 : 0)
 
             Rectangle().fill(IslandInk.color.opacity(0.12)).frame(height: 1)
 
@@ -153,7 +155,7 @@ struct MonitorHoverPanel: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(Self.emptyTitle).font(.system(size: 12, weight: .semibold))
-                Text(Self.emptyText)
+                Text(edge ? "Ask your coding agent to add a dashboard for CPU, memory or GPU usage." : Self.emptyText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -162,6 +164,7 @@ struct MonitorHoverPanel: View {
                     .lineLimit(4)
             }
             .padding(.horizontal, 12)
+            .edgeContentHeight(.monitor, adding: store.dashboardError == nil ? 91 : 128)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             dashboardList
@@ -187,6 +190,7 @@ struct MonitorHoverPanel: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.trailing, Self.scrollerGutter)
+            .edgeContentHeight(.monitor, adding: store.dashboardError == nil ? 67 : 108)
         }
         .padding(.trailing, -Self.scrollerGutter)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

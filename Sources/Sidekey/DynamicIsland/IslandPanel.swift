@@ -422,6 +422,9 @@ final class IslandPanel: NSPanel {
     private let hoverHitBridge = IslandHoverHitBridge()
     private var edgeFan: EdgeFanPanel?
     private var edgePresentation: EdgePresentation?
+    // Route real pointer events against the layout applied to the host.
+    // A screen, drawer or companion change computes and installs a new one.
+    private var appliedLayout: Layout?
 
     func openEdgeFromShortcut() {
         guard isShown, EdgeFanPreferences.shared.edge != nil, edgePresentation?.fan != nil else { return }
@@ -1582,15 +1585,18 @@ final class IslandPanel: NSPanel {
     /// a collapse-triggered `refreshMouseEventRouting` can never self-wake.
     /// No payload (invariant #2).
     private func handleIslandMouseActivity() {
+        let layout = appliedLayout ?? currentLayout()
+        let cursor = NSEvent.mouseLocation
+        refreshMouseEventRouting(layout: layout, cursor: cursor)
         if edgeFan?.isVisible == true {
             if islandHovered { onIslandMouseActivity() }
             return
         }
         let zone = IslandPanelMouseEventPolicy.idleWakeZone(
-            compactFrame: currentLayout().compactFrame,
+            compactFrame: layout.compactFrame,
             padding: IslandIdleConfig.wakeZonePadding
         )
-        guard zone.contains(NSEvent.mouseLocation) else { return }
+        guard zone.contains(cursor) else { return }
         onIslandMouseActivity()
     }
 
@@ -1698,6 +1704,7 @@ final class IslandPanel: NSPanel {
     }
 
     private func apply(layout: Layout, display: Bool, expanded: Bool) {
+        appliedLayout = layout
         // A dismissing SwiftUI view still draws for 90 ms. Leave its transparent
         // host at the last visible origin until the next surface is ready.
         if layout.edge != nil, edgePresentation?.showsIsland == false, host?.edge != nil {
@@ -1757,11 +1764,6 @@ final class IslandPanel: NSPanel {
                 // still-opaque window and was eaten. `assumeIsolated` calls the
                 // @MainActor method inline without re-introducing that lag.
                 MainActor.assumeIsolated {
-                    self?.refreshMouseEventRouting()
-                    // Real mouse event → feed the idle wake (see
-                    // `handleIslandMouseActivity`). Kept out of
-                    // `refreshMouseEventRouting` so a collapse-driven refresh
-                    // never self-wakes the island.
                     self?.handleIslandMouseActivity()
                 }
             }
@@ -1770,7 +1772,6 @@ final class IslandPanel: NSPanel {
             localMouseMonitor = NSEvent.addLocalMonitorForEvents(
                 matching: Self.mouseRoutingEvents
             ) { [weak self] event in
-                self?.refreshMouseEventRouting()
                 self?.handleIslandMouseActivity()
                 return event
             }
@@ -1810,10 +1811,10 @@ final class IslandPanel: NSPanel {
     }
 
     // WHY: docs/decisions/2026-06-16-island-mouse-dead-zone.md
-    private func refreshMouseEventRouting(layout: Layout? = nil) {
+    private func refreshMouseEventRouting(layout: Layout? = nil, cursor: NSPoint = NSEvent.mouseLocation) {
         let layout = layout ?? currentLayout()
         if layout.edge != nil, let fan = edgeFan, fan.isVisible {
-            let overFan = fan.route(NSEvent.mouseLocation)
+            let overFan = fan.route(cursor)
             if edgePresentation?.showsIsland == false || (overFan && !fan.ignoresMouseEvents) {
                 if !ignoresMouseEvents { ignoresMouseEvents = true }
                 updateIslandHover(cursorOverContent: overFan)
@@ -1846,14 +1847,14 @@ final class IslandPanel: NSPanel {
         )
 
         if hoverHitBridge.blocksPillAfterTodoDrag {
-            hoverHitBridge.updateTodoDragExit(insidePill: layout.compactFrame.contains(NSEvent.mouseLocation))
+            hoverHitBridge.updateTodoDragExit(insidePill: layout.compactFrame.contains(cursor))
         }
 
         // Keep delivery of the mouse-up we own even after a drag leaves the
         // control. The bridge cancels activation on that first exit.
         let shouldIgnore = caseClosePress == nil && !hoverHitBridge.consumesPointerSequence
             && IslandPanelMouseEventPolicy.shouldIgnoreMouseEvents(
-                cursor: NSEvent.mouseLocation,
+                cursor: cursor,
                 activeFrames: activeFrames
             )
 

@@ -263,9 +263,8 @@ enum IslandMeetingCountdown {
     }
 }
 
-struct IslandMeetingRecordingSnapshot: Equatable {
-    let duration: TimeInterval
-    let levels: [Double]
+struct IslandMeetingRecordingSnapshot {
+    let meter: MeetingRecordingMeter
     let isPaused: Bool
 }
 

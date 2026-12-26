@@ -2,13 +2,13 @@ import SwiftUI
 
 /// The strip projects levels inward from the light without a hit target.
 struct EdgeMeetingMeter: View {
-    @ObservedObject var meeting: AppState
+    let meeting: AppState
     let paused: Bool
     let side: IslandPosition
 
     var body: some View {
         let vertical = !side.horizontal
-        let samples = Self.samples(meeting.meetingRecordingLevels, count: vertical ? 10 : 8)
+        let samples = paused ? [] : Self.samples(meeting.meetingRecordingLevels, count: vertical ? 10 : 8)
         Canvas { context, size in
             let center = CGPoint(x: size.width / 2, y: size.height / 2)
             context.translateBy(x: center.x, y: center.y)

@@ -30,6 +30,7 @@ import SwiftUI
 /// wallpaper.
 struct DotView: View {
     @ObservedObject var state: AppState
+    @ObservedObject private var meter: DictationMeter
     @ObservedObject var luminance: BackgroundLuminanceObserver
 
     private let containerSize: CGFloat = VoiceOrbView.canvasSize
@@ -45,14 +46,16 @@ struct DotView: View {
         state: AppState? = nil,
         luminance: BackgroundLuminanceObserver? = nil
     ) {
-        self.state = state ?? .shared
+        let source = state ?? .shared
+        self.state = source
+        self.meter = source.dictationMeter
         self.luminance = luminance ?? .shared
     }
 
     var body: some View {
         VoiceOrbView(
             mode: orbMode,
-            levels: state.audioLevels,
+            levels: meter.levels,
             isDarkBackground: luminance.isDarkBackground
         )
         .frame(width: containerSize, height: containerSize)

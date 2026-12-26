@@ -26,6 +26,7 @@ final class EdgePopupCoordinator {
 
     private var entries: [Request: Entry] = [:]
     private var layout: EdgePopupLayout?
+    private var followRevision: UInt = 0
     private(set) var translationFrames: [CGRect] = []
     var onTranslationChange: (() -> Void)?
     var commandFrames: [CGRect] {
@@ -38,8 +39,11 @@ final class EdgePopupCoordinator {
     func reserveTranslation(_ frames: [CGRect]) {
         guard translationFrames != frames else { return }
         translationFrames = frames
+        // Moving the command host may synchronously call follow(), which
+        // already placed every companion around the new translation frames.
+        let revision = followRevision
         onTranslationChange?()
-        arrange()
+        if revision == followRevision { arrange() }
     }
 
     private var feedback = EdgeFeedback()
@@ -55,6 +59,7 @@ final class EdgePopupCoordinator {
     }
 
     func follow(_ layout: EdgePopupLayout?, feedback: EdgeFeedback = EdgeFeedback()) {
+        followRevision &+= 1
         self.layout = layout
         self.feedback = feedback
         arrange()

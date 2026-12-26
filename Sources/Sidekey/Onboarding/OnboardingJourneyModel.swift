@@ -103,7 +103,7 @@ final class OnboardingVoiceSignal: ObservableObject {
         appState.$phase
             .sink { [weak self] phase in self?.phaseChanged(phase) }
             .store(in: &subscriptions)
-        appState.$audioLevels
+        appState.dictationMeter.$levels
             .sink { [weak self] levels in self?.level = Double(levels.last ?? 0) }
             .store(in: &subscriptions)
     }

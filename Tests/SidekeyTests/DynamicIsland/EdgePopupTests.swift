@@ -38,6 +38,32 @@ final class EdgePopupTests: XCTestCase {
         }
     }
 
+    func testTranslationResizePublishesOnceWithOrWithoutSynchronousFollow() {
+        let area = CGRect(x: -20000, y: -20000, width: 1200, height: 720)
+        let edge = EdgeAnchor(side: .right, fraction: 0.5)
+        var screen = IslandScreenDescriptor(uuid: nil, frame: area, visibleFrame: area,
+                                            safeAreaTopInset: 0, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+        screen.edge = edge
+        var updates = [[CGRect]]()
+        let coordinator = EdgePopupCoordinator(screen: { screen }, publish: { layout, _ in
+            updates.append(layout?.occupied ?? [])
+        })
+        let initial = EdgePopupLayout(anchor: edge)
+        coordinator.follow(initial)
+        updates.removeAll()
+        coordinator.onTranslationChange = { [weak coordinator] in coordinator?.follow(initial) }
+        let first = CGRect(x: area.midX, y: area.midY, width: 310, height: 130)
+        coordinator.reserveTranslation([first])
+        coordinator.reserveTranslation([first])
+        XCTAssertEqual(updates, [[first]])
+        coordinator.onTranslationChange = {}
+        let second = first.insetBy(dx: 0, dy: -10)
+        coordinator.reserveTranslation([second])
+        coordinator.onTranslationChange = nil
+        coordinator.reserveTranslation([])
+        XCTAssertEqual(updates, [[first], [second], []])
+    }
+
     func testOnlyAnActualConflictMovesThePanelByTheSmallestDistance() {
         let area = CGRect(x: -1800, y: -900, width: 1440, height: 900)
         for side in [IslandPosition.left, .right, .top, .bottom] {

@@ -70,6 +70,58 @@ final class EdgeFanSearchTests: XCTestCase {
         }
     }
 
+    func testTopFieldAndRingKeepSeparateHitsOnNarrowDisplays() {
+        for width: CGFloat in [360, 400, 463, 464, 640] {
+            let area = CGRect(x: -901.5, y: 18.5, width: width, height: 640)
+            for fraction: CGFloat in [0, 0.25, 0.49, 0.5, 0.51, 0.75, 1] {
+                let edge = EdgeAnchor(side: .top, fraction: fraction)
+                var field: CGRect?
+                var bounds: CGRect?
+                for page in 0...2 {
+                    var search = EdgeFanSearch(savedOffset: page)
+                    for query in ["", "е", "tasks", "ocr", "zzzzqqq"] {
+                        search.setQuery(query)
+                        let menu = EdgeFanLayout(anchor: edge, slots: saved, in: area,
+                                                 bindings: HotkeyConfiguration.defaults.edgeBindings(),
+                                                 offset: page, search: search)
+                        let rect = menu.rect(.search, open: true)
+                        let ring = menu.rect(.orb, open: true)
+                        XCTAssertFalse(rect.intersects(ring))
+                        if width >= 464 { XCTAssertEqual(rect.midY, ring.midY) }
+                        for x in [rect.minX + 1, rect.maxX - 1] {
+                            XCTAssertEqual(menu.target(at: CGPoint(x: x, y: rect.midY), open: true), .search)
+                        }
+                        if let field, let bounds {
+                            XCTAssertEqual(rect, field)
+                            XCTAssertEqual(menu.menuBounds, bounds)
+                        }
+                        field = rect
+                        bounds = menu.menuBounds
+                        for target in menu.buttons where target != .search {
+                            let button = menu.rect(target, open: true, magnified: true)
+                            XCTAssertFalse(button.intersects(rect) || button.intersects(ring))
+                            XCTAssertTrue(menu.menuBounds.contains(button))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testHoverPreparationKeepsTheFieldDetachedAndEachSessionStartsEmpty() {
+        let model = EdgeFanModel()
+        model.prepareSearchField()
+        model.prepareSearchField()
+        XCTAssertNil(model.search)
+        let field = model.makeSearchField()
+        XCTAssertNil(field.window)
+        XCTAssertNil(field.currentEditor())
+        field.stringValue = "tasks"
+        let next = model.makeSearchField()
+        XCTAssertFalse(field === next)
+        XCTAssertEqual(next.stringValue, "")
+    }
+
     func testFilteringKeepsTheEditorAndTheFirstVerticalSlotStill() throws {
         for side in [IslandPosition.right, .left] {
             for fraction: CGFloat in [0, 0.3, 0.77, 1] {

@@ -17,7 +17,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/NativeAgentProvider.swift
     confirmed_at: 2026-12-23
-related: [../project.md]
+related: [../project.md, 2026-12-23-agent-connectors.md]
 ---
 
 # Use only Whytap Agent for interactive requests
@@ -56,7 +56,8 @@ wait for explicit Agent model setup before sending a request.
 
 ## Consequences
 
-The Agent uses its built-in tools. Voice input keeps its speech route.
+The Agent uses its built-in tools and [connectors](2026-12-23-agent-connectors.md)
+the user approves. Voice input keeps its speech route.
 To-do connectors, Case registrations and external Whytap plugin connections
 remain independent.
 

@@ -25,6 +25,7 @@ final class AppControlController {
     private let planner: @MainActor () -> PlannerStore
     /// Set only where the broker gates these operations by `HarnessAccessGate`.
     private let meetings: AppControlMeetings?
+    private let connectors: SourcesController?
     private let agentWorkspace: () -> String
     /// The island's tools and their hotkeys, through the Settings stores.
     private let toolbox: AppControlToolbox
@@ -40,6 +41,7 @@ final class AppControlController {
          identity: AppBuildIdentity = .current,
          activity: (() -> AppControlValue)? = nil, screenCapture: AgentScreenCapture? = nil,
          planner: (@MainActor () -> PlannerStore)? = nil, meetings: AppControlMeetings? = nil,
+         connectors: SourcesController? = nil,
          googleCalendarReview: @escaping () -> Bool = { GoogleCalendarReviewSession.current.isActive },
          agentWorkspace: @escaping () -> String = { AgentDaemonWorkingDirectory.url().path },
          layout: (@MainActor () -> HoverLayoutStore)? = nil,
@@ -48,6 +50,7 @@ final class AppControlController {
          fillers: (@MainActor () -> FillerTermsStore)? = nil,
          subtitleEngine: SubtitleAudioTranslate.Choice = SubtitleAudioTranslate.Choice()) {
         self.meetings = meetings
+        self.connectors = connectors
         self.subtitleEngine = subtitleEngine
         self.toolbox = AppControlToolbox(layout: layout ?? { HoverLayoutStore.shared },
                                          hotkeys: hotkeys ?? { HotkeyPreferences.shared })
@@ -87,6 +90,9 @@ final class AppControlController {
         }
         defer { if writes { mutating = false } }
         switch request.operation {
+        case "connectors_list", "connector_propose":
+            guard let connectors else { return .failure("unavailable", "Agent connectors are unavailable.") }
+            return connectors.handleConnectorRequest(request)
         case "capture_screen":
             return await screenCapture.handle(args)
         // WHY: .project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md

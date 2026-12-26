@@ -126,6 +126,84 @@ final class AppControlMCPServerTests: XCTestCase {
         return try XCTUnwrap(JSONDecoder().decode(AppControlValue.self, from: Data(reply.utf8)).object?["result"]?.object)
     }
 
+    func test_connector_tools_are_external_only_and_carry_exact_draft_metadata() throws {
+        var sent: [AppControlRequest] = []
+        let server = AppControlMCPServer { request in sent.append(request); return .success(.null) }
+        let names = ["whytap_connectors_list", "whytap_connector_propose"]
+        let screen = AppControlMCPServer(screenOnly: true) { _ in
+            XCTFail("No connector calls on the screen server")
+            return .success(.null)
+        }
+        for name in names {
+            let tool = try XCTUnwrap(AppControlMCPServer.tools.first { $0.object?["name"] == .string(name) }?.object)
+            XCTAssertTrue(AppControlMCPServer.pluginTools.contains(.object(tool)))
+            XCTAssertFalse(AppControlMCPServer.nativeTools.contains { $0.object?["name"] == .string(name) })
+            XCTAssertFalse(AppControlMCPServer.agentGuide.contains(name))
+            XCTAssertEqual(tool["annotations"]?.object?["readOnlyHint"], .bool(name == names.first))
+            XCTAssertEqual(tool["inputSchema"]?.object?["additionalProperties"], .bool(false))
+            let call = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\#(name)"}}"#
+            XCTAssertTrue(try XCTUnwrap(screen.handle(line: call)).contains("Unknown tool"))
+        }
+        let drafts: [[String: AppControlValue]] = [
+            ["name": .string("Orders"), "command": .string("node"), "args": .array([.string("/example/mcp.js")]),
+             "secretEnv": .array([.string("DB_URL")])],
+            ["name": .string("Issues"), "url": .string("https://example.test/mcp"),
+             "secretHeaders": .array([.string("Authorization")])],
+            ["name": .string("API repo"), "folder": .string("/Users/test/API repo")]
+        ]
+        _ = try toolCall(server, "whytap_connectors_list", .object([:]))
+        for arguments in drafts {
+            let answer = try toolCall(server, "whytap_connector_propose", .object(arguments))
+            XCTAssertEqual(answer["isError"], .bool(false))
+        }
+        XCTAssertEqual(sent, [AppControlRequest("connectors_list")] + drafts.map { AppControlRequest("connector_propose", arguments: $0) })
+    }
+
+    func test_connector_shape_errors_never_reach_the_app_or_echo_arguments() throws {
+        let server = AppControlMCPServer { _ in XCTFail("Unexpected broker call"); return .success(.null) }
+        let hidden = AppControlValue.string("private-fixture")
+        let invalid: [[String: AppControlValue]] = [
+            ["name": hidden],
+            ["name": hidden, "url": .string(" "), "command": .string("node")],
+            ["name": hidden, "folder": .string("/example"), "secretEnv": .array([])],
+            ["name": hidden, "folder": .string("/example"), "url": .string("https://example.test")],
+            ["name": hidden, "url": .string("https://example.test"), "secretHeaders": .object(["Authorization": hidden])],
+            ["name": hidden, "command": .string("node"), "args": .array([.int(1)])],
+            ["name": hidden, "command": .string("node"), "env": .object(["TOKEN": hidden])],
+            ["name": hidden, "command": .string("node"), "secretEnv": .array([.string(" ")])],
+            ["name": hidden, "command": .string("node"), "secretHeaders": .array([])],
+            ["name": hidden, "command": .string("node"), "approve": .bool(true)]
+        ]
+        for arguments in invalid {
+            let answer = try toolCall(server, "whytap_connector_propose", .object(arguments))
+            XCTAssertEqual(answer["isError"], .bool(true))
+            XCTAssertFalse(String(decoding: try JSONEncoder().encode(answer), as: UTF8.self).contains("private-fixture"))
+        }
+        let answer = try toolCall(server, "whytap_connectors_list", .object(["query": hidden]))
+        XCTAssertEqual(answer["isError"], .bool(true))
+    }
+
+    func test_connector_cli_accepts_only_stdin_proposals() {
+        let client = Client()
+        let command = AppControlCommand(client: client)
+        var outputs: [String] = []
+        func run(_ args: [String], _ lines: [String]) -> Int32 {
+            var input = lines.makeIterator()
+            return command.run(args: args, readLine: { input.next() }, write: { outputs.append($0) })
+        }
+        let propose = ["propose-connector", "-"]
+        XCTAssertEqual(run(["connectors"], []), 2)
+        XCTAssertEqual(run(["propose-connector", #"{"name":"private-fixture","command":"node"}"#], []), 2)
+        XCTAssertEqual(run(propose, [#"{"name":"private-fixture","command":"node","token":"private-fixture"}"#]), 1)
+        XCTAssertEqual(run(propose, ["{", String(repeating: " ", count: 16_384), "}"]), 2)
+        XCTAssertTrue(client.requests.isEmpty)
+        XCTAssertFalse(outputs.joined().contains("private-fixture"))
+        XCTAssertEqual(run(propose, ["{", #""name": "Shop", "folder": "/tmp/Shop""#, "}"]), 0)
+        XCTAssertEqual(client.requests, [.appControl(.init("connector_propose", arguments: [
+            "name": .string("Shop"), "folder": .string("/tmp/Shop")
+        ]))])
+    }
+
     func test_drop_edit_is_listed_and_preserves_boolean_values_and_expected() throws {
         let tools = AppControlMCPServer.tools.compactMap(\.object)
         let get = try XCTUnwrap(tools.first { $0["name"] == .string("whytap_get_settings") })

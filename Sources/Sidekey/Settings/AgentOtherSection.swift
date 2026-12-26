@@ -22,9 +22,9 @@ enum AgentOtherSection {
     static let subtitle = "Ask by text or voice. Shortcuts in Hotkeys."
     static let actionsTitle = "Allow file edits and commands"
     static let actionsSubtitle = "Review messages, file edits and commands in the island. Turn off to limit the Agent to reading and answering."
-    static let actionsBypassedSubtitle = "Bypass mode skips Agent confirmations. Turn off file edits and commands to limit the Agent to reading and answering."
+    static let actionsBypassedSubtitle = "Turn off file edits and commands to limit the Agent to reading and answering."
     static let bypassTitle = "Bypass mode"
-    static let bypassSubtitle = "The Agent can send messages, edit files and run commands without asking. Case still requires confirmation to delete projects."
+    static let bypassSubtitle = "The Agent can edit files and run commands without asking. Sending through connectors and deleting Case projects still require confirmation."
 
     /// The shortcuts are on only after the user has set up Whytap Agent.
     static func isOn(enabled: Bool, activeProvider: CLIProviderID?) -> Bool {

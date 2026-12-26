@@ -1,7 +1,8 @@
 import Foundation
 import WhytapCaseKit
 
-/// The plugin's full catalog, called in process. Application requests use
+/// The plugin's shared catalog, called in process. Connector setup belongs to
+/// external coding clients. Application requests use
 /// AppControlController and Case requests use the registered Agent's broker.
 /// WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md
 ///
@@ -45,7 +46,7 @@ enum NativeAgentAppControl {
         name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
     }
 
-    static let tools: [Tool] = AppControlMCPServer.pluginTools.compactMap { value in
+    static let tools: [Tool] = AppControlMCPServer.nativeTools.compactMap { value in
         guard let tool = value.object, let name = tool["name"]?.string,
               name.hasPrefix(prefix) || name.hasPrefix("case_"),
               let description = tool["description"]?.string, let schema = tool["inputSchema"] else { return nil }

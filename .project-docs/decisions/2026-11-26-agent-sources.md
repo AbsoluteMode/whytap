@@ -32,14 +32,13 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Assistant/SourcesControllerTests.swift
     confirmed_at: 2026-11-26
-related: [2026-10-22-native-agent.md, 2026-11-27-agent-sources-gated.md]
+related: [2026-10-22-native-agent.md, 2026-11-27-agent-sources-gated.md, 2026-12-23-agent-connectors.md]
 ---
 
 # The Agent searches connected sources, read tools only
 
-> Gated off since 2026-11-27: `AgentSourcesGate.isEnabled` is false until
-> the owner decides whether the feature stays. See
-> `2026-11-27-agent-sources-gated.md`.
+> Hidden on 2026-11-27 and restored as [Agent connectors](2026-12-23-agent-connectors.md)
+> with support for independent reads across sources.
 
 ## Context
 

@@ -463,7 +463,7 @@ enum FeatureCatalog {
                                          .agentLinkInsert, .agentLinkOpen, .agentLinkNext, .agentLinkPrevious],
                 activation: .userSwitch, place: .screen,
                 about: "A helper for quick jobs on your Mac. Use its shortcut to type a request, or its voice shortcut to say it. "
-                    + "The answer appears in the island; links and files in it can be opened or pasted.",
+                    + "Use Connectors to search your services and repositories. Open links and files from the answer in the island.",
                 clipCaption: "The shortcut, “Find my last invoice PDF”, then open it or paste its path.",
                 examples: [
                     "Find my last invoice PDF in Downloads",

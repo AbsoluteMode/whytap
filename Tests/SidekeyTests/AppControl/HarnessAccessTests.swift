@@ -184,11 +184,23 @@ final class HarnessAccessTests: XCTestCase {
         XCTAssertTrue(AppControlMeetings.operations.isSubset(of: HarnessAccessGate.gatedOperations))
     }
 
+    func testConnectorNamesNeedTheCallingHarnessGrantButInertProposalsReadNothing() async {
+        prompt.answer = .deny
+        let denied = await read("connectors_list")
+        XCTAssertEqual(denied?.data.object?["code"], .string("access_denied"))
+        processes.add(600, parent: 500)
+        processes.add(901, parent: 600)
+        let script = await read("connectors_list", from: 901)
+        XCTAssertEqual(script?.data.object?["code"], .string("unsupported_client"))
+        let pending = await read("connector_propose", from: 901)
+        XCTAssertNil(pending)
+    }
+
     // MARK: Dictation lists (Vocab, Filler)
 
     func test_dictation_list_writes_are_gated_like_meetings() async {
         XCTAssertEqual(HarnessAccessGate.gatedOperations,
-                       AppControlMeetings.operations.union(["vocab_add", "filler_add", "vocab_remove", "filler_remove"]))
+                       AppControlMeetings.operations.union(["vocab_add", "filler_add", "vocab_remove", "filler_remove", "connectors_list"]))
         prompt.answer = .deny
         for operation in ["vocab_add", "filler_add", "vocab_remove", "filler_remove"] {
             let answer = await read(operation)

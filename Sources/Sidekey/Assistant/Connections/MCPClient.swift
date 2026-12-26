@@ -9,8 +9,8 @@ struct MCPToolInfo: Codable, Hashable, Sendable {
     var readOnlyHint: Bool?
     var destructiveHint: Bool?
 
-    /// Pinning: an approved tool whose name, description, schema or hints
-    /// change must be approved again. WHY: .project-docs/decisions/2026-11-26-agent-sources.md
+    /// A change in the definition invalidates outstanding calls and decisions.
+    /// WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
     var pinHash: String {
         MCPHash.sha256([name, title ?? "", description, inputSchema.canonicalJSON,
                         readOnlyHint.map(String.init) ?? "-", destructiveHint.map(String.init) ?? "-"]

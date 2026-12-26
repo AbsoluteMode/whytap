@@ -1427,12 +1427,21 @@ Hover capsules and materials:
   0 failures; 21 renders) covers the earlier 139x64/457 pt layout. WHY:
   .project-docs/decisions/2026-10-17-native-hover-glass.md
 
-Monitor inside hover:
-  Monitor registry kind is inlinePanel and HoverSlotRouter resolves
+Dash (stored tool identifier monitor):
+  DashPresenter resolves a task's optional dashID against MonitorStore. Both
+  Tasks and the picker use MonitorWindowController for one resizable document.
+  DashWebView renders self-contained HTML, CSS and SVG using nonpersistent
+  WebKit with page scripts off. Its isolated height observer sizes the window
+  until a manual resize. Task data contains the ID only. The saved JSON is
+  reread while open, without starting SSH for a custom report. Existing widgets
+  and Server status keep inline access and gain the window action.
+  WHY: docs/decisions/2026-12-26-dash-handoff.md
+
+  Dash registry kind is inlinePanel and HoverSlotRouter resolves
   .openPanel(.monitor). Capsule, catalog search and feature hotkeys all open
   MonitorHoverPanel in the same compact-width drawer: dashboard picker -> Server
   status or custom dashboard -> Back to picker -> Tools. The 2026-10-18 user
-  clarification keeps the Monitor heading and centers it precisely, using equal
+  clarification keeps the Dash heading and centers it precisely, using equal
   88 pt navigation/refresh slots. Do not remove the heading or grow the drawer
   with dashboard count. IslandView .controls/.monitor share
   controlsHoverPanelHeight(toolCount:): six tools give a 243 pt host band/235 pt
@@ -1445,8 +1454,8 @@ Monitor inside hover:
   The view starts MonitorStore when shown and stops it on disappearance;
   Refresh calls requestRefresh and reuses existing collectors/snapshot rendering.
   Hover launch and the legacy openMonitor callback both request inline .monitor
-  with programmatic expansion; neither opens a window. The legacy window class
-  is retained for compatibility only. Every picker row, Server status included,
+  with programmatic expansion. Selecting a document opens its own window.
+  Every picker row, Server status included,
   has an ×. The picker rows have no context menu or chevron. The scroller sits
   in the right margin beside the cards. The row and × show hover, press and focus
   only while enabled. The × asks first
@@ -2292,7 +2301,7 @@ row chevron leads a tool to its feature's screen (HoverFeatureView.feature(for:)
 Drop's tiles to Drop, Record and Notes to Meeting Notes), else to Toolbox. WHY:
 .project-docs/decisions/2026-11-26-every-feature-in-features.md
 
-Hover, Notify and Monitor are features with their own screens too. Hover
+Hover, Notify and Dash are features with their own screens too. Hover
 (HoverFeatureView) lists the island's tools in HoverLayoutStore order with
 Settings pinned last, then the tools that are off. The list is not dragged:
 tools are reordered in the island (below). A tool's switch removes it or puts
@@ -2300,7 +2309,7 @@ it back before Settings; Move Up/Down/to Top are in its menu and VoiceOver
 actions. The island observes the same store, so it changes at once. The
 chevron shows the tool's ToolboxHotkeyBlock and the way to its settings; a
 tool that is off keeps its shortcut and stays in island search. Notify and
-Monitor are Not set up until an agent connected a source or a dashboard.
+Dash are Not set up until an agent connected a source or a dashboard.
 Their screens show the shortcut, an Open button for the island panel, the
 sources (NotificationSourcesGroups: Meeting notes and the connected ones, each with its switch and sound) or the
 dashboards with freshness (a MonitorStore that is only read, never started,

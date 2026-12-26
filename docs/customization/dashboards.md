@@ -1,50 +1,65 @@
-# Custom monitoring dashboards
+# Dash
 
-The Monitor feature consumes declarative JSON snapshots compatible with
-ez-monitor. A collector obtains real measurements and replaces the snapshot;
-the renderer only displays data. Snapshot content cannot execute a shell command,
-install software or grant access to a server.
+Open **Dash** from the tool picker, search or the feature shortcut. Choose a
+board. HTML documents open in their own resizable window. Native widgets and
+**Server status** open inline for a quick look. Use the diagonal arrows to
+expand a native board, or Back to return to the list. A fresh installation
+has no demo data. The existing `monitor` tool ID and Monitor folder stay in use.
 
-## Open Monitor in hover
+## Hand off a result to Tasks
 
-Select Monitor from the hover capsule, catalog search or its feature hotkey.
-All three use `.openPanel(.monitor)` and show `MonitorHoverPanel` in the same
-compact-width drawer. The drawer follows the actual island width (310/312-point
-examples) and matches the normal controls height for the current saved tool
-count. Both modes use `controlsHoverPanelHeight(toolCount:)`: six tools give a
-243-point host band/235-point content; three tools give 167/159 points. Music
-adds 50 points to the host band for its strip and gap. The picker stays within
-that height and scrolls vertically when more dashboards are available.
+Ask a coding agent to make a Dash for a specific task. Save one JSON file per
+board in the current user’s Library under
+`Application Support/com.rootwise.sidekey/Monitor/dashboards/`.
+Give the board a stable ID. Use that ID for revisions so the task always opens
+the current result. Use a new ID for a separate report. Private snapshots stay
+outside the repository. No collector or app rebuild is needed for a report.
 
-Keep the Monitor heading visible and precisely centered. Equal 88-point slots
-for Back and Refresh center the heading independently of button content. Choose
-a dashboard; **Back** returns to the picker, then
-**Tools** returns to the capsules. Monitor starts with no dashboards: the
-picker then says "No dashboards yet" and to ask a coding agent to add one.
-**Server status** is listed only after servers are set up (see
-[Server status](#server-status)). The picker shows dashboard choices rather
-than agent setup instructions or local paths; setup belongs in this guide.
-Refresh uses the existing store. The panel starts polling when shown
-and stops it on disappearance, reusing `MonitorStore` and the existing collectors.
-No hover launch opens a separate window; the legacy `openMonitor` callback also
-requests the inline panel. The old standalone window class is retained only for
-compatibility. Inline `compactPresentation` stacks server CPU/RAM/load/GPU
-metrics vertically and uses one flexible custom-widget column; standalone
-presentation keeps its existing defaults. The store and polling are shared.
+```json
+{
+  "id": "print-sales",
+  "title": "Print sales",
+  "preferredWidth": 860,
+  "html": "<style>main{padding:24px} strong{font-size:3rem}</style><main>April sales<br><strong>$48,240</strong></main>"
+}
+```
 
-The inline view does not change snapshot validation, collector permissions or
-private storage. Historical 2.2.3 verification passed 2,947 tests (8 skipped,
-0 failures) and offscreen layout/text checks for the earlier wider drawer;
-actual native-pointer and Monitor-button interaction was not tested live. The
-historical 2.2.4 compact-candidate checks passed 69 focused tests and the full
-2,947-test suite
-(8 skipped, 0 failures), plus 18 capsule/search-layout offscreen renders at
-310/312 points. Those renders do not exercise live Monitor buttons. Earlier
-standalone-window verification does not prove the inline route or the compact
-presentation or the later Monitor height/header changes. Current verification
-is recorded in the [hover decision](../../.project-docs/decisions/2026-10-17-native-hover-glass.md).
-Production acceptance stays separate. Do not show GUI test windows over the
-user's work; use offscreen checks.
+The `html` string owns the whole document. Use inline CSS, SVG, data images,
+embedded fonts, media queries and native HTML controls such as `details`.
+Give each disclosure a unique, stable HTML id to keep its open state and
+keyboard focus when its figures change. Use a natural document height,
+readable contrast and visible focus, hover
+and pressed states. Escape data before inserting it into markup. Board scripts,
+external resources, file access and outbound navigation are unavailable.
+For a live report, the collector replaces the snapshot on disk. Keep any
+measurement times or stale warnings visible in your document.
+
+See the self-contained [sales report](dash-examples/print-sales.html) at 860 pt
+and [shoot plan](dash-examples/golden-hour.html) at 400 pt. Both use sample data.
+Put the complete contents of the HTML file in `html` as a JSON string.
+Use `validate-dashboard` and `install-dashboard` below. Validate the saved ID
+and title, then attach it to the requested task.
+
+```sh
+W=/Applications/Whytap.app/Contents/Helpers/whytap
+"$W" todo list
+"$W" todo set 1A2B3C4D --dash print-sales
+"$W" todo list --all
+```
+
+Use the actual task ID. The MCP equivalent is `whytap_todo_update` with
+`id` and `dashID`. In **Tasks**, expand a task and choose **Attach Dash…**
+to select an existing board. **Open Dash** opens that board directly. The
+arrow beside it changes or detaches the link. Detaching with `--no-dash`
+or `dashID: null` leaves the board intact. The link stores only the ID.
+If the file is missing or deleted, restore that board or attach a different one.
+
+## Native widgets
+
+Dash also reads the existing ez-monitor JSON snapshots. A separate collector
+updates any live measurements. The picker starts polling on appearance and
+stops on dismissal. Selecting a report from Tasks reads local board files
+without polling configured SSH servers.
 
 Generate a disconnected starting point:
 
@@ -54,7 +69,7 @@ python3 scripts/customize.py scaffold-dashboard --id custom-server-status --titl
 
 ## Copy prompt in Settings
 
-**Settings → Features → Monitor** lists the dashboards with their freshness
+**Settings → Features → Dash** lists the dashboards with their freshness
 and has a Copy prompt card (Claude Code, Codex, Cursor, Antigravity). The
 prompt carries this Mac's Monitor paths and the contract below
 (`Settings/Features/CodingAgentPrompt.swift`); update it when the contract
@@ -66,8 +81,9 @@ changes. Settings only reads the files and never polls servers.
 | --- | --- |
 | `id`, `title` | Stable dashboard ID and display title |
 | `subtitle`, `systemImage` | Description and SF Symbol name |
-| `preferredWidth`, `preferredHeight` | Native window size in points |
+| `preferredWidth`, `preferredHeight` | Initial size in points. HTML accepts 160–10000 per axis and fits height to content |
 | `accentHex` | Optional six-digit accent color |
+| `html` | Self-contained document in place of native widgets |
 | `updatedAt` | Optional ISO 8601 timestamp from the collector |
 | `staleAfterSeconds` | Freshness window, default 60 seconds |
 | `widgets` | Ordered array of widget objects |
@@ -99,7 +115,7 @@ connection configuration belong in the user's application data, outside Git.
 4. Set `updatedAt` from the actual measurement time. Show source failures, absent
    GPU support and stale values explicitly. Keep the last useful snapshot without
    claiming that it refreshed.
-5. Inspect Monitor, choose the dashboard and verify it against the same source.
+5. Inspect Dash, choose the dashboard and verify it against the same source.
 
 ## Validate and install
 
@@ -119,10 +135,10 @@ freshness; an old timestamp displays stale data.
 
 ## Delete a dashboard
 
-In Monitor's dashboard list, click the **×** on the dashboard's row. Every
+In Dash, click the **×** on the dashboard's row. Every
 dashboard, Server status included, is deleted the same way. The
 confirmation's default button
-is Cancel. Confirming removes the board from Monitor on this Mac: its ID is
+is Cancel. Confirming removes the board from Dash on this Mac: its ID is
 recorded in `Monitor/removed-dashboards.json` (`{"removed": ["<id>"]}`) and the
 snapshot files with that ID are removed from `Monitor/dashboards/`. The board
 stays deleted when its collector writes the snapshot again, including after a
@@ -148,7 +164,7 @@ WHY:
 
 Server status (CPU, memory and GPU readings of your servers) is optional and
 is not a default dashboard. Whytap never creates its configuration. The board
-is listed in Monitor only while local `Monitor/servers.json` names at least
+is listed in Dash only while local `Monitor/servers.json` names at least
 one server and the board was not deleted; a missing file or an empty `servers`
 list means no row, no screen and no connection: a check already under way
 for servers that were removed or replaced is cancelled. A `servers.json` that cannot

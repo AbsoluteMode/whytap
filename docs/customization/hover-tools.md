@@ -76,7 +76,7 @@ All paths below start at `Sources/Sidekey/`.
    adding it does not authorize replacing the user's existing selections.
 7. Use `HoverToolPresentation` for real mode/language/recording status, not a
    store read inside the control or an invented Enabled status for navigation.
-   Monitor is `.inlinePanel` / `.openPanel(.monitor)` for every hover launcher;
+   Dash is `.inlinePanel` / `.openPanel(.monitor)` for every hover launcher;
    keep its dashboard picker and Back flow inside the drawer. Brightness is
    `.inlinePanel` / `.openPanel(.brightness)`, offered from the catalog and
    search only, with the capsule title Display. Its strip is shorter than the
@@ -106,7 +106,7 @@ scrolling preserves and reaches tool 13+, all drawer/search/inline-panel native
 hit regions match the compact island width, and music uses that same width.
 Cover 310-point and 312-point examples, including fractional capsule widths;
 History's 300-point reservation must fit its 280-point preview plus eight-point
-gap with zero drawer overhang. Check pure status updates and Monitor picker -> dashboard -> Back in the same drawer.
+gap with zero drawer overhang. Check pure status updates and Dash picker -> native dashboard -> Back in the same drawer.
 Open Display (Brightness) from a lower row and check that the drawer stays open while the
 pointer moves up to the strip, also quickly from the third row. Fake devices and
 a fake display table cover the backlight and Extra in tests, and a fake tap covers

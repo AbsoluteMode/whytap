@@ -148,6 +148,15 @@ $W todo set 1A2B3C4D --project Whytap --status "Testing"
 $W todo set 1A2B3C4D --no-project
 ```
 
+### Dash handoff
+
+Expand a task and choose **Attach Dash…**. **Open Dash** goes straight to
+the current board, including from History. The menu beside it lets you
+replace or detach it. An agent can [create a board](customization/dashboards.md)
+and link its ID with `whytap todo set TASK_ID --dash BOARD_ID`. Detach with
+`--no-dash`. Neither operation changes the task status or deletes a board.
+Older builds can discard the optional attachment if they resave the task.
+
 ### Subtasks and statuses
 
 You can nest subtasks up to five levels deep in Tasks,

@@ -26,11 +26,13 @@ public final class TodoCommand {
                    A task may also carry "source", "from", "link" (https), "ref", "summary" and "note".
                whytap todo log ID "<what came in or was done>" [--source NAME] [--from WHO]
                whytap todo set ID [--project NAME | --no-project] [--title TEXT] [--status TEXT | --no-status] [--parent ID | --top]
+                                  [--dash BOARD_ID | --no-dash]
                whytap todo done ID      (closes the task and all its open subtasks)
                whytap todo reopen ID
                whytap todo list [--all]
         A new project name creates the project. Subtasks inherit their parent’s project.
-        IDs are full task ids or a unique prefix of at least 8 characters.
+        Task IDs are full task ids or a unique prefix of at least 8 characters.
+        --dash attaches a local Dash by its full id. --no-dash detaches it and keeps the board.
         """
 
     public func run(args: [String], readLine: () -> String? = { Swift.readLine() },
@@ -112,9 +114,11 @@ public final class TodoCommand {
             guard let id = rest.first, !id.hasPrefix("--") else { return nil }
             rest.removeFirst()
             guard let title = take("--title"), let status = take("--status"), let parent = take("--parent"),
-                  let project = take("--project") else { return nil }
+                  let project = take("--project"), let dash = take("--dash") else { return nil }
             let clearStatus = flag("--no-status"), top = flag("--top"), clearProject = flag("--no-project")
-            guard rest.isEmpty, !(clearStatus && status != nil), !(top && parent != nil), !(clearProject && project != nil) else { return nil }
+            let clearDash = flag("--no-dash")
+            guard rest.isEmpty, !(clearStatus && status != nil), !(top && parent != nil),
+                  !(clearProject && project != nil), !(clearDash && dash != nil) else { return nil }
             var arguments: [String: AppControlValue] = ["id": .string(id)]
             if let title { arguments["title"] = .string(title) }
             if let status { arguments["status"] = .string(status) }
@@ -123,6 +127,8 @@ public final class TodoCommand {
             if top { arguments["parentID"] = .null }
             if let project { arguments["project"] = .string(project) }
             if clearProject { arguments["project"] = .null }
+            if let dash { arguments["dashID"] = .string(dash) }
+            if clearDash { arguments["dashID"] = .null }
             return ("todo_update", arguments)
         case "log":
             guard let id = rest.first, !id.hasPrefix("--") else { return nil }

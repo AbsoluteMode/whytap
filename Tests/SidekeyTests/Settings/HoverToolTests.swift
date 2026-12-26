@@ -52,7 +52,7 @@ final class HoverToolTests: XCTestCase {
     }
 
     func test_monitor_opens_an_inline_dashboard_panel() {
-        XCTAssertEqual(HoverToolRegistry.info(for: .monitor).title, "Monitor")
+        XCTAssertEqual(HoverToolRegistry.info(for: .monitor).title, "Dash")
         XCTAssertEqual(HoverToolRegistry.info(for: .monitor).kind, .inlinePanel)
         XCTAssertEqual(HoverSlotRouter.effect(for: .monitor), .openPanel(.monitor))
     }

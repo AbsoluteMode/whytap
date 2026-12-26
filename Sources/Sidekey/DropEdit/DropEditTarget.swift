@@ -86,6 +86,7 @@ struct DropEditTarget {
     private var terminalOrigin: DropEditTerminal.Origin?
     private var terminal: DropEditTerminal?
     private(set) var terminalRowEnds: [Int]?
+    private var pasteProbe: DropEditDiagnostics.PasteProbe?
 
     // A short extension typed during capture stays in the editor. Verify the
     // old Drop and that extension again at paste without keeping the keystrokes.
@@ -226,6 +227,8 @@ struct DropEditTarget {
            count == 0 || (count == 1 && field.text(NSRange(location: 0, length: 1)) == "\n") {
             return text.isEmpty && count == length ? .ready : .empty
         }
+        pasteProbe?.observe(count: count, expectedCount: length, selection: selection,
+                            expectedCaret: expectedSelection.location)
         // Returning the caret cannot repair a changed draft.
         guard count == length else { return .length }
         guard selection == expectedSelection else { return .selection }
@@ -444,10 +447,11 @@ struct DropEditTarget {
     }
 
     /// The paste event is asynchronous even after the paste engine returns.
-    func confirmed(afterShortening: Bool = false) async -> Self? {
+    func confirmed(afterShortening: Bool = false, probe: DropEditDiagnostics.PasteProbe? = nil) async -> Self? {
         var retainedBreak = false
         for _ in 0..<12 {
             if Task.isCancelled { return nil }
+            probe?.beginAttempt()
             var candidate = self
             if let row = field.terminalRow, field.focused(),
                let selection = field.selection(), let count = field.count(),
@@ -465,7 +469,11 @@ struct DropEditTarget {
             // AX can publish the words and caret one update before removing
             // a blank paragraph's <br>. Only a still-present break needs a
             // second matching read. Never adjust a confirmed draft later.
-            if candidate.matches() {
+            candidate.pasteProbe = probe
+            let result = candidate.check()
+            candidate.pasteProbe = nil
+            probe?.record(result)
+            if result == .ready {
                 if !mayConsumeEmptyLine || candidate.length == NSMaxRange(range) || retainedBreak {
                     return candidate
                 }

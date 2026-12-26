@@ -26,8 +26,12 @@ When Chromium supplies only frames, the text and its parent can report
 the exact same viewport at many intermediate scroll positions. Keep
 the line advance from before paste and use the revealed end of the last
 line as the initial estimate. Observe vertical wheel movement over the
-field while its offer or recording watcher lives. Bound the offset by the
-measured paragraph and recalibrate at either visible edge. A scrollbar
+field while its offer or recording watcher lives. For Codex, follow
+[Chromium's macOS wheel conversion](https://chromium.googlesource.com/chromium/src/+/main/components/input/web_input_event_builders_mac.mm)
+for continuous input and its
+[Cocoa tick size](https://chromium.googlesource.com/chromium/src/+/main/ui/events/cocoa/cocoa_event_utils.h)
+for a discrete wheel. Bound the offset by the measured paragraph and
+recalibrate at either visible edge. A scrollbar
 drag or a programmatic scroll between identical clipped frames can still
 be invisible to Accessibility. Leave host accessibility settings alone.
 This path needs no screen capture and stores no scroll history.

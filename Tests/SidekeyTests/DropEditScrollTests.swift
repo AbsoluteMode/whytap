@@ -173,6 +173,19 @@ final class DropEditScrollTests: XCTestCase {
         XCTAssertNil(geometry())
     }
 
+    func testCodexScrollPreservesTrackpadPointsAndDiscreteWheelTicks() throws {
+        // Construct events in memory only. Never post them to a window.
+        for amount: Int32 in [1, -3] {
+            for unit: CGScrollEventUnit in [.pixel, .line] {
+                let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: unit, wheelCount: 1,
+                                               wheel1: amount, wheel2: 0, wheel3: 0))
+                let event = try XCTUnwrap(NSEvent(cgEvent: cg))
+                let expected = CGFloat(amount) * (unit == .pixel ? 1 : 40)
+                XCTAssertEqual(DropEditScroll.distance(event, inCodex: true), expected, accuracy: 0.01)
+            }
+        }
+    }
+
     func testDoubleClippingKeepsTheFirstMeasuredBaselineWithFractionalScroll() throws {
         let rect = CGRect(x: 100, y: 120, width: 600, height: 120)
         let scroll = DropEditScroll()

@@ -307,7 +307,7 @@ final class DropEditGlow {
         overlay.orderFrontRegardless()
         overlay.displayIfNeeded()
         if firstFrame || (target.scroll.moving && !loggedScroll) {
-            let codex = NSRunningApplication(processIdentifier: target.recipient.pid)?.bundleIdentifier == "com.openai.codex"
+            let codex = DropEditScroll.isCodex(target.recipient.pid)
             let visible = rects.filter { $0.intersects(box) }.count
             let fitted = lines.first?.resolvedFont != nil
             loggedScroll = target.scroll.moving

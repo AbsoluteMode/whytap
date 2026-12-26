@@ -19,19 +19,36 @@ final class DropEditScroll {
         return lastMovement.duration(to: .now) < .milliseconds(180)
     }
 
+    static func isCodex(_ pid: pid_t) -> Bool {
+        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.openai.codex"
+    }
+
+    static func distance(_ event: NSEvent, inCodex: Bool) -> CGFloat {
+        guard let cg = event.cgEvent else { return 0 }
+        if inCodex {
+            // Chromium's WebMouseWheelEventBuilder uses the point delta
+            // only for continuous devices. A discrete Cocoa tick is 40 px.
+            if cg.getIntegerValueField(.scrollWheelEventIsContinuous) == 0 {
+                return event.deltaY * 40
+            }
+            return CGFloat(cg.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
+        }
+        return event.hasPreciseScrollingDeltas ? event.scrollingDeltaY
+            : CGFloat(cg.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
+    }
+
     /// Observe only wheel movement over this application's verified editor.
     /// The caller removes the passive monitor with the offer/recording watcher.
     func observe(_ target: DropEditTarget) -> Any? {
         guard target.field.element != nil, let area = target.field.frame?(), !area.isEmpty else { return nil }
         frame = area
         let pid = target.recipient.pid
+        let codex = Self.isCodex(pid)
         return NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self, let point = event.cgEvent?.location, self.frame?.contains(point) == true,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                   event.modifierFlags.intersection([.command, .control, .shift]).isEmpty else { return }
-            let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY
-                : CGFloat(event.cgEvent?.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) ?? 0)
-            self.move(by: dy)
+            self.move(by: Self.distance(event, inCodex: codex))
         }
     }
 

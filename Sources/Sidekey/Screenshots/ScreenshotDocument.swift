@@ -233,6 +233,20 @@ enum ScreenshotRenderer {
     }
 }
 
+extension VNImageRequestHandler {
+    /// Vision's synchronous perform keeps working after the Swift task is cancelled
+    /// unless all requests in the current batch receive cancel() too.
+    func performCancellable(_ requests: [VNRequest]) async throws {
+        try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            try perform(requests)
+        } onCancel: {
+            for request in requests { request.cancel() }
+        }
+        try Task.checkCancellation()
+    }
+}
+
 enum ScreenshotTextDetector {
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "Screenshot")
 
@@ -273,35 +287,31 @@ enum ScreenshotTextDetector {
         if !languages.isEmpty { recognition.recognitionLanguages = languages }
         try useCPU(recognition)
         let input = try recognitionImage(image)
-        return try await withTaskCancellationHandler {
-            try Task.checkCancellation()
-            let start = ContinuousClock.now
-            defer {
-                let elapsed = start.duration(to: .now).components
-                let milliseconds = Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15
-                os_log("screenshot_ocr phase=%{public}@ width=%{public}d height=%{public}d vision_ms=%{public}.1f",
-                       log: log, type: .info, String(describing: phase), Int32(input.width), Int32(input.height), milliseconds)
-            }
-            try VNImageRequestHandler(cgImage: input, options: [:]).perform([recognition])
-            try Task.checkCancellation()
-            return (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-        } onCancel: {
-            recognition.cancel()
+        let start = ContinuousClock.now
+        defer {
+            let elapsed = start.duration(to: .now).components
+            let milliseconds = Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15
+            os_log("screenshot_ocr phase=%{public}@ width=%{public}d height=%{public}d vision_ms=%{public}.1f",
+                   log: log, type: .info, String(describing: phase), Int32(input.width), Int32(input.height), milliseconds)
         }
+        try await VNImageRequestHandler(cgImage: input, options: [:]).performCancellable([recognition])
+        return (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
     /// Avoid the accurate recognizer's per-build cold start. An isolated-glyph pass
     /// supplements fast text regions without loading that model.
-    static func boxes(_ image: CGImage) throws -> [CGRect] {
-        let image = try recognitionImage(image)
+    static func boxes(_ original: CGImage) async throws -> [CGRect] {
+        try Task.checkCancellation()
+        let image = try recognitionImage(original)
         let detection = VNDetectTextRectanglesRequest()
         detection.reportCharacterBoxes = false
         let recognition = fastRequest()
         try useCPU(detection)
-        try VNImageRequestHandler(cgImage: image, options: [:]).perform([detection, recognition])
+        try await VNImageRequestHandler(cgImage: image, options: [:]).performCancellable([detection, recognition])
         let boxes = (detection.results ?? []).map(\.boundingBox) + (recognition.results ?? []).map(\.boundingBox)
         try Task.checkCancellation()
-        return boxes + (try ScreenshotGlyphDetector.boxes(in: image, excluding: boxes))
+        if try ScreenshotGlyphCoverage.canSkipContours(in: original, boxes: boxes) { return boxes }
+        return boxes + (try await ScreenshotGlyphDetector.boxes(in: image, excluding: boxes))
     }
 
     static func fastRequest() -> VNRecognizeTextRequest {

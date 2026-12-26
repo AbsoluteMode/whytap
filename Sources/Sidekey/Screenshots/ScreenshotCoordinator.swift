@@ -3,8 +3,24 @@ import ScreenCaptureKit
 import os.log
 
 enum ScreenshotCaptureConfiguration {
-    /// Shot captures our own windows too. Exclude only protected Case banners
-    /// that already exist, without instantiating the island or an alert.
+    enum Failure: Error { case displayUnavailable }
+
+    static func validateDisplays(_ screens: [CGDirectDisplayID], available: Set<CGDirectDisplayID>) throws {
+        guard !screens.isEmpty, !screens.contains(0), Set(screens).isSubset(of: available) else {
+            throw Failure.displayUnavailable
+        }
+    }
+
+    @MainActor
+    static func excludedWindowIDs(in windows: [NSWindow]) -> Set<CGWindowID> {
+        let ink = windows.compactMap { window -> CGWindowID? in
+            guard window.isVisible, ScreenshotEditInk.isEditPanel(window) else { return nil }
+            return CGWindowID(exactly: window.windowNumber)
+        }
+        return protectedCaseWindowIDs(in: windows).union(ink)
+    }
+
+    /// Inspect existing banners without instantiating the island or an alert.
     @MainActor
     static func protectedCaseWindowIDs(in windows: [NSWindow]) -> Set<CGWindowID> {
         Set(windows.compactMap { window in
@@ -167,6 +183,9 @@ final class ScreenshotCoordinator: NSObject {
             return
         }
         previousApp = environment.frontmostApplication()
+        // Freeze Edit before the shortcut can change focus or its animation ends.
+        let ink = captureOverride == nil ? ScreenshotEditInk.capture(in: NSApp.windows,
+            protected: PrivacyPreferences.shared.screenshotProtectionEnabled) : nil
         let token = UUID(); generation = token; activityChanged(true)
         setPreparing(true)
         displayLayout = Self.currentDisplayLayout()
@@ -183,20 +202,34 @@ final class ScreenshotCoordinator: NSObject {
                     // Freeze the visible screen before ordering editor windows or releasing
                     // Hover. Include Whytap's own visible surfaces, like Apple's area capture.
                     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                    for screen in NSScreen.screens {
-                        guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
-                              let display = content.displays.first(where: { $0.displayID == id }) else { continue }
-                        let protected = ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: NSApp.windows)
-                        let excluded = protected.isEmpty ? [] : content.windows.filter { protected.contains($0.windowID) }
+                    try Task.checkCancellation()
+                    guard self.generation == token else { return }
+                    let screens = NSScreen.screens
+                    let ids = screens.map { ScreenshotDisplayLayout(screen: $0).id }
+                    try ScreenshotCaptureConfiguration.validateDisplays(ids, available: Set(content.displays.map(\.displayID)))
+                    let protected = ScreenshotCaptureConfiguration.excludedWindowIDs(in: NSApp.windows)
+                    let excluded = protected.isEmpty ? [] : content.windows.filter { protected.contains($0.windowID) }
+                    for (screen, id) in zip(screens, ids) {
+                        guard let display = content.displays.first(where: { $0.displayID == id }) else {
+                            throw ScreenshotCaptureConfiguration.Failure.displayUnavailable
+                        }
                         let filter = SCContentFilter(display: display, excludingWindows: excluded)
                         let config = ScreenshotCaptureConfiguration.make(contentRect: filter.contentRect, pointPixelScale: filter.pointPixelScale)
                         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                         try Task.checkCancellation()
                         guard self.generation == token else { return }
-                        snapshots.append((screen, image))
+                        let frame: CGImage
+                        if let ink, !PrivacyPreferences.shared.screenshotProtectionEnabled {
+                            frame = try await ink.applying(to: image, screen: screen.frame)
+                            try Task.checkCancellation()
+                            guard self.generation == token else { return }
+                        } else { frame = image }
+                        snapshots.append((screen, frame))
                     }
                 }
-                guard !snapshots.isEmpty else { throw ScreenshotImageError.rendering }
+                guard !snapshots.isEmpty, self.displayLayout == Self.currentDisplayLayout() else {
+                    throw ScreenshotCaptureConfiguration.Failure.displayUnavailable
+                }
                 guard self.generation == token else { return }
                 self.captureDeadlineTask?.cancel(); self.captureDeadlineTask = nil
                 self.present(snapshots)
@@ -205,7 +238,13 @@ final class ScreenshotCoordinator: NSObject {
             } catch {
                 guard self.generation == token else { return }
                 self.cancel(reason: "capture_failed")
-                self.captureFailure("Check Screen Recording access for Whytap in System Settings, then try again.")
+                if error is ScreenshotCaptureConfiguration.Failure {
+                    self.captureFailure("A display is unavailable. Check the display connection and try again.")
+                } else if (error as NSError).domain == SCStreamErrorDomain && (error as NSError).code == SCStreamError.Code.userDeclined.rawValue {
+                    self.captureFailure("Check Screen Recording access for Whytap in System Settings, then try again.")
+                } else {
+                    self.captureFailure("Couldn’t capture the screen. Try taking the screenshot again.")
+                }
             }
         }
     }
@@ -253,7 +292,7 @@ final class ScreenshotCoordinator: NSObject {
                 }
                 if self.selectedCanvas == nil {
                     self.selectedCanvas = canvas
-                    for other in self.windows where other !== canvas.window { other.orderOut(nil) }
+                    Self.releaseOtherDisplays(&self.windows, keeping: canvas.window)
                     self.createToolbar(for: canvas)
                 }
                 self.positionToolbar()
@@ -267,6 +306,19 @@ final class ScreenshotCoordinator: NSObject {
         }
         let underPointer = windows.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? windows.first
         underPointer?.makeKey(); underPointer?.makeFirstResponder(underPointer?.contentView)
+    }
+
+    /// Undo stays on the selected display. Drop other canvases and their backing
+    /// images as soon as their windows become unreachable to the user.
+    static func releaseOtherDisplays(_ windows: inout [ScreenshotCapturePanel], keeping selected: NSWindow?) {
+        guard let selected, windows.contains(where: { $0 === selected }) else { return }
+        windows.removeAll { panel in
+            guard panel !== selected else { return false }
+            panel.orderOut(nil)
+            panel.contentView = nil
+            panel.close()
+            return true
+        }
     }
 
     private func createToolbar(for canvas: ScreenshotCanvas) {
@@ -362,7 +414,7 @@ final class ScreenshotCoordinator: NSObject {
                     let image = try ScreenshotRenderer.image(source: source, size: size, annotations: annotations, crop: rect)
                     let boxes: [CGRect]
                     if mode == .textAndNumbers {
-                        boxes = try ScreenshotTextDetector.boxes(image)
+                        boxes = try await ScreenshotTextDetector.boxes(image)
                         guard !boxes.isEmpty else { throw ScreenshotImageError.noText }
                     } else { boxes = [CGRect(x: 0, y: 0, width: 1, height: 1)] }
                     try Task.checkCancellation()
@@ -384,7 +436,7 @@ final class ScreenshotCoordinator: NSObject {
 
     func perform(_ command: ScreenshotCommand) {
         if case .cancel = command { cancel(); return }
-        guard let canvas = selectedCanvas, !canvas.selection.isEmpty else { return }
+        guard let canvas = selectedCanvas, canvas.canExportSelection else { return }
         if canvas.busy {
             if case .copy = command, let reason = copyWaitReason {
                 copyAfterProcessing = true
@@ -409,33 +461,23 @@ final class ScreenshotCoordinator: NSObject {
         copyWaitReason = download ? "Download" : nil
         canvas.busy = true
         task = Task { [weak self, weak canvas] in
-            do {
-                let worker = Task.detached(priority: .userInitiated) { () throws -> (Data, URL?) in
-                    try Task.checkCancellation()
-                    let image = try ScreenshotRenderer.image(source: source, size: size, annotations: annotations, crop: crop)
-                    let bytes = try ScreenshotDownload.png(image, scale: CGFloat(source.width) / size.width)
-                    try Task.checkCancellation()
-                    let url = try download ? ScreenshotDownload.write(bytes, directory: FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)) : nil
-                    return (bytes, url)
-                }
-                let (bytes, url) = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
-                guard let self, let canvas, self.generation == token, !Task.isCancelled else { return }
-                canvas.busy = false; self.copyWaitReason = nil
-                if let url {
-                    self.report("Downloaded to Downloads as “\(url.lastPathComponent)”", canvas: canvas)
-                    NSAccessibility.post(element: canvas, notification: .announcementRequested,
-                                         userInfo: [.announcement: canvas.message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
-                    if self.copyAfterProcessing { self.copyAfterProcessing = false; self.perform(.copy) }
-                } else {
-                    let board = NSPasteboard.general; board.clearContents()
-                    guard board.setData(bytes, forType: .png) else { throw ScreenshotImageError.rendering }
-                    self.cancel()
-                }
-            } catch {
-                guard let self, let canvas, self.generation == token else { return }
-                canvas.busy = false
-                self.copyWaitReason = nil; self.copyAfterProcessing = false
-                self.report(download ? "Couldn’t download to Downloads. Check folder access and free space, then try again." : error.localizedDescription, canvas: canvas)
+            let result = await ScreenshotPNGExport.perform(download: download, prepare: {
+                let image = try ScreenshotRenderer.image(source: source, size: size, annotations: annotations, crop: crop)
+                try Task.checkCancellation()
+                return try ScreenshotDownload.png(image, scale: CGFloat(source.width) / size.width)
+            }, copyRequested: { self?.copyAfterProcessing == true }, isCurrent: { self?.generation == token })
+            guard let self, let canvas, self.generation == token, !Task.isCancelled else { return }
+            canvas.busy = false; self.copyWaitReason = nil; self.copyAfterProcessing = false
+            switch result {
+            case .copied: self.cancel()
+            case .saved(let url, let copyFailed):
+                let message = "Downloaded to Downloads as “\(url.lastPathComponent)”"
+                    + (copyFailed ? " · Couldn’t copy the image. Try copying again." : "")
+                self.report(message, canvas: canvas)
+                NSAccessibility.post(element: canvas, notification: .announcementRequested,
+                                     userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+            case .failed(let message): self.report(message, canvas: canvas)
+            case .discarded: break
             }
         }
     }

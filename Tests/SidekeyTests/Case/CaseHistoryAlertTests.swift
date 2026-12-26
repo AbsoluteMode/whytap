@@ -48,6 +48,13 @@ final class CaseHistoryAlertTests: XCTestCase {
         let island = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         defer { island.orderOut(nil) }
         XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(island))
+        let ink = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        ink.identifier = NSUserInterfaceItemIdentifier("DropEditGlow")
+        ink.sharingType = .none
+        defer { ink.orderOut(nil) }
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(ink))
+        let inkID = try XCTUnwrap(CGWindowID(exactly: ink.windowNumber))
+        XCTAssertNil(ScreenshotEditInk.capture(in: [ink], protected: true))
         let notice = CaseHistoryNotice(id: UUID(), keyID: UUID(), source: .codex,
             project: "Demo Shop", name: "OPENAI_API_KEY", timestamp: Date(), read: false)
         let card = CaseHistoryCard(notice: notice, logo: NSImage(size: .init(width: 19, height: 19)), maxWidth: 540)
@@ -70,6 +77,8 @@ final class CaseHistoryAlertTests: XCTestCase {
                 let id = try XCTUnwrap(CGWindowID(exactly: panel.windowNumber))
                 let excluded = ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: NSApp.windows)
                 XCTAssertEqual(excluded, island.sharingType == .none ? [id] : [])
+                XCTAssertEqual(ScreenshotCaptureConfiguration.excludedWindowIDs(in: [island, panel, ink]),
+                               excluded.union([inkID]))
             }
             panel.show(card, under: frame, matching: island) { XCTFail("Cancelled presentation completed") }
             try checkVisiblePanel()

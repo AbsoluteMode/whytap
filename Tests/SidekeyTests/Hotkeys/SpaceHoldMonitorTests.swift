@@ -416,6 +416,26 @@ final class SpaceHoldMonitorTests: XCTestCase {
 
     // MARK: - Escape while armed → cancel (discard), no transcribe
 
+    func testShotEscapeAndRepeatsPreserveHeldDropUntilRelease() {
+        var released = 0
+        var cancelled = 0
+        let monitor = makeMonitor(onHotkeyReleased: { released += 1 }, onCancel: { cancelled += 1 })
+        _ = monitor.handleTapEvent(type: .keyDown, keyCode: CGKeyCode(kVK_Space), isRepeat: false)
+        monitor.fireThreshold()
+
+        ShotHotkeyRouting.isActive = true
+        defer { ShotHotkeyRouting.isActive = false }
+        let escape = CGKeyCode(kVK_Escape)
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyDown, keyCode: escape, isRepeat: false), .passThrough)
+        ShotHotkeyRouting.isActive = false
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyDown, keyCode: escape, isRepeat: true), .swallow)
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyUp, keyCode: escape, isRepeat: false), .passThrough)
+        XCTAssertEqual(cancelled, 0)
+        XCTAssertEqual(released, 0)
+        _ = monitor.handleTapEvent(type: .keyUp, keyCode: CGKeyCode(kVK_Space), isRepeat: false)
+        XCTAssertEqual(released, 1)
+    }
+
     func test_escape_while_armed_cancels_without_transcribe() {
         var released = 0
         var cancelled = 0

@@ -1,5 +1,7 @@
 import AppKit
+import ImageIO
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 import WhytapCaseKit
 
 /// One requested frame, captured by the signed app so TCC belongs to Whytap.
@@ -40,7 +42,9 @@ final class AgentScreenCapture {
                 try Task.checkCancellation()
                 let (display, image) = try await capture(displayID)
                 try Task.checkCancellation()
-                pending.finish(Self.encode(image, displayID: display))
+                let response = try await Self.encode(image, displayID: display)
+                try Task.checkCancellation()
+                pending.finish(response)
             } catch {
                 pending.finish(Task.isCancelled
                     ? .failure("cancelled", "Screen capture cancelled.")
@@ -61,7 +65,7 @@ final class AgentScreenCapture {
         }
     }
 
-    private final class Pending {
+    @MainActor private final class Pending {
         private var result: AppControlResponse?
         private var continuation: CheckedContinuation<AppControlResponse, Never>?
         func wait() async -> AppControlResponse {
@@ -87,7 +91,8 @@ final class AgentScreenCapture {
         guard let display = content.displays.first(where: { $0.displayID == target }) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let excluded = ScreenshotCaptureConfiguration.excludedWindowIDs(in: NSApp.windows)
+        let filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { excluded.contains($0.windowID) })
         let configuration = ScreenshotCaptureConfiguration.make(contentRect: filter.contentRect, pointPixelScale: filter.pointPixelScale)
         let scale = min(1, 1920 / Double(max(configuration.width, configuration.height)))
         configuration.width = max(1, Int(Double(configuration.width) * scale))
@@ -96,14 +101,28 @@ final class AgentScreenCapture {
         return (target, try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration))
     }
 
-    static func encode(_ image: CGImage, displayID: CGDirectDisplayID) -> AppControlResponse {
-        let bitmap = NSBitmapImageRep(cgImage: image)
+    // Leave the main actor free to deliver the deadline or cancellation during
+    // compression. Keeping this in the caller's task also cancels quality retries.
+    nonisolated static func encode(_ image: CGImage, displayID: CGDirectDisplayID,
+                                   jpeg: @Sendable (CGImage, Double) -> Data? = { makeJPEG($0, quality: $1) }) async throws -> AppControlResponse {
         for quality in [0.8, 0.55, 0.3] {
-            if let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: quality]), data.count <= 2_000_000 {
-                return .success(.object(["mimeType": .string("image/jpeg"), "image": .string(data.base64EncodedString()),
-                                         "width": .int(image.width), "height": .int(image.height), "display_id": .int(Int(displayID))]))
-            }
+            try Task.checkCancellation()
+            let data = jpeg(image, quality)
+            try Task.checkCancellation()
+            guard let data, data.count <= 2_000_000 else { continue }
+            return .success(.object(["mimeType": .string("image/jpeg"), "image": .string(data.base64EncodedString()),
+                                     "width": .int(image.width), "height": .int(image.height), "display_id": .int(Int(displayID))]))
         }
         return .failure("image_too_large", "The screen image is too large. Try a different display.")
+    }
+
+    private nonisolated static func makeJPEG(_ image: CGImage, quality: Double) -> Data? {
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
     }
 }

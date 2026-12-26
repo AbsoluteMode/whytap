@@ -1,5 +1,7 @@
 import AppKit
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import os.log
 
 /// Polls `NSPasteboard.general.changeCount` on a 500ms timer and saves
@@ -11,13 +13,13 @@ import os.log
 ///
 /// Pure-logic classification (`classify`) is exposed as a static for
 /// unit-testing without hitting the real pasteboard. `handleChange`
-/// performs the actual store insert and is also testable in isolation.
+/// checks suppression and queues accepted copies for persistence.
 @MainActor
 final class ClipboardWatcher {
     /// Kind variant produced by `classify`. The poller turns this into
     /// the matching SQLite insert; the variant carries the raw bytes /
     /// metadata so the watcher does not have to re-read the pasteboard.
-    enum Kind: Equatable {
+    enum Kind: Equatable, Sendable {
         case text(String)
         case image(Data, String)  // raw image bytes, file extension (e.g. "png")
         case fileURLs([URL])
@@ -74,12 +76,10 @@ final class ClipboardWatcher {
     /// negligible.
     static let pollIntervalSeconds: TimeInterval = 0.5
 
-    /// Thumbnail size for clipboard images. Square, 64pt — matches the
-    /// strip card preview area without forcing the watcher to re-render
-    /// each time the strip opens.
-    static let thumbnailSidePoints: CGFloat = 64
+    /// The strip card is 64 pt at up to 2×. Preserve the image's aspect ratio.
+    private nonisolated static let thumbnailMaxPixels = 128
 
-    private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "clipboard")
+    private nonisolated static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "clipboard")
 
     private let store: SQLiteHistoryStore
     private let assetsDirectory: URL
@@ -88,11 +88,21 @@ final class ClipboardWatcher {
     private let maxEntries: Int
     private let pasteboard: NSPasteboard
     private let reader: @Sendable (NSPasteboard) -> PasteboardSnapshotInput
+    private let thumbnail: @Sendable (Data) -> Data?
 
     /// The content of a copy is read here, never on the main thread: the
     /// app that owns the clipboard may answer late or not at all.
     // WHY: .project-docs/decisions/2026-12-10-clipboard-remote-copies.md
     private let readQueue = DispatchQueue(label: "com.rootwise.sidekey.clipboard.read", qos: .userInitiated)
+
+    /// All kinds share one FIFO so a small text copy cannot overtake a
+    /// screenshot. Stop can drain accepted copies independently of a
+    /// pasteboard owner that may never answer.
+    private let writeQueue = DispatchQueue(
+        label: "com.rootwise.sidekey.clipboard.write", qos: .default, autoreleaseFrequency: .workItem
+    )
+    private let pendingWrites = DispatchGroup()
+    private var discardPendingRead = false
 
     /// When the read in flight started; `nil` while none is. One read at a
     /// time: a source that never answers costs one parked thread, and
@@ -120,6 +130,7 @@ final class ClipboardWatcher {
         clock: @escaping () -> Date = Date.init,
         maxEntries: Int = ClipboardWatcher.defaultMaxEntries,
         pasteboard: NSPasteboard = .general,
+        thumbnail: @escaping @Sendable (Data) -> Data? = { ClipboardWatcher.makeThumbnail(from: $0) },
         readSnapshot: @escaping @Sendable (NSPasteboard) -> PasteboardSnapshotInput = {
             ClipboardWatcher.readSnapshot(from: $0)
         }
@@ -131,6 +142,7 @@ final class ClipboardWatcher {
         self.maxEntries = maxEntries
         self.pasteboard = pasteboard
         self.reader = readSnapshot
+        self.thumbnail = thumbnail
         self.lastSeenChangeCount = pasteboard.changeCount
     }
 
@@ -175,7 +187,14 @@ final class ClipboardWatcher {
     func stop() {
         pollTimer?.invalidate()
         pollTimer = nil
+        discardPendingRead = true
+        waitForPendingWrites()
         os_log("clipboard_watcher_stopped", log: Self.log, type: .info)
+    }
+
+    /// Shutdown and test barrier. No writes depend on the main thread.
+    func waitForPendingWrites() {
+        pendingWrites.wait()
     }
 
     // MARK: - Polling
@@ -208,6 +227,9 @@ final class ClipboardWatcher {
             }
             return
         }
+        // Under disk pressure keep at most one full snapshot in flight.
+        // Leave the change unseen so the next tick retries the current copy.
+        guard pendingWrites.wait(timeout: .now()) == .success else { return }
         os_log(
             "clipboard_watcher_delta last=%{public}d current=%{public}d",
             log: Self.log,
@@ -216,6 +238,7 @@ final class ClipboardWatcher {
             current
         )
         readStartedAt = clock()
+        discardPendingRead = false
         stalledReadLogged = false
         let reader = self.reader
         readQueue.async { [weak self] in
@@ -227,7 +250,7 @@ final class ClipboardWatcher {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.readStartedAt = nil
-                    guard settled else { return }
+                    guard settled, !self.discardPendingRead else { return }
                     self.handleChange(snapshot: snapshot, changeCount: current)
                 }
             }
@@ -246,7 +269,9 @@ final class ClipboardWatcher {
         let text = pb.string(forType: .string)
 
         let png = pb.data(forType: .png)
-        let tiff = pb.data(forType: .tiff)
+        // PNG wins classification. Avoid requesting a second, potentially
+        // much larger representation from the owner of a screenshot.
+        let tiff = png?.isEmpty == false ? nil : pb.data(forType: .tiff)
 
         let urls: [URL]
         if let items = pb.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] {
@@ -385,6 +410,12 @@ final class ClipboardWatcher {
         )
 
         let now = clock()
+        writeQueue.async(group: pendingWrites) {
+            self.persist(kind, at: now)
+        }
+    }
+
+    private nonisolated func persist(_ kind: Kind, at now: Date) {
         do {
             switch kind {
             case .text(let s):
@@ -398,7 +429,8 @@ final class ClipboardWatcher {
                 )
             case .image(let bytes, let ext):
                 let uuid = UUID()
-                let thumb = Self.makeThumbnail(from: bytes) ?? bytes
+                // The original belongs only in the sidecar, even on decode failure.
+                let thumb = thumbnail(bytes) ?? Data()
                 let id = try store.insertClipboardImageEntry(
                     createdAt: now,
                     uuid: uuid,
@@ -439,37 +471,23 @@ final class ClipboardWatcher {
 
     // MARK: - Thumbnails
 
-    /// Renders a 64×64 PNG thumbnail from arbitrary image bytes. Returns
-    /// the original bytes if NSImage can't decode them (the strip still
-    /// renders the full image fallback in that case).
+    /// Decode straight to a bounded thumbnail. ImageIO applies orientation
+    /// without AppKit focus, a full-size image cache or a second render.
     nonisolated static func makeThumbnail(from data: Data) -> Data? {
-        guard let image = NSImage(data: data) else { return nil }
-
-        let side = thumbnailSidePoints
-        let targetSize = NSSize(width: side, height: side)
-        let thumb = NSImage(size: targetSize)
-
-        thumb.lockFocus()
-        defer { thumb.unlockFocus() }
-
-        let sourceRect = NSRect(origin: .zero, size: image.size)
-        let targetRect = NSRect(origin: .zero, size: targetSize)
-        NSColor.clear.setFill()
-        targetRect.fill()
-        image.draw(
-            in: targetRect,
-            from: sourceRect,
-            operation: .copy,
-            fraction: 1.0
-        )
-
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: thumbnailMaxPixels,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        let output = NSMutableData()
         guard
-            let tiff = thumb.tiffRepresentation,
-            let rep = NSBitmapImageRep(data: tiff),
-            let png = rep.representation(using: .png, properties: [:])
-        else {
-            return nil
-        }
-        return png
+            let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+            let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
     }
 }

@@ -6,15 +6,16 @@ import Vision
 /// original pixels. No synthetic pixels are ever added to the exported image.
 // WHY: .project-docs/decisions/2026-10-20-screenshot-toolbar.md
 enum ScreenshotGlyphDetector {
-    static func boxes(in image: CGImage, excluding known: [CGRect]) throws -> [CGRect] {
+    static func boxes(in image: CGImage, excluding known: [CGRect]) async throws -> [CGRect] {
         let request = VNDetectContoursRequest()
         request.detectsDarkOnLight = true; request.maximumImageDimension = 2048
         try ScreenshotTextDetector.useCPU(request)
-        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        try await VNImageRequestHandler(cgImage: image, options: [:]).performCancellable([request])
         var pending = request.results?.first?.topLevelContours ?? [], candidates: [CGRect] = []
         let width = CGFloat(image.width), height = CGFloat(image.height)
         var inspected = 0
         while let contour = pending.popLast(), inspected < 8192 {
+            try Task.checkCancellation()
             inspected += 1
             pending.append(contentsOf: contour.childContours)
             let box = contour.normalizedPath.boundingBox
@@ -60,9 +61,10 @@ enum ScreenshotGlyphDetector {
         }
         guard let atlasImage = atlas.makeImage() else { throw ScreenshotImageError.rendering }
         let recognition = ScreenshotTextDetector.fastRequest()
-        try VNImageRequestHandler(cgImage: atlasImage, options: [:]).perform([recognition])
+        try await VNImageRequestHandler(cgImage: atlasImage, options: [:]).performCancellable([recognition])
         var characters: [Int: [Character]] = [:]
         for observation in recognition.results ?? [] {
+            try Task.checkCancellation()
             guard let candidate = observation.topCandidates(1).first, candidate.confidence >= 0.2 else { continue }
             let text = candidate.string
             var index = text.startIndex

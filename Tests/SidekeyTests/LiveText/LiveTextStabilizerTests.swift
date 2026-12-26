@@ -106,6 +106,23 @@ final class LiveTextStabilizerTests: XCTestCase {
         XCTAssertEqual(feed(texts), texts)
     }
 
+    func testKeepingTheVisiblePrefixOrClearingTheLineCancelsAPendingCorrection() {
+        for (visible, next) in [
+            ("Привет. Спасибо за", "Привет. Спасибо за помощь"),
+            ("Привет. Спасибо за", ""),
+            ("", "Новое начало"),
+        ] {
+            var stabilizer = LiveTextStabilizer()
+            stabilizer.reset("Привет. Спасибо за")
+            _ = stabilizer.shows("Привет.", now: 1)
+            XCTAssertTrue(stabilizer.isWaiting)
+            XCTAssertEqual(stabilizer.arrived(next, visible: visible, now: 1.1), next)
+            XCTAssertEqual(stabilizer.shown, next)
+            XCTAssertFalse(stabilizer.isWaiting)
+            XCTAssertNil(stabilizer.settled(now: 10))
+        }
+    }
+
     func testAnEarlierShorterSnapshotIsNotShown() {
         XCTAssertEqual(
             feed(["один два три", "один два три четыре", "один два три", "один два три четыре пять"]),

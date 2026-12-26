@@ -176,7 +176,7 @@ final class IslandLiveTextTickerModel {
         // replaces. Holding those made the line stand still. A change that
         // begins in the last two visible characters, or in marks and spaces
         // only, is shown at once.
-        let kept = zip(visible, text).prefix { $0 == $1 }.count
+        let kept = LiveTextTicker.commonPrefixLength(visible, text)
         let changed = visible.dropFirst(kept)
         let provisional = changed.count <= Self.unheldTailCharacters ||
             changed.allSatisfy { $0.isPunctuation || $0.isWhitespace }
@@ -195,8 +195,8 @@ final class IslandLiveTextTickerModel {
         let oldEdges = edges
         let oldWidth = revealedWidth
         ticker.textArrived(text, now: now)
-        measure()
         guard wingWidth > 0, oldShown > 0 else {
+            measure()
             slide = 0
             gap = 0
             return
@@ -211,6 +211,7 @@ final class IslandLiveTextTickerModel {
         let shortest = min(oldShown, shown)
         var prefix = 0
         while prefix < shortest, oldCharacters[prefix] == characters[prefix] { prefix += 1 }
+        measure(keeping: prefix)
         var suffix = 0
         while suffix < shortest - prefix,
               oldCharacters[oldShown - 1 - suffix] == characters[shown - 1 - suffix] { suffix += 1 }
@@ -275,14 +276,18 @@ final class IslandLiveTextTickerModel {
         return edges[count] + fraction * nextWidth
     }
 
-    private func measure() {
-        edges = [0]
-        edges.reserveCapacity(ticker.characters.count + 1)
-        var x: CGFloat = 0
-        for character in ticker.characters {
+    private func measure(keeping prefix: Int = 0) {
+        // The font and per-character widths are fixed for this line. Reuse the
+        // exact prefix from show(), including the edge after its last letter.
+        var next: [CGFloat] = []
+        next.reserveCapacity(ticker.characters.count + 1)
+        next.append(contentsOf: edges.prefix(prefix + 1))
+        var x = edges[prefix]
+        for character in ticker.characters.dropFirst(prefix) {
             x += width(of: character)
-            edges.append(x)
+            next.append(x)
         }
+        edges = next
     }
 
     private func width(of character: Character) -> CGFloat {
@@ -333,6 +338,10 @@ final class IslandLiveTextTickerModel {
         while first > 0, glyphX(at: first) > -24 { first -= 1 }
 
         context.drawLayer { layer in
+            // Resolve repeated letters once in this layer. The next frame can have
+            // a different display scale, text weight or language.
+            let style = layer
+            var glyphs: [Unicode.Scalar: GraphicsContext.ResolvedText] = [:]
             for index in first..<count {
                 let character = ticker.characters[index]
                 guard !character.isWhitespace else { continue }
@@ -340,13 +349,21 @@ final class IslandLiveTextTickerModel {
                 let x = glyphX(at: index)
                 let solid = Self.smooth((progress - 0.5) / 0.5)
                 if solid > 0.01 {
-                    layer.opacity = solid * Self.textOpacity
-                    layer.draw(
-                        Text(String(character))
+                    // A single scalar is an exact key. Keep composed characters
+                    // intact, including combining marks and emoji modifiers.
+                    let scalars = character.unicodeScalars
+                    let key = scalars.count == 1 ? scalars.first : nil
+                    let glyph: GraphicsContext.ResolvedText
+                    if let key, let resolved = glyphs[key] {
+                        glyph = resolved
+                    } else {
+                        glyph = style.resolve(Text(String(character))
                             .font(.system(size: Self.fontSize, weight: .medium))
-                            .foregroundColor(.white),
-                        at: CGPoint(x: x, y: middle), anchor: .leading
-                    )
+                            .foregroundColor(.white))
+                        if let key { glyphs[key] = glyph }
+                    }
+                    layer.opacity = solid * Self.textOpacity
+                    layer.draw(glyph, at: CGPoint(x: x, y: middle), anchor: .leading)
                 }
                 if progress < 1 {
                     drawGrains(

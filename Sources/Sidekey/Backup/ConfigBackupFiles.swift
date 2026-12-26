@@ -33,11 +33,10 @@ actor ConfigBackupFiles {
         guard files.count <= 1000 else { throw ConfigBackupError.tooLarge }
         // A bad version must not hide all the remaining healthy versions. Keep
         // unreadable files on disk; do not prune or reset them on a read error.
-        let keyring = Dictionary(keys.map { (ConfigBackupArchive.keyID($0), $0) }, uniquingKeysWith: { first, _ in first })
+        let keyring = ConfigBackupArchive.Keyring(keys)
         return files.compactMap { file -> ConfigBackupSnapshot? in
-            guard let data = try? Self.readFile(file), let envelope = try? ConfigBackupArchive.readEnvelope(data),
-                  let key = keyring[envelope.keyID] else { return nil }
-            return try? ConfigBackupArchive.open(data, key: key)
+            guard let data = try? Self.readFile(file) else { return nil }
+            return try? keyring.open(data)
         }.sorted { $0.createdAt > $1.createdAt }
     }
 

@@ -320,15 +320,22 @@ final class LayoutSwitchController: ObservableObject {
         var active = -1
         var trace: [String] = []
         tap.withSession { counts = $0.counts; active = $0.activeLayout; trace = $0.trace }
-        defaults.set(trace.joined(separator: " | "), forKey: "sidekey.debug.layoutSwitchTrace")
+        writeDiagnostic(trace.joined(separator: " | "), forKey: "sidekey.debug.layoutSwitchTrace")
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-"
         let order = ["keys", "spaces", "retyped", "polled", "eventDisagrees", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
         let parts = order.compactMap { name in counts[name].map { "\(name) \($0)" } }
         let line = (["state \(state)", "events \(tap.eventCount)"] + parts
             + ["core \(active)", "layout \(SwitchSystemLayouts.currentID() ?? "-")", "pair \(pair.map(\.id).joined(separator: "+"))",
                "front \(front)"]).joined(separator: " · ")
-        defaults.set(line, forKey: "sidekey.debug.layoutSwitch")
+        writeDiagnostic(line, forKey: "sidekey.debug.layoutSwitch")
         return line
+    }
+
+    /// Even a same-value write wakes every defaults observer, including settings history.
+    /// Read the stored value so the next tick also repairs a removed or edited entry.
+    private func writeDiagnostic(_ value: String, forKey key: String) {
+        if let stored = defaults.object(forKey: key) as? String, stored.utf8.elementsEqual(value.utf8) { return }
+        defaults.set(value, forKey: key)
     }
 
     // MARK: - Listening

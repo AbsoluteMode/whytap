@@ -273,7 +273,7 @@ struct LiveTextTicker {
             let visible = characters.prefix(shown)
             if !withdrawn.starts(with: visible) { withdrawn = visible }
         } else if !withdrawn.isEmpty {
-            let restored = zip(next, withdrawn).prefix { $0 == $1 }.count
+            let restored = Self.commonPrefixLength(next, withdrawn)
             for index in prefix..<max(prefix, restored) where born[index] == .infinity {
                 born[index] = -.infinity
             }
@@ -285,6 +285,16 @@ struct LiveTextTicker {
         bornAt = born
         deliveredAt = delivered
         pacer.delivered(count: next.count, now: now)
+    }
+
+    /// Count matching characters without building an array of all matching pairs.
+    static func commonPrefixLength(_ old: some Sequence<Character>, _ new: some Sequence<Character>) -> Int {
+        var count = 0
+        for (a, b) in zip(old, new) {
+            guard a == b else { break }
+            count += 1
+        }
+        return count
     }
 
     /// A character revealed after its deadline (the main thread stalled and
@@ -313,10 +323,14 @@ struct LiveTextTicker {
     /// (Indic, Tibetan, Myanmar, Khmer, Mongolian and others) need the whole
     /// line shaped together, so the wing shows them as plain text instead.
     static func canDrawPerCharacter(_ text: String) -> Bool {
-        !text.unicodeScalars.contains { scalar in
-            wholeLineScalars.contains { $0.contains(scalar.value) }
+        let minimum = firstWholeLineScalar
+        return !text.unicodeScalars.contains { scalar in
+            scalar.value >= minimum && wholeLineScalars.contains { $0.contains(scalar.value) }
         }
     }
+
+    // Most Latin and Cyrillic letters fall below every range needing whole-line shaping.
+    private static let firstWholeLineScalar = wholeLineScalars.map(\.lowerBound).min() ?? .max
 
     private static let wholeLineScalars: [ClosedRange<UInt32>] = [
         0x0590...0x08FF,    // Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic

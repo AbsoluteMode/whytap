@@ -322,7 +322,36 @@ final class EdgeFanSearchTests: XCTestCase {
         _ = panel.route(outside)
         XCTAssertFalse(panel.canBecomeKey || panel.isExpanded || state.edgeSearchActive)
 
-        _ = try await open(shortcut: true)
+        let hovered = try await open()
+        let hoveredID = try XCTUnwrap(panel.currentSearch?.id)
+        panel.openFromShortcut()
+        _ = panel.route(outside)
+        XCTAssertTrue(panel.isExpanded, "The first shortcut press takes over a passing hover")
+        XCTAssertEqual(panel.currentSearch?.id, hoveredID)
+        XCTAssertNotNil(hovered.currentEditor())
+        panel.openFromShortcut()
+        XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
+
+        panel.openFromShortcut()
+        panel.openFromShortcut()
+        XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive,
+                       "A second press can arrive before the search field mounts")
+
+        let searchField = try await open(shortcut: true)
+        let searchID = try XCTUnwrap(panel.currentSearch?.id)
+        try type("перевод", searchField)
+        XCTAssertNotNil(panel.currentSearch?.selected)
+        panel.openFromShortcut()
+        XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
+        XCTAssertNil(panel.currentSearch)
+        XCTAssertNil(searchField.currentEditor())
+        XCTAssertTrue(actions.isEmpty)
+
+        let reopened = try await open(shortcut: true)
+        XCTAssertNotEqual(panel.currentSearch?.id, searchID)
+        XCTAssertEqual(panel.currentSearch?.query, "")
+        XCTAssertEqual(reopened.stringValue, "")
+        XCTAssertNil(panel.currentSearch?.selected)
         _ = panel.route(outside)
         XCTAssertTrue(panel.isExpanded)
         try key(36, "\r")
@@ -494,7 +523,9 @@ final class EdgeFanSearchTests: XCTestCase {
                     timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "\r",
                     charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
             case .hotkey:
+                panel.openFromShortcut()
                 state.screenshotPreparing = true
+                panel.openFromShortcut()
             }
             XCTAssertEqual(actions, trigger == .hotkey ? [] : [shot])
             if trigger != .permission {

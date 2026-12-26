@@ -51,6 +51,14 @@ final class ActiveToolAccessTests: XCTestCase {
                     actions.removeAll()
                     XCTAssertFalse(panel.isExpanded)
                 }
+                panel.openFan(at: point)
+                XCTAssertTrue(panel.isExpanded)
+                XCTAssertFalse(panel.canBecomeKey || state.edgeSearchActive)
+                panel.openFromShortcut()
+                XCTAssertTrue(panel.isExpanded && state.edgeSearchActive)
+                panel.openFromShortcut()
+                XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
+                XCTAssertTrue(actions.isEmpty)
                 panel.openFromShortcut()
                 XCTAssertTrue(panel.isExpanded && state.edgeSearchActive)
                 var approval = status

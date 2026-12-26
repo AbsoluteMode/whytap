@@ -28,9 +28,8 @@ final class AgentModelSettingsTests: XCTestCase {
         XCTAssertNil(store.activeProvider)
         XCTAssertNil(model.actionTitle)
         XCTAssertTrue(model.statusLine.text.contains("Choose a model"))
-        XCTAssertEqual(model.summaryParts, ["Not set up"])
-        XCTAssertTrue(model.needsSetup(agentEnabled: true))
-        XCTAssertFalse(model.needsSetup(agentEnabled: false))
+        XCTAssertFalse(model.connected)
+        XCTAssertFalse(model.statusLine.isProblem)
     }
 
     func testOldCLIWithSavedModelNeedsExplicitUseEvenAfterOpeningSettings() async {
@@ -42,16 +41,16 @@ final class AgentModelSettingsTests: XCTestCase {
             }
             await model.refresh()
             XCTAssertNil(store.activeProvider)
-            XCTAssertTrue(model.needsSetup(agentEnabled: false))
+            XCTAssertTrue(model.statusLine.isProblem)
             XCTAssertEqual(defaults.string(forKey: AgentProviderStore.key), old.rawValue)
             XCTAssertEqual(model.actionTitle, "Use model")
             XCTAssertEqual(checks, 0)
             await model.useModel()
             XCTAssertEqual(checks, 1)
             XCTAssertEqual(store.activeProvider, .native)
-            XCTAssertFalse(model.needsSetup(agentEnabled: true))
+            XCTAssertFalse(model.statusLine.isProblem)
             XCTAssertEqual(model.actionTitle, "Check again")
-            XCTAssertTrue(model.summaryParts.first?.contains("gpt-6.2-sol") == true)
+            XCTAssertEqual(model.settings.selectedOpenCodeModel, "gpt-6.2-sol")
         }
     }
 
@@ -77,8 +76,8 @@ final class AgentModelSettingsTests: XCTestCase {
         model.settings.nativePriority = true
         await model.refresh()
         XCTAssertEqual(store.activeProvider, .native)
-        XCTAssertTrue(model.summaryParts.contains("High"))
-        XCTAssertTrue(model.summaryParts.contains("Priority"))
+        XCTAssertEqual(model.settings.nativeEffort, "high")
+        XCTAssertTrue(model.settings.nativePriority)
         XCTAssertEqual(model.settings.options(for: .native).model, "gpt-6.2-sol")
     }
 

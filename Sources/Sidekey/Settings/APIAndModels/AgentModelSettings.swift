@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// Opening either settings screen may check an existing connection.
+/// Opening Features → Agent may check an existing connection.
 /// Only an explicit model choice can create one.
 // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
@@ -24,10 +24,6 @@ final class AgentModelSettings: ObservableObject {
 
     var connected: Bool { store.activeProvider == .native }
 
-    func needsSetup(agentEnabled: Bool) -> Bool {
-        !connected && (agentEnabled || store.needsModelSetup)
-    }
-
     func refresh() async {
         guard connected else { return }
         await useModel()
@@ -49,20 +45,12 @@ final class AgentModelSettings: ObservableObject {
         case .failed(_, let message):
             problem = message
         case .notInstalled, .billing:
-            problem = "Check your model and API key in Keys & models."
+            problem = "Check the Agent model here and its key in Keys & models → API keys."
         }
     }
 
     static func effortLabel(_ level: String) -> String {
         level.lowercased() == "xhigh" ? "Very high" : level.capitalized
-    }
-
-    var summaryParts: [String] {
-        guard connected else { return ["Not set up"] }
-        var parts = [settings.selectedOpenCodeModelLabel ?? "Choose a model"]
-        if let effort = settings.nativeEffort { parts.append(Self.effortLabel(effort)) }
-        if settings.nativePriority { parts.append("Priority") }
-        return parts
     }
 
     /// Keep long server addresses out of the narrow model field.

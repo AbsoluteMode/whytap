@@ -19,9 +19,8 @@ locally before sending a request or naming a history entry.
 1. In **Settings → Keys & models → API keys**, add your OpenAI, Anthropic or
    OpenRouter key, or add an **LLM** under **Custom server**. If your model
    is already there, go straight to step 2.
-2. Pick a model that supports tools in **Settings → Features → Agent** or
-   **Settings → Keys & models → Models → Agent**. Selecting a model can
-   send a test request to the provider.
+2. Pick a model that supports tools in **Settings → Features → Agent**.
+   Selecting a model can send a test request to the provider.
 3. Turn on **Agent** in **Settings → Features → Agent**. It is off by default.
    For spoken requests, choose a **Speech** model. Use **Advanced → Agent voice**
    to choose a separate speech model for the Agent.

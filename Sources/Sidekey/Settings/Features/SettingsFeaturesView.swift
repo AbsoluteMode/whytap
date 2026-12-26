@@ -104,9 +104,23 @@ struct FeatureScreens: View {
     var body: some View {
         switch feature {
         case .agent:
-            SwitchFeatureScreen(feature: .agent, context: context) {
-                AgentFeatureSettings(settings: context.environment.agentSettings,
-                                     models: context.models, onAddKey: context.selection.showAPIKeys)
+            ScrollViewReader { reader in
+                SwitchFeatureScreen(feature: .agent, context: context) {
+                    AgentFeatureSettings(settings: context.environment.agentSettings,
+                                         models: context.models, onAddKey: context.selection.showAPIKeys)
+                        .id(AIFeature.agent)
+                }
+                // The setup action can originate on this very screen, above the model picker.
+                .onReceive(context.selection.$focusedFeature) { target in
+                    guard target == .agent else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        guard context.selection.focusedFeature == .agent,
+                              context.selection.shownFeature == .agent else { return }
+                        reader.scrollTo(AIFeature.agent, anchor: .top)
+                        context.selection.focusedFeature = nil
+                    }
+                }
             }
         case .meetings:
             SwitchFeatureScreen(feature: .meetings, context: context) {

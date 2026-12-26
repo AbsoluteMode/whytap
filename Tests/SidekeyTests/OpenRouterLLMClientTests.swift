@@ -57,6 +57,7 @@ final class OpenRouterLLMClientTests: XCTestCase {
             let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
             let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
             XCTAssertEqual(json["model"] as? String, "openrouter/auto")
+            XCTAssertNil(json["service_tier"])
             XCTAssertEqual(json["stream"] as? Bool, false)
             XCTAssertNil(json["reasoning"])
             XCTAssertNil(json["provider"])
@@ -84,6 +85,7 @@ final class OpenRouterLLMClientTests: XCTestCase {
             let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
             let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
             XCTAssertEqual(json["model"] as? String, "selected-openai-model")
+            XCTAssertNil(json["service_tier"])
             XCTAssertNil(json["temperature"])
             XCTAssertNil(json["reasoning"])
             XCTAssertNil(json["provider"])
@@ -92,6 +94,44 @@ final class OpenRouterLLMClientTests: XCTestCase {
         let result = try await client.complete(endpoint: .openAI(apiKey: "openai-key"), model: "selected-openai-model",
                                                messages: [.init(role: "user", content: "example")])
         XCTAssertEqual(result, "direct text")
+    }
+
+    func testSmartKeepsPriorityWhenRetryingWithoutReasoningEffort() async throws {
+        StubURLProtocol.handler = { _ in
+            let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertEqual(json["service_tier"] as? String, "priority")
+            if StubURLProtocol.capturedBodies.count == 1 {
+                XCTAssertEqual(json["reasoning_effort"] as? String, "low")
+                return (400, [:], Data())
+            }
+            XCTAssertNil(json["reasoning_effort"])
+            return (200, [:], Data(#"{"choices":[{"message":{"content":"clean"}}]}"#.utf8))
+        }
+        let smart = OpenRouterLLMClient(session: session, profile: .smart, reasoningRefusals: SmartReasoningRefusals())
+        _ = try await smart.complete(endpoint: .openAI(apiKey: "test", priority: true), model: "gpt-6.2-sol", messages: [])
+        XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+    }
+
+    func testOpenRouterOnlyUsesPriorityWithAnAutomaticProvider() async throws {
+        StubURLProtocol.handler = { _ in
+            (200, [:], Data(#"{"choices":[{"message":{"content":"clean"}}]}"#.utf8))
+        }
+        for pin in [nil, "vendor/pinned"] {
+            let endpoint = OpenAICompatibleLLMEndpoint.openRouter(apiKey: "test", provider: pin, priority: true)
+            _ = try await client.complete(endpoint: endpoint, model: "vendor/model", messages: [])
+            let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            if let pin {
+                XCTAssertNil(json["service_tier"])
+                let provider = try XCTUnwrap(json["provider"] as? [String: Any])
+                XCTAssertEqual(provider["order"] as? [String], [pin])
+                XCTAssertEqual(provider["allow_fallbacks"] as? Bool, false)
+            } else {
+                XCTAssertEqual(json["service_tier"] as? String, "priority")
+                XCTAssertNil(json["provider"])
+            }
+        }
     }
 
     func testDirectAnthropicUsesMessagesAndSeparatesSystemInstructions() async throws {
@@ -104,6 +144,7 @@ final class OpenRouterLLMClientTests: XCTestCase {
             let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
             let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
             XCTAssertEqual(json["model"] as? String, "selected-claude-model")
+            XCTAssertNil(json["service_tier"])
             XCTAssertEqual(json["system"] as? String, "instruction")
             XCTAssertEqual(json["max_tokens"] as? Int, 8192)
             XCTAssertEqual(json["messages"] as? [[String: String]], [["role": "user", "content": "example"]])
@@ -153,6 +194,7 @@ final class OpenRouterLLMClientTests: XCTestCase {
             let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
             let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
             XCTAssertEqual(json["model"] as? String, "llama/local")
+            XCTAssertNil(json["service_tier"])
             let response = Data(#"{"choices":[{"message":{"content":"local clean text"}}]}"#.utf8)
             return (200, [:], response)
         }

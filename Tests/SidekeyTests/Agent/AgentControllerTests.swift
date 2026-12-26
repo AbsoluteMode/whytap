@@ -468,7 +468,7 @@ final class AgentControllerTests: XCTestCase {
             if case .stateError(let b) = block, b.code == "not_connected" { return b.message }
             return nil
         }.first
-        XCTAssertEqual(notConnectedMessage, "Choose a model in Settings → Keys & models → Models → Agent.")
+        XCTAssertEqual(notConnectedMessage, "Choose a model in Settings → Features → Agent.")
         XCTAssertEqual(controller.state, .idle)
         // The "connect first" prompt surfaces as a transient wing notice — the
         // turn never dispatched, so no answer panel opens.

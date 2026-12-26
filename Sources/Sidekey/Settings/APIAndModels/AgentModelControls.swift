@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The same direct API model controls on both Agent setup screens.
+/// Direct API model controls in Features → Agent.
 // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
 struct AgentModelControls: View {

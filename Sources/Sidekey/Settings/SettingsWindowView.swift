@@ -369,7 +369,7 @@ final class SettingsWindowSelection: ObservableObject {
     @Published var selectedTab: SettingsWindowTab
     @Published var notesController: MeetingsContentController?
     @Published private var notesAtOverview = true
-    /// The feature row Keys & models scrolls to and highlights; the tab clears it once shown.
+    /// The requested model row. Its screen clears the request after scrolling.
     @Published var focusedFeature: AIFeature?
     /// The tool Toolbox selects on appear (a `whytap://tool/` link); Toolbox clears it.
     @Published var focusedTool: HoverTool?
@@ -398,6 +398,7 @@ final class SettingsWindowSelection: ObservableObject {
     }
 
     func select(_ tab: SettingsWindowTab) {
+        if focusedFeature == .agent { focusedFeature = nil }
         let resolvedTab = tab.resolved
         let availableTab = resolvedTab.isAvailable ? resolvedTab : SettingsWindowTab.defaultAvailable
         if availableTab == .notes {
@@ -446,9 +447,9 @@ final class SettingsWindowSelection: ObservableObject {
         if let feature = back.feature { open(feature) } else { select(back.tab) }
     }
 
-    /// Opens Keys & models on one feature's row.
+    /// Agent owns its text model. The speech and shared text choices stay in Keys & models.
     func focus(_ feature: AIFeature) {
-        select(.apiAndModels)
+        select(feature == .agent ? .agentMode : .apiAndModels)
         focusedFeature = feature
     }
 

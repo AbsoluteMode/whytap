@@ -36,12 +36,15 @@ contracts. WHY: .project-docs/decisions/2026-10-19-whytap-name.md
 
 ## Architecture
 
-The Drop and Agent orb uses the existing 30 Hz audio meter. `VoiceOrbThreads`
+The voice orb uses the existing 30 Hz audio meter. `VoiceOrbThreads`
 converts the gated dB scale back to relative amplitude. `VoiceOrbMotion`
 integrates the phase from recent level rises with a bounded step after a
 stall. Each view keeps its own history. Processing uses elapsed time alone.
 `Resources/VoiceOrb.metal` draws a SwiftUI shape on the existing transparent
-canvas. Google and builds without the shader keep the SwiftUI stroke stack.
+canvas. Edge uses the shader for Drop, Agent and Google voice. If the
+library or Metal device is unavailable, Edge keeps the mode’s gradient ring,
+voice brightness and separate activity indicators. Other surfaces retain the
+SwiftUI stroke stack for Google and when the shader is unavailable.
 The live dictation feed retains its original energy scale. DictationMeter
 publishes one bounded history for each sample to the orb and onboarding.
 MeetingRecordingMeter tracks the waveform, full duration and displayed

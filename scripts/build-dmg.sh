@@ -1237,6 +1237,10 @@ fi
 "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}" --installation-check
 
 if [ "${LOCAL_INSTALL}" = "1" ]; then
+    if [ "${FLAVOR}" = "prod" ] && [ -n "${EXODIA_BUILD_COMPOSITION:-}" ]; then
+        bash "${PROJECT_DIR}/scripts/build-orb-shader.sh" --verify \
+            "${APP_BUNDLE}/Contents/Resources/VoiceOrb.metallib"
+    fi
     # --- Local install: no DMG, a local manifest -------------------------
     # The same signing, identity and installation checks as a release ran above;
     # what is skipped is the x86_64 slice and the archive. The installer still

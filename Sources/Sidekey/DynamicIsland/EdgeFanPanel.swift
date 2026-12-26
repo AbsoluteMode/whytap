@@ -1180,7 +1180,7 @@ private struct EdgeRing: View {
     @ObservedObject var meter: DictationMeter
 
     var body: some View {
-        VoiceOrbView(mode: mode, levels: mode.isVoiceDriven ? meter.levels : [], isDarkBackground: true)
+        VoiceOrbView(mode: mode, levels: mode.isVoiceDriven ? meter.levels : [], isDarkBackground: true, inEdge: true)
             .frame(width: VoiceOrbView.canvasSize, height: VoiceOrbView.canvasSize)
             .scaleEffect((diameter - (mode.isActive ? 14 : 11)) / VoiceOrbView.orbSize)
             .frame(width: diameter, height: diameter)

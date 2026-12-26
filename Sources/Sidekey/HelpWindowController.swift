@@ -66,7 +66,9 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Google — voice",
-                detail: "\(configuration.googleSearchVoiceShortcut.title) — \(configuration.googleSearchVoiceGesture.voiceTitle.lowercased()) voice search.",
+                detail: configuration.googleSearchVoiceGesture == .tap
+                    ? "Press once to speak and again to search."
+                    : "\(configuration.googleSearchVoiceShortcut.title) — hold voice search.",
                 iconName: "magnifyingglass",
                 prefix: nil,
                 contents: configuration.googleSearchVoiceShortcut.contents

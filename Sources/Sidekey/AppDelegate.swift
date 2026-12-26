@@ -1595,9 +1595,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onHotkeyReleased: dropVoiceGesture == .hold ? { [weak self] in
                 self?.onDropHotkeyReleased()
             } : nil,
-            // Escape-cancel discard, honoured only by the `SpaceHoldMonitor`
-            // path (hold-Space and a swallowed hold-combo Drop); the
-            // Carbon/modifier monitors have no cancel gesture and ignore it.
+            // Escape cancels Hold-Drop. Joining a modifier-only hold
+            // with another key cancels that gesture too.
             onCancel: { [weak self] in self?.onDropHotkeyCancelled() },
             // Route a hold-combo Drop through the swallowing CGEventTap instead
             // of Carbon (so the bound character never prints); `.holdSpace`
@@ -1854,7 +1853,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// ⌥M (or the rebound shortcut) — toggle a manual meeting recording.
     private func onMeetingRecordHotkey() {
         registerIslandHotkeyActivity()
-        Task { @MainActor in
+        HotkeyRecordingCapture.enqueueAction {
             await AppState.shared.meetingsCoordinator?.toggleManualRecording()
         }
     }
@@ -2332,6 +2331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the agent. Retained on the delegate so it lives as long as
         // `agentController`.
         let googleSearchController = GoogleSearchController(
+            preferences: .shared,
             voiceSessionFactory: { [weak self] in
                 guard let self else { return nil }
                 // resilient: false — Google-search must never resolve .degraded
@@ -2340,7 +2340,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             // Bridge live partials into the same island wing the agent uses
             // (Google rides the agent flow store via activeSourceIsGoogle).
-            onTranscript: { IslandPanel.shared.agentFlow.transcriptUpdated($0) }
+            onTranscript: { IslandPanel.shared.agentFlow.transcriptUpdated($0) },
+            onVoiceRecordingChanged: { [weak self] recording in
+                self?.agentController?.googleVoiceRecordingChanged(recording) { [weak self] in
+                    self?.googleSearchController?.handleCancel()
+                }
+            }
         )
         self.googleSearchController = googleSearchController
         // Connect the island surfaces to the live store + action handlers so
@@ -2374,8 +2379,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         callbacks.onTextTap = Self.gatedGoogleCallback(
             isEnabled: { UserPreferencesCache.shared.currentGoogleEnabled }
         ) { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
+            HotkeyRecordingCapture.enqueueAction {
+                guard let self, UserPreferencesCache.shared.currentGoogleEnabled else { return }
                 let flow = self.islandAgentFlowForGoogle()
                 // Toggle-CLOSE: only when the OPEN composer is the GOOGLE one.
                 // `isTextComposerOpen` (state == .textInput && textInputActive)
@@ -2402,56 +2407,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 flow?.setActiveSourceIsGoogle(true)
             }
         }
-        // R-Option voice tap (toggle gesture; default is hold, so this is
-        // rarely reached). Treat as a no-op for now — hold is the canonical
-        // Google voice path, and adding toggle semantics can be a follow-on.
+        // Toggle and Hold share one voice session and the same UI lifetime.
         callbacks.onVoiceTap = Self.gatedGoogleCallback(
             isEnabled: { UserPreferencesCache.shared.currentGoogleEnabled }
-        ) {}
-        // R-Option hold -> record voice, open Google recording UI.
-        // ORDER MATTERS (same reason as onTextTap): drive the phase to
-        // .voiceRecording FIRST, then set the flag. The `.voiceRecording`
-        // branch of `agentPhaseChanged` (run synchronously by `setAgentPhase`)
-        // also resets `activeSourceIsGoogle = false`, so setting the flag after
-        // the phase change keeps the orb in .googleVoice (Google colours) for
-        // the whole hold. The Google voice session now wires `transcriptUpdated`
-        // (live partials -> island wing), firing mid-recording recomputes — but
-        // those do NOT clear the flag: the reset lives in `agentPhaseChanged`
-        // (once per phase transition), not in `recompute()`.
+        ) { [weak googleSearchController] in
+            HotkeyRecordingCapture.enqueueAction { await googleSearchController?.handleVoiceTap() }
+        }
         callbacks.onHoldStart = Self.gatedGoogleCallback(
             isEnabled: { UserPreferencesCache.shared.currentGoogleEnabled }
-        ) { [weak self, weak googleSearchController] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.agentController?.startGoogleRecordingUI()
-                self.islandAgentFlowForGoogle()?.setActiveSourceIsGoogle(true)
-                googleSearchController?.handleHoldStart()
-            }
+        ) { [weak googleSearchController] in
+            HotkeyRecordingCapture.enqueueAction { googleSearchController?.handleHoldStart() }
         }
-        // R-Option release -> finish recording, let GoogleSearchController
-        // open the browser, then return to idle.
-        callbacks.onHoldEnd = Self.gatedGoogleCallback(
-            isEnabled: { UserPreferencesCache.shared.currentGoogleEnabled }
-        ) { [weak self, weak googleSearchController] in
-            Task { @MainActor in
-                await googleSearchController?.handleHoldEnd()
-                guard let self else { return }
-                self.islandAgentFlowForGoogle()?.setActiveSourceIsGoogle(false)
-                self.agentController?.endGoogleUI()
-            }
+        // Disabling Google can race a release. Allow teardown even when
+        // starting another session is already disabled.
+        callbacks.onHoldEnd = { [weak googleSearchController] in
+            Task { @MainActor in await googleSearchController?.handleHoldEnd() }
         }
-        // Escape / modifier-abort -> discard, return to idle.
-        callbacks.onCancel = Self.gatedGoogleCallback(
-            isEnabled: { UserPreferencesCache.shared.currentGoogleEnabled }
-        ) { [weak self, weak googleSearchController] in
-            Task { @MainActor in
-                googleSearchController?.handleCancel()
-                guard let self else { return }
-                self.islandAgentFlowForGoogle()?.setActiveSourceIsGoogle(false)
-                self.agentController?.endGoogleUI()
-            }
+        callbacks.onCancel = { [weak googleSearchController] in
+            Task { @MainActor in googleSearchController?.handleCancel() }
         }
-        // Composer Return in Google mode -> open browser, return to idle.
         callbacks.onTextSubmit = Self.gatedGoogleCallbackWithArg(
             isEnabled: { UserPreferencesCache.shared.currentGoogleEnabled }
         ) { [weak self, weak googleSearchController] text in

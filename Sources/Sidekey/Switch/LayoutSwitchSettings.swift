@@ -52,9 +52,9 @@ struct TypeHelperCorrections: View {
 @MainActor
 struct LayoutSwitchSettings: View {
     @ObservedObject var controller: LayoutSwitchController
-    @State private var recording = false
+    @StateObject private var recorder = HotkeyRecordingSession<Bool>()
     @State private var refused = false
-    @State private var monitor: Any?
+    private var recording: Bool { recorder.target != nil }
 
     static func problem(_ state: LayoutSwitchController.State, writing: Bool = false) -> (title: String, detail: String)? {
         switch state {
@@ -174,7 +174,8 @@ struct LayoutSwitchSettings: View {
         MacRow(title: "Turn the last word by hand",
                subtitle: recording
                    ? "Press the new shortcut: a key with Option, Control or Command. Esc cancels."
-                   : (refused ? "Use Option, Control or Command. Option-Y and Option-N answer Type Helper’s question."
+                   : (refused || controller.flipConflict
+                      ? "Choose an unused key with Option, Control or Command. Option-Y and Option-N answer prompts."
                       : "Change the last word’s layout even when automatic switching is off.")) {
             EmptyView()
         } trailing: {
@@ -189,30 +190,18 @@ struct LayoutSwitchSettings: View {
         .onDisappear { if recording { stopRecording() } }
     }
 
-    /// The next key press in the Settings window becomes the shortcut.
     private func startRecording() {
         refused = false
         controller.recordingFlipShortcut = true
-        recording = true
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 { stopRecording(); return nil }
-            let flags = event.modifierFlags
-            let shortcut = SwitchShortcut(keyCode: event.keyCode, shift: flags.contains(.shift),
-                                          command: flags.contains(.command), control: flags.contains(.control),
-                                          option: flags.contains(.option))
-            refused = !controller.setFlipShortcut(shortcut)
+        recorder.start(true, current: nil, onStop: { controller.recordingFlipShortcut = false }) { shortcut, _ in
+            refused = !(SwitchShortcut(shortcut: shortcut).map(controller.setFlipShortcut) ?? false)
             stopRecording()
-            return nil
         }
     }
 
     private func stopRecording() {
-        controller.recordingFlipShortcut = false
-        recording = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+        recorder.stop()
     }
-
 }
 
 /// Fixed keys shown as caps.

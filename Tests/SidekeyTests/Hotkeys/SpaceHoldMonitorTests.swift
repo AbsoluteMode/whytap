@@ -88,8 +88,9 @@ final class SpaceHoldMonitorTests: XCTestCase {
     func testHoverRecorderOwnsSpaceWithoutStartingDropOrDeletingText() {
         let post = PostEventRecorder()
         let monitor = makeMonitor(post: post, onHotkey: { XCTFail("Drop fired during recording") })
-        HotkeyRecordingCapture.setReceiver { _, _, _ in }
-        defer { HotkeyRecordingCapture.setReceiver(nil) }
+        let recorder = HotkeyRecordingSession<Int>()
+        recorder.start(1, current: nil, monitorsEvents: false) { _, _ in XCTFail() }
+        defer { recorder.stop() }
         XCTAssertEqual(monitor.handleTapEvent(type: .keyDown, keyCode: CGKeyCode(kVK_Space), isRepeat: false), .passThrough)
         monitor.fireThreshold()
         XCTAssertEqual(monitor.handleTapEvent(type: .keyUp, keyCode: CGKeyCode(kVK_Space), isRepeat: false), .passThrough)
@@ -451,6 +452,9 @@ final class SpaceHoldMonitorTests: XCTestCase {
         let decision = monitor.handleTapEvent(type: .keyDown, keyCode: CGKeyCode(kVK_Escape), isRepeat: false)
 
         XCTAssertEqual(decision, .swallow, "Escape that cancels the recording is consumed")
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyDown, keyCode: 53, isRepeat: true), .swallow)
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyUp, keyCode: 53, isRepeat: false), .swallow)
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyDown, keyCode: 53, isRepeat: false), .passThrough)
         XCTAssertEqual(cancelled, 1)
         XCTAssertEqual(released, 0)
     }

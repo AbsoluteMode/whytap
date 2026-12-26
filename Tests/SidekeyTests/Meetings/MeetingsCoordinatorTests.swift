@@ -34,6 +34,47 @@ final class MeetingsCoordinatorTests: XCTestCase {
         super.tearDown()
     }
 
+    // A silent WAV still contains recorded frames. An empty chunk list
+    // cannot stand in for a completed part in Reconnect tests.
+    private func silentPart(_ id: UUID, seconds: Int) throws -> MeetingRecorder.FinalizedEvent {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("chunk-000.wav")
+        try TurnAudioBuffer.wav(fromPCM16: Data(repeating: 0, count: seconds * 32000)).write(to: url)
+        return .init(meetingId: id, chunkURLs: [url], totalDurationSeconds: Double(seconds), reason: .autoEnd)
+    }
+
+    func testEmptyAutoEndOffersNewRecordingAndRejectsStaleReconnect() async throws {
+        let buffer = StubBuffer(), next = UUID(), empty = UUID()
+        let pill = MeetingPillController(buffer: buffer)
+        let processor = RecordingMeetingDirectProcessor(active: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mic = TestMicSource()
+        let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: testDefaults),
+            detector: StubMeetingDetector(), pill: pill, buffer: buffer, recorderFactory: { _ in
+                MeetingRecorder(micSource: mic, systemSource: TestSystemSource(),
+                                micInUseProbe: TestMicInUse(), stagingRoot: root)
+            }, stagingRoot: { root }, directProcessor: processor, meetingsEnabled: { true })
+        await coordinator.handleFinalizedEvent(.init(meetingId: empty, chunkURLs: [],
+                                                     totalDurationSeconds: 0, reason: .autoEnd))
+        await coordinator.handleDetectorEvent(.triggered(meetingId: next))
+        guard case .suggesting(let offered, _) = pill.state else { return XCTFail("Expected fresh call") }
+        XCTAssertEqual(offered, next)
+        await coordinator.handlePillEvent(.reconnect(previousMeetingId: empty, gapSeconds: 1, bufferSnapshot: Data()))
+        XCTAssertFalse(coordinator.isRecording)
+        await coordinator.handlePillEvent(.accept(meetingId: next, bufferSnapshot: Data()))
+        mic.feed(Array(repeating: 0.25, count: 16000))
+        await coordinator.handleStop(meetingId: next, reason: .user)
+        await waitFor(condition: { processor.calls.count == 1 }, timeout: 2)
+        XCTAssertEqual(processor.calls.map(\.meetingId), [next])
+        XCTAssertNil(processor.calls.first?.continuation)
+        let entry = try XCTUnwrap(MeetingFinalizeManifestStore().scan(stagingRoot: root).first)
+        XCTAssertEqual(entry.manifest.durationSeconds, 1)
+        XCTAssertNil(entry.manifest.continuation)
+    }
+
     // MARK: - Feature flag gating
 
     func test_config_defaults_to_enabled_for_rollout() {
@@ -534,7 +575,7 @@ final class MeetingsCoordinatorTests: XCTestCase {
     /// A rejoin well inside the 3-minute grace is a deliberate user
     /// return — the coordinator must ask via the Reconnect pill, not
     /// resume on its own.
-    func test_rejoin_inside_grace_offers_previous_meeting_reconnect() async {
+    func test_rejoin_inside_grace_offers_previous_meeting_reconnect() async throws {
         let config = MeetingsConfig(defaults: testDefaults)
         config.isEnabled = true
         let buffer = StubBuffer()
@@ -550,12 +591,7 @@ final class MeetingsCoordinatorTests: XCTestCase {
         )
 
         let previousId = UUID()
-        await coordinator.handleFinalizedEvent(.init(
-            meetingId: previousId,
-            chunkURLs: [],
-            totalDurationSeconds: 42,
-            reason: .autoEnd
-        ))
+        await coordinator.handleFinalizedEvent(try silentPart(previousId, seconds: 42))
 
         // Well inside the grace period.
         clock.advance(by: 20)
@@ -577,16 +613,14 @@ final class MeetingsCoordinatorTests: XCTestCase {
         XCTAssertLessThan(gapSeconds, MeetingsConfig.reconnectGracePeriodSeconds)
     }
 
-    func test_rejoin_during_finalize_cleanup_keeps_the_reconnect_prompt_visible() async {
+    func test_rejoin_during_finalize_cleanup_keeps_the_reconnect_prompt_visible() async throws {
         let buffer = GatedFinalizeCleanupBuffer()
         let pill = MeetingPillController(buffer: buffer)
         let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: testDefaults),
             detector: StubMeetingDetector(), pill: pill, buffer: buffer, meetingsEnabled: { true })
         let id = UUID()
-        let cleanup = Task {
-            await coordinator.handleFinalizedEvent(.init(meetingId: id, chunkURLs: [],
-                totalDurationSeconds: 42, reason: .autoEnd))
-        }
+        let part = try silentPart(id, seconds: 42)
+        let cleanup = Task { await coordinator.handleFinalizedEvent(part) }
         for _ in 0..<100 {
             if await buffer.enteredGC { break }
             try? await Task.sleep(for: .milliseconds(5))
@@ -602,7 +636,7 @@ final class MeetingsCoordinatorTests: XCTestCase {
         XCTAssertEqual(previous, id)
     }
 
-    func test_rejoin_at_179_seconds_offers_reconnect_but_181_starts_a_new_note() async {
+    func test_rejoin_at_179_seconds_offers_reconnect_but_181_starts_a_new_note() async throws {
         XCTAssertEqual(MeetingsConfig.reconnectGracePeriodSeconds, 180)
         for gap in [179.0, 181.0] {
             let clock = MovableClock()
@@ -612,8 +646,7 @@ final class MeetingsCoordinatorTests: XCTestCase {
                 detector: StubMeetingDetector(), pill: pill, buffer: buffer,
                 meetingsEnabled: { true }, now: { clock.now })
             let previous = UUID()
-            await coordinator.handleFinalizedEvent(.init(meetingId: previous, chunkURLs: [],
-                totalDurationSeconds: 30, reason: .autoEnd))
+            await coordinator.handleFinalizedEvent(try silentPart(previous, seconds: 30))
             clock.advance(by: gap)
             let fresh = UUID()
             await coordinator.handleDetectorEvent(.triggered(meetingId: fresh))
@@ -784,12 +817,7 @@ final class MeetingsCoordinatorTests: XCTestCase {
         )
 
         let previousId = UUID()
-        await coordinator.handleFinalizedEvent(.init(
-            meetingId: previousId,
-            chunkURLs: [],
-            totalDurationSeconds: 21,
-            reason: .autoEnd
-        ))
+        await coordinator.handleFinalizedEvent(try silentPart(previousId, seconds: 21))
 
         // The gap measured in the field between leaving Teams and the Zoom
         // call re-arming the detector.
@@ -863,12 +891,7 @@ final class MeetingsCoordinatorTests: XCTestCase {
         )
 
         let previousId = UUID()
-        await coordinator.handleFinalizedEvent(.init(
-            meetingId: previousId,
-            chunkURLs: [],
-            totalDurationSeconds: 21,
-            reason: .autoEnd
-        ))
+        await coordinator.handleFinalizedEvent(try silentPart(previousId, seconds: 21))
 
         clock.advance(by: 179)
         await coordinator.handleDetectorEvent(.triggered(meetingId: UUID()))
@@ -911,6 +934,7 @@ final class MeetingsCoordinatorTests: XCTestCase {
             factoryIds.ids.count, 1,
             "manual toggle during an in-flight start must not create a second recorder"
         )
+        gatedMic.feed(Array(repeating: 0.4, count: 1600))
         await coordinator.handleStop(meetingId: factoryIds.ids[0], reason: .autoEnd)
         await waitFor(condition: { processor.calls.count == 2 }, timeout: 1)
         XCTAssertEqual(processor.calls.last?.continuation?.meetingId, previousId)
@@ -2284,6 +2308,8 @@ private final class GatedMicSource: MicSourcing, @unchecked Sendable {
     }
 
     func stop() async {}
+
+    func feed(_ frames: [Float]) { samplesContinuation.yield(frames) }
 
     /// Releases every suspended `start()` and lets future ones pass.
     func open() {

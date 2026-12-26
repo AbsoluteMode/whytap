@@ -42,6 +42,100 @@ final class MeetingsEditBridgeTests: XCTestCase {
         super.tearDown()
     }
 
+    func testQuitFlushesAllSurfacesAndNeverReplaysTheSameSave() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try MeetingsStore(rootDirectory: root)
+        let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: testDefaults),
+            detector: StubDetector(), meetingsStore: store, meetingsEnabled: { true })
+        let ids = [UUID(), UUID()]
+        for id in ids {
+            _ = try await store.storeProcessedRecording(recordingId: id, startedAt: Date(), endedAt: Date(),
+                duration: 1, title: "Original", markdown: "# Original", transcript: [], continuation: nil)
+            let bridge = MeetingsEditBridge(debounceMilliseconds: 100)
+            coordinator.registerEdits(bridge) { _, _ in }
+            bridge.attachMeeting(id: id)
+            bridge.submitEdit(markdown: "# Intermediate", clientVersion: 1)
+            bridge.submitEdit(markdown: "# Done", clientVersion: 1)
+        }
+        XCTAssertTrue(coordinator.needsSaveBeforeQuit)
+        let allowed = await coordinator.finishRecordingForQuit()
+        XCTAssertTrue(allowed)
+        XCTAssertFalse(coordinator.needsSaveBeforeQuit)
+        try await Task.sleep(for: .milliseconds(180))
+        await store.close()
+        let reopened = try MeetingsStore(rootDirectory: root)
+        for id in ids {
+            let detail = try await reopened.detailSnapshot(id: id)
+            XCTAssertEqual(detail?.version, 2)
+            XCTAssertEqual(detail?.markdown, "# Done")
+            XCTAssertEqual(detail?.title, "Done")
+        }
+    }
+
+    func testWriteFailureRetainsDraftAndVersionThenQuitRetriesIt() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try MeetingsStore(rootDirectory: root)
+        let id = UUID()
+        _ = try await store.storeProcessedRecording(recordingId: id, startedAt: Date(), endedAt: Date(),
+            duration: 1, title: "Old", markdown: "# Old", transcript: [], continuation: nil)
+        let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: testDefaults),
+            detector: StubDetector(), meetingsStore: store, meetingsEnabled: { true })
+        let bridge = MeetingsEditBridge()
+        let model = MeetingDetailModel(meetingSharePresenter: { _ in })
+        coordinator.registerEdits(bridge) { event, result in model.acknowledge(result, base: event.clientVersion) }
+        bridge.attachMeeting(id: id)
+        let file = root.appendingPathComponent(id.uuidString + ".md")
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+        bridge.submitEdit(markdown: "# New", clientVersion: 1)
+        let refused = await coordinator.finishRecordingForQuit()
+        XCTAssertFalse(refused)
+        XCTAssertTrue(coordinator.needsSaveBeforeQuit)
+        XCTAssertFalse(bridge.blocksRefresh(for: id))
+        XCTAssertNotNil(model.saveIssue)
+        XCTAssertEqual(bridge.failedEdit(for: id)?.event.markdown, "# New")
+        let old = try await store.detailSnapshot(id: id)
+        XCTAssertEqual(old?.version, 1)
+        XCTAssertEqual(old?.title, "Old")
+        XCTAssertEqual(old?.markdown, "# Old")
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+        let allowed = await coordinator.finishRecordingForQuit()
+        XCTAssertTrue(allowed)
+        XCTAssertNil(model.saveIssue)
+        let new = try await store.detailSnapshot(id: id)
+        XCTAssertEqual(new?.version, 2)
+        XCTAssertEqual(new?.markdown, "# New")
+        XCTAssertEqual(new?.title, "New")
+    }
+
+    func testConcurrentEditorsCannotSilentlyOverwriteEachOther() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try MeetingsStore(rootDirectory: root)
+        let id = UUID()
+        _ = try await store.storeProcessedRecording(recordingId: id, startedAt: Date(), endedAt: Date(),
+            duration: 1, title: "Old", markdown: "# Old", transcript: [], continuation: nil)
+        let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: testDefaults),
+            detector: StubDetector(), meetingsStore: store, meetingsEnabled: { true })
+        let a = MeetingsEditBridge(), b = MeetingsEditBridge()
+        for bridge in [a,b] {
+            coordinator.registerEdits(bridge) { _, _ in }
+            bridge.attachMeeting(id: id)
+        }
+        a.submitEdit(markdown: "# A", clientVersion: 1)
+        b.submitEdit(markdown: "# B", clientVersion: 1)
+        let quit = await coordinator.finishRecordingForQuit()
+        XCTAssertFalse(quit)
+        XCTAssertEqual(b.failedEdit(for: id)?.event.markdown, "# B")
+        let stored = try await store.detailSnapshot(id: id)
+        XCTAssertEqual(stored?.version, 2)
+        XCTAssertEqual(stored?.markdown, "# A")
+        b.discardEdit(for: id)
+        XCTAssertFalse(coordinator.needsSaveBeforeQuit)
+    }
+
     // MARK: - Test 1: valid payload reaches subscribers after debounce
 
     func test_js_edit_message_invokes_save_after_debounce() async throws {

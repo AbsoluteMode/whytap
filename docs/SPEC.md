@@ -1064,15 +1064,25 @@ the local Tasks list. **✓ Added** reflects the saved task even after reopening
 the note, renaming the task or completing it. Deleting the task allows adding
 it again. If saving fails, the same row offers another attempt.
 
-**Interrupted recordings.** Quit finishes writing the audio. After a crash,
+**Saving changes.** Quit waits for edits submitted with Done. If saving fails,
+Whytap stays open and shows the draft with an explanation. Edit and Done retry
+the write. Edit and Cancel discard the unsaved draft and reload the saved note.
+An older draft cannot overwrite a manual change from another editor.
+
+**Interrupted recordings.** Pause saves the unpaired microphone or system
+audio already in the mixer. Stop drains queued buffers. Whytap reports capture
+failures and retries when the audio device changes. Quit finishes writing the
+audio and stays open if a write fails. After a crash,
 Whytap can recover complete chunks that reached disk. With Meeting Notes on,
 the next launch can process them once even after a day. The retry window
 for failures remains 24 hours from the last recorded chunk.
 See [recovery after interruption](../.project-docs/decisions/2026-12-21-interrupted-meetings.md).
 
 **Current continuation behavior (2026-10-20):** Each completed call starts BYOK
-processing immediately. After auto-end, Reconnect is available for three minutes;
-Notes / Reconnect / Skip and the 20-second decision timeout remain. Reconnect
+processing immediately. After auto-end, Reconnect is available for three minutes
+if the recording contains audio frames, including silence. If no frames were
+recorded, the next suggestion offers a new meeting. Notes / Reconnect / Skip
+and the 20-second decision timeout remain. Reconnect
 records a separate part and, when it ends, supplements the same meeting under
 Updating… while keeping the earlier note readable. Only new audio is processed;
 new summary findings and a transcript boundary are appended. Manual Stop is

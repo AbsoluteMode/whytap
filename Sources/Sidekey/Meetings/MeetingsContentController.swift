@@ -157,6 +157,7 @@ final class MeetingsContentController: NSViewController {
             )
         }
 
+        detail.onDiscardFailedEdit = { [weak self] id in self?.reloadMeeting(id: id) }
         detail.onEditingFinished = { [weak self] in
             guard let self, let id = self.pendingDetailRefreshId else { return }
             self.reloadMeeting(id: id)
@@ -270,7 +271,7 @@ final class MeetingsContentController: NSViewController {
         pendingDetailRefreshId = id
         // Done only submits a debounced edit. Wait for the actual store
         // acknowledgment before replacing that local edited note.
-        guard !detailView.isEditing, editBridge?.hasPendingSave(for: id) != true else { return }
+        guard !detailView.isEditing, editBridge?.blocksRefresh(for: id) != true else { return }
         refreshSidebar()
     }
 
@@ -286,7 +287,7 @@ final class MeetingsContentController: NSViewController {
 
     private func mayApplyDetailLoad(id: UUID, generation: UInt64) -> Bool {
         guard requestedMeetingId == id, detailLoadGeneration == generation else { return false }
-        guard !detailView.isEditing, editBridge?.hasPendingSave(for: id) != true else {
+        guard !detailView.isEditing, editBridge?.blocksRefresh(for: id) != true else {
             pendingDetailRefreshId = id
             return false
         }
@@ -336,6 +337,14 @@ final class MeetingsContentController: NSViewController {
     private func loadMarkdownIfNeeded(for id: UUID, generation: UInt64, preservingTab: Bool = false) async {
         guard mayApplyDetailLoad(id: id, generation: generation) else { return }
         do {
+            if let draft = editBridge?.failedEdit(for: id) {
+                let transcript = try? await transcriptProvider(id)
+                guard mayApplyDetailLoad(id: id, generation: generation),
+                      editBridge?.failedEdit(for: id)?.event.requestID == draft.event.requestID else { return }
+                await applyDetail(id: id, markdown: draft.event.markdown, transcript: transcript,
+                                  version: draft.event.clientVersion, preservingTab: preservingTab)
+                return
+            }
             if let snapshots = source as? MeetingDetailSnapshotSource {
                 let snapshot = try await snapshots.loadDetail(id: id)
                 guard mayApplyDetailLoad(id: id, generation: generation) else { return }

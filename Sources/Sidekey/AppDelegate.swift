@@ -1423,10 +1423,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pasted = outcome.pasted
         discardPendingRetry()
         if outcome.partialUnicode {
-            let saved = dropHistoryRecorder?.record(
+            let historyID = dropHistoryRecorder?.recordID(
                 rawTranscript: rawTranscript, formattedText: cleaned, targetApp: targetApp
-            ) == true
-            reportPartialPaste(saved: saved)
+            )
+            reportPartialPaste(historyID: historyID)
             failDropTurnTelemetry(reason: "partial_unicode_paste")
         } else if !pasted && autoPasteEngine.hasLocalDropTarget {
             _ = saveUndeliveredLocalDrop(raw: rawTranscript, formatted: cleaned, targetApp: targetApp)
@@ -1470,12 +1470,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppState.shared.phase = .idle
     }
 
-    private func reportPartialPaste(saved: Bool) {
+    private func reportPartialPaste(historyID: Int64?) {
         let notice = LocalNotificationEvent(
             id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
             title: "Dictation partially pasted",
-            body: saved ? "Find the full text in History → Drop." : "Couldn’t save the full text to History.",
-            link: nil, timestamp: Date()
+            body: historyID != nil ? "Find the full text in History → Drop." : "Couldn’t save the full text to History.",
+            link: nil, timestamp: Date(), dropHistoryID: historyID
         )
         Task { await LocalNotificationHub.shared.receive(notice) }
     }
@@ -1501,17 +1501,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func saveUndeliveredLocalDrop(raw: String, formatted: String, targetApp: String?) -> Bool {
-        let saved = dropHistoryRecorder?.record(rawTranscript: raw, formattedText: formatted, targetApp: targetApp) == true
+        let historyID = dropHistoryRecorder?.recordID(rawTranscript: raw, formattedText: formatted, targetApp: targetApp)
         // Only the status appears outside the original field. The transcript
         // stays in Drop history under the same rules as an ordinary take.
         let notice = LocalNotificationEvent(
             id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
             title: "Couldn’t insert dictation",
-            body: saved ? "Find your text in History → Drop." : "The text field is unavailable.",
-            link: nil, timestamp: Date()
+            body: historyID != nil ? "Find your text in History → Drop." : "The text field is unavailable.",
+            link: nil, timestamp: Date(), dropHistoryID: historyID
         )
         Task { await LocalNotificationHub.shared.receive(notice) }
-        return saved
+        return historyID != nil
     }
 
     /// - Parameters:
@@ -3648,7 +3648,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 title: "Check the last insertion",
                 body: saved ? "Couldn’t verify the change. A copy is in History → Drop."
                             : "Couldn’t verify the change in the editor.",
-                link: nil, timestamp: Date()
+                link: nil, timestamp: Date(), dropHistoryID: context.historyID
             )
             Task { await LocalNotificationHub.shared.receive(notice) }
             AppState.shared.phase = .idle
@@ -3926,10 +3926,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if outcome.partialUnicode {
                     // A second transcription from retained PCM would replay
                     // the posted prefix too. Finish without arming either Retry.
-                    let saved = self.dropHistoryRecorder?.record(
+                    let historyID = self.dropHistoryRecorder?.recordID(
                         rawTranscript: raw, formattedText: raw, targetApp: targetApp
-                    ) == true
-                    self.reportPartialPaste(saved: saved)
+                    )
+                    self.reportPartialPaste(historyID: historyID)
                     AppState.shared.phase = .idle
                     return true
                 }
@@ -4073,8 +4073,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if outcome.partialUnicode {
             var retry = pending
-            let saved = retry.recordHistoryIfNeeded(using: dropHistoryRecorder, targetApp: pending.target?.name)
-            reportPartialPaste(saved: saved)
+            retry.recordHistoryIfNeeded(using: dropHistoryRecorder, targetApp: pending.target?.name)
+            reportPartialPaste(historyID: retry.historyID)
         }
         discardPendingRetry()
         if outcome.pasted {

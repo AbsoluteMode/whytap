@@ -63,6 +63,8 @@ inspection. Only a fresh insertion already observed at Stop and verified
 again may use ordinary Drop. Later typing cannot create one. If the first
 command could not be applied, mention History only if the existing
 preference allowed a successful save. An acknowledgement adds no entry.
+Keep the ID from that insert on the local notification. A newer take may
+already exist when the user opens it. The notice never carries the transcript.
 
 Renew the ten-second offer only at completion. Run the changed-word
 highlight after confirmation so the animation never delays a live edit.

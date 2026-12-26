@@ -85,16 +85,16 @@ struct DropPasteRetry {
     }
 
     /// A later partial Retry must not create another history row.
-    private var historySaved = false
+    private(set) var historyID: Int64?
 
     @discardableResult
     mutating func recordHistoryIfNeeded(using recorder: DropHistoryRecorder?, targetApp: String?) -> Bool {
-        if !historySaved {
-            historySaved = recorder?.record(
+        if historyID == nil {
+            historyID = recorder?.recordID(
                 rawTranscript: rawTranscript, formattedText: text, targetApp: targetApp
-            ) == true
+            )
         }
-        return historySaved
+        return historyID != nil
     }
 
     /// The kept take after `engine` refused its paste in a retryable way,

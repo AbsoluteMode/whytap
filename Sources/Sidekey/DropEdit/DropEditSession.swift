@@ -25,14 +25,14 @@ final class DropEditSession {
         fileprivate(set) var diagnostics = DropEditDiagnostics()
         var isNewDraft: Bool { target.text.isEmpty }
 
-        private var saved = false
+        private(set) var historyID: Int64?
         private var abandoned: (DropProcessingRetry, DropHistoryRecorder)?
 
         /// Keep unprocessed speech until Retry resolves or the user moves on.
         /// Otherwise History could show the instruction instead of the result.
         @discardableResult
         func recordOnce(_ take: DropProcessingRetry, result: DropEditRequest.Result?, recorder: DropHistoryRecorder?) -> Bool {
-            guard !saved else { return true }
+            guard historyID == nil else { return true }
             guard let recorder else { return false }
             guard let result else {
                 abandoned = (take, recorder)
@@ -40,8 +40,8 @@ final class DropEditSession {
             }
             abandoned = nil
             let output = result.action == .append && liveOriginal == nil ? result.chunk ?? result.text : result.text
-            saved = recorder.record(rawTranscript: take.rawText, formattedText: output, targetApp: take.targetApp)
-            return saved
+            historyID = recorder.recordID(rawTranscript: take.rawText, formattedText: output, targetApp: take.targetApp)
+            return historyID != nil
         }
 
         /// Preserve a failed or incomplete first command once, without
@@ -49,18 +49,20 @@ final class DropEditSession {
         func interruptedNotice(for take: DropProcessingRetry, recorder: DropHistoryRecorder?) -> LocalNotificationEvent? {
             guard lastLiveAction == nil, liveSpeech.isEmpty, !mayHavePosted, !isNewDraft,
                   !take.rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            let retained = recorder?.record(rawTranscript: take.rawText, formattedText: take.rawText,
-                                            targetApp: take.targetApp) == true
+            if historyID == nil {
+                historyID = recorder?.recordID(rawTranscript: take.rawText, formattedText: take.rawText,
+                                               targetApp: take.targetApp)
+            }
             return LocalNotificationEvent(
                 id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
                 title: "Couldn’t apply the edit",
-                body: retained ? "Find your dictation in History → Drop." : "The draft was left unchanged.",
-                link: nil, timestamp: Date()
+                body: historyID != nil ? "Find your dictation in History → Drop." : "The draft was left unchanged.",
+                link: nil, timestamp: Date(), dropHistoryID: historyID
             )
         }
 
         fileprivate func saveIfAbandoned() {
-            if let (take, recorder) = abandoned, !saved {
+            if let (take, recorder) = abandoned, historyID == nil {
                 abandoned = nil
                 recorder.record(rawTranscript: take.rawText, formattedText: take.rawText, targetApp: take.targetApp)
             }

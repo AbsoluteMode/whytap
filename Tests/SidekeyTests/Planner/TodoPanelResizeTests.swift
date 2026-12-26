@@ -50,6 +50,7 @@ final class TodoPanelResizeTests: XCTestCase {
             XCTAssertEqual(cursors.last, handle.cursor)
             try send(.leftMouseDown, at: origin, to: panel)
             XCTAssertEqual(panel.resize?.handle, handle)
+            XCTAssertFalse(panel.canBecomeKey)
             XCTAssertFalse(panel.drag.active)
             XCTAssertEqual(panel.frame, start)
             for offset: CGFloat in [1, 2, 20, 100, -500, -30, 50] {
@@ -63,10 +64,50 @@ final class TodoPanelResizeTests: XCTestCase {
             }
             try send(.leftMouseUp, at: pointer(60), to: panel)
             XCTAssertNil(panel.resize)
+            XCTAssertFalse(panel.canBecomeKey)
             XCTAssertEqual(finished, index + 1)
             XCTAssertEqual(panel.frame.width, start.width + abs(dx) * 60)
             XCTAssertEqual(panel.frame.height, start.height + abs(dy) * 60)
         }
+    }
+
+    func testResizeKeepsAnExplicitFieldEditButCannotStartOne() throws {
+        _ = NSApplication.shared
+        let screen = desktop
+        let panel = TodoFloatingPanel(frame: start, screens: { [screen] })
+        defer { panel.close() }
+        panel.setCursor = { _ in }
+        let host = try XCTUnwrap(panel.contentView)
+        // Even a field extending under the inner grip must not receive the press.
+        let field = NSTextField(frame: CGRect(x: 0, y: 145, width: 220, height: 30))
+        field.stringValue = "Keep this draft"
+        host.addSubview(field)
+        let grip = panel.convertPoint(toScreen: CGPoint(x: 6, y: 160))
+        try send(.leftMouseDown, at: grip, to: panel)
+        XCTAssertEqual(panel.resize?.handle, .left)
+        XCTAssertFalse(panel.canBecomeKey)
+        try send(.leftMouseUp, at: grip, to: panel)
+        XCTAssertFalse(panel.canBecomeKey)
+
+        panel.routePointerDown(at: CGPoint(x: 100, y: 160))
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertTrue(panel.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor())
+        let selection = NSRange(location: 5, length: 4)
+        editor.selectedRange = selection
+        let corner = CGPoint(x: start.maxX - 9, y: start.maxY - 9)
+        let end = CGPoint(x: corner.x + 30, y: corner.y + 20)
+        for (type, point) in [(NSEvent.EventType.leftMouseDown, corner), (.leftMouseDragged, end), (.leftMouseUp, end)] {
+            try send(type, at: point, to: panel)
+            XCTAssertTrue(panel.canBecomeKey)
+            XCTAssertTrue(panel.firstResponder === editor)
+            XCTAssertEqual(editor.selectedRange, selection)
+        }
+        XCTAssertEqual(panel.frame.width, start.width + 30)
+        XCTAssertEqual(field.stringValue, "Keep this draft")
+        panel.routePointerDown(at: CGPoint(x: 80, y: 80))
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertNil(field.currentEditor())
     }
 
     func testGripEndsBeforeTheControlsAndIncludesExactEdges() {

@@ -117,9 +117,14 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         if let current, current.harness == nil { updateTap() }
     }
 
+    private var answerMode: CaseApprovalKeyMode {
+        if current?.harness != nil { return .connection }
+        if current?.allowlist != nil || current?.projectsToDelete != nil { return .confirmation }
+        return .keys(timed: offersTimed)
+    }
+
     private func updateTap() {
-        let mode: CaseApprovalKeyMode = current?.harness == nil ? .keys(timed: offersTimed) : .connection
-        keyTap.setArmed(keysArmed, mode: mode)
+        keyTap.setArmed(keysArmed, mode: answerMode)
     }
 
     func requestApproval(_ r: CaseApprovalRequest) async -> CaseApprovalOutcome {
@@ -332,7 +337,9 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         guard keysArmed else { return }
         switch key {
         case .yes: choose(current?.allowlist == nil ? .allow : .allowlist(selectedAgentIDs))
-        case .no, .escape: choose(.deny)
+        case .no: choose(.deny)
+        case .escape:
+            if answerMode.accepts(.escape, flags: []) { choose(.deny) }
         case .timed: choose(.allowTimed(minutes: selectedTimedMinutes))
         }
     }

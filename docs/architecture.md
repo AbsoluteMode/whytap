@@ -1423,7 +1423,8 @@ Case secrets manager:
   caller, registration and project. Revoking or rebinding a registration
   invalidates its pending requests, including queued approvals.
   Case Accept uses a non-activating island panel with physical ⌥Y (allow once),
-  ⌥N/Escape (deny) and ⌥A (temporary access). A key request takes precedence
+  ⌥N (deny) and ⌥A (temporary access). Escape can cancel a duration edit but
+  never denies an ordinary key request. A key request takes precedence
   over Agent approval shortcuts. Harness connection keeps plain Y/N.
   The minutes field accepts digits only and rejects mixed pastes before
   insertion. The neutral card takes initial focus so opening a prompt
@@ -1438,8 +1439,8 @@ Case secrets manager:
   retain their defaults and explicit timeouts still take precedence.
   The temporary action includes an independent native editor
   for 1–240 minutes (default 15). The Case key capsule keeps Allow once
-  and Deny above Bypass project and the inline duration field.
-  Its header wraps full project and key names and opens an inert
+  above Allow all project keys and Deny. Each identifier wraps on its own
+  branch above the actions. The project header opens an inert
   TextKit review of the received command. UTF-16 ranges for matching key
   names are indexed once per disclosure and shared with the line gutter.
   Timer and modifier updates preserve scroll position. Editing minutes suspends approval

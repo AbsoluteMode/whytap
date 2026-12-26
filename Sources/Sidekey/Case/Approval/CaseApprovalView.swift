@@ -139,7 +139,7 @@ struct CaseApprovalView: View {
     private var secretsContent: some View {
         CaseKeyAccessCapsule(
             request: request, pendingCount: pendingCount, isArmed: isArmed, optionHeld: optionHeld,
-            reviewLimit: reviewLimit, deadline: deadline, minutes: timedMinutes ?? request.timedMinutes,
+            width: width, reviewLimit: reviewLimit, deadline: deadline, minutes: timedMinutes ?? request.timedMinutes,
             onChoose: onChoose, onMinutesChange: onTimedMinutesChange,
             onEditingChange: onMinutesEditingChange
         )

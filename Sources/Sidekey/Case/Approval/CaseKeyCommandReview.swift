@@ -58,7 +58,7 @@ struct CaseKeyCommandReview: View {
                 let count = document.matches.count
                 let multiline = document.lineStarts.count > 1
                 HStack(spacing: 3) {
-                    Label("Command", systemImage: "terminal")
+                    Label(compact && count == 0 ? "No matching key names" : "Command", systemImage: "terminal")
                         .labelStyle(.titleAndIcon)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
@@ -82,7 +82,7 @@ struct CaseKeyCommandReview: View {
                 CaseCommandText(document: document, index: index,
                                 limit: min(152, max(24, limit - (multiline || count == 0 ? 72 : 48))))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if multiline || count == 0 {
+                if !compact && (multiline || count == 0) {
                     Divider()
                     HStack(spacing: 4) {
                         if document.matches.indices.contains(index) {
@@ -113,7 +113,7 @@ struct CaseKeyCommandReview: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, compact ? 5 : 8)
+        .padding(.vertical, compact ? 3 : 8)
         .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)

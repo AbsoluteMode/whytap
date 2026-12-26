@@ -220,7 +220,7 @@ struct EdgeFanLayout: Equatable {
         let measured = searchOpen ? HoverTool.allCases : window.allTools
         let labels = Dictionary(uniqueKeysWithValues: measured.map { tool in
             (tool, EdgeShortcutLabel(tool: tool, mode: mode, recording: recording, shortcut: bindings[tool],
-                                     query: search?.query ?? ""))
+                                     query: search?.results?.shotQuery ?? ""))
         })
         self.labels = labels
         let horizontal = anchor.side.horizontal

@@ -7,12 +7,13 @@ struct EdgeFanSearch: Equatable {
     let id = UUID()
     var savedOffset: Int
     private(set) var query = ""
-    private(set) var matches: [HoverTool]?
+    private(set) var results: EdgeToolSearch.Results?
+    var matches: [HoverTool]? { results?.tools }
     private(set) var selected: HoverTool?
 
     mutating func setQuery(_ value: String) {
         query = value
-        matches = IslandHoverToolSearch.isFiltering(value) ? IslandHoverToolSearch.results(for: value) : nil
+        results = EdgeToolSearch.results(for: value)
         selected = matches?.first { !$0.isComingSoon }
     }
 

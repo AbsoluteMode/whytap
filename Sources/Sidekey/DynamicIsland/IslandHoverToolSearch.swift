@@ -16,7 +16,7 @@ enum IslandHoverToolSearch {
         return HoverTool.allCases.enumerated().compactMap { index, tool -> (HoverTool, Int, Int)? in
             let info = HoverToolRegistry.info(for: tool)
             let title = normalized(info.title)
-            let aliases = normalized(aliases(for: tool) + (tool == .screenshot ? " " + copyTextAliases : ""))
+            let aliases = normalized(searchAliases(for: tool))
             let searchable = title + " " + aliases + " " + normalized(info.description)
             guard terms.allSatisfy({ searchable.contains($0) }) else { return nil }
             let rank: Int
@@ -73,8 +73,12 @@ enum IslandHoverToolSearch {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
-    private static func tokens(_ text: String) -> [String] {
+    static func tokens(_ text: String) -> [String] {
         normalized(text).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
+
+    static func searchAliases(for tool: HoverTool) -> String {
+        aliases(for: tool) + (tool == .screenshot ? " " + copyTextAliases : "")
     }
 
     private static func aliases(for tool: HoverTool) -> String {

@@ -70,7 +70,7 @@ final class TodoCompactBarTests: XCTestCase {
     func testCompactDragFromEverySegmentPreservesChangesAndSizeUntilClick() async throws {
         let (model, controller, panel) = try setup(["В работе", "На приёмке", "Нужны вы", "В работе"])
         defer { controller.dock() }
-        model.draft = "Unsaved"
+        model.draft = "e"
         try await render(panel, "before-drag")
         let start = panel.frame
         controller.collapse()
@@ -103,7 +103,7 @@ final class TodoCompactBarTests: XCTestCase {
         try await render(panel, "after-drag")
         XCTAssertEqual(model.preferredGroup, .review)
         XCTAssertEqual(panel.frame, moved)
-        XCTAssertEqual(model.draft, "Unsaved")
+        XCTAssertEqual(model.draft, "e")
         XCTAssertEqual(try Data(contentsOf: url), data)
         controller.collapse()
         let next = try XCTUnwrap(panel.contentView as? TodoCompactBar)
@@ -258,7 +258,7 @@ final class TodoCompactBarTests: XCTestCase {
         let (model, controller, panel) = try setup(["В работе", "Нужно решение", "На приёмке", "На приёмке",
                                                     "В работе", "В разработке", nil, "Ждёт установки"])
         defer { controller.dock() }
-        model.draft = "Unsaved"
+        model.draft = "e"
         try await render(panel, "expanded")
         let start = panel.frame
         let stored = model.store.archive
@@ -306,7 +306,7 @@ final class TodoCompactBarTests: XCTestCase {
             XCTAssertEqual(model.store.archive, stored)
             XCTAssertEqual(panel.frame, start)
             XCTAssertTrue(panel.styleMask.contains(.resizable))
-            XCTAssertEqual(model.draft, "Unsaved")
+            XCTAssertEqual(model.draft, "e")
             XCTAssertEqual(try Data(contentsOf: url), stamp)
         }
     }

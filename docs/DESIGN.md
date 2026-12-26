@@ -1728,8 +1728,10 @@ catalog entry's former large-window direction.
 - Use the existing island width (including 310pt) and a 290pt content band inside
   the shared glass drawer. The 26 pt header includes Back, Tasks, the filter
   button and History. Rows scroll within the panel. History dates use 10 pt.
-- Input stays 32pt high and shows a caret on focus. Return adds. Empty
-  input does nothing; invalid input or failed persistence keeps the draft.
+- One 32pt field filters task titles as the user types. Its placeholder
+  explains that Return adds a task. Keep the caret and focus while results
+  change. When nothing matches, show how to add the task. Empty input does
+  nothing. Invalid input or failed persistence keeps the draft.
   A successful Return scrolls the new row into view, including in a long list.
   Opening the tool explicitly acquires keyboard focus, ordinary hover does not.
   Why: capture takes one action without stealing focus from the user's editor.

@@ -179,14 +179,14 @@ final class TodoFloatingPanelTests: XCTestCase {
                                                 screens: { displays },
                                                 present: { _ in presentations += 1 })
         model.begin()
-        let parent = try XCTUnwrap(store.addTasks(["Prepare the release notes", "Check screenshots on a small display",
+        let parent = try XCTUnwrap(store.addTasks(["Prepare the release notes", "Check the screenshots on a small display",
                                                     "Send the draft for feedback"]).first?.id)
         _ = try store.addTasks(["Compare English and Russian copy", "Confirm the version"], under: parent)
         model.beginEditing(.status(parent))
         model.editor?.text = "Waiting for screenshots"
         XCTAssertTrue(model.commitEditor())
         model.toggleOpened(parent)
-        model.draft = "Check the final build"
+        model.draft = "the"
         var dismissals = 0
         let observation = bridge.dismissals.sink {
             dismissals += 1
@@ -241,7 +241,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         let panel = try XCTUnwrap(controller.panel)
         XCTAssertTrue(model.visible && model.detached)
         XCTAssertEqual(model.opened, parent)
-        XCTAssertEqual(model.draft, "Check the final build")
+        XCTAssertEqual(model.draft, "the")
         XCTAssertFalse(activity.contains(false))
         XCTAssertEqual(panel.level, .floating)
         XCTAssertTrue(panel.styleMask.contains([.nonactivatingPanel, .resizable]))
@@ -309,7 +309,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         model.begin()
         XCTAssertEqual(model.editor?.text, "Keep this unfinished edit")
         XCTAssertEqual(model.opened, parent)
-        XCTAssertEqual(model.draft, "Check the final build")
+        XCTAssertEqual(model.draft, "the")
         model.editor = nil
         model.showingHistory = true
         controller.detach(from: source.frame, moving: false, leaveIsland: { model.end() })
@@ -552,7 +552,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
                                                 screens: { [screen] }, present: { _ in })
         model.begin()
-        model.draft = "Do not submit"
+        model.draft = "s"
         let view = TodoHoverView(model: model, controller: controller, onBack: { model.end() })
             .environment(\.islandHoverNavigation, IslandHoverNavigationContext(bridge: bridge, context: "tasks"))
             .islandHoverHitRegion(bridge: bridge, surface: .navigation)
@@ -598,7 +598,7 @@ final class TodoFloatingPanelTests: XCTestCase {
             XCTAssertFalse(panel.drag.begin(CGPoint(x: panel.frame.width - 16, y: y), in: panel), "Scroller")
         }
         XCTAssertFalse(panel.isKeyWindow || panel.isVisible)
-        XCTAssertEqual(model.draft, "Do not submit")
+        XCTAssertEqual(model.draft, "s")
     }
 
     func testHandoffProtectsUnsavedEditsWithoutAnIdlePulse() throws {
@@ -649,7 +649,7 @@ extension TodoFloatingPanel {
         let inputs = fields(try XCTUnwrap(contentView, file: file, line: line)).filter(\.isEditable)
         XCTAssertEqual(inputs.count, 1, file: file, line: line)
         let input = try XCTUnwrap(inputs.first, file: file, line: line)
-        let prompt = "Type a task and press Return"
+        let prompt = "Search tasks · Return to add"
         XCTAssertEqual(input.placeholderString, prompt, file: file, line: line)
         return input
     }

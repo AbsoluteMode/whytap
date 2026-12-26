@@ -23,7 +23,7 @@ final class TodoScrollTests: XCTestCase {
         _ = try store.addTasks((1...48).map { "Task \($0)" })
         let model = TodoHoverModel(store: store)
         model.begin()
-        model.draft = "Pending"
+        model.draft = "Task"
         let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
             screens: { [CGRect(x: -22000, y: -22000, width: 1400, height: 1000)] }, present: { _ in })
         let frame = CGRect(x: -21800, y: -21400, width: 330, height: 290)
@@ -74,7 +74,7 @@ final class TodoScrollTests: XCTestCase {
         center.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
         XCTAssertEqual(window.frame, before)
         XCTAssertTrue(window.firstResponder === responder)
-        XCTAssertEqual(model.draft, "Pending")
+        XCTAssertEqual(model.draft, "Task")
         XCTAssertFalse(window.isKeyWindow || window.isVisible)
 
         if !floating { XCTAssertEqual(edgeHeight, TodoHoverView.contentHeight) }

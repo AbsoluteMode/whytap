@@ -14,10 +14,18 @@ final class TodoHoverModel: ObservableObject {
     @Published var draft = "" {
         didSet {
             guard draft != oldValue else { return }
+            if preferredGroup != nil { preferredGroup = nil }
             validationMessage = nil
             publishActivity()
         }
     }
+
+    private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    // A counter or a notification explicitly requests the entire group.
+    // Keep unsaved text and resume filtering on the next edit.
+    var searchText: String { preferredGroup == nil ? trimmedDraft : "" }
+
     enum ProjectFilter: Hashable {
         case all, unassigned, named(String)
 
@@ -216,13 +224,13 @@ final class TodoHoverModel: ObservableObject {
         rows(holding: striking.union(exiting))
     }
 
-    /// Status filtering belongs to the expanded list. Keep the widget and
-    /// its notifications scoped to the project, even as a task changes group.
+    /// Search and status narrow the expanded list only. Compact counts
+    /// and notifications still cover the selected project.
     var compactSnapshot: TodoCompactSnapshot {
-        TodoCompactSnapshot(rows: rows(holding: [], allStatuses: true))
+        TodoCompactSnapshot(rows: rows(holding: [], compact: true))
     }
 
-    private func rows(holding: Set<UUID>, allStatuses: Bool = false) -> [TodoHoverRowModel] {
+    private func rows(holding: Set<UUID>, compact: Bool = false) -> [TodoHoverRowModel] {
         let tasks = filter == .all ? store.archive.tasks : store.archive.tasks.filter { $0.project == filter.name }
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if showingHistory {
@@ -231,7 +239,7 @@ final class TodoHoverModel: ObservableObject {
                 ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
             }.map { TodoHoverRowModel(task: $0, depth: 0, childCount: 0, parentTitle: $0.parentID.flatMap { byID[$0]?.title }) }
         }
-        let group = allStatuses ? nil : statusFilter
+        let group = compact ? nil : statusFilter
         let shown: (TodoNode) -> Bool = { node in
             guard !node.completed || self.completedThisOpening.contains(node.id) else { return false }
             // Match the root, retaining its whole subtree in the original order.
@@ -239,16 +247,30 @@ final class TodoHoverModel: ObservableObject {
             return TodoCompactStatus.classify(node.status) == group
         }
         let nodes = tasks.map(\.node)
-        let unfolded = opened.map { Set(TodoTree.descendants(of: $0, in: nodes) + [$0]) } ?? []
+        let query = compact ? "" : searchText
+        var wholeBranch = query.isEmpty ? opened : nil
+        var matches: Set<UUID> = []
         var counts: [UUID: Int] = [:]
         for node in nodes where shown(node) {
             if let parent = node.parentID { counts[parent, default: 0] += 1 }
+            guard !query.isEmpty, node.title.localizedStandardContains(query) else { continue }
+            if opened == node.id { wholeBranch = node.id }
+            // Reveal the path to matching steps without changing which task
+            // owns the detail editor. Clearing the field restores that tree.
+            var next: UUID? = node.id
+            while let id = next, matches.insert(id).inserted {
+                next = byID[id]?.parentID
+            }
+        }
+        let unfolded = wholeBranch.map { Set(TodoTree.descendants(of: $0, in: nodes) + [$0]) } ?? []
+        let included: (TodoNode) -> Bool = { node in
+            shown(node) && (query.isEmpty || matches.contains(node.id) || unfolded.contains(node.id))
         }
         let sortedAsDone: (TodoNode) -> Bool = { $0.completed && !holding.contains($0.id) }
         let first = preferredGroup.map { group in
             Set(nodes.lazy.filter { $0.parentID == nil && TodoCompactStatus.classify($0.status) == group }.map(\.id))
         } ?? []
-        return TodoTree.ordered(nodes, include: shown, descend: { unfolded.contains($0.id) }, before: { lhs, rhs in
+        return TodoTree.ordered(nodes, include: included, descend: { !query.isEmpty || unfolded.contains($0.id) }, before: { lhs, rhs in
             if sortedAsDone(lhs) != sortedAsDone(rhs) { return !sortedAsDone(lhs) }
             if !sortedAsDone(lhs), first.contains(lhs.id) != first.contains(rhs.id) { return first.contains(lhs.id) }
             return nil
@@ -324,7 +346,7 @@ final class TodoHoverModel: ObservableObject {
 
     @discardableResult
     func submit() -> Bool {
-        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmedDraft
         guard !title.isEmpty else { return false }
         let task = PlannerTask(title: title, project: filter.name)
         validationMessage = PlannerStore.validationMessage(for: task)
@@ -524,6 +546,14 @@ struct TodoHoverView: View {
         }
     }
 
+    private var emptyMessage: String {
+        if !model.showingHistory && !model.searchText.isEmpty {
+            return "No matches. Press Return to add a task."
+        }
+        if model.filtersActive { return "No matching tasks" }
+        return model.showingHistory ? "No completed tasks" : "No tasks yet"
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: floating == nil ? 8 : 4) {
@@ -580,7 +610,7 @@ struct TodoHoverView: View {
                 TodoNewProjectField(model: model).disabled(!store.canWrite)
             } else
             if !model.showingHistory {
-                TextField(edge ? "Type a task and press Return" : "Add a task, press Enter", text: $model.draft)
+                TextField("Search tasks · Return to add", text: $model.draft)
                     .switchLayoutOnTyping()
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
@@ -600,7 +630,8 @@ struct TodoHoverView: View {
                         return .handled
                     }
                     .disabled(!store.canWrite)
-                    .accessibilityLabel("New task. Press Return to add")
+                    .accessibilityLabel("Search tasks or add a task")
+                    .accessibilityHint("Type to filter by title. Press Return to add a new task.")
                     .onAppear { showsTaskInput = true }
                     .onDisappear { showsTaskInput = false }
             }
@@ -627,15 +658,18 @@ struct TodoHoverView: View {
                             }
                             TodoProjectChoices(model: model, picker: picker, projects: store.projects)
                         } else if rows.isEmpty {
-                            Text(model.filtersActive ? "No matching tasks" : (model.showingHistory ? "No completed tasks" : "No tasks yet"))
+                            Text(emptyMessage)
                                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.76))
                                 .frame(maxWidth: .infinity).padding(.vertical, edge ? 13 : 28)
                                 .todoDragPart(.empty)
                         } else {
-                            // A single open root owns the visible steps. Keep their row IDs for
-                            // completion, scrolling and inline editing, then show its actions once.
+                            // Search can expose steps in several branches. Keep the
+                            // actions immediately below the one explicitly opened.
                             let opened = model.showingHistory ? nil : rows.first { $0.id == model.opened }?.task
-                            let actionsAfter = opened.map { root in rows.last { $0.depth > 0 }?.id ?? root.id }
+                            let actionsAfter = opened.map { root in
+                                rows.drop(while: { $0.id != root.id }).dropFirst()
+                                    .prefix(while: { $0.depth > 0 }).last?.id ?? root.id
+                            }
                             ForEach(rows) { row in
                                 let separated = row.depth == 0 && row.id != rows.first?.id
                                 VStack(spacing: 0) {
@@ -702,6 +736,11 @@ struct TodoHoverView: View {
                 .id(model.filter)
                 .id(model.statusFilter)
                 .id(model.picker)
+                .onChange(of: model.searchText) { _, query in
+                    if !query.isEmpty, let first = model.rows.first {
+                        scroll.scrollTo(first.id, anchor: .top)
+                    }
+                }
                 .onChange(of: model.lastAddedID) { _, id in
                     if let id, !model.showingHistory { scroll.scrollTo(id, anchor: .bottom) }
                 }

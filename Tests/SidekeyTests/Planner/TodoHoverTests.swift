@@ -132,7 +132,7 @@ final class TodoHoverTests: XCTestCase {
         func fields(_ view: NSView) -> [NSTextField] {
             (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
         }
-        let field = try XCTUnwrap(fields(host).first { $0.placeholderString == "Add a task, press Enter" })
+        let field = try XCTUnwrap(fields(host).first { $0.placeholderString == "Search tasks · Return to add" })
         XCTAssertTrue(window.makeFirstResponder(field))
         field.stringValue = "Written with native Return"
         field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))

@@ -3028,7 +3028,11 @@ Guide: docs/customization/notifications.md. WHY:
 .project-docs/decisions/2026-10-19-script-notifications.md
 
 Tasks opens a compact inline hover list with Return-to-add, click-to-complete/reopen
-and a History mode with completion date/time. TodoHoverModel saves immediately.
+and a History mode with completion date/time. In Edge and the floating panel
+TodoHoverModel uses the trimmed draft to filter titles as the user types.
+Matching steps include their ancestors. The open detail selection is independent
+of search. Compact counts and History ignore the draft. Return saves a new
+task, then clears the draft only on success.
 Edge and the floating panel each keep a stable scroll binding. They transfer
 the visible task ID on detachment and return. Offscreen status updates preserve
 the offset within a row. Edge caps the height reported by Tasks at the drawer

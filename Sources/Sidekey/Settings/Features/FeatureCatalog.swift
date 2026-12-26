@@ -558,7 +558,7 @@ enum FeatureCatalog {
                 line: "Quick tasks in the island. The Agent and your coding tools can add to it.",
                 video: .todo, hotkeys: [.tool(.tasks)],
                 activation: .islandTools([.tasks]), place: .screen,
-                about: "A short task list in the island. Type a task and press Return; click one to finish it. "
+                about: "Type to search tasks by title. Press Return to add a new task. Click its circle to complete it. "
                     + "The Agent, and coding tools connected to Whytap, can add tasks for you. The list stays on this Mac.",
                 clipCaption: "Add a subtask, see its status, then finish the whole branch.",
                 examples: [

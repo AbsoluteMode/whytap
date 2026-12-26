@@ -42,6 +42,84 @@ final class TodoFilterTests: XCTestCase {
         menu.performActionForItem(at: menu.index(of: item))
     }
 
+    func testSearchFollowsProjectAndStatusButLeavesHistoryAndCountersAlone() throws {
+        let model = try sample()
+        let inbox = try XCTUnwrap(model.tasks.first { $0.title == "Inbox" })
+        model.toggle(inbox.id)
+        model.end()
+        model.begin()
+        let bytes = try Data(contentsOf: url)
+        model.draft = "  sH  "
+        XCTAssertEqual(model.tasks.map(\.title), ["Ship"])
+        model.showingHistory = true
+        XCTAssertEqual(model.tasks.map(\.title), ["Inbox"])
+        model.showingHistory = false
+        XCTAssertEqual(model.tasks.map(\.title), ["Ship"])
+
+        try select("Whytap", on: model)
+        XCTAssertTrue(model.tasks.isEmpty)
+        model.draft = "wrAP"
+        XCTAssertEqual(model.tasks.map(\.title), ["Edit", "Wrap"])
+        try select("In progress", on: model)
+        XCTAssertTrue(model.tasks.isEmpty, "A child cannot bypass its parent’s status")
+        XCTAssertEqual(model.compactSnapshot.counts, [.review: 1, .action: 1, .work: 1])
+        try select("Ready for review", on: model)
+        XCTAssertEqual(model.rows.map(\.depth), [0, 1])
+        model.draft = "   "
+        XCTAssertEqual(model.tasks.map(\.title), ["Edit"])
+        XCTAssertFalse(model.submit())
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    func testSearchRevealsNestedStepsWithoutOpeningOrReorderingTheirBranches() throws {
+        let model = try sample()
+        let roots = model.tasks
+        let edit = try XCTUnwrap(roots.first)
+        let step = try XCTUnwrap(model.store.addTasks(["Сверить график", "Другая ветка"], under: edit.id).first)
+        _ = try model.store.addTasks(["Карточка встречи"], under: step.id)
+        _ = try model.store.addTasks(["План встречи"], under: roots[1].id)
+        model.toggleOpened(edit.id)
+        let original = model.rows
+        model.draft = "  ВСТРЕЧИ "
+        XCTAssertEqual(model.tasks.map(\.title), ["Edit", "Сверить график", "Карточка встречи", "Search", "План встречи"])
+        XCTAssertEqual(model.rows.map(\.depth), [0, 1, 2, 0, 1])
+        XCTAssertEqual(model.opened, edit.id)
+        model.draft = ""
+        XCTAssertEqual(model.rows, original)
+    }
+
+    func testReturnAddsEvenWithAnExactMatchAndKeepsTheProject() throws {
+        let model = try sample()
+        try select("Whytap", on: model)
+        let before = model.tasks
+        model.draft = "  Edit  "
+        let existing = try XCTUnwrap(model.tasks.first)
+        XCTAssertEqual(model.tasks.count, 1)
+        XCTAssertTrue(model.submit())
+        let created = try XCTUnwrap(model.tasks.last)
+        XCTAssertNotEqual(existing.id, created.id)
+        XCTAssertEqual(created.title, existing.title)
+        XCTAssertEqual(created.project, "Whytap")
+        XCTAssertEqual(model.lastAddedID, created.id)
+        XCTAssertEqual(model.tasks.count, before.count + 1)
+        XCTAssertTrue(model.draft.isEmpty)
+        XCTAssertFalse(model.submit())
+    }
+
+    func testClickingACounterShowsItsTasksAndRetainsAnUnmatchedDraft() throws {
+        let model = try sample()
+        model.draft = "Write a report"
+        XCTAssertTrue(model.tasks.isEmpty)
+        model.prioritize(.review)
+        XCTAssertEqual(model.tasks.prefix(2).map(\.title), ["Edit", "Ship"])
+        XCTAssertEqual(model.draft, "Write a report")
+        model.draft = "agent"
+        XCTAssertEqual(model.tasks.map(\.title), ["Agent"])
+        model.prioritize(.action)
+        XCTAssertTrue(model.submit())
+        XCTAssertEqual(model.tasks.last?.title, "agent")
+    }
+
     func testNativeMenuCombinesSelectionsAndResetsWithoutWrites() throws {
         let model = try sample()
         let bytes = try Data(contentsOf: url)
@@ -51,7 +129,6 @@ final class TodoFilterTests: XCTestCase {
         XCTAssertEqual(original.items.filter { $0.state == .on }.map(\.title), ["All projects", "All statuses"])
         XCTAssertEqual(original.item(withTitle: "Reset filters")?.isEnabled, false)
         XCTAssertFalse(original.items.contains { $0.title == "All tasks" })
-        model.draft = "Existing draft"
         try select("Ready for review", on: model)
         XCTAssertTrue(model.filtersActive)
         XCTAssertEqual(model.tasks.map(\.title), ["Edit", "Ship"])
@@ -74,10 +151,13 @@ final class TodoFilterTests: XCTestCase {
         XCTAssertEqual(model.tasks.map(\.title), ["Ship"])
         try select("No project", on: model)
         XCTAssertEqual(model.tasks.map(\.title), ["Inbox"])
+        model.draft = "Existing draft"
         try select("Reset filters", on: model)
-        XCTAssertEqual(model.tasks, initial)
+        XCTAssertTrue(model.tasks.isEmpty)
         XCTAssertFalse(model.filtersActive)
         XCTAssertEqual(model.draft, "Existing draft")
+        model.draft = ""
+        XCTAssertEqual(model.tasks, initial)
         XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 

@@ -135,7 +135,7 @@ final class TodoPanelResizeTests: XCTestCase {
             screens: { [screen.offsetBy(dx: 1400, dy: 0), screen] }, present: { _ in })
         model.begin()
         _ = try model.store.addTasks((1...40).map { "Test item \($0)" })
-        model.draft = "Keep this draft"
+        model.draft = "Test item"
         controller.detach(from: start, moving: false, leaveIsland: { model.end() })
         defer { controller.dock() }
         let panel = try XCTUnwrap(controller.panel)
@@ -158,7 +158,7 @@ final class TodoPanelResizeTests: XCTestCase {
         let saved = try XCTUnwrap(defaults.string(forKey: TodoFloatingController.frameKey))
         XCTAssertEqual(NSRectFromString(saved), panel.frame)
         XCTAssertTrue(panel.firstResponder === responder)
-        XCTAssertEqual(model.draft, "Keep this draft")
+        XCTAssertEqual(model.draft, "Test item")
         XCTAssertFalse(panel.isVisible || panel.isKeyWindow)
         XCTAssertEqual(panel.contentView?.layer?.cornerRadius, IslandDropModeControl.detachedPanelCornerRadius)
         controller.dock()

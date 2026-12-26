@@ -45,7 +45,13 @@ visible when you reopen the meeting, even if you completed or renamed the
 task. Clicking **Add to Tasks** twice on the same card creates just one task,
 even across two windows. Nothing else from the meeting is added automatically.
 
-In Hover, type a task and press Return. Click its circle to complete or
+In Edge or the floating Tasks panel, start typing to filter task and subtask
+titles. A matching step appears under its parent. Clear the field to restore
+the list with your project and status filters. Press Return to create a new
+task from the text, even if it matches an existing title. A successful save
+clears the field. History and compact counts ignore the search.
+
+Click a task’s circle to complete or
 reopen it. Click a task from a service to see its details and the original
 link. **Ask agent** is no longer in the task row or menu. **Check my
 services** is still available in [Connectors](#checking-your-services).
@@ -110,7 +116,8 @@ top-level tasks with a recognized status. A checkmark here means review
 is pending. Completing a task removes it from the counters.
 
 The counters cover your selected project across all statuses. Click a count
-to clear the status filter and put that group first. Click the arrow to
+to clear the status filter and put that group first. This keeps the draft
+and pauses the search until you edit the text again. Click the arrow to
 restore the previous filters in the usual order. Both actions keep your
 draft and saved window size.
 

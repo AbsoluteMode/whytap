@@ -121,6 +121,7 @@ final class CarbonHotkeyMonitor {
     private let dispatchOnMain: DispatchFn
     private let shouldSuppress: SuppressionGate?
 
+    private var openEdgeHeld = false
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
     private var recordingReceiver: HotkeyRecordingCapture.Receiver?
@@ -294,6 +295,7 @@ final class CarbonHotkeyMonitor {
             _ = removeHandler(handlerRef)
             self.handlerRef = nil
         }
+        openEdgeHeld = false
         os_log("tap_unregistered", log: Self.log, type: .info)
     }
 
@@ -322,6 +324,12 @@ final class CarbonHotkeyMonitor {
             os_log("hotkey suppressed", log: Self.log, type: .info)
             return
         }
+        // Open Edge toggles once per physical press. A release immediately
+        // rearms the next press, including two presses before search mounts.
+        if hotKeyIDValue == Self.openEdgeHotKeyID {
+            guard !openEdgeHeld else { return }
+            openEdgeHeld = true
+        }
         let callback = self.onHotkey
         dispatchOnMain {
             guard generation == HotkeyRecordingCapture.actionGeneration else { return }
@@ -330,6 +338,7 @@ final class CarbonHotkeyMonitor {
     }
 
     func handleHotKeyReleaseEvent() {
+        openEdgeHeld = false
         if let receive = recordingReceiver {
             recordingReceiver = nil
             MainActor.assumeIsolated { receive(keyCode, modifiers, false) }

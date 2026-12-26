@@ -183,7 +183,7 @@ struct MonitorDashboardDeletion {
     func delete(id: String, title: String) async -> Outcome {
         guard await prompts.confirm(id, title) else { return .cancelled }
         do {
-            return try store.deleteDashboard(id: id) ? .deleted : .alreadyGone
+            return try await store.deleteDashboard(id: id) ? .deleted : .alreadyGone
         } catch {
             await prompts.reportFailure()
             return .failed

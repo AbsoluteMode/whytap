@@ -282,6 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Combine subscriptions for the idle controller bridges (blocker mirror +
     /// visibility mirror). Held separately so a re-install is a clean rewire.
     private var islandIdleCancellables: Set<AnyCancellable> = []
+    private var capabilityFlagsObservation: AnyCancellable?
 
     /// Subsystem-scoped logger. We never log raw transcript text, only
     /// metadata (counts, latency, status) so user content never enters
@@ -834,14 +835,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if AppState.shared.dropHotkeyStatus != .ready { startPermissionRecoveryPollingIfNeeded() }
         // Reactive reconcile: re-evaluate arm/disarm + meetings start/stop
         // whenever any capability flag flips (posted by UserPreferencesCache E1).
-        NotificationCenter.default.addObserver(
-            forName: .sidekeyCapabilityFlagsChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.reconcileCapabilities()
-            }
+        // startReady runs again on each full wake. Keep one app-lifetime observer.
+        if capabilityFlagsObservation == nil {
+            capabilityFlagsObservation = NotificationCenter.default.publisher(for: .sidekeyCapabilityFlagsChanged)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.reconcileCapabilities() }
         }
         startAgentIfEnabled()
         // Invoke the Meeting Notes coordinator's gated `start()`.
@@ -1056,6 +1054,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         clipboardWatcher?.start()
+        // The file drop zone outlives both types of wake, unlike the island's
+        // pointer routing which hide()/show() already rebuild on full wake.
+        meetingFileDropZone?.rearmAfterWake()
 
         switch reason {
         case .full:
@@ -1075,6 +1076,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // idempotent — safe even when the existing handle was still
             // good.
             guard didCompleteReadyStartup else { return }
+            IslandPanel.shared.rearmMouseRoutingAfterWake()
             forceReregisterEventMonitors()
         }
     }
@@ -4950,10 +4952,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { _ in DispatchQueue.main.async(execute: recomputeBusy) }
             .store(in: &islandIdleCancellables)
-        IslandPanel.shared.agentFlow.objectWillChange
-            .receive(on: RunLoop.main)
-            .sink { _ in DispatchQueue.main.async(execute: recomputeBusy) }
-            .store(in: &islandIdleCancellables)
+        // The panel rebinds this bridge whenever the agent replaces its store.
+        IslandPanel.shared.onAgentFlowChange = recomputeBusy
         LocalNotificationHub.shared.objectWillChange
             .receive(on: RunLoop.main)
             .sink { _ in DispatchQueue.main.async(execute: recomputeBusy) }

@@ -158,9 +158,14 @@ Voice flow (Drop / dictation):
             On release the session cancels previews and drains the tail while
             any running Core ML call finishes. It discards late previews.
             Escape can cancel the take during that wait. Once both finish, a
-            fresh decode covers the whole take, including the tail. It uses
-            the longer of the session's stream and the engine's capped PCM
-            buffer. The island previews never feed this decode. Parakeet
+            fresh decode covers the whole take, including the tail. The
+            engine appends PCM to its 20 MiB recovery buffer before yielding
+            each chunk. Local dictation shares that buffer up to the first
+            rejected chunk. It then copies the contiguous prefix once and
+            appends the remaining stream, including any short residual that
+            still fits the recovery buffer. Sources without this guarantee
+            keep a separate stream. Retry gets the longer complete capture.
+            The island previews never feed this decode. Parakeet
             skips audio shorter than 0.3 s. Each decode holds the model
             (acquire/release) through idle eviction or Remove.
             Batch recovery, Retry and agent batch voice use
@@ -1562,7 +1567,11 @@ Dash (stored tool identifier monitor):
   In both layouts, a custom snapshot with presentation "valueOnly" and one
   metric shows just its value. MonitorCustomDashboardView leaves the parent
   navigation in place. Settings still uses the snapshot's freshness.
-  The view starts MonitorStore when shown and stops it on disappearance;
+  The view starts MonitorStore when shown and stops it on disappearance.
+  Monitor and Settings decode dashboard snapshots off the main actor.
+  Unchanged charts skip publication. A close, deletion or newer completed
+  read invalidates older results. Deletion immediately updates the other
+  stores for that folder so pending server polls can be cancelled.
   Refresh calls requestRefresh and reuses existing collectors/snapshot rendering.
   Hover launch and the legacy openMonitor callback both request inline .monitor
   with programmatic expansion. Selecting a document opens its own window.
@@ -1980,6 +1989,11 @@ Hover eye ("Hide Hover"):
   .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
 
 Island idle-hide:
+  IslandPanel connects its current agent flow to both surface sizing and
+  idle blockers. Replacing the store immediately refreshes both. The app
+  keeps one capability observer across full wakes. An unpaired wake renews
+  the visible island's global pointer monitor. MeetingFileDropZone renews
+  its global monitor on either kind of wake without interrupting a drag.
   An expanded drawer holds the island awake until dismissal. Opening History
   by shortcut clears the temporary expansion flag as soon as the drawer takes
   over, even when the pointer stays in another app. Closing the drawer starts

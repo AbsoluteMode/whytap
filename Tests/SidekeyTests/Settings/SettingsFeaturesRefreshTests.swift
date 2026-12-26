@@ -42,12 +42,12 @@ final class SettingsFeaturesRefreshTests: XCTestCase {
 
         for _ in 0..<5 {
             fixture.notifySupervisor.reconcile([source("builds")])
-            fixture.monitor.reloadFiles()
+            await fixture.monitor.reloadFiles()
         }
         XCTAssertEqual(rebuilds, 1, "Rereading unchanged sources and dashboards rebuilds nothing")
 
         try writeDashboard("deploys", in: fixture)
-        fixture.monitor.reloadFiles()
+        await fixture.monitor.reloadFiles()
         XCTAssertEqual(rebuilds, 2, "A new dashboard counts at once")
         XCTAssertEqual(fixture.snapshot.monitorDashboards, 1)
 
@@ -100,7 +100,7 @@ final class SettingsFeaturesRefreshTests: XCTestCase {
             } else {
                 try FileManager.default.removeItem(at: config)
             }
-            fixture.monitor.reloadFiles()
+            await fixture.monitor.reloadFiles()
             XCTAssertTrue(fixture.monitor.dashboards.isEmpty, "Server status is the only dashboard")
             XCTAssertEqual(fixture.snapshot.monitorDashboards, step.count)
             XCTAssertEqual(rebuilds, step.rebuilds)

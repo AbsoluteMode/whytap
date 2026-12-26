@@ -55,7 +55,7 @@ struct SettingsFeaturesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task {
             // Monitor's files are read, not polled: Settings never connects to servers.
-            environment.monitor.reloadFiles()
+            await environment.monitor.reloadFiles()
             await models.onAppear()
             if environment.supportsOnDevice { await onDevice.refresh() }
         }

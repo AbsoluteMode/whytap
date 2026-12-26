@@ -115,9 +115,20 @@ final class MeetingFileDropZone {
         }
     }
 
-    func stop() {
+    /// Replace just the event handle. A wake must not dismiss an in-progress
+    /// drag or the answer to a drop that was already accepted.
+    func rearmAfterWake() {
+        removeMouseMonitor()
+        start()
+    }
+
+    private func removeMouseMonitor() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+    }
+
+    func stop() {
+        removeMouseMonitor()
         stopWatching()
         hidePanel()
     }

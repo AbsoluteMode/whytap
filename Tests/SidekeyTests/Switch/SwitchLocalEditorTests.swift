@@ -158,6 +158,28 @@ final class SwitchLocalEditorTests: XCTestCase {
         XCTAssertEqual(desk.selections, [])
     }
 
+    func testMacRussianWordFormsInComposerAndOneStepUndo() throws {
+        for active in [0, 1] {
+            let (desk, editor) = try composer()
+            let keyboards = try desk.useMacKeyboards()
+            desk.layout = active
+            let prefix = "📝 ", suffix = "хвост"
+            editor.string = prefix + suffix
+            editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+            try desk.type("обаснованная присина исправлеяет ", keys: 1, using: keyboards)
+            let result = prefix + "обоснованная причина исправляет "
+            XCTAssertEqual(editor.string, result + suffix)
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: result.utf16.count, length: 0))
+            XCTAssertEqual(desk.selections, active == 0 ? [1] : [])
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.typos))
+            desk.key(51, "\u{7f}")
+            let undone = prefix + "обоснованная причина исправлеяет "
+            XCTAssertEqual(editor.string, undone + suffix)
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: undone.utf16.count, length: 0))
+            XCTAssertEqual(desk.layout, 1)
+        }
+    }
+
     func testEarlierWordIsValidatedEvenWhenOnlyAddingAComma() throws {
         let (desk, editor) = try composer()
         desk.session.writing = LayoutWriting(typos: true, punctuation: true)

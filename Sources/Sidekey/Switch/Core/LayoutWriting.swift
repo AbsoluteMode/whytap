@@ -63,12 +63,10 @@ public struct LayoutWriting: Equatable, Sendable {
 
     func correction(of typed: String, mirror: String, after previous: String?, model: LayoutLanguageModel) -> Edit? {
         guard typos || punctuation, !typed.isEmpty, typed.utf8.count <= 64 else { return nil }
-        if punctuation {
-            if let previous, Self.separated.contains(typed), model.knows(previous.lowercased()) {
-                return Edit(original: previous + " " + typed, insert: previous + typed, rule: .spacing)
-            }
-            if let edit = spacing(typed, after: previous, model: model) { return edit }
+        if punctuation, let previous, Self.separated.contains(typed), model.acceptsSpelling(previous.lowercased()) {
+            return Edit(original: previous + " " + typed, insert: previous + typed, rule: .spacing)
         }
+        if let edit = spacing(typed, after: previous, model: model) { return edit }
 
         let letters = String(typed.prefix(while: \.isLetter))
         var marks = String(typed.dropFirst(letters.count))
@@ -86,13 +84,15 @@ public struct LayoutWriting: Equatable, Sendable {
         if typos, let previous, Self.greetings.contains(previous.lowercased()), word == "чт" || word == "кк" {
             word = word == "чт" ? "что" : "как"
             rule = .spelling
-        } else if typos, let corrected = LayoutSpelling.corrected(word, model: model, after: previous) {
-            word = corrected
-            rule = .spelling
         } else if typos, let (first, second) = LayoutSpelling.missingSpace(word, model: model) {
+            // Two confidently recognized words preserve every letter.
+            // Don't turn a greeting like "какдела" into a rare noun.
             let separator = punctuation && Self.comma(after: first.lowercased(), before: second) ? ", " : " "
             if separator == ", " { extra.insert(.punctuation) }
             word = first + separator + second
+            rule = .spelling
+        } else if typos, let corrected = LayoutSpelling.corrected(word, model: model, after: previous) {
+            word = corrected
             rule = .spelling
         } else if punctuation, model.script == .native {
             if marks.isEmpty, let mark = wrongLayoutMark(letters, mirror: mirror, model: model) {
@@ -141,13 +141,25 @@ public struct LayoutWriting: Equatable, Sendable {
               !marks.contains(".") || (model.script == .native && last.first?.isUppercase == true),
               model.script == .native || (marks != ":" && marks != ";") else { return nil }
         let detached = typed.startIndex == index
+        guard punctuation || (marks == "," && !detached && model.russianForms != nil) else { return nil }
         let first = detached ? previous ?? "" : String(typed[..<index])
         guard first.count >= 2, last.count >= 2, max(first.count, last.count) >= 3,
               first.allSatisfy(\.isLetter) else { return nil }
         let left = typos && !detached ? LayoutSpelling.corrected(first, model: model) ?? first : first
         let right = typos ? LayoutSpelling.corrected(String(last), model: model) ?? String(last) : String(last)
-        guard let a = model.words[left.lowercased()], let b = model.words[right.lowercased()],
-              min(a, b) >= -5.0 else { return nil }
+        let a = left.lowercased(), b = right.lowercased()
+        // A rare inflection beside a familiar word can still be prose.
+        // Keep the existing frequency check on both sides of technical separators.
+        let commonLeft = (model.words[a] ?? -.infinity) >= -5
+        let commonRight = (model.words[b] ?? -.infinity) >= -5
+        if !commonLeft || !commonRight {
+            guard marks == ",", commonLeft || commonRight, let forms = model.russianForms,
+                  forms.contains(commonLeft ? b : a) else { return nil }
+        }
+        if !punctuation {
+            guard left != first || right != last else { return nil }
+            return Edit(original: typed, insert: left + marks + right + typed[last.endIndex...], rule: .spelling)
+        }
         return Edit(original: detached ? first + " " + typed : typed,
                     insert: left + marks + " " + right + typed[last.endIndex...], rule: .spacing,
                     including: left != first || right != last ? .typos : [])
@@ -157,7 +169,7 @@ public struct LayoutWriting: Equatable, Sendable {
     /// split an unknown token where the words themselves call for a comma.
     private func missingComma(_ word: String, mirror: String, model: LayoutLanguageModel) -> String? {
         guard word.count >= 5, word.contains("б"), mirror.contains(","),
-              !model.knows(word.lowercased()) else { return nil }
+              !model.acceptsSpelling(word.lowercased()) else { return nil }
         for (offset, pair) in zip(word, mirror).enumerated() where pair == ("б", ",") {
             let left = String(word.prefix(offset)), right = String(word.dropFirst(offset + 1))
             if Self.comma(after: left.lowercased(), before: right.lowercased()) {
@@ -170,7 +182,7 @@ public struct LayoutWriting: Equatable, Sendable {
     /// Check what the physical key prints in the other layout. Never
     /// strip the end of an actual word such as "люблю".
     private func wrongLayoutMark(_ word: String, mirror: String, model: LayoutLanguageModel) -> String? {
-        guard word.count >= 5, !model.knows(word.lowercased()),
+        guard word.count >= 5, !model.acceptsSpelling(word.lowercased()),
               (word.last == "б" && mirror.last == ",") || (word.last == "ю" && mirror.last == "."),
               word.dropFirst().allSatisfy(\.isLowercase),
               model.rarestSequenceCount(in: word.lowercased()) == 0 else { return nil }

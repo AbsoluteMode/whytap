@@ -55,6 +55,18 @@ icons, Remix Icon and Tabler Icons used via react-icons.
   marks or claim endorsement. The project's software license does not
   establish separate permissions for third-party artwork or flag illustrations.
 
+## Russian spelling dictionary
+
+`Resources/Switch/ru.forms` is a separate word index adapted from the Russian
+morphological dictionary by [OpenCorpora](https://opencorpora.org/dict.php)
+contributors, revision 417150, via
+[pymorphy3-dicts-ru 2.4.417150.4580142](https://pypi.org/project/pymorphy3-dicts-ru/2.4.417150.4580142/).
+The dictionary and this adapted index are licensed under
+[Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/).
+Whytap selected Cyrillic forms of 4 to 17 letters, treated ё as е for
+lookup, merged duplicate spellings, marked forms eligible for suggestions
+and packed the resulting list into a compact word graph.
+
 ## Switch frequency tables
 
 `Resources/Switch/*.tsv.deflate` contains word frequencies and character

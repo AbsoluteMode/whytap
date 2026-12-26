@@ -3,6 +3,7 @@ import LayoutSwitcherCore
 
 // lsw build-model --script latin|native --out FILE [--held FILE ...] TRAIN.txt ...
 // lsw eval --layouts layouts.json --english MODEL --native MODEL --cases FILE.jsonl
+//          [--writing no|typos|punctuation|all] [--russian-forms FILE]
 //          [--word-threshold X] [--run-threshold X] [--join-threshold X]
 //          [--limit N] [--show N] [--show-kind clean|wrong|mixed]
 
@@ -80,10 +81,19 @@ struct Tally {
 func evaluate(_ args: Arguments) {
     let layouts: [String: KeyboardLayout]
     let models: [LayoutLanguageModel]
+    let writing: LayoutWriting?
+    switch args.one("writing") ?? "no" {
+    case "no": writing = nil
+    case "typos": writing = LayoutWriting(typos: true, punctuation: false)
+    case "punctuation": writing = LayoutWriting(typos: false, punctuation: true)
+    case "all": writing = LayoutWriting(typos: true, punctuation: true)
+    default: fail("Expected --writing no, typos, punctuation or all")
+    }
     do {
         layouts = try KeyboardLayout.loadAll(from: URL(fileURLWithPath: args.need("layouts")))
+        let forms = try args.one("russian-forms").map { try Data(contentsOf: URL(fileURLWithPath: $0)) }
         models = [try LayoutLanguageModel(contentsOf: URL(fileURLWithPath: args.need("english"))),
-                  try LayoutLanguageModel(contentsOf: URL(fileURLWithPath: args.need("native")))]
+                  try LayoutLanguageModel(contentsOf: URL(fileURLWithPath: args.need("native")), russianForms: forms)]
     } catch { fail("\(error)") }
     var config = LayoutSwitcher.Config()
     if let value = args.float("word-threshold") { config.wordThreshold = value }
@@ -130,6 +140,7 @@ func evaluate(_ args: Arguments) {
                 existing.layoutChanged(to: index)
             } else {
                 switcher = LayoutSwitcher(layouts: pairLayouts, models: models, active: index, config: config)
+                switcher?.writing = writing
             }
             for raw in run["keys"] as? [[Int]] ?? [] {
                 let press = LayoutKeyPress(key: UInt16(raw[0]), shift: raw[1] == 1)

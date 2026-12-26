@@ -666,7 +666,8 @@ final class LayoutSwitchController: ObservableObject {
                   let packed = try? Data(contentsOf: url),
                   let data = try? (packed as NSData).decompressed(using: .zlib) as Data,
                   let text = String(data: data, encoding: .utf8) else { return nil }
-            models.append(LayoutLanguageModel(tsv: text))
+            let forms = language == "ru" ? bundle.url(forResource: "ru", withExtension: "forms", subdirectory: "Switch") : nil
+            models.append(LayoutLanguageModel(tsv: text, russianForms: forms.flatMap { try? Data(contentsOf: $0) }))
         }
         return models
     }

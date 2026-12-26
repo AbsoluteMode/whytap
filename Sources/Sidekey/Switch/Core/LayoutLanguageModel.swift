@@ -33,6 +33,8 @@ public struct LayoutLanguageModel: Sendable {
     public private(set) var totalTokens: Double = 1
     public private(set) var unknownLog: Float = -2
     var words: [String: Float] = [:]
+    /// Optional spelling evidence. Never contributes to layout scores.
+    private(set) var russianForms: RussianWordForms?
     var grams: [String: Float] = [:]     // n-gram -> count
     var contexts: [String: Float] = [:]  // n-gram minus its last character -> count
     var alphabet: Float = 40
@@ -63,6 +65,10 @@ public struct LayoutLanguageModel: Sendable {
     }
 
     public func knows(_ word: String) -> Bool { words[word] != nil }
+
+    func acceptsSpelling(_ word: String) -> Bool {
+        knows(word) || russianForms?.contains(word) == true
+    }
 
     /// Missing from the word list does not mean misspelled. A common
     /// ending on a rare stem can still consist entirely of familiar grams.
@@ -101,11 +107,11 @@ public struct LayoutLanguageModel: Sendable {
 
     public init(script: LayoutScript) { self.script = script }
 
-    public init(contentsOf url: URL) throws {
-        self.init(tsv: try String(contentsOf: url, encoding: .utf8))
+    public init(contentsOf url: URL, russianForms: Data? = nil) throws {
+        self.init(tsv: try String(contentsOf: url, encoding: .utf8), russianForms: russianForms)
     }
 
-    public init(tsv text: String) {
+    public init(tsv text: String, russianForms: Data? = nil) {
         var script = LayoutScript.native
         var total = 1.0
         var counts: [(Substring, Double)] = []
@@ -141,6 +147,9 @@ public struct LayoutLanguageModel: Sendable {
         }
         model.totalTokens = total
         model.script = script
+        if script == .native, let russianForms {
+            model.russianForms = RussianWordForms(russianForms)
+        }
         self = model
     }
 

@@ -32,18 +32,30 @@ arrives. Backspace restores that space and retains the mark. Keep the
 physical key in the new word in case a comma turns out to be the first
 letter of a Russian word. When that happens, restore the separator.
 
-The word tables are finite. A rare inflected word can be just one letter
-away from an unrelated common word. Require a frequent single-edit candidate,
-a clear lead over alternatives and an improvement in the spelling score.
-An unseen four-letter sequence usually triggers the search. In Russian,
-«дмаешь» contains only known sequences. Allow rare sequences for a clear
-missing letter or a swap with a large lead. Avoid picking an ending
-in «сказла» where either «сказал» or «сказала» fits. An initial letter
-substitution needs additional evidence from a preceding word that predicts
-the dative ending. Limit the search to short words and reuse the bundled models.
-The event tap cannot wait for a remote request or a spelling service.
+The frequency tables miss many Russian inflections. Some typos also contain
+only familiar four-letter sequences. Keep a separate local word graph for
+Russian spelling so a rare real word can be protected without increasing
+its likelihood in the layout model. Build the graph from OpenCorpora
+as described in [the tool guide](../../tools/layout-switcher/README.md).
+Validate it off the keyboard thread. If it is absent or unreadable, retain
+the original frequency search. The tap must never wait for a spelling
+service or remote request.
 
-Treat a missing space as one typo. Consider only splits of an unknown
+Look for a single edit inside a word of at most 16 letters. Follow its
+prefix in the graph, try an edit, then require an exact suffix. A familiar
+name can still win on strong frequency evidence. A name or abbreviation
+found only in the new index can protect the input, never supply a guess.
+For less common forms, weigh adjacent keys, similar sounds, transpositions,
+doubled letters and the improvement in letter sequences. Removing a letter
+naturally shortens the sum of log probabilities, so require more evidence
+for deletion than insertion. Require a clear lead over alternatives. Avoid
+picking an ending in «сказла» where either «сказал» or «сказала» fits.
+Changing the initial needs a grammatical cue or a recognized spelling
+pattern. Check regular soft-sign errors only when the input itself is
+absent from the dictionary. Both «учится» and «учиться» are valid.
+
+Treat a missing space as one typo. Prefer a confident split that keeps
+every letter to an obscure spelling candidate. Consider only splits of an unknown
 token into two known words. The best pair must be at least ten times
 as likely as the next pair by word frequency. To avoid splitting names
 and compounds, compare each word's independent use with its use as the
@@ -51,6 +63,12 @@ beginning or end of longer words. Count those occurrences once when the
 model loads. Case changes inside a token and long repeated letters skip
 this search. A comma between the two words still requires punctuation
 correction to be on.
+
+For a comma the person already typed between two Russian words, fix the
+spellings independently of the punctuation setting. Add the space only
+with punctuation enabled. A frequent word on one side can corroborate a
+less common dictionary form on the other. Keep the stricter frequency
+checks for other separators that can be part of code or a path.
 
 One preceding word suffices for common comma constructions and a few
 ambiguous spellings. Keep the literal pair «что то» for one more word to

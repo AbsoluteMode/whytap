@@ -2190,7 +2190,13 @@ After choosing a layout, the switcher reuses a single preview or checks
 each word in a group with its preceding word. This works on English words
 in every pair and Russian words in the Russian pair. `LayoutSpelling`
 checks common slips, a bounded set of single edits and a missing space
-between two words. In Russian, it also checks for an extra space inside
+between two words. For Russian, `LayoutSwitchController` loads
+`Switch/ru.forms` alongside the frequency table. `RussianWordForms`
+validates the compressed word graph, recognizes inflections and visits
+one-edit candidates. `RussianSpelling` checks spelling patterns, key
+proximity and letter sequences. A missing or invalid graph leaves the
+frequency-based search available. The graph does not change the layout
+model's probabilities. In Russian, Type Helper also checks for an extra space inside
 a demonstrative and can wait for the word after «что то» to decide on
 a hyphen. When loading the model off the keyboard thread,
 `LayoutLanguageModel` counts how often words also occur as prefixes and

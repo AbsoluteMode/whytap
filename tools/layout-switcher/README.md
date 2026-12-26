@@ -43,6 +43,28 @@ in, "replace the last N characters with this text and switch layout" out. No
 neural network: word frequencies plus a character 4-gram model per language.
 `Sources/lsw` builds models and replays the cases key by key.
 
+The app also uses a local Russian spelling index. The checked-in
+`Resources/Switch/ru.forms` is a packed word graph with shared suffixes.
+It stores which forms are eligible for broader spelling suggestions.
+The frequency table still supplies layout probabilities. See
+[the dictionary attribution](../../THIRD_PARTY_LICENSES.md#russian-spelling-dictionary).
+To regenerate it from the repository root, run
+
+```bash
+uv run --no-project --with pymorphy3==2.0.6 --with pymorphy3-dicts-ru==2.4.417150.4580142 \
+  python tools/layout-switcher/build_forms.py Resources/Switch/ru.forms
+```
+
+The app needs neither Python nor a dictionary download. From
+`tools/layout-switcher`, add `--russian-forms ../../Resources/Switch/ru.forms`
+and `--writing typos` to the Russian eval command to exercise the index.
+Use `--writing punctuation` or `--writing all` to check punctuation alone or
+both writing options. The default `--writing no` evaluates layout changes
+alone. Score spelling on cases whose expected text includes the intended
+correction. A layout-only corpus may expect the original typos verbatim.
+
+From this directory, run
+
 ```bash
 swift build -c release && swift test
 L=.build/release/lsw

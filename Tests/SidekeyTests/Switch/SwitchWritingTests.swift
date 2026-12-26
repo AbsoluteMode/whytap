@@ -205,6 +205,102 @@ final class SwitchWritingTests: XCTestCase {
         }
     }
 
+    func testRussianInflectionsAndKeyboardSlipsUseOneEditInEitherLayout() throws {
+        for (typed, expected) in [
+            ("Обаснованная", "Обоснованная"), ("присина", "причина"),
+            ("исправлеяет", "исправляет"), ("опечтака", "опечатка"),
+            ("непредвиденая", "непредвиденная"), ("одновремено", "одновременно"),
+            ("програма", "программа"), ("интерсная", "интересная"),
+            ("берёзавый", "берёзовый"), ("провирка", "проверка"),
+            ("правельную", "правильную"), ("неправельная", "неправильная")
+        ] {
+            for active in [0, 1] {
+                let desk = Desk(active, punctuation: false)
+                try desk.type(typed, keys: 1)
+                let original = desk.text
+                XCTAssertTrue(desk.edits.isEmpty)
+                desk.key(49)
+                XCTAssertEqual(desk.text, expected + " ", typed)
+                XCTAssertEqual(desk.statuses.last?.action, .correction(active == 0 ? [.layout, .typos] : .typos), typed)
+                XCTAssertEqual(desk.edits.count, 1, typed)
+                desk.key(51)
+                XCTAssertEqual(desk.text, original + " ", typed)
+                XCTAssertEqual(desk.selections, active == 0 ? [1, 0] : [], typed)
+            }
+        }
+    }
+
+    func testRussianCorrectionsRespectOptionsExceptionsAndRejection() throws {
+        for active in [0, 1] {
+            let desk = Desk(active)
+            try desk.type("обаснованная присина ", keys: 1)
+            XCTAssertEqual(desk.text, "обоснованная причина ")
+            desk.key(51)
+            XCTAssertEqual(desk.text, "обоснованная присина ")
+            try desk.type("присина ")
+            XCTAssertEqual(desk.text, "обоснованная присина присина ")
+        }
+        let off = Desk(1, typos: false)
+        try off.type("Обаснованная присина исправлеяет ?")
+        XCTAssertEqual(off.text, "Обаснованная присина исправлеяет?")
+        let excluded = Desk(1)
+        excluded.session.exceptions = ["обаснованная", "исправлеяет"]
+        try excluded.type("Обаснованная присина исправлеяет ")
+        XCTAssertEqual(excluded.text, "Обаснованная причина исправлеяет ")
+    }
+
+    func testTypoAndCommaBetweenWordsRespectIndependentOptions() throws {
+        for (typos, punctuation, expected, changes) in [
+            (true, true, "Обоснованная, причина?", TypeHelperOptions([.typos, .punctuation])),
+            (true, false, "Обоснованная,причина?", .typos),
+            (false, true, "Обаснованная,присина?", []),
+            (false, false, "Обаснованная,присина?", [])
+        ] {
+            let desk = Desk(1, typos: typos, punctuation: punctuation)
+            let typed = "Обаснованная,присина? "
+            try desk.type(typed)
+            XCTAssertEqual(desk.text, expected + " ")
+            if changes.isEmpty {
+                XCTAssertTrue(desk.edits.isEmpty)
+            } else {
+                XCTAssertEqual(desk.statuses.last?.action, .correction(changes))
+                desk.key(51)
+                XCTAssertEqual(desk.text, typed)
+            }
+        }
+        let punct = Desk(1, typos: false)
+        try punct.type("исправляет,спасибо ")
+        XCTAssertEqual(punct.text, "исправляет, спасибо ")
+        XCTAssertEqual(punct.statuses.last?.action, .correction(.punctuation))
+    }
+
+    func testPreserveValidInflectionsNamesChatAndAmbiguousEdits() throws {
+        for word in ["стихию", "фондю", "самою", "отрыт", "невесомостью", "берёзы", "березы",
+                     "чет", "разрулил", "разрулить", "зазияла", "плоскостопых", "постите", "хотишь",
+                     "нравится", "нравиться", "учится", "учиться", "видиться", "определяеться",
+                     "очееень", "исправлят", "исправляте", "подреддит", "одеялко", "психологиня", "собралися",
+                     "Дургу", "Кармапы", "Громеки", "Бьельке", "Шэратон", "Истрии"] {
+            let desk = Desk(1)
+            try desk.type(word + " ")
+            XCTAssertEqual(desk.text, word + " ", word)
+            XCTAssertTrue(desk.edits.isEmpty, word)
+        }
+    }
+
+    func testRussianSpellingPatternsAndCommonNameRemainUndoable() throws {
+        for (input, expected) in [
+            ("Алекснадр", "Александр"), ("сдесь", "здесь"), ("зделать", "сделать"),
+            ("хочеться", "хочется"), ("знаеш", "знаешь"), ("возьмёш", "возьмёшь"), ("нашол", "нашёл"),
+            ("Определяешся", "Определяешься"), ("вобщем", "в общем"), ("стобой", "с тобой")
+        ] {
+            let desk = Desk(1)
+            try desk.type(input + " ")
+            XCTAssertEqual(desk.text, expected + " ", input)
+            desk.key(51)
+            XCTAssertEqual(desk.text, input + " ", input)
+        }
+    }
+
     func testPhrasesAndOneStepUndoOfOnlyTheLastBoundary() throws {
         for (active, input, result, undone) in [
             (1, "Привет как", "Привет, как", "Привет как"),

@@ -35,16 +35,13 @@ final class SwitchLiveLayoutsTests: XCTestCase {
         XCTAssertEqual(LayoutSwitchController.languageName("uk"), "Ukrainian")
     }
 
-    static func repositoryModels() -> [LayoutLanguageModel]? {
+    nonisolated private static let bundled: [LayoutLanguageModel]? = {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Resources/Switch")
-        var models: [LayoutLanguageModel] = []
-        for language in ["en", "ru"] {
-            guard let packed = try? Data(contentsOf: root.appendingPathComponent("\(language).tsv.deflate")),
-                  let data = try? (packed as NSData).decompressed(using: .zlib) as Data else { return nil }
-            models.append(LayoutLanguageModel(tsv: String(decoding: data, as: UTF8.self)))
-        }
-        return models
-    }
+            .deletingLastPathComponent().appendingPathComponent("Resources")
+        guard let resources = Bundle(url: root) else { return nil }
+        return LayoutSwitchController.bundledModels(language: "ru", bundle: resources)
+    }()
+
+    nonisolated static func repositoryModels() -> [LayoutLanguageModel]? { bundled }
 }

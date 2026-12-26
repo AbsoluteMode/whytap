@@ -19,6 +19,7 @@ enum LayoutSpelling {
         "приет": "привет", "пивет": "привет", "пршу": "прошу",
         "здарвствуйте": "здравствуйте", "здраствуйте": "здравствуйте",
         "сейчяс": "сейчас", "потмоу": "потому", "чтбы": "чтобы", "кка": "как",
+        "вобще": "вообще", "кстате": "кстати", "вобщем": "в общем",
         "слушайно": "случайно", "здраствуй": "здравствуй", "чуствую": "чувствую",
         "сегодян": "сегодня", "севодня": "сегодня", "проблемма": "проблема", "правельно": "правильно",
         "пожалуйтса": "пожалуйста", "пердложение": "предложение", "опечтка": "опечатка", "опечатак": "опечатка",
@@ -37,7 +38,13 @@ enum LayoutSpelling {
         let limit = LayoutLanguageModel.maxFragmentLength
         guard (5...2 * limit).contains(n), word.dropFirst().allSatisfy(\.isLowercase) else { return nil }
         let lower = word.lowercased()
-        guard !model.knows(lower) else { return nil }
+        guard !model.acceptsSpelling(lower) else { return nil }
+        // The first letter can be a preposition. Deleting the next
+        // letter instead can change the speaker's meaning («с тобой»).
+        if model.russianForms != nil, lower.first == "с",
+           ["тобой", "вами", "нами", "ними"].contains(lower.dropFirst()) {
+            return (String(word.prefix(1)), String(lower.dropFirst()))
+        }
         let firstPerson = lower.first == "я" && (lower.last == "у" || lower.last == "ю")
         guard n >= 6 || firstPerson else { return nil }
         var best: (left: String, right: String, a: Float, b: Float)?
@@ -112,23 +119,31 @@ enum LayoutSpelling {
     static func corrected(_ word: String, model: LayoutLanguageModel, after previous: String? = nil) -> String? {
         guard (3...16).contains(word.count), word.dropFirst().allSatisfy(\.isLowercase) else { return nil }
         let lower = word.lowercased()
-        let fix: String
-        if let known = slips[lower] {
-            fix = known
-        } else {
-            guard !model.knows(lower), lower.count >= 5 else { return nil }
-            let count = model.rarestSequenceCount(in: lower)
-            // A dative phrase gives independent evidence for the ending.
-            // Only then risk changing the first letter of an unknown word.
-            let dative = word == lower && lower.count >= 6 && lower.hasSuffix("у")
-                && previous.map { Self.dativeCues.contains($0.lowercased()) } == true
-            guard count == 0 || dative || (model.script == .native && count <= 16),
-                  let match = match(lower, model: model, unseen: count == 0, dative: dative) else { return nil }
-            // A unit or acronym such as kbps is weak evidence of a typo.
-            if model.script == .latin, !match.contains(where: { "aeiouy".contains($0) }) { return nil }
-            fix = match
-        }
+        guard let fix = slips[lower] ?? inferred(lower, capitalized: word != lower, model: model, after: previous)
+        else { return nil }
         return word.first?.isUppercase == true ? fix.prefix(1).uppercased() + fix.dropFirst() : fix
+    }
+
+    private static func inferred(_ word: String, capitalized: Bool, model: LayoutLanguageModel,
+                                 after previous: String?) -> String? {
+        guard word.count >= 5, (model.words[word] ?? -.infinity) < -5.5,
+              model.russianForms?.contains(word) != true else { return nil }
+        if let forms = model.russianForms, let repaired = forms.orthographicRepair(word, model: model) {
+            return forms.hasCompetingInfinitive(word) ? nil : repaired
+        }
+        guard !model.knows(word), !hasLongRepeat(Array(word)) else { return nil }
+        let count = model.rarestSequenceCount(in: word)
+        // A preceding word that predicts the dative gives extra evidence
+        // for a substitution at the beginning of an unknown word.
+        let dative = !capitalized && word.count >= 6 && word.hasSuffix("у")
+            && previous.map { Self.dativeCues.contains($0.lowercased()) } == true
+        if count == 0 || dative || (model.script == .native && count <= 16),
+           let common = match(word, model: model, unseen: count == 0, dative: dative) {
+            // A unit or acronym such as kbps is weak evidence of a typo.
+            if model.script == .latin, !common.contains(where: { "aeiouy".contains($0) }) { return nil }
+            return common
+        }
+        return model.russianForms?.correction(of: word, capitalized: capitalized, rarest: count, model: model)
     }
 
     private static let dativeCues: Set<String> = [
@@ -151,7 +166,6 @@ enum LayoutSpelling {
     private static func match(_ word: String, model: LayoutLanguageModel, unseen: Bool, dative: Bool) -> String? {
         var letters = Array(word)
         let n = letters.count
-        guard !hasLongRepeat(letters) else { return nil }
         var best: (word: String, score: Float, change: Change)?
         var runnerUp = -Float.infinity
         func consider(_ candidate: String, _ change: Change) {
@@ -167,6 +181,69 @@ enum LayoutSpelling {
             }
         }
 
+        if let forms = model.russianForms {
+            // Retain the existing high-frequency vocabulary (including
+            // familiar names). Other forms need stronger spelling evidence.
+            var competing = -Float.infinity
+            forms.candidates(for: word, includeProtected: true) { candidate, change, i in
+                switch change {
+                case .swap: consider(candidate, .swap)
+                case .extra:
+                    if letters[i] == letters[i - 1] { consider(candidate, .duplicate) }
+                case .missing: consider(candidate, .missing)
+                case .substitute:
+                    if i == 0 {
+                        if dative { consider(candidate, .initial) }
+                    } else if n >= 7 && i < n - 2 {
+                        consider(candidate, .interior)
+                    } else if i >= n - 2, let frequency = model.words[candidate] {
+                        // A different ending cannot win, but it can
+                        // make a swap ambiguous.
+                        competing = max(competing, frequency)
+                    }
+                }
+            }
+            if best?.change == .swap { runnerUp = max(runnerUp, competing) }
+        } else {
+            unindexedCandidates(&letters, model: model, dative: dative, consider: consider)
+        }
+        guard let best, best.score >= -4.5, best.score - runnerUp >= 1.0 else { return nil }
+        // A missing dictionary entry is weak evidence in inflected text.
+        // A rare adjective can be one vowel away from a common one. Demand
+        // a large improvement in the letter sequences outside familiar slips.
+        let gain = model.spelling(best.word) - model.spelling(word)
+        let margin = best.score - runnerUp
+        if best.change == .initial {
+            return gain >= 1.5 && margin >= 1.5 ? best.word : nil
+        }
+        // A swap in a frequent word can leave all sequences familiar. Do
+        // not guess between plausible endings ("сказла": сказал / сказала).
+        if best.change == .swap, model.script == .native, best.score >= -2.9, margin >= 2, gain >= 0.9 {
+            return best.word
+        }
+        if !unseen {
+            // Low counts alone also occur in real inflections. Require a
+            // clear missing letter, not a substitution, deletion or ending.
+            return best.change == .missing && margin >= 1.5 && gain >= 1.3 ? best.word : nil
+        }
+        // A candidate with a missing letter restored has one additional
+        // log probability in the sum. Account for that extra term.
+        let clear = best.score >= -4 && margin >= 2
+        let threshold: Float
+        if best.word.count > n {
+            threshold = clear ? 0.75 : 1
+        } else {
+            threshold = clear ? 2.2 : (n == 5 ? 2.7 : 2.4)
+        }
+        guard gain >= threshold else { return nil }
+        return best.word
+    }
+
+    // English and installations without a readable Russian form index.
+    private static func unindexedCandidates(_ letters: inout [Character], model: LayoutLanguageModel,
+                                            dative: Bool, consider: (String, Change) -> Void) {
+        let n = letters.count
+        let word = String(letters)
         // Swaps keep every character. Prefer that evidence over guessing
         // a missing letter, especially for shorter words.
         for i in 1..<n {
@@ -201,35 +278,5 @@ enum LayoutSpelling {
                 letters.remove(at: i)
             }
         }
-        guard let best, best.score >= -4.5, best.score - runnerUp >= 1.0 else { return nil }
-        // A missing dictionary entry is weak evidence in inflected text.
-        // A rare adjective can be one vowel away from a common one. Demand
-        // a large improvement in the letter sequences outside familiar slips.
-        let gain = model.spelling(best.word) - model.spelling(word)
-        let margin = best.score - runnerUp
-        if best.change == .initial {
-            return gain >= 1.5 && margin >= 1.5 ? best.word : nil
-        }
-        // A swap in a frequent word can leave all sequences familiar. Do
-        // not guess between plausible endings ("сказла": сказал / сказала).
-        if best.change == .swap, model.script == .native, best.score >= -2.9, margin >= 2, gain >= 0.9 {
-            return best.word
-        }
-        if !unseen {
-            // Low counts alone also occur in real inflections. Require a
-            // clear missing letter, not a substitution, deletion or ending.
-            return best.change == .missing && margin >= 1.5 && gain >= 1.3 ? best.word : nil
-        }
-        // A candidate with a missing letter restored has one additional
-        // log probability in the sum. Account for that extra term.
-        let clear = best.score >= -4 && margin >= 2
-        let threshold: Float
-        if best.word.count > n {
-            threshold = clear ? 0.75 : 1
-        } else {
-            threshold = clear ? 2.2 : (n == 5 ? 2.7 : 2.4)
-        }
-        guard gain >= threshold else { return nil }
-        return best.word
     }
 }

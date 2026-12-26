@@ -1597,6 +1597,24 @@ Dash (stored tool identifier monitor):
   attachment, including in History. A removed attachment stays unavailable.
   WHY: docs/decisions/2026-12-26-task-dash-links.md
 
+  TodoHandoff.author pairs a provider (codex, claude or inbox) with a
+  sessionID (UUID). A replacement without an author drops the previous
+  address. HandoffBatch keeps comments, replies and approval
+  with their document revision in the task. Regular lists and link reads
+  exclude drafts, reply identifiers and private inbox UUIDs. Approve leaves
+  task completion unchanged.
+  Only Send routes a batch to its author. Codex uses the app-server queue.
+  Claude Code requires the live session's local inbox socket. If the
+  receiver is unavailable the user may need to retry. An uncertain
+  delivery never retries automatically. A todo_update feedbackReply
+  identifies the task and batch and grants no authority.
+  Any client can keep a private random inbox UUID and request its own
+  batches via todo_list with feedbackInbox alone (task id and inboxID).
+  The macOS distributed notification com.rootwise.sidekey.taskFeedbackAvailable
+  carries no data. The client listens for it or checks on reconnect.
+  Whytap does not launch the client. A reply moves a queued batch to replied.
+  WHY: docs/decisions/2026-12-26-file-feedback.md
+
   Dash registry kind is inlinePanel and HoverSlotRouter resolves
   .openPanel(.monitor). Capsule, catalog search and feature hotkeys all open
   MonitorHoverPanel in the same compact-width drawer: dashboard picker -> Server
@@ -3182,7 +3200,7 @@ changes task state. Clicking a title opens the
 task in place (TodoHoverModel.opened, one at a time, closed again on every
 opening) with the full instruction, indented steps and actions below them.
 Hover previews are read-only. Add Subtask, Status and Rename work inline.
-`todo set/done/reopen`, `add --parent/
+`todo set/handoff/reply/done/reopen`, `add --parent/
 --status/--json` and whytap_todo_update edit every field. WhytapCaseKit's
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.

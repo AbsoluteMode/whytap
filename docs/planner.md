@@ -172,6 +172,20 @@ on one page. Tick checks as you go. They reset when you reopen the file.
 The file stays with the task in History. Use **Remove File…** from the
 task menu to clear it.
 
+Select up to 500 characters in the file and open **Comments** to comment
+on that passage. Leave the selection empty for a comment on the whole
+file. Choose **Add** for each note, then **Send** to send them together
+to the author of this version. Without an address, notes stay local.
+A copied link never includes private drafts.
+
+Any agent can use a [private inbox](customization/app-control.md#private-feedback-inbox).
+Queued comments wait for the agent to check its inbox. For direct
+delivery to an offline session you may need to send again when it is
+running. If delivery is uncertain, check the conversation before retrying.
+Whytap does not retry automatically. Earlier feedback stays with its
+version in the same task. **Approve** accepts the current version and
+leaves task completion to you. An author's reply grants no permission.
+
 Separately, expand a task and choose **Attach Dash…** to select a personal
 board. **Open Dash** goes to that board. The adjacent menu changes or
 detaches the link. Both attachments can coexist. Each has its own chain

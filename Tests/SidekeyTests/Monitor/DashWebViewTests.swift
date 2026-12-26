@@ -100,6 +100,85 @@ final class DashWebViewTests: XCTestCase {
         XCTAssertEqual(state as? String, "sales|other|New sales")
     }
 
+    func testSelectionReportsOnlyTheQuoteAndClearsItWithoutRefreshingThePage() async throws {
+        let fixture = Page(width: 540)
+        defer { fixture.close() }
+        let html = "<p>Доход вырос за месяц</p><div>\(String(repeating: "🌿", count: 501))</div>"
+        var quotes: [String] = []
+        fixture.update(html) { quotes.append($0) }
+        try await fixture.wait { fixture.height != nil }
+        let visible = try await fixture.web.evaluateJavaScript("typeof window.webkit?.messageHandlers?.dashSelection")
+        XCTAssertEqual(visible as? String, "undefined")
+        _ = try await fixture.web.evaluateJavaScript("""
+            const text = document.querySelector("p").firstChild;
+            window.getSelection().setBaseAndExtent(text, 6, text, 11)
+            """)
+        try await fixture.wait { quotes.last == "вырос" }
+        fixture.update(html) { quotes.append($0) }
+        let preserved = try await fixture.web.evaluateJavaScript("String(window.getSelection())")
+        XCTAssertEqual(preserved as? String, "вырос")
+        _ = try await fixture.web.evaluateJavaScript("window.getSelection().selectAllChildren(document.querySelector('div'))")
+        try await fixture.wait { quotes.last?.count == 500 }
+        XCTAssertEqual(quotes.last, String(repeating: "🌿", count: 500))
+        _ = try await fixture.web.evaluateJavaScript("window.getSelection().removeAllRanges()")
+        try await fixture.wait { quotes.last == "" }
+        XCTAssertFalse(fixture.window.isVisible || fixture.window.isKeyWindow)
+    }
+
+    func testMixedPageDoesNotQuoteInputValuesOrPreviousRevisions() async throws {
+        let fixture = Page(width: 540)
+        defer { fixture.close() }
+        let artwork = "<p>Illustration</p><input value='Private'>"
+        let notes = "<p>Check billing</p><textarea>Draft</textarea>"
+        var quotes: [String] = []
+        fixture.update(notes, leadingDocument: artwork) { quotes.append($0) }
+        try await fixture.wait { fixture.height != nil }
+        _ = try await fixture.web.evaluateJavaScript("""
+            const art = document.querySelector("article").shadowRoot;
+            window.getSelection().selectAllChildren(art.querySelector("p"))
+            """)
+        try await fixture.wait { quotes.last == "Illustration" }
+        _ = try await fixture.web.evaluateJavaScript("""
+            const field = art.querySelector("input");
+            field.focus(); field.select();
+            document.dispatchEvent(new Event("selectionchange")); field.blur()
+            """)
+        try await fixture.wait { quotes.last == "" }
+        _ = try await fixture.web.evaluateJavaScript("window.getSelection().selectAllChildren(document.querySelector('p'))")
+        try await fixture.wait { quotes.last == "Check billing" }
+        _ = try await fixture.web.evaluateJavaScript("window.getSelection().selectAllChildren(document.body)")
+        try await fixture.wait { quotes.last == "" }
+        _ = try await fixture.web.evaluateJavaScript("window.getSelection().selectAllChildren(document.querySelector('p'))")
+        try await fixture.wait { quotes.last == "Check billing" }
+
+        fixture.height = nil
+        fixture.update("<p>Updated</p>") { quotes.append($0) }
+        try await fixture.wait { fixture.height != nil && quotes.last == "" }
+        _ = try await fixture.web.callAsyncJavaScript("""
+            window.webkit.messageHandlers.dashSelection.postMessage([1, "Stale"]);
+            window.getSelection().selectAllChildren(document.querySelector("p"));
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        try await fixture.wait { quotes.last == "Updated" }
+        XCTAssertTrue(quotes.allSatisfy { ["Illustration", "Check billing", "", "Updated"].contains($0) })
+        XCTAssertFalse(fixture.window.isVisible || fixture.window.isKeyWindow)
+    }
+
+    func testPersonalDashHasNoSelectionBridgeEvenAfterReusingAReviewView() async throws {
+        let fixture = Page(width: 540)
+        defer { fixture.close() }
+        for enabled in [false, true, false] {
+            fixture.height = nil
+            let observe: ((String) -> Void)? = enabled ? { _ in } : nil
+            fixture.update("<p>Report</p>", onSelection: observe)
+            try await fixture.wait { fixture.height != nil }
+            let installed = try await fixture.web.callAsyncJavaScript("""
+                return !!window.webkit?.messageHandlers?.dashSelection;
+                """, arguments: [:], in: nil, contentWorld: .defaultClient)
+            XCTAssertEqual(installed as? Bool, enabled)
+        }
+        XCTAssertFalse(fixture.window.isVisible || fixture.window.isKeyWindow)
+    }
+
     func testExampleSnapshots() async throws {
         guard let path = ProcessInfo.processInfo.environment["WHYTAP_DASH_PREVIEW_DIR"] else { return }
         let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -138,8 +217,9 @@ final class DashWebViewTests: XCTestCase {
             window.contentView?.addSubview(web)
         }
 
-        func update(_ html: String) {
-            coordinator.update(html: html, onHeight: { [weak self] in self?.height = $0 }, webView: web)
+        func update(_ html: String, leadingDocument: String? = nil, onSelection: ((String) -> Void)? = nil) {
+            coordinator.update(html: html, leadingDocument: leadingDocument, onHeight: { [weak self] in self?.height = $0 },
+                               webView: web, onSelection: onSelection)
         }
 
         func wait(until ready: () -> Bool) async throws {

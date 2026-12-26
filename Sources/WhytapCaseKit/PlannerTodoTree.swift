@@ -16,17 +16,21 @@ public struct TodoNode: Equatable, Sendable {
     /// Local board identity only. The content stays in the Dash folder.
     public var dashID: String?
     public var handoff: TodoHandoff?
+    /// Private to this task, including previous versions of its file.
+    public var feedback: [HandoffBatch]?
     public var status: String?
     /// What a connector or an agent recorded about the task; nil for a plain task.
     public var details: TodoDetails?
 
     public init(id: UUID = UUID(), title: String, completed: Bool = false, createdAt: Date = Date(),
                 completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil,
-                project: String? = nil, dashID: String? = nil, handoff: TodoHandoff? = nil) {
+                project: String? = nil, dashID: String? = nil, handoff: TodoHandoff? = nil,
+                feedback: [HandoffBatch]? = nil) {
         self.id = id; self.title = title; self.completed = completed; self.createdAt = createdAt
         self.project = project
         self.dashID = dashID
         self.handoff = handoff
+        self.feedback = feedback
         self.completedAt = completedAt; self.parentID = parentID; self.status = status; self.details = details
     }
 }
@@ -404,6 +408,7 @@ public enum TodoTree {
         if case .set(let report) = handoff {
             guard report?.isValid != false else { throw TodoHandoff.invalid }
             working[index].handoff = report
+            if report == nil { working[index].feedback = nil }
         }
         if case .set(let newParent) = parent, newParent != working[index].parentID {
             if let newParent {
@@ -437,6 +442,28 @@ public enum TodoTree {
         }
         if let completed { setCompleted(id, completed, in: &working, now: now) }
         nodes = working
+    }
+
+    /// A batch can receive a reply before its delivery confirmation reaches us.
+    /// A retry after a lost acknowledgement must never replace the first reply.
+    // WHY: docs/decisions/2026-12-26-file-feedback.md
+    static func reply(_ id: UUID, batchID: UUID, text: String, in nodes: inout [TodoNode]) throws {
+        let missing = PlannerTodoFile.Failure("not_found", "No matching feedback is awaiting a reply.")
+        guard let index = nodes.firstIndex(where: { $0.id == id }), nodes[index].handoff != nil,
+              var batches = nodes[index].feedback,
+              let position = batches.firstIndex(where: { $0.id == batchID }) else { throw missing }
+        switch batches[position].state {
+        case .sending, .queued, .accepted, .uncertain:
+            batches[position].reply = text
+            batches[position].state = .replied
+            nodes[index].feedback = batches
+        case .replied:
+            guard batches[position].reply == text else {
+                throw PlannerTodoFile.Failure("already_replied", "This feedback already has a different reply.")
+            }
+        case .draft, .unavailable, .approved:
+            throw missing
+        }
     }
 
     /// Adds one line to a task's history. A full history refuses the line: a
@@ -494,18 +521,25 @@ public enum TodoRequest: Equatable, Sendable {
                 project: TodoChange<String?> = .keep, dashID: TodoChange<String?> = .keep,
                 handoff: TodoChange<TodoHandoff?> = .keep)
     case list(includeCompleted: Bool, dashLink: DashLink? = nil)
+    case inbox(id: UUID, inboxID: UUID)
     case log(id: String, text: String, source: String?, from: String?)
+    case reply(id: UUID, batchID: UUID, text: String)
 
     public var operation: String {
         switch self {
         case .add: "todo_add"
-        case .update: "todo_update"
-        case .list: "todo_list"
+        case .update, .reply: "todo_update"
+        case .list, .inbox: "todo_list"
         case .log: "todo_log"
         }
     }
 
-    public var mutates: Bool { if case .list = self { return false } else { return true } }
+    public var mutates: Bool {
+        switch self {
+        case .list, .inbox: false
+        case .add, .update, .reply, .log: true
+        }
+    }
 
     /// Wire arguments. `titles` stays the form for flat batches, so an older
     /// running app that only knows it still accepts them.
@@ -531,6 +565,11 @@ public enum TodoRequest: Equatable, Sendable {
             if case .set(let report) = handoff { result["handoff"] = report?.value ?? .null }
             if let completed { result["completed"] = .bool(completed) }
             return result
+        case .reply(let id, let batchID, let text):
+            return ["id": .string(id.uuidString),
+                    "feedbackReply": .object(["batchID": .string(batchID.uuidString), "text": .string(text)])]
+        case .inbox(let id, let inboxID):
+            return ["feedbackInbox": .object(["id": .string(id.uuidString), "inboxID": .string(inboxID.uuidString)])]
         case .list(let includeCompleted, let dashLink):
             var result: [String: AppControlValue] = [:]
             if includeCompleted { result["includeCompleted"] = .bool(true) }
@@ -562,6 +601,11 @@ public enum TodoRequest: Equatable, Sendable {
     /// Validates shape and limits. One bad title or status rejects the whole request.
     public init(_ operation: String, _ arguments: [String: AppControlValue]) throws {
         func invalid(_ message: String) -> PlannerTodoFile.Failure { .init("invalid_arguments", message) }
+        func fullID(_ value: AppControlValue?) -> UUID? {
+            guard let raw = value?.string, raw.utf8.count == 36,
+                  let uuid = UUID(uuidString: raw), raw.uppercased() == uuid.uuidString else { return nil }
+            return uuid
+        }
         func reference(_ key: String) throws -> String? {
             guard let value = arguments[key] else { return nil }
             guard let text = value.string, !text.trimmingCharacters(in: .whitespaces).isEmpty else {
@@ -632,6 +676,15 @@ public enum TodoRequest: Equatable, Sendable {
             self = .add(items: items, parent: try reference("parentID"),
                         project: arguments["project"] == nil ? nil : try projectName())
         case "todo_update":
+            if let reply = arguments["feedbackReply"] {
+                guard arguments.count == 2, let id = fullID(arguments["id"]),
+                      let fields = reply.object, fields.count == 2, let batchID = fullID(fields["batchID"]),
+                      let text = fields["text"]?.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw invalid("Pass only the full task id and feedbackReply with the full batchID and nonempty text.")
+                }
+                self = .reply(id: id, batchID: batchID, text: text)
+                return
+            }
             guard Set(arguments.keys).isSubset(of: ["id", "title", "status", "parentID", "completed", "project", "dashID", "handoff"]),
                   let id = try reference("id"), arguments.count > 1 else {
                 throw invalid("Pass id and at least one of title, status (null clears), parentID (null moves to the top), project (null removes the project), dashID (null detaches), handoff (null removes the report) or completed.")
@@ -670,6 +723,14 @@ public enum TodoRequest: Equatable, Sendable {
             self = .update(id: id, title: title, status: status, parent: parent, completed: completed,
                            project: project, dashID: dashID, handoff: handoff)
         case "todo_list":
+            if let inbox = arguments["feedbackInbox"] {
+                guard arguments.count == 1, let fields = inbox.object, fields.count == 2,
+                      let id = fullID(fields["id"]), let inboxID = fullID(fields["inboxID"]) else {
+                    throw invalid("Pass only feedbackInbox with full task id and inboxID UUIDs.")
+                }
+                self = .inbox(id: id, inboxID: inboxID)
+                return
+            }
             guard Set(arguments.keys).isSubset(of: ["includeCompleted", "dashLink"]),
                   arguments["includeCompleted"] == nil || arguments["includeCompleted"]?.bool != nil else {
                 throw invalid("Use only includeCompleted (boolean) and dashLink (task link).")
@@ -724,6 +785,13 @@ public enum TodoRequest: Equatable, Sendable {
                                 project: projectChange, dashID: dashID, handoff: handoff, in: &nodes, now: now)
             let final = nodes
             return { PlannerTodoFile.updated(target, delivery: $0, nodes: final) }
+        case .reply(let id, let batchID, let text):
+            try TodoTree.reply(id, batchID: batchID, text: text, in: &nodes)
+            let final = nodes
+            return { PlannerTodoFile.updated(id, delivery: $0, nodes: final) }
+        case .inbox(let id, let inboxID):
+            let feedback = try PlannerTodoFile.feedbackInbox(id, inboxID: inboxID, in: nodes)
+            return { .object(["delivery": .string($0), "feedback": .array(feedback)]) }
         case .list(let includeCompleted, let dashLink):
             if let dashLink {
                 let task = try PlannerTodoFile.linkedTask(dashLink, in: nodes)

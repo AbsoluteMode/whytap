@@ -185,6 +185,12 @@ enum NativeAgentAppControl {
         if tool.operation == "todo_list", raw.object?["dashLink"] == .null {
             return .init(text: encode(.failure("invalid_arguments", "Pass a complete task Dash link.")))
         }
+        if tool.operation == "todo_list", raw.object?["feedbackInbox"] == .null {
+            return .init(text: encode(.failure("invalid_arguments", "Pass a task id and an inbox id.")))
+        }
+        if tool.operation == "todo_update", raw.object?["feedbackReply"] == .null {
+            return .init(text: encode(.failure("invalid_arguments", "Pass a batch id and reply text.")))
+        }
         let arguments = normalize(raw, schema: tool.schema, defs: defs).object ?? [:]
         if let command = AgentWorkCommand.named(tool.name) {
             guard let work else { return .init(text: encode(.failure("unavailable", "This requires an interactive Agent conversation."))) }
@@ -202,7 +208,7 @@ enum NativeAgentAppControl {
         work?.remember(tool.operation, response: response)
         // The task link selects one bounded report. Cutting it mid-HTML can
         // lose the title, result and checks that follow in the encoded object.
-        if tool.operation == "todo_list", arguments["dashLink"] != nil {
+        if tool.operation == "todo_list", arguments["dashLink"] != nil || arguments["feedbackInbox"] != nil {
             return .init(text: encode(response, limit: nil))
         }
         let change = response.ok && tool.writes ? changeLine(tool.operation, response.data, before: before) : nil

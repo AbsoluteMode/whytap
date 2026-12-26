@@ -121,12 +121,42 @@ public enum PlannerTodoFile {
         switch link {
         case .task(let key):
             guard let task = nodes.first(where: { $0.id == key }), let handoff = task.handoff else { throw missing }
+            // A shared document link must not grant access to the feedback inbox.
+            var body = handoff.value.object ?? [:]
+            if handoff.author?.provider == .inbox { body.removeValue(forKey: "author") }
             return .object(["id": .string(key.uuidString), "title": .string(task.title),
-                            "handoffLink": .string(link.string), "handoff": handoff.value])
+                            "handoffLink": .string(link.string), "handoff": .object(body)])
         case .board(let id, let key):
             guard let key, let task = nodes.first(where: { $0.id == key }), task.dashID == id else { throw missing }
             return .object(["id": .string(key.uuidString), "title": .string(task.title),
                             "dashLink": .string(link.string), "dashID": .string(id)])
+        }
+    }
+
+    /// A replacement file can have a different author. Each sent batch belongs
+    /// to the inbox to which it was addressed, even after a revision.
+    static func feedbackInbox(_ id: UUID, inboxID: UUID, in nodes: [TodoNode]) throws -> [AppControlValue] {
+        let missing = Failure("not_found", "This feedback inbox is unavailable.")
+        guard let task = nodes.first(where: { $0.id == id }), let file = task.handoff else { throw missing }
+        func matches(_ author: HandoffAuthor?) -> Bool {
+            author?.provider == .inbox && author?.sessionID == inboxID
+        }
+        let sent = (task.feedback ?? []).filter {
+            matches($0.author) && ($0.state == .queued || $0.state == .replied)
+        }
+        guard !sent.isEmpty || matches(file.author) else { throw missing }
+        return sent.map { batch in
+            let comments: [AppControlValue] = batch.comments.map { comment in
+                var fields: [String: AppControlValue] = ["text": .string(comment.text)]
+                if let quote = comment.quote { fields["quote"] = .string(quote) }
+                return .object(fields)
+            }
+            var fields: [String: AppControlValue] = [
+                "batchID": .string(batch.id.uuidString), "revision": .string(batch.revision),
+                "state": .string(batch.state.rawValue), "comments": .array(comments)
+            ]
+            if let reply = batch.reply { fields["reply"] = .string(reply) }
+            return .object(fields)
         }
     }
 
@@ -241,13 +271,14 @@ public enum PlannerTodoFile {
                             parentID: (row["parentID"] as? String).flatMap(UUID.init(uuidString:)),
                             status: row["status"] as? String,
                             details: decodedObject(row["details"]), project: row["project"] as? String,
-                            dashID: row["dashID"] as? String, handoff: decodedObject(row["handoff"]))
+                            dashID: row["dashID"] as? String, handoff: decodedObject(row["handoff"]),
+                            feedback: decodedObject(row["feedback"]))
         }
     }
 
     /// The object types have already been validated when reading the archive.
     private static func decodedObject<T: Decodable>(_ value: Any?) -> T? {
-        guard let object = value as? [String: Any],
+        guard let object = value, object is [String: Any] || object is [Any],
               let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
     }
@@ -268,6 +299,11 @@ public enum PlannerTodoFile {
         row["dashID"] = node.dashID
         if previous?.handoff != node.handoff {
             row["handoff"] = try node.handoff.map {
+                try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))
+            }
+        }
+        if previous?.feedback != node.feedback {
+            row["feedback"] = try node.feedback.map {
                 try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))
             }
         }
@@ -315,6 +351,7 @@ public enum PlannerTodoFile {
             var project: String?
             var dashID: String?
             var handoff: TodoHandoff?
+            var feedback: [HandoffBatch]?
             var status: String?
             var details: TodoDetails?
         }
@@ -348,7 +385,7 @@ public enum PlannerTodoFile {
         let nodes = archive.tasks.map {
             TodoNode(id: $0.id, title: $0.title, completed: $0.completed, createdAt: $0.createdAt,
                      completedAt: $0.completedAt, parentID: $0.parentID, status: $0.status, details: $0.details,
-                     project: $0.project, dashID: $0.dashID, handoff: $0.handoff)
+                     project: $0.project, dashID: $0.dashID, handoff: $0.handoff, feedback: $0.feedback)
         }
         guard TodoTree.isValid(nodes) else { return false }
         return archive.tasks.allSatisfy {

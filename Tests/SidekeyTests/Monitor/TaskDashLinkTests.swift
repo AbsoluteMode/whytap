@@ -69,6 +69,10 @@ final class TaskDashLinkTests: XCTestCase {
         defer { window.close() }
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(window.title, "Export")
+        let small = NSSize(width: 120, height: 80)
+        let minimum = windowController.windowWillResize(window, to: small)
+        XCTAssertGreaterThanOrEqual(minimum.height, 245)
+        XCTAssertGreaterThanOrEqual(minimum.width, 310)
         XCTAssertEqual(windowController.shareButton.link, link)
         XCTAssertTrue(store.dashboards.isEmpty)
         XCTAssertIdentical(window.titlebarAccessoryViewControllers.first?.view, windowController.shareButton)
@@ -78,7 +82,9 @@ final class TaskDashLinkTests: XCTestCase {
             "id": .string(id.uuidString), "handoff": .object(["result":.string("Revised")])
         ])
         _ = try planner.editTasks { try changed.apply(to: &$0, now: Date()) }
-        try await waitFor("Revised", in: web)
+        // A replacement creates a new review surface so quotes never cross versions.
+        let replacement = try await webView(in: window, replacing: web)
+        try await waitFor("Revised", in: replacement)
         let choices = await DashPresenter.choices(in: store)
         XCTAssertEqual(choices.map(\.title), ["Personal"])
         let handoff = try XCTUnwrap(planner.archive.tasks.first?.handoff)
@@ -88,6 +94,9 @@ final class TaskDashLinkTests: XCTestCase {
         XCTAssertEqual(window.title, "Dash")
         await windowController.prepare(.board(id.uuidString, taskID: id), fromChat: true).value
         XCTAssertEqual(window.title, "Personal")
+        let boardMinimum = windowController.windowWillResize(window, to: small)
+        XCTAssertLessThan(boardMinimum.height, minimum.height)
+        XCTAssertLessThan(boardMinimum.width, minimum.width)
         XCTAssertEqual(windowController.shareButton.link, .board(id.uuidString, taskID: id))
         XCTAssertTrue(planner.setDash(nil, for: id, replacing: id.uuidString))
         XCTAssertNil(windowController.shareButton.link)
@@ -138,14 +147,15 @@ final class TaskDashLinkTests: XCTestCase {
         revised.handoff = TodoHandoff(result: "Summary", check: ["Try it"], skip: ["Recording"],
                                       html: "<style>main{position:absolute;inset:0}</style><main>Updated</main>")
         try planner.editTasks { $0[0] = revised }
+        let replacement = try await webView(in: window, replacing: web)
         let deadline = ContinuousClock.now + .seconds(4)
         var content: String?
         repeat {
             try await Task.sleep(for: .milliseconds(30))
-            content = try await web.evaluateJavaScript("document.querySelector('article')?.shadowRoot?.textContent") as? String
+            content = try await replacement.evaluateJavaScript("document.querySelector('article')?.shadowRoot?.textContent") as? String
         } while content?.contains("Updated") != true && ContinuousClock.now < deadline
         XCTAssertTrue(content?.contains("Updated") == true)
-        let fits = try await web.evaluateJavaScript("""
+        let fits = try await replacement.evaluateJavaScript("""
             (() => {
                 const artwork = document.querySelector('article').shadowRoot.querySelector('main').getBoundingClientRect();
                 return artwork.height > 0 && artwork.bottom <= document.querySelector('p').getBoundingClientRect().top;
@@ -213,9 +223,9 @@ final class TaskDashLinkTests: XCTestCase {
         XCTAssertNil(controller.shareButton.link)
     }
 
-    private func webView(in window: NSWindow) async throws -> WKWebView {
+    private func webView(in window: NSWindow, replacing previous: WKWebView? = nil) async throws -> WKWebView {
         func find(_ view: NSView) -> WKWebView? {
-            if let web = view as? WKWebView { return web }
+            if let web = view as? WKWebView, web !== previous { return web }
             for child in view.subviews { if let web = find(child) { return web } }
             return nil
         }

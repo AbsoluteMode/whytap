@@ -1,6 +1,7 @@
 import Foundation
 
-/// `whytap todo add | log | set | handoff | done | reopen | list`. Delivers to the running app over the helper socket
+/// `whytap todo add | log | set | handoff | feedback | reply | done | reopen | list`.
+/// Delivers to the running app over the helper socket
 /// without launching it; when nothing listens there, edits the planner file
 /// under the shared lock instead. Prints one JSON object.
 // WHY: .project-docs/decisions/2026-11-03-todo-helper.md
@@ -29,16 +30,24 @@ public final class TodoCommand {
                                   [--dash BOARD_ID | --no-dash]
                whytap todo handoff ID --json '<JSON>'   (or --json - for stdin)
                    {"html":"<details><summary>Review</summary>Export ready</details>"} is enough.
+                   Show what changed, where it is available and how to try it. Use real before/after evidence or a working example.
+                   Mark simulations and open issues. Keep only what the user needs to decide.
                    Use self-contained HTML with inline CSS and SVG, no scripts or external resources.
                    Without html, provide a text result. Both formats accept optional check and skip lists.
                    {"result":"What changed","check":["What to verify"],"skip":["What to skip"]}
+                   For feedback, add "author":{"provider":"codex","sessionID":"<your current session UUID>"} to each version.
+                   Use codex or claude. Never guess or use the task creator's ID.
+                   Other clients can use provider "inbox", a private random UUID as sessionID and an optional name.
+                   Keep this address private and use it to retrieve comments. Omit author when unavailable.
                    This replaces the task's document. Use --json null to clear it.
+               whytap todo feedback TASK_UUID --json -   (read {"inboxID":"<private inbox UUID>"} from stdin)
+               whytap todo reply TASK_ID BATCH_UUID --text "<reply>"   (use both full UUIDs from the feedback)
                whytap todo done ID      (closes the task and all its open subtasks)
                whytap todo reopen ID
                whytap todo list [--all]
                whytap todo list --dash-link LINK   (one task, including History, by handoffLink or dashLink)
         A new project name creates the project. Subtasks inherit their parent’s project.
-        Task IDs are full task ids or a unique prefix of at least 8 characters.
+        Except for feedback and reply, a unique prefix of at least 8 characters also works as a task ID.
         --dash attaches an existing personal Dash by its full id. --no-dash keeps the board and removes the link.
         A handoff stays with its task and leaves personal boards unchanged.
         """
@@ -156,6 +165,18 @@ public final class TodoCommand {
             if let source { arguments["source"] = .string(source) }
             if let from { arguments["from"] = .string(from) }
             return ("todo_log", arguments)
+        case "feedback":
+            guard rest.count == 3, rest[1] == "--json", rest[2] == "-" else { return nil }
+            guard let text = stdinDocument(),
+                  let document = try? JSONDecoder().decode(AppControlValue.self, from: Data(text.utf8)),
+                  let fields = document.object, fields.count == 1, let key = fields["inboxID"] else {
+                throw PlannerTodoFile.Failure("invalid_arguments", "Pass a JSON object with only inboxID on stdin.")
+            }
+            return ("todo_list", ["feedbackInbox": .object(["id": .string(rest[0]), "inboxID": key])])
+        case "reply":
+            guard rest.count == 4, rest[2] == "--text" else { return nil }
+            return ("todo_update", ["id": .string(rest[0]),
+                                    "feedbackReply": .object(["batchID": .string(rest[1]), "text": .string(rest[3])])])
         case "done", "reopen":
             guard rest.count == 1 else { return nil }
             return ("todo_update", ["id": .string(rest[0]), "completed": .bool(command == "done")])

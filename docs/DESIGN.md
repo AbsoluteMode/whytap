@@ -2392,6 +2392,19 @@ groups on narrow rows. Repeat the chain in the document title bar. Only the
 personal board has a chooser. Open the file directly. Optional review notes
 follow the custom layout in the same scroll view.
 
+Lead with the outcome and whether it is available now. Pair each change
+with the action that uses it. Show before and after for a changed screen
+or show a new control in context. Let reviewers enlarge real screenshots,
+label mockups and include a compact interaction when it helps explain
+the change. Keep limitations visible and omit build logs.
+
+**Comments** uses either a selected passage (up to 500 characters) or the
+whole file. **Add** collects notes locally so the reader can keep reviewing.
+**Send** groups them into one message. For a private inbox, queued means
+the agent can pick up the message. **Approve** applies to this version alone.
+Keep earlier feedback with its version so a new file cannot appear approved
+because the previous one was.
+
 ## First-launch onboarding — 2026-11-21, redesigned 2026-11-22
 
 The former paid onboarding's look, with today's content. One always-dark

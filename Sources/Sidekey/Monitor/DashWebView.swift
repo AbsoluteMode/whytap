@@ -7,6 +7,7 @@ struct DashWebView: NSViewRepresentable {
     let html: String
     var leadingDocument: String? = nil
     var onHeight: (CGFloat) -> Void = { _ in }
+    var onSelection: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -15,7 +16,8 @@ struct DashWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        context.coordinator.update(html: html, leadingDocument: leadingDocument, onHeight: onHeight, webView: webView)
+        context.coordinator.update(html: html, leadingDocument: leadingDocument, onHeight: onHeight,
+                                   webView: webView, onSelection: onSelection)
     }
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
@@ -23,11 +25,14 @@ struct DashWebView: NSViewRepresentable {
         webView.navigationDelegate = nil
         webView.stopLoading()
         coordinator.onHeight = nil
+        coordinator.onSelection = nil
     }
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         fileprivate var onHeight: ((CGFloat) -> Void)?
+        fileprivate var onSelection: ((String) -> Void)?
+        private var lastQuote = ""
         private var html: String?
         private var leadingDocument: String?
         private var revision = 0
@@ -48,9 +53,21 @@ struct DashWebView: NSViewRepresentable {
             return webView
         }
 
-        func update(html: String, leadingDocument: String? = nil, onHeight: @escaping (CGFloat) -> Void, webView: WKWebView) {
+        func update(html: String, leadingDocument: String? = nil, onHeight: @escaping (CGFloat) -> Void,
+                    webView: WKWebView, onSelection: ((String) -> Void)? = nil) {
             self.onHeight = onHeight
-            guard self.html != html || self.leadingDocument != leadingDocument else { return }
+            let observingChanged = (self.onSelection == nil) != (onSelection == nil)
+            self.onSelection = onSelection
+            if observingChanged {
+                let controller = webView.configuration.userContentController
+                if onSelection != nil {
+                    controller.add(self, contentWorld: .defaultClient, name: "dashSelection")
+                } else {
+                    controller.removeScriptMessageHandler(forName: "dashSelection", contentWorld: .defaultClient)
+                    lastQuote = ""
+                }
+            }
+            guard observingChanged || self.html != html || self.leadingDocument != leadingDocument else { return }
             self.html = html
             self.leadingDocument = leadingDocument
             revision += 1
@@ -76,7 +93,8 @@ struct DashWebView: NSViewRepresentable {
 
         private func render(_ webView: WKWebView) {
             guard let html else { return }
-            let arguments: [String: Any] = ["source": html, "leading": leadingDocument ?? "", "revision": revision]
+            let arguments: [String: Any] = ["source": html, "leading": leadingDocument ?? "", "revision": revision,
+                                            "observeSelection": onSelection != nil]
             webView.callAsyncJavaScript(Self.display, arguments: arguments,
                                         in: nil, in: .defaultClient) { [weak self, weak webView, revision] result in
                 guard let self, let webView, self.revision == revision else { return }
@@ -85,7 +103,17 @@ struct DashWebView: NSViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.frameInfo.isMainFrame, let pair = message.body as? [NSNumber], pair.count == 2,
+            guard message.frameInfo.isMainFrame else { return }
+            if message.name == "dashSelection" {
+                guard let onSelection, let pair = message.body as? [Any], pair.count == 2,
+                      pair[0] as? Int == revision, let text = pair[1] as? String else { return }
+                let quote = String(text.unicodeScalars.prefix(500))
+                guard quote != lastQuote else { return }
+                lastQuote = quote
+                onSelection(quote)
+                return
+            }
+            guard message.name == "dashHeight", let pair = message.body as? [NSNumber], pair.count == 2,
                   pair[0].intValue == revision, pair[1].doubleValue.isFinite, pair[1].doubleValue > 0 else { return }
             (message.webView as? DashPage)?.failureLabel?.removeFromSuperview()
             message.webView?.alphaValue = 1
@@ -108,6 +136,11 @@ struct DashWebView: NSViewRepresentable {
             guard let view = webView as? DashPage else { return }
             ready = false
             loadingShell = false
+            revision += 1
+            if !lastQuote.isEmpty {
+                lastQuote = ""
+                onSelection?("")
+            }
             view.alphaValue = 1
             view.showFailure()
         }
@@ -208,6 +241,37 @@ struct DashWebView: NSViewRepresentable {
         window.dashObserver.observe(root);
         window.dashObserver.observe(document.body);
         measure();
+
+        // The listener lives in the isolated client world. Only selected prose
+        // can become a quote. A focused or selected form field vetoes the range.
+        document.onselectionchange = null;
+        if (observeSelection) {
+            const shadow = artwork ? document.body.firstElementChild.shadowRoot : null;
+            const controls = "input, textarea, select";
+            const fields = [document, shadow].filter(Boolean)
+                .flatMap(scope => [...scope.querySelectorAll(controls)]);
+            function report(text) {
+                window.webkit.messageHandlers.dashSelection?.postMessage([revision, text]);
+            }
+            report("");
+            document.onselectionchange = () => {
+                const active = shadow?.activeElement || document.activeElement;
+                const selection = window.getSelection();
+                if (!selection?.rangeCount || active?.closest(controls) ||
+                    fields.some(field => selection.containsNode(field, true))) {
+                    report("");
+                    return;
+                }
+                // String(selection) follows visible text across formatting, even
+                // when WebKit retargets a shadow range to its containing host.
+                let quote = "", count = 0;
+                for (const character of String(selection).trim()) {
+                    if (++count > 500) break;
+                    quote += character;
+                }
+                report(quote);
+            };
+        }
         """
     }
 }

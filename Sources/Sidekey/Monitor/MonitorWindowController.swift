@@ -173,7 +173,8 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
                 shareButton?.configure(link: available ? link : nil, label: title)
             }
         window.sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
-        let host = NSHostingView(rootView: LinkedDashDocument(selection: selection, store: store, confirmServer: confirm,
+        let host = NSHostingView(rootView: LinkedDashDocument(selection: selection, store: store,
+            reviewTask: link.taskID, planner: planner, confirmServer: confirm,
             openServer: { [weak self] in self?.show(link) }) { [weak self] height in
             self?.fit(height: height, for: key)
         })
@@ -212,10 +213,22 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
         window.frame.height - window.contentRect(forFrameRect: window.frame).height
     }
 
+    // A hosting view can reset contentMinSize during layout. Also constrain
+    // manual resizing so the review composer remains reachable in small files.
+    private var minimumContent: NSSize {
+        if case .task = currentLink { return NSSize(width: 310, height: 245) }
+        return NSSize(width: 160, height: 48)
+    }
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        let limit = sender.frameRect(forContentRect: NSRect(origin: .zero, size: minimumContent)).size
+        return NSSize(width: max(limit.width, frameSize.width), height: max(limit.height, frameSize.height))
+    }
+
     private func fit(height: CGFloat, for key: UUID) {
         guard presentation == key, let window, height.isFinite, height > 0,
               !userSized, !window.inLiveResize, !window.styleMask.contains(.fullScreen) else { return }
-        let frame = DashWindowLayout.frame(content: CGSize(width: window.frame.width, height: height),
+        let frame = DashWindowLayout.frame(content: CGSize(width: window.frame.width, height: max(minimumContent.height, height)),
             titleBar: titleBar(of: window),
             visible: window.screen?.visibleFrame ?? IslandScreenResolver.currentVisibleFrame(),
             keepingTopOf: measured || moved ? window.frame : nil)

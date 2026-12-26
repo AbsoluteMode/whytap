@@ -98,8 +98,38 @@ final class TaskHandoffStorageTests: XCTestCase {
         let read = try send("todo_list", ["dashLink": .string(link)])
         let content = try XCTUnwrap(read["tasks"]?.array?.first?.object?["handoff"])
         XCTAssertEqual(try TodoHandoff(argument: content), TodoHandoff(html: html))
+        XCTAssertNil(content.object?["author"])
         XCTAssertEqual(content.object?["result"], .string(""))
         XCTAssertTrue(PlannerTodoFile.isValidArchive(try Data(contentsOf: file)))
+    }
+
+    func testInvalidFeedbackAddressesFailOnInputAndInStorage() throws {
+        let sessionID = UUID().uuidString
+        let provider = AppControlValue.string("codex")
+        let invalid: [AppControlValue] = [
+            .null, .string("claude"), .array([]), .object([:]),
+            .object(["provider": provider]), .object(["sessionID": .string(sessionID)]),
+            .object(["provider": .string("other"), "sessionID": .string(sessionID)]),
+            .object(["provider": provider, "sessionID": .bool(true)]),
+            .object(["provider": provider, "sessionID": .string(String(sessionID.prefix(8)))]),
+            .object(["provider": provider, "sessionID": .string("whytap://dash/task/" + sessionID)]),
+            .object(["provider": provider, "sessionID": .string(sessionID + "\n")]),
+            .object(["provider": provider, "sessionID": .string(sessionID), "command": .string("ignored")]),
+            .object(["provider": provider, "sessionID": .string(sessionID), "url": .string("https://example.invalid")])
+        ]
+        let batch = try send("todo_add", ["titles": .array([.string("Review")])])
+        let id = try XCTUnwrap(batch["tasks"]?.array?.first?.object?["id"])
+        _ = try send("todo_update", ["id": id, "handoff": report])
+        let original = try Data(contentsOf: file)
+        for address in invalid {
+            let content = AppControlValue.object(["result": .string("Changed"), "author": address])
+            XCTAssertThrowsError(try send("todo_update", ["id": id, "handoff": content])) { error in
+                XCTAssertEqual((error as? PlannerTodoFile.Failure)?.code, "invalid_arguments")
+            }
+            let encoded = try JSONEncoder().encode(content)
+            XCTAssertThrowsError(try JSONDecoder().decode(TodoHandoff.self, from: encoded))
+        }
+        XCTAssertEqual(try Data(contentsOf: file), original)
     }
 
     func testInvalidReportsAndUnboundOrMismatchedLinksFailWithoutChangingTasks() throws {

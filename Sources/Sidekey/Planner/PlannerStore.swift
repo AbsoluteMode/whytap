@@ -14,6 +14,7 @@ struct PlannerTask: Codable, Identifiable, Equatable, Sendable {
     var project: String?
     var dashID: String?
     var handoff: TodoHandoff?
+    var feedback: [HandoffBatch]?
     var status: String?
     /// Source, sender, link, summary and history from connectors and agents.
     /// Absent for plain tasks; older builds ignore it and drop it when they save.
@@ -23,23 +24,25 @@ struct PlannerTask: Codable, Identifiable, Equatable, Sendable {
     var node: TodoNode {
         TodoNode(id: id, title: title, completed: completed, createdAt: createdAt,
                  completedAt: completedAt, parentID: parentID, status: status, details: details,
-                 project: project, dashID: dashID, handoff: handoff)
+                 project: project, dashID: dashID, handoff: handoff, feedback: feedback)
     }
 
     init(id: UUID = UUID(), title: String, completed: Bool = false, createdAt: Date = Date(),
          completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil,
-         project: String? = nil, dashID: String? = nil, handoff: TodoHandoff? = nil) {
+         project: String? = nil, dashID: String? = nil, handoff: TodoHandoff? = nil,
+         feedback: [HandoffBatch]? = nil) {
         self.id = id; self.title = title; self.completed = completed; self.createdAt = createdAt
         self.project = project
         self.dashID = dashID
         self.handoff = handoff
+        self.feedback = feedback
         self.completedAt = completedAt; self.parentID = parentID; self.status = status; self.details = details
     }
 
     init(_ node: TodoNode) {
         self.init(id: node.id, title: node.title, completed: node.completed, createdAt: node.createdAt,
                   completedAt: node.completedAt, parentID: node.parentID, status: node.status, details: node.details,
-                  project: node.project, dashID: node.dashID, handoff: node.handoff)
+                  project: node.project, dashID: node.dashID, handoff: node.handoff, feedback: node.feedback)
     }
 }
 
@@ -264,6 +267,7 @@ final class PlannerStore: ObservableObject {
             if let previous {
                 task.dashID = previous.dashID
                 task.handoff = previous.handoff
+                task.feedback = previous.feedback
             }
             if !task.completed { task.completedAt = nil }
             else if previous?.completed == false || previous == nil { task.completedAt = now }

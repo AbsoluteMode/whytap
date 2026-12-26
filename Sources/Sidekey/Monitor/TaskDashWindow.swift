@@ -42,6 +42,8 @@ final class DashSelection: ObservableObject {
 struct LinkedDashDocument: View {
     @ObservedObject var selection: DashSelection
     @ObservedObject var store: MonitorStore
+    let reviewTask: UUID?
+    let planner: PlannerStore?
     let confirmServer: Bool
     let openServer: () -> Void
     let onHeight: (CGFloat) -> Void
@@ -49,7 +51,12 @@ struct LinkedDashDocument: View {
     var body: some View {
         switch selection.content {
         case .handoff(let title, let handoff):
-            TaskDashPage(title: title, handoff: handoff, onHeight: onHeight)
+            if let reviewTask {
+                FileReviewView(feedback: HandoffFeedback(taskID: reviewTask, snapshot: handoff,
+                                                         planner: planner ?? .shared),
+                               title: title, onHeight: onHeight)
+                    .id(HandoffFeedback.identifier(handoff))
+            }
         case .board(let id):
             if confirmServer && id == MonitorStore.serverStatusID && store.serverStatusListed {
                 // Links may arrive from any website. Polling configured servers
@@ -85,13 +92,14 @@ struct TaskDashPage: View {
     let title: String
     let handoff: TodoHandoff
     let onHeight: (CGFloat) -> Void
+    var onSelection: ((String) -> Void)? = nil
 
     var body: some View {
         if let html = handoff.html, !DashHandoffDocument.hasNotes(handoff) {
-            DashWebView(html: html, onHeight: onHeight)
+            DashWebView(html: html, onHeight: onHeight, onSelection: onSelection)
         } else {
             DashWebView(html: DashHandoffDocument.render(title: title, handoff: handoff),
-                        leadingDocument: handoff.html, onHeight: onHeight)
+                        leadingDocument: handoff.html, onHeight: onHeight, onSelection: onSelection)
         }
     }
 }

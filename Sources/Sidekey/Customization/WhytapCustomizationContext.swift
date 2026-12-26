@@ -22,7 +22,13 @@ enum WhytapCustomizationContext {
     static let taskHandoff = """
         To attach one file to a task, pass its id and handoff to the task update tool.
         For an interactive file use {"html":"..."} with self-contained HTML, inline CSS and SVG.
-        Place the result and any review steps together. Use details, checkboxes or radio controls
+        Start with the outcome and whether the change is installed. Show each user-visible change
+        with a short usage cue. For UI work show comparable before/after views, context, zoom and
+        a small interactive example when useful. Label simulated data or mockups. Mention only
+        limitations that affect acceptance. Omit process logs. Keep the layout specific to the task.
+        Set handoff.author only to your own verified provider and sessionID for feedback.
+        Other clients can provision a private inbox as described by the task tools.
+        Use details, checkboxes or radio controls
         with CSS for interaction. No scripts, navigation or external assets.
         For plain text use {"result":"What changed","check":["What to verify"],"skip":["What needs no retest"]}.
         The file opens directly from Tasks with Open file. Do not create a personal snapshot for it.

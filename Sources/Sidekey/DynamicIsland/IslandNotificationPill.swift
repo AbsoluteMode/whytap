@@ -155,6 +155,7 @@ struct IslandNotificationPill: View {
                 .updating($pressed) { _, value, _ in value = true })
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(event.sourceName), \(event.title), \(event.body)")
+            .accessibilityHint(event.dropHistoryID == nil ? "" : "Open saved dictation in History, Drop")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onTap() }
         }
@@ -174,7 +175,8 @@ struct IslandNotificationPill: View {
                     .truncationMode(.tail)
                 Text(event.body)
                     .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.68))
+                    .underline(event.dropHistoryID != nil && hovered)
+                    .foregroundStyle(.white.opacity(event.dropHistoryID == nil ? 0.68 : 0.86))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -201,7 +203,7 @@ struct IslandNotificationPill: View {
         .overlay { if !edge { borders(shape: shape) } }
         .contentShape(shape)
         .scaleEffect(hovered && !reduceMotion ? Self.hoverScale : 1, anchor: side?.surfaceAnchor ?? .topTrailing)
-        .brightness(edge && pressed ? 0.12 : hovered ? 0.06 : 0)
+        .brightness((edge || event.dropHistoryID != nil) && pressed ? 0.12 : hovered ? 0.06 : 0)
     }
 
     /// GeometryReader reports layout bounds, before scaleEffect. The hosting

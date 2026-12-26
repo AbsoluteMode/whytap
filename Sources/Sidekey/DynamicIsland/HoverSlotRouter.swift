@@ -30,6 +30,8 @@ enum HoverInlinePanel: Equatable {
 struct HoverPanelRequest: Equatable {
     let panel: HoverInlinePanel
     let token: Int
+    /// Internal destination from a saved Drop notice, never a tool hotkey.
+    var dropHistoryID: Int64? = nil
     /// A brightness key: show the strip briefly without taking keyboard focus.
     var isGlance = false
     /// Only an assigned tool shortcut toggles. Links and Settings always show.

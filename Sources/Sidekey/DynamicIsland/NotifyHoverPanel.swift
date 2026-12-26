@@ -185,7 +185,17 @@ struct NotifyHoverPanel: View {
     // WHY: .project-docs/decisions/2026-11-20-toolbox-system-background.md
     @ViewBuilder private func historyRow(_ event: LocalNotificationEvent) -> some View {
         Group {
-            if event.canActivate || colorScheme == .dark {
+            if event.dropHistoryID != nil {
+                Button { hub.activate(event) } label: { historyRowLabel(event) }
+                    .buttonStyle(SavedDropNoticeStyle(focused: focusedEvent == event.id))
+                    .focused($focusedEvent, equals: event.id)
+                    .focusEffectDisabled()
+                    .onKeyPress(.return) {
+                        guard focusedEvent == event.id else { return .ignored }
+                        hub.activate(event)
+                        return .handled
+                    }
+            } else if event.canActivate || colorScheme == .dark {
                 Button { hub.activate(event) } label: { historyRowLabel(event) }
                     .buttonStyle(IslandActionButtonStyle(radius: 10, ink: IslandInk.color))
                     .focused($focusedEvent, equals: event.id)
@@ -198,6 +208,7 @@ struct NotifyHoverPanel: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(event.sourceName), \(event.title), \(event.body)")
+        .accessibilityHint(event.dropHistoryID == nil ? "" : "Open saved dictation in History, Drop")
         .contextMenu { Button("Copy text") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(event.title + "\n" + event.body, forType: .string) } }
     }
     private func historyRowLabel(_ event: LocalNotificationEvent) -> some View {
@@ -228,5 +239,23 @@ struct NotifyHoverPanel: View {
         }
         .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
         .contextMenu { Button("Remove source…", role: .destructive) { pendingRemoval = source.id } }
+    }
+}
+
+private struct SavedDropNoticeStyle: ButtonStyle {
+    let focused: Bool
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let emphasized = enabled && (hovered || focused || configuration.isPressed)
+        return configuration.label
+            .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Color.accentColor.opacity(emphasized ? 0.9 : 0), lineWidth: focused ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
+            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.55)
+            .onHover { hovered = $0 }
     }
 }

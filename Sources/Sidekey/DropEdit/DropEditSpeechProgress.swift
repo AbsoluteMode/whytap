@@ -1,0 +1,67 @@
+/// Compare cumulative recognizer snapshots before applying another voice edit.
+enum DropEditSpeechProgress: Equatable {
+    case unchanged
+    case continuation(String)
+    case revised
+
+    private static let sentenceMarks: Set<Character> = [".", ",", "!", "?", "…", ":", ";", "。", "，", "！", "？"]
+
+    /// On-device previews eventually lose the beginning of the take. Keep
+    /// the prefix only if a unique run of whole words proves the join. The
+    /// new window may start halfway through its first word. Never guess by
+    /// appending a window that could repeat an already executed command.
+    static func joined(_ shown: String, window: String) -> String? {
+        let old = shown.split(whereSeparator: \.isWhitespace)
+        let new = window.split(whereSeparator: \.isWhitespace)
+        guard old.count >= 3, new.count >= 3 else { return nil }
+        func key(_ word: Substring) -> String {
+            var word = word
+            while let last = word.last, sentenceMarks.contains(last) { word.removeLast() }
+            return word.lowercased()
+        }
+        let anchor = old.suffix(3).map(key)
+        let matches = (0...(new.count - 3)).filter { index in
+            new[index..<(index + 3)].map(key) == anchor
+        }
+        guard matches.count == 1, let start = matches.first else { return nil }
+        let end = start + 3
+        guard end <= old.count + 1 else { return nil }
+        let overlap = min(end, old.count)
+        guard zip(old.suffix(overlap - 1), new[1..<end].suffix(overlap - 1)).allSatisfy({
+            key($0) == key($1)
+        }) else { return nil }
+        guard end < new.count else { return shown }
+        return shown + " " + window[new[end].startIndex...]
+    }
+
+    static func delta(applied: String, current: String) -> DropEditSpeechProgress {
+        guard current != applied else { return .unchanged }
+        let words = current.split(whereSeparator: \.isWhitespace)
+        guard let last = words.last else { return .unchanged }
+
+        var prefix = applied[...]
+        while let end = prefix.last, end.isWhitespace || sentenceMarks.contains(end) {
+            prefix.removeLast()
+        }
+        let previous = prefix.split(whereSeparator: \.isWhitespace)
+        guard let finalWord = previous.last else { return .continuation(current) }
+
+        // Only the punctuation at the join can change. Matching whole words
+        // keeps a recognizer correction such as "3" → "3.14" out of the suffix.
+        guard words.count >= previous.count else { return .revised }
+        for (old, new) in zip(previous.dropLast(), words) {
+            guard old.lowercased() == new.lowercased() else { return .revised }
+        }
+        var boundary = words[previous.count - 1]
+        while let end = boundary.last, sentenceMarks.contains(end) {
+            boundary.removeLast()
+        }
+        guard finalWord.lowercased() == boundary.lowercased() else { return .revised }
+
+        // Some providers separate punctuation with spaces. Slice the original
+        // snapshot so casing, internal whitespace and literal symbols survive.
+        let tail = words.dropFirst(previous.count).drop { $0.allSatisfy(sentenceMarks.contains) }
+        guard let next = tail.first else { return .unchanged }
+        return .continuation(String(current[next.startIndex..<last.endIndex]))
+    }
+}

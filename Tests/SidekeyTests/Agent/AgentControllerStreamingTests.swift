@@ -38,6 +38,59 @@ final class AgentControllerStreamingTests: XCTestCase {
 
     // MARK: - Streaming path: hold-start enters voiceRecording state
 
+    func testMissingNativeAgentModelDoesNotStartIndependentlyConfiguredSpeech() async throws {
+        let f = try RouteCredentialTests.Fixture()
+        defer { f.cleanup() }
+        f.routing.setRoute(nil, for: .agent)
+        XCTAssertEqual(f.provider.activeProvider, .native)
+        XCTAssertNoThrow(try FeatureRouteResolver(routing: f.routing, keys: f.keys).resolve(.agentVoice))
+        let monitor = MockGestureMonitorForStreaming()
+        var needsSetup = false
+        var sessions = 0
+        let controller = AgentController(
+            gestureMonitor: monitor,
+            resolveProvider: {
+                f.provider.activeProvider == .native && f.settings.canRunNativeAgent(keys: f.keys)
+                    ? ManualCLIProviderForStreaming() : nil
+            },
+            agentEnabled: { true }, onAgentSetupRequired: { needsSetup = true },
+            streamingVoiceEnabled: true, agentVoiceStreamFactory: { sessions += 1; return nil }
+        )
+        controller.start()
+        monitor.onHoldStart?()
+        await waitUntil { needsSetup || sessions > 0 }
+        XCTAssertTrue(needsSetup)
+        XCTAssertEqual(sessions, 0)
+        XCTAssertEqual(controller.state, .idle)
+    }
+
+    func testAgentAndGoogleRetainTheirOwnVoiceSetupErrors() async {
+        let monitor = MockGestureMonitorForStreaming()
+        let snapshot = makeSnapshot()
+        var errors: [FeatureRouteError] = []
+        let controller = AgentController(
+            gestureMonitor: monitor, snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
+            agentEnabled: { true }, streamingVoiceEnabled: true,
+            agentVoiceStreamFactory: { throw StreamingSessionSetupError.byokMisconfigured(.missingKey(.agentVoice)) },
+            onVoiceSetupRequired: { errors.append($0) }
+        )
+        controller.start()
+        monitor.onSnapshot?(snapshot)
+        monitor.onHoldStart?()
+        await waitUntil { !errors.isEmpty }
+        XCTAssertEqual(controller.state, .idle)
+        let google = GoogleSearchController(openURL: { _ in XCTFail("No query") }, voiceSessionFactory: {
+            await AppDelegate.googleVoiceSession {
+                throw StreamingSessionSetupError.byokMisconfigured(.notSet(.voiceSearch))
+            } onSetupRequired: { errors.append($0) }
+        })
+        google.handleHoldStart()
+        await waitUntil { errors.count == 2 }
+        await google.handleHoldEnd()
+        XCTAssertEqual(errors, [.missingKey(.agentVoice), .notSet(.voiceSearch)])
+    }
+
     func testHoldStartStartsStreamingSessionWhenEnabled() async {
         let snapshot = makeSnapshot()
         let monitor = MockGestureMonitorForStreaming()

@@ -239,9 +239,6 @@ final class APIAndModelsViewModel: ObservableObject {
     /// Keyed by OpenRouter model ID.
     @Published private(set) var providerLists: [String: ProviderList] = [:]
 
-    /// Built-in providers in the order the tab lists them and Set up picks them.
-    private static let builtInAccounts: [ProviderAccount] = [.soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .thisMac]
-
     private let routing: AIRoutingStore
     private let keys: ProviderKeyStore
     private let agentSettings: AgentSettingsStore
@@ -297,7 +294,7 @@ final class APIAndModelsViewModel: ObservableObject {
         self.onDevice = onDevice
         self.subtitleEngine = subtitleEngine
         self.agentSettings = agentSettings ?? .shared
-        self.agentModel = agentModel ?? AgentModelSettings(store: .shared, settings: self.agentSettings)
+        self.agentModel = agentModel ?? AgentModelSettings(store: .shared, settings: self.agentSettings, keys: keys)
         let routing = routing ?? .shared
         let catalogs = catalogs ?? .shared
         let checks = checks ?? .shared
@@ -332,6 +329,13 @@ final class APIAndModelsViewModel: ObservableObject {
         NotificationCenter.default.publisher(for: .whytapTavilyKeyChanged)
             .sink { [weak self] _ in Self.onMain { self?.tavilyKeyChanged() } }
             .store(in: &observers)
+        NotificationCenter.default.publisher(for: SettingsSyncLiveReload.providerKeyChanged)
+            .sink { [weak self] notice in
+                guard let self, notice.object as? AIRoutingStore === self.routing,
+                      let account = notice.userInfo?["account"] as? ProviderAccount else { return }
+                self.clearCredentialMessages(self.featuresUsing(account), removing: false)
+                if self.isPresented { self.recompute() }
+            }.store(in: &observers)
     }
 
     /// Keys & models → Models → Subtitles: saves the engine when its key can
@@ -622,8 +626,9 @@ final class APIAndModelsViewModel: ObservableObject {
             routing.insertServer(ServerEndpoint(id: id, name: name, baseURL: url, keyAccount: keyAccount, models: models))
             lastAddedServer = account
         } else {
-            if url != current?.baseURL { catalogs.forget(account) }
+            if url != current?.baseURL || typed != nil { forgetCredentialChecks(account) }
             for feature in routing.updateServer(id, name: name, baseURL: url, models: models) {
+                if feature == .agent { agentModel.connectionChanged(removed: true) }
                 messages[feature] = "\(before[feature] ?? "Its model") was removed from \(name)"
             }
         }
@@ -633,7 +638,8 @@ final class APIAndModelsViewModel: ObservableObject {
         // not wait for it, and a server removed meanwhile just has no list.
         let apiKey = connection.apiKey
         Task { [weak self] in
-            guard let self, let server = self.routing.server(id), server.baseURL == url else { return }
+            guard let self, let access = self.access(account), let server = access.server,
+                  server.baseURL == url, access.apiKey == apiKey else { return }
             await self.catalogs.refresh(account, apiKey: apiKey, server: server)
             self.recompute()
         }
@@ -661,18 +667,33 @@ final class APIAndModelsViewModel: ObservableObject {
 
     /// Deletes the key (and a server's entry) and un-sets the features that ran
     /// on it. Nothing is moved to another provider (Review Focus 3).
-    func remove(_ account: ProviderAccount) {
+    @discardableResult
+    func remove(_ account: ProviderAccount) -> String? {
         if let keychainAccount = account.keychainAccount(in: routing) {
-            try? keys.delete(account: keychainAccount)
+            do { try keys.delete(account: keychainAccount) }
+            catch { return "Couldn’t remove the key from Keychain. Try again." }
         }
+        forgetCredentialChecks(account, removing: true)
         switch account {
         case .server(let id): routing.removeServer(id)
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .thisMac: routing.clearRoutes(using: account)
         }
-        catalogs.forget(account)
-        keyStatuses.forget(account)
         if proposal?.items.contains(where: { $0.account == account }) == true { proposal = nil }
         recompute()
+        return nil
+    }
+
+    private func forgetCredentialChecks(_ account: ProviderAccount, removing: Bool = false) {
+        let features = featuresUsing(account)
+        clearCredentialMessages(features, removing: removing)
+        checks.forget(account, features: features)
+        catalogs.forget(account)
+        keyStatuses.forget(account)
+    }
+
+    private func clearCredentialMessages(_ features: [AIFeature], removing: Bool) {
+        if features.contains(.agent) { agentModel.connectionChanged(removed: removing) }
+        for feature in features { messages[feature] = nil }
     }
 
     /// Check now in a chip's popover; may spend a paid probe.
@@ -1100,6 +1121,7 @@ final class APIAndModelsViewModel: ObservableObject {
         }
         guard let keychainAccount = account.keychainAccount(in: routing) else { return KeyStoreFailure("This server was removed") }
         let apiKey = key.nilIfEmpty
+        let previous = keys.lookup(account: keychainAccount)
 
         // Checked before it is stored, so a key the provider turns down never
         // replaces anything.
@@ -1110,6 +1132,11 @@ final class APIAndModelsViewModel: ObservableObject {
         guard status == .valid || status == .limited else {
             return KeyStoreFailure(Self.statusText(for: status, account: account), status: status)
         }
+        guard keys.lookup(account: keychainAccount) == previous,
+              account.keychainAccount(in: routing) == keychainAccount,
+              server.flatMap({ routing.server($0.id) }) == server else {
+            return KeyStoreFailure("The key or server changed during the check. Try again.")
+        }
         do {
             if let apiKey {
                 try keys.save(apiKey, account: keychainAccount)
@@ -1119,8 +1146,14 @@ final class APIAndModelsViewModel: ObservableObject {
         } catch {
             return KeyStoreFailure("Couldn't save the key")
         }
+        if previous != (apiKey.map(ProviderKeyStore.KeyLookup.key) ?? .absent) {
+            forgetCredentialChecks(account)
+        }
         keyStatuses.set(status, for: account, at: now())
         await catalogs.refresh(account, apiKey: apiKey, server: server)
+        guard let current = access(account), current.apiKey == apiKey, current.server == server else {
+            return KeyStoreFailure("The key or server changed during the check. Try again.")
+        }
         if proposing { proposeSetup(for: account) }
         recompute()
         return nil
@@ -1152,10 +1185,13 @@ final class APIAndModelsViewModel: ObservableObject {
         let outcome = await probe.probe(resolved, use: use, catalog: catalog)
         checking.subtract(shown)
 
+        guard let current = access(route.account), current.apiKey == resolved.apiKey,
+              current.server?.baseURL == resolved.server?.baseURL else {
+            recompute()
+            return false
+        }
         if feature == .agent, let server = resolved.server {
-            guard let current = access(route.account), current.apiKey == resolved.apiKey,
-                  current.server?.baseURL == server.baseURL,
-                  current.server?.hasModel(route.model, kind: .llm) == true else {
+            guard current.server?.id == server.id, current.server?.hasModel(route.model, kind: .llm) == true else {
                 setMessage("The server or its model changed during the check. Choose the model again.", on: shown)
                 return false
             }
@@ -1375,7 +1411,7 @@ final class APIAndModelsViewModel: ObservableObject {
 
     /// Built-in providers with a key (readable or not), then every server by name.
     private func keyedAccounts() -> [ProviderAccount] {
-        let builtIn = Self.builtInAccounts.filter { lookup($0) != .absent }
+        let builtIn = ProviderAccount.builtIn.filter { lookup($0) != .absent }
         let servers = routing.state.servers
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             .map { ProviderAccount.server($0.id) }

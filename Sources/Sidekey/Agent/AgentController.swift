@@ -70,10 +70,10 @@ final class AgentController: ObservableObject {
     private let streamingVoiceEnabled: Bool
     private let realtimeVoiceEnabled: @MainActor () -> Bool
     /// Factory injected by tests (or AppDelegate) to create the realtime voice
-    /// session. `nil` when `streamingVoiceEnabled` is `false`. Returns `nil`
-    /// when the session cannot be built (e.g. a missing BYOK key); in that
-    /// case `handleHoldStart` calls `handleStreamResult(.failed(.transportFailed))`.
-    private let agentVoiceStreamFactory: (@MainActor () async -> (any AgentRealtimeVoiceSessioning)?)?
+    /// session. A setup error opens the failing speech row. A nil session
+    /// without a setup error still reports a transport failure.
+    private let agentVoiceStreamFactory: (@MainActor () async throws -> (any AgentRealtimeVoiceSessioning)?)?
+    private let onVoiceSetupRequired: @MainActor (FeatureRouteError) -> Void
     private let snapshotStore = AgentControllerSnapshotStore()
     /// Presentation store for the Dynamic Island agent surfaces (wing +
     /// answer panel). Optional so the legacy panel tests build a controller
@@ -292,7 +292,8 @@ final class AgentController: ObservableObject {
         onAgentSetupRequired: @escaping @MainActor () -> Void = {},
         streamingVoiceEnabled: Bool = false,
         realtimeVoiceEnabled: (@MainActor () -> Bool)? = nil,
-        agentVoiceStreamFactory: (@MainActor () async -> (any AgentRealtimeVoiceSessioning)?)? = nil,
+        agentVoiceStreamFactory: (@MainActor () async throws -> (any AgentRealtimeVoiceSessioning)?)? = nil,
+        onVoiceSetupRequired: @escaping @MainActor (FeatureRouteError) -> Void = { _ in },
         islandAgentFlow: IslandAgentFlowStore? = nil,
         agentLinksSelection: UsefulLinksSelectionState? = nil,
         closeHotkeyFactory: (@MainActor () -> AgentResponseCloseHotkeyControlling)? = nil,
@@ -319,6 +320,7 @@ final class AgentController: ObservableObject {
         self.streamingVoiceEnabled = streamingVoiceEnabled
         self.realtimeVoiceEnabled = realtimeVoiceEnabled ?? { streamingVoiceEnabled }
         self.agentVoiceStreamFactory = agentVoiceStreamFactory
+        self.onVoiceSetupRequired = onVoiceSetupRequired
         self.islandAgentFlow = islandAgentFlow
         self.escapeInteractionState = escapeInteractionState ?? AppState.shared
         self.islandLinksSelection = agentLinksSelection
@@ -1262,8 +1264,20 @@ final class AgentController: ObservableObject {
             // new one — a bare task cancel would orphan a live WS session.
             teardownRealtimeVoiceSession()
             realtimeRunTask = Task { @MainActor [weak self] in
-                guard let self else { return }
-                guard let session = await agentVoiceStreamFactory() else {
+                guard let self, !Task.isCancelled else { return }
+                let created: (any AgentRealtimeVoiceSessioning)?
+                do {
+                    created = try await agentVoiceStreamFactory()
+                } catch StreamingSessionSetupError.byokMisconfigured(let reason) {
+                    guard !Task.isCancelled else { return }
+                    await self.handleStreamResult(.cancelled)
+                    self.onVoiceSetupRequired(reason)
+                    return
+                } catch {
+                    created = nil
+                }
+                guard let session = created else {
+                    guard !Task.isCancelled else { return }
                     await self.handleStreamResult(.failed(.transportFailed))
                     return
                 }

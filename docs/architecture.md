@@ -661,7 +661,11 @@ Agent flow (native Whytap runtime):
   model catalog fetch or paid connection probe is needed to start a request.
   Settings -> Features -> Agent and Keys & models -> Models -> Advanced ->
   Agent LLM select the same model and provider. Keys & models supplies its
-  saved key. OpenRouter uses
+  saved key. Before recording or dispatch, AgentSettingsStore checks the
+  selected model, tool support and credential using the same lookup as the
+  request. A keyless custom server is valid. A missing voice configuration
+  opens Keys & models on Agent voice or Voice search.
+  OpenRouter uses
   Chat Completions (including an explicit endpoint pin without fallback),
   OpenAI uses Responses with store:false and encrypted reasoning replay, and
   Anthropic uses Messages. Custom servers use OpenAI-compatible Chat
@@ -2090,7 +2094,10 @@ search); Local was removed. Models come from provider catalogs plus the
 built-in registry; a model outside the registry is checked with a synthetic
 probe when picked or on Check now. ElevenLabs speech is Scribe v3 Live
 (`scribe_v3_live`) and, for recorded audio, Scribe v3; saved ElevenLabs routes
-naming Scribe v2 Realtime move to v3 Live at launch.
+naming Scribe v2 Realtime move to v3 Live. Startup and Settings Sync
+both apply the speech upgrades for ElevenLabs, Soniox and OpenAI, including
+the recorded model for Meetings. Partially unreadable documents stay intact.
+Server model adoption includes the dedicated Agent route.
 WHY: .project-docs/decisions/2026-11-20-elevenlabs-scribe-v3.md
 The first launch migrates the old choices into per-feature routes
 (AIRoutingMigration) and leaves the old UserDefaults keys untouched for
@@ -2109,6 +2116,13 @@ AgentSettingsStore. Each option can inherit or explicitly override its
 default, including Auto and Priority off. Unanimous old choices become
 shared settings on upgrade. Different choices retain their effective values.
 DirectLLMRouteResolver snapshots the current choices for each request.
+TranslationService shares only the public OpenRouter reasoning catalog across
+translations. Each invocation reads the current route and credential.
+Key removal clears model bindings and disconnects the affected Agent only
+after Keychain succeeds. A changed credential invalidates that account's
+checks and catalog. Smart, Edit and Meeting Notes still return the result
+of an in-flight request to its caller. Only a reply for the current route
+and key can set or clear the model's Not supported status.
 Supported OpenAI models and automatic OpenRouter routes with a working
 Priority endpoint can send service_tier=priority. A pinned provider keeps its
 normal routing. Auto preserves each feature's reasoning policy. An explicit

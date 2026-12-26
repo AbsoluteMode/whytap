@@ -85,8 +85,8 @@ final class APIAndModelsViewModelTests: XCTestCase {
             return await withCheckedContinuation { pending = $0 }
         }
 
-        func finish() {
-            pending?.resume(returning: .passed)
+        func finish(_ outcome: ProbeOutcome = .passed) {
+            pending?.resume(returning: outcome)
             pending = nil
         }
     }
@@ -542,6 +542,26 @@ final class APIAndModelsViewModelTests: XCTestCase {
         XCTAssertEqual(row(.dropFast, in: vm)?.status, .ok)
         XCTAssertEqual(row(.dropFast, in: vm)?.isChecking, false)
         XCTAssertNil(row(.dropFast, in: vm)?.message)
+    }
+
+    func testLateProbeCannotRejectTheModelAfterAKeyChange() async throws {
+        let env = try sonioxWithNewModel()
+        let probe = PausedProbe()
+        let vm = env.makeViewModel(probeOverride: probe)
+        let task = Task { await vm.checkNow(.dropFast) }
+        for _ in 0..<1_000 {
+            if await probe.calls > 0 { break }
+            await Task.yield()
+        }
+        XCTAssertEqual(row(.dropFast, in: vm)?.isChecking, true)
+        let failure = await vm.replaceKey("new", for: .soniox)
+        XCTAssertNil(failure)
+        await probe.finish(.failed(reason: "Old credential"))
+        await task.value
+        let key = ModelCheckKey(account: ProviderAccount.soniox.storageID, model: "stt-rt-v6", use: .realtimeSTT)
+        XCTAssertNil(env.checks.record(for: key))
+        XCTAssertNil(row(.dropFast, in: vm)?.message)
+        XCTAssertEqual(row(.dropFast, in: vm)?.isChecking, false)
     }
 
     func test_check_now_exposes_pending_state_and_does_not_repeat_a_running_probe() async throws {

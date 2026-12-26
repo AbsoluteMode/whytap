@@ -149,6 +149,12 @@ final class LLMFeatureSettings: ObservableObject {
         return NativeAgentEffort.choices(provider: provider, model: route.model, entry: entry, forText: true)
     }
 
+    func pendingEffort(for feature: AIFeature?, route: FeatureRoute, catalogs: ModelCatalogStore) -> String? {
+        guard route.account == .openRouter else { return nil }
+        let entry = catalogs.snapshot(for: .openRouter)?.models.first { $0.id == route.model }
+        return NativeAgentEffort.pendingOpenRouterEffort(saved: value(.effort, for: feature, route: route), entry: entry)
+    }
+
     func effort(for feature: AIFeature?, route: FeatureRoute, catalogs: ModelCatalogStore? = nil) -> String? {
         guard let level = value(.effort, for: feature, route: route), level != "auto",
               efforts(for: route, catalogs: catalogs).contains(level) else { return nil }

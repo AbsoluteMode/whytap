@@ -7,6 +7,45 @@ import XCTest
 /// `EXODIA_APIMODELS_RENDER_DIR` is set. Every network path is a stub.
 @MainActor
 final class APIAndModelsRenderTests: XCTestCase {
+    func test_render_route_failures() async throws {
+        guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
+            throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
+        }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let f = try RouteCredentialTests.Fixture()
+        defer { f.cleanup() }
+        let error = try XCTUnwrap(f.vm.remove(.openAI))
+        let server = f.routing.addServer(name: "Local", baseURL: "https://fixture.invalid/v1")
+        f.routing.addModel(.init(name: "local", kind: .llm, checked: true), toServer: server.id)
+        try f.keys.save("synthetic", account: server.keyAccount)
+        let sheet = ServerSheetModel(viewModel: f.vm, account: .server(server.id))
+        XCTAssertFalse(sheet.removeServer())
+        let route = try await f.selectOpenRouterWithMissingCatalog()
+        for dark in [false, true] {
+            let suffix = dark ? "dark.png" : "light.png"
+            try await render(ServerSheet(model: sheet).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top),
+                             size: NSSize(width: 600, height: 430), dark: dark,
+                             to: directory.appendingPathComponent("server-remove-" + suffix))
+            try await render(ProviderKeyTiles(viewModel: f.vm, initiallyExpanded: .provider(.openAI))
+                .padding(18).frame(width: 640, height: 444, alignment: .topLeading)
+                .background(MacSettingsTheme.bgCard)
+                .overlay(alignment: .bottom) {
+                    ProviderKeySaveNotice(accepted: false, failureText: error).padding(.bottom, 16)
+                }, size: NSSize(width: 640, height: 444), dark: dark,
+                to: directory.appendingPathComponent("key-remove-" + suffix))
+            try await render(VStack(alignment: .leading, spacing: 12) {
+                MacGroupTitle(title: "LLM")
+                LLMControls(settings: f.routing.llmSettings, catalogs: f.catalogs, route: route)
+                MacGroupTitle(title: "Whytap Agent")
+                AgentModelControls(model: f.vm.agentModel, models: f.vm, onAddKey: {})
+            }.padding(18).frame(width: 485, height: 320, alignment: .topLeading)
+                .background(MacSettingsTheme.bgCard),
+                size: NSSize(width: 485, height: 320), dark: dark,
+                to: directory.appendingPathComponent("catalog-unavailable-" + suffix))
+        }
+    }
+
     func test_render_llm_costs_by_speed() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
@@ -91,7 +130,7 @@ final class APIAndModelsRenderTests: XCTestCase {
             let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routing,
                                               catalogs: catalogs, whytapMCPCommand: { nil })
             let store = AgentProviderStore(defaults: defaults)
-            let agent = AgentModelSettings(store: store, settings: settings, probe: { .connected(sessionID: nil) })
+            let agent = AgentModelSettings(store: store, settings: settings, keys: keys, probe: { .connected(sessionID: nil) })
             if state == "native" {
                 try keys.save("synthetic-key", account: ProviderAccount.openAIKeychainAccount)
                 routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)

@@ -2216,7 +2216,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             resolveProvider: {
                 // A former CLI choice requires explicit setup before any API request.
                 // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
-                AgentProviderStore.shared.activeProvider == .native ? nativeProvider : nil
+                guard AgentProviderStore.shared.activeProvider == .native,
+                      AgentSettingsStore.shared.canRunNativeAgent(keys: ProviderKeyStore()) else { return nil }
+                return nativeProvider
             },
             audioTranscriber: BatchAgentAudioTranscriber(batch: agentBatchTranscriber),
             responseStore: responseStore,
@@ -2225,7 +2227,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // changes in Settings take effect without restarting the controller.
             agentEnabled: { UserPreferencesCache.shared.currentAgentEnabled },
             onAgentSetupRequired: { [weak self] in
-                if AgentProviderStore.shared.activeProvider == nil {
+                if AgentProviderStore.shared.activeProvider == nil ||
+                    !AgentSettingsStore.shared.canRunNativeAgent(keys: ProviderKeyStore()) {
                     self?.openSettingsWindow(tab: .agentMode, feature: .agent)
                 } else {
                     self?.openSettingsWindow(tab: .agentMode)
@@ -2236,7 +2239,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return nil }
                 // resilient: false — agent-voice must never resolve .degraded
                 // (the handler ignores it, silently dropping dictation).
-                return try? await self.makeStreamingSession(feature: .agentVoice, resilient: false)
+                return try await self.makeStreamingSession(feature: .agentVoice, resilient: false)
+            },
+            onVoiceSetupRequired: { [weak self] reason in
+                self?.openSettingsWindow(tab: .apiAndModels, feature: reason.feature)
             },
             islandAgentFlow: islandFlow,
             // The island answer panel renders its useful-links chip from this
@@ -2270,7 +2276,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return nil }
                 // resilient: false — Google-search must never resolve .degraded
                 // (the handler ignores it, silently dropping dictation).
-                return try? await self.makeStreamingSession(feature: .voiceSearch, resilient: false)
+                return await Self.googleVoiceSession {
+                    try await self.makeStreamingSession(feature: .voiceSearch, resilient: false)
+                } onSetupRequired: { reason in
+                    self.openSettingsWindow(tab: .apiAndModels, feature: reason.feature)
+                }
             },
             // Bridge live partials into the same island wing the agent uses
             // (Google rides the agent flow store via activeSourceIsGoogle).
@@ -2295,6 +2305,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         )
         agentController.start(googleCallbacks: makeGoogleCallbacks())
+    }
+
+    /// The controller owns the recording UI. Here the missing speech
+    /// configuration takes the user to the affected row just as Drop does.
+    @MainActor
+    static func googleVoiceSession(
+        make: () async throws -> any StreamingSessionRunning,
+        onSetupRequired: (FeatureRouteError) -> Void
+    ) async -> (any StreamingSessionRunning)? {
+        do { return try await make() }
+        catch StreamingSessionSetupError.byokMisconfigured(let reason) {
+            if !Task.isCancelled { onSetupRequired(reason) }
+            return nil
+        } catch { return nil }
     }
 
     /// Build the R-Option Google-search gesture callbacks.

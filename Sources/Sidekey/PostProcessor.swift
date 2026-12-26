@@ -152,17 +152,11 @@ struct PostProcessor {
             let reply = try await openRouterClient.complete(route: route, messages: messages(route))
             try Task.checkCancellation()
             let output = try await validate(reply)
-            await MainActor.run {
-                (checks ?? .shared).clearRefusal(feature: resolver.feature, model: route.model)
-            }
+            await resolver.updateRefusal(for: route, refused: false, checks: checks)
             try Task.checkCancellation()
             return output
         } catch let error as OpenRouterLLMError where error.isModelRefusal {
-            // The row says so until this model works or is picked again; Drop still inserts the
-            // retained transcript for Retry (the caller's concern).
-            await MainActor.run {
-                (checks ?? .shared).recordRefusal(feature: resolver.feature, model: route.model, at: Date())
-            }
+            await resolver.updateRefusal(for: route, refused: true, checks: checks)
             throw error
         }
     }

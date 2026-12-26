@@ -16,7 +16,10 @@ final class AgentModelSettingsTests: XCTestCase {
         if withModel { routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent) }
         let store = AgentProviderStore(defaults: defaults)
         let settings = AgentSettingsStore(defaults: defaults, routing: routing, whytapMCPCommand: { nil })
-        return (AgentModelSettings(store: store, settings: settings, probe: probe), store, defaults)
+        let box = InMemoryTokenStore.Box()
+        let keys = ProviderKeyStore { InMemoryTokenStore(account: $0, box: box) }
+        if withModel { try? keys.save("synthetic", account: ProviderAccount.openAIKeychainAccount) }
+        return (AgentModelSettings(store: store, settings: settings, keys: keys, probe: probe), store, defaults)
     }
 
     func testOpeningSettingsDoesNotConnectOrProbeWhenUnconfigured() async {

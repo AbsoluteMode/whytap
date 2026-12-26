@@ -390,6 +390,84 @@ final class EdgeFanSearchTests: XCTestCase {
         }
     }
 
+    func testShotFreezesFanSearchAndHoverOnlyUntilCaptureEnds() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        agentProviderBrand: { nil })
+        let panel = EdgeFanPanel(flow: flow, store: HoverLayoutStore(defaults: defaults), appState: state)
+        defer { panel.hideFan(); panel.close() }
+        let host = try XCTUnwrap(panel.contentView as? NSHostingView<EdgeFanView>)
+        let model = host.rootView.model
+        let anchor = EdgeAnchor(side: .right, fraction: 0.77)
+        let status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false)
+        let outside = CGPoint(x: area.maxX + 500, y: area.midY)
+        let shot = EdgeFanTarget.tool(.screenshot)
+        enum Trigger: CaseIterable { case click, enter, hotkey, permission }
+        for trigger in Trigger.allCases {
+            panel.present(anchor: anchor, visible: area, status: status)
+            panel.openFan(at: anchor.orbCenter(in: area))
+            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+            while !(panel.firstResponder is NSTextView), ContinuousClock.now < deadline {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let editor = try XCTUnwrap(panel.firstResponder as? NSTextView)
+            editor.insertText("ocr", replacementRange: NSRange(location: 0, length: 0))
+            let rect = panel.currentLayout.rect(shot, open: true)
+            XCTAssertFalse(rect.isEmpty)
+            let point = CGPoint(x: rect.midX, y: rect.midY)
+            _ = panel.route(panel.convertPoint(toScreen: point))
+            XCTAssertEqual(model.hovered, shot)
+            let search = try XCTUnwrap(panel.currentSearch)
+            XCTAssertEqual(search.selected, .screenshot)
+
+            var actions: [EdgeFanTarget] = []
+            panel.onAction = { target in
+                actions.append(target)
+                XCTAssertTrue(model.expanded && state.edgeSearchActive)
+                XCTAssertEqual(model.search, search)
+                if trigger != .permission { state.screenshotPreparing = true }
+            }
+            switch trigger {
+            case .click, .permission:
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    panel.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
+                }
+            case .enter:
+                panel.sendEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                    timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "\r",
+                    charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
+            case .hotkey:
+                state.screenshotPreparing = true
+            }
+            XCTAssertEqual(actions, trigger == .hotkey ? [] : [shot])
+            if trigger != .permission {
+                _ = panel.route(outside)
+                model.dismiss()
+                let busy = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, hasRequest: true)
+                panel.present(anchor: anchor, visible: area, status: busy)
+                XCTAssertTrue(panel.isExpanded && state.edgeSearchActive)
+                XCTAssertTrue(panel.firstResponder === editor)
+                XCTAssertEqual(model.hovered, shot)
+                XCTAssertEqual(panel.currentSearch, search)
+                state.screenshotPreparing = false
+                XCTAssertEqual(model.status, busy)
+            }
+            XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
+        }
+        state.screenshotPreparing = true
+        panel.present(anchor: anchor, visible: area, status: status)
+        panel.openFromShortcut()
+        XCTAssertFalse(panel.isExpanded)
+        panel.hideFan()
+        state.screenshotPreparing = false
+        XCTAssertFalse(panel.isVisible)
+    }
+
     func testOpenFieldKeepsADarkSurfaceOverLightAndDarkContent() throws {
         let model = EdgeFanModel()
         model.search = EdgeFanSearch(savedOffset: 0)

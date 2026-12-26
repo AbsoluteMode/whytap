@@ -12,7 +12,6 @@ final class IslandAgentComposerPanel: NSPanel {
     private static let textHorizontalInset: CGFloat = 14
     private static let textVerticalInset: CGFloat = 7
     private static let fontSize: CGFloat = 12
-    fileprivate static let cursorWidth: CGFloat = 1.5
 
     private let rootView = NSView(frame: .zero)
     private var edgeBackdrop: NSHostingView<EdgePanelSurface>?
@@ -172,7 +171,8 @@ final class IslandAgentComposerPanel: NSPanel {
         textView.drawsBackground = false
         textView.backgroundColor = .clear
         textView.textColor = NSColor.white.withAlphaComponent(0.92)
-        textView.insertionPointColor = textView.composerCursorColor
+        // AppKit redraws only its own insertion rect on each blink.
+        textView.insertionPointColor = NSColor(white: 1, alpha: 0.88)
         textView.font = NSFont.systemFont(ofSize: Self.fontSize, weight: .medium)
         textView.alignment = .left
         textView.textContainerInset = NSSize(width: 0, height: Self.textVerticalInset)
@@ -364,10 +364,6 @@ private final class IslandAgentComposerTextView: NSTextView {
     var onCancel: (() -> Void)?
     var onTextChanged: (() -> Void)?
 
-    var composerCursorColor: NSColor {
-        NSColor(white: 1, alpha: 0.88)
-    }
-
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
@@ -389,18 +385,5 @@ private final class IslandAgentComposerTextView: NSTextView {
         default:
             super.doCommand(by: commandSelector)
         }
-    }
-
-    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
-        guard flag else { return }
-        var cursorRect = rect
-        cursorRect.size.width = IslandAgentComposerPanel.cursorWidth
-        cursorRect.size.height = min(18, bounds.height)
-        cursorRect.origin.y = bounds.midY - cursorRect.height / 2
-        super.drawInsertionPoint(
-            in: cursorRect,
-            color: composerCursorColor,
-            turnedOn: flag
-        )
     }
 }

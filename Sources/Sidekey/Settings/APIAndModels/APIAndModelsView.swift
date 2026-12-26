@@ -254,11 +254,11 @@ struct APIAndModelsView: View {
                     }
                     .id("shared.\(row.kind.rawValue)")
                 }
-                HarnessModelsCard(model: viewModel.harness,
-                                  expanded: Binding(get: { expandedGroup == HarnessModelsCard.groupID },
-                                                    set: { expandedGroup = $0 ? HarnessModelsCard.groupID : nil }),
+                AgentModelsCard(model: viewModel.agentModel,
+                                  expanded: Binding(get: { expandedGroup == AgentModelsCard.groupID },
+                                                    set: { expandedGroup = $0 ? AgentModelsCard.groupID : nil }),
                                   focused: $focusedGroup, models: viewModel, onAddKey: showKeySetup)
-                    .id(HarnessModelsCard.groupID)
+                    .id(AgentModelsCard.groupID)
                 ForEach(viewModel.groups.filter { $0.audioTranslate != nil }) { group in
                     MacCard(needsSetup: group.needsSetup) {
                         groupRow(group)
@@ -726,12 +726,11 @@ struct APIAndModelsView: View {
         Task { @MainActor in
             await Task.yield()
             focusedFeature = nil
-            // The Agent's engine is the Harness row: a link to the Agent
-            // (its setup card, the island's "Choose a harness") opens it.
+            // Open the dedicated Agent model controls from a setup link.
             if feature == .agent {
-                expandedGroup = HarnessModelsCard.groupID
+                expandedGroup = AgentModelsCard.groupID
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                    scroller.scrollTo(HarnessModelsCard.groupID, anchor: .center)
+                    scroller.scrollTo(AgentModelsCard.groupID, anchor: .center)
                 }
                 return
             }

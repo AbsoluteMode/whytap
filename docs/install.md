@@ -155,18 +155,14 @@ choose a speech model again: the old local models were removed.
 
 ### Set up the optional Agent
 
-1. Install the CLI for [Claude Code](https://docs.claude.com/en/docs/claude-code/setup)
-   or [Codex](https://developers.openai.com/codex/cli/). In Terminal, run
-   `claude` or `codex login` and sign in.
-2. In **Settings → Keys & models → Models**, open **Harness** and select
-   the CLI you signed into. Whytap checks the sign-in. You can use the CLI's
-   default model or choose one in this row.
-3. In **Settings → Features → Agent**, turn on **Agent**. Tap **Right Command**
-   to ask by text. To ask by voice, set up speech and hold **Right Command**.
+1. Add your OpenAI, Anthropic or OpenRouter key in **Settings → Keys & models → API keys**.
+2. In **Settings → Features → Agent**, choose a model that supports tools and
+   turn on **Agent**. You can also pick the model in **Keys & models → Models → Agent**.
+3. Tap **Right Command** to type a question. To ask by voice, set up speech
+   and hold **Right Command**.
 
-The Agent uses your CLI sign-in and plan. **Allow file edits and commands**
-controls whether the harness can edit files and run commands. See the
-[Agent guide](agent.md#connect).
+Your provider bills model requests. See the [Agent guide](agent.md#connect)
+for setup after an update, action approvals and voice settings.
 
 ## What it costs
 
@@ -177,8 +173,6 @@ It is built for people and teams who already have one of these:
 - **Provider keys**, billed by the provider per use. Speech providers include
   Soniox, Deepgram, ElevenLabs and OpenAI. Language model providers include
   OpenRouter, OpenAI and Anthropic.
-- **Claude Code or Codex** for the Agent. Usage follows the sign-in and plan
-  configured in your CLI.
 - **A ChatGPT or Claude plan with monthly API credits.** OpenAI gives ChatGPT
   Pro ($100, $200 or $500 a month, by tier) and Business seats API credit;
   Anthropic gives Claude Max ($100), Ultra ($200) and Team seats. Both must be
@@ -196,8 +190,8 @@ It is built for people and teams who already have one of these:
 | --- | --- | --- |
 | Drop Fast | On this Mac | a speech provider or server on Intel |
 | Drop Smart | speech only | a language model for the cleanup |
-| Agent (text) | yes | a signed-in Claude Code or Codex CLI |
-| Agent (voice) | On this Mac for speech | a signed-in CLI and a speech provider or server on Intel |
+| Agent (text) | no | an OpenAI, Anthropic or OpenRouter API key and a model with tool support |
+| Agent (voice) | On this Mac for speech | the same Agent setup, plus a speech provider or server on Intel |
 | Voice search | On this Mac | a speech provider or server on Intel |
 | Meeting Notes | no: a meeting waits until both rows are set | a language model for the notes, plus speech (On this Mac gives no speaker labels; Soniox, Deepgram or ElevenLabs label speakers) |
 | Translate | no | a language model |

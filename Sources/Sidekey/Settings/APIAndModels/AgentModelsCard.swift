@@ -1,19 +1,17 @@
 import SwiftUI
 
-/// Keys & models → Models → Harness. Laid out like the other Models rows: the
-/// title, a one-line summary and a disclosure chevron; the settings open in
-/// place under a separator. No separate tab and no Configure button.
-// WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+/// The Agent model, reasoning and speed in Keys & models.
+// WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
-struct HarnessModelsCard: View {
-    static let groupID = "shared.harness"
-    static let checkAgainID = "shared.harness.checkAgain"
+struct AgentModelsCard: View {
+    static let groupID = "shared.agent"
+    static let checkAgainID = "shared.agent.checkAgain"
     static let headerHeight: CGFloat = 54
     static let headerCornerRadius: CGFloat = 8
-    static let title = "Harness"
-    static let caption = "Runs the Agent"
+    static let title = "Agent"
+    static let caption = "Text and tools"
 
-    @ObservedObject var model: HarnessSettingsModel
+    @ObservedObject var model: AgentModelSettings
     @Binding var expanded: Bool
     var focused: FocusState<String?>.Binding
     var models: APIAndModelsViewModel
@@ -41,8 +39,6 @@ struct HarnessModelsCard: View {
             }
         }
         .task(id: expanded) {
-            // The first opening checks the chosen harness and loads its
-            // models; nothing runs while the row stays closed.
             guard expanded, !checkedOnOpen else { return }
             checkedOnOpen = true
             await model.refresh()
@@ -67,9 +63,6 @@ struct HarnessModelsCard: View {
                 }
                 .frame(width: 116, alignment: .leading)
                 HStack(spacing: 7) {
-                    if let id = model.active {
-                        HarnessMark(id: id)
-                    }
                     ForEach(Array(model.summaryParts.enumerated()), id: \.offset) { index, part in
                         if index > 0 { Text("·").accessibilityHidden(true) }
                         Text(part).lineLimit(1).truncationMode(.middle)
@@ -96,7 +89,7 @@ struct HarnessModelsCard: View {
         .focused(focused, equals: Self.groupID)
         .accessibilityLabel(Self.title)
         .accessibilityValue(accessibilityValue)
-        .accessibilityHint(expanded ? "Hide harness settings" : "Show harness settings")
+        .accessibilityHint(expanded ? "Hide Agent settings" : "Show Agent settings")
         .onKeyPress(.return) {
             expanded.toggle()
             return .handled
@@ -111,24 +104,26 @@ struct HarnessModelsCard: View {
 
     // MARK: Open row
 
-    private var controls: some View { HarnessControls(model: model, models: models, onAddKey: onAddKey) }
+    private var controls: some View { AgentModelControls(model: model, models: models, onAddKey: onAddKey) }
 
     // MARK: Status
 
     @ViewBuilder
     private var statusLine: some View {
-        if let line = model.statusLine, expanded || line.isProblem {
+        let line = model.statusLine
+        if expanded || (model.connected && line.isProblem) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if model.isChecking { ProgressView().controlSize(.mini) }
                 Text(line.text).fixedSize(horizontal: false, vertical: true)
-                if (model.attempted ?? model.active) != nil {
+                if let title = model.actionTitle {
                     // Stays in place while a check runs, disabled, so the line
                     // does not jump; hover, press and focus as other links.
-                    Button { Task { await model.refresh() } } label: {
-                        Text("Check again")
+                    Button { Task { await model.useModel() } } label: {
+                        Text(title)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                     }
+                    .fixedSize()
                     .buttonStyle(MacButtonInteractionStyle(highlight: MacSettingsTheme.accent,
                                                            focused: focused.wrappedValue == Self.checkAgainID,
                                                            cornerRadius: 5))
@@ -142,22 +137,7 @@ struct HarnessModelsCard: View {
             .foregroundStyle(line.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
             .padding(.horizontal, 14)
             .padding(.bottom, 9)
-            .accessibilityElement(children: .combine)
-        }
-    }
-}
-
-/// The harness's own mark beside its name.
-@MainActor
-private struct HarnessMark: View {
-    let id: CLIProviderID
-
-    var body: some View {
-        switch id {
-        case .claude: ProviderBrandIcon(brand: .agent(.claude), size: 13)
-        case .codex: ProviderBrandIcon(brand: .agent(.codex), size: 13)
-        case .native: ProviderBrandIcon(brand: .whytapAgent, size: 13)
-        case .opencode: EmptyView()
+            .accessibilityElement(children: .contain)
         }
     }
 }

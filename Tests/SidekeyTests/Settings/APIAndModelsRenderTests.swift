@@ -38,26 +38,26 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
     }
 
-    private struct NativeHarnessCard: View {
+    private struct NativeAgentCard: View {
         let models: APIAndModelsViewModel
-        let harness: HarnessSettingsModel
+        let agent: AgentModelSettings
         @FocusState private var focused: String?
 
         var body: some View {
-            HarnessModelsCard(model: harness, expanded: .constant(true), focused: $focused,
+            AgentModelsCard(model: agent, expanded: .constant(true), focused: $focused,
                               models: models, onAddKey: {}, agentEnabled: { true })
                 .padding(12)
         }
     }
 
-    /// The Harness card before selection and for each connected harness.
-    func test_render_harness_row() async throws {
+    /// The Agent card before and after model setup.
+    func test_render_agent_row() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
         }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for state in ["choose-closed", "choose-open", "claude", "codex", "native"] {
+        for state in ["choose-closed", "choose-open", "native"] {
             let suite = UUID().uuidString
             let defaults = UserDefaults(suiteName: suite)!
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(suite).json")
@@ -76,55 +76,28 @@ final class APIAndModelsRenderTests: XCTestCase {
             let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routing,
                                               catalogs: catalogs, whytapMCPCommand: { nil })
             let store = AgentProviderStore(defaults: defaults)
-            let harness = HarnessSettingsModel(
-                store: store, settings: settings,
-                probe: { _ in .connected(sessionID: nil) },
-                refreshClaude: { settings in
-                    settings.updateClaudeCatalog(ClaudeModelCatalog(models: [
-                        ClaudeModelOption(value: "default", displayName: "Default (recommended)",
-                                          supportedEffortLevels: ["low", "medium", "high", "xhigh"]),
-                        ClaudeModelOption(value: "sonnet", displayName: "Sonnet 5.5",
-                                          supportedEffortLevels: ["low", "medium", "high"]),
-                    ], cliVersion: "2.1.325"))
-                },
-                refreshCodex: { settings in
-                    settings.updateCodexCatalog([CodexModelOption(
-                        model: "gpt-6.2", displayName: "GPT-6.2",
-                        supportedReasoningEfforts: [.init(reasoningEffort: "low"), .init(reasoningEffort: "medium"),
-                                                    .init(reasoningEffort: "high")],
-                        defaultReasoningEffort: "medium",
-                        serviceTiers: [.init(id: "priority", name: "Fast", description: "Faster replies, uses more of your plan")],
-                        isDefault: true)])
-                })
-            switch state {
-            case "native":
+            let agent = AgentModelSettings(store: store, settings: settings, probe: { .connected(sessionID: nil) })
+            if state == "native" {
                 try keys.save("synthetic-key", account: ProviderAccount.openAIKeychainAccount)
                 routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
-                await harness.choose(.native)
-            case "claude":
-                await harness.choose(.claude)
-                settings.claudeEffort = "high"
-            case "codex":
-                await harness.choose(.codex)
-                harness.setFastMode(true)
-            default: break
+                await agent.useModel()
             }
             let vm = APIAndModelsViewModel(routing: routing, keys: keys, catalogs: catalogs,
                 checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults),
                 keyChecker: stub, probe: stub, endpoints: stub,
                 inputLanguage: { nil }, onDevice: OnDeviceSpeechReadiness(isReady: { false }),
-                agentSettings: settings, harness: harness,
+                agentSettings: settings, agentModel: agent,
                 subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
             XCTAssertNil(vm.groups.first { $0.title == "Search" }, "Search left Models")
-            let expanded = state == "choose-closed" ? nil : HarnessModelsCard.groupID
+            let expanded = state == "choose-closed" ? nil : AgentModelsCard.groupID
             for dark in [false, true] {
                 try await render(
                     APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: expanded),
                     size: NSSize(width: 720, height: 980), dark: dark,
-                    to: directory.appendingPathComponent("harness-\(state)-\(dark ? "dark" : "light").png"))
+                    to: directory.appendingPathComponent("agent-\(state)-\(dark ? "dark" : "light").png"))
                 if state == "native" {
                     let size = NSSize(width: 590, height: 300)
-                    let card = NativeHarnessCard(models: vm, harness: harness)
+                    let card = NativeAgentCard(models: vm, agent: agent)
                         .frame(width: size.width, height: size.height)
                     try await render(card, size: size, dark: dark,
                                      to: directory.appendingPathComponent("agent-ring-\(dark ? "dark" : "light").png"))

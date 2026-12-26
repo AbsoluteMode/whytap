@@ -23,7 +23,7 @@ struct SwitchFeatureScreen<Settings: View>: View {
     var body: some View {
         FeatureScreenView(feature: feature, context: context,
                           isOn: Binding(get: { model.isOn }, set: { model.turn($0) }),
-                          busy: model.busy, problem: model.problem,
+                          busy: model.busy, problem: feature == .agent && context.snapshot.agentModelReady ? nil : model.problem,
                           videoShortcuts: Self.videoShortcuts(feature, context.environment.hotkeys.configuration)) {
             settings
         }
@@ -100,53 +100,65 @@ final class FeatureSwitchModel: ObservableObject {
     }
 }
 
-/// Everything that can be done with the Agent, on its own screen: the harness
-/// that runs it with its model, reasoning and speed; the harness's
-/// integrations and which of them the Agent may use; a prompt for writing a
-/// new one; and whether it may change files and run commands.
-// WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+@MainActor
+struct AgentModelSection: View {
+    @ObservedObject var model: AgentModelSettings
+    var models: APIAndModelsViewModel
+    var onAddKey: () -> Void
+    @State private var checked = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MacGroupTitle(title: "Whytap Agent")
+            MacCard(needsSetup: !model.connected) {
+                VStack(alignment: .leading, spacing: 0) {
+                    AgentModelControls(model: model, models: models, onAddKey: onAddKey)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                    let line = model.statusLine
+                    MacRowSeparator()
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        if model.isChecking { ProgressView().controlSize(.mini) }
+                        Text(line.text)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(line.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        if let title = model.actionTitle {
+                            MacButton(title: title) { Task { await model.useModel() } }
+                                .fixedSize()
+                                .disabled(model.isChecking)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                }
+            }
+        }
+        .task {
+            guard !checked else { return }
+            checked = true
+            await model.refresh()
+        }
+    }
+}
+
+/// Whytap Agent's model and action permissions.
+// WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
 struct AgentFeatureSettings: View {
     @ObservedObject var settings: AgentSettingsStore
-    /// Nil in a context without the harness (older callers, tests): only the
-    /// permission switch shows.
-    var harness: HarnessSettingsModel?
     var models: APIAndModelsViewModel?
     var onAddKey: () -> Void = {}
-    var integrations: HarnessIntegrationsModel?
-    var copyText: (String) -> Void = FeaturesEnvironment.copyToClipboard
-    /// Integrations open at once (pictures in tests); closed for a person.
-    var integrationsExpanded = false
-
-    static let ownIntegrationText = "Describe the service. Your coding agent writes a small MCP server for it, adds it to the harness and tells you how to sign in. It then appears in the list above."
-
-    private struct IntegrationControls: View {
-        @ObservedObject var model: HarnessIntegrationsModel
-        let expanded: Bool
-        let copy: (String) -> Void
-
-        var body: some View {
-            if model.active != .native {
-                AgentIntegrationsSection(model: model, initiallyExpanded: expanded)
-                    .padding(.bottom, 18)
-                CodingAgentPromptCard(title: "Write your own integration", text: AgentFeatureSettings.ownIntegrationText,
-                                      prompt: CodingAgentPrompt.integration(harness: model.active), copy: copy)
-                    .padding(.bottom, 18)
-            }
-        }
-    }
 
     /// Whether the Sources section and Add source… appear.
     static var showsSources: Bool { AgentSourcesGate.isEnabled }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let harness {
-                AgentHarnessSection(model: harness, models: models, onAddKey: onAddKey)
+            if let models {
+                AgentModelSection(model: models.agentModel, models: models, onAddKey: onAddKey)
                     .padding(.bottom, 18)
-            }
-            if let integrations {
-                IntegrationControls(model: integrations, expanded: integrationsExpanded, copy: copyText)
             }
             MacGroupTitle(title: "Settings")
             MacCard {

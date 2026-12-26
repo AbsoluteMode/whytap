@@ -4,13 +4,13 @@ import XCTest
 /// The Agent's switch and words, shared by its Features screen and onboarding.
 @MainActor
 final class AgentOtherSectionTests: XCTestCase {
-    func test_switch_is_on_only_when_enabled_with_a_harness() {
-        XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .claude))
-        XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .codex))
+    func test_switch_is_on_only_when_enabled_with_whytap_agent() {
+        XCTAssertFalse(AgentOtherSection.isOn(enabled: true, activeProvider: .claude))
+        XCTAssertFalse(AgentOtherSection.isOn(enabled: true, activeProvider: .codex))
         XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .native))
         XCTAssertFalse(AgentOtherSection.isOn(enabled: true, activeProvider: .opencode))
         XCTAssertFalse(AgentOtherSection.isOn(enabled: true, activeProvider: nil))
-        XCTAssertFalse(AgentOtherSection.isOn(enabled: false, activeProvider: .claude))
+        XCTAssertFalse(AgentOtherSection.isOn(enabled: false, activeProvider: .native))
         XCTAssertFalse(AgentOtherSection.isOn(enabled: false, activeProvider: nil))
     }
 

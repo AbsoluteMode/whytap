@@ -30,7 +30,7 @@ final class TodoConnectorsModel: ObservableObject {
     }
 
     var harness: CLIProviderID { store.harness }
-    var harnessName: String { HarnessSettingsModel.name(harness) }
+    var harnessName: String { HarnessIntegrationsModel.name(harness) }
 
     /// Reads the chosen harness's services; a list already read from it is kept.
     func load(force: Bool = false) async {
@@ -259,10 +259,10 @@ struct TodoConnectorsSection: View {
                     .fixedSize()
                 }
                 MacRowSeparator()
-                MacRow(title: "Harness", subtitle: "Separate from the Agent’s. Each keeps its own services.") {
+                MacRow(title: "Harness", subtitle: "Each coding tool has its own services.") {
                     MacMenu(title: model.harnessName, minWidth: 110) {
                         ForEach([CLIProviderID.claude, .codex], id: \.self) { id in
-                            Button(HarnessSettingsModel.name(id)) { store.harness = id }
+                            Button(HarnessIntegrationsModel.name(id)) { store.harness = id }
                         }
                     }
                     .fixedSize()

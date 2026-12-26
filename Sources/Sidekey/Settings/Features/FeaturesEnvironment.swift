@@ -40,8 +40,6 @@ struct FeaturesEnvironment {
     var layoutSwitch: LayoutSwitchController
     /// "Allow file edits and commands".
     var agentSettings: AgentSettingsStore
-    /// The chosen harness's MCP servers and the Agent's choice among them.
-    var integrations: HarnessIntegrationsModel
     /// To-do's connectors: the services its check reads.
     var todoConnectors: TodoConnectorsModel
     /// Hover, Notify and Monitor: the island's tool layout, the Notify
@@ -82,7 +80,6 @@ struct FeaturesEnvironment {
          setSwitch: @escaping (Bool) -> Void = { _ in },
          layoutSwitch: LayoutSwitchController? = nil,
          agentSettings: AgentSettingsStore? = nil,
-         integrations: HarnessIntegrationsModel? = nil,
          todoConnectors: TodoConnectorsModel? = nil,
          openScreenshot: @escaping () -> Void = {},
          calendarConnections: CalendarConnections? = nil,
@@ -120,7 +117,6 @@ struct FeaturesEnvironment {
         self.setSwitch = setSwitch
         self.layoutSwitch = layoutSwitch ?? .shared
         self.agentSettings = agentSettings ?? .shared
-        self.integrations = integrations ?? HarnessIntegrationsModel(settings: agentSettings ?? .shared)
         self.todoConnectors = todoConnectors ?? FeaturesEnvironment.sharedTodoConnectors
         self.hoverStore = hoverStore ?? .shared
         self.notifySupervisor = notifySupervisor ?? .shared
@@ -216,7 +212,7 @@ extension FeatureSetupSnapshot {
             systemAudioHeard: SystemAudioAccess.heard(),
             dropShortcut: permissions.dropHotkeyStatus,
             agentOn: environment.agentOn(),
-            harnessReady: AgentProviderStore.shared.activeProvider != nil,
+            agentModelReady: AgentProviderStore.shared.activeProvider == .native,
             meetingsOn: environment.meetingsOn(),
             googleOn: environment.googleOn(),
             switchOn: environment.switchOn(),

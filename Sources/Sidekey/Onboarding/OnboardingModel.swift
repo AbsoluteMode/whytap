@@ -396,7 +396,7 @@ final class OnboardingModel: ObservableObject {
     }
     var meetingsAction: OnboardingFeatureAction { OnboardingFeatureAction.meetings(speech) }
     var agentAction: OnboardingFeatureAction {
-        OnboardingFeatureAction.agent(harness: AgentProviderStore.shared.activeProvider)
+        OnboardingFeatureAction.agent(activeProvider: AgentProviderStore.shared.activeProvider)
     }
 
     func setGoogle(_ on: Bool) {
@@ -409,8 +409,7 @@ final class OnboardingModel: ObservableObject {
         revision &+= 1
     }
 
-    /// The same rule as the Agent's switch in Features: on needs a harness
-    /// chosen in Keys & models; off keeps it.
+    /// As in Features, turning off the Agent keeps the chosen model.
     func setAgent(_ on: Bool) {
         agentProblem = AgentOtherSection.turn(on, store: .shared) { enabled in
             UserPreferencesCache.shared.setAgentEnabled(enabled)

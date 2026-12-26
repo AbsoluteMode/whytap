@@ -32,8 +32,7 @@ final class AgentSettingsStore: ObservableObject {
     @Published var codexModel: String?        { didSet { write(Keys.codexModel, codexModel) } }
     @Published var codexEffort: String?       { didSet { write(Keys.codexEffort, codexEffort) } }
     @Published var codexServiceTier: String?  { didSet { write(Keys.codexServiceTier, codexServiceTier) } }
-    /// MCP servers of each harness the user keeps away from the Agent
-    /// (Features → Agent → Integrations), by the harness's own server name.
+    /// Keep earlier CLI integration preferences for compatibility.
     // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
     @Published var claudeDisabledIntegrations: [String] { didSet { defaults.set(claudeDisabledIntegrations, forKey: Keys.claudeDisabledIntegrations) } }
     @Published var codexDisabledIntegrations: [String] { didSet { defaults.set(codexDisabledIntegrations, forKey: Keys.codexDisabledIntegrations) } }
@@ -80,7 +79,7 @@ final class AgentSettingsStore: ObservableObject {
     /// The running app's `whytap mcp` helper for Claude Code and Codex turns.
     private let whytapMCPCommand: () -> [String]?
 
-    init(defaults: UserDefaults = .standard, codexConfig: CodexConfigSnapshot = CodexConfigReader().read(), routing: AIRoutingStore? = nil,
+    init(defaults: UserDefaults = .standard, codexConfig: CodexConfigSnapshot = .init(), routing: AIRoutingStore? = nil,
          catalogs: ModelCatalogStore? = nil,
          whytapMCPCommand: @escaping () -> [String]? = { AgentHarnessFlags.bundledWhytapMCPCommand }) {
         self.codexConfig = codexConfig

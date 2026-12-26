@@ -3,9 +3,8 @@ import Foundation
 import os.log
 
 /// One MCP server the user's Claude Code or Codex already has: a plugin's
-/// server, a claude.ai connector, or one the user added. Whytap only lists
-/// them and lets the user keep one away from the Agent; it never installs,
-/// or signs in. A server's configuration (command, URL, tokens) is read only
+/// server, a claude.ai connector, or one the user added. To-do lists
+/// these connections without installing servers or signing in. A server's configuration (command, URL, tokens) is read only
 /// into `launch`, in memory, for To-do's poll.
 // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
 struct HarnessIntegration: Equatable, Identifiable, Sendable {

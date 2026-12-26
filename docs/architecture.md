@@ -3023,6 +3023,10 @@ Guide: docs/customization/notifications.md. WHY:
 
 Tasks opens a compact inline hover list with Return-to-add, click-to-complete/reopen
 and a History mode with completion date/time. TodoHoverModel saves immediately.
+Edge and the floating panel each keep a stable scroll binding. They transfer
+the visible task ID on detachment and return. Offscreen status updates preserve
+the offset within a row. Edge caps the height reported by Tasks at the drawer
+limit to avoid repeated layout work when estimates for a long list change.
 In both hosts TodoCompletionTitle strikes the visible lines in order before
 newly completed siblings move below active ones. Overlapping checks move together.
 Reduce Motion skips both animations. Completed rows stay for the current

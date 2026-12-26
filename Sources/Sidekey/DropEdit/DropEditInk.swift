@@ -33,11 +33,11 @@ extension DropEditGlow {
     /// from its bottom edge. Keep clipping on the parent so scrolling a row
     /// offscreen cannot pin its underline to the edge of the editor.
     static func underline(for row: CGRect, in box: CGRect, nextTop: CGFloat?, scale: CGFloat) -> CAGradientLayer {
-        // A clipped last row can leave just half a point below a descender.
-        // Thin the stroke before moving it into the editor's last ink pixel.
+        // Count only whole pixels below the row. Borrowing one from its
+        // last descender can cut through a letter in a tight line box.
         let space = max(0, min(nextTop ?? box.maxY, box.maxY) - row.maxY)
         let bottom = floor((row.maxY + min(2, space)) * scale) / scale
-        let available = (floor(space * scale) + 1) / scale
+        let available = bottom - ceil(row.maxY * scale) / scale
         let thickness = min(scale > 1 ? 1.5 : 2, max(1, available))
         let line = CAGradientLayer()
         line.contentsScale = scale

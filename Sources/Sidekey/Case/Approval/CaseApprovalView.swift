@@ -3,8 +3,8 @@ import Combine
 import SwiftUI
 import WhytapCaseKit
 
-/// Key use shares the Agent review surface. Connecting a harness keeps
-/// its attached card and confirmation.
+/// Key-use requests have a compact command disclosure. Other approval
+/// types retain their own displays, actions, and attachment rules.
 struct CaseApprovalView: View {
     let request: CaseApprovalRequest
     let width: CGFloat
@@ -12,6 +12,7 @@ struct CaseApprovalView: View {
     let isArmed: Bool
     let onChoose: (CaseApprovalOutcome) -> Void
     var reviewLimit: CGFloat = 270
+    var deadline: Date? = nil
     var optionHeld = false
     var timedMinutes: Int? = nil
     var onTimedMinutesChange: (Int) -> Void = { _ in }
@@ -20,10 +21,6 @@ struct CaseApprovalView: View {
     var appIcon: NSImage? = nil
     var selectedAgentIDs: Set<UUID>? = nil
     var onToggleAgent: (UUID) -> Void = { _ in }
-
-    @State private var validTimedInput = true
-    @State private var hoveringMinutes = false
-    @FocusState private var timedFocused: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -140,63 +137,12 @@ struct CaseApprovalView: View {
     }
 
     private var secretsContent: some View {
-        let keys = request.keyNames.joined(separator: ", ")
-        let action = request.keyNames.count == 1 ? "Use key" : "Use keys"
-        // Keep an unusually long caller name in the scrollable review.
-        let longName = request.appName.count > 24 || request.appName.contains(where: \.isNewline)
-        let title = longName ? "\(request.appName)\n\(keys)" : keys
-        let choices = ApprovalChoices(
-            accept: CaseApprovalKey.yes.contents, decline: CaseApprovalKey.no.contents,
-            allowTitle: "Allow once", denyTitle: "Deny", enabled: isArmed, optionHeld: optionHeld && isArmed
-        ) { allow in onChoose(allow ? .allow : .deny) }
-        return ApprovalCard(heading: "\(longName ? "Case" : request.appName) · \(action)",
-                            title: title.isEmpty ? request.projectName : title,
-                            subtitle: title.isEmpty ? "" : request.projectName,
-                            detail: request.command, monospaced: true, inlineSubtitle: true,
-                            pendingCount: pendingCount, reviewLimit: reviewLimit,
-                            detailLabel: "Command: \(request.command)", choices: choices) {
-            Image(systemName: "key.horizontal.fill")
-                .foregroundStyle(Color(red: 0.42, green: 0.82, blue: 1))
-        } footer: {
-            if CaseViewModel.timedApprovalRange.contains(request.timedMinutes) { timedAccess }
-        }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isArmed)
-    }
-
-    private var timedAccess: some View {
-        let enabled = isArmed && validTimedInput && CaseViewModel.timedApprovalRange.contains(selectedMinutes)
-        let field = RoundedRectangle(cornerRadius: 8, style: .continuous).inset(by: 3)
-        let tint: Color = validTimedInput ? .white : .orange
-        let fill = (validTimedInput ? 0.09 : 0.22) + (hoveringMinutes ? 0.06 : 0)
-        return HStack(spacing: 5) {
-            Text("Allow for")
-            CaseApprovalMinutesField(value: selectedMinutes, onChange: onTimedMinutesChange,
-                                     onEditingChange: onMinutesEditingChange,
-                                     onValidityChange: { validTimedInput = $0 })
-                .frame(width: 44, height: 30)
-                .background(tint.opacity(fill), in: field)
-                .onHover { hoveringMinutes = $0 }
-            Text("min")
-            Button {
-                guard enabled else { return }
-                onChoose(.allowTimed(minutes: selectedMinutes))
-            } label: {
-                HotkeyHintView.approval(CaseApprovalKey.timed.contents, optionHeld: optionHeld && enabled)
-                    .frame(width: 46, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(DecisionStyle(tint: .white, chosen: false, focused: timedFocused))
-            .focused($timedFocused)
-            .disabled(!enabled)
-            .accessibilityLabel(Self.timedTitle(minutes: selectedMinutes))
-            .accessibilityHint("Option A. Allow this app to use this project without asking for the displayed minutes.")
-            .help("No prompts for this agent and project for \(selectedMinutes) min")
-            .accessibilityIdentifier("case.approval.timed")
-        }
-        .fixedSize()
-        .foregroundStyle(Color(white: 0.8))
-        .font(.system(size: 12, weight: .medium))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.06), value: optionHeld)
+        CaseKeyAccessCapsule(
+            request: request, pendingCount: pendingCount, isArmed: isArmed, optionHeld: optionHeld,
+            availableWidth: width, reviewLimit: reviewLimit, deadline: deadline, minutes: timedMinutes ?? request.timedMinutes,
+            onChoose: onChoose, onMinutesChange: onTimedMinutesChange,
+            onEditingChange: onMinutesEditingChange
+        )
     }
 
     /// Who asks, in one glance: the harness's mark joined to Whytap's icon,
@@ -235,8 +181,6 @@ struct CaseApprovalView: View {
             .background(Capsule().fill(Color.white.opacity(0.14)))
             .accessibilityLabel("\(pendingCount) more in queue")
     }
-
-    private var selectedMinutes: Int { timedMinutes ?? request.timedMinutes }
 }
 
 /// Native text editing in the nonactivating panel. Intermediate invalid input
@@ -312,6 +256,10 @@ struct CaseApprovalMinutesField: NSViewRepresentable {
         field.removeWindowObserver()
         field.delegate = nil
         field.onEditingChange = { _ in }
+        if let window = field.window, field.currentEditor() != nil {
+            field.abortEditing()
+            if window.isKeyWindow { window.resignKey() }
+        }
     }
 
     @MainActor
@@ -640,6 +588,7 @@ struct CaseApprovalHostView: View {
                     controller.choose(outcome)
                 },
                 reviewLimit: reviewLimit,
+                deadline: controller.deadline,
                 optionHeld: heldFor == serial && !controller.isEditingMinutes,
                 timedMinutes: controller.selectedTimedMinutes,
                 onTimedMinutesChange: { if controller.promptSerial == serial { controller.setTimedMinutes($0) } },

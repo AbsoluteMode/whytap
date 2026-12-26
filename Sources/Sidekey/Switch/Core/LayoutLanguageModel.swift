@@ -37,6 +37,22 @@ public struct LayoutLanguageModel: Sendable {
     var contexts: [String: Float] = [:]  // n-gram minus its last character -> count
     var alphabet: Float = 40
 
+    /// How often a standalone word also starts or ends a longer dictionary
+    /// word. Keep only matching fragments. Build this with the model, off
+    /// the keyboard thread, so testing a boundary needs just two lookups.
+    static let maxFragmentLength = 15
+    private struct Extensions {
+        var prefix: Float = 0
+        var suffix: Float = 0
+    }
+    private var extensions: [String: Extensions] = [:]
+
+    func standaloneScore(_ word: String, frequency: Float, prefix: Bool) -> Float {
+        let longer = extensions[word]
+        let count = prefix ? longer?.prefix : longer?.suffix
+        return frequency + log10(Float(totalTokens) / (5 + (count ?? 0)))
+    }
+
     public var wordCount: Int { words.count }
     public var gramCount: Int { grams.count }
 
@@ -47,6 +63,15 @@ public struct LayoutLanguageModel: Sendable {
     }
 
     public func knows(_ word: String) -> Bool { words[word] != nil }
+
+    /// Missing from the word list does not mean misspelled. A common
+    /// ending on a rare stem can still consist entirely of familiar grams.
+    func hasUnseenSequence(in word: String) -> Bool {
+        let padded = Array(String(repeating: "^", count: Self.order - 1) + word + "$")
+        return (Self.order...padded.count).contains { end in
+            grams[String(padded[(end - Self.order)..<end])] == nil
+        }
+    }
 
     /// log10 probability of the letter sequence under the n-gram model.
     public func spelling(_ word: String) -> Float {
@@ -99,6 +124,18 @@ public struct LayoutLanguageModel: Sendable {
             }
         }
         for (word, count) in counts { model.words[String(word)] = Float(log10(count / total)) }
+        for (word, count) in counts {
+            let length = min(Self.maxFragmentLength, word.count - 1)
+            guard length >= 3 else { continue }
+            var head = word.prefix(length), tail = word.suffix(length)
+            for _ in 3...length {
+                let first = String(head), last = String(tail)
+                if model.knows(first) { model.extensions[first, default: Extensions()].prefix += Float(count) }
+                if model.knows(last) { model.extensions[last, default: Extensions()].suffix += Float(count) }
+                head.removeLast()
+                tail.removeFirst()
+            }
+        }
         model.totalTokens = total
         model.script = script
         self = model

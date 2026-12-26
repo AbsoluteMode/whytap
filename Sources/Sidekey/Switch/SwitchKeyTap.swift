@@ -215,13 +215,15 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         // Waited for only briefly: this callback holds every key of the
         // system, and a busy main thread must not hold them with it. The
         // replacement is typed as characters either way; the layout follows.
-        let selected = DispatchSemaphore(value: 0)
-        DispatchQueue.main.async {
-            if stillFocused() { MainActor.assumeIsolated { session.select(edit.layout) } }
-            selected.signal()
+        if !outcome.keepsLayout {
+            let selected = DispatchSemaphore(value: 0)
+            DispatchQueue.main.async {
+                if stillFocused() { MainActor.assumeIsolated { session.select(edit.layout) } }
+                selected.signal()
+            }
+            _ = selected.wait(timeout: .now() + .milliseconds(150))
         }
-        _ = selected.wait(timeout: .now() + .milliseconds(150))
-        SwitchKeyTap.type(edit, stillFocused: stillFocused)
+        SwitchKeyTap.type(outcome.keepsLayout ? edit.changedSuffix : edit, stillFocused: stillFocused)
         DispatchQueue.main.async {
             if stillFocused() { MainActor.assumeIsolated { session.applied(outcome) } }
         }

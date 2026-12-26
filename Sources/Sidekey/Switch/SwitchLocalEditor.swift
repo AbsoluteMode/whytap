@@ -151,7 +151,7 @@ final class SwitchLocalEditor {
             return !untouched
         }
         nextCaret = NSMaxRange(inserted)
-        select(edit.layout)
+        if !outcome.keepsLayout { select(edit.layout) }
         applied(outcome)
         return true
     }

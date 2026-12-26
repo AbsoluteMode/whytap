@@ -3316,9 +3316,11 @@ real Space/display changes and focus. Production uses the system environment.
 Both bars avoid the display's top safe area. PNG stores
 Retina point scale as well as full-resolution pixels. The visible Hover state
 is held until capture freezes its pixels; Whytap surfaces are included, and no
-island wake or dismissal happens first. Two distinct presses of the configured tool shortcut within the
-system double-click interval select the display under the pointer, using
-the original frozen frame. Enter without selection does nothing. Mouse
+island wake or dismissal happens first. A shortcut launch adds a click-through
+HotkeyHintView to the frozen canvas under the pointer. A second distinct
+press selects the whole display during the system double-click interval or
+while the hint is visible. Starting a drag on any display removes the hint.
+The editor uses the original frozen frame. Enter without selection does nothing. Mouse
 double-clicks never select a display. Return copies the selected area
 and closes, waiting for pending redaction. Download writes collision-safe timestamped
 PNG files into Downloads and shows the actual filename without closing. Arrow,

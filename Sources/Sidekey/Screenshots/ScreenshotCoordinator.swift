@@ -134,6 +134,7 @@ final class ScreenshotCoordinator: NSObject {
     private let preparationChanged: (Bool) -> Void
     private var preparing = false
     private var requestedDisplayPoint: CGPoint?
+    private(set) var fullDisplayHint: ScreenshotKeycapHostingView<ScreenshotFullDisplayHint>?
     private var scrolling: ScreenshotScrollSession?
     private let captureOverride: (() async throws -> [(NSScreen, CGImage)])?
     private let captureTimeout: Duration
@@ -180,7 +181,7 @@ final class ScreenshotCoordinator: NSObject {
         }
     }
 
-    func start(fullDisplay: Bool = false) {
+    func start(fullDisplay: Bool = false, shortcut: HotkeyShortcut? = nil) {
         guard !isActive else {
             if fullDisplay && selectedCanvas == nil {
                 if preparing { requestedDisplayPoint = NSEvent.mouseLocation }
@@ -265,7 +266,7 @@ final class ScreenshotCoordinator: NSObject {
                 }
                 guard self.generation == token else { return }
                 self.captureDeadlineTask?.cancel(); self.captureDeadlineTask = nil
-                self.present(snapshots)
+                self.present(snapshots, shortcut: shortcut)
                 self.setPreparing(false)
                 os_log("screenshot_capture presented", log: Self.log, type: .info)
             } catch {
@@ -309,7 +310,7 @@ final class ScreenshotCoordinator: NSObject {
            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(url) }
     }
 
-    private func present(_ snapshots: [(NSScreen, CGImage)]) {
+    private func present(_ snapshots: [(NSScreen, CGImage)], shortcut: HotkeyShortcut?) {
         for (screen, image) in snapshots {
             let window = ScreenshotCapturePanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false; window.level = .screenSaver; window.backgroundColor = .black
@@ -327,7 +328,22 @@ final class ScreenshotCoordinator: NSObject {
         if let point = requestedDisplayPoint {
             requestedDisplayPoint = nil
             selectDisplay(at: point)
+        } else if let shortcut, let canvas = underPointer?.keyboardCanvas {
+            let hint = ScreenshotKeycapHostingView(rootView: ScreenshotFullDisplayHint(shortcut: shortcut))
+            let size = hint.fittingSize
+            hint.frame = CGRect(x: canvas.bounds.midX - size.width / 2, y: min(48, canvas.bounds.height / 8),
+                                width: size.width, height: size.height).integral
+            canvas.addSubview(hint)
+            canvas.setAccessibilityHelp(hint.rootView.spokenHint + ". " + ScreenshotCanvas.selectionHelp)
+            fullDisplayHint = hint
         }
+    }
+
+    private func dismissFullDisplayHint() {
+        guard let hint = fullDisplayHint else { return }
+        hint.superview?.setAccessibilityHelp(ScreenshotCanvas.selectionHelp)
+        hint.removeFromSuperview()
+        fullDisplayHint = nil
     }
 
     // A second hotkey press can land either side of the asynchronous capture.
@@ -335,6 +351,7 @@ final class ScreenshotCoordinator: NSObject {
     private func selectDisplay(at point: CGPoint) {
         guard selectedCanvas == nil, scrolling == nil,
               let panel = Self.displayPanel(in: windows, at: point), let canvas = panel.keyboardCanvas else { return }
+        dismissFullDisplayHint()
         panel.makeKey()
         panel.makeFirstResponder(canvas)
         canvas.selectEntireDisplay()
@@ -346,6 +363,7 @@ final class ScreenshotCoordinator: NSObject {
     }
 
     private func connect(_ canvas: ScreenshotCanvas) {
+        canvas.onSelectionStart = { [weak self] in self?.dismissFullDisplayHint() }
         canvas.onSelection = { [weak self, weak canvas] in
             guard let self, let canvas, !canvas.selection.isEmpty else {
                 self?.settingsPanel?.orderOut(nil); self?.toolbarPanel?.orderOut(nil); return
@@ -453,6 +471,7 @@ final class ScreenshotCoordinator: NSObject {
         captureDeadlineTask?.cancel(); captureDeadlineTask = nil
         setPreparing(false)
         requestedDisplayPoint = nil
+        dismissFullDisplayHint()
         scrolling?.stop(); scrolling = nil
         copyWaitReason = nil; copyAfterProcessing = false
         closeToolbar()

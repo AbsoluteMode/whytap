@@ -2138,8 +2138,12 @@ keys in both layouts. It compares the words using frequency lists and
 character 4-grams from `Resources/Switch/*.tsv.deflate`. The research tool
 `tools/layout-switcher` builds the tables and links the same Foundation-only
 code from `Sources/Sidekey/Switch/Core`. The first word after a manual
-layout change needs stronger evidence. If a later word confirms a layout
-change, the entire run can change together.
+layout change needs stronger evidence. With typo correction enabled, a
+confident spelling repair in the other layout can supply that evidence
+for English and Russian. If a later word confirms a layout change, the
+entire run can change together. A system layout poll that agrees while
+typing confirms the keys already entered. A later manual switch leaves
+them alone, even in the first word after a focus change.
 
 `SwitchSession` handles Backspace immediately after a replacement, before
 any other key and for up to ten seconds. The island shows Backspace for
@@ -2174,12 +2178,15 @@ actually insert, including paired quotes and repeated marks. It compares
 ambiguous short forms using the two word lists. Other layout pairs keep
 their own scoring and conversion behavior.
 
-`LayoutWriting` runs after the layout decision on each word, including
-earlier words in a delayed layout change. It works on English words in
-every pair and Russian words in the Russian pair. It can consult the
-preceding uninterrupted word. `LayoutSpelling` checks common slips and a
-bounded set of single edits against the existing tables. Word checks
-run at a space. When punctuation follows a single observed space,
+`LayoutWriting` can preview a correction without modifying the text.
+After choosing a layout, the switcher reuses a single preview or checks
+each word in a group with its preceding word. This works on English words
+in every pair and Russian words in the Russian pair. `LayoutSpelling`
+checks common slips, a bounded set of single edits and a missing space
+between two words. When loading the model off the keyboard thread,
+`LayoutLanguageModel` counts how often words also occur as prefixes and
+suffixes to help distinguish compounds from two separate words. Word
+checks run at a space. When punctuation follows a single observed space,
 `SwitchSession` removes that space as the mark is typed. Undo keeps the
 mark. The physical key remains available for the next layout decision
 because an English comma can also be the first letter of a Russian word.

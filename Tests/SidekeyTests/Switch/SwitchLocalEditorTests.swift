@@ -202,10 +202,30 @@ final class SwitchLocalEditorTests: XCTestCase {
         let keyboards = try desk.useMacKeyboards()
         desk.session.systemLayoutChanged(to: 1)
         desk.session.systemLayoutChanged(to: 0)
-        try desk.type("првет чт делаешь ?", keys: 1, using: keyboards)
+        try desk.type("првет ", keys: 1, using: keyboards)
+        XCTAssertEqual(editor.string, "привет ")
+        try desk.type("чт делаешь ?", keys: 1, using: keyboards)
         XCTAssertEqual(editor.string, "привет, что делаешь?")
         XCTAssertEqual(desk.selections, [1])
         XCTAssertEqual(editor.selectedRange().location, editor.string.utf16.count)
+    }
+
+    func testMissingSpaceAndLayoutFixUndoAsOneEditAroundTheCaret() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        let prefix = "📝 а "
+        editor.string = prefix + "конец"
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        desk.session.systemLayoutChanged(to: 1)
+        desk.session.systemLayoutChanged(to: 0)
+        try desk.type("вродебесполезен", keys: 1, using: keyboards)
+        let original = editor.string
+        desk.key(49, " ")
+        XCTAssertEqual(editor.string, prefix + "вроде бесполезен конец")
+        XCTAssertEqual(editor.selectedRange().location, (prefix + "вроде бесполезен ").utf16.count)
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, original.replacingOccurrences(of: "конец", with: " конец"))
+        XCTAssertEqual(desk.selections, [1, 0])
     }
 
     func testEmbeddedTranslateCorrectsAndUndoes() throws {

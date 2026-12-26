@@ -14,9 +14,13 @@ public struct LayoutWriting: Equatable, Sendable {
     }
 
     struct Edit {
+        enum Rule: String {
+            case spelling, spacing, comma, mark
+        }
+
         let original: String
         let insert: String
-        let rule: String
+        let rule: Rule
     }
 
     static let marks: Set<Character> = [",", ".", "!", "?", ":", ";", "…"]
@@ -26,7 +30,7 @@ public struct LayoutWriting: Equatable, Sendable {
         guard typos || punctuation, !typed.isEmpty, typed.utf8.count <= 64 else { return nil }
         if punctuation {
             if let previous, Self.separated.contains(typed), model.knows(previous.lowercased()) {
-                return Edit(original: previous + " " + typed, insert: previous + typed, rule: "spacing")
+                return Edit(original: previous + " " + typed, insert: previous + typed, rule: .spacing)
             }
             if let edit = spacing(typed, after: previous, model: model) { return edit }
         }
@@ -40,41 +44,45 @@ public struct LayoutWriting: Equatable, Sendable {
               }) else { return nil }
 
         var word = letters
-        var rule: String?
+        var rule: Edit.Rule?
         // A doubled vowel in "историию" is much better explained by
         // "историю" than by interpreting the final Ю as a period.
         if typos, word == "чт", let previous, Self.greetings.contains(previous.lowercased()) {
             // "чт" is a valid abbreviation for Thursday. Only expand it
             // with good evidence of a question.
             word = "что"
-            rule = "spelling"
+            rule = .spelling
         } else if typos, let corrected = LayoutSpelling.corrected(word, model: model) {
             word = corrected
-            rule = "spelling"
+            rule = .spelling
+        } else if typos, let (first, second) = LayoutSpelling.missingSpace(word, model: model) {
+            let separator = punctuation && Self.comma(after: first.lowercased(), before: second) ? ", " : " "
+            word = first + separator + second
+            rule = .spelling
         } else if punctuation, model.script == .native {
             if marks.isEmpty, let mark = wrongLayoutMark(letters, mirror: mirror, model: model) {
                 word.removeLast(mark.count)
                 marks = mark
-                rule = "mark"
+                rule = .mark
             } else if let split = missingComma(letters, mirror: mirror, model: model) {
-                return Edit(original: typed, insert: split + marks, rule: "mark")
+                return Edit(original: typed, insert: split + marks, rule: .mark)
             }
         }
         let result = word + marks
         if let previous {
-            let left = previous.lowercased(), right = word.lowercased()
+            let left = previous.lowercased(), right = word.prefix(while: \.isLetter).lowercased()
             if typos, previous == "чт" || previous == "Чт",
                ["делаешь", "делаете", "думаешь", "думаете", "скажешь", "случилось", "происходит", "значит"].contains(right) {
                 let fixed = previous == "Чт" ? "Что" : "что"
-                return Edit(original: previous + " " + typed, insert: fixed + " " + result, rule: "spelling")
+                return Edit(original: previous + " " + typed, insert: fixed + " " + result, rule: .spelling)
             }
             if typos, left == "evry", previous == "evry" || previous == "Evry",
                let reading = Self.everyOrVery(before: right) {
                 let fixed = previous == "Evry" ? reading.capitalized : reading
-                return Edit(original: previous + " " + typed, insert: fixed + " " + result, rule: "spelling")
+                return Edit(original: previous + " " + typed, insert: fixed + " " + result, rule: .spelling)
             }
             if punctuation, Self.comma(after: left, before: right) {
-                return Edit(original: previous + " " + typed, insert: previous + ", " + result, rule: "comma")
+                return Edit(original: previous + " " + typed, insert: previous + ", " + result, rule: .comma)
             }
         }
         guard let rule else { return nil }
@@ -101,7 +109,7 @@ public struct LayoutWriting: Equatable, Sendable {
         guard let a = model.words[left.lowercased()], let b = model.words[right.lowercased()],
               min(a, b) >= -5.0 else { return nil }
         return Edit(original: detached ? first + " " + typed : typed,
-                    insert: left + marks + " " + right + typed[last.endIndex...], rule: "spacing")
+                    insert: left + marks + " " + right + typed[last.endIndex...], rule: .spacing)
     }
 
     /// A comma pressed on the Б key with both words run together. Only

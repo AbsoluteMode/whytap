@@ -163,14 +163,18 @@ final class SwitchSession {
     }
 
     /// The layout macOS has now, read on the main thread a few times a second
-    /// as well as on its notification: the only source of truth. Does nothing
-    /// while it agrees with the core.
+    /// as well as on its notification: the only source of truth.
     func syncSystemLayout(_ index: Int?) {
         guard let index else {
             if layoutInPair { systemLayoutChanged(to: nil) }
             return
         }
-        guard !layoutInPair || index != switcher.active else { return }
+        guard !layoutInPair || index != switcher.active else {
+            // These keys really were typed in this layout. Don't re-read
+            // them if the person switches partway through the first word.
+            if switcher.hasCurrentWord { justArrived = false }
+            return
+        }
         count("polled")
         systemLayoutChanged(to: index)
     }
@@ -221,10 +225,11 @@ final class SwitchSession {
         // with the app, and the keys typed meanwhile belong to the word.
         // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
         switcher.layoutChanged(to: index, keepingWord: justArrived)
+        justArrived = false
         lastChange = nil
     }
 
-    /// Nothing but the first word has been typed since the last `forget()`.
+    /// The first word may still belong to a late layout notice after focus.
     private var justArrived = true
 
     /// `printed` is the character the key event carries; it is compared with

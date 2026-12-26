@@ -289,6 +289,8 @@ public final class LayoutSwitcher {
         label = 0
     }
 
+    var hasCurrentWord: Bool { !current.isEmpty }
+
     /// Call for every key press before its character reaches the field.
     public func feed(_ press: LayoutKeyPress) -> LayoutReplacement? {
         guard isSeparator(press) else {
@@ -404,14 +406,44 @@ public final class LayoutSwitcher {
         return edit
     }
 
+    /// A spelling correction can supply the evidence needed at the first
+    /// space after a layout change. If the current spelling is plausible,
+    /// only consider a familiar slip. Never compete with an actual word.
+    // WHY: docs/decisions/2026-12-26-switch-writing.md
+    private func spellingEvidence(shown: String, here: Reading?, other: String, rawOther: String,
+                                  there: Reading, target: LayoutLanguageModel) -> LayoutWriting.Edit? {
+        guard russianPair, writing?.typos == true, !there.known, !there.acronym,
+              there.letters >= config.minSoloLetters, other.utf8.count <= 64,
+              here?.known != true, here?.acronym != true else { return nil }
+        func repair(_ text: String) -> LayoutWriting.Edit? {
+            guard (here?.spelling ?? Self.noReading) < config.minSpelling || LayoutSpelling.isCommonSlip(text),
+                  let edit = writingEdit(text, mirror: shown, after: nil, model: target),
+                  edit.rule == .spelling else { return nil }
+            return edit
+        }
+        if let edit = repair(other) { return edit }
+        // The ordinary edge rules can miss a period after a misspelling
+        // ("ghdtn." -> "прветю") or mistake a final Б for a comma.
+        guard target.script == .native else { return nil }
+        if other.hasSuffix(","), rawOther.hasSuffix("б") { return repair(rawOther) }
+        let periods = shown.reversed().prefix(while: { $0 == "." }).count
+        guard (1...3).contains(periods), other.hasSuffix(String(repeating: "ю", count: periods)) else { return nil }
+        guard let edit = repair(String(other.dropLast(periods)) + shown.suffix(periods)) else { return nil }
+        // Splitting a word shouldn't turn an inflection into a shorter
+        // dictionary word plus a full stop ("своей мудростью").
+        if periods == 1, let split = edit.insert.lastIndex(of: " "),
+           target.knows(String(edit.insert[edit.insert.index(after: split)...].dropLast()) + "ю") { return nil }
+        return edit
+    }
+
     private func decide() -> LayoutReplacement? {
         guard !current.isEmpty else {
             run.removeAll()  // two separators in a row: the run is over
             return nil
         }
         // The first word after a manual switch is the person's choice of
-        // layout: it is replaced only on the strongest evidence, a known word
-        // of the other language where this one reads as nothing. It still
+        // layout: it is replaced only on the strongest evidence, including
+        // a clear spelling repair where this layout reads as nothing. It still
         // counts towards a run, so a second wrong word takes it along.
         let chosen = grace > 0
         if chosen { grace -= 1 }
@@ -437,7 +469,7 @@ public final class LayoutSwitcher {
             return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: rawOther, layout: active, original: shown)
         }
         // A semicolon inside "vj;tn" is a letter in the other layout.
-        // Only try writing help after the layout rules let the word stay.
+        // Apply an edit in place only once the layout rules let the word stay.
         func keep(_ reason: String) -> LayoutReplacement? {
             guard let edit = writingEdit(shown, mirror: rawOther, after: previous, model: models[active]) else {
                 trace?("w\(presses.count):" + reason)
@@ -445,7 +477,7 @@ public final class LayoutSwitcher {
             }
             let original = joinedMark && edit.original != shown ? (previous ?? "") + shown : edit.original
             guard original != edit.insert else { return nil }
-            trace?("w\(presses.count):REPLACED \(edit.rule)")
+            trace?("w\(presses.count):REPLACED \(edit.rule.rawValue)")
             run.removeAll()
             streak += 1
             confirmed += 1
@@ -468,13 +500,26 @@ public final class LayoutSwitcher {
         // Decide on the spelling we would actually insert. Otherwise the
         // Russian letter on a comma key makes a short word look unknown.
         let target = models[1 - active]
-        let other = russianPair
+        var other = russianPair
             ? Self.converted(shown, to: rawOther, script: target.script, model: target, russianPair: true)
             : rawOther
         let here = Self.reading(of: shown, model: models[active], counterpart: other, counterpartScript: target.script)
-        let there = Self.reading(of: other, model: models[1 - active], counterpart: shown, counterpartScript: models[active].script)
-        guard let there, !Self.looksTechnical(shown, numeric: numeric, russianPair: russianPair),
-              there.known || there.spelling >= config.minSpelling else {
+        guard var there = Self.reading(of: other, model: target, counterpart: shown, counterpartScript: models[active].script),
+              !Self.looksTechnical(shown, numeric: numeric, russianPair: russianPair) else {
+            confirming = here?.known == true
+            run.removeAll()
+            return keep("otherUnreadable")
+        }
+        let repair = spellingEvidence(shown: shown, here: here, other: other, rawOther: rawOther,
+                                      there: there, target: target)
+        if let repair {
+            other = repair.original
+            // A curated slip can have a target outside the frequency table.
+            let words = repair.insert.lowercased().split(whereSeparator: { !$0.isLetter })
+            let score = words.reduce(Float.zero) { $0 + (target.words[String($1)] ?? config.solidFloor) }
+            there = Reading(score: score, letters: there.letters, acronym: false, known: true, spelling: 0)
+        }
+        guard there.known || there.spelling >= config.minSpelling else {
             confirming = here?.known == true
             run.removeAll()
             return keep("otherUnreadable")
@@ -530,7 +575,16 @@ public final class LayoutSwitcher {
 
         // "No word on screen, a known word in the other layout" is strong enough
         // to act on short words and on abbreviations (ГКД -> URL).
-        let certain = there.known && here?.known != true
+        // Ignoring the punctuation keys in "k.,k." and "[kt," leaves
+        // dictionary fragments "kk" and "kt". The whole word in Russian
+        // is much stronger evidence. Ordinary trailing marks don't count.
+        let screenLetters = here?.letters ?? 0
+        let fragment = chosen && russianPair && target.script == .native && there.known
+            && !there.acronym && there.letters >= config.minSoloLetters && raw >= config.solidThreshold
+            && screenLetters * 2 <= there.letters
+            && shown.unicodeScalars.prefix(while: screenScript.isLetter).count < screenLetters
+            && target.knows(String(other.prefix(there.letters)).lowercased())
+        let certain = there.known && (here?.known != true || fragment)
         // Unknown capitals are almost always Latin (BKM, a ticker): never
         // turn them into the native script, only the other way round.
         let toLatin = models[1 - active].script == .latin && raw >= config.acronymThreshold
@@ -575,9 +629,8 @@ public final class LayoutSwitcher {
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
         let decided = alone || (!chosen && paired) || (!chosen && words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
         guard decided else {
-            trace?("w\(presses.count):waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
+            return keep("waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
                 + (chosen ? " chosen" : "") + (certain ? " certain" : "") + (solid ? " solid" : "") + (open ? " open" : "") + (returning ? " home" : ""))
-            return nil
         }
         trace?("w\(presses.count):REPLACED run\(words.count)" + (chosen ? " chosen" : ""))
 
@@ -605,8 +658,11 @@ public final class LayoutSwitcher {
             if !insert.isEmpty { insert += " " }
             insert += token.text
             guard writing != nil else { anchor = token.text; continue }
-            if let edit = writingEdit(token.text, mirror: token.shown, after: preceding, model: target),
-               insert.hasSuffix(edit.original) {
+            // Reuse the preview for a single word. A group may supply
+            // additional context, so evaluate that group in order.
+            let preview = converted.count == 1 ? repair : nil
+            let edit = preview ?? writingEdit(token.text, mirror: token.shown, after: preceding, model: target)
+            if let edit, insert.hasSuffix(edit.original) {
                 insert.removeLast(edit.original.count)
                 insert += edit.insert
                 anchor = edit.original == token.text ? edit.insert : edit.insert.split(separator: " ").last.map(String.init)

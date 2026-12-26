@@ -170,11 +170,10 @@ final class LayoutSwitchController: ObservableObject {
             return
         }
         var ended = false
-        let canSwitch = pair.count == 2
         tap.withSession { session in
             ended = session.canTakeBack
             session.forget()
-            session.automaticLayout = canSwitch && next.contains(.layout)
+            session.automaticLayout = next.contains(.layout)
             session.writing = next.writing
         }
         if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
@@ -200,7 +199,7 @@ final class LayoutSwitchController: ObservableObject {
         guard shortcut.isUsable, !answers.contains(shortcut) else { return false }
         flipShortcut = shortcut
         defaults.set(try? JSONEncoder().encode(shortcut), forKey: Self.flipShortcutKey)
-        if pair.count == 2 { tap.withSession { $0.flipShortcut = shortcut } }
+        tap.withSession { $0.flipShortcut = shortcut }
         return true
     }
 
@@ -420,12 +419,12 @@ final class LayoutSwitchController: ObservableObject {
         let readings = singleLanguage == "ru" ? [models[1], models[1]] : models
         let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: readings, active: active ?? 0,
                                       nativeLanguage: pair[1].language)
-        let session = SwitchSession(switcher: switcher)
-        session.automaticLayout = canSwitch && corrections.contains(.layout)
+        let session = SwitchSession(switcher: switcher, hasSecondLayout: canSwitch)
+        session.automaticLayout = corrections.contains(.layout)
         session.writing = corrections.writing
         session.exceptions = Set(exceptions)
         session.forced = Set(always)
-        session.flipShortcut = canSwitch ? flipShortcut : nil
+        session.flipShortcut = flipShortcut
         if active == nil { session.systemLayoutChanged(to: nil) }
         // Until focus is resolved, no event (including a key in a secret field)
         // should reach the new session.

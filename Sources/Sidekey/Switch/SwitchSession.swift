@@ -107,7 +107,8 @@ final class SwitchSession {
     private(set) var focusRevision = 0
     /// False while macOS uses a layout outside the pair.
     private var layoutInPair = true
-    var flipShortcut: SwitchShortcut? = .standard
+    private let hasSecondLayout: Bool
+    var flipShortcut = SwitchShortcut.standard
     /// The exception question is on screen: its two keys are taken.
     var asking = false
     /// The boundary key belongs to the user. Undo keeps it, whether it
@@ -137,7 +138,9 @@ final class SwitchSession {
         if trace.count > 40 { trace.removeFirst(trace.count - 40) }
     }
 
-    init(switcher: LayoutSwitcher) {
+    init(switcher: LayoutSwitcher, hasSecondLayout: Bool = true) {
+        self.hasSecondLayout = hasSecondLayout
+        if !hasSecondLayout { switcher.automaticLayout = false }
         self.switcher = switcher
         switcher.trace = { [weak self] in self?.note($0) }
     }
@@ -146,7 +149,7 @@ final class SwitchSession {
 
     var automaticLayout: Bool {
         get { switcher.automaticLayout }
-        set { switcher.automaticLayout = newValue }
+        set { switcher.automaticLayout = hasSecondLayout && newValue }
     }
 
     var writing: LayoutWriting? {
@@ -258,7 +261,7 @@ final class SwitchSession {
         guard layoutInPair else { count("otherLayout"); return .pass }
         // The hand-flip shortcut turns the last word Switch left alone.
         // Taking a change back is Backspace's job only (the owner's choice).
-        if flipShortcut?.matches(keyCode: keyCode, modifiers) == true {
+        if hasSecondLayout, flipShortcut.matches(keyCode: keyCode, modifiers) {
             lastChange = nil
             guard let flipped = switcher.flipLast() else { return SwitchKeyOutcome(swallow: true) }
             return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(

@@ -146,6 +146,46 @@ final class ProviderMarkConsistencyTests: XCTestCase {
         }
     }
 
+    func testCustomServerMarksInSmartAndModelPicker() throws {
+        let routing = routing()
+        let server = routing.addServer(name: "Local", baseURL: "http://localhost/v1")
+        let account = ProviderAccount.server(server.id)
+        let route = FeatureRoute(account: account, model: "Qwen4-35B-A3B")
+        routing.setRoute(route, for: .dropSmartCleanup)
+        let brand = try XCTUnwrap(TranscriptionProviderBrand.currentDropCleanup(routing: routing))
+        let pickerMark = TranscriptionProviderBrand.serverLLM(route, for: .dropSmartCleanup)
+        XCTAssertEqual(pickerMark, brand)
+        XCTAssertEqual(brand.assetName, "model-qwen")
+        XCTAssertNotNil(ProviderBreathingMarkView.markImageForTesting(brand: brand))
+        XCTAssertNotNil(ProviderBrandIconAsset.image(named: "model-qwen", pointSize: 15))
+
+        guard let output = ProcessInfo.processInfo.environment["EXODIA_MODEL_PICKER_RENDER_DIR"] else { return }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let section = PickerSection(account: account, title: server.name, options: [
+            PickerOption(model: route.model, state: .verified, isSelected: true, hint: nil),
+            PickerOption(model: "local-editor", state: .new, isSelected: false, hint: nil),
+            PickerOption(model: "DeepSeek-R1-Distill-Qwen-7B", state: .verified, isSelected: false, hint: nil),
+            PickerOption(model: "mistral:7b", state: .notSupported(reason: "Unavailable"), isSelected: false, hint: nil)
+        ], refreshFailed: false)
+        for dark in [false, true] {
+            let sample = VStack(spacing: 10) {
+                IslandAgentWingView(wing: .acting, faceWidth: 110, activityLabel: "thinking…",
+                                    recordingProviderBrand: brand, height: 28, onComposingFocusChange: { _ in })
+                    .frame(width: 110, height: 28)
+                    .background(Color.black, in: Capsule())
+                MacPopupLabel(title: "\(server.name) · \(route.model)", maxWidth: 230, leadingBrand: pickerMark)
+                ModelPicker(sections: [section], feature: .dropSmartCleanup, missingProviderHint: nil,
+                            onSelect: { _, _ in }, onRefresh: {}, onAddKey: {}, onClose: {})
+            }
+            .padding(12)
+            .background(MacSettingsTheme.bgContent)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            try render(sample, size: NSSize(width: 464, height: 500), dark: dark, scale: 2,
+                       to: directory.appendingPathComponent("server-\(dark ? "dark" : "light").png"))
+        }
+    }
+
     private func render<V: View>(_ view: V, size: NSSize, dark: Bool, scale: CGFloat, to url: URL) throws {
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

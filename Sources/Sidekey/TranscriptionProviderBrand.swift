@@ -86,6 +86,14 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     /// OpenAI-compatible endpoint.
     static let customLLM = TranscriptionProviderBrand(systemName: "server.rack", label: "Custom LLM")
 
+    /// Use the bundled artwork only. Server model IDs are local display hints.
+    static func serverLLM(_ route: FeatureRoute?, for feature: AIFeature,
+                          fallback: Self = .customLLM) -> Self? {
+        guard let route, case .server = route.account, ServerModel.Kind(feature) == .llm else { return nil }
+        guard let author = AgentModelBrand.serverModel(route.model) else { return fallback }
+        return Self(assetName: author.assetName, label: author.label)
+    }
+
     /// Brand for the provider account a route runs on: the built-in
     /// providers keep their own mark, a server shows the rack symbol with the
     /// name the user gave it.
@@ -127,6 +135,7 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     static func currentDropCleanup(routing: AIRoutingStore? = nil) -> TranscriptionProviderBrand? {
         let routing = routing ?? .shared
         guard let route = routing.route(for: .dropSmartCleanup) else { return nil }
-        return brand(for: route.account, in: routing)
+        let provider = brand(for: route.account, in: routing)
+        return serverLLM(route, for: .dropSmartCleanup, fallback: provider) ?? provider
     }
 }

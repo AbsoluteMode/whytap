@@ -19,7 +19,8 @@ struct ModelMenu: View {
         Button {
             isPresented.toggle()
         } label: {
-            MacPopupLabel(title: label, minWidth: width ?? 90, maxWidth: width ?? 300)
+            MacPopupLabel(title: label, minWidth: width ?? 90, maxWidth: width ?? 300,
+                          leadingBrand: .serverLLM(viewModel.currentRoute(for: feature), for: feature))
         }
         .buttonStyle(APIModelFeedbackStyle(cornerRadius: MacPopupMetrics.radius, focused: focused))
         .focused($focused)
@@ -28,7 +29,7 @@ struct ModelMenu: View {
         .accessibilityValue(label)
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             ModelPicker(
-                sections: viewModel.sections(for: feature),
+                sections: viewModel.sections(for: feature), feature: feature,
                 missingProviderHint: viewModel.missingProviderHint(for: feature),
                 onSelect: { account, model in
                     close()
@@ -117,7 +118,8 @@ struct SharedModelMenu: View {
         Button {
             isPresented.toggle()
         } label: {
-            MacPopupLabel(title: label, minWidth: width ?? 90, maxWidth: width ?? 300)
+            MacPopupLabel(title: label, minWidth: width ?? 90, maxWidth: width ?? 300,
+                          leadingBrand: .serverLLM(viewModel.sharedRow(kind)?.choice, for: kind.pickerFeature))
         }
         .buttonStyle(APIModelFeedbackStyle(cornerRadius: MacPopupMetrics.radius, focused: focused))
         .focused($focused)
@@ -126,7 +128,7 @@ struct SharedModelMenu: View {
         .accessibilityValue(label)
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             ModelPicker(
-                sections: viewModel.sharedSections(kind),
+                sections: viewModel.sharedSections(kind), feature: kind.pickerFeature,
                 missingProviderHint: viewModel.missingProviderHint(for: kind.pickerFeature),
                 onSelect: { account, model in
                     isPresented = false

@@ -23,7 +23,7 @@ final class TodoPanelResizeTests: XCTestCase {
         var cursors: [NSCursor] = []
         panel.setCursor = { cursors.append($0) }
         var finished = 0
-        panel.resizeEnded = { finished += 1 }
+        panel.resizeEnded = { _ in finished += 1 }
         let cases: [(Handle, CGFloat, CGFloat, CGFloat, CGFloat)] = [
             (.left, 10, 160, -1, 0), (.right, 390, 160, 1, 0),
             (.bottom, 200, 10, 0, -1), (.top, 200, 310, 0, 1),
@@ -55,7 +55,7 @@ final class TodoPanelResizeTests: XCTestCase {
             for offset: CGFloat in [1, 2, 20, 100, -500, -30, 50] {
                 try send(.leftMouseDragged, at: pointer(offset), to: panel)
                 let w = dx == 0 ? start.width : max(310, start.width + offset)
-                let h = dy == 0 ? start.height : max(210, start.height + offset)
+                let h = dy == 0 ? start.height : max(panel.minSize.height, start.height + offset)
                 XCTAssertEqual(panel.frame, CGRect(x: dx < 0 ? start.maxX - w : start.minX,
                                                     y: dy < 0 ? start.maxY - h : start.minY, width: w, height: h))
                 XCTAssertEqual(panel.resize?.handle, handle)
@@ -70,7 +70,7 @@ final class TodoPanelResizeTests: XCTestCase {
     }
 
     func testGripEndsBeforeTheControlsAndIncludesExactEdges() {
-        let size = TodoPanelGeometry.minimum
+        let size = CGSize(width: 310, height: 210)
         for (x, y, handle) in [(0, 0, Handle([.left, .bottom])), (310, 210, [.right, .top]),
                                (0, 210, [.left, .top]), (310, 0, [.right, .bottom]),
                                (11, 100, .left), (299, 100, .right), (100, 11, .bottom), (100, 199, .top)] {
@@ -93,6 +93,7 @@ final class TodoPanelResizeTests: XCTestCase {
         let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
             screens: { [screen.offsetBy(dx: 1400, dy: 0), screen] }, present: { _ in })
         model.begin()
+        _ = try model.store.addTasks((1...40).map { "Test item \($0)" })
         model.draft = "Keep this draft"
         controller.detach(from: start, moving: false, leaveIsland: { model.end() })
         defer { controller.dock() }

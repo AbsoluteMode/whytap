@@ -54,7 +54,7 @@ struct MonitorFeatureView: View {
         }
         .task {
             while !Task.isCancelled {
-                store.reloadFiles()
+                await store.reloadFiles()
                 do { try await Task.sleep(for: .seconds(5)) }
                 catch { break }
             }

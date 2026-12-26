@@ -214,6 +214,39 @@ final class IslandIdleControllerTests: XCTestCase {
         XCTAssertEqual(controller.visibility, .active)
     }
 
+    func testReplacementFlowWakesIslandImmediatelyAndRearmsIdleAfterFailureDisappears() async {
+        let clock = VirtualClock(epoch)
+        let scheduler = FakeScheduler()
+        let controller = makeController(clock: clock, scheduler: scheduler)
+        func makeFlow() -> IslandAgentFlowStore {
+            IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                 dropCleanupBrand: { nil }, agentProviderBrand: { nil })
+        }
+        let first = makeFlow()
+        var observation = IslandPanel.observeAgentFlow(first) { controller.updateBusy(first.isActive) }
+        clock.advance(timeout)
+        scheduler.fire()
+        XCTAssertEqual(controller.visibility, .hiddenIdle)
+
+        let live = makeFlow()
+        live.sttFailed(message: "fixture", autoDismissDelay: .milliseconds(80))
+        observation = IslandPanel.observeAgentFlow(live) { controller.updateBusy(live.isActive) }
+        defer { observation.cancel() }
+        XCTAssertEqual(controller.visibility, .active)
+        XCTAssertFalse(scheduler.hasPending)
+        await assertEventually("failure disappeared and the replacement flow rearmed idle") {
+            !live.isActive && scheduler.hasPending
+        }
+        clock.advance(timeout)
+        scheduler.fire()
+        XCTAssertEqual(controller.visibility, .hiddenIdle)
+
+        live.agentPhaseChanged(.voiceRecording)
+        await assertEventually("a later flow-only change wakes the hidden island") {
+            controller.visibility == .active
+        }
+    }
+
     func testHistoryRemainsVisibleAfterTheHotkeyLatchClearsUntilDismissal() async throws {
         let clock = VirtualClock(epoch)
         let scheduler = FakeScheduler()

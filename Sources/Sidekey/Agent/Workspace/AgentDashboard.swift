@@ -37,7 +37,7 @@ enum AgentDashboard {
         try args.check(["id", "metric"])
         let id = try args["id"].map { _ in try args.string("id", max: 120) }
         let metric = try args["metric"].map { _ in try args.string("metric", max: 240) }
-        store.reloadFiles()
+        await store.reloadFiles()
         guard let id else {
             guard metric == nil else { throw AgentWorkError.invalid }
             var rows = store.dashboards.prefix(100).map { dashboard -> AppControlValue in

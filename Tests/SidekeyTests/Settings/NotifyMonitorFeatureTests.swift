@@ -150,7 +150,7 @@ final class NotifyMonitorFeatureTests: XCTestCase {
         try FileManager.default.moveItem(at: temporary, to: dashboards.appendingPathComponent("deploys.json"))
 
         XCTAssertEqual(FeatureCatalog.status(for: .monitor, snapshot: fixture.snapshot).word, "Not set up")
-        fixture.monitor.reloadFiles()
+        await fixture.monitor.reloadFiles()
         XCTAssertNil(fixture.monitor.dashboardError)
         XCTAssertEqual(FeatureCatalog.status(for: .monitor, snapshot: fixture.snapshot), .ready(note: nil))
         let rows = MonitorFeatureView.rows(dashboards: fixture.monitor.dashboards, serverStatusListed: false,
@@ -165,18 +165,18 @@ final class NotifyMonitorFeatureTests: XCTestCase {
     func testServerStatusIsListedOnlyOnceServersAreSetUpAndSettingsNeverPollsThem() async throws {
         let fixture = try await fixture()
         try FileManager.default.createDirectory(at: fixture.monitor.root, withIntermediateDirectories: true)
-        fixture.monitor.reloadFiles()
+        await fixture.monitor.reloadFiles()
         XCTAssertFalse(fixture.monitor.serverStatusListed)
         let servers = #"{"servers":[{"id":"web","name":"Web","group":"Prod","sshTarget":"web-alias"}]}"#
         try Data(servers.utf8).write(to: fixture.monitor.root.appendingPathComponent("servers.json"))
-        fixture.monitor.reloadFiles()
+        await fixture.monitor.reloadFiles()
         XCTAssertTrue(fixture.monitor.serverStatusListed)
         XCTAssertEqual(fixture.snapshot.monitorDashboards, 1)
         let rows = MonitorFeatureView.rows(dashboards: [], serverStatusListed: true, serverError: nil, now: Date())
         XCTAssertEqual(rows.map(\.title), ["Server status"])
         XCTAssertTrue(fixture.monitor.readings.allSatisfy { $0.metrics == nil }, "Reading files connects to nothing")
         try Data("invalid JSON".utf8).write(to: fixture.monitor.root.appendingPathComponent("servers.json"))
-        fixture.monitor.reloadFiles()
+        await fixture.monitor.reloadFiles()
         XCTAssertTrue(fixture.monitor.serverStatusListed, "Show the setup problem on the screen")
         XCTAssertNotNil(fixture.monitor.serverError)
         XCTAssertEqual(FeatureCatalog.status(for: .monitor, snapshot: fixture.snapshot).word, "Not set up")
@@ -209,7 +209,7 @@ final class NotifyMonitorFeatureTests: XCTestCase {
         try FileManager.default.createDirectory(at: dashboards, withIntermediateDirectories: true)
         let snapshot = #"{"id":"queue","title":"Build queue","subtitle":"Whytap builder","widgets":[{"id":"n","kind":"metric","title":"Waiting","value":"2"}]}"#
         try Data(snapshot.utf8).write(to: dashboards.appendingPathComponent("queue.json"))
-        fixture.monitor.reloadFiles()
+        await fixture.monitor.reloadFiles()
         try FeaturesFixture.render(
             MonitorFeatureView(selection: selection, environment: fixture.environment)
                 .background(MacSettingsTheme.bgContent),

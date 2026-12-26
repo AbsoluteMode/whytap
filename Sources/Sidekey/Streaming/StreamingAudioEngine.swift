@@ -56,6 +56,10 @@ protocol StreamingAudioSourcing: AnyObject, Sendable {
     /// even if the socket writer is stuck. Sources without a separate producer
     /// can rely on the bounded chunk drain instead.
     var captureEnd: AsyncStream<Void>? { get }
+    /// Opt in only if every packet (including the residual) is appended to
+    /// this same buffer in stream order before being yielded to `chunks`.
+    /// The buffer can stop accepting whole packets at its normal cap.
+    var streamedPrefix: TurnAudioBuffer? { get }
     /// PCM16 captured this turn for batch fallback. Empty for test stubs.
     func capturedPCM16() -> Data
 }
@@ -75,6 +79,7 @@ extension StreamingAudioSourcing {
     func finish() { stop() }
 
     var captureEnd: AsyncStream<Void>? { nil }
+    var streamedPrefix: TurnAudioBuffer? { nil }
 
     /// Default: test stubs have no real audio; return empty data.
     func capturedPCM16() -> Data { Data() }
@@ -165,6 +170,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     /// Full PCM16 captured this turn, teed off the same bytes yielded to
     /// `chunks`. Feeds the batch fallback when the live stream degrades.
     let turnAudio = TurnAudioBuffer()
+    var streamedPrefix: TurnAudioBuffer? { turnAudio }
 
     /// True once `start()` has succeeded and the caller has NOT yet asked to
     /// stop. Gates the route-change restart: a configuration change that

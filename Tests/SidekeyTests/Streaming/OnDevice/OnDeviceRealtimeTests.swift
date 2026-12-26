@@ -70,6 +70,72 @@ final class OnDeviceRealtimeTests: XCTestCase {
     private let tick = Data([1, 0]) + Data(count: 25_598)
     private let marker = Data([0xff, 0x7f]) // +1.0 at the very end of a window
 
+    /// Mirrors the engine's append-before-yield contract. finish() leaves
+    /// the stream open until the test feeds the final residual and stops it.
+    private final class BufferedAudio: StreamingAudioSourcing, @unchecked Sendable {
+        private let pair = AsyncStream<Data>.makeStream()
+        let buffer: TurnAudioBuffer
+        init(limit: Int) { buffer = TurnAudioBuffer(maxBytes: limit) }
+        var streamedPrefix: TurnAudioBuffer? { buffer }
+        var chunks: AsyncStream<Data> { pair.stream }
+        func start() throws {}
+        func finish() {}
+        func stop() { pair.continuation.finish() }
+        func capturedPCM16() -> Data { buffer.snapshotPCM16() }
+        func emit(_ data: Data) {
+            buffer.append(data)
+            pair.continuation.yield(data)
+        }
+    }
+
+    func testLocalTakeSharesRecoveryStorageAndKeepsReleaseTail() async {
+        let audio = BufferedAudio(limit: tick.count + marker.count)
+        let decoder = GatedDecoder()
+        let session = OnDeviceTranscriptionSession(audioEngine: audio, decoder: decoder, language: nil)
+        async let result = session.run()
+        audio.emit(tick)
+        await assertEventually("preview started") { decoder.waiting }
+        await session.stop()
+        audio.emit(marker)
+        audio.stop()
+        decoder.release()
+        let outcome = await result
+        XCTAssertEqual(outcome, .transcript("decoded 12801"))
+        XCTAssertEqual(decoder.lastSamples.last, 1)
+        let recovery = audio.capturedPCM16()
+        let retry = session.capturedAudioPCM16()
+        XCTAssertEqual(retry, tick + marker)
+        recovery.withUnsafeBytes { original in
+            retry.withUnsafeBytes { copy in
+                XCTAssertEqual(original.baseAddress, copy.baseAddress, "one PCM allocation until the cap")
+            }
+        }
+    }
+
+    func testRejectedPacketAndLaterShortResidualBothReachFinalAndRetryExactlyOnce() async {
+        let audio = BufferedAudio(limit: tick.count + marker.count)
+        let decoder = GatedDecoder()
+        let session = OnDeviceTranscriptionSession(audioEngine: audio, decoder: decoder, language: nil)
+        async let result = session.run()
+        audio.emit(tick)
+        await assertEventually("preview started") { decoder.waiting }
+        await session.stop()
+        // Queue both before the consumer resumes. The engine accepted the
+        // residual but not the preceding packet. Its snapshot now has a gap.
+        let overflow = Data(repeating: 3, count: 3840)
+        audio.emit(overflow)
+        audio.emit(marker)
+        audio.stop()
+        decoder.release()
+        let outcome = await result
+        let expected = tick + overflow + marker
+        XCTAssertTrue(audio.buffer.didReachCap)
+        XCTAssertEqual(audio.capturedPCM16(), tick + marker)
+        XCTAssertEqual(outcome, .transcript("decoded \(expected.count / 2)"))
+        XCTAssertEqual(decoder.lastSamples.last, 1)
+        XCTAssertEqual(session.capturedAudioPCM16(), expected)
+    }
+
     func test_digital_pause_skips_previews_and_quiet_speech_resumes_without_losing_audio() async {
         let audio = CapturingStubAudioSource(captured: Data())
         let decoder = GatedDecoder()

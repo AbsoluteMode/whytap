@@ -4,6 +4,9 @@ import Foundation
 /// broker: newline-delimited JSON over a Unix socket, one request per
 /// connection. Secret values only ever appear in `runEnvironment` responses.
 public enum CaseBrokerRequest: Codable, Equatable {
+    /// Maximum age of a case run approval, including time spent waiting its turn.
+    public static let runApprovalLifetime: TimeInterval = 300
+
     /// Non-secret, allowlisted application controls. Separate from Case authority.
     case appControl(AppControlRequest)
     case listProjects

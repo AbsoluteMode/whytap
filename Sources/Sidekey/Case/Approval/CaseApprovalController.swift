@@ -1,12 +1,18 @@
 import Foundation
+import WhytapCaseKit
+
+private extension CaseApprovalRequest {
+    var isKeyUse: Bool { harness == nil && projectsToDelete == nil && allowlist == nil }
+}
 
 /// Queue of Case Approve prompts shown in the island, one at a time (FIFO).
 ///
 /// Each prompt ignores keys and clicks until the keyboard has been quiet for
 /// `armingDelay`: every key press seen while it is unarmed starts the wait
 /// again, so a person typing in another app cannot answer it by accident. It is
-/// denied as `.timedOut` after `timeout`. A prompt whose client went away (the
-/// broker task is cancelled) is withdrawn and denied, never granted. After a
+/// denied as `.timedOut` after `timeout`. Key requests also expire five minutes
+/// after arrival, including time queued or asleep. A disconnected client's
+/// prompt is withdrawn and denied, never granted. After a
 /// timed answer, waiting prompts of the same app and project are allowed by
 /// that grant instead of being shown. The key tap exists only while the queue
 /// is non-empty; without it (no Accessibility) the prompt is answered by click.
@@ -45,14 +51,19 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     private struct Entry {
         let id: UUID
         let request: CaseApprovalRequest
+        let expiresAt: ContinuousClock.Instant?
         let continuation: CheckedContinuation<CaseApprovalOutcome, Never>
     }
 
     private let keyTap: CaseApprovalKeyIntercepting
     private let now: () -> Date
+    private let instant: () -> ContinuousClock.Instant
     private let schedule: Schedule
+    private let scheduleExpiry: (ContinuousClock.Instant, @escaping @MainActor () -> Void) -> () -> Void
     private var active: Entry?
+    private var activeKeyDeadline: ContinuousClock.Instant?
     private var queue: [Entry] = []
+    private var cancelWaiting: (() -> Void)?
     private var cancelArming: (() -> Void)?
     private var cancelTimeout: (() -> Void)?
     private var cancelConnected: (() -> Void)?
@@ -60,13 +71,28 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
 
     init(keyTap: CaseApprovalKeyIntercepting? = nil,
          now: @escaping () -> Date = Date.init,
+         instant: @escaping () -> ContinuousClock.Instant = { .now },
          schedule: Schedule? = nil) {
         self.keyTap = keyTap ?? CaseApprovalKeyTap()
         self.now = now
+        self.instant = instant
         self.schedule = schedule ?? { delay, work in
             let item = DispatchWorkItem { MainActor.assumeIsolated { work() } }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
             return { item.cancel() }
+        }
+        // The key lifetime includes system sleep and ignores wall-clock edits.
+        // Keep the existing keyboard and unrelated review timers independent.
+        self.scheduleExpiry = { end, work in
+            if let schedule {
+                return schedule(max(0, instant().duration(to: end) / .seconds(1)), work)
+            }
+            let timer = Task { @MainActor in
+                try? await Task.sleep(until: end, clock: .continuous)
+                guard !Task.isCancelled else { return }
+                work()
+            }
+            return { timer.cancel() }
         }
     }
 
@@ -74,7 +100,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     var queuedCount: Int { (active == nil ? 0 : 1) + queue.count }
 
     var offersTimed: Bool {
-        guard let current, current.harness == nil, current.projectsToDelete == nil, current.allowlist == nil else { return false }
+        guard let current, current.isKeyUse else { return false }
         return CaseViewModel.timedApprovalRange.contains(current.timedMinutes)
     }
 
@@ -105,11 +131,16 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
                     continuation.resume(returning: .deny)
                     return
                 }
-                queue.append(Entry(id: id, request: r, continuation: continuation))
-                if active == nil {
-                    showNext()
+                let arrival = instant()
+                let end = r.isKeyUse ? arrival.advanced(by: .seconds(CaseBrokerRequest.runApprovalLifetime)) : nil
+                queue.append(Entry(id: id, request: r, expiresAt: end, continuation: continuation))
+                if let activeKeyDeadline, activeKeyDeadline <= arrival {
+                    resolve(.timedOut)
+                } else if active == nil {
+                    showNext(at: arrival)
                 } else {
-                    pendingCount = queue.count
+                    expireWaiting(at: arrival)
+                    updateWaiting()
                 }
             }
         } onCancel: {
@@ -133,11 +164,11 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
             guard offersTimed, CaseViewModel.timedApprovalRange.contains(minutes) else { return }
         }
         let isKeyRequest = active?.request.harness == nil
-        resolve(outcome)
+        guard let decision = resolve(outcome) else { return }
         // Only a person's choice reaches this path. Resolve first so a
         // queued prompt can take precedence, including after a timed grant.
         guard isKeyRequest, active == nil else { return }
-        switch outcome {
+        switch decision {
         case .allow, .allowTimed: showDecision(allow: true)
         case .allowlist: break // The broker still needs to recheck scope and save.
         case .deny: showDecision(allow: false)
@@ -182,20 +213,27 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     }
 
     /// Answers the visible prompt and shows the next one.
-    func resolve(_ outcome: CaseApprovalOutcome) {
-        guard let entry = active else { return }
+    @discardableResult
+    func resolve(_ proposed: CaseApprovalOutcome) -> CaseApprovalOutcome? {
+        guard let entry = active else { return nil }
+        // A click or a keyboard event may beat a delayed timer after wake.
+        let answerTime = instant()
+        let expired = activeKeyDeadline.map { $0 <= answerTime } ?? false
+        let outcome = expired ? .timedOut : proposed
         switch outcome {
         case .allowlist(let ids):
             guard let review = entry.request.allowlist, ids == selectedAgentIDs,
-                  ids.contains(review.requesterID), ids.isSubset(of: Set(review.agents.map(\.id))) else { return }
+                  ids.contains(review.requesterID), ids.isSubset(of: Set(review.agents.map(\.id))) else { return nil }
         case .allow, .allowTimed:
-            guard entry.request.allowlist == nil else { return }
+            guard entry.request.allowlist == nil else { return nil }
         case .deny, .timedOut: break
         }
         clearTimers()
         active = nil
+        activeKeyDeadline = nil
         isEditingMinutes = false
         entry.continuation.resume(returning: outcome)
+        expireWaiting(at: answerTime)
         if case .allowTimed(let minutes) = outcome, CaseViewModel.timedApprovalRange.contains(minutes) {
             allowWaiting(coveredBy: entry.request)
         }
@@ -208,8 +246,9 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
             pendingCount = 0
             stopTap()
         } else {
-            showNext()
+            showNext(at: answerTime)
         }
+        return outcome
     }
 
     private func showConnected(_ harness: HarnessClient) {
@@ -224,6 +263,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     /// Denies every prompt, visible and waiting (app quit).
     func cancelAll() {
         clearDecision()
+        expireWaiting(at: instant())
         let waiting = queue
         queue.removeAll()
         resolve(.deny)
@@ -245,8 +285,30 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
             resolve(.deny)
         } else if let index = queue.firstIndex(where: { $0.id == id }) {
             let entry = queue.remove(at: index)
-            pendingCount = queue.count
+            updateWaiting()
             entry.continuation.resume(returning: .deny)
+        }
+    }
+
+    private func expireWaiting(at time: ContinuousClock.Instant) {
+        queue.removeAll { entry in
+            guard let expiry = entry.expiresAt, expiry <= time else { return false }
+            entry.continuation.resume(returning: .timedOut)
+            return true
+        }
+    }
+
+    private func updateWaiting() {
+        pendingCount = queue.count
+        cancelWaiting?()
+        cancelWaiting = nil
+        // FIFO key cards always expire before later keys. A different kind
+        // of review can outlive a waiting key, so give that queue one alarm.
+        guard activeKeyDeadline == nil, let next = queue.compactMap(\.expiresAt).min() else { return }
+        cancelWaiting = scheduleExpiry(next) { [weak self] in
+            guard let self else { return }
+            self.expireWaiting(at: self.instant())
+            self.updateWaiting()
         }
     }
 
@@ -255,13 +317,11 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     private func allowWaiting(coveredBy granted: CaseApprovalRequest) {
         guard let appID = granted.appID, let projectID = granted.projectID else { return }
         func isCovered(_ entry: Entry) -> Bool {
-            entry.request.projectsToDelete == nil && entry.request.allowlist == nil
-                && entry.request.appID == appID && entry.request.projectID == projectID
+            entry.request.isKeyUse && entry.request.appID == appID && entry.request.projectID == projectID
         }
         let covered = queue.filter(isCovered)
         guard !covered.isEmpty else { return }
         queue.removeAll(where: isCovered)
-        pendingCount = queue.count
         for entry in covered { entry.continuation.resume(returning: .allow) }
     }
 
@@ -277,7 +337,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         }
     }
 
-    private func showNext() {
+    private func showNext(at time: ContinuousClock.Instant) {
         guard !queue.isEmpty else { return }
         let entry = queue.removeFirst()
         // A new question replaces the confirmation of the previous answer.
@@ -289,10 +349,11 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         let shown = now()
         isArmed = false
         isEditingMinutes = false
-        pendingCount = queue.count
         let longReview = entry.request.projectsToDelete != nil || entry.request.allowlist != nil
         let duration = longReview ? Self.deletionTimeout : Self.timeout
-        deadline = shown.addingTimeInterval(duration)
+        activeKeyDeadline = entry.expiresAt.map { min($0, time.advanced(by: .seconds(duration))) }
+        deadline = shown.addingTimeInterval(activeKeyDeadline.map { time.duration(to: $0) / .seconds(1) } ?? duration)
+        updateWaiting()
         promptSerial += 1
         selectedAgentIDs = entry.request.allowlist.map { [$0.requesterID] } ?? []
         current = entry.request
@@ -301,10 +362,11 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         updateTap()
         // Timers carry their prompt's serial, so a late one never touches the next prompt.
         let serial = promptSerial
-        cancelTimeout = schedule(duration) { [weak self] in
+        let timeout: @MainActor () -> Void = { [weak self] in
             guard let self, self.promptSerial == serial else { return }
             self.resolve(.timedOut)
         }
+        cancelTimeout = activeKeyDeadline.map { scheduleExpiry($0, timeout) } ?? schedule(duration, timeout)
         scheduleArming()
     }
 
@@ -314,6 +376,10 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         let serial = promptSerial
         cancelArming = schedule(Self.armingDelay) { [weak self] in
             guard let self, self.active != nil, self.promptSerial == serial else { return }
+            if let deadline = self.activeKeyDeadline, deadline <= self.instant() {
+                self.resolve(.timedOut)
+                return
+            }
             self.isArmed = true
             self.updateTap()
         }
@@ -342,6 +408,8 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     private func clearTimers() {
         cancelArming?()
         cancelTimeout?()
+        cancelWaiting?()
+        cancelWaiting = nil
         cancelArming = nil
         cancelTimeout = nil
     }

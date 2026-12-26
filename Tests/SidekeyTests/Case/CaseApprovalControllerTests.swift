@@ -96,7 +96,9 @@ private final class FakeApprovalKeyTap: CaseApprovalKeyIntercepting {
 
 /// Manual clock: scheduled work fires only when the test advances time.
 @MainActor
-private final class FakeApprovalClock {
+final class FakeApprovalClock {
+    private let origin = ContinuousClock.now
+    var instant: ContinuousClock.Instant { origin.advanced(by: .seconds(now.timeIntervalSinceReferenceDate)) }
     private(set) var now = Date(timeIntervalSinceReferenceDate: 1_000)
     private var nextID = 0
     private var items: [(id: Int, at: Date, work: @MainActor () -> Void)] = []
@@ -108,11 +110,16 @@ private final class FakeApprovalClock {
         return { [weak self] in self?.items.removeAll { $0.id == id } }
     }
 
+    /// Simulate a sleeping Mac or a suspended main queue, without delivering callbacks.
+    func elapseWithoutDelivery(_ seconds: TimeInterval) {
+        now = now.addingTimeInterval(seconds)
+    }
+
     func advance(by seconds: TimeInterval) {
         let target = now.addingTimeInterval(seconds)
         while let next = items.filter({ $0.at <= target }).min(by: { $0.at < $1.at }) {
             items.removeAll { $0.id == next.id }
-            now = next.at
+            now = max(now, next.at)
             next.work()
         }
         now = target
@@ -132,6 +139,7 @@ final class CaseApprovalControllerTests: XCTestCase {
         controller = CaseApprovalController(
             keyTap: tap,
             now: { clock.now },
+            instant: { clock.instant },
             schedule: { delay, work in clock.schedule(after: delay, work) })
     }
 
@@ -258,6 +266,141 @@ final class CaseApprovalControllerTests: XCTestCase {
         await settle()
         XCTAssertNil(controller.current)
         XCTAssertEqual(tap.startCount, 0)
+    }
+
+    func test_queue_expiry_repeated_requests_end_at_five_minutes_without_clicks() async {
+        var tasks: [Task<CaseApprovalOutcome, Never>] = []
+        for _ in 0..<8 { tasks.append(await ask(request("Codex"))) }
+        clock.advance(by: 299)
+        XCTAssertEqual(controller.pendingCount, 3)
+        XCTAssertEqual(controller.promptSerial, 5)
+        clock.advance(by: 1)
+        XCTAssertEqual(controller.queuedCount, 0)
+        XCTAssertEqual(controller.promptSerial, 5, "Expired entries must not flash on screen")
+        XCTAssertFalse(tap.isRunning)
+        XCTAssertNil(controller.keyDecision)
+        controller.cancelAll()
+        for task in tasks {
+            let result = await task.value
+            XCTAssertEqual(result, .timedOut)
+        }
+    }
+
+    func test_queue_expiry_caps_the_last_card_and_preserves_a_new_request() async {
+        let start = clock.now
+        var waiting: [Task<CaseApprovalOutcome, Never>] = []
+        for _ in 0..<6 { waiting.append(await ask(request("Codex"))) }
+        for task in waiting.prefix(5) {
+            clock.advance(by: 59)
+            tap.press(.no)
+            let result = await task.value
+            XCTAssertEqual(result, .deny)
+        }
+        clock.advance(by: 4)
+        XCTAssertTrue(tap.isArmed)
+        XCTAssertEqual(controller.deadline, start.addingTimeInterval(300))
+        let fresh = await ask(request("Codex", keys: ["NEW_KEY"]))
+        clock.advance(by: 1)
+        XCTAssertEqual(controller.current?.keyNames, ["NEW_KEY"])
+        XCTAssertEqual(controller.deadline, start.addingTimeInterval(360))
+        XCTAssertFalse(tap.isArmed)
+        tap.press(.yes)
+        clock.advance(by: 0.3)
+        tap.press(.yes)
+        controller.cancelAll()
+        let oldResult = await waiting[5].value
+        let freshResult = await fresh.value
+        XCTAssertEqual(oldResult, .timedOut)
+        XCTAssertEqual(freshResult, .allow)
+    }
+
+    func test_queue_expiry_beats_late_bypass_after_sleep_before_timer_delivery() async {
+        var use = request("Codex")
+        use.appID = UUID()
+        use.projectID = UUID()
+        let first = await ask(use)
+        let same = await ask(use)
+        let other = await ask(request("Other", project: "Other"))
+        clock.advance(by: 1)
+        clock.elapseWithoutDelivery(299)
+        tap.press(.timed)
+        XCTAssertNil(controller.current)
+        XCTAssertNil(controller.keyDecision)
+        XCTAssertFalse(tap.isRunning)
+        controller.cancelAll()
+        for task in [first, same, other] {
+            let result = await task.value
+            XCTAssertEqual(result, .timedOut)
+        }
+    }
+
+    func test_queue_expiry_late_click_at_sixty_seconds_does_not_answer_the_next_card() async {
+        let visible = await ask(request())
+        let pending = await ask(request("Next"))
+        clock.advance(by: 1)
+        clock.elapseWithoutDelivery(59)
+        controller.choose(.allow)
+        XCTAssertEqual(controller.current?.appName, "Next")
+        XCTAssertFalse(controller.isArmed)
+        let timedOut = await visible.value
+        XCTAssertEqual(timedOut, .timedOut)
+        controller.cancelAll()
+        _ = await pending.value
+    }
+
+    func test_queue_expiry_permits_an_answer_at_four_minutes_fifty_nine() async {
+        var use = request("Codex")
+        use.appID = UUID()
+        use.projectID = UUID()
+        let first = await ask(use)
+        let waiting = await ask(use)
+        clock.elapseWithoutDelivery(298)
+        clock.advance(by: 1)
+        XCTAssertEqual(controller.promptSerial, 2)
+        XCTAssertTrue(tap.isArmed)
+        tap.press(.yes)
+        controller.cancelAll()
+        let results = await [first.value, waiting.value]
+        XCTAssertEqual(results, [.timedOut, .allow])
+    }
+
+    func test_queue_expiry_cleans_waiters_during_an_unrelated_long_review() async {
+        var tasks: [Task<CaseApprovalOutcome, Never>] = []
+        for _ in 0..<4 { tasks.append(await ask(request())) }
+        let review = await ask(allowlistRequest())
+        let old = await ask(request())
+        clock.advance(by: 299)
+        XCTAssertNotNil(controller.current?.allowlist)
+        XCTAssertEqual(controller.pendingCount, 1)
+        clock.advance(by: 1)
+        XCTAssertEqual(controller.pendingCount, 0)
+        XCTAssertNotNil(controller.current?.allowlist)
+        XCTAssertTrue(tap.isArmed)
+        controller.cancelAll()
+        let oldResult = await old.value
+        let reviewResult = await review.value
+        XCTAssertEqual(oldResult, .timedOut)
+        XCTAssertEqual(reviewResult, .deny)
+        for task in tasks { _ = await task.value }
+    }
+
+    func test_queue_expiry_new_arrival_after_wake_removes_stale_prompts_before_showing() async {
+        let active = await ask(request())
+        let waiting = await ask(request())
+        clock.elapseWithoutDelivery(301)
+        let fresh = Task { await self.controller.requestApproval(self.request("New")) }
+        await settle()
+        XCTAssertEqual(controller.current?.appName, "New")
+        XCTAssertEqual(controller.promptSerial, 2)
+        XCTAssertEqual(controller.pendingCount, 0)
+        clock.advance(by: 0)
+        XCTAssertEqual(controller.current?.appName, "New")
+        XCTAssertFalse(tap.isArmed)
+        controller.cancelAll()
+        let result = await active.value
+        let next = await waiting.value
+        let new = await fresh.value
+        XCTAssertEqual([result, next, new], [.timedOut, .timedOut, .deny])
     }
 
     func test_timed_answer_allows_waiting_prompts_of_same_app_and_project() async {

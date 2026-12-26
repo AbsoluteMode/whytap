@@ -1480,6 +1480,61 @@ final class CaseBrokerTests: XCTestCase {
         guard case .projects = response else { return XCTFail("server stopped serving") }
     }
 
+    func test_run_clients_receive_timeout_after_sleep_and_disconnected_waiters_are_removed() async throws {
+        let app = registration(.approve)
+        makeBroker(caller: .registered(app))
+        let timer = FakeApprovalClock()
+        let prompts = CaseApprovalController(
+            keyTap: SilentApprovalKeyTap(), now: { timer.now }, instant: { timer.instant },
+            schedule: { timer.schedule(after: $0, $1) })
+        broker = CaseBroker(service: service, resolver: resolver, approvals: prompts, authenticator: auth,
+                            now: { timer.now })
+        let dir = try tempSocketDir()
+        let server = makeServer(dir: dir, inspector: ServerInspector())
+        try server.start()
+        let socket = dir.appendingPathComponent("b.sock")
+        let cancellation = AppControlCancellation()
+        defer {
+            cancellation.cancel()
+            prompts.cancelAll()
+        }
+        func send(_ cancellation: AppControlCancellation? = nil) -> Task<CaseBrokerResponse, Error> {
+            Task.detached {
+                try UnixSocketBrokerClient(socketURL: socket).send(
+                    .resolveRun(project: "alpha", only: ["DB_URL"], command: "true", cwd: "/tmp"),
+                    cancellation: cancellation)
+            }
+        }
+        func waitForQueue(_ count: Int) async throws {
+            for _ in 0..<500 where prompts.queuedCount != count { try await Task.sleep(nanoseconds: 10_000_000) }
+            XCTAssertEqual(prompts.queuedCount, count)
+        }
+        let first = send()
+        let second = send()
+        let third = send()
+        try await waitForQueue(3)
+        let departing = send(cancellation)
+        try await waitForQueue(4)
+        cancellation.cancel()
+        if case .success = await departing.result { XCTFail("Client left before approval") }
+        try await waitForQueue(3)
+
+        timer.advance(by: 1)
+        timer.elapseWithoutDelivery(297)
+        timer.advance(by: 1)
+        XCTAssertEqual(prompts.queuedCount, 2, "Two live clients at 4:59")
+        XCTAssertTrue(prompts.isArmed)
+        timer.elapseWithoutDelivery(1)
+        prompts.choose(.allowTimed(minutes: 15))
+        XCTAssertEqual(prompts.queuedCount, 0)
+        prompts.cancelAll()
+        for request in [first, second, third] {
+            let reply = try await request.value
+            XCTAssertEqual(reply, .denied(reason: .timedOut))
+        }
+        XCTAssertFalse(broker.grants.isGranted(appID: app.id, projectID: alphaID, now: timer.now))
+    }
+
     func test_client_that_hangs_up_while_prompt_is_up_gets_nothing_and_prompt_is_withdrawn() async throws {
         let app = registration(.approve)
         makeBroker(caller: .registered(app))

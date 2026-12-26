@@ -209,6 +209,44 @@ final class DropEditScrollTests: XCTestCase {
         XCTAssertEqual(rows[0].rect.minY, 0)
     }
 
+    func testCompactCodexFieldKeepsTheLastWordAtItsMeasuredOffset() throws {
+        let editor = Editor()
+        let sample = "Отправлю новый вариант в пятницу утром. К вечеру давай обсудим, что получилось и какие детали ещё нужно проверить. "
+        let text = String(repeating: sample, count: 2).prefix(181).trimmingCharacters(in: .whitespaces) + "."
+        let target = try XCTUnwrap(DropEditTarget(recipient: recipient, field: editor.field, text: text))
+        editor.paste(text)
+        let frame = CGRect(x: 248, y: 150, width: 408, height: 30)
+        // Native AX at two reduced zoom levels. The visible DOM ranges
+        // agree even though the enclosed text frames differ by one point.
+        for size in [CGSize(width: 399, height: 29), CGSize(width: 400, height: 30)] {
+            let block = DropEditTarget.TextBlock(rect: CGRect(origin: frame.origin, size: size),
+                                                 paragraph: frame, blankLineAdvance: 15, isCodex: true)
+            let rows = target.scroll.position(block.lines(for: text), in: block)
+            XCTAssertEqual(rows.map(\.local.location), [0, 68, 130])
+            XCTAssertEqual(try XCTUnwrap(rows.last).inkRect.width, 297, accuracy: 0.5)
+            let suffix = NSRange(location: text.utf16.count - 3, length: 3)
+            let stroke = try XCTUnwrap(target.silkStrokes(in: rows, changes: [suffix]).first)
+            XCTAssertEqual(stroke.rect.minX - frame.minX, 282.6, accuracy: 0.5)
+            XCTAssertEqual(stroke.rect.maxX - frame.minX, 297, accuracy: 0.5)
+            XCTAssertTrue(target.matches())
+        }
+    }
+
+    func testHiddenRowCannotDrawAThirdStrokeAboveTwoVisibleRows() throws {
+        let box = CGRect(x: 100, y: 120, width: 408, height: 30)
+        let rows = [108.0, 123.0, 138.0].map { CGRect(x: 100, y: $0, width: 305, height: 12) }
+        let ink = DropEditGlow.underlineLayer(box: box, lines: rows, reduced: true, finishing: false)
+        XCTAssertEqual(ink.mask?.sublayers?.count, 2)
+        let strokes = rows.map { DropEditSilk.Stroke(rect: $0, nextTop: nil) }
+        let root = CALayer()
+        DropEditSilk.open(root, box: box, strokes: strokes, scale: 2, reduced: true, origin: 0)
+        XCTAssertEqual(root.sublayers?.count, 2)
+        let closing = CALayer()
+        closing.addSublayer(ink)
+        _ = DropEditSilk.close(closing, box: box, strokes: strokes, scale: 2, reduced: false)
+        XCTAssertEqual(closing.sublayers?.dropFirst().count, 2)
+    }
+
     func testLongClippedParagraphPreservesLineBreaksBeyondTheFirstTypesetter() async throws {
         let sample = "Отправлю новый вариант в пятницу утром. К вечеру давай обсудим, что получилось и какие детали ещё нужно проверить. "
         let text = String(repeating: sample, count: 290).prefix(31_999).trimmingCharacters(in: .whitespaces) + "."

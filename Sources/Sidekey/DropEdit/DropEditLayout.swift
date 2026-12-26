@@ -336,7 +336,8 @@ extension DropEditTarget.TextBlock {
             let rest = CGRect(x: paragraph.minX, y: paragraph.minY + skip,
                               width: paragraph.width, height: paragraph.height - skip)
             guard rest.minY > paragraph.minY, !rest.isEmpty else { return [] }
-            return Self(rect: rect, paragraph: rest, prefix: prefix).lines(for: text, style: style, budget: budget)
+            return Self(rect: rect, paragraph: rest, prefix: prefix, isCodex: isCodex)
+                .lines(for: text, style: style, budget: budget)
         }
         let leading = max(0, paragraph.height - rect.height)
         let clipped = clippedEdge
@@ -368,7 +369,7 @@ extension DropEditTarget.TextBlock {
             let height = clipped?.height ?? (count == 1 ? rect.height : advance - leading)
             guard height >= 9, height <= 42 else { continue }
             if let prefix, abs(prefix.advance - advance) > 1 { continue }
-            let fonts = typefaces(advance: advance, height: height, clippedAtTop: clipped?.top,
+            var fonts = typefaces(advance: advance, height: height, clippedAtTop: clipped?.top,
                                   preferred: preferred)
             var candidates = fonts.map { ($0, knownKern) }
             if reportedKern == nil, ns.length >= 8 {
@@ -379,6 +380,20 @@ extension DropEditTarget.TextBlock {
                 for font in fonts where CTFontGetMatrix(font).isIdentity {
                     candidates.append(contentsOf: tracking.map { (font, Optional($0)) })
                 }
+            }
+            if isCodex, preferred == nil, reportedKern == nil,
+               advance == 15, (11...14).contains(height) {
+                // In the compact composer several faces can match a clipped
+                // widest row. Try the fractional body metrics before shrinking
+                // the font to the visible height. Both still need a width fit.
+                // WHY: docs/decisions/2026-12-26-drop-edit-scroll.md
+                let body = NSFont.systemFont(ofSize: advance * 0.75)
+                var scale = CGAffineTransform(scaleX: 0.8, y: 0.8)
+                let reduced = CTFontCreateCopyWithAttributes(NSFont.systemFont(ofSize: 14),
+                                                             0, &scale, nil) as NSFont
+                fonts.insert(contentsOf: [body, reduced], at: 0)
+                candidates.insert(contentsOf: [(body, -body.pointSize * 0.015),
+                                                (reduced, reduced.pointSize * 0.0025)], at: 0)
             }
             if prefix?.font == nil {
                 let estimate = (height / 1.18).rounded()

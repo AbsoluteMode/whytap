@@ -39,6 +39,7 @@ struct DropEditTarget {
         var tail: (length: Int, rect: CGRect, paragraph: CGRect)?
         var prefix: Prefix?
         var blankLineAdvance: CGFloat?
+        var isCodex = false
 
         struct Prefix {
             let length: Int
@@ -359,6 +360,7 @@ struct DropEditTarget {
         // Chromium counts paragraph separators in AXNumberOfCharacters
         // even when the editor and leaf marker ranges end at the caret.
         if let block = geometry.block, NSMaxRange(range) == length || geometry.coversTextEnd {
+            let isCodex = DropEditScroll.isCodex(recipient.pid)
             copy.textBlock = {
                 guard var current = block() else { return nil }
                 if geometry.localStart > 0 {
@@ -369,6 +371,7 @@ struct DropEditTarget {
                     current.prefix = prefix
                 }
                 current.blankLineAdvance = blankLineAdvance
+                current.isCodex = isCodex
                 return current
             }
         }

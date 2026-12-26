@@ -35,3 +35,15 @@ recalibrate at either visible edge. A scrollbar
 drag or a programmatic scroll between identical clipped frames can still
 be invisible to Accessibility. Leave host accessibility settings alone.
 This path needs no screen capture and stores no scroll history.
+
+## Compact Codex fields
+
+Two visible rows at a 15 pt advance can hide the first row and both
+vertical insets. A condensed 10 pt face can then match the widest
+frame while wrapping words onto the wrong rows. In the reproduced
+case the last visible row measured 271 pt and the old fit gave 141 pt.
+When Codex has supplied neither a font nor tracking, try fractional
+body metrics before the generic fit. The enclosing width and the
+measured line spacing still constrain the result. Reuse the same
+advances for a changed word. A fully hidden row contributes no stroke,
+even if the underline itself could extend into the panel.

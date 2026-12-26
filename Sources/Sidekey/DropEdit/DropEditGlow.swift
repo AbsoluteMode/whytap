@@ -287,10 +287,9 @@ final class DropEditGlow {
         root.frame = CGRect(origin: .zero, size: box.size)
         root.masksToBounds = true
         if strokes == nil {
-            // Retain all measured rows for a return scroll, but allocate
-            // layers only for strokes that can reach the clipped panel.
-            let paint = box.insetBy(dx: 0, dy: -2)
-            let underline = Self.underlineLayer(box: box, lines: rects.filter { $0.intersects(paint) }, reduced: reduced,
+            // The underline extends below its letters. A row completely
+            // above the field must not leave a line across the top edge.
+            let underline = Self.underlineLayer(box: box, lines: rects, reduced: reduced,
                                                 finishing: finishing, scale: overlay.backingScaleFactor)
             root.addSublayer(underline)
         }
@@ -308,7 +307,7 @@ final class DropEditGlow {
         overlay.displayIfNeeded()
         if firstFrame || (target.scroll.moving && !loggedScroll) {
             let codex = DropEditScroll.isCodex(target.recipient.pid)
-            let visible = rects.filter { $0.intersects(box) }.count
+            let visible = rects.filter { !$0.intersection(box).isEmpty }.count
             let fitted = lines.first?.resolvedFont != nil
             loggedScroll = target.scroll.moving
             Self.log.info("Edit overlay visible=\(overlay.isVisible) codex=\(codex) rows=\(visible) fitted=\(fitted) scroll=\(self.loggedScroll)")

@@ -18,6 +18,7 @@ enum DropEditSilk {
     static func close(_ root: CALayer, box: CGRect, strokes: [Stroke], scale: CGFloat,
                       reduced: Bool) -> CFTimeInterval {
         guard let full = root.sublayers?.first else { return 0 }
+        let strokes = strokes.filter { !$0.rect.intersection(box).isEmpty }
         let now = CACurrentMediaTime()
         let focus: CFTimeInterval = reduced || strokes.isEmpty ? 0.16 : 0.30
         animate(full, "opacity", from: 1, to: 0, at: now, duration: focus)
@@ -40,6 +41,7 @@ enum DropEditSilk {
 
     static func open(_ root: CALayer, box: CGRect, strokes: [Stroke], scale: CGFloat,
                      reduced: Bool, origin: CFTimeInterval) {
+        let strokes = strokes.filter { !$0.rect.intersection(box).isEmpty }
         for (index, stroke) in strokes.enumerated() {
             let start = origin + min(0.19, Double(index) * 0.075)
             let rule = add(stroke, to: root, box: box, scale: scale, reduced: reduced,

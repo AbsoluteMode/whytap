@@ -46,6 +46,23 @@ enum DropEditSpeechProgress: Equatable {
         return shown + " " + window[new[end].startIndex...]
     }
 
+    /// Longest whole-word suffix that is also the start of the addition.
+    /// Prefix links keep repeated words linear within the Edit size limit.
+    static func overlap(previous: [String], addition: [String]) -> ArraySlice<String> {
+        let count = min(previous.count, addition.count)
+        guard count > 0 else { return addition.prefix(0) }
+        var links = [Int](repeating: 0, count: count)
+        func advance(_ length: Int, with word: String) -> Int {
+            var matched = length
+            while matched > 0 && addition[matched] != word { matched = links[matched - 1] }
+            return matched + (addition[matched] == word ? 1 : 0)
+        }
+        for index in 1..<count { links[index] = advance(links[index - 1], with: addition[index]) }
+        var matched = 0
+        for word in previous.suffix(count) { matched = advance(matched, with: word) }
+        return addition.prefix(matched)
+    }
+
     static func delta(applied: String, current: String) -> DropEditSpeechProgress {
         guard current != applied else { return .unchanged }
         let words = current.split(whereSeparator: \.isWhitespace)

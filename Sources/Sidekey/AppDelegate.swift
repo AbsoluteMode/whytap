@@ -3512,17 +3512,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     appName: target.name, documentURL: snapshot?.documentURL, focusedRole: snapshot?.focusedRole
                 )
             }
-            guard !Task.isCancelled, self.streamingSetupGeneration == generation,
-                  DropEditPreferences.shared.isEnabled else { throw CancellationError() }
-            let check = context.target.check()
-            guard check == .ready else { throw DropEditLive.FieldUnavailable(check: check) }
+            let checkField: LLMRequestCheck = {
+                guard !Task.isCancelled, self.streamingSetupGeneration == generation,
+                      DropEditPreferences.shared.isEnabled else { throw CancellationError() }
+                let check = context.target.check()
+                guard check == .ready else { throw DropEditLive.FieldUnavailable(check: check) }
+            }
+            try checkField()
             return try await postProcessor.processRepeat(
                 input.speech, previous: input.previous, mode: mode, fillerTerms: FillerTermsStore().terms(),
                 expectedRoute: context.route, targetApp: target.name,
                 language: PrivacyPreferences.shared.selectedLanguage?.code,
                 outputLanguage: self.outputLanguageCodeForDrop(mode: mode), formatting: formatting,
                 live: true, recordingEnded: input.recordingEnded, precedingCommand: input.precedingCommand,
-                diagnostics: context.diagnostics.decision
+                original: input.original, recheckField: {
+                    guard !context.closed else { throw CancellationError() }
+                    try checkField()
+                }, diagnostics: context.diagnostics.decision
             )
         }
     }
@@ -3562,10 +3568,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let liveEdit else { return }
         liveEdit.stop()
         // A held shortcut no longer owns Esc once the user releases it.
-        if dropEdit.hasVerifiedEdit {
-            do { try armEditEscape(generation: streamingSetupGeneration) }
-            catch { liveEdit.cancel() }
-        }
+        guard dropEdit.canCancelStoppedEdit else { disarmEditEscape(); return }
+        do { try armEditEscape(generation: streamingSetupGeneration) }
+        catch { liveEdit.cancel() }
     }
 
     private func finishLiveEdit(transcript: String, generation: UInt64) async {

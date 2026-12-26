@@ -37,6 +37,17 @@ struct DirectLLMRouteResolver {
         Self(feature: feature, routing: routing, keys: keys)
     }
 
+    /// Rebuild only the public destination of the current OpenRouter selection.
+    /// The final Edit never reads a second key or switches to a new route.
+    @MainActor
+    func matchesOpenRouterDestination(_ expected: DropEditRequest.Route) -> Bool {
+        guard let route = routing.route(for: feature), route.account == .openRouter else { return false }
+        let model = route.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = DirectLLMRoute(endpoint: .openRouter(apiKey: nil, provider: route.provider), model: model,
+                                     usageContext: .init(feature: feature, account: route.account, model: model))
+        return DropEditRequest.Route(route: current) == expected
+    }
+
     /// A request can finish after Settings or Sync replaced its credential.
     /// Recheck and update the badge in one main actor turn. A normal success
     /// with no refusal to clear needs no additional Keychain read.

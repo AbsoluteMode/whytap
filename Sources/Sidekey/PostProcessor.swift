@@ -103,13 +103,14 @@ struct PostProcessor {
         expectedRoute: DropEditRequest.Route, targetApp: String? = nil, language: String? = nil,
         outputLanguage: String? = nil, formatting: SmartFormattingProfile = .plain,
         live: Bool = false, recordingEnded: Bool = false, precedingCommand: String? = nil,
+        original: String? = nil, recheckField: @escaping LLMRequestCheck = {},
         diagnostics: (DropEditDiagnostics.Decision) -> Void = { _ in }
     ) async throws -> DropEditRequest.Result {
         let request = DropEditRequest(
             previous: previous, speech: rawText, mode: mode,
             outputLanguage: mode == .smart ? outputLanguage : nil,
             formatting: mode == .smart ? formatting : .plain,
-            live: live, recordingEnded: recordingEnded, precedingCommand: precedingCommand
+            live: live, recordingEnded: recordingEnded, precedingCommand: precedingCommand, original: original
         )
         var event = DropEditDiagnostics.Decision(
             mode: mode, correctionOnly: request.correctionOnly,
@@ -120,7 +121,9 @@ struct PostProcessor {
         defer { if !waiting { diagnostics(event) } }
         let messages = try request.messages(targetApp: targetApp, language: language)
         event.status = .failed
-        let result = try await complete(expectedRoute: expectedRoute, messages: { _ in messages }) { reply in
+        let result = try await complete(expectedRoute: expectedRoute,
+                                        finalEditCheck: recordingEnded ? recheckField : nil,
+                                        messages: { _ in messages }) { reply in
             event.status = .rejected
             do {
                 return try await request.decode(reply, fillerTerms: fillerTerms) { event.action = $0 }
@@ -136,6 +139,7 @@ struct PostProcessor {
 
     private func complete<T>(
         expectedRoute: DropEditRequest.Route? = nil,
+        finalEditCheck: LLMRequestCheck? = nil,
         messages: (DirectLLMRoute) -> [OpenRouterChatMessage],
         validate: (String) async throws -> T
     ) async throws -> T {
@@ -149,7 +153,17 @@ struct PostProcessor {
         }
         try Task.checkCancellation()
         do {
-            let reply = try await openRouterClient.complete(route: route, messages: messages(route))
+            var beforeSend: LLMRequestCheck?
+            if let finalEditCheck, let expectedRoute, route.endpoint.sendsOpenRouterHeaders,
+               route.endpoint.reasoningEffort == nil {
+                beforeSend = {
+                    guard resolver.matchesOpenRouterDestination(expectedRoute) else {
+                        throw OpenRouterLLMError.notConfigured
+                    }
+                    try finalEditCheck()
+                }
+            }
+            let reply = try await openRouterClient.complete(route: route, messages: messages(route), beforeSend: beforeSend)
             try Task.checkCancellation()
             let output = try await validate(reply)
             await resolver.updateRefusal(for: route, refused: false, checks: checks)

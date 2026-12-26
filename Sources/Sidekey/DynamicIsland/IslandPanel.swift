@@ -872,7 +872,7 @@ final class IslandPanel: NSPanel {
             // short answer ate clicks for windows under the island (e.g. a
             // system "OK"/permission dialog the agent triggered).
             answerSize: IslandPanelMouseEventPolicy.agentAnswerHitSize(
-                visible: agentFlow.answerPanelVisible,
+                visible: agentFlow.answerPanelVisible && (edge || host?.acceptsExpandedHitTesting != true),
                 contentHeight: agentAnswerContentHeight,
                 width: EdgeFanPreferences.shared.edge == nil
                     ? IslandFrameLayout.agentAnswerPanelWidth
@@ -1435,7 +1435,14 @@ final class IslandPanel: NSPanel {
                 self?.setHoverExpanded(isHovering)
             },
             onKeyboardFocusRequest: { [weak self] wantsFocus in
-                self?.setKeyboardFocusRequested(wantsFocus)
+                // Opening a tool during an external Drop shouldn't steal
+                // the keyboard. Its controls can still become key on click.
+                let state = AppState.shared
+                if wantsFocus && state.phase.dropInFlight && !state.dropTargetsHoverEditor {
+                    self?.acceptsKeyboardFocus = true
+                } else {
+                    self?.setKeyboardFocusRequested(wantsFocus)
+                }
             },
             hoverHitBridge: hoverHitBridge,
             onHoverPanelBandHeightChange: { [weak self] height in
@@ -1462,6 +1469,7 @@ final class IslandPanel: NSPanel {
     private func setHoverExpanded(_ expanded: Bool) {
         guard host?.acceptsExpandedHitTesting != expanded else { return }
         host?.acceptsExpandedHitTesting = expanded
+        if host?.edge == nil && agentFlow.answerPanelVisible { syncAgentSurfaces() }
 
         let layout = currentLayout()
         apply(layout: layout, display: true, expanded: expanded)

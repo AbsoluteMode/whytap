@@ -15,6 +15,8 @@ enum AppPhase: Equatable {
     /// captured audio is kept and a manual Retry is offered. A non-alarming
     /// error state; only reached on the `.degraded` path (flag on).
     case deliveryFailed
+
+    var dropInFlight: Bool { self != .idle && self != .deliveryFailed }
 }
 
 enum AgentPhase: Equatable {

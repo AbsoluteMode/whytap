@@ -44,6 +44,21 @@ final class DropEditSession {
             return saved
         }
 
+        /// Stopping before the first result is different from approving
+        /// the draft. Preserve the words once, without replaying them.
+        func interruptedNotice(for take: DropProcessingRetry, recorder: DropHistoryRecorder?) -> LocalNotificationEvent? {
+            guard lastLiveAction == nil, liveSpeech.isEmpty, !mayHavePosted, !isNewDraft,
+                  !take.rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            let retained = recorder?.record(rawTranscript: take.rawText, formattedText: take.rawText,
+                                            targetApp: take.targetApp) == true
+            return LocalNotificationEvent(
+                id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
+                title: "Edit stopped before the first change",
+                body: retained ? "Find your dictation in History → Drop." : "Wait for the change to appear before stopping.",
+                link: nil, timestamp: Date()
+            )
+        }
+
         fileprivate func saveIfAbandoned() {
             if let (take, recorder) = abandoned, !saved {
                 abandoned = nil

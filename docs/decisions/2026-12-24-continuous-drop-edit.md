@@ -4,7 +4,14 @@ The user wants to see each change in the field while recording and be
 able to refine it immediately. Keep the existing Edit offer and shortcut.
 After 350 ms of quiet audio and stable words, ask the selected text model
 about the latest instruction. A pause can fall inside a sentence, so the
-model can return `["wait",[],""]`. New words supersede outstanding work.
+model can return `["wait",[],""]`. The recognizer stays live during inference.
+A stable phrase keeps its request when recognition adds a new phrase.
+After the editor confirms the change, the next request uses the new
+draft and the remaining words. A revised prefix or a comma joining two
+clauses supersedes the pending request. A brief noise or held modifier
+can postpone a ready answer until the next quiet sample or continuing
+words confirm the prefix. Recheck the field before posting it. This
+avoids paying for the same inference again after a transient interruption.
 For a completed phrase the model can edit, append a continuation, combine
 the two or return `["none",[],""]`. An acknowledgement belongs to the
 conversation with the editor. It advances the speech cursor without a
@@ -31,7 +38,8 @@ requires inspection. A verified fresh insertion after sending a draft or
 typing new text still belongs to ordinary Drop. Capture that insertion at
 Stop and verify the same candidate again. Later typing cannot create one.
 When no result arrived, the existing History preference governs retention
-of the unprocessed transcript. A deliberate acknowledgement adds no entry.
+of the unprocessed transcript. A local notice points to History only when
+the save succeeds. A deliberate acknowledgement adds no entry or notice.
 
 Renew the ten-second offer only at completion. Run the changed-word
 highlight after confirmation so the animation never delays a live edit.

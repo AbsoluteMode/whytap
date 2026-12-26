@@ -59,13 +59,28 @@ final class DropEditLive {
     private(set) var incompleteWindow = false
     private var needsOverlap = false
     private var unconfirmedSpeech: String?
-    private var revision = 0
     private var stopped = false
     private var quiet = false
     private var monitor: Task<Void, Never>?
     private var operation: Task<Void, Never>?
     private var writing = false
-    private var attempted: TranscriptionMode?
+
+    /// Only one phrase can own the verified draft. The recognizer keeps
+    /// updating speech while this request runs. Never queue a second edit
+    /// against a draft whose first replacement has not been read back.
+    private final class Phrase {
+        let words: String
+        let mode: TranscriptionMode
+        var answer: Result?
+        var running = false
+        var hasFollowingWords = false
+
+        init(_ words: String, _ mode: TranscriptionMode) {
+            self.words = words
+            self.mode = mode
+        }
+    }
+    private var phrase: Phrase?
     private var bound: Context?
 
     /// With an empty final, account for any possible write so an
@@ -131,16 +146,31 @@ final class DropEditLive {
         guard trimmed != speech else { return }
         // A trailing period can arrive while the editor is selecting the
         // text. The same words still authorize the pending replacement.
-        if attempted != nil, !trimmed.isEmpty,
+        if phrase != nil, !trimmed.isEmpty,
            DropEditSpeechProgress.delta(applied: speech, current: trimmed) == .unchanged { return }
         speech = trimmed
         pause.transcriptChanged(trimmed, now: now)
+        if let phrase, phrase.mode == mode(), !trimmed.isEmpty {
+            switch DropEditSpeechProgress.delta(applied: phrase.words, current: trimmed) {
+            case .unchanged:
+                phrase.hasFollowingWords = false
+                return
+            case .continuation(let suffix):
+                // If ASR joins two clauses with a comma ("Friday, no, Thursday"),
+                // reassess the entire instruction before posting the first part.
+                let boundary = trimmed.dropLast(suffix.count).last(where: { !$0.isWhitespace })
+                if boundary != "," && boundary != "，" {
+                    phrase.hasFollowingWords = true
+                    return
+                }
+            case .revised: break
+            }
+        }
         supersede()
     }
 
     private func supersede() {
-        revision &+= 1
-        attempted = nil
+        phrase = nil
         // Never interrupt read-back of a key event that may have landed.
         if !writing {
             operation?.cancel()
@@ -153,35 +183,57 @@ final class DropEditLive {
         guard !stopped, isCurrent() else { return nil }
         pause.microphoneLevel(level, now: now)
         quiet = pause.hasSpeechPause(now: now)
-        guard quiet, !needsOverlap, !speech.isEmpty, !writing else { return nil }
+        guard !needsOverlap, !speech.isEmpty, !writing else { return nil }
         let selected = mode()
-        if attempted == selected { return nil }
-        supersede()
-        let token = revision
-        let snapshot = speech
-        attempted = selected
+        if let phrase, phrase.mode != selected { supersede() }
+        if let phrase {
+            guard !phrase.running else { return nil }
+            if phrase.answer == nil {
+                // wait, failure, acknowledgement or a confirmed write. Only
+                // the new speech can trigger another model request.
+                guard quiet, phrase.hasFollowingWords else { return nil }
+                supersede()
+            } else if !canWrite(phrase) {
+                return nil
+            }
+        }
+        guard quiet || phrase?.answer != nil else { return nil }
+        let command = phrase ?? Phrase(speech, selected)
+        phrase = command
+        command.running = true
+        let snapshot = command.words
         operation = Task { [weak self] in
+            defer { command.running = false }
             guard let self, let context = await self.session.claim(turnID: self.turnID),
-                  self.canApply(token, selected), !context.mayHavePosted else { return }
+                  self.isActive(command), !context.mayHavePosted else { return }
             self.bound = context
             guard await self.session.prepare(context) == .ready, !context.isNewDraft,
-                  self.canApply(token, selected), let input = Self.input(for: snapshot, in: context, mode: selected) else { return }
-            guard let answer = try? await input.validated(self.infer(input, context, selected)),
-                  self.canApply(token, selected), !context.closed else { return }
+                  self.isActive(command), let input = Self.input(for: snapshot, in: context, mode: selected) else {
+                command.answer = nil
+                return
+            }
+            if command.answer == nil {
+                command.answer = try? await input.validated(self.infer(input, context, selected))
+            }
+            guard let answer = command.answer, self.isActive(command), !context.closed else { return }
             // An acknowledgement is complete. Consume it once, without
             // writing, and never prepend it to the next dictated sentence.
             if answer.action == .noChange ||
                 (answer.action == .edit && answer.text.utf16.elementsEqual(context.target.previousDictation.utf16)) {
+                command.answer = nil
                 context.liveMode = selected
                 context.liveSpeech = snapshot
                 context.continuationOnly = false
                 return
             }
-            guard self.engine.canPostLiveEdit else { return }
+            // Hold the answer across a brief noise or modifier. If the
+            // recognizer corrects this phrase, receive() retires it.
+            guard self.canWrite(command) else { return }
+            command.answer = nil
             self.writing = true
             defer { self.writing = false }
             let applied = await self.session.applyLive(answer, to: context, using: self.engine) { [weak self] in
-                self?.canApply(token, selected) == true
+                self?.isActive(command) == true && (self?.quiet == true || command.hasFollowingWords)
             }
             if applied {
                 if !input.rebased && answer.action != .append { context.continuationOnly = false }
@@ -191,13 +243,21 @@ final class DropEditLive {
                 self.unconfirmedSpeech = snapshot
                 context.liveUnconfirmed = answer
                 self.stop()
+            } else if self.isActive(command), !self.canWrite(command) {
+                command.answer = answer
             }
         }
         return operation
     }
 
-    private func canApply(_ token: Int, _ selected: TranscriptionMode) -> Bool {
-        quiet && !stopped && revision == token && isCurrent() && mode() == selected && !Task.isCancelled
+    private func isActive(_ command: Phrase) -> Bool {
+        !stopped && phrase === command && isCurrent() && mode() == command.mode && !Task.isCancelled
+    }
+
+    private func canWrite(_ command: Phrase) -> Bool {
+        // Once the recognizer has confirmed the earlier phrase and begun
+        // another, the speaker need not fall silent a second time.
+        engine.canPostLiveEdit && (quiet || command.hasFollowingWords)
     }
 
     /// Revoke the write permission synchronously at the gesture, before

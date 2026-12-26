@@ -205,10 +205,11 @@ final class AutoPasteEngine {
 
     private let flagsState: FlagsStateFn
 
-    /// A hold shortcut can keep a modifier down for the entire recording.
-    /// Do not start a clipboard transaction or poll for it on the main actor.
+    /// A held modifier or Shot can temporarily own input. Leave the answer
+    /// with the live phrase until it can recheck the original field.
     var canPostLiveEdit: Bool {
-        flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
+        !AppState.shared.screenshotActive &&
+            flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
     }
     private let frontmostAppInfo: FrontmostAppInfoFn
     private let activate: ActivateFn
@@ -539,6 +540,11 @@ final class AutoPasteEngine {
             }
             return await insertPreservingRemoteCopy(text, formatting: formatting, target: target, generation: generation)
         case let .local(saved, handedOver):
+            // Shot may have opened while waiting for the previous paste.
+            if editSelection != nil, AppState.shared.screenshotActive {
+                if handedOver, let claim { giveBack(claim, after: "failure") }
+                return false
+            }
             snapshot = saved
             inherited = handedOver
         }

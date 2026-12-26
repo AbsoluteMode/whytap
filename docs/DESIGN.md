@@ -1868,10 +1868,10 @@ App and harness connections retain their own confirmation. Ordinary Case
 key requests use a two-row capsule at the existing Edge or notch location.
 Agent action prompts keep their own review and choices.
 
-- Explicit key-use decisions reuse the Agent mark for 3.25 s.
-  Allow and temporary access show a green check in the right wing. Deny
-  shows a circled red cross, centered in a single 70 pt capsule on idle
-  Edge without the orb. The notch keeps the mark in the right wing.
+- Explicit key-use decisions show for 3.25 s. On idle Edge, center one
+  mark in a 70 pt capsule without the orb. Allow and temporary access show
+  a plain green check. Deny keeps the circled red cross. The notch keeps
+  the original circled marks in the right wing.
   A new question replaces the mark immediately. Agent, meeting, update and
   mode statuses take priority. Automatic grants and technical dismissals stay
   silent. Connecting a harness keeps its separate confirmation.

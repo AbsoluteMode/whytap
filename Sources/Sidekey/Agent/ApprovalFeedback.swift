@@ -75,6 +75,7 @@ struct ApprovalFeedback {
 
 struct ApprovalMark: View {
     let frame: ApprovalFeedback.Frame
+    var showsRing = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -85,8 +86,10 @@ struct ApprovalMark: View {
             let ink = frame.allow
                 ? Color(.sRGB, red: 96/255, green: 188/255, blue: 98/255)
                 : Color(.sRGB, red: 226/255, green: 91/255, blue: 81/255)
-            let ring = Path(ellipseIn: CGRect(x: 7, y: 7, width: 86, height: 86))
-            context.stroke(ring, with: .color(ink), lineWidth: 6.8)
+            if showsRing {
+                let ring = Path(ellipseIn: CGRect(x: 7, y: 7, width: 86, height: 86))
+                context.stroke(ring, with: .color(ink), lineWidth: 6.8)
+            }
             drawSymbol(in: &context, ink: ink)
         }
         .opacity(frame.opacity(reduceMotion: reduceMotion))

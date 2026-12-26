@@ -81,6 +81,88 @@ final class TodoFloatingPanelTests: XCTestCase {
         }
     }
 
+    func testProjectsInBothHostsWithNativeReturnAndLongNames() async throws {
+        _ = NSApplication.shared
+        let store = PlannerStore(url: directory.appendingPathComponent("planner.json"))
+        let model = TodoHoverModel(store: store)
+        model.begin()
+        let screen = desktop
+        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
+                                                screens: { [screen] }, present: { _ in })
+        let source = NSPanel(contentRect: CGRect(x: -21800, y: -21400, width: 310, height: 290),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        source.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: TodoHoverView(model: model, controller: controller, onBack: {})
+            .background(Color(white: 0.13)).environment(\.colorScheme, .dark))
+        source.contentView = host
+        defer { controller.dock(); source.contentView = nil; source.close() }
+        func fields(_ view: NSView) -> [NSTextField] {
+            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
+        }
+        func submit(_ value: String, in window: NSWindow) async throws {
+            let field = try XCTUnwrap(fields(try XCTUnwrap(window.contentView)).first { $0.isEditable })
+            XCTAssertTrue(window.makeFirstResponder(field))
+            field.stringValue = value
+            field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+            XCTAssertTrue(field.sendAction(field.action, to: field.target))
+            try await Task.sleep(for: .milliseconds(50))
+            window.makeFirstResponder(nil)
+        }
+        model.showProjects(.filter)
+        try await render(source, "projects-first")
+        try await submit("Whytap", in: source)
+        XCTAssertEqual(model.filter, .named("Whytap"))
+        try await render(source, "projects-empty")
+        try await submit("Проверить новый экран", in: source)
+        let id = try XCTUnwrap(model.tasks.first?.id)
+        XCTAssertEqual(model.tasks.first?.project, "Whytap")
+        model.showProjects(.filter)
+        model.projectDraft = "Подготовка материалов для декабрьской встречи"
+        model.createProject()
+        for title in ["Согласовать текст", "Проверить правки в макете", "Подготовить отчёт", "Разослать участникам"] {
+            model.draft = title
+            XCTAssertTrue(model.submit())
+        }
+        let long = model.filter
+        try await render(source, "projects-long")
+        model.showProjects(.filter)
+        try await render(source, "projects-chooser")
+        model.chooseProject(.all)
+        try await render(source, "projects-all")
+        model.chooseProject(.named("Whytap"))
+        controller.detach(from: source.frame, moving: false, leaveIsland: { model.end() })
+        source.contentView = nil
+        let panel = try XCTUnwrap(controller.panel)
+        try await render(panel, "projects-detached-one")
+        let one = panel.frame
+        model.showProjects(.filter)
+        try await render(panel, "projects-detached-chooser")
+        model.chooseProject(long)
+        try await render(panel, "projects-detached-long")
+        XCTAssertEqual(panel.frame.maxY, one.maxY)
+        XCTAssertGreaterThanOrEqual(panel.frame.height, one.height)
+        model.chooseProject(.named("Whytap"))
+        try await render(panel, "projects-detached-back")
+        XCTAssertEqual(panel.frame.height, one.height, accuracy: 1)
+        model.toggleOpened(id)
+        try await render(panel, "projects-expanded")
+        model.showProjects(.move(id))
+        try await render(panel, "projects-move")
+        try await submit("Обзор", in: panel)
+        XCTAssertTrue(model.tasks.isEmpty)
+        model.chooseProject(.named("Обзор"))
+        XCTAssertEqual(model.tasks.map(\.id), [id])
+        try await render(panel, "projects-after-move")
+        model.toggle(id)
+        try await render(panel, "projects-after-complete")
+        model.showingHistory = true
+        try await render(panel, "projects-history")
+        XCTAssertLessThanOrEqual(panel.frame.height, one.height)
+        model.showingHistory = false
+        try await render(panel, "projects-after-history")
+        XCTAssertEqual(panel.frame.height, one.height, accuracy: 1)
+    }
+
     func testOneDragMovesTheLiveListAndReturnsTheEditorWithoutActivation() async throws {
         _ = NSApplication.shared
         var activity: [Bool] = []

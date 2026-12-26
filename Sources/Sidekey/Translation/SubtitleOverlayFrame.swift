@@ -17,10 +17,6 @@ enum SubtitleOverlayFrame {
     static let minimumSize = NSSize(width: 480, height: 150)
     /// The transparent band around the box, where its shadow falls.
     static let margin: CGFloat = 10
-    /// How far inside the box's edge a press still resizes instead of moving.
-    static let grip: CGFloat = 6
-    /// Along an edge, this close to a corner a press resizes both ways.
-    static let cornerGrip: CGFloat = 18
     /// The overlay starts this far above the bottom of the visible frame.
     static let bottomInset: CGFloat = 72
 
@@ -49,12 +45,7 @@ enum SubtitleOverlayFrame {
         var frame: NSRect
     }
 
-    /// Which edges a press moves: -1 the left or bottom edge, 1 the right or
-    /// top edge, 0 neither.
-    struct Handle: Equatable {
-        var horizontal: Int
-        var vertical: Int
-    }
+    typealias Handle = PanelResizeHandle
 
     /// The usual place: centred at the bottom of `screen`, `size` clamped to it.
     static func defaultFrame(size: NSSize = defaultSize, on screen: NSRect) -> NSRect {
@@ -137,74 +128,19 @@ enum SubtitleOverlayFrame {
         defaults.set(value, forKey: defaultsKey)
     }
 
-    /// The handle under `point` (window coordinates, origin bottom-left) of a
-    /// panel this big: the margin and a `grip` inside the box's edge resize;
-    /// near a corner both ways. Nil inside the box, where a press moves it.
     static func handle(at point: NSPoint, in size: NSSize) -> Handle? {
-        let box = NSRect(origin: .zero, size: size).insetBy(dx: margin, dy: margin)
-        let reach = box.insetBy(dx: grip, dy: grip)
-        guard NSRect(origin: .zero, size: size).contains(point), !reach.contains(point) else { return nil }
-        // `contains` excludes the right and top edges, so they resize too.
-        var horizontal = point.x < reach.minX ? -1 : point.x >= reach.maxX ? 1 : 0
-        var vertical = point.y < reach.minY ? -1 : point.y >= reach.maxY ? 1 : 0
-        // Near a corner along one edge: both ways, as a window's corner.
-        if horizontal != 0, vertical == 0 {
-            if point.y < box.minY + cornerGrip { vertical = -1 } else if point.y > box.maxY - cornerGrip { vertical = 1 }
-        } else if vertical != 0, horizontal == 0 {
-            if point.x < box.minX + cornerGrip { horizontal = -1 } else if point.x > box.maxX - cornerGrip { horizontal = 1 }
-        }
-        return Handle(horizontal: horizontal, vertical: vertical)
+        Handle.hit(point, in: size, margin: margin)
     }
 
-    /// `start` resized by dragging `handle` by `delta` (screen points, y up):
-    /// the opposite edges stay put, the size never goes below `minimumSize`
-    /// and the moving edges stop at `screen`'s edges.
+    /// Keep the opposite edges fixed, including after hitting a size limit.
     static func resized(_ start: NSRect, handle: Handle, by delta: CGVector, within screen: NSRect) -> NSRect {
-        var frame = start
-        let minimumWidth = min(minimumSize.width, start.width)
-        let minimumHeight = min(minimumSize.height, start.height)
-        switch handle.horizontal {
-        case 1:
-            frame.size.width = min(max(start.width + delta.dx, minimumWidth), max(minimumWidth, screen.maxX - start.minX))
-        case -1:
-            frame.size.width = min(max(start.width - delta.dx, minimumWidth), max(minimumWidth, start.maxX - screen.minX))
-            frame.origin.x = start.maxX - frame.width
-        default: break
-        }
-        switch handle.vertical {
-        case 1:
-            frame.size.height = min(max(start.height + delta.dy, minimumHeight), max(minimumHeight, screen.maxY - start.minY))
-        case -1:
-            frame.size.height = min(max(start.height - delta.dy, minimumHeight), max(minimumHeight, start.maxY - screen.minY))
-            frame.origin.y = start.maxY - frame.height
-        default: break
-        }
-        return frame
+        PanelResize(handle: handle, start: start, pointer: .zero, screen: screen)
+            .frame(at: CGPoint(x: delta.dx, y: delta.dy), minimum: minimumSize, maximumHeight: screen.height)
     }
 
     /// `start` moved by `delta`, kept on the display the pointer is on.
     static func moved(_ start: NSRect, by delta: CGVector, within screen: NSRect) -> NSRect {
         clamped(start.offsetBy(dx: delta.dx, dy: delta.dy), to: screen)
-    }
-
-    /// The cursor that says what a press there does.
-    static func cursor(for handle: Handle) -> NSCursor {
-        if #available(macOS 15.0, *) {
-            let position: NSCursor.FrameResizePosition
-            switch (handle.horizontal, handle.vertical) {
-            case (-1, 1): position = .topLeft
-            case (1, 1): position = .topRight
-            case (-1, -1): position = .bottomLeft
-            case (1, -1): position = .bottomRight
-            case (-1, _): position = .left
-            case (1, _): position = .right
-            case (_, 1): position = .top
-            default: position = .bottom
-            }
-            return NSCursor.frameResize(position: position, directions: .all)
-        }
-        return handle.horizontal != 0 && handle.vertical == 0 ? .resizeLeftRight
-            : handle.horizontal == 0 ? .resizeUpDown : .crosshair
     }
 }
 
@@ -233,32 +169,41 @@ final class SubtitleOverlayFrameTracker: NSResponder {
     private var drag: Drag?
     private var startFrame = NSRect.zero
     private var startPoint = NSPoint.zero
-    private var showsResizeCursor = false
+    var resizeHint: PanelResizeHint? { hitTargets?.resizeHint }
+    var setCursor: (NSCursor) -> Void = { $0.set() }
+    private var resizeCursor: NSCursor?
 
     /// True while a move or resize is in progress.
     var isTracking: Bool { drag != nil }
 
-    func cancel() { drag = nil }
+    func cancel() {
+        drag = nil
+        showGrip(nil)
+    }
 
     /// Handles a mouse event aimed at the overlay's frame; true when consumed.
     func handle(_ event: NSEvent, in window: NSWindow) -> Bool {
         guard isEnabled else { return false }
         switch event.type {
         case .leftMouseDown:
-            drag = nil
-            guard !event.modifierFlags.contains(.control) else { return false }
+            if drag != nil { cancel() }
             let point = event.locationInWindow
+            guard !event.modifierFlags.contains(.control), !isControl(point, in: window) else {
+                showGrip(nil)
+                return false
+            }
             if let handle = SubtitleOverlayFrame.handle(at: point, in: window.frame.size) {
                 drag = .resize(handle)
-            } else if hitTargets?.isControl(at: point, in: window) == true {
-                return false
+                showGrip(handle, at: point)
             } else {
+                showGrip(nil)
+                guard NSRect(origin: .zero, size: window.frame.size).contains(point) else { return false }
                 drag = .move
             }
             startFrame = window.frame
             startPoint = window.convertPoint(toScreen: point)
             return true
-        case .leftMouseDragged:
+        case .leftMouseDragged, .leftMouseUp:
             guard let drag else { return false }
             let point = window.convertPoint(toScreen: event.locationInWindow)
             let delta = CGVector(dx: point.x - startPoint.x, dy: point.y - startPoint.y)
@@ -268,47 +213,74 @@ final class SubtitleOverlayFrameTracker: NSResponder {
             case .move:
                 let screen = screens.first { $0.contains(point) }
                     ?? SubtitleOverlayFrame.screen(for: startFrame, among: screens) ?? startFrame
-                frame = SubtitleOverlayFrame.moved(startFrame, by: delta, within: screen)
+                // A plain click must not expand a compact setup panel.
+                frame = point == startPoint ? startFrame : SubtitleOverlayFrame.moved(startFrame, by: delta, within: screen)
             case .resize(let handle):
                 let screen = SubtitleOverlayFrame.screen(for: startFrame, among: screens) ?? startFrame.union(window.frame)
                 frame = SubtitleOverlayFrame.resized(startFrame, handle: handle, by: delta, within: screen)
             }
             if frame != window.frame { window.setFrame(frame, display: true) }
+            if event.type == .leftMouseUp {
+                self.drag = nil
+                if window.frame != startFrame { didFinish(window.frame) }
+                hover(at: window.convertPoint(fromScreen: point), in: window)
+            }
             return true
-        case .leftMouseUp:
-            guard drag != nil else { return false }
-            drag = nil
-            if window.frame != startFrame { didFinish(window.frame) }
-            return true
+        case .mouseMoved, .cursorUpdate:
+            hover(at: event.locationInWindow, in: window)
+            return false
         default:
             return false
         }
     }
 
-    // MARK: Cursor (a tracking area on the content view, active while inactive)
-
+    // A non-key panel may receive tracking events while macOS still
+    // displays the foreground app's cursor. The grip stays visible either way.
     func install(on view: NSView) {
+        view.window?.acceptsMouseMovedEvents = true
         view.addTrackingArea(NSTrackingArea(rect: .zero,
                                             options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                             owner: self, userInfo: nil))
     }
 
-    override func mouseMoved(with event: NSEvent) { updateCursor(event) }
-    override func mouseEntered(with event: NSEvent) { updateCursor(event) }
-
-    override func mouseExited(with event: NSEvent) {
-        if showsResizeCursor, drag == nil { NSCursor.arrow.set() }
-        showsResizeCursor = false
+    override func mouseMoved(with event: NSEvent) {
+        guard let window = resizeHint?.window else { return }
+        let point = event.windowNumber == window.windowNumber
+            ? event.locationInWindow : window.mouseLocationOutsideOfEventStream
+        hover(at: point, in: window)
     }
 
-    private func updateCursor(_ event: NSEvent) {
-        guard isEnabled, drag == nil, let window = event.window else { return }
-        if let handle = SubtitleOverlayFrame.handle(at: event.locationInWindow, in: window.frame.size) {
-            SubtitleOverlayFrame.cursor(for: handle).set()
-            showsResizeCursor = true
-        } else if showsResizeCursor {
-            NSCursor.arrow.set()
-            showsResizeCursor = false
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+
+    override func mouseExited(with event: NSEvent) {
+        if drag == nil { showGrip(nil) }
+    }
+
+    private func isControl(_ point: NSPoint, in window: NSWindow) -> Bool {
+        hitTargets?.isControl(at: point, in: window) == true
+    }
+
+    private func hover(at point: CGPoint, in window: NSWindow) {
+        guard isEnabled, drag == nil else { return }
+        guard let handle = SubtitleOverlayFrame.handle(at: point, in: window.frame.size),
+              !isControl(point, in: window) else {
+            showGrip(nil)
+            return
+        }
+        showGrip(handle, at: point)
+    }
+
+    private func showGrip(_ handle: SubtitleOverlayFrame.Handle?, at point: CGPoint = .zero) {
+        if let hint = resizeHint {
+            hint.show(handle, at: hint.convert(point, from: nil), pressed: handle != nil && drag != nil)
+        }
+        if let handle {
+            let cursor = handle.cursor
+            resizeCursor = cursor
+            setCursor(cursor)
+        } else if let previous = resizeCursor {
+            resizeCursor = nil
+            if NSCursor.current === previous { setCursor(.arrow) }
         }
     }
 }

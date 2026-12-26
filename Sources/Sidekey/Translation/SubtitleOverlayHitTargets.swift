@@ -29,6 +29,9 @@ final class SubtitleOverlayHitTargets: ObservableObject {
     /// (`SubtitleOverlayFrameTracker`).
     enum Control: Hashable { case close, session, copy, latest, controls, fix, audio }
 
+    /// The view belongs in the SwiftUI overlay so its layer survives caption updates.
+    lazy var resizeHint = PanelResizeHint(frame: .zero)
+
     /// The buttons this dispatches on the first click of a non-key panel.
     static let buttons: [Control] = [.close, .session, .latest, .fix, .audio]
 
@@ -251,4 +254,13 @@ struct SubtitleOverlayHitReporter: NSViewRepresentable {
     static func dismantleNSView(_ view: SubtitleOverlayHitReporterView, coordinator: ()) {
         MainActor.assumeIsolated { view.targets?.unregister(view) }
     }
+}
+
+struct SubtitleResizeOverlay: NSViewRepresentable {
+    let hint: PanelResizeHint
+    func makeNSView(context: Context) -> PanelResizeHint {
+        hint.cornerRadius = 14
+        return hint
+    }
+    func updateNSView(_ view: PanelResizeHint, context: Context) {}
 }

@@ -1,0 +1,128 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class EdgeDragScrollTests: XCTestCase {
+    private let tools: [HoverTool] = [.notes, .clipboard, .monitor, .inputLang, .help, .tasks, .dropMode]
+    private let area = CGRect(x: -30000, y: -30000, width: 1440, height: 900)
+
+    func testScrollBandsFollowTheEndSlotsAndIgnoreUnrelatedControls() throws {
+        for side in [IslandPosition.right, .left] {
+            for size in [area.size, CGSize(width: 336, height: 600), CGSize(width: 800, height: 245)] {
+                let frame = CGRect(origin: area.origin, size: size)
+                let layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5), slots: tools,
+                                           in: frame, offset: 1, search: EdgeFanSearch(savedOffset: 1))
+                let source = layout.tools[2]
+                let r = layout.rect(.tool(source), open: true)
+                let start = CGPoint(x: r.midX, y: r.midY)
+                var lift = EdgeToolDrag(source: source, start: start, cursor: start, pickup: layout)
+                for step in [-1, 1] {
+                    let end = step == 1 ? layout.tools[4] : layout.tools[0]
+                    let slot = layout.rect(.tool(end), open: true)
+                    lift.move(to: CGPoint(x: slot.midX, y: slot.midY + CGFloat(step) * 7), in: layout)
+                    let slow = try XCTUnwrap(lift.edge)
+                    lift.move(to: CGPoint(x: slot.midX, y: slot.midY - CGFloat(step) * 14), in: layout)
+                    let fast = try XCTUnwrap(lift.edge)
+                    XCTAssertEqual(lift.destination, end)
+                    XCTAssertEqual(fast.step, step)
+                    XCTAssertLessThan(fast.interval, slow.interval)
+                    XCTAssertGreaterThanOrEqual(fast.interval, .milliseconds(230))
+                    XCTAssertLessThan(slow.interval, .milliseconds(500))
+                    for target in [EdgeFanTarget.add, .orb, .search, .tool(source)] {
+                        let other = layout.rect(target, open: true)
+                        lift.move(to: CGPoint(x: other.midX, y: other.midY), in: layout)
+                        XCTAssertNil(lift.edge)
+                        XCTAssertNil(lift.destination)
+                    }
+                    lift.move(to: CGPoint(x: -1, y: slot.midY), in: layout)
+                    XCTAssertNil(lift.edge)
+                    XCTAssertNil(lift.destination)
+                }
+            }
+        }
+    }
+
+    /// Drive the offscreen AppKit panel once per pointer movement. The long
+    /// stretches of this drag deliberately deliver no events at all.
+    func testOneGrabTraversesBothEndsAndStopsInTheMiddle() async throws {
+        for side in [IslandPosition.right, .left] {
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let store = HoverLayoutStore(defaults: defaults)
+            store.replaceEditableSlots(with: tools + [.meetingRecord])
+            store.removeEdgeTool(.settings)
+            let saved = store.edgeTools
+            let state = AppState()
+            state.updateMeetingRecordingState(audioLevel: 0, duration: 7, paused: false)
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                            agentProviderBrand: { nil })
+            let panel = EdgeFanPanel(flow: flow, store: store, appState: state)
+            defer { panel.hideFan(); panel.close() }
+            let anchor = EdgeAnchor(side: side, fraction: 0.5)
+            let visible = side == .left ? CGRect(origin: area.origin, size: CGSize(width: 336, height: 600)) : area
+            panel.present(anchor: anchor, visible: visible, status: .init(permitsHover: true, recording: true, dimmed: false))
+            panel.openFan(at: anchor.orbCenter(in: visible))
+            let model = try XCTUnwrap(panel.contentView as? NSHostingView<EdgeFanView>).rootView.model
+            panel.onAction = { _ in XCTFail("Dragging should never run a command") }
+            model.scroll(2)
+            let initial = panel.currentLayout
+            XCTAssertEqual(initial.window.offset, 2)
+            let r = initial.rect(.tool(.dropMode), open: true)
+            let first = initial.rect(.tool(initial.tools[0]), open: true)
+            let last = CGPoint(x: r.midX, y: r.midY)
+            let top = CGPoint(x: first.midX, y: first.maxY - 3)
+            let bottom = CGPoint(x: last.x, y: r.minY + 3)
+            let center = CGPoint(x: last.x, y: (r.midY + first.midY) / 2)
+            func send(_ type: NSEvent.EventType, _ p: CGPoint) throws {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                panel.sendEvent(event)
+            }
+            func reach(_ goal: Int) async throws {
+                let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+                while panel.currentLayout.window.offset != goal, ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(15))
+                }
+                XCTAssertEqual(panel.currentLayout.window.offset, goal)
+                let lift = try XCTUnwrap(model.lift)
+                XCTAssertEqual(model.visibleButtons.filter { $0 == .tool(.dropMode) }.count, 1)
+                let held = lift.frame(in: model.displayed, magnified: true)
+                XCTAssertTrue(CGRect(origin: .zero, size: initial.size).contains(held))
+                XCTAssertFalse(held.intersects(model.displayed.rect(.add, open: true)))
+                XCTAssertEqual(store.edgeTools, saved)
+            }
+            try send(.leftMouseDown, last)
+            try send(.leftMouseDragged, top)
+            XCTAssertEqual(panel.currentLayout.window.offset, 2)
+            try await reach(1)
+            try send(.leftMouseDragged, center)
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertEqual(panel.currentLayout.window.offset, 1)
+            try send(.leftMouseDragged, top)
+            try await reach(0)
+            XCTAssertEqual(model.displayed.tools.first, .dropMode)
+            try send(.leftMouseDragged, bottom)
+            try await reach(2)
+            XCTAssertEqual(model.displayed.tools.last, .dropMode)
+            try send(.leftMouseDragged, top)
+            try await reach(1)
+            model.searchCommand(.cancel)
+            try send(.leftMouseUp, top)
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertNil(model.lift)
+            XCTAssertEqual(panel.currentLayout.window.offset, 2)
+            XCTAssertEqual(store.edgeTools, saved)
+            try send(.leftMouseDown, last)
+            try send(.leftMouseDragged, top)
+            try await reach(0)
+            try send(.leftMouseUp, top)
+            XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, [.dropMode] + saved.filter { $0 != .dropMode })
+            XCTAssertEqual(panel.currentLayout.labels, initial.labels)
+            XCTAssertEqual(store.slots, saved + [.settings])
+        }
+    }
+}

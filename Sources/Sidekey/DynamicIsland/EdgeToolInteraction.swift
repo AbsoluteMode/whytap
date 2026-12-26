@@ -47,6 +47,41 @@ struct EdgeToolDrag: Equatable {
     let pickup: EdgeFanLayout
     var destination: HoverTool?
 
+    struct ScrollEdge: Equatable {
+        let step: Int
+        let entryX: CGFloat
+        let interval: Duration
+    }
+    private(set) var edge: ScrollEdge?
+
+    /// Track the first and last command slots, not the panel edges. Search,
+    /// the ring and Add never scroll the list. An incoming label can be
+    /// shorter, so keep the original grip valid while the list slides.
+    private mutating func trackEdge(in layout: EdgeFanLayout, hit: EdgeFanTarget?) -> Bool {
+        let previous = edge
+        edge = nil
+        guard !layout.anchor.side.horizontal, layout.window.maxOffset > 0 else { return false }
+        for step in [-1, 1] {
+            guard let tool = step < 0 ? layout.tools.first : layout.tools.last,
+                  layout.window.canMove(tool), hit == nil || hit == .tool(tool) else { continue }
+            let slot = layout.rect(.tool(tool), open: true)
+            let depth = CGFloat(step) * (slot.midY - cursor.y)
+            let half = slot.height / 2
+            guard (-half / 2 ... half + 4).contains(depth) else { continue }
+            let grip = previous?.step == step ? previous?.entryX : nil
+            let straight = layout.singleColumn && abs(cursor.x - start.x) <= half
+            guard straight || (slot.minX...slot.maxX).contains(cursor.x)
+                    || grip.map({ abs(cursor.x - $0) <= half }) == true else { continue }
+            let fraction = min(1, (depth + half / 2) / (1.5 * half))
+            // Let the previous row finish its 230 ms entrance even at full speed.
+            edge = ScrollEdge(step: step, entryX: grip ?? cursor.x,
+                              interval: .milliseconds(450 - 210 * fraction))
+            if tool != source { destination = tool }
+            return true
+        }
+        return false
+    }
+
     /// Constrain the picture, never the drop point. Releasing outside the
     /// command strip must still cancel the move.
     func frame(in layout: EdgeFanLayout, magnified: Bool) -> CGRect {
@@ -87,8 +122,13 @@ struct EdgeToolDrag: Equatable {
         cursor = point
         destination = nil
         guard layout.window.canMove(source), (0...layout.size.width).contains(point.x),
-              (0...layout.size.height).contains(point.y) else { return }
-        if let hit = layout.target(at: point, open: true) {
+              (0...layout.size.height).contains(point.y) else {
+            edge = nil
+            return
+        }
+        let hit = layout.target(at: point, open: true)
+        if trackEdge(in: layout, hit: hit) { return }
+        if let hit {
             if case .tool(let tool) = hit, source != tool, layout.window.canMove(tool) { destination = tool }
             return
         }

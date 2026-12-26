@@ -19,7 +19,7 @@ struct NotifyPanelRoot: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             if let event = hub.current, let deadline = hub.deadline {
-                IslandNotificationPill(event: event, deadline: deadline,
+                IslandNotificationPill(event: event, deadline: deadline, isTask: hub.showingTask,
                     duration: event.resolvedDuration, onTap: { activate(event) },
                     onHoverChanged: { hover($0, event: event) }, side: edgeSide)
                     .fixedSize(horizontal: true, vertical: false)

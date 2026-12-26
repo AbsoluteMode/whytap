@@ -2,8 +2,8 @@ import Combine
 import Foundation
 
 // WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
-/// The collapsed widget owns presentation. Notify owns the local history and
-/// sound. A repeated transition after a real status change is a new arrival.
+/// Only the live banner has a click action. The archive retains a single
+/// transition even after the collapsed session has ended.
 @MainActor
 final class TaskStatusNotifications: ObservableObject {
     static let shared = TaskStatusNotifications(defaults: .standard, hub: .shared)
@@ -15,15 +15,22 @@ final class TaskStatusNotifications: ObservableObject {
     @Published var enabled: Bool {
         didSet {
             defaults.set(enabled, forKey: Self.enabledKey)
-            if !enabled { queue?.clear() }
+            if !enabled { endSession() }
         }
     }
 
     private let defaults: UserDefaults
     private let hub: LocalNotificationHub
-    private weak var queue: TodoCompactNotices?
+    struct Banner {
+        let event: LocalNotificationEvent
+        let isCurrent: @MainActor () -> Bool
+        let open: @MainActor () -> Void
+    }
+
+    private var session = UUID()
+    private var visibleIDs: Set<UUID> = []
     private var clearing: AnyCancellable?
-    private var pending: [LocalNotificationEvent] = []
+    private var pending: [(LocalNotificationEvent, Banner)] = []
     private var recording = false
 
     init(defaults: UserDefaults, hub: LocalNotificationHub) {
@@ -32,7 +39,7 @@ final class TaskStatusNotifications: ObservableObject {
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
         clearing = hub.clearPresentations.sink { [weak self] source in
             guard source == nil || source == Self.sourceID else { return }
-            self?.queue?.clear()
+            self?.endSession()
             self?.pending.removeAll()
         }
     }
@@ -42,22 +49,42 @@ final class TaskStatusNotifications: ObservableObject {
         if saved != enabled { enabled = saved }
     }
 
-    func record(_ changes: [TodoCompactNotice], for queue: TodoCompactNotices) {
-        guard enabled, !changes.isEmpty else { return }
-        self.queue = queue
-        pending.append(contentsOf: changes.map { notice in
-            LocalNotificationEvent(id: Self.sourceID + ":" + UUID().uuidString,
-                source: Self.sourceID, sourceName: "Tasks", title: notice.title,
-                body: "\(notice.previousLabel) → \(notice.currentLabel)", link: nil, timestamp: Date(),
-                customTint: Self.tint, customLogo: Self.logo)
-        })
-        // One writer preserves order across rapid saves. Clear can also drop
-        // queued writes so a cleared event never reappears in history.
-        guard !recording else { return }
+    func endSession() {
+        session = UUID()
+        visibleIDs.removeAll()
+        hub.removeStaleTaskBanners()
+    }
+
+    func record(_ changes: [TodoCompactNotice], visible: TodoCompactSnapshot,
+                open: @escaping @MainActor (TodoCompactStatus?) -> Void) {
+        guard enabled else { return }
+        visibleIDs = Set(visible.entries.keys)
+        hub.removeStaleTaskBanners()
+        for change in changes where visibleIDs.contains(change.taskID) {
+            let event = LocalNotificationEvent(id: Self.sourceID + ":" + UUID().uuidString,
+                source: Self.sourceID, sourceName: "Tasks", title: change.title,
+                body: "\(change.previousLabel) → \(change.currentLabel)", link: nil, timestamp: Date(),
+                customDuration: 3, customTint: Self.tint, customLogo: Self.logo)
+            let group = TodoCompactStatus.classify(change.to)
+            // Same identity, separate display text. A popup never receives
+            // the archived previous label, even through accessibility.
+            let live = LocalNotificationEvent(id: event.id, source: event.source, sourceName: event.sourceName,
+                title: change.currentLabel, body: change.title.split(whereSeparator: \.isWhitespace).joined(separator: " "),
+                link: nil, timestamp: event.timestamp, customDuration: 3)
+            let banner = Banner(event: live, isCurrent: { [weak self, session, id = change.taskID] in
+                guard let self else { return false }
+                return self.session == session && self.visibleIDs.contains(id)
+            }, open: { open(group) })
+            pending.append((event, banner))
+        }
+        // Serialize archive writes across rapid updates. Notify owns the
+        // only presentation queue and its normal hover / dismissal timing.
+        guard !recording, !pending.isEmpty else { return }
         recording = true
         Task {
             while !pending.isEmpty {
-                await hub.receive(pending.removeFirst(), presentation: .taskWidget)
+                let (event, banner) = pending.removeFirst()
+                await hub.receive(event, taskBanner: banner)
             }
             recording = false
         }

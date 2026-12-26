@@ -112,6 +112,34 @@ final class NotifyRenderTests: XCTestCase {
         try render(settings(supervisor), size: NSSize(width: 760, height: 560),
                    to: directory.appendingPathComponent("settings-disabled.png"))
     }
+    func testTasksPillOmitsIconAndTintEvenDuringHover() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let event = LocalNotificationEvent(id: "one", source: TaskStatusNotifications.sourceID,
+            sourceName: "Tasks", title: "На приёмке", body: String(repeating: "Подсветка Edit ", count: 10),
+            link: nil, timestamp: Date(), customDuration: 3, customTint: "#FF0000", customLogo: "star")
+        let pill = IslandNotificationPill(event: event, deadline: Date().addingTimeInterval(3), isTask: true, duration: 3)
+        for hover in [false, true] {
+            let url = directory.appendingPathComponent("pill.png")
+            let view = pill.content(progress: 0.75, hovered: hover)
+                .padding(.trailing, 8).frame(width: 312, height: 36, alignment: .topTrailing)
+            try render(view, size: NSSize(width: 312, height: 36), to: url)
+            let pixels = try pixelBounds(url)
+            XCTAssertGreaterThan(pixels.bounds.minX, 0)
+            XCTAssertLessThan(pixels.bounds.maxX, pixels.size.width)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: url)))
+            var chroma: CGFloat = 0
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.alphaComponent > 0.5 else { continue }
+                    chroma = max(chroma, abs(c.redComponent - c.greenComponent), abs(c.greenComponent - c.blueComponent))
+                }
+            }
+            XCTAssertLessThan(chroma, 0.05)
+        }
+    }
+
     private func pixelBounds(_ url: URL) throws -> (bounds: CGRect, size: CGSize) {
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: url)))
         var minX = bitmap.pixelsWide, minY = bitmap.pixelsHigh, maxX = -1, maxY = -1

@@ -65,16 +65,11 @@ final class TodoCompactNoticeButton: NSButton {
     init(notice: TodoCompactNotice, choose: @escaping (TodoCompactStatus?) -> Void) {
         self.choose = choose
         group = TodoCompactStatus.classify(notice.to)
-        func label(_ status: String?) -> String {
-            let text = TodoCompactStatus.displayLabel(status)
-            if text.isEmpty { return "No status" }
-            return text.contains("_") ? TodoCompactStatus.classify(status)?.title ?? text : text
-        }
         heading = NSAttributedString(string: notice.title.split(whereSeparator: \.isWhitespace).joined(separator: " "),
             attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: NSColor.white])
-        before = NSAttributedString(string: label(notice.from),
+        before = NSAttributedString(string: notice.previousLabel,
             attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.white.withAlphaComponent(0.8)])
-        after = NSAttributedString(string: label(notice.to), attributes: [
+        after = NSAttributedString(string: notice.currentLabel, attributes: [
             .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: group?.color ?? NSColor.white])
         super.init(frame: CGRect(x: 0, y: 0, width: 266, height: 60))
         isBordered = false
@@ -141,11 +136,11 @@ final class TodoCompactNoticeButton: NSButton {
         switch group {
         case .action: TodoCompactButton.drawRequest(at: point)
         case .work: TodoCompactButton.drawActivity(at: point)
-        case .review, nil:
+        case .review: TodoCompactButton.drawReview(at: point)
+        case nil:
             let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .bold)
                 .applying(.init(paletteColors: [tint]))
-            let symbol = group == .review ? "checkmark" : "arrow.right"
-            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+            if let image = NSImage(systemSymbolName: "arrow.right", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
                 let origin = CGPoint(x: point.x - image.size.width / 2, y: point.y - image.size.height / 2)
                 image.draw(in: CGRect(origin: origin, size: image.size))
             }

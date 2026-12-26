@@ -132,10 +132,12 @@ final class NotifyRenderTests: XCTestCase {
         let suite = "NotifyRender." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
-        let meetings = MeetingReadyNotifications(defaults: defaults, hub: LocalNotificationHub(directory: directory))
+        let hub = LocalNotificationHub(directory: directory)
+        let meetings = MeetingReadyNotifications(defaults: defaults, hub: hub)
         let sounds = NotificationSoundSettings(defaults: defaults)
-        return NotificationSourcesGroups(supervisor: supervisor, meetingNotifications: meetings, soundSettings: sounds,
-                                         imageLoader: { NotifyLogoStore.image(named: $0) })
+        return NotificationSourcesGroups(supervisor: supervisor, meetingNotifications: meetings,
+            taskNotifications: TaskStatusNotifications(defaults: defaults, hub: hub),
+            soundSettings: sounds, imageLoader: { NotifyLogoStore.image(named: $0) })
             .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(MacSettingsTheme.bgContent)
     }

@@ -17,6 +17,12 @@ sources:
   - type: user-confirmed
     reference: Show the title and status transition in a card below the counters.
     confirmed_at: 2026-12-24
+  - type: user-confirmed
+    reference: Use Notify history, switch and opt-in sound with one card beside the collapsed widget.
+    confirmed_at: 2026-12-24
+  - type: repository
+    reference: Sources/Sidekey/Notifications/TaskStatusNotifications.swift
+    confirmed_at: 2026-12-24
   - type: repository
     reference: Sources/Sidekey/Planner/TodoCompactNoticePanel.swift
     confirmed_at: 2026-12-24
@@ -51,3 +57,8 @@ arrive before the panel redraws, so reading only the last snapshot would
 lose the first transition. An entry must be an active root in the selected
 list before the write and still visible at delivery. Cancel queued notices
 when the list opens so a new collapsed session starts quietly.
+
+Save accepted transitions in Notify when they arrive. A user opening the
+list during the first card can then find the second event in history.
+Only the widget shows these cards. Giving them to the regular island queue
+would show a second banner for the same change.

@@ -20,6 +20,7 @@ enum SettingsSyncLiveReload {
         if keys.contains(ConfigBackupRegistry.aiRoutingKey) { AIRoutingStore.shared.reloadFromDefaults() }
         if keys.contains(where: { $0.hasPrefix("hotkeys.") }) { HotkeyPreferences.shared.reloadFromDefaults() }
         if keys.contains(HoverLayoutStore.defaultsKey) { HoverLayoutStore.shared.reloadFromDefaults() }
+        if keys.contains(TaskStatusNotifications.enabledKey) { TaskStatusNotifications.shared.reloadFromDefaults() }
         if keys.contains("notifications.sourceSounds") { NotificationSoundSettings.shared.reloadFromDefaults() }
         if keys.contains(BrightnessKeys.defaultsKey) {
             BrightnessKeys.shared.setEnabled(defaults.bool(forKey: BrightnessKeys.defaultsKey))

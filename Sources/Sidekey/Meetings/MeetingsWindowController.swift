@@ -25,8 +25,7 @@ final class MeetingsWindowController: NSWindowController {
             bundleURL: bundleURL,
             bundleAccessRoot: bundleAccessRoot,
             refreshHandler: refreshHandler,
-            deleteHandler: deleteHandler,
-            topBarLeadingInset: 14
+            deleteHandler: deleteHandler
         )
         self.contentController = contentController
 

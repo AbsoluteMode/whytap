@@ -549,7 +549,9 @@ struct ToolboxWorkspace<Header: View, Catalog: View, Tool: View>: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .padding(24)
+        .padding(.horizontal, SettingsBackButton.leadingInset)
+        .padding(.top, SettingsBackButton.titleSpacing)
+        .padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

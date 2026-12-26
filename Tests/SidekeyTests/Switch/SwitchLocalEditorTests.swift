@@ -125,10 +125,11 @@ final class SwitchLocalEditorTests: XCTestCase {
         }
     }
 
-    private func composer() throws -> (Desk, NSTextView) {
+    private func composer(submit: @escaping (String) -> Void = { _ in }) throws -> (Desk, NSTextView) {
         _ = NSApplication.shared
         let panel = IslandAgentComposerPanel()
         panel.layoutForTesting(width: 240, height: 30)
+        panel.setSubmitHandlerForTesting(submit)
         let desk = Desk(window: panel)
         XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
         return (desk, try desk.focus(panel.composerTextViewForTesting))
@@ -137,6 +138,70 @@ final class SwitchLocalEditorTests: XCTestCase {
     func testSharedAgentTextAndGoogleComposerCorrectsAndUndoes() throws {
         let (desk, editor) = try composer()
         desk.verifyCorrectionAndUndo(editor, binding: editor.string)
+    }
+
+    func testReturnSubmitsExactlyOnceWithTheCorrectedLastWordAndNoExtraSpace() throws {
+        for (layout, input, expected) in [
+            (0, "ghbdtn", "привет"), (0, "ghdtn", "привет"), (0, "hello wrold", "hello world"),
+            (0, "great :)", "great :)"), (0, "the .env", "the .env"), (0, "Switcher .", "Switcher."),
+            (1, "лкчше", "лучше"), (1, "првет", "привет"), (0, "ghbdtn!", "привет!"),
+            (1, "привет как?", "привет, как?"), (1, "что ты дмаешь?", "что ты думаешь?"),
+            (1, "Привет ,Вайтап", "Привет, Вайтап"), (1, "привет,я", "привет, я")
+        ] {
+            var submissions: [String] = []
+            let (desk, editor) = try composer { submissions.append($0) }
+            let keyboards = try desk.useMacKeyboards()
+            desk.layout = layout
+            try desk.type(input, keys: layout, using: keyboards)
+            XCTAssertEqual(editor.string, input, input)
+            desk.key(36, "\r")
+            XCTAssertEqual(submissions, [expected], input)
+            XCTAssertFalse(desk.session.canTakeBack)
+            XCTAssertNotEqual(desk.statuses.last?.undoable, true)
+        }
+    }
+
+    func testReturnReconcilesPendingHyphenAndOnlyOurOwnComma() throws {
+        for (input, expected) in [("он сказал что то странное", "он сказал что-то странное"),
+                                  ("он сказал чтонибудь", "он сказал что-нибудь"),
+                                  ("она сказала чтолибо", "она сказала что-либо"),
+                                  ("Что то пошло", "Что-то пошло"),
+                                  ("он сказал, что то странное", "он сказал, что-то странное"),
+                                  ("он сказал что то, что", "он сказал, что то, что")] {
+            var submissions: [String] = []
+            let (desk, _) = try composer { submissions.append($0) }
+            let keyboards = try desk.useMacKeyboards()
+            desk.layout = 1
+            try desk.type(input, keys: 1, using: keyboards)
+            desk.key(36, "\r")
+            XCTAssertEqual(submissions, [expected], input)
+        }
+    }
+
+    func testConsecutiveCorrectionsWithNoPauseInTheComposer() throws {
+        for automatic in [false, true] {
+            for (layout, input, expected) in SwitchKeyDeliveryTests.bursts {
+                let (desk, editor) = try composer()
+                let keyboards = try desk.useMacKeyboards()
+                desk.layout = layout
+                editor.isAutomaticSpellingCorrectionEnabled = automatic
+                try desk.type(input, keys: layout, using: keyboards)
+                XCTAssertEqual(editor.string, expected, input)
+                XCTAssertEqual(editor.selectedRange(), NSRange(location: expected.utf16.count, length: 0))
+            }
+        }
+    }
+
+    func testReturnOnSystemChangedTextLeavesItAloneAndSubmitsOnce() throws {
+        var submissions: [String] = []
+        let (desk, editor) = try composer { submissions.append($0) }
+        desk.typeWord()
+        editor.string = "edited"
+        editor.setSelectedRange(NSRange(location: 6, length: 0))
+        desk.key(36, "\r")
+        XCTAssertEqual(submissions, ["edited"])
+        XCTAssertTrue(desk.statuses.isEmpty)
+        XCTAssertTrue(desk.selections.isEmpty)
     }
 
     func testWritingInComposerPreservesSurroundingTextCaretAndInputSource() throws {

@@ -8,11 +8,16 @@ enum LayoutSpelling {
     /// Never override a real word just because its neighbour is more common.
     private static let slips = [
         "teh": "the", "hte": "the", "adn": "and", "taht": "that", "thier": "their",
+        "jsut": "just", "waht": "what", "dont": "don't",
         "recieve": "receive", "becuase": "because", "beacuse": "because", "tahnks": "thanks",
         "thnak": "thank", "woudl": "would", "shoudl": "should", "coudl": "could",
         "plese": "please", "helllo": "hello", "yuo": "you", "tihs": "this", "tge": "the",
         "wrod": "word", "wrok": "work", "iwll": "will", "plaese": "please", "plase": "please",
         "writting": "writing", "comunication": "communication", "adress": "address",
+        "seperate": "separate", "untill": "until", "occured": "occurred", "realy": "really",
+        "enviroment": "environment", "goverment": "government", "accomodate": "accommodate",
+        "actualy": "actually", "neccessary": "necessary", "necesary": "necessary",
+        "reccomend": "recommend", "probabaly": "probably",
         "tommorow": "tomorrow", "tomorow": "tomorrow", "definately": "definitely",
         "пожалуста": "пожалуйста", "пожалуйсто": "пожалуйста", "спосибо": "спасибо",
         "превет": "привет", "привнт": "привет", "првет": "привет", "приветт": "привет",
@@ -20,14 +25,35 @@ enum LayoutSpelling {
         "здарвствуйте": "здравствуйте", "здраствуйте": "здравствуйте",
         "сейчяс": "сейчас", "потмоу": "потому", "чтбы": "чтобы", "кка": "как",
         "вобще": "вообще", "кстате": "кстати", "вобщем": "в общем",
+        "незнаю": "не знаю", "вообщем": "в общем", "немогу": "не могу", "нехочу": "не хочу",
+        "небуду": "не буду", "ненадо": "не надо",
         "слушайно": "случайно", "здраствуй": "здравствуй", "чуствую": "чувствую",
         "сегодян": "сегодня", "севодня": "сегодня", "проблемма": "проблема", "правельно": "правильно",
         "пожалуйтса": "пожалуйста", "пердложение": "предложение", "опечтка": "опечатка", "опечатак": "опечатка",
     ]
 
     static func isCommonSlip(_ token: String) -> Bool {
-        slips[String(token.prefix(while: \.isLetter)).lowercased()] != nil
+        let key = token.prefix(while: \.isLetter).lowercased()
+        return slips[key] != nil || particles[key] != nil
     }
+
+    /// Decide the hyphen before considering spaces. A bare conjunction
+    /// «либо» and the ending in «будто» are not indefinite pronouns.
+    private static let particles: [String: String] = {
+        let bases = ["кто", "кого", "кому", "кем", "ком", "что", "чего", "чему", "чем", "чём",
+                     "какой", "какая", "какое", "какие", "какого", "какую", "какому", "каким", "каком",
+                     "каких", "какими", "чей", "чья", "чьё", "чьи", "где", "куда", "откуда", "когда",
+                     "как", "почему", "зачем", "сколько"]
+        var results: [String: String] = [:]
+        for base in bases {
+            for suffix in ["нибудь", "либо", "то"] { results[base + suffix] = base + "-" + suffix }
+        }
+        for base in ["кто", "кого", "кому", "кем", "что", "чего", "чему", "чем", "где", "куда", "как",
+                     "когда", "какой", "какая", "какое", "какие", "какую", "какого", "каких"] {
+            results["кое" + base] = "кое-" + base
+        }
+        return results
+    }()
 
     /// Inserting one space must explain the entire token. A valid word
     /// always wins. Don't guess between similarly frequent readings such
@@ -38,7 +64,7 @@ enum LayoutSpelling {
         let limit = LayoutLanguageModel.maxFragmentLength
         guard (5...2 * limit).contains(n), word.dropFirst().allSatisfy(\.isLowercase) else { return nil }
         let lower = word.lowercased()
-        guard !model.acceptsSpelling(lower) else { return nil }
+        guard !model.acceptsSpelling(lower), particles[lower] == nil else { return nil }
         // The first letter can be a preposition. Deleting the next
         // letter instead can change the speaker's meaning («с тобой»).
         if model.russianForms != nil, lower.first == "с",
@@ -64,7 +90,7 @@ enum LayoutSpelling {
         }
         guard let (left, right, a, b) = best, top - next >= 1, left != right,
               min(a, b) >= -5.9, max(a, b) >= -4.35, right.count >= 3,
-              !hasLongRepeat(Array(lower)) else { return nil }
+              !hasLongRepeat(Array(lower)), left != "кое", right != "нибудь", right != "либо" else { return nil }
         // A pair of known words can also be a name or an inflected
         // compound. Require independent word use and a better explanation
         // of the letters at the boundary. English compounds need stronger
@@ -73,6 +99,9 @@ enum LayoutSpelling {
         let end = model.standaloneScore(right, frequency: b, prefix: false)
         let gain = model.spelling(left) + model.spelling(right) - model.spelling(lower)
         if model.script == .latin {
+            // The base verb can be in the dictionary without its third
+            // person form. Splitting "outruns" into "out runs" loses it.
+            if lower.hasSuffix("s"), model.knows(String(lower.dropLast())) { return nil }
             guard left.count >= 3, min(a, b) >= -4.6, max(a, b) >= -3.8,
                   max(a, b) >= -3.35 || gain >= 1, !model.knows(lower + "s") else { return nil }
             if ["hello", "thank", "thanks"].contains(left) {
@@ -117,15 +146,30 @@ enum LayoutSpelling {
     }
 
     static func corrected(_ word: String, model: LayoutLanguageModel, after previous: String? = nil) -> String? {
-        guard (3...16).contains(word.count), word.dropFirst().allSatisfy(\.isLowercase) else { return nil }
+        guard (3...16).contains(word.count) else { return nil }
         let lower = word.lowercased()
-        guard let fix = slips[lower] ?? inferred(lower, capitalized: word != lower, model: model, after: previous)
+        guard !model.protectsInput(lower) else { return nil }
+        // A late Shift release affects exactly the second character.
+        // Leave initials, internal capitals and product names alone.
+        if !word.dropFirst().allSatisfy(\.isLowercase) {
+            guard word.count >= 4 || ["что", "как", "кто"].contains(lower),
+                  word.prefix(2).allSatisfy(\.isUppercase), word.dropFirst(2).allSatisfy(\.isLowercase),
+                  (model.words[lower] ?? -.infinity) >= -4.5, !["ipad", "ipod", "imac"].contains(lower)
+            else { return nil }
+            return String(word.prefix(1)) + lower.dropFirst()
+        }
+        guard let fix = slips[lower] ?? particles[lower] ?? inferred(lower, capitalized: word != lower, model: model, after: previous)
         else { return nil }
         return word.first?.isUppercase == true ? fix.prefix(1).uppercased() + fix.dropFirst() : fix
     }
 
     private static func inferred(_ word: String, capitalized: Bool, model: LayoutLanguageModel,
                                  after previous: String?) -> String? {
+        if word.count == 4, let forms = model.russianForms, !model.acceptsSpelling(word) {
+            if let fixed = forms.orthographicRepair(word, model: model) { return fixed }
+            guard !capitalized, !hasLongRepeat(Array(word)), model.rarestSequenceCount(in: word) == 0 else { return nil }
+            return forms.correction(of: word, capitalized: false, rarest: 0, model: model)
+        }
         guard word.count >= 5, (model.words[word] ?? -.infinity) < -5.5,
               model.russianForms?.contains(word) != true else { return nil }
         if let forms = model.russianForms, let repaired = forms.orthographicRepair(word, model: model) {
@@ -137,13 +181,25 @@ enum LayoutSpelling {
         // for a substitution at the beginning of an unknown word.
         let dative = !capitalized && word.count >= 6 && word.hasSuffix("у")
             && previous.map { Self.dativeCues.contains($0.lowercased()) } == true
+        func checked(_ candidate: String) -> String? {
+            guard !dative, let forms = model.russianForms else { return candidate }
+            // A repeated vowel can belong to two different stems.
+            // A doubled consonant may be part of a name like «Маркку».
+            if candidate.count < word.count {
+                if capitalized && (model.words[candidate] ?? -.infinity) < -4.5 { return nil }
+                if forms.hasCompoundBoundary(word, shortened: candidate) { return nil }
+            }
+            if capitalized { return candidate }
+            return forms.disambiguate(candidate, for: word, model: model)
+        }
         if count == 0 || dative || (model.script == .native && count <= 16),
            let common = match(word, model: model, unseen: count == 0, dative: dative) {
             // A unit or acronym such as kbps is weak evidence of a typo.
             if model.script == .latin, !common.contains(where: { "aeiouy".contains($0) }) { return nil }
-            return common
+            return checked(common)
         }
         return model.russianForms?.correction(of: word, capitalized: capitalized, rarest: count, model: model)
+            .flatMap(checked)
     }
 
     private static let dativeCues: Set<String> = [

@@ -1,9 +1,12 @@
-# Type Helper checks words at spaces and attaches punctuation immediately
+# Type Helper checks words before a space or Return
 
 Type Helper keeps Switch's stored identifiers, shortcuts and exceptions.
 The master switch pauses and resumes the selected corrections. Picking
 one while paused starts only that correction. **Turn on all** starts all
 three. Turning off the last choice stops the keyboard listener.
+An existing Switch preference without any correction keys means layout
+only. Preserve it even when paused. Save the three choices on the first
+enable so a new selection cannot be mistaken for a legacy preference.
 
 Keep the physical keys until the layout decision. A semicolon inside a
 word can be a Russian letter. A final comma or period can be a letter
@@ -11,8 +14,9 @@ or a mark. Preserve paired quotes and stop stripping trailing marks at
 a known word. For English and Russian, preview a spelling repair when
 neither reading is a known word and the displayed one looks unlikely
 or the alternative contains a familiar slip. This lets «ghdtn» become
-«привет» on the first space even after a manual switch. Punctuation
-alone cannot trigger this decision. Undo restores the actual keys.
+«привет» on the first space even after a manual switch. A comma on
+the Б key can also complete two recognized words. Undo restores the
+actual keys and their original spacing.
 
 The layout decision can wait for the next word. Apply writing rules from
 left to right to every word that changed layout. Keep the original keys
@@ -26,11 +30,12 @@ passes modifiers through without counting them or reading characters. Local
 editors check the input source on every key. A silent change without
 either signal can still resemble a late focus notification.
 
-Waiting for the space after a question mark misses the end of a message.
-With punctuation enabled, remove a single observed space when the mark
-arrives. Backspace restores that space and retains the mark. Keep the
-physical key in the new word in case a comma turns out to be the first
-letter of a Russian word. When that happens, restore the separator.
+Remove a single observed space immediately before `?`, `!` or `…`.
+Backspace restores that space and retains the mark. A comma or period can
+start a Russian word, a period can start a filename and a colon or semicolon
+can start a face. Keep the space until a boundary distinguishes these
+cases. This preserves `great :)`, `check .gitignore` and the space before
+`,s` when the following word confirms that it means «бы».
 
 The frequency tables miss many Russian inflections. Some typos also contain
 only familiar four-letter sequences. Keep a separate local word graph for
@@ -53,6 +58,11 @@ picking an ending in «сказла» where either «сказал» or «ска�
 Changing the initial needs a grammatical cue or a recognized spelling
 pattern. Check regular soft-sign errors only when the input itself is
 absent from the dictionary. Both «учится» and «учиться» are valid.
+An extra list of contemporary terms and their forms protects input only.
+It cannot suggest a replacement or alter a layout probability. For four
+letters, require an unseen sequence and a common result with a clear
+lead. Compare an interior repair with missing initial and final letters
+so a common «движение» can outweigh «видение» for «вижение».
 
 Treat a missing space as one typo. Prefer a confident split that keeps
 every letter to an obscure spelling candidate. Consider only splits of an unknown
@@ -70,13 +80,28 @@ with punctuation enabled. A frequent word on one side can corroborate a
 less common dictionary form on the other. Keep the stricter frequency
 checks for other separators that can be part of code or a path.
 
-One preceding word suffices for common comma constructions and a few
-ambiguous spellings. Keep the literal pair «что то» for one more word to
-distinguish «что-то случилось» from «что то, что». A space gives no
-evidence that the sentence has ended. Do not infer a terminal period
-or intercept Return. Focus
-changes, shortcuts, extra separators, crossing the previous word with
-Backspace and manual layout changes discard this context.
+Prefer a recognized particle with a hyphen to a missing space. Keep
+«что то» for one more word to distinguish «что-то случилось» from
+«что то, что». Keep the preceding verb only if we added a comma there
+that the resulting pronoun would invalidate. Preserve user punctuation.
+Focus changes, shortcuts, extra separators, crossing the previous word
+with Backspace and manual layout changes discard this context.
+
+An ordinary Return can send the message. Check an obvious final word
+without inserting a space, carrying earlier layout guesses along or
+inferring a terminal period. Explicit punctuation and a pending particle
+can still resolve a phrase. Pass the real key through exactly once and
+clear undo. Modified and repeated Returns never trigger a correction.
+
+In external editors, compare the full expected text before the caret
+through Accessibility. A short retry allows an editor to consume a queued
+letter. A mismatch or selection cancels the edit. If range access is
+unavailable, skip corrections that reach into earlier words and every
+edit on Return. Build all tagged key events before deleting anything.
+Copy the triggering event to retain its destination, and use its tap
+proxy to put the whole edit ahead of later keystrokes. Independently
+posted events with per-character delays allowed a fast typist's next
+letter to land inside a replacement.
 
 Keep the full before and after strings for undo and the local editor's
 exact match. In an external editor, skip the unchanged prefix when fixing

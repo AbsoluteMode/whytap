@@ -94,10 +94,14 @@ final class SwitchSession {
         var command = false
         var control = false
         var option = false
+        var function = false
+        var repeated = false
     }
 
     static let backspaceKey: UInt16 = 51
     static let spaceKey: UInt16 = 49
+    static let returnKey: UInt16 = 36
+    static let keypadEnter: UInt16 = 76
     /// How long after a replacement Backspace still means "take it back".
     static let undoWindow: TimeInterval = 10
     static let undosBeforeAsking = 2
@@ -213,6 +217,13 @@ final class SwitchSession {
         justArrived = true
     }
 
+    /// The decision advanced the core but the field no longer matches.
+    /// No layout or undo should survive a change we never delivered.
+    func rejectedEdit(restoring layout: Int) {
+        forget()
+        if switcher.active != layout { switcher.layoutChanged(to: layout) }
+    }
+
     /// macOS reports the layout now in use: an index of the pair, or nil for
     /// any other layout. A change Switch made itself arrives here too and
     /// matches what the core already has.
@@ -297,8 +308,18 @@ final class SwitchSession {
             switcher.backspace()
             return .pass
         }
+        if keyCode == Self.returnKey || keyCode == Self.keypadEnter {
+            // The physical Return stays in the original event stream.
+            // Undo must never reach back into a message already submitted.
+            defer { forget() }
+            guard modifiers == Modifiers(), let final = switcher.finishForReturn() else { return .pass }
+            count("retyped")
+            return SwitchKeyOutcome(edit: SwitchEdit(original: final.original, text: final.insert,
+                                                      layout: final.layout, undoable: false),
+                                    keepsLayout: final.staysInLayout, action: .correction(final.corrections))
+        }
         let press = LayoutKeyPress(key: keyCode, shift: modifiers.shift)
-        // Caps Lock, Return, Tab, arrows, the keypad: not text the core follows.
+        // Caps Lock, Tab, arrows, the keypad: not text the core follows.
         guard !modifiers.capsLock, switcher.layouts[switcher.active].prints(press) else {
             count(modifiers.capsLock ? "capsLock" : "notText")
             forget()
@@ -340,6 +361,7 @@ final class SwitchSession {
         if let last = whole.anchorOriginal, let kept = whole.anchorInsert, whole.original.hasSuffix(" " + last) {
             let dragged = String(whole.original.dropLast(last.count + 1))
             let mixed = dragged + " " + kept
+            let separator = whole.corrections.contains(.punctuation) && whole.insert.hasSuffix(", " + kept) ? 2 : 1
             switcher.didUndoDragged(dragged)
             lastChange = Change(replacement: LayoutReplacement(deleteCount: 0, insert: mixed, layout: whole.layout,
                                                                original: whole.original), time: now)
@@ -352,7 +374,7 @@ final class SwitchSession {
                 action: .undoEarlier,
                 suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                     && unanswered[key, default: 0] < Self.questionsWithoutAnswer
-                    ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + 1))) : nil)
+                    ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + separator))) : nil)
         }
         lastChange = nil
         if change.boundary == " " { switcher.didUndo(whole) } else { switcher.reset() }

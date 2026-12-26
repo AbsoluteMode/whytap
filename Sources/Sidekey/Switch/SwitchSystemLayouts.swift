@@ -52,9 +52,9 @@ enum SwitchSystemLayouts {
     }
 
     /// The supported languages among the enabled layouts, in macOS's order.
-    static func available() -> [String] {
+    static func available(in sources: [SwitchInputSource]? = nil) -> [String] {
         var seen: [String] = []
-        for source in enabled() where offers(source) && !seen.contains(source.language) {
+        for source in sources ?? enabled() where offers(source) && !seen.contains(source.language) {
             seen.append(source.language)
         }
         return seen

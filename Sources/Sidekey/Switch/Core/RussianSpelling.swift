@@ -1,6 +1,57 @@
 import Foundation
 
 extension RussianWordForms {
+    /// «Самоосознание» is a compound of «само» and «осознание».
+    /// Removing one of those vowels would change the meaning.
+    func hasCompoundBoundary(_ word: String, shortened: String) -> Bool {
+        for prefix in ["само", "авто", "радио", "видео", "аудио", "микро", "макро", "псевдо"]
+        where word.hasPrefix(prefix + "о") {
+            let rest = String(word.dropFirst(prefix.count))
+            if prefix.dropLast() + rest == shortened, contains(rest) { return true }
+        }
+        return false
+    }
+
+    /// A four-letter fragment can be too ambiguous to fix but still be
+    /// much more plausible than an unknown Latin transliteration.
+    func plausibleShortTypo(_ word: String, model: LayoutLanguageModel) -> Bool {
+        guard word.count == 4, word.allSatisfy(\.isLowercase) else { return false }
+        var plausible = false
+        candidates(for: word, includeProtected: true) { candidate, _, _ in
+            if model.knows(candidate) { plausible = true }
+        }
+        // Inflections are too ambiguous to replace. Still recognize an
+        // adjacent key at the end of an otherwise familiar word.
+        guard !plausible, let last = word.last else { return plausible }
+        return Self.positions.keys.contains { letter in
+            Self.adjacent(last, letter) && model.knows(String(word.dropLast()) + String(letter))
+        }
+    }
+
+    /// A missing first letter can look like an interior substitution.
+    /// A missing ending can leave several equally plausible cases. Only
+    /// resolve the first when the frequency evidence is decisive.
+    func disambiguate(_ candidate: String, for word: String, model: LayoutLanguageModel) -> String? {
+        if candidate.count == word.count, candidate.sorted() == word.sorted() { return candidate }
+        let score = model.words[candidate] ?? -6.65
+        var best = -Float.infinity
+        var second = -Float.infinity
+        var prefixed: String?
+        completions(of: word) { alternative, initial in
+            guard alternative != candidate, let frequency = model.words[alternative] else { return }
+            if frequency > best {
+                second = best
+                best = frequency
+                prefixed = initial ? alternative : nil
+            } else {
+                second = max(second, frequency)
+            }
+        }
+        if let prefixed, word.count >= 6, best >= -4.5, best - max(score, second) >= 1,
+           model.spelling(prefixed) - model.spelling(word) >= 0.5 { return prefixed }
+        return best >= score - 0.65 ? nil : candidate
+    }
+
     /// A few regular spelling mistakes even occur in the frequency table.
     /// Only an unrecognized source and a dictionary-confirmed result qualify.
     /// In particular, leave both «нравится» and «нравиться» intact.
@@ -124,7 +175,13 @@ extension RussianWordForms {
         lazy var baseline = model.spelling(word)
         var best: Candidate?
         var runner = -Float.infinity
-        candidates(for: word) { candidate, change, index in
+        let short = letters.count == 4
+        var possibleName = false
+        candidates(for: word, includeProtected: short) { candidate, change, index in
+            if short, !canSuggest(candidate) {
+                if model.knows(candidate) { possibleName = true }
+                return
+            }
             guard let slip = Self.slip(change, at: index, in: letters, candidate: candidate) else { return }
             let option = Candidate(word: candidate, frequency: model.words[candidate] ?? -6.65,
                                    gain: model.spelling(candidate) - baseline, slip: slip, index: index)
@@ -137,7 +194,8 @@ extension RussianWordForms {
         }
         // Score alternatives before gating the winner. A weak reading may
         // still make a different correction too ambiguous to apply.
-        guard let best, best.score - runner >= (letters.count < 7 ? 1.8 : 1.55) else { return nil }
+        guard !possibleName, let best, best.score - runner >= (letters.count < 7 ? 1.8 : 1.55) else { return nil }
+        if short, best.slip == .neighbor, best.frequency < -3.5, best.score - runner < 2.4 { return nil }
         return validated(best, unique: !runner.isFinite, typed: word, letters: letters, capitalized: capitalized,
                          rarest: rarest, support: model.rarestSequenceCount(in: best.word))
     }
@@ -146,6 +204,17 @@ extension RussianWordForms {
                            capitalized: Bool, rarest: Float, support: Float) -> String? {
         let n = letters.count
         let slip = best.slip
+        // Short fragments often stand for names or abbreviations. Only
+        // restore a common word from a very unlikely sequence of keys.
+        if n == 4 {
+            if slip == .swapped {
+                guard best.frequency >= -4.6, support >= 4, best.gain >= 2 else { return nil }
+                return best.word
+            }
+            guard slip == .missing || (slip == .neighbor && (unique || best.gain >= 4)), best.frequency >= -4.4,
+                  support >= 5, best.gain >= 2, best.index > 0 else { return nil }
+            return best.word
+        }
         if n == 5, ![.swapped, .doubled, .missing, .neighbor].contains(slip) { return nil }
         if n == 6, slip == .phonetic || slip == .other, rarest > 3, best.frequency < -4 { return nil }
         if slip == .other, best.index >= n - 2 { return nil }
@@ -160,6 +229,11 @@ extension RussianWordForms {
         // A capital is also evidence for a name outside the dictionary.
         if capitalized {
             guard n >= 6, support >= 5, best.gain >= 0.75 else { return nil }
+            // Rare place names and surnames can differ by a single vowel.
+            if best.frequency < -6, best.slip != .swapped,
+               ["ский", "ская", "ское", "ского", "ской", "скому", "ском", "ским"].contains(where: word.hasSuffix) {
+                return nil
+            }
             if best.frequency < -4.5 || slip == .phonetic || slip == .other {
                 guard n >= 9, support >= 20, best.gain >= 2.5 else { return nil }
             }
@@ -189,6 +263,8 @@ extension RussianWordForms {
             guard n >= 7, unique || mechanical, rarest <= 24, support >= rarest,
                   support >= 4 || (mechanical && best.gain >= 3),
                   best.gain >= slip.evidence.rareGain else { return nil }
+            if (slip == .other || slip == .extra || slip == .stray), best.frequency < -6,
+               best.gain < 2.5 || support < 7 { return nil }
             if slip == .doubled, support == rarest, best.gain < 2 { return nil }
             if slip == .extra, best.index < 3 || best.index >= n - 3 { return nil }
             if slip == .missing, best.index >= n - 2, best.gain < 2 { return nil }

@@ -2126,10 +2126,14 @@ Type Helper (Settings → Features → Type Helper, formerly Switch) keeps the
 default. **Turn on all** enables automatic keyboard layout switching, typo
 correction and punctuation together. Each option can start independently.
 The main switch pauses and resumes the selection. Disabling the last option
-stops the keyboard listener. These preferences are included in backup and
+stops the keyboard listener. A legacy Switch preference with no individual
+choices selects only layout switching, even when paused. Enabling the helper
+persists all three choices. These preferences are included in backup and
 excluded from settings sync. A single English or Russian keyboard is
 enough for writing corrections. In that case the two readings are identical,
 layout changes are disabled and the manual shortcut passes through.
+In writing-only mode, the automatic second language prefers an available
+Russian keyboard. An explicit supported language always takes priority.
 
 Automatic layout switching works with English and one other enabled
 layout at a time. `SwitchSystemLayouts.languages` lists thirteen languages
@@ -2196,15 +2200,22 @@ validates the compressed word graph, recognizes inflections and visits
 one-edit candidates. `RussianSpelling` checks spelling patterns, key
 proximity and letter sequences. A missing or invalid graph leaves the
 frequency-based search available. The graph does not change the layout
-model's probabilities. In Russian, Type Helper also checks for an extra space inside
+model's probabilities. `RussianProtectedWords` expands a small list of names,
+informal expressions and technical terms into exact input forms. This list
+only prevents changes and supplies no candidates. In Russian, Type Helper
+also checks for an extra space inside
 a demonstrative and can wait for the word after «что то» to decide on
 a hyphen. When loading the model off the keyboard thread,
 `LayoutLanguageModel` counts how often words also occur as prefixes and
 suffixes to help distinguish compounds from two separate words. Word
-checks run at a space. When punctuation follows a single observed space,
-`SwitchSession` removes that space as the mark is typed. Undo keeps the
-mark. The physical key remains available for the next layout decision
-because an English comma can also be the first letter of a Russian word.
+checks normally run at a space. `SwitchSession` removes a single observed
+space immediately before a question mark, exclamation mark or ellipsis
+character. A comma, period, colon or semicolon waits for the next boundary
+to distinguish punctuation from a face, a filename or a Russian letter.
+Undo restores the exact spacing. `finishForReturn` applies a stricter
+confidence check to the last word. Only explicit punctuation and a pending
+«что то» can involve preceding words at that boundary. An unmodified
+Return or keypad Enter passes through once and clears the undo state.
 Corrections in the same layout preserve the input source. The external
 tap retypes only the changed suffix, while local validation and undo
 retain the full original. Undoing a comma protects that phrase without
@@ -2213,10 +2224,18 @@ spelling fix on the same word share an undo.
 See [the decision](decisions/2026-12-26-switch-writing.md).
 
 `SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
-on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on; it
-skips events tagged `SpaceHoldMonitor.syntheticEventTag`, types the
-replacement as tagged Backspaces and Unicode key events (no clipboard) and
-consumes the space or mark already included in the edit.
+on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on. It
+skips events tagged `SpaceHoldMonitor.syntheticEventTag` and consumes
+the space or mark already included in the edit. `SwitchKeyDelivery`
+checks the expected suffix using the focused field's Accessibility
+selection and string for range. A mismatch cancels the edit. Without
+range access, changes spanning earlier words and all edits on Return
+are skipped. It prepares tagged Backspaces and Unicode events as copies
+of the boundary event, then posts them through the tap proxy before
+the next physical key. It never uses the clipboard or synthesizes Return.
+
+**Compatibility with earlier builds.** The following describes layout
+switching before the final-word check. The same pause rules still apply.
 `LayoutSwitchController` reads the
 enabled layouts (`SwitchSystemLayouts`, TIS and `UCKeyTranslate`), follows
 input-source changes, pauses while Punto Switcher or Caramba runs and in
@@ -2225,7 +2244,9 @@ terminals, code editors, password managers and remote desktops
 new keyboard language in the Drop
 Mode status slot. Replacement happens only at a space, never on Return.
 When a Whytap window has the keyboard, including a nonactivating island
-panel above another app, the tap leaves all typing to AppKit. Only ordinary
+panel above another app, the tap leaves all typing to AppKit.
+
+**Local editing.** Only ordinary
 editors that opt in via `switchLayoutOnTyping()` or their own `keyDown`
 feed the same session through `SwitchLocalEditor`. Agent Text and Google
 share the native composer. A replacement or undo requires the same editor,

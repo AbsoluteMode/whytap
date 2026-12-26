@@ -226,9 +226,18 @@ Data-use policies depend on the selected provider and its account settings.
 
 Type Helper (Settings → Features → Type Helper, off by default) uses the
 keys you press to correct keyboard layouts, common typos and punctuation.
-Choose any combination. All three run on this Mac. English and Russian
-writing corrections can use the previous word. A punctuation mark can
-remove a space Type Helper just saw you type.
+Choose any combination. All three run on this Mac. Upgrading from Switch
+keeps layout switching as the only selected option until you choose more.
+English and Russian corrections can use preceding words. Type Helper can
+remove a space before punctuation and correct the final word before Return.
+
+For a correction in another app, Type Helper uses Accessibility to check
+the selection and request just the expected text immediately before the
+caret. It skips the correction if the text has changed. When the field
+does not support this check, it skips changes to earlier words and all
+corrections on Return. It can still correct a single word at a space or
+remove the space you just typed. It never copies the field to the clipboard.
+
 While Type Helper is on, it keeps the keys of the last few words in memory, compares them with
 word lists inside the app, and forgets them when you click, use a shortcut or
 change app. A word you took back with Backspace is remembered, in memory only,

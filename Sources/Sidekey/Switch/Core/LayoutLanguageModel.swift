@@ -66,8 +66,15 @@ public struct LayoutLanguageModel: Sendable {
 
     public func knows(_ word: String) -> Bool { words[word] != nil }
 
+    // Technical terms can resemble a word on the Russian keys.
+    private static let englishTerms: Set<String> = ["kbd", "dlsym", "dsym"]
+
+    func protectsInput(_ word: String) -> Bool {
+        script == .native ? RussianProtectedWords.forms.contains(word) : Self.englishTerms.contains(word)
+    }
+
     func acceptsSpelling(_ word: String) -> Bool {
-        knows(word) || russianForms?.contains(word) == true
+        knows(word) || russianForms?.contains(word) == true || protectsInput(word)
     }
 
     /// Missing from the word list does not mean misspelled. A common
@@ -149,6 +156,7 @@ public struct LayoutLanguageModel: Sendable {
         model.script = script
         if script == .native, let russianForms {
             model.russianForms = RussianWordForms(russianForms)
+            _ = RussianProtectedWords.forms // Prepare off the keyboard thread.
         }
         self = model
     }

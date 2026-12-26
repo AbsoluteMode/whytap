@@ -17,6 +17,7 @@ final class SwitchWritingTests: XCTestCase {
         // US and Russian (Apple) punctuation, including Б and Ю.
         let symbols: [(UInt16, String, String)] = [
             (18, "1!", "1!"), (19, "2@", "2\""), (20, "3#", "3№"), (22, "6^", "6,"),
+            (25, "9(", "9("), (29, "0)", "0)"),
             (26, "7&", "7."), (27, "-_", "-_"), (39, "'\"", "эЭ"), (41, ";:", "жЖ"),
             (42, "\\|", "ёЁ"), (43, ",<", "бБ"), (44, "/?", "/?"), (47, ".>", "юЮ"),
         ]
@@ -189,8 +190,12 @@ final class SwitchWritingTests: XCTestCase {
             (1, "слушайно", "случайно"), (1, "приветб", "привет,"), (1, "приветю", "привет."),
             (1, "историию", "историю"), (1, "приветююю", "привет..."), (1, "спасбо", "спасибо"),
             (1, "приветбкак", "привет, как"), (1, "Првиет,как?", "Привет, как?"),
-            (0, "Teh", "The"), (0, "wrold!", "world!"), (0, "thier", "their"),
+            (0, "Teh", "The"), (0, "wrold!", "world!"), (0, "thier", "their"), (0, "keeys", "keys"),
             (0, "helllo,world!", "hello, world!"), (0, "betwween", "between"),
+            (0, "jsut", "just"), (0, "Waht?", "What?"), (0, "dont", "don't"),
+            (1, "незнаю", "не знаю"), (1, "Вообщем", "В общем"), (1, "чтото", "что-то"),
+            (1, "лкчше", "лучше"), (1, "длаю", "делаю"), (1, "деьн", "день"),
+            (1, "мнея", "меня"), (1, "дкнь", "день"), (1, "дрвг", "друг"),
         ] {
             let desk = Desk(active)
             try desk.type(typed)
@@ -210,6 +215,7 @@ final class SwitchWritingTests: XCTestCase {
             ("Обаснованная", "Обоснованная"), ("присина", "причина"),
             ("исправлеяет", "исправляет"), ("опечтака", "опечатка"),
             ("непредвиденая", "непредвиденная"), ("одновремено", "одновременно"),
+            ("лкчше", "лучше"), ("незнаю", "не знаю"), ("чтото", "что-то"),
             ("програма", "программа"), ("интерсная", "интересная"),
             ("берёзавый", "берёзовый"), ("провирка", "проверка"),
             ("правельную", "правильную"), ("неправельная", "неправильная")
@@ -306,7 +312,7 @@ final class SwitchWritingTests: XCTestCase {
             (1, "Привет как", "Привет, как", "Привет как"),
             (1, "Я думаю что", "Я думаю, что", "Я думаю что"),
             (1, "Я хотел бы чтобы", "Я хотел бы, чтобы", "Я хотел бы чтобы"),
-            (1, "привет ,как", "привет, как", "привет,как"),
+            (1, "привет ,как", "привет, как", "привет ,как"),
             (1, "Скажи пожалуста как", "Скажи, пожалуйста, как", "Скажи, пожалуйста как"),
             (0, "Hi how", "Hi, how", "Hi how"),
             (0, "evry day", "every day", "evry day"), (0, "Evry good", "Very good", "Evry good"),
@@ -321,7 +327,7 @@ final class SwitchWritingTests: XCTestCase {
     }
 
     func testMarkRemovesOnlyTheSpaceImmediatelyAndUndoKeepsTheMark() throws {
-        for (lang, word, marks) in [(0, "Switcher", "?!,.:;"), (1, "ответ", "?!,."), (0, "Whytap", "?")] {
+        for (lang, word, marks) in [(0, "Switcher", "?!"), (1, "ответ", "?!"), (0, "Whytap", "?")] {
             for mark in marks {
                 let desk = Desk(lang, typos: false)
                 try desk.type(word + " ")
@@ -339,6 +345,54 @@ final class SwitchWritingTests: XCTestCase {
         }
     }
 
+    func testAmbiguousMarksWaitForABoundaryAndPreserveFacesAndFiles() throws {
+        for text in ["great :)", "great :D", "hello :-)", "yes ;)", "yes ;-)", "sad :(",
+                     "the .env file", "my .gitignore", "the .env.local file", "the .config/dir",
+                     "hello :smile:", "he outruns everyone"] {
+            let desk = Desk(0)
+            try desk.type(text + " ")
+            XCTAssertEqual(desk.text, text + " ", text)
+            XCTAssertTrue(desk.edits.isEmpty, text)
+        }
+        for (layout, word, mark) in [(0, "Switcher", "."), (1, "ответ", "."), (0, "hello", ":"),
+                                     (0, "great", ";"), (0, "wait", "..."), (0, "Switcher", ","), (1, "ответ", ",")] {
+            let desk = Desk(layout, typos: false)
+            let original = word + " " + mark
+            try desk.type(original)
+            XCTAssertEqual(desk.text, original)
+            XCTAssertTrue(desk.edits.isEmpty)
+            desk.key(49)
+            XCTAssertEqual(desk.text, word + mark + " ")
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.punctuation))
+            desk.key(51)
+            XCTAssertEqual(desk.text, original + " ")
+            XCTAssertTrue(desk.selections.isEmpty)
+        }
+    }
+
+    func testHyphenOnlyRetractsOurOwnCommaAfterAnObjectVerb() throws {
+        let desk = Desk(1)
+        try desk.type("он сказал что то странное ")
+        XCTAssertEqual(desk.text, "он сказал что-то странное ")
+        XCTAssertEqual(desk.statuses.last?.action, .correction([.typos, .punctuation]))
+        desk.key(51)
+        XCTAssertEqual(desk.text, "он сказал, что то странное ")
+        for (typed, result) in [
+            ("он сказал, что то странное", "он сказал, что-то странное"),
+            ("он сказал чтото странное", "он сказал что-то странное"),
+            ("он сказал чтонибудь", "он сказал что-нибудь"),
+            ("она сказала чтолибо", "она сказала что-либо"),
+            ("она сказала что то новое", "она сказала что-то новое"),
+            ("он сказал что то, что", "он сказал, что то, что"),
+            ("привет что то случилось?", "привет, что-то случилось?"),
+            ("я думаю что то пошло", "я думаю, что-то пошло"),
+        ] {
+            let example = Desk(1)
+            try example.type(typed + " ")
+            XCTAssertEqual(example.text, result + " ", typed)
+        }
+    }
+
     func testMarkBeforeReturnAfterLayoutOrTypoAndRepeatedMarks() throws {
         let changed = Desk(0)
         try changed.type("ghbdtn ")
@@ -348,7 +402,7 @@ final class SwitchWritingTests: XCTestCase {
         changed.key(36)
         XCTAssertEqual(changed.text, "привет?")
         XCTAssertFalse(changed.session.canTakeBack)
-        for (typed, result) in [("hello ?!", "hello?!"), ("teh ...", "the..."),
+        for (typed, result) in [("hello ?!", "hello?!"), ("teh ... ", "the... "),
                                 ("hello , world", "hello, world"), ("hello ,world ", "hello, world "),
                                 ("hello ! ", "hello! ")] {
             let desk = Desk(0)
@@ -392,6 +446,113 @@ final class SwitchWritingTests: XCTestCase {
         try desk.type("test ,eltn ")
         XCTAssertEqual(desk.text, "test будет ")
         XCTAssertEqual(desk.selections, [1])
+        desk.key(51)
+        XCTAssertEqual(desk.text, "test ,eltn ")
+    }
+
+    func testDelayedLayoutOnCommaAndPeriodKeysKeepsOriginalSpaceOnUndo() throws {
+        for (typed, expected) in [("test ,s gjcvjnhtk", "test бы посмотрел"), ("test .u hjccbb", "test юг россии"),
+                                  ("' njve", "этому")] {
+            let desk = Desk(0)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, expected + " ", typed)
+            desk.key(51)
+            if desk.session.canTakeBack { desk.key(51) }
+            XCTAssertEqual(desk.text, typed + " ", typed)
+        }
+    }
+
+    func testCommaSpacingAllowsNamesAndSingleLetterWordsAndUndoesExactly() throws {
+        for (layout, typed, expected) in [
+            (0, "hello ,world", "hello, world"), (0, "Hello ,Whytap", "Hello, Whytap"),
+            (1, "Привет ,Максим", "Привет, Максим"), (1, "Привет ,Вайтап", "Привет, Вайтап"),
+            (1, "привет,я", "привет, я"), (1, "а,понял", "а, понял"), (1, "хорошо,а", "хорошо, а"),
+            (0, "hello,I", "hello, I")
+        ] {
+            let desk = Desk(layout)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, expected + " ", typed)
+            XCTAssertEqual(desk.edits.count, 1)
+            desk.key(51)
+            XCTAssertEqual(desk.text, typed + " ", typed)
+        }
+    }
+
+    func testSpellingAndCyrillicPunctuationCanBeFixedAtOnce() throws {
+        for (typed, result) in [("прветбкак", "привет, как"), ("скажибпожалуста", "скажи, пожалуйста"),
+                                ("прветб", "привет,"), ("пожалустаб", "пожалуйста,"), ("прветю", "привет.")] {
+            let desk = Desk(1)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, result + " ", typed)
+            XCTAssertEqual(desk.statuses.last?.action, .correction([.typos, .punctuation]), typed)
+            desk.key(51)
+            XCTAssertEqual(desk.text, typed + " ", typed)
+        }
+        for typed in ["ghbdtn^rfr", "ghbdtn,rfr"] {
+            let desk = Desk(1)
+            desk.session.systemLayoutChanged(to: 0)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, "привет, как ", typed)
+            XCTAssertEqual(desk.statuses.last?.action, .correction([.layout, .punctuation]))
+            desk.key(51)
+            XCTAssertEqual(desk.text, typed + " ", typed)
+        }
+    }
+
+    func testDraggedWordSuggestionExcludesTheAutomaticComma() throws {
+        let desk = Desk(1)
+        for _ in 0..<2 {
+            desk.session.forget()
+            desk.text = ""
+            try desk.type("ок рш рщц ")
+            XCTAssertEqual(desk.text, "ок hi, how ")
+            desk.key(51)
+            XCTAssertEqual(desk.text, "ок рш how ")
+            desk.key(51)
+            XCTAssertEqual(desk.text, "ок рш рщц ")
+        }
+        XCTAssertTrue(desk.suggestions.contains(.init(typed: "рш", converted: "hi")))
+        XCTAssertFalse(desk.suggestions.contains(.init(typed: "рш", converted: "hi,")))
+    }
+
+    func testHyphenatedParticlesPrecedeMissingSpaces() throws {
+        for particle in ["что-нибудь", "как-нибудь", "где-нибудь", "когда-нибудь", "куда-нибудь", "какой-нибудь",
+                         "какая-нибудь", "какие-нибудь", "кого-нибудь", "кому-нибудь", "что-либо", "как-либо",
+                         "где-либо", "какой-либо", "кое-что", "кое-как", "почему-то", "кто-то", "где-то", "откуда-то"] {
+            let typed = particle.replacingOccurrences(of: "-", with: "")
+            let desk = Desk(1, punctuation: false)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, particle + " ", typed)
+            desk.key(51)
+            XCTAssertEqual(desk.text, typed + " ", typed)
+        }
+        for token in ["либо", "будто", "зато", "чтобы", "что-либо", "кое с кем", "кое о чём"] {
+            let desk = Desk(1)
+            try desk.type(token + " ")
+            XCTAssertEqual(desk.text, token + " ", token)
+        }
+    }
+
+    func testCommonSpellingAndShiftSlipsKeepCaseAndOnlyFixClearWords() throws {
+        for (layout, typed, expected) in [
+            (0, "HEllo", "Hello"), (0, "THanks", "Thanks"), (0, "seperate", "separate"),
+            (0, "untill", "until"), (0, "occured", "occurred"), (0, "enviroment", "environment"),
+            (0, "realy", "really"), (1, "ПРивет", "Привет"), (1, "СПасибо", "Спасибо"), (1, "ЧТо", "Что"),
+            (1, "немогу", "не могу"), (1, "нехочу", "не хочу"), (1, "небуду", "не буду"), (1, "ненадо", "не надо"),
+            (1, "ушол", "ушёл"), (1, "идеш", "идешь"), (1, "ждеш", "ждешь"), (1, "спиш", "спишь"),
+            (1, "вижение", "движение")
+        ] {
+            let desk = Desk(layout)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, expected + " ", typed)
+            desk.key(51)
+            XCTAssertEqual(desk.text, typed + " ", typed)
+        }
+        for (layout, typed, expected) in [(0, "yuo", "you"), (1, "кка", "как"), (1, "ПРивет", "Привет")] {
+            let desk = Desk(1 - layout)
+            try desk.type(typed + " ", keys: layout)
+            XCTAssertEqual(desk.text, expected + " ", typed)
+        }
     }
 
     func testFirstSpaceCanCorrectLayoutAndSpellingTogetherAfterSwitchingByHand() throws {
@@ -731,9 +892,30 @@ final class SwitchWritingTests: XCTestCase {
         XCTAssertTrue(desk.text.hasSuffix("привет как привет, брат "))
     }
 
+    func testEveryProtectedFormSurvivesWithAllThreeOptionsEnabled() throws {
+        let models = SwitchSessionTests.models
+        let layouts = Self.layouts
+        let protected = RussianProtectedWords.forms
+        XCTAssertTrue(protected.isSuperset(of: ["хоткей", "хоткея", "хоткеями", "скрейпить", "скрейпили",
+                                               "чиллить", "чиллим", "спавнить", "вебхуками", "эндпоинтами"]))
+        XCTAssertFalse(models[1].knows("скрейпить"))
+        XCTAssertFalse(models[1].russianForms?.canSuggest("скрейпить") == true)
+        for word in protected.sorted() {
+            let core = LayoutSwitcher(layouts: layouts, models: models, active: 1, nativeLanguage: "ru")
+            core.writing = .init(typos: true, punctuation: true)
+            let keys = try XCTUnwrap(layouts[1].presses(typing: word), word)
+            XCTAssertNil(LayoutSpelling.corrected(word, model: models[1]), word)
+            for key in keys { _ = core.feed(key) }
+            XCTAssertNil(core.flush(), word)
+        }
+    }
+
     func testNoCorrectionsForRealWordsAcronymsIdentifiersAndUncertainText() throws {
         for (layout, words) in [
+            (0, ["kbd", "dlsym", "dSYM"]),
+            (1, ["Маркку", "Аютинский", "самоосознание", "видеообзор", "самоорганизация"]),
             (1, ["примерю", "твоею", "золотою", "дергать", "помучить", "нарядный", "токмо", "ммоль",
+                 "хоткей", "хоткею", "спавнить", "спавнит", "слака", "уьит", "идуь",
                  "люблю", "хлеб", "работаю", "привет всем", "акк", "впн", "ща", "инет", "спс", "СПАСИБО"]),
             (0, ["OpenAI", "Whytap", "GitHub", "TEH", "reaaaaally", "evry", "evry app", "some.file",
                  "user_name", "key:value", "1,2", "teh@example.com", "https://ghbdtn.com", "/tmp/ghbdtn",
@@ -821,11 +1003,55 @@ final class SwitchWritingTests: XCTestCase {
             try desk.type("как ")
             XCTAssertTrue(desk.edits.isEmpty, "\(action)")
         }
-        let desk = Desk(0)
-        try desk.type("wrold")
-        desk.key(36)
-        XCTAssertEqual(desk.text, "wrold")
-        XCTAssertTrue(desk.edits.isEmpty)
+    }
+
+    func testReturnAndKeypadEnterForwardTheRealKeyWithNoExtraSpaceOrUndo() throws {
+        for key in [SwitchSession.returnKey, SwitchSession.keypadEnter] {
+            for (layout, typed, expected, actions) in [
+                (0, "ghbdtn", "привет", TypeHelperOptions.layout),
+                (0, "ghdtn", "привет", [.layout, .typos]),
+                (0, "ghbdtn!", "привет!", .layout), (1, "привет как?", "привет, как?", .punctuation),
+                (1, "Привет ,Вайтап", "Привет, Вайтап", .punctuation),
+                (1, "привет,я", "привет, я", .punctuation),
+                (1, "вродебесполезен", "вроде бесполезен", .typos),
+                (0, "ghbdtnrfr", "привет, как", [.layout, .typos, .punctuation]),
+                (1, "ПРивет", "Привет", .typos), (0, "HEllo", "Hello", .typos),
+                (0, "wrold", "world", .typos), (1, "лкчше", "лучше", .typos),
+                (0, "hello .", "hello.", .punctuation), (1, "ответ .", "ответ.", .punctuation),
+                (0, "great ;", "great;", .punctuation), (0, "great :", "great:", .punctuation)
+            ] {
+                let desk = Desk(layout)
+                try desk.type(typed)
+                let outcome = desk.session.keyDown(keyCode: key, modifiers: .init(), now: desk.time)
+                XCTAssertFalse(outcome.swallow)
+                XCTAssertEqual(outcome.edit?.original, typed, typed)
+                XCTAssertEqual(outcome.edit?.text, expected, typed)
+                XCTAssertEqual(outcome.action, .correction(actions), typed)
+                XCTAssertEqual(outcome.edit?.undoable, false)
+                XCTAssertFalse(desk.session.canTakeBack)
+                XCTAssertEqual(desk.session.keyDown(keyCode: 51, modifiers: .init(), now: desk.time), .pass)
+            }
+        }
+    }
+
+    func testReturnSkipsUncertainAndProtectedWordsAndModifiedOrRepeatedKeys() throws {
+        for flags in [SwitchSession.Modifiers(shift: true), .init(capsLock: true), .init(command: true),
+                      .init(control: true), .init(option: true), .init(repeated: true), .init(function: true)] {
+            let desk = Desk(0)
+            try desk.type("ghbdtn")
+            XCTAssertEqual(desk.session.keyDown(keyCode: 36, modifiers: flags, now: desk.time), .pass)
+            desk.key(49)
+            XCTAssertTrue(desk.edits.isEmpty)
+        }
+        for (layout, typed) in [(0, "the .env"), (0, "great ;)"), (0, "ghbdtn"), (0, "id"),
+                                (1, "гоща"), (1, "жеан"), (1, "жнна"), (1, "чет"), (1, "привет как")] {
+            let desk = Desk(layout)
+            desk.session.exceptions = ["ghbdtn"]
+            try desk.type(typed)
+            XCTAssertEqual(desk.session.keyDown(keyCode: 36, modifiers: .init(), now: desk.time), .pass, typed)
+            XCTAssertTrue(desk.edits.isEmpty, typed)
+            XCTAssertEqual(desk.session.activeLayout, layout)
+        }
     }
 
     func testBackspaceAfterTheWindowIsOrdinaryDeletion() throws {

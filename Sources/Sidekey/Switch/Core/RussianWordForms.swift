@@ -65,6 +65,35 @@ struct RussianWordForms: Sendable {
 
     enum Change { case swap, extra, missing, substitute }
 
+    /// The ordinary search avoids changing the initial or the inflection.
+    /// Those readings can still make an interior repair ambiguous. Visit
+    /// only complete words reached by adding one letter at either end.
+    func completions(of word: String, visit: (String, Bool) -> Void) {
+        let labels = word.unicodeScalars.map(Self.label)
+        guard labels.allSatisfy({ $0 < 32 }) else { return }
+        for initial in [true, false] {
+            let node = initial ? root : lookup(word)
+            var i = Int(node >> 8)
+            guard i != 0 else { continue }
+            while true {
+                let edge = edges[i]
+                var result = edge
+                if initial {
+                    for label in labels {
+                        result = next(result, label)
+                        if result == 0 { break }
+                    }
+                }
+                if result & 0x40 != 0 {
+                    let letter = String(Unicode.Scalar(0x430 + (edge & 31))!)
+                    visit(initial ? letter + word : word + letter, initial)
+                }
+                if edge & 0x80 != 0 { break }
+                i += 1
+            }
+        }
+    }
+
     /// Follow the typed prefix once. Try one change and require the exact
     /// remaining suffix. Only allocate strings for complete dictionary hits.
     func candidates(for word: String, includeProtected: Bool = false, visit: (String, Change, Int) -> Void) {

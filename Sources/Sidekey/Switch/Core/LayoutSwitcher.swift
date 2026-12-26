@@ -305,15 +305,15 @@ public final class LayoutSwitcher {
         return endWord()
     }
 
-    /// The app can edit before the mark reaches the field. A single
-    /// observed space is safe to remove here, without waiting for another
-    /// space or Return. Keep the physical key: ",eltn" can still be "будет".
+    /// Defer marks that can start a face, dotfile or a word typed on
+    /// Russian keys. Preserve the original space until we know which.
     // WHY: docs/decisions/2026-12-26-switch-writing.md
     func attachPunctuation(_ press: LayoutKeyPress) -> (word: String, mark: String)? {
         guard writing?.punctuation == true, current.isEmpty, let previous,
               russianPair || models[active].script == .latin else { return nil }
         let mark = layouts[active].render([press])
-        guard mark.count == 1, let character = mark.first, LayoutWriting.marks.contains(character) else { return nil }
+        guard mark.count == 1, let character = mark.first, LayoutWriting.marks.contains(character),
+              !LayoutWriting.deferredMarks.contains(mark) else { return nil }
         current.append(press)
         lastWord = nil
         run.removeAll()
@@ -329,12 +329,67 @@ public final class LayoutSwitcher {
         press.key == LayoutKeyPress.spaceKey && layouts[active].render([press]) == " "
     }
 
-    /// End of input (Return, a pause): decide about the word being typed.
+    /// End of input for callers that can still inspect and undo a change.
     public func flush() -> LayoutReplacement? {
         let result = endWord()
         previous = nil
         run.removeAll()
         return result
+    }
+
+    /// Return can send a message immediately. Do not take earlier words
+    /// along in a layout change. Retain context only to resolve explicit
+    /// punctuation or a pending «что то» before a confirming word.
+    func finishForReturn() -> LayoutReplacement? {
+        guard !current.isEmpty, !joinedMark, current.count <= 32 else { return nil }
+        let from = active
+        let shown = layouts[from].render(current)
+        run.removeAll()
+        lastWord = nil
+        label = 0
+        let mark = LayoutWriting.deferredMarks.contains(shown)
+        let terminal = shown.last == "?" || shown.last == "!"
+        let particle = previous?.lowercased().hasSuffix("что то") == true
+        let reading = layouts[1 - from].render(current)
+        if !mark && !terminal && !particle && shown.first != "," { previous = nil }
+        guard let change = flush() else { return nil }
+        if mark, change.corrections == .punctuation, change.original.hasSuffix(" " + shown) { return change }
+        if shown.contains(","), change.corrections == .punctuation, change.insert.contains(", ") { return change }
+        if particle, change.staysInLayout, change.corrections.contains(.typos),
+           change.insert.lowercased().hasSuffix("что-то " + shown.lowercased()) { return change }
+        if terminal, change.staysInLayout, change.corrections.contains(.punctuation),
+           change.original.hasSuffix(" " + shown), change.insert.contains(", ") { return change }
+        if change.original == shown, confidentFinalWord(change, other: reading) { return change }
+        active = from
+        return nil
+    }
+
+    private func confidentFinalWord(_ change: LayoutReplacement, other: String) -> Bool {
+        let original = change.original.lowercased()
+        if !change.staysInLayout, forced.contains(original) { return true }
+        if change.staysInLayout, change.corrections == .typos,
+           LayoutSpelling.isCommonSlip(original) || change.insert.lowercased() == original { return true }
+        // One glued token, two real words and every letter accounted for.
+        // Do not split a speculative English compound on submission.
+        if change.corrections.contains(.typos), let forms = models[change.layout].russianForms,
+           change.insert.contains(" ") {
+            let words = change.insert.lowercased().split(whereSeparator: { !$0.isLetter })
+            let reading = change.staysInLayout ? original : other.lowercased()
+            guard words.count == 2, words.joined() == reading.trimmingCharacters(in: .punctuationCharacters)
+            else { return false }
+            return words.allSatisfy { word in
+                // The form index begins at four letters.
+                if word.count == 3 { return (models[change.layout].words[String(word)] ?? -.infinity) >= -4 }
+                return forms.canSuggest(String(word))
+            }
+        }
+        let target = change.insert.prefix(while: \.isLetter).lowercased()
+        guard change.insert.dropFirst(target.count).allSatisfy(LayoutWriting.marks.contains),
+              target.count >= (change.staysInLayout ? 5 : 3),
+              let frequency = models[change.layout].words[target], frequency >= -5,
+              !models[change.previousLayout].acceptsSpelling(original.trimmingCharacters(in: .punctuationCharacters))
+        else { return false }
+        return change.corrections.contains(.layout) || change.corrections == .typos
     }
 
     private func endWord() -> LayoutReplacement? {
@@ -365,8 +420,9 @@ public final class LayoutSwitcher {
         if let writing {
             let text = replacement?.insert ?? layouts[active].render(current)
             let tail = String(text.split(separator: " ").last ?? "")
-            let usable = tail.utf8.count <= 48 && tail.contains { $0.isLetter || $0.isNumber } && !protected(tail)
-            previous = usable ? writing.context(tail, after: replacement == nil ? previous : nil) : nil
+            let maybeE = russianPair && active == 0 && writing.typos && tail == "'"
+            let usable = tail.utf8.count <= 48 && (maybeE || tail.contains { $0.isLetter || $0.isNumber }) && !protected(tail)
+            previous = usable ? writing.context(tail, after: previous, replacement: replacement) : nil
         }
         if replacement == nil, !current.isEmpty || run.isEmpty {
             // The word stays as typed in the active layout.
@@ -413,18 +469,38 @@ public final class LayoutSwitcher {
     }
 
     /// A spelling correction can supply the evidence needed at the first
-    /// space after a layout change. If the current spelling is plausible,
-    /// only consider a familiar slip. Never compete with an actual word.
+    /// space after a layout change. Never compete with an actual word.
     // WHY: docs/decisions/2026-12-26-switch-writing.md
     private func spellingEvidence(shown: String, here: Reading?, other: String, rawOther: String,
                                   there: Reading, target: LayoutLanguageModel) -> LayoutWriting.Edit? {
-        guard russianPair, writing?.typos == true, !there.known, !there.acronym,
-              there.letters >= config.minSoloLetters, other.utf8.count <= 64,
+        guard russianPair, let writing, !there.known, !there.acronym,
+              other.utf8.count <= 64, there.letters >= config.minSoloLetters
+                || (there.letters == 3 && LayoutSpelling.isCommonSlip(other)),
               here?.known != true, here?.acronym != true else { return nil }
+        if writing.punctuation, target.script == .native, other.contains(",") || other.contains("б"),
+           let phrase = writingEdit(other, mirror: shown, after: nil, model: target),
+           phrase.corrections.contains(.punctuation), phrase.insert.contains(", "),
+           phrase.insert.split(separator: ",").count == 2 {
+            return phrase
+        }
+        guard writing.typos else { return nil }
         func repair(_ text: String) -> LayoutWriting.Edit? {
-            guard (here?.spelling ?? Self.noReading) < config.minSpelling || LayoutSpelling.isCommonSlip(text),
-                  let edit = writingEdit(text, mirror: shown, after: nil, model: target),
+            let clear = (here?.spelling ?? Self.noReading) < config.minSpelling || LayoutSpelling.isCommonSlip(text)
+            // A marginal Latin reading like "krxit" can still be a typo
+            // on the Russian keys. Both spellings need unseen sequences
+            // and the repair must yield a frequent dictionary word.
+            if !clear {
+                guard target.russianForms != nil, there.letters >= 5, text.allSatisfy(\.isLetter),
+                      shown.allSatisfy(\.isLowercase), models[active].rarestSequenceCount(in: shown) == 0,
+                      target.rarestSequenceCount(in: text.lowercased()) == 0 else { return nil }
+            }
+            guard let edit = writingEdit(text, mirror: shown, after: nil, model: target),
                   edit.rule == .spelling else { return nil }
+            if !clear {
+                let fixed = edit.insert.lowercased()
+                guard (target.words[fixed] ?? -.infinity) >= -4.5, target.russianForms?.canSuggest(fixed) == true,
+                      target.spelling(fixed) - target.spelling(text.lowercased()) >= 3 else { return nil }
+            }
             return edit
         }
         if let edit = repair(other) { return edit }
@@ -476,8 +552,9 @@ public final class LayoutSwitcher {
         }
         // A semicolon inside "vj;tn" is a letter in the other layout.
         // Apply an edit in place only once the layout rules let the word stay.
+        lazy var localEdit = self.writingEdit(shown, mirror: rawOther, after: self.previous, model: self.models[self.active])
         func keep(_ reason: String) -> LayoutReplacement? {
-            guard let edit = writingEdit(shown, mirror: rawOther, after: previous, model: models[active]) else {
+            guard let edit = localEdit else {
                 trace?("w\(presses.count):" + reason)
                 return nil
             }
@@ -492,6 +569,10 @@ public final class LayoutSwitcher {
                                      layout: active, original: original, staysInLayout: true, corrections: edit.corrections)
         }
         guard automaticLayout else { return keep("writingOnly") }
+        if russianPair, writing?.typos == true, models[active].protectsInput(bareTyped) {
+            run.removeAll()
+            return keep("protectedWord")
+        }
         // Kazakh letters sit on the digit row: "8i3y" is "үшін", so a
         // token counts as a number only if both layouts print a digit.
         let numeric = Self.hasDigit(shown) && Self.hasDigit(rawOther)
@@ -518,6 +599,12 @@ public final class LayoutSwitcher {
         }
         let repair = spellingEvidence(shown: shown, here: here, other: other, rawOther: rawOther,
                                       there: there, target: target)
+        // If both readings need a typo fix, prefer the keyboard already
+        // in use. "keeys" is much better explained by a doubled E.
+        if repair?.rule == .spelling, localEdit?.rule == .spelling {
+            run.removeAll()
+            return keep("localSpelling")
+        }
         if let repair {
             other = repair.original
             // A curated slip can have a target outside the frequency table.
@@ -575,6 +662,14 @@ public final class LayoutSwitcher {
         guard roman || (advantage >= config.joinThreshold && !weakLatin) else {
             run.removeAll()
             return keep("stays adv\(Int((advantage * 10).rounded()))" + (returning ? " home" : ""))
+        }
+        // A spelling repair in this layout outweighs a guess that is
+        // not even a word in the other language ("лкчше" vs "krxit").
+        if russianPair, target.script == .latin, !there.known, !there.acronym, !roman,
+           writing?.typos == true, localEdit?.corrections.contains(.typos) == true
+            || (plain && models[active].russianForms?.plausibleShortTypo(shown, model: models[active]) == true) {
+            run.removeAll()
+            return keep("localSpelling")
         }
         run.append(Token(presses: presses, shown: shown, other: other, advantage: advantage, neutral: false, solid: solid))
         if run.count > config.maxRun { run.removeFirst(run.count - config.maxRun) }
@@ -659,7 +754,7 @@ public final class LayoutSwitcher {
         // English. Only bring it along when a spelling rule needs the
         // exact pair in Russian (e.g. "кк дела"). Respect both word lists.
         if converted.count == 1, writing?.typos == true, russianPair, target.script == .native,
-           let previous, let lastWord, lastWord.layout == active, lastWord.presses.count == 2,
+           let previous, let lastWord, lastWord.layout == active, lastWord.presses.count == 2 || previous == "'",
            previous == layouts[active].render(lastWord.presses) {
             let short = layouts[1 - active].render(lastWord.presses)
             if !protected(short),
@@ -690,7 +785,11 @@ public final class LayoutSwitcher {
             } else {
                 anchor = token.text
             }
-            preceding = anchor.flatMap { $0.allSatisfy(\.isLetter) && !protected($0) ? $0 : nil }
+            if let anchor, anchor.allSatisfy(\.isLetter), !protected(anchor) {
+                preceding = writing?.context(anchor, after: edit == nil ? preceding : nil, replacement: nil)
+            } else {
+                preceding = nil
+            }
         }
         home = streak >= 2 ? active : nil
         streak = 0

@@ -494,7 +494,14 @@ final class EdgeFanPanel: NSPanel {
         openFan(at: NSEvent.mouseLocation, fromShortcut: true)
     }
 
-    func openFan(at point: NSPoint, fromShortcut: Bool = false) {
+    /// An explicit show has the same focus and busy rules as the shortcut,
+    /// but a second request keeps the search and its query intact.
+    func showSearchForAgent() -> Bool {
+        openFan(at: NSEvent.mouseLocation, fromShortcut: true, togglesIfOpen: false)
+        return isVisible && model.expanded && model.search != nil && openedByShortcut
+    }
+
+    func openFan(at point: NSPoint, fromShortcut: Bool = false, togglesIfOpen: Bool = true) {
         guard !model.status.indicatorOnly else { return }
         // "Show tools on hover" only controls the pointer trigger. A
         // shortcut must still respect the ring's current owner.
@@ -507,7 +514,7 @@ final class EdgeFanPanel: NSPanel {
         guard !preparingShot else { return }
         // A first press can take over a passing hover. A second dismisses
         // the fan even if the editor is still mounting or contains a query.
-        if fromShortcut && openedByShortcut {
+        if fromShortcut && openedByShortcut && togglesIfOpen {
             collapse()
             return
         }

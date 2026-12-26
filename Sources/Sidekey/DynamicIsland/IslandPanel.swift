@@ -424,6 +424,7 @@ final class IslandPanel: NSPanel {
     private let hoverHitBridge = IslandHoverHitBridge()
     private var edgeFan: EdgeFanPanel?
     private var edgePresentation: EdgePresentation?
+    private let agentPanelChanges = PassthroughSubject<Void, Never>()
     // Route real pointer events against the layout applied to the host.
     // A screen, drawer or companion change computes and installs a new one.
     private var appliedLayout: Layout?
@@ -431,6 +432,58 @@ final class IslandPanel: NSPanel {
     func openEdgeFromShortcut() {
         guard isShown, edgePresentation?.fan != nil else { return }
         edgeFan?.openFromShortcut()
+    }
+
+    /// Wait for the composer to release Edge, then for the actual drawer
+    /// and its AppKit hit area. Posting a SwiftUI request alone proves neither.
+    func showForAgent(_ target: AgentPanelTarget, canOpen: () -> Bool,
+                      present: (HoverInlinePanel) -> Void) async throws -> AgentPanelRequest.Outcome {
+        let (updates, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let observation = agentPanelChanges.sink { signal.yield(()) }
+        let deadline = Task {
+            try await Task.sleep(for: .seconds(1))
+            signal.finish()
+        }
+        let state = AppState.shared
+        var pending: HoverPanelRequest?
+        defer {
+            observation.cancel()
+            deadline.cancel()
+            signal.finish()
+            if let pending, state.programmaticHoverPanelRequest == pending {
+                state.programmaticHoverPanelRequest = nil
+                if host?.acceptsExpandedHitTesting != true { state.programmaticHoverExpansion = false }
+            }
+        }
+        signal.yield(())
+        for await _ in updates {
+            try Task.checkCancellation()
+            guard isShown, isVisible, let edgeFan else { return .unavailable }
+            guard let fan = edgePresentation?.fan, !fan.hasRequest else { return .busy }
+            guard canOpen() else { return .busy }
+            if let pending, pending != state.programmaticHoverPanelRequest { return .unconfirmed }
+            if case .drawer(let panel) = target, fan.drawerOpen {
+                guard fan.command == IslandView.panelMode(for: panel, mode: fan.dropMode).edgeTool else { return .busy }
+                if host?.acceptsExpandedHitTesting == true && !idleHidden { return .shown }
+                continue
+            }
+            guard pending == nil else { continue }
+            guard !fan.drawerOpen, !hoverHitBridge.holdsDrawer else { return .busy }
+            guard fan.acceptsTools, !agentComposerPanel.isVisible else { continue }
+            switch target {
+            case .edge:
+                return edgeFan.showSearchForAgent() ? .shown : .busy
+            case .drawer(let panel):
+                present(panel)
+                guard let request = state.programmaticHoverPanelRequest,
+                      request.panel == panel else { return .unconfirmed }
+                pending = request
+            case .settings:
+                return .unavailable
+            }
+        }
+        try Task.checkCancellation()
+        return .unconfirmed
     }
 
     private func syncEdgeFan() {
@@ -1440,6 +1493,7 @@ final class IslandPanel: NSPanel {
                     || self.edgePresentation?.leading != presentation.leading
                     || self.edgePresentation?.showsIsland != presentation.showsIsland
                 self.edgePresentation = presentation
+                defer { self.agentPanelChanges.send() }
                 self.host?.updatePresentation = presentation.update == nil ? nil : presentation
                 if moved {
                     self.apply(layout: self.currentLayout(), display: true,
@@ -1499,6 +1553,7 @@ final class IslandPanel: NSPanel {
         guard host?.acceptsExpandedHitTesting != expanded else { return }
         onIslandDrawerChange(expanded)
         host?.acceptsExpandedHitTesting = expanded
+        defer { agentPanelChanges.send() }
 
         let layout = currentLayout()
         apply(layout: layout, display: true, expanded: expanded)

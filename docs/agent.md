@@ -110,6 +110,13 @@ The usual app access controls still apply. The Agent uses its own tools.
 [To-do connectors](planner.md) and [external coding tools](customization/app-control.md)
 keep their separate connections.
 
+With **Allow file edits and commands** enabled, ask “Open Edge”, “Open Case”,
+“Open History”, “Open Tasks”, “Open Display” or “Open Settings”. You can also
+name a section such as “Open Agent settings” or “Open Keys & models”.
+Whytap handles these standalone commands locally after any voice transcription.
+Opening a panel keeps its contents private from the Agent. Case may ask you to
+unlock it. Repeating “Open Edge” keeps the search open.
+
 Press **Right Command** and ask “What is on my screen?” or type
 `/screen What does this message say?` for a specific question. The Agent takes
 one current image of the display selected for Edge and sends it to your selected

@@ -112,8 +112,10 @@ the other Mac's settings are kept; that is why step 1 waits for
 Sync uses the GitHub connection and the backup recovery code, which this Mac
 usually gets by making or restoring a backup.
 
-Each Mac keeps its own island display and calendar accounts. Tasks, Case and
-meeting notes are not synced yet; they still travel with backups. Settings are
+Sync updates the open Vocab editor, both Switch word lists and the Switch
+shortcut. Each Mac keeps its own Switch language and on/off setting, island
+display and calendar accounts. Tasks, Case and meeting notes travel only
+with backups. Settings are
 encrypted with the recovery code before upload, into the same private
 repository (`whytap-sync/`). Turning sync off on one Mac stops it there and
 leaves the other Macs and the synced copy unchanged.
@@ -125,15 +127,17 @@ Calendar connection settings and saved OAuth credentials travel in the settings
 and provider-key sections. Connected events are fetched again from their source
 after recovery; external event caches are not backed up. Older archives preserve
 calendar connections already on this Mac. A visible Planner or retained task
-draft blocks restore, while ordinary backups can continue.
+draft blocks restore, while ordinary backups can continue. Offline Tasks
+commands wait for a restore of Tasks & Calendar to finish. If a command
+reports that the list is busy, retry it after the restore.
 
 - Keys & models routes for every feature, the Subtitles engine choice,
   registered server addresses, languages,
   meeting preferences, hotkeys, vocabulary, Toolbox layout,
-  display and feature settings, and agent preferences. Archives from 2.2.27
-  and earlier could not contain settings added since (the Subtitles engine
-  choice, the Google Search hotkeys), so restoring them keeps this Mac's values;
-  newer archives record which settings they knew.
+  display and feature settings, and agent preferences. Restoring an archive
+  from 2.2.27 or earlier keeps this Mac's settings added since that release,
+  including Switch lists, Edit, task notifications and the Edge shortcut.
+  Newer archives record which settings they knew.
 - Whytap's saved speech and text provider keys (including Anthropic and each
   registered custom server), and independently recoverable
   Case items and secrets.

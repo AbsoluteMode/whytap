@@ -41,14 +41,18 @@ final class VocabularyCache {
     static let didChangeNotification = Notification.Name("sidekey.vocabulary.didChange")
 
     private let defaults: UserDefaults
-    private let key = "sidekey.preferences.vocabularyTerms"
+    static let defaultsKey = "sidekey.preferences.vocabularyTerms"
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
-    var terms: [String] { defaults.stringArray(forKey: key) ?? [] }
+    var terms: [String] { defaults.stringArray(forKey: Self.defaultsKey) ?? [] }
 
     func setTerms(_ terms: [String]) {
-        defaults.set(terms, forKey: key)
+        defaults.set(terms, forKey: Self.defaultsKey)
+        notifyChange()
+    }
+
+    func notifyChange() {
         NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 

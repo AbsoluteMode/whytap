@@ -1,5 +1,6 @@
 import CryptoKit
 import XCTest
+import WhytapCaseKit
 @testable import Sidekey
 
 /// Durability of everything a restore changes outside the filesystem, and of
@@ -55,6 +56,49 @@ final class ArtifactBackupDurabilityTests: XCTestCase {
         _ = try await ArtifactBackupEngine(environment: source.environment())
             .createArchive(at: url, key: key, sections: [.workspace])
         return (url, key)
+    }
+
+    func testPlannerRestoreExcludesOfflineCommandsUntilCommitOrRollback() async throws {
+        let source = try profile()
+        _ = try PlannerTodoFile.addOffline(["restored"], to: source.locations.plannerArchive)
+        let archive = source.root.appendingPathComponent("planner.exodiabackup")
+        let key = ArtifactBackupTestKeys.make()
+        _ = try await ArtifactBackupEngine(environment: source.environment())
+            .createArchive(at: archive, key: key, sections: [.planner])
+        for rollback in [false, true] {
+            let target = try profile()
+            let url = target.locations.plannerArchive
+            _ = try PlannerTodoFile.addOffline(["original"], to: url)
+            try await ArtifactBackupEngine(environment: target.environment())
+                .stageRestore(from: archive, key: key, sections: [.planner])
+            var faults = ArtifactBackupFaults()
+            var checkedGap = false
+            faults.beforeFileEntry = { _ in
+                XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+                XCTAssertThrowsError(try PlannerTodoFile.withLock(for: url, timeout: 0) {}) {
+                    XCTAssertEqual(($0 as? PlannerTodoFile.Failure)?.code, "busy")
+                }
+                checkedGap = true
+            }
+            faults.beforeCommit = {
+                XCTAssertThrowsError(try PlannerTodoFile.withLock(for: url, timeout: 0) {}) {
+                    XCTAssertEqual(($0 as? PlannerTodoFile.Failure)?.code, "busy")
+                }
+                if rollback { throw ArtifactBackupError.restoreFailed }
+            }
+            let environment = target.environment(faults: faults)
+            if rollback {
+                XCTAssertThrowsError(try ArtifactBackupEngine.applyPendingRestore(environment: environment))
+            } else {
+                _ = try ArtifactBackupEngine.applyPendingRestore(environment: environment)
+            }
+            XCTAssertTrue(checkedGap)
+            _ = try PlannerTodoFile.addOffline(["concurrent"], to: url)
+            let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+            let tasks = try XCTUnwrap(raw?["tasks"] as? [[String: Any]])
+            XCTAssertEqual(Set(tasks.compactMap { $0["title"] as? String }),
+                           [rollback ? "original" : "restored", "concurrent"])
+        }
     }
 
     // MARK: - Power loss after the metadata commit

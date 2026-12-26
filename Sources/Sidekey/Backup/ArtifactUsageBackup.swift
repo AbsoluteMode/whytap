@@ -94,12 +94,12 @@ enum ArtifactUsageBackup {
             guard value.isFinite else { throw invalid }
             return value
         }
-        let id = try string(0, limit: 1024)
+        let id = try string(0, limit: AIUsageEvent.maximumIDBytes)
         let createdAt = try real(1)
         guard let feature = AIFeature(rawValue: try string(2, limit: 64)) else { throw invalid }
         let storedAccountID = try string(3, limit: 64)
-        let model = try string(4, limit: 2048)
-        guard model.count <= 512,
+        let model = try string(4, limit: AIUsageEvent.maximumModelBytes)
+        guard model.count <= AIUsageEvent.maximumModelCharacters,
               let context = AIUsageContext(feature: feature, storedAccountID: storedAccountID, model: model),
               let currency = AIUsageCurrency(rawValue: try string(5, limit: 64)),
               let basis = AIUsageBasis(rawValue: try string(7, limit: 64)) else { throw invalid }

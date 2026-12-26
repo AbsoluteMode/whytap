@@ -12,6 +12,52 @@ struct DropEditDiagnostics: Sendable {
         self.turnID = turnID.flatMap(UUID.init(uuidString:)) ?? UUID()
     }
 
+    /// One initial paste. Reuse the verification reads, never query the editor
+    /// for logging. A later unreadable sample must not inherit earlier deltas.
+    @MainActor final class PasteProbe {
+        private(set) var attempts = 0
+        private(set) var first: DropEditTarget.Check?
+        private(set) var last: DropEditTarget.Check?
+        private(set) var lengthDelta: Int?
+        private(set) var caretDelta: Int?
+        private(set) var selectionLength: Int?
+        private var started: ContinuousClock.Instant?
+
+        func beginAttempt() {
+            if started == nil { started = .now }
+            attempts += 1
+            lengthDelta = nil
+            caretDelta = nil
+            selectionLength = nil
+        }
+
+        func observe(count: Int, expectedCount: Int, selection: NSRange?, expectedCaret: Int) {
+            if count >= 0 { lengthDelta = count - expectedCount }
+            if let selection, selection.location >= 0, selection.location != NSNotFound {
+                caretDelta = selection.location - expectedCaret
+                selectionLength = selection.length
+            }
+        }
+
+        func record(_ result: DropEditTarget.Check) {
+            if first == nil { first = result }
+            last = result
+        }
+
+        func logFailure(turnID: String, log: OSLog) {
+            guard let first, let last, let started else { return }
+            let elapsed = started.duration(to: .now).components
+            let ms = elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
+            // A matching read can still be waiting for a stable trailing break.
+            os_log("drop edit verification turn_id=%{public}@ status=unconfirmed first_check=%{public}@ check=%{public}@ attempts=%{public}d elapsed_ms=%{public}lld length_delta=%{public}@ caret_delta=%{public}@ selection_length=%{public}@",
+                   log: log, type: .default, UUID(uuidString: turnID)?.uuidString ?? "unavailable",
+                   first == .ready ? "pending_break" : first.rawValue,
+                   last == .ready ? "pending_break" : last.rawValue, attempts, ms,
+                   lengthDelta.map(String.init) ?? "na", caretDelta.map(String.init) ?? "na",
+                   selectionLength.map(String.init) ?? "na")
+        }
+    }
+
     struct Decision: Equatable, Sendable {
         enum Status: String, Sendable { case invalidInput, cancelled, failed, rejected, accepted }
         let mode: TranscriptionMode

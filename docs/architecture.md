@@ -445,7 +445,11 @@ Edit after Drop:
   and Dia use targeted Unicode events with a verified prefix between append chunks.
   For the first Drop, log the Edit verification result separately from
   posting the input. A confirmed insertion can offer Edit. A missing target,
-  unavailable route or unconfirmed insertion cannot.
+  unavailable route or unconfirmed insertion cannot. On an unconfirmed
+  insertion, the same log entry includes the first and last checks, attempt
+  count, elapsed milliseconds and final UTF-16 length and caret differences
+  (observed minus expected) and selection length when available. Use only
+  existing verification reads. Never log field values or dictated text.
   In Terminal.app, DropEditTerminal maps the exact dictated UTF-16 units
   to their screen rows starting at the original caret. The confirmed
   screen length, rendered cells and caret are pinned for subsequent checks.

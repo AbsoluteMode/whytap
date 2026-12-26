@@ -23,10 +23,14 @@ in Fast. When words stabilize, Whytap can send a partial transcript,
 the verified draft and earlier phrases from the same recording, including
 acknowledgements. This can happen as you start the next sentence. A correction to
 earlier recognized words can send the original draft with the revised
-transcript. Additional requests can increase provider charges. When you
-stop, Whytap waits for a pending answer and may send a final request for
-words it has yet to process. Escape cancels the edit and can restore the
-draft locally. It cannot retract data already sent.
+transcript. When you stop, Whytap settles any pending change and, for
+a valid final transcript and verified field, asks the selected Edit model
+once to check what remains. It sends the full instruction, earlier handled
+speech, the original dictated text and the latest verified draft, even
+when the draft looks complete. If a typed separator limited editing to a
+new dictated fragment, only that fragment's versions are shared. Additional
+requests can increase provider charges. Escape cancels the edit and can
+restore the draft locally. It cannot retract data already sent.
 
 With Edit enabled, the local macOS log records whether a take used Edit,
 the action the model proposed, whether Whytap accepted it and whether the

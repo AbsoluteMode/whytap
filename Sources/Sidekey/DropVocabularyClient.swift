@@ -12,8 +12,13 @@ struct DropVocabularyClient: OpenRouterLLMClienting {
     }
 
     func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage]) async throws -> String {
+        try await complete(endpoint: endpoint, model: model, messages: messages, beforeSend: nil)
+    }
+
+    func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage],
+                  beforeSend: LLMRequestCheck?) async throws -> String {
         try await client.complete(endpoint: endpoint, model: model,
-                                  messages: Self.adding(vocabulary.terms, to: messages))
+                                  messages: Self.adding(vocabulary.terms, to: messages), beforeSend: beforeSend)
     }
 
     /// The last block stays the original transcript or Edit payload, including

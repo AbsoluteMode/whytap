@@ -208,19 +208,26 @@ struct DropEditTarget {
         check(expectedSelection: selected ? range : caret, selected: selected)
     }
 
-    private func check(expectedSelection: NSRange, selected: Bool) -> Check {
+    /// Cancellation alone may tolerate a missing AX selection. Focus,
+    /// length and the exact draft still have to match.
+    func canCancel(allowMissingSelection: Bool) -> Bool {
+        check(expectedSelection: caret, selected: false, allowMissingSelection: allowMissingSelection) == .ready
+    }
+
+    private func check(expectedSelection: NSRange, selected: Bool, allowMissingSelection: Bool = false) -> Check {
         if let read = field.readFocus {
             guard let focused = read() else { return .unreadable }
             guard focused else { return .focus }
         } else if !field.focused() { return .focus }
-        guard let selection = field.selection(), let count = field.count() else { return .unreadable }
+        let selection = field.selection()
+        guard selection != nil || allowMissingSelection, let count = field.count() else { return .unreadable }
         if selection == NSRange(location: 0, length: 0),
            count == 0 || (count == 1 && field.text(NSRange(location: 0, length: 1)) == "\n") {
             return text.isEmpty && count == length ? .ready : .empty
         }
         // Returning the caret cannot repair a changed draft.
         guard count == length else { return .length }
-        guard selection == expectedSelection else { return .selection }
+        if let selection, selection != expectedSelection { return .selection }
         if let boundary = typingBoundary {
             guard let prior = field.text(boundary.range) else { return .unreadable }
             guard SHA256.hash(data: Data(prior.utf8)) == boundary.digest else { return .content }

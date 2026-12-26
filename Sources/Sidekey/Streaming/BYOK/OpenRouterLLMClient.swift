@@ -112,15 +112,26 @@ enum OpenRouterLLMError: Error, CustomStringConvertible, Equatable {
     }
 }
 
+typealias LLMRequestCheck = @MainActor @Sendable () throws -> Void
+
 protocol OpenRouterLLMClienting {
     func listModels(endpoint: OpenAICompatibleLLMEndpoint) async throws -> [OpenRouterModelOption]
     func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage]) async throws -> String
+    func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage],
+                  beforeSend: LLMRequestCheck?) async throws -> String
 }
 
 extension OpenRouterLLMClienting {
-    func complete(route: DirectLLMRoute, messages: [OpenRouterChatMessage]) async throws -> String {
+    func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage],
+                  beforeSend: LLMRequestCheck?) async throws -> String {
+        try await beforeSend?()
+        return try await complete(endpoint: endpoint, model: model, messages: messages)
+    }
+
+    func complete(route: DirectLLMRoute, messages: [OpenRouterChatMessage],
+                  beforeSend: LLMRequestCheck? = nil) async throws -> String {
         try await AIUsageTaskScope.$context.withValue(route.usageContext) {
-            try await complete(endpoint: route.endpoint, model: route.model, messages: messages)
+            try await complete(endpoint: route.endpoint, model: route.model, messages: messages, beforeSend: beforeSend)
         }
     }
     func listModels(apiKey: String?) async throws -> [OpenRouterModelOption] {
@@ -217,6 +228,11 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
     }
 
     func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage]) async throws -> String {
+        try await complete(endpoint: endpoint, model: model, messages: messages, beforeSend: nil)
+    }
+
+    func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage],
+                  beforeSend: LLMRequestCheck?) async throws -> String {
         let trimmedKey = endpoint.apiKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if endpoint.requiresAPIKey, trimmedKey.isEmpty { throw OpenRouterLLMError.missingKey }
         let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -282,6 +298,12 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
         }
         request.httpBody = try body(effort: directEffort)
 
+        // The catalog may have suspended this final Edit. Reject stale work
+        // outside send(), before a request or an unavailable usage event.
+        if let beforeSend {
+            try await beforeSend()
+            try Task.checkCancellation()
+        }
         let requestStarted = ProcessInfo.processInfo.systemUptime
         var (data, response) = try await send()
         var refusedEffort = false

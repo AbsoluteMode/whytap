@@ -39,14 +39,14 @@ final class ScreenshotScrollPanelTests: XCTestCase {
         let done = try XCTUnwrap(buttons.first { $0.title == "Done" })
         let cancel = try XCTUnwrap(buttons.first { $0.title == "Cancel" })
         let label = try XCTUnwrap(view.subviews.compactMap { $0 as? NSTextField }.first)
-        XCTAssertEqual(label.stringValue, "Scroll down slowly")
+        XCTAssertEqual(label.stringValue, "Scroll slowly")
         XCTAssertFalse(done.isEnabled)
-        panel.update(status: "Scroll down slowly · 2,234 px", canFinish: true, busy: false)
+        panel.update(status: .scrolling(width: 3456, height: 2234), canFinish: true, busy: false)
         XCTAssertTrue(done.isEnabled)
         XCTAssertTrue(done.acceptsFirstResponder)
         done.performClick(nil)
         XCTAssertEqual(finished, 1)
-        panel.update(status: "Building screenshot…", canFinish: true, busy: true)
+        panel.update(status: .building, canFinish: true, busy: true)
         XCTAssertFalse(done.isEnabled)
         XCTAssertFalse(done.acceptsFirstResponder)
         XCTAssertTrue(cancel.isEnabled)
@@ -56,30 +56,82 @@ final class ScreenshotScrollPanelTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
     }
 
-    func testChangingStatusNeverMovesControlsOrOverlapsButtonsInASideStrip() throws {
+    func testStatusAndActionsRemainOnOneLineAtEveryWidthAndDigitCount() throws {
         _ = NSApplication.shared
-        let crop = screen.divided(atDistance: 188, from: .maxXEdge).remainder
-        let panel = ScreenshotScrollPanel(selection: crop, visibleFrame: screen, onDone: {}, onCancel: {})
-        defer { panel.close() }
-        let surface = try XCTUnwrap(panel.contentView)
-        let frame = panel.frame
-        let label = try XCTUnwrap(surface.subviews.compactMap { $0 as? NSTextField }.first)
-        let buttons = surface.subviews.compactMap { $0 as? NSButton }
-        let positions = buttons.map(\.frame)
-        XCTAssertEqual(positions.count, 2)
-        for status in ["Scroll down slowly · 32,768 px", "Lost overlap · Scroll back up slowly",
-                       "Limit reached · Finish this capture", "Preparing capture…"] {
-            panel.update(status: status, canFinish: true, busy: false)
-            surface.layoutSubtreeIfNeeded()
-            XCTAssertEqual(label.stringValue, status)
-            XCTAssertEqual(frame, panel.frame)
-            XCTAssertTrue(surface.bounds.contains(label.frame))
-            XCTAssertEqual(positions, buttons.map(\.frame))
-            for position in positions {
-                XCTAssertTrue(surface.bounds.contains(position))
-                XCTAssertFalse(position.intersects(label.frame))
+        let statuses: [ScreenshotScrollStatus] = [
+            .preparing, .scrolling(width: 12, height: 19), .scrolling(width: 3456, height: 2234),
+            .scrolling(width: 32768, height: 32768), .lostOverlap, .limit, .building
+        ]
+        // Both sides of the width thresholds for abbreviated text, icons and font.
+        for side in [0, 188, 211, 212, 299, 300, 423, 424] {
+            let crop = screen.divided(atDistance: CGFloat(side), from: .maxXEdge).remainder
+            let panel = ScreenshotScrollPanel(selection: crop, visibleFrame: screen, onDone: {}, onCancel: {})
+            defer { panel.close() }
+            let surface = try XCTUnwrap(panel.contentView)
+            let frame = panel.frame
+            if side > 0 { XCTAssertFalse(frame.intersects(crop)) }
+            let label = try XCTUnwrap(surface.subviews.compactMap { $0 as? NSTextField }.first)
+            let buttons = surface.subviews.compactMap { $0 as? NSButton }
+            let positions = buttons.map(\.frame)
+            let textFrame = label.frame
+            XCTAssertEqual(buttons.map { $0.accessibilityLabel() }, ["Cancel", "Done"])
+            XCTAssertEqual(label.maximumNumberOfLines, 1)
+            XCTAssertEqual(textFrame.midY, surface.bounds.midY, accuracy: 0.5)
+            for button in buttons {
+                XCTAssertEqual(button.frame.midY, surface.bounds.midY)
+                XCTAssertTrue(surface.bounds.contains(button.frame))
+                XCTAssertFalse(button.frame.intersects(textFrame))
+                XCTAssertTrue(button.image != nil || !button.title.isEmpty)
             }
+            for status in statuses {
+                panel.update(status: status, canFinish: true, busy: false)
+                surface.layoutSubtreeIfNeeded()
+                XCTAssertEqual(frame, panel.frame)
+                XCTAssertEqual(label.frame, textFrame)
+                XCTAssertEqual(positions, buttons.map(\.frame))
+                XCTAssertTrue(surface.bounds.contains(textFrame))
+                let natural = (label.stringValue as NSString).size(withAttributes: [.font: try XCTUnwrap(label.font)])
+                XCTAssertLessThanOrEqual(ceil(natural.width) + 4, textFrame.width, "\(side): \(status)")
+                XCTAssertLessThanOrEqual(label.intrinsicContentSize.height, textFrame.height, "\(side): \(status)")
+                if side == 0 { XCTAssertEqual(label.stringValue, status.text()) }
+                if status.text().contains("32768") {
+                    XCTAssertTrue(label.stringValue.contains("32768"))
+                    XCTAssertTrue(label.stringValue.hasSuffix(" px"))
+                    XCTAssertEqual(label.accessibilityLabel(), status.text())
+                }
+            }
+            XCTAssertFalse(panel.isVisible)
         }
-        XCTAssertFalse(panel.isVisible)
+    }
+
+    func testRenderScrollPanelOffscreen() throws {
+        guard let output = ProcessInfo.processInfo.environment["WHYTAP_SHOT_HINT_RENDER_DIR"] else {
+            throw XCTSkip("Opt-in native scrolling panel renders")
+        }
+        _ = NSApplication.shared
+        let folder = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (size, margin) in [("wide", 0), ("narrow", 188), ("medium", 300)] {
+            let crop = screen.divided(atDistance: CGFloat(margin), from: .maxXEdge).remainder
+            let panel = ScreenshotScrollPanel(selection: crop, visibleFrame: screen, onDone: {}, onCancel: {})
+            defer { panel.close() }
+            let view = try XCTUnwrap(panel.contentView)
+            for (theme, name) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                panel.appearance = NSAppearance(named: name)
+                let examples: [(String, ScreenshotScrollStatus)] = [
+                    ("ready", .scrolling(width: 32768, height: 32768)),
+                    ("sample", .scrolling(width: 1280, height: 7560)), ("retry", .lostOverlap)
+                ]
+                for (state, status) in examples {
+                    panel.update(status: status, canFinish: state != "retry", busy: false)
+                    view.layoutSubtreeIfNeeded()
+                    let image = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                    view.cacheDisplay(in: view.bounds, to: image)
+                    let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
+                    try data.write(to: folder.appendingPathComponent("scroll-panel-\(size)-\(theme)-\(state).png"))
+                }
+            }
+            XCTAssertFalse(panel.isVisible)
+        }
     }
 }

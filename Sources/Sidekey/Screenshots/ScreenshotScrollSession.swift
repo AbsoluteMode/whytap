@@ -95,8 +95,8 @@ final class ScreenshotScrollSession {
         controls.sharingType = .none
         let recorder = ScreenshotScrollRecorder(capture: {
             try await crop.capture(displayID: id, excluding: [outline, controls])
-        }, status: { text, ready, busy in
-            controls.update(status: text, canFinish: ready, busy: busy)
+        }, status: { status, ready, busy in
+            controls.update(status: status, canFinish: ready, busy: busy)
         }, completion: completion)
         self.recorder = recorder
         outline.onCancel = { [weak recorder] in recorder?.cancel() }
@@ -112,7 +112,7 @@ final class ScreenshotScrollSession {
         let observe: (NSEvent) -> Void = { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, self.crop.frame.contains(NSEvent.mouseLocation) else { return }
-                if event.type == .scrollWheel && event.scrollingDeltaY == 0 { return }
+                if event.type == .scrollWheel && event.scrollingDeltaX == 0 && event.scrollingDeltaY == 0 { return }
                 self.recorder.didScroll()
             }
         }

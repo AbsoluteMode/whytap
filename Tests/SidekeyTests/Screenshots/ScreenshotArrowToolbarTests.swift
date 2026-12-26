@@ -104,6 +104,30 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
         XCTAssertTrue(toolbar.focusableControls.contains(scroll))
     }
 
+    func testScrollIconAndTitleStayCenteredOnOneLineWhenToolbarWraps() throws {
+        for width: CGFloat in [320, 390, 768, 1440] {
+            let (canvas, toolbar, _, _) = try fixture()
+            let scroll = try XCTUnwrap(toolbar.focusableControls.first { $0.identifier?.rawValue == "command.scroll" } as? ScreenshotToolbarButton)
+            toolbar.configure(availableWidth: width)
+            toolbar.setFrameSize(toolbar.fittingSize)
+            toolbar.layoutSubtreeIfNeeded()
+            let frames = try XCTUnwrap(scroll.leadingLabelFrames)
+            let size = (scroll.title as NSString).size(withAttributes: [.font: scroll.font ?? NSFont.systemFont(ofSize: 13)])
+            XCTAssertEqual(frames.label.size, size)
+            XCTAssertEqual(frames.icon.midY, frames.label.midY, accuracy: 0.5)
+            XCTAssertLessThan(frames.icon.maxX, frames.label.minX)
+            let group = frames.icon.union(frames.label)
+            XCTAssertTrue(scroll.bounds.insetBy(dx: 6, dy: 1).contains(group))
+            XCTAssertEqual(group.midX, scroll.bounds.midX, accuracy: 0.5)
+            XCTAssertTrue(toolbar.bounds.contains(scroll.convert(scroll.bounds, to: toolbar)))
+            canvas.busy = true
+            toolbar.refresh()
+            toolbar.layoutSubtreeIfNeeded()
+            XCTAssertEqual(scroll.leadingLabelFrames?.icon, frames.icon)
+            XCTAssertEqual(scroll.leadingLabelFrames?.label, frames.label)
+        }
+    }
+
     func testOnlyOldStockDefaultsMigrateAndCustomOrLaterAssignmentsSurvive() throws {
         let (_, _, _, defaults) = try fixture()
         let oldStock = ["up": "pen", "down": "blur", "left": "undo", "right": "copy"]
@@ -292,6 +316,11 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
                     button.mouseExited(with: event)
                     XCTAssertEqual(try render("-disabled-exit"), disabled, "Disabled shortcut pairs suppress hover")
                 }
+                canvas.busy = false
+                canvas.undo()
+                toolbar.refresh()
+                toolbar.layoutSubtreeIfNeeded()
+                _ = try render("-scroll")
                 XCTAssertFalse(window.isVisible)
             }
         }

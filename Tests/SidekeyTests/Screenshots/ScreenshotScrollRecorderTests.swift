@@ -51,6 +51,38 @@ final class ScreenshotScrollRecorderTests: XCTestCase {
         XCTAssertEqual(samples, 2)
     }
 
+    func testHorizontalCaptureReportsBothDimensionsAndKeepsTheWidestResultOnReturn() async throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 400, height: 180, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        for x in 0..<400 {
+            context.setFillColor(CGColor(gray: CGFloat((x * 79) % 251) / 255, alpha: 1))
+            context.fill(CGRect(x: x, y: 0, width: 1, height: 180))
+        }
+        let page = try XCTUnwrap(context.makeImage())
+        func crop(_ x: Int) throws -> CGImage {
+            try XCTUnwrap(page.cropping(to: CGRect(x: x, y: 0, width: 200, height: 180)))
+        }
+        let finish = expectation(description: "Wide capture")
+        var samples = 0
+        var sizes: [String] = []
+        let recorder = ScreenshotScrollRecorder(capture: {
+            samples += 1
+            return try crop(samples == 1 ? 40 : 100)
+        }, status: { status, _, _ in
+            if case .scrolling = status { sizes.append(status.text()) }
+        }, completion: { result in
+            guard case .finished(let image) = result else { return XCTFail("Missing wide capture") }
+            XCTAssertEqual(image.width, 260)
+            XCTAssertEqual(image.height, 180)
+            finish.fulfill()
+        })
+        recorder.start(first: try crop(100))
+        recorder.didScroll()
+        recorder.finish()
+        await fulfillment(of: [finish], timeout: 3)
+        XCTAssertEqual(sizes, ["Scroll slowly · 200 × 180 px", "Scroll slowly · 260 × 180 px", "Scroll slowly · 260 × 180 px"])
+    }
+
     func testCancelOrTimeoutDiscardsLateFrames() async throws {
         let source = try page()
         for cancel in [true, false] {

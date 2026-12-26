@@ -88,16 +88,20 @@ to cover anything sensitive. A failed detection leaves the image unchanged.
 
 1. Select the scrolling part of a page, list or conversation. Avoid unrelated
    video and animated panels. Click **Scroll** before adding annotations.
-2. Move the pointer into the outlined area and scroll down slowly. The height
-   follows the accepted frames. If they no longer overlap, scroll back up
-   slowly until matching resumes. Repeated or changing content can be ambiguous.
-3. Click **Done** to review the joined image. Scroll to inspect its length,
+2. Move the pointer into the outline. Scroll slowly up or down for a long
+   page, or left or right for a wide table. The first matching movement
+   sets the axis for that image. Start in the middle if needed. You can
+   reverse direction and extend either end without duplicating content.
+   The panel shows the captured width and height in pixels. If overlap is
+   lost, move back slowly until matching resumes. Repeated or changing
+   content can prevent a reliable match.
+3. Click **Done** to review the joined image. Scroll to inspect the joins,
    redact details or annotate it. **Enter** copies the whole selection,
    including the parts outside the viewport. Cancel returns to the original
    frozen selection without changing the clipboard.
 
-Only downward scrolling extends the image. Capture uses on-demand stills
-and stops extending at 32,768 rows or 48 million pixels to bound memory.
+Capture uses on-demand stills. The image can grow to 32,768 pixels along
+the scroll axis or 48 million pixels in total to bound memory.
 The editor keeps all accepted rows. Screen layout and Space changes end
 the session. A capture error returns to the original selection.
 

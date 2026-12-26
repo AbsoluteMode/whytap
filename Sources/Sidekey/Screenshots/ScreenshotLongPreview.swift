@@ -12,6 +12,7 @@ final class ScreenshotLongPreview: NSView {
         viewport.contentView = CenteredClipView()
         viewport.borderType = .noBorder
         viewport.scrollerStyle = .overlay
+        viewport.hasHorizontalScroller = true
         viewport.hasVerticalScroller = true
         viewport.autohidesScrollers = true
         viewport.horizontalScrollElasticity = .none
@@ -24,7 +25,7 @@ final class ScreenshotLongPreview: NSView {
         canvas.setAccessibilityHelp("Scroll to review the stitched image. Enter copies the whole selection, including parts outside the viewport.")
         viewport.documentView = canvas
         addSubview(viewport)
-        scrollTo(topOffset: 0)
+        scrollTo(leftOffset: 0, topOffset: 0)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -53,13 +54,14 @@ final class ScreenshotLongPreview: NSView {
         let atEnd = visible.minY <= 0 && visible.height < document.bounds.height
         let offset = atEnd ? document.bounds.height : max(0, document.bounds.maxY - visible.maxY)
         viewport.frame = frame
-        scrollTo(topOffset: offset)
+        scrollTo(leftOffset: visible.minX, topOffset: offset)
     }
 
-    private func scrollTo(topOffset: CGFloat) {
+    private func scrollTo(leftOffset: CGFloat, topOffset: CGFloat) {
         guard let document = viewport.documentView else { return }
         let clip = viewport.contentView
         var target = clip.bounds
+        target.origin.x = leftOffset
         target.origin.y = document.bounds.maxY - target.height - topOffset
         clip.scroll(to: clip.constrainBoundsRect(target).origin)
         viewport.reflectScrolledClipView(clip)

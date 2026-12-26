@@ -51,7 +51,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
                        "Copy text — recognize the text in the selection, copy it and close (OCR on this Mac)")
         XCTAssertEqual(help("arrow"), "Arrow · A — draw an arrow pointing to a detail")
         XCTAssertEqual(help("blur"), "Redact · B — cover an area in black or hide detected text and numbers")
-        XCTAssertEqual(help("command.scroll"), "Scroll — scroll down inside the selection, then click Done to join the images")
+        XCTAssertEqual(help("command.scroll"), "Scroll — scroll vertically or horizontally inside the selection, then click Done to join the images")
         XCTAssertNil(help("command.share"))
         let texts = buttons.compactMap(\.toolTip)
         for expected in ["Undo · ⌘Z", "Redo · ⇧⌘Z", "Download to Downloads · ⌘S", "Copy & exit · Return / ⌘C", "Cancel capture · Esc",

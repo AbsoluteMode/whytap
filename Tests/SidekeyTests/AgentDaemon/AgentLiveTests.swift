@@ -146,6 +146,27 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(gate.level, 0)
     }
 
+    func testBargeInRetainsSoftFirstSyllableWithoutExtendingSilenceOrTriggeringOnNoise() {
+        var gate = LiveSpeechGate()
+        let silence = LiveFixtures.frames(100)
+        let weak = LiveFixtures.frames(3, amplitude: 240)
+        let consonant = LiveFixtures.frames(2, amplitude: 610)
+        let firstWord = weak + consonant + LiveFixtures.frames(8) + weak + LiveFixtures.frames(7)
+        let louder = LiveFixtures.frames(5, amplitude: 760)
+        XCTAssertTrue(gate.accept(silence + firstWord, playing: true).isEmpty)
+        XCTAssertFalse(gate.inSpeech)
+        XCTAssertEqual(gate.accept(louder, playing: true), [.began, .audio(LiveFixtures.frames(2) + firstWord + louder)])
+
+        gate.reset()
+        XCTAssertTrue(gate.accept(silence, playing: true).isEmpty)
+        XCTAssertEqual(gate.accept(louder, playing: true), [.began, .audio(LiveFixtures.frames(9) + louder)])
+        gate.reset()
+        XCTAssertTrue(gate.accept(weak + silence, playing: true).isEmpty)
+        XCTAssertTrue(gate.accept(silence, playing: false).isEmpty)
+        XCTAssertEqual(gate.accept(LiveFixtures.frames(3, amplitude: 500), playing: false),
+                       [.began, .audio(LiveFixtures.frames(11) + LiveFixtures.frames(3, amplitude: 500))])
+    }
+
     func testContinuousConversationBargeInAndStopWithoutNewMic() async throws {
         let fixture = LiveFixtures()
         let session = fixture.session()

@@ -10,7 +10,10 @@ struct LiveSpeechGate {
 
     private static let bytesPerFrame = 640 // 20 ms
     private var buffer = Data()
-    private var preRoll = Data()
+    // A soft first syllable can be separated from the next one by a
+    // short gap. Do not send a longer interval of silence just because
+    // playback uses a stricter threshold to suppress speaker echo.
+    private var preRoll: [(frame: Data, signal: Bool)] = []
     private var floor: Double = 0.0016
     private var above = 0
     private var silent = 0
@@ -33,8 +36,9 @@ struct LiveSpeechGate {
             }
             level = min(1, energy * 16)
             if !inSpeech {
-                preRoll.append(frame)
-                if preRoll.count > Self.bytesPerFrame * 14 { preRoll.removeFirst(Self.bytesPerFrame) }
+                preRoll.append((frame, energy >= max(0.003, floor * 1.5)))
+                let capacity = playing ? 32 : 14
+                if preRoll.count > capacity { preRoll.removeFirst(preRoll.count - capacity) }
                 let threshold = max(playing ? 0.014 : 0.007, min(0.06, floor * (playing ? 4.5 : 3.0)))
                 if energy >= threshold {
                     above += 1
@@ -45,7 +49,13 @@ struct LiveSpeechGate {
                 guard above >= (playing ? 5 : 3) else { continue }
                 inSpeech = true
                 events.append(.began)
-                events.append(.audio(preRoll))
+                var start = max(0, preRoll.count - 14)
+                if let first = preRoll.prefix(start).firstIndex(where: { $0.signal }) {
+                    start = max(0, first - 2)
+                }
+                var lead = Data(capacity: (preRoll.count - start) * Self.bytesPerFrame)
+                for sample in preRoll[start...] { lead.append(sample.frame) }
+                events.append(.audio(lead))
                 preRoll.removeAll(keepingCapacity: true)
                 above = 0
                 silent = 0

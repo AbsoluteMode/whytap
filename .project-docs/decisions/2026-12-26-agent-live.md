@@ -38,8 +38,12 @@ next request to stop the old one leaves time for the wrong effect.
 
 Offer Live in the empty native Agent composer. Preserve the current shortcuts
 and provider choices. Keep one duplex microphone during an explicitly opened
-session. Detect speech locally in 20 ms frames, retain up to 280 ms of lead-in
-and finish after 720 ms of silence. The selected speech route gets segments.
+session. Detect speech locally in 20 ms frames and finish after 720 ms
+of silence. Keep up to 280 ms at the start. During playback the stricter
+onset threshold can miss a soft first syllable. Look back up to 640 ms for
+that signal, including up to 40 ms before it. Quiet starts still use the
+ordinary lead-in. This changes neither the trigger nor the end of a turn.
+The selected speech route gets segments.
 The native Agent sees a completed utterance. System speech reads short replies.
 Live does not continuously capture video or system audio. This path allows
 local recognition without adding a separate realtime model account.

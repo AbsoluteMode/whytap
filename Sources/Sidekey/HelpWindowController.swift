@@ -241,7 +241,7 @@ enum HelpWindowContent {
             return HelpHotkeyRowSpec(title: "Screenshot — \(entry.title)", detail: detail,
                                      iconName: "viewfinder", prefix: nil, contents: [.text(entry.key.uppercased())])
         } + [
-            HelpHotkeyRowSpec(title: "Screenshot — copy", detail: "Copy the edited image and close Shot. For a long capture, select an area, click Scroll, scroll down, then click Done before copying.", iconName: "doc.on.doc", prefix: nil, contents: [.text(HotkeyGlyph.command), .text("C")]),
+            HelpHotkeyRowSpec(title: "Screenshot — copy", detail: "Copy the edited image and close Shot. Select an area, click Scroll, then scroll vertically or horizontally. Click Done before copying.", iconName: "doc.on.doc", prefix: nil, contents: [.text(HotkeyGlyph.command), .text("C")]),
             HelpHotkeyRowSpec(title: "Screenshot — download", detail: "Download PNG to Downloads and show its filename.", iconName: "arrow.down.to.line", prefix: nil, contents: [.text(HotkeyGlyph.command), .text("S")]),
             HelpHotkeyRowSpec(title: "Screenshot — copy and close", detail: "Press the Shot shortcut twice to select the screen under the pointer. Return copies the selection and closes Shot after any pending redaction or download.", iconName: "return", prefix: nil, contents: [.text("Return")]),
             HelpHotkeyRowSpec(title: "Screenshot — new text line", detail: "Insert a line break while editing a label directly on the screenshot.", iconName: "textformat", prefix: nil, contents: [.text(HotkeyGlyph.shift), .text("Return")]),

@@ -531,7 +531,7 @@ enum FeatureCatalog {
                 video: .screenshot, hotkeys: [.tool(.screenshot)],
                 activation: .islandTools([.screenshot]), place: .screen,
                 about: "In Shot, drag to select an area or press the shortcut twice for the screen under the pointer. "
-                    + "For a long page, select an area, click Scroll, scroll down and click Done. "
+                    + "For a long or wide image, select an area, click Scroll, move along one axis and click Done. "
                     + "Add labels and arrows or use Redact to cover private details in black. Press Return to copy.",
                 clipCaption: "Select an area in Shot, hide private details, add an arrow and copy.")
         // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md

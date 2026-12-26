@@ -3359,9 +3359,11 @@ releases its Carbon registrations while Screenshot is active, restores the
 latest visible actions afterwards, and invalidates stale callbacks. Redact defaults to an opaque black rectangle. The optional Text and
 numbers mode uses fast Vision regions plus a bounded isolated-glyph atlas.
 Both modes store mask coordinates in the document. Old arrow assignments
-retain the stored blur identifier. Scroll reads only on demand during a
-manual downward scroll. An actor verifies overlap and retains strips until
-Done returns a native-size document to the scrollable Shot editor.
+retain the stored blur identifier. Scroll reads on demand during manual
+scrolling. The first unambiguous match sets the horizontal or vertical
+axis. An actor tracks the current viewport separately from the captured
+extent. Revisiting an area adds no duplicate pixels. Fixed-size bands grow
+at either edge and Done returns a native-size document to the Shot editor.
 WHY: docs/decisions/2026-12-26-shot-scroll-redact.md.
 Exports flatten edited
 pixels. No capture is persisted before an

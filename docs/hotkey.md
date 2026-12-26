@@ -546,7 +546,7 @@ and press again while the hint is visible to select the display under the
 pointer and open the toolbar. A quick second press also works before the
 hint appears. Enter copies the selection. A held key or
 double mouse click leaves the selection unchanged. Choose Scroll before
-annotating to capture a longer page, then Done to edit. Local editor keys
+annotating to capture a long page or wide table, then Done to edit. Local editor keys
 come from `ScreenshotEditorKeys.tools` and are included in Help.
 A/R/O/P/T/B/N choose Arrow/Rectangle/Oval/Pen/Text/Redact/Numbered steps.
 The removed Select/crop and Highlighter tools have no local shortcuts. ⌘C copies, ⌘S downloads PNG directly into Downloads, ⌘Z undoes and ⇧⌘Z redoes using the physical Z key in either English or Russian input. The screenshot toolbar contains four shortcut buttons, each grouping its tool icon and arrow keycap inside one border:

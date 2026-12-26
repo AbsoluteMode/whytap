@@ -51,13 +51,77 @@ final class ScreenshotScrollStitcherTests: XCTestCase {
         let first = try frame(offset: 0)
         let stitcher = try ScreenshotScrollStitcher(first: first)
         XCTAssertEqual(try stitcher.append(frame(offset: 70)), .appended)
-        for bad in [first, try frame(offset: 75, width: 252), try frame(offset: 75, height: 146),
+        for bad in [try frame(offset: 75, width: 252), try frame(offset: 75, height: 146),
                     try frame(offset: 80, seed: 1), try frame(offset: 209), try frame(offset: 500)] {
             XCTAssertEqual(try stitcher.append(bad), .noMatch)
             XCTAssertEqual(stitcher.pixelHeight, 222)
         }
         XCTAssertEqual(try stitcher.append(frame(offset: 133)), .appended)
         XCTAssertEqual(try bytes(stitcher.finish()), try bytes(frame(offset: 0, height: 285)))
+    }
+
+    // Transpose the generated page itself, including its fixed edges. This
+    // exercises wide captures without relying on production axis mapping.
+    private func oriented(_ image: CGImage, horizontal: Bool) throws -> CGImage {
+        guard horizontal else { return image }
+        let result = try bitmap(image.height, image.width)
+        let dest = try XCTUnwrap(result.data?.assumingMemoryBound(to: UInt32.self))
+        try bytes(image).withUnsafeBytes { raw in
+            let source = raw.bindMemory(to: UInt32.self)
+            for y in 0..<image.height {
+                for x in 0..<image.width {
+                    dest[x * image.height + y] = source[y * image.width + x]
+                }
+            }
+        }
+        return try XCTUnwrap(result.makeImage())
+    }
+
+    func testBothAxesGrowAtEitherEndWithoutRepeatingContentOrFixedBars() throws {
+        for horizontal in [false, true] {
+            for sign in [1, -1] {
+                func view(_ origin: Int, _ length: Int = 152) throws -> CGImage {
+                    try oriented(frame(offset: origin, height: length, chrome: true), horizontal: horizontal)
+                }
+                let stitcher = try ScreenshotScrollStitcher(first: view(400))
+                var covered = 400...400
+                for delta in [70, 0, -1, -65, -151, -218, -170, -85, -70, 0, 68, 99, 169, 224, 268, 222, 157] {
+                    let origin = 400 + sign * delta
+                    let update = try stitcher.append(view(origin))
+                    XCTAssertEqual(update, covered.contains(origin) ? .unchanged : .appended)
+                    covered = min(covered.lowerBound, origin)...max(covered.upperBound, origin)
+                    let expected = try view(covered.lowerBound, 152 + covered.upperBound - covered.lowerBound)
+                    XCTAssertEqual(stitcher.pixelWidth, expected.width)
+                    XCTAssertEqual(stitcher.pixelHeight, expected.height)
+                    XCTAssertEqual(try bytes(stitcher.finish()), try bytes(expected), "x-axis: \(horizontal) origin: \(origin)")
+                }
+            }
+        }
+    }
+
+    func testChangingAxisDoesNotCorruptTheCaptureAndCanRecover() throws {
+        let full = try frame(offset: 0, width: 640, height: 480)
+        func view(_ x: Int, _ y: Int) throws -> CGImage {
+            try XCTUnwrap(full.cropping(to: CGRect(x: x, y: y, width: 320, height: 192)))
+        }
+        let stitcher = try ScreenshotScrollStitcher(first: view(128, 32))
+        XCTAssertEqual(try stitcher.append(view(48, 32)), .appended)
+        let saved = try bytes(stitcher.finish())
+        XCTAssertEqual(try stitcher.append(view(48, 96)), .noMatch)
+        XCTAssertEqual(try bytes(stitcher.finish()), saved)
+        XCTAssertEqual(try stitcher.append(view(128, 32)), .unchanged)
+        XCTAssertEqual(try stitcher.append(view(224, 32)), .appended)
+        let expected = try bitmap(496, 192)
+        expected.draw(full, in: CGRect(x: -48, y: 32 + 192 - 480, width: 640, height: 480))
+        XCTAssertEqual(try bytes(stitcher.finish()), try bytes(XCTUnwrap(expected.makeImage())))
+    }
+
+    func testHorizontalLimitLeavesEarlierPixelsIntact() throws {
+        let first = try oriented(frame(offset: 100, width: 16, height: 32_760), horizontal: true)
+        let stitcher = try ScreenshotScrollStitcher(first: first)
+        let left = try oriented(frame(offset: 80, width: 16, height: 32_760), horizontal: true)
+        XCTAssertEqual(try stitcher.append(left), .limit)
+        XCTAssertEqual(try bytes(stitcher.finish()), try bytes(first))
     }
 
     func testPeriodicRowsAndBlankFramesDoNotInventAScrollDistance() throws {
@@ -99,6 +163,29 @@ final class ScreenshotScrollStitcherTests: XCTestCase {
             CTLineDraw(CTLineCreateWithAttributedString(text), context)
         }
         return try XCTUnwrap(context.makeImage())
+    }
+
+    func testRepeatingColumnLabelsStayAlignedWhenScrollingLeftThroughATable() throws {
+        let context = try bitmap(4200, 800)
+        context.setFillColor(CGColor(gray: 0.98, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 4200, height: 800))
+        let font = CTFontCreateWithName("Menlo" as CFString, 28, nil)
+        for row in 0..<17 {
+            context.textPosition = CGPoint(x: 12, y: row * 47)
+            let number = String(format: "%05d", row)
+            let text = (0..<14).map { "Item \($0) field \(number) · \($0 * 567) " }.joined()
+            let line = NSAttributedString(string: text, attributes: [.init(kCTFontAttributeName as String): font])
+            CTLineDraw(CTLineCreateWithAttributedString(line), context)
+        }
+        let table = try XCTUnwrap(context.makeImage())
+        func viewport(_ x: Int) throws -> CGImage {
+            try XCTUnwrap(table.cropping(to: CGRect(x: x, y: 0, width: 1400, height: 800)))
+        }
+        let stitcher = try ScreenshotScrollStitcher(first: viewport(1400))
+        for x in [1260, 1120, 700, 280, 0, 560, 1260, 1540, 2240, 2660, 2800] {
+            XCTAssertNotEqual(try stitcher.append(viewport(x)), .noMatch, "x=\(x)")
+        }
+        XCTAssertEqual(try bytes(stitcher.finish()), try bytes(table))
     }
 
     func testTextPageUsesOnlyTheSelectedCropAndToleratesSmallChanges() throws {

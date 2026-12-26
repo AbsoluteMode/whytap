@@ -58,6 +58,7 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
     /// delivery recovers their audio. Only has effect with `resilient`.
     /// WHY: .project-docs/decisions/2026-11-12-drop-auto-stop-local-rule-only.md
     private let endsOnlyByStop: Bool
+    private let requiresConfirmedInput: Bool
 
     private var upstream: BYOKUpstreamSession?
     private var audioTask: Task<Void, Never>?
@@ -114,7 +115,8 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         stallSeconds: Double = DirectProviderStreamingSession.defaultStallSeconds,
         noProgressResolveSeconds: Double = DirectProviderStreamingSession.defaultNoProgressResolveSeconds,
         resilient: Bool = AgentFeatureGate.resilientDropDeliveryEnabled,
-        endsOnlyByStop: Bool = false
+        endsOnlyByStop: Bool = false,
+        requiresConfirmedInput: Bool = false
     ) {
         self.audioEngine = audioEngine
         self.adapter = adapter
@@ -124,6 +126,7 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         self.noProgressResolveSeconds = noProgressResolveSeconds
         self.resilient = resilient
         self.endsOnlyByStop = endsOnlyByStop
+        self.requiresConfirmedInput = requiresConfirmedInput
         self.progress = StreamingProgressMonitor(
             stallSeconds: stallSeconds,
             now: { ProcessInfo.processInfo.systemUptime }
@@ -334,6 +337,12 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
                 }
                 continue
             case .done(let text):
+                // A socket can close with a valid earlier segment, while a
+                // correction at the end of the command is still pending.
+                if requiresConfirmedInput && (!stopped || !session.commandInputConfirmed) {
+                    await teardown(session)
+                    return .failed(.transportFailed)
+                }
                 if resilient, endsOnlyByStop, !stopped {
                     degraded = true
                     os_log(

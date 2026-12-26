@@ -21,6 +21,9 @@ sources:
     reference: Tests/SidekeyTests/AgentDaemon/AgentLiveTests.swift
     confirmed_at: 2026-12-26
   - type: repository
+    reference: Tests/SidekeyTests/AgentDaemon/AgentLiveDeliveryTests.swift
+    confirmed_at: 2026-12-26
+  - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentMacTests.swift
     confirmed_at: 2026-12-26
 related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md]
@@ -47,6 +50,16 @@ The selected speech route gets segments.
 The native Agent sees a completed utterance. System speech reads short replies.
 Live does not continuously capture video or system audio. This path allows
 local recognition without adding a separate realtime model account.
+
+A socket can close between “send the email” and “wait, don't send it”.
+Drop may recover the earlier words. Live requires both the local end of
+speech and provider evidence that the final audio was processed. Observe
+[ElevenLabs' committed transcript](https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime)
+after manual commit, [Deepgram's final metadata](https://developers.deepgram.com/docs/close-stream)
+after CloseStream, Soniox finalization or the OpenAI adapter's final turn
+boundary. A failed audio write invalidates that utterance. The usage meter
+forwards the same evidence. On failure Live closes the microphone and offers
+a new attempt. This cannot detect words misheard by a speech model.
 
 Speech onset stops playback and withdraws the preceding job, even while a
 permission card is up. Bind authorization separately to a session and job.

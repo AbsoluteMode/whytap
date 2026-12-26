@@ -75,6 +75,9 @@ You can also choose a separate **Agent voice** model under **Advanced**. Tap **R
 **Live**. Check for **Listening** at the bottom of the selected screen.
 Ask a question or request an action. Pause to finish your turn. A short
 spoken reply uses a system voice. The complete answer stays in the island.
+If a connection drops before the last part of a spoken request is confirmed,
+Live stops without passing the incomplete text to the agent. Click **Try again**
+and repeat the request.
 
 - Speak again to interrupt a reply, correct a request in progress or
   withdraw a pending approval. Already completed actions stay in effect.

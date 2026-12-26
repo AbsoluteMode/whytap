@@ -49,7 +49,7 @@ struct TranscriptionSessionFactory {
         let route = try resolveSpeech(feature: .agentVoice, language: language)
         if route.account == .thisMac { return OnDeviceTranscriptionSession(audioEngine: audio, language: language) }
         return DirectProviderStreamingSession(audioEngine: audio, adapter: try makeAdapter(route),
-            language: language, terms: vocab.terms, resilient: false)
+            language: language, terms: vocab.terms, resilient: false, requiresConfirmedInput: true)
     }
 
     private func resolveSpeech(feature: AIFeature, language: String?) throws -> ResolvedRoute {

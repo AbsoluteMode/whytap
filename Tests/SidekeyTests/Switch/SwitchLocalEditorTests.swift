@@ -9,7 +9,7 @@ import XCTest
 final class SwitchLocalEditorTests: XCTestCase {
     @MainActor
     private final class TestTap: SwitchKeyTapping {
-        let session = SwitchSession(switcher: LayoutSwitcher(
+        var session = SwitchSession(switcher: LayoutSwitcher(
             layouts: SwitchSessionTests.layouts, models: SwitchSessionTests.models, active: 0))
         func start(session: SwitchSession, select: @escaping @MainActor (Int) -> Void,
                    applied: @escaping @MainActor (SwitchKeyOutcome) -> Void,
@@ -25,6 +25,8 @@ final class SwitchLocalEditorTests: XCTestCase {
         var session: SwitchSession { tap.session }
         var layout: Int? = 0
         var selections: [Int] = []
+        private var feedback = TypeHelperFeedback()
+        var statuses: [LayoutSwitchIslandStatus] = []
         var blocked = false
         var secure = false
         var event: NSEvent?
@@ -35,7 +37,11 @@ final class SwitchLocalEditorTests: XCTestCase {
             secureInput: { [unowned self] in secure }, blocked: { [unowned self] in blocked },
             layout: { [unowned self] in layout },
             select: { [unowned self] in layout = $0; selections.append($0) },
-            applied: { _ in })
+            applied: { [unowned self] outcome in
+                if let status = feedback.receive(outcome, languages: ["en", "ru"], now: ProcessInfo.processInfo.systemUptime) {
+                    statuses.append(status)
+                }
+            })
 
         init(window: NSWindow? = nil) {
             _ = NSApplication.shared
@@ -78,6 +84,33 @@ final class SwitchLocalEditorTests: XCTestCase {
             for (code, ch) in zip([5, 4, 11, 2, 17, 45], "ghbdtn") { key(UInt16(code), String(ch)) }
         }
 
+        func english(_ text: String) throws {
+            for press in try XCTUnwrap(SwitchSessionTests.layouts[0].presses(typing: text)) {
+                let characters = SwitchSessionTests.layouts[0].render([press])
+                key(press.key, characters, press.shift ? [.shift] : [])
+            }
+        }
+
+        func useMacKeyboards() throws -> [KeyboardLayout] {
+            guard let pair = SwitchSystemLayouts.pair(language: "ru"), pair[1].language == "ru" else {
+                throw XCTSkip("Requires an English and a Russian keyboard")
+            }
+            let keyboards = pair.map(\.layout)
+            let core = LayoutSwitcher(layouts: keyboards, models: SwitchSessionTests.models, active: 0,
+                                      nativeLanguage: "ru")
+            tap.session = SwitchSession(switcher: core)
+            session.destination = .local
+            session.writing = LayoutWriting(typos: true, punctuation: true)
+            return keyboards
+        }
+
+        func type(_ text: String, keys: Int, using keyboards: [KeyboardLayout]) throws {
+            for press in try XCTUnwrap(keyboards[keys].presses(typing: text)) {
+                let characters = keyboards[try XCTUnwrap(layout)].render([press])
+                key(press.key, characters, press.shift ? [.shift] : [])
+            }
+        }
+
         func verifyCorrectionAndUndo(_ view: NSTextView, binding: @autoclosure () -> String) {
             typeWord()
             XCTAssertEqual(view.string, "ghbdtn")
@@ -104,6 +137,147 @@ final class SwitchLocalEditorTests: XCTestCase {
     func testSharedAgentTextAndGoogleComposerCorrectsAndUndoes() throws {
         let (desk, editor) = try composer()
         desk.verifyCorrectionAndUndo(editor, binding: editor.string)
+    }
+
+    func testWritingInComposerPreservesSurroundingTextCaretAndInputSource() throws {
+        let (desk, editor) = try composer()
+        desk.session.writing = LayoutWriting(typos: true, punctuation: true)
+        let prefix = "✅ "
+        editor.string = prefix + "end"
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        try desk.english("teh ")
+        XCTAssertEqual(editor.string, prefix + "the end")
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "teh end")
+        try desk.english("hello wrold ")
+        XCTAssertEqual(editor.string, prefix + "teh hello, world end")
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + "teh hello, world ").utf16.count, length: 0))
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "teh hello wrold end")
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + "teh hello wrold ").utf16.count, length: 0))
+        XCTAssertEqual(desk.selections, [])
+    }
+
+    func testEarlierWordIsValidatedEvenWhenOnlyAddingAComma() throws {
+        let (desk, editor) = try composer()
+        desk.session.writing = LayoutWriting(typos: true, punctuation: true)
+        try desk.english("hello world")
+        // A different word with exactly the same caret. The full suffix
+        // check must reject the edit and allow the person's space.
+        editor.string = "other world"
+        editor.setSelectedRange(NSRange(location: 11, length: 0))
+        desk.key(49, " ")
+        XCTAssertEqual(editor.string, "other world ")
+        XCTAssertFalse(desk.session.canTakeBack)
+        XCTAssertEqual(desk.selections, [])
+    }
+
+    func testRealMacMarkBeforeSendingPreservesCaretAndSurroundingText() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        let prefix = "✅ "
+        editor.string = prefix + " tail"
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        try desk.type("Switcher ?", keys: 0, using: keyboards)
+        XCTAssertEqual(editor.string, prefix + "Switcher? tail")
+        XCTAssertEqual(desk.statuses.last?.action, .correction(.punctuation))
+        XCTAssertNil(desk.statuses.last?.label)
+        XCTAssertEqual(editor.selectedRange().location, (prefix + "Switcher?").utf16.count)
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "Switcher ? tail")
+        XCTAssertEqual(desk.selections, [])
+        try desk.type(" ghbdtn ", keys: 0, using: keyboards)
+        XCTAssertEqual(desk.statuses.last?.label, "RU")
+        try desk.type("?", keys: 1, using: keyboards)
+        XCTAssertEqual(desk.statuses.last?.action, .correction(.punctuation))
+        XCTAssertNil(desk.statuses.last?.label)
+        XCTAssertEqual(editor.string, prefix + "Switcher ? привет? tail")
+        XCTAssertEqual(desk.selections, [1])
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "Switcher ? привет ? tail")
+    }
+
+    func testMarkNeverRemovesSpaceFromDifferentTextAtSameCaret() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        try desk.type("hello ", keys: 0, using: keyboards)
+        editor.string = "other "
+        editor.setSelectedRange(NSRange(location: 6, length: 0))
+        try desk.type("?", keys: 0, using: keyboards)
+        XCTAssertEqual(editor.string, "other ?")
+        XCTAssertFalse(desk.session.canTakeBack)
+        XCTAssertTrue(desk.statuses.isEmpty)
+    }
+
+    func testQuestionInTheMacComposerKeepsItsCaretAndReportsOnlyAppliedActions() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        let prefix = "📝 "
+        editor.string = prefix + "конец"
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        desk.layout = 1
+        desk.session.systemLayoutChanged(to: 1)
+        try desk.type("что ты дмаешь по э тому воводу кк дела а? ", keys: 1, using: keyboards)
+        let corrected = prefix + "что ты думаешь по этому поводу как дела, а? "
+        XCTAssertEqual(editor.string, corrected + "конец")
+        XCTAssertEqual(editor.selectedRange().location, corrected.utf16.count)
+        XCTAssertTrue(desk.selections.isEmpty)
+        XCTAssertTrue(desk.statuses.allSatisfy { $0.label == nil })
+        XCTAssertEqual(desk.statuses.filter(\.undoable).map(\.action),
+                       [.correction(.typos), .correction(.typos), .correction(.typos),
+                        .correction(.typos), .correction(.punctuation)])
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "что ты думаешь по этому поводу как дела а? конец")
+        XCTAssertEqual(desk.statuses.last?.action, .undo)
+        XCTAssertNil(desk.statuses.last?.label)
+        try desk.type("Что то вообще не очень работает ", keys: 1, using: keyboards)
+        desk.layout = 0
+        desk.session.systemLayoutChanged(to: 0)
+        try desk.type(":D ", keys: 0, using: keyboards)
+        XCTAssertTrue(editor.string.hasSuffix("Что-то вообще не очень работает :D конец"))
+    }
+
+    func testRealMacGroupedLayoutAndWritingEditsInOneComposer() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        desk.session.systemLayoutChanged(to: 1)
+        desk.session.systemLayoutChanged(to: 0)
+        try desk.type("првет ", keys: 1, using: keyboards)
+        XCTAssertEqual(editor.string, "привет ")
+        try desk.type("чт делаешь ?", keys: 1, using: keyboards)
+        XCTAssertEqual(editor.string, "привет, что делаешь?")
+        XCTAssertEqual(desk.selections, [1])
+        XCTAssertEqual(editor.selectedRange().location, editor.string.utf16.count)
+    }
+
+    func testManualLayoutChangeInsideFirstWordKeepsConfirmedPrefixInComposer() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        try desk.type("x", keys: 0, using: keyboards)
+        desk.layout = 1
+        try desk.type("привт ", keys: 1, using: keyboards)
+        XCTAssertEqual(editor.string, "xпривет ")
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, "xпривт ")
+        XCTAssertTrue(desk.selections.isEmpty)
+    }
+
+    func testMissingSpaceAndLayoutFixUndoAsOneEditAroundTheCaret() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        let prefix = "📝 а "
+        editor.string = prefix + "конец"
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        desk.session.systemLayoutChanged(to: 1)
+        desk.session.systemLayoutChanged(to: 0)
+        try desk.type("вродебесполезен", keys: 1, using: keyboards)
+        let original = editor.string
+        desk.key(49, " ")
+        XCTAssertEqual(editor.string, prefix + "вроде бесполезен конец")
+        XCTAssertEqual(editor.selectedRange().location, (prefix + "вроде бесполезен ").utf16.count)
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, original.replacingOccurrences(of: "конец", with: " конец"))
+        XCTAssertEqual(desk.selections, [1, 0])
     }
 
     func testEmbeddedTranslateCorrectsAndUndoes() throws {

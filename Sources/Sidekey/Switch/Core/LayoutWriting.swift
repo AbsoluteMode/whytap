@@ -1,0 +1,247 @@
+import Foundation
+
+/// The same three categories describe what is enabled and what a particular
+/// replacement actually did. A replacement can combine several of them.
+public struct TypeHelperOptions: OptionSet, Sendable {
+    public let rawValue: UInt8
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
+    public static let layout = Self(rawValue: 1)
+    public static let typos = Self(rawValue: 2)
+    public static let punctuation = Self(rawValue: 4)
+    public static let all: Self = [.layout, .typos, .punctuation]
+
+    var writing: LayoutWriting? {
+        guard !isDisjoint(with: [.typos, .punctuation]) else { return nil }
+        return LayoutWriting(typos: contains(.typos), punctuation: contains(.punctuation))
+    }
+}
+
+/// Optional writing corrections share Switch's physical-key boundary and
+/// undo. Context is the preceding word in the same uninterrupted field,
+/// or a pending two-part pronoun.
+// WHY: docs/decisions/2026-12-26-switch-writing.md
+public struct LayoutWriting: Equatable, Sendable {
+    public var typos: Bool
+    public var punctuation: Bool
+
+    public init(typos: Bool, punctuation: Bool) {
+        self.typos = typos
+        self.punctuation = punctuation
+    }
+
+    struct Edit {
+        enum Rule: String {
+            case spelling, spacing, comma, mark
+
+            var correction: TypeHelperOptions { self == .spelling ? .typos : .punctuation }
+        }
+
+        let original: String
+        let insert: String
+        let rule: Rule
+        let corrections: TypeHelperOptions
+
+        init(original: String, insert: String, rule: Rule, including other: TypeHelperOptions = []) {
+            self.original = original
+            self.insert = insert
+            self.rule = rule
+            self.corrections = other.union(rule.correction)
+        }
+    }
+
+    static let marks: Set<Character> = [",", ".", "!", "?", ":", ";", "…"]
+    private static let separated: Set<String> = [",", ".", "!", "?", ":", ";", "...", "?!", "!?", "!!", "!!!", "??", "???"]
+
+    /// "что то" may be the beginning of "что то, что ...". Wait for
+    /// another word before deciding whether the particle needs a hyphen.
+    func context(_ word: String, after previous: String?) -> String {
+        if typos, word == "то", let previous, previous == "что" || previous == "Что" {
+            return previous + " то"
+        }
+        return word
+    }
+
+    func correction(of typed: String, mirror: String, after previous: String?, model: LayoutLanguageModel) -> Edit? {
+        guard typos || punctuation, !typed.isEmpty, typed.utf8.count <= 64 else { return nil }
+        if punctuation {
+            if let previous, Self.separated.contains(typed), model.knows(previous.lowercased()) {
+                return Edit(original: previous + " " + typed, insert: previous + typed, rule: .spacing)
+            }
+            if let edit = spacing(typed, after: previous, model: model) { return edit }
+        }
+
+        let letters = String(typed.prefix(while: \.isLetter))
+        var marks = String(typed.dropFirst(letters.count))
+        guard !letters.isEmpty, marks.allSatisfy(Self.marks.contains),
+              letters.unicodeScalars.allSatisfy({ scalar in
+                  model.script == .latin ? LayoutScript.latin.isLetter(scalar)
+                    : (0x410...0x44F).contains(scalar.value) || scalar == "ё" || scalar == "Ё"
+              }) else { return nil }
+
+        var word = letters
+        var rule: Edit.Rule?
+        var extra: TypeHelperOptions = []
+        // A doubled vowel in "историию" is much better explained by
+        // "историю" than by interpreting the final Ю as a period.
+        if typos, let previous, Self.greetings.contains(previous.lowercased()), word == "чт" || word == "кк" {
+            word = word == "чт" ? "что" : "как"
+            rule = .spelling
+        } else if typos, let corrected = LayoutSpelling.corrected(word, model: model, after: previous) {
+            word = corrected
+            rule = .spelling
+        } else if typos, let (first, second) = LayoutSpelling.missingSpace(word, model: model) {
+            let separator = punctuation && Self.comma(after: first.lowercased(), before: second) ? ", " : " "
+            if separator == ", " { extra.insert(.punctuation) }
+            word = first + separator + second
+            rule = .spelling
+        } else if punctuation, model.script == .native {
+            if marks.isEmpty, let mark = wrongLayoutMark(letters, mirror: mirror, model: model) {
+                word.removeLast(mark.count)
+                marks = mark
+                rule = .mark
+            } else if let split = missingComma(letters, mirror: mirror, model: model) {
+                return Edit(original: typed, insert: split + marks, rule: .mark)
+            }
+        }
+        let result = word + marks
+        let edit = rule.map { Edit(original: typed, insert: result, rule: $0, including: extra) }
+        if let previous {
+            let corrections = edit?.corrections ?? []
+            let left = previous.lowercased(), right = word.prefix(while: \.isLetter).lowercased()
+            if typos, let fixed = Self.expanded(previous, before: right) {
+                return Edit(original: previous + " " + typed, insert: fixed + " " + result,
+                            rule: .spelling, including: corrections)
+            }
+            // A single broken-off Э can form a demonstrative. Preserve
+            // genuine pairs of words ("по тому", "а том") and initials.
+            if typos, previous == "э" || previous == "Э", word == right,
+               ["то", "тот", "та", "ти", "ту", "того", "тому", "том", "той", "тим", "тих", "тими"].contains(right),
+               model.knows(left + right) {
+                return Edit(original: previous + " " + typed, insert: previous + result,
+                            rule: .spelling, including: corrections)
+            }
+            if punctuation, Self.comma(after: left, before: right)
+                || (result == "а?" && ["дела", "думаешь", "скажешь", "согласен", "согласна", "правда"].contains(left)) {
+                return Edit(original: previous + " " + typed, insert: previous + ", " + result,
+                            rule: .comma, including: corrections)
+            }
+        }
+        return edit
+    }
+
+    /// A literal mark between two known words. A dot could be part of a
+    /// hostname or filename. Only a new Cyrillic sentence qualifies there.
+    private func spacing(_ typed: String, after previous: String?, model: LayoutLanguageModel) -> Edit? {
+        guard let index = typed.firstIndex(where: Self.marks.contains) else { return nil }
+        let end = typed[index...].firstIndex(where: { !Self.marks.contains($0) }) ?? typed.endIndex
+        guard end < typed.endIndex else { return nil }
+        let last = typed[end...].prefix(while: \.isLetter)
+        let marks = String(typed[index..<end])
+        guard Self.separated.contains(marks), typed[last.endIndex...].allSatisfy(Self.marks.contains),
+              !marks.contains(".") || (model.script == .native && last.first?.isUppercase == true),
+              model.script == .native || (marks != ":" && marks != ";") else { return nil }
+        let detached = typed.startIndex == index
+        let first = detached ? previous ?? "" : String(typed[..<index])
+        guard first.count >= 2, last.count >= 2, max(first.count, last.count) >= 3,
+              first.allSatisfy(\.isLetter) else { return nil }
+        let left = typos && !detached ? LayoutSpelling.corrected(first, model: model) ?? first : first
+        let right = typos ? LayoutSpelling.corrected(String(last), model: model) ?? String(last) : String(last)
+        guard let a = model.words[left.lowercased()], let b = model.words[right.lowercased()],
+              min(a, b) >= -5.0 else { return nil }
+        return Edit(original: detached ? first + " " + typed : typed,
+                    insert: left + marks + " " + right + typed[last.endIndex...], rule: .spacing,
+                    including: left != first || right != last ? .typos : [])
+    }
+
+    /// A comma pressed on the Б key with both words run together. Only
+    /// split an unknown token where the words themselves call for a comma.
+    private func missingComma(_ word: String, mirror: String, model: LayoutLanguageModel) -> String? {
+        guard word.count >= 5, word.contains("б"), mirror.contains(","),
+              !model.knows(word.lowercased()) else { return nil }
+        for (offset, pair) in zip(word, mirror).enumerated() where pair == ("б", ",") {
+            let left = String(word.prefix(offset)), right = String(word.dropFirst(offset + 1))
+            if Self.comma(after: left.lowercased(), before: right.lowercased()) {
+                return left + ", " + right
+            }
+        }
+        return nil
+    }
+
+    /// Check what the physical key prints in the other layout. Never
+    /// strip the end of an actual word such as "люблю".
+    private func wrongLayoutMark(_ word: String, mirror: String, model: LayoutLanguageModel) -> String? {
+        guard word.count >= 5, !model.knows(word.lowercased()),
+              (word.last == "б" && mirror.last == ",") || (word.last == "ю" && mirror.last == "."),
+              word.dropFirst().allSatisfy(\.isLowercase),
+              model.rarestSequenceCount(in: word.lowercased()) == 0 else { return nil }
+        let count = word.hasSuffix("ююю") && mirror.hasSuffix("...") ? 3 : 1
+        let stem = word.dropLast(count).lowercased()
+        guard let score = model.words[stem], score >= -4.5 else { return nil }
+        return String(mirror.suffix(count))
+    }
+
+    /// Short words can be abbreviations. Wait for an actual question
+    /// or a word which disambiguates the two English readings.
+    private static func expanded(_ previous: String, before word: String) -> String? {
+        let reading: String
+        switch previous {
+        case "чт", "Чт":
+            guard ["делаешь", "делаете", "думаешь", "думаете", "скажешь", "случилось", "происходит", "значит"]
+                .contains(word) else { return nil }
+            reading = "что"
+        case "кк", "Кк":
+            guard ["дела", "жизнь", "ты", "вы", "сам", "сама", "быть", "сделать", "работает", "думаешь", "думаете"]
+                .contains(word) else { return nil }
+            reading = "как"
+        case "что то", "Что то":
+            guard ["вообще", "опять", "вдруг", "случилось", "пошло", "происходит", "странное", "интересное",
+                   "новое", "сделать", "сказать", "ещё", "еще", "подобное", "похожее"].contains(word) else { return nil }
+            reading = "что-то"
+        case "evry", "Evry":
+            guard let expansion = everyOrVery(before: word) else { return nil }
+            reading = expansion
+        default: return nil
+        }
+        return previous.first?.isUppercase == true ? reading.prefix(1).uppercased() + reading.dropFirst() : reading
+    }
+
+    private static func everyOrVery(before word: String) -> String? {
+        switch word {
+        case "day", "week", "month", "year", "hour", "minute", "time", "night", "morning", "evening", "single": return "every"
+        case "good", "bad", "well", "much", "nice", "happy", "sorry", "important", "interesting",
+             "soon", "hard", "easy", "fast", "slow", "long": return "very"
+        default: return nil
+        }
+    }
+
+    /// Short, specific constructions only. Do not invent sentence endings
+    /// while the user could still be typing the next part of the sentence.
+    private static let greetings: Set<String> = ["привет", "здравствуй", "здравствуйте"]
+
+    private static func comma(after left: String, before right: String) -> Bool {
+        if greetings.contains(left) {
+            return ["как", "что", "ты", "вы", "я", "давай", "можешь", "можете", "подскажи", "скажи",
+                    "брат", "друг", "ребята", "коллеги", "мир"].contains(right)
+        }
+        switch left {
+        case "думаю", "знаю", "понимаю", "вижу", "помню", "считаю", "слышал", "понял", "похоже", "кажется",
+             "уверен", "уверена", "надеюсь", "спасибо", "жаль", "рад", "рада", "получилось", "получается",
+             "оказалось", "выяснилось", "понятно", "хорошо", "здорово", "сказать", "сказал", "сказала", "написал":
+            return right == "что"
+        case "хочу", "хотел", "хотела", "хотелось", "бы", "нужно", "важно", "главное", "надо", "прошу":
+            return right == "чтобы"
+        case "скажи", "скажите", "подскажи", "подскажите", "покажи", "объясни", "расскажи", "посмотри", "проверь":
+            return ["как", "где", "когда", "почему", "зачем", "пожалуйста"].contains(right)
+        case "сделай", "напиши", "отправь", "пришли", "дай", "помоги", "исправь", "добавь", "давай":
+            return right == "пожалуйста"
+        case "пожалуйста":
+            return ["проверь", "покажи", "сделай", "посмотри", "скажи", "напиши", "объясни", "исправь", "добавь",
+                    "как", "где", "когда", "почему", "зачем"].contains(right)
+        case "кстати":
+            return ["я", "мы", "ты", "вы", "он", "она", "они", "это", "как", "почему"].contains(right)
+        case "hi", "hello", "hey":
+            return ["how", "can", "could", "are", "i", "we", "world"].contains(right)
+        default: return false
+        }
+    }
+}

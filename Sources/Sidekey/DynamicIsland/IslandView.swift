@@ -2685,31 +2685,79 @@ private struct IslandMeetingCountdownView: View {
     }
 }
 
-// MARK: - Layout switch status
+// MARK: - Type Helper status
 
-/// "RU" after Switch retyped a word, with a Backspace mark while Backspace
+/// One mark per action. A combined correction shares one hint while Backspace
 /// still takes it back.
 struct IslandLayoutSwitchStatusView: View {
     let status: LayoutSwitchIslandStatus
 
+    private var threeMarks: Bool { status.action == .correction(.all) && status.undoable }
+
     var body: some View {
-        HStack(spacing: 4) {
-            Text(status.label)
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-            if status.undoable {
-                Image(systemName: "delete.left")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: threeMarks ? 1.5 : 4) {
+                language
+                spelling
+                punctuation
+                undo
+                backspace
+            }
+            .font(.system(size: threeMarks ? 9.5 : 10.5, weight: .semibold))
+            .fixedSize()
+            .padding(.horizontal, 4)
+            // The side panel has less horizontal room than the notch.
+            HStack(spacing: 3) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 2) { language; punctuation }
+                    HStack(spacing: 2) { spelling; undo }
+                }
+                backspace
+            }
+            .fixedSize()
+        }
+        .font(.system(size: 10.5, weight: .semibold))
+        .foregroundStyle(.white.opacity(0.9))
+        .lineLimit(1)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(status.accessibilityLabel)
+    }
+
+    @ViewBuilder private var language: some View {
+        if let label = status.label { Text(verbatim: label) }
+    }
+
+    @ViewBuilder private var spelling: some View {
+        if case .correction(let changes) = status.action,
+           changes.contains(.typos) || (changes == .layout && status.label == nil) {
+            HStack(spacing: 0) {
+                Text(verbatim: "Aa")
+                Image(systemName: "checkmark")
+                    .font(.system(size: 7.5, weight: .bold))
+                    .foregroundStyle(Color(red: 0.34, green: 0.94, blue: 0.58))
             }
         }
-        .lineLimit(1)
-        .padding(.horizontal, 2)
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(status.undoable
-            ? "Layout switched to \(status.label). Backspace takes it back."
-            : "Layout switched to \(status.label)")
+    }
+
+    @ViewBuilder private var punctuation: some View {
+        if case .correction(let changes) = status.action, changes.contains(.punctuation) {
+            Text(verbatim: "!?").font(.system(size: threeMarks ? 10.5 : 12, weight: .bold, design: .rounded))
+        }
+    }
+
+    @ViewBuilder private var undo: some View {
+        if status.action == .undo || status.action == .undoEarlier {
+            Image(systemName: "arrow.uturn.backward")
+        }
+    }
+
+    @ViewBuilder private var backspace: some View {
+        if status.undoable {
+            Image(systemName: "delete.left")
+                .font(.system(size: threeMarks ? 8.5 : 9.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.55))
+        }
     }
 }
 

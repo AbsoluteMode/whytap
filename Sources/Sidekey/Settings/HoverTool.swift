@@ -121,8 +121,8 @@ enum HoverToolRegistry {
             return HoverToolInfo(title: "Help", sfSymbol: "questionmark.circle", kind: .action,
                                  description: "Ask a question in the Whytap Help Center")
         case .layoutSwitch:
-            return HoverToolInfo(title: "Switch", sfSymbol: "arrow.left.arrow.right", kind: .inlinePanel,
-                                 description: "Words Switch always or never replaces")
+            return HoverToolInfo(title: "Type Helper", sfSymbol: "arrow.left.arrow.right", kind: .inlinePanel,
+                                 description: "Choose words to always or never replace")
         case .settings:
             return HoverToolInfo(title: "Settings", sfSymbol: "slider.horizontal.3",
                                  kind: .action,

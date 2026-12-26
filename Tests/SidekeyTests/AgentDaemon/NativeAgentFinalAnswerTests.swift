@@ -80,10 +80,14 @@ final class NativeAgentFinalAnswerTests: XCTestCase {
         XCTAssertEqual(unverified.visibleText, "The available evidence is inconclusive.")
     }
 
-    func testClarificationKeepsItsHeading() throws {
-        var value = arguments("Which year do you mean?")
-        value["status"] = "needs_clarification"
-        XCTAssertEqual(try NativeAgentFinalAnswer(arguments: value).visibleText, "Clarification needed\n\nWhich year do you mean?")
+    func testClarificationKeepsItsStatusButOnlyShowsTheQuestion() throws {
+        for question in ["Which project in Case?", "В какой проект Case добавить ключ?"] {
+            var value = arguments(question)
+            value["status"] = "needs_clarification"
+            let result = try NativeAgentFinalAnswer(arguments: value)
+            XCTAssertEqual(result.status, .needs_clarification)
+            XCTAssertEqual(result.visibleText, question)
+        }
     }
 
     func testMarkdownAnswerPassesValidationAndURLInACellBecomesACard() throws {

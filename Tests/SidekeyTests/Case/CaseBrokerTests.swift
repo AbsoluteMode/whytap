@@ -132,11 +132,14 @@ struct NativeCaseFixture {
         var payload = fixturePayload(apps: [app])
         payload.projects.append(project(projectID, "Demo", "Test project"))
         store = BrokerMemoryStore(payload)
+        broker = Self.makeBroker(state: state, service: CaseVaultService(store: store, keyProvider: BrokerKeys()))
+    }
+
+    static func makeBroker(state: AppState, service: CaseVaultService) -> CaseBroker {
         let drafts = CaseKeyDraftPresenter()
         drafts.onPresent = state.acceptCaseDraft
-        broker = CaseBroker(service: CaseVaultService(store: store, keyProvider: BrokerKeys()),
-                            resolver: ScriptedResolver(.human), approvals: FakeApprovals(),
-                            authenticator: FakeAuthenticator(), keyDraftPresenter: drafts)
+        return CaseBroker(service: service, resolver: ScriptedResolver(.human), approvals: FakeApprovals(),
+                          authenticator: FakeAuthenticator(), keyDraftPresenter: drafts)
     }
 }
 
@@ -537,6 +540,9 @@ final class CaseBrokerTests: XCTestCase {
         makeBroker(caller: .registered(other))
         let request = AppControlRequest("case_open_key_form", arguments: ["project": .string("alpha")])
         let unavailable = await broker.handleAgentTool(request)
+        XCTAssertEqual(unavailable.data.object?["code"]?.string, CaseDenyReason.notRegistered.rawValue)
+        XCTAssertTrue(NativeAgentQuickRequest(request: "Добавь ключ в проект alpha")?.answer(unavailable)
+            .contains("Case → Connect") == true)
         XCTAssertFalse(unavailable.ok)
         XCTAssertEqual(resolver.calls, 0)
         XCTAssertTrue(auth.reasons.isEmpty)
@@ -550,7 +556,11 @@ final class CaseBrokerTests: XCTestCase {
         XCTAssertTrue(projects.ok)
         XCTAssertTrue(projects.data.object?["message"]?.string?.contains("alpha") == true)
         XCTAssertFalse(projects.data.object?["message"]?.string?.contains("beta") == true)
+        XCTAssertEqual(projects.data.object?["names"]?.array, [.string("alpha")])
+        let names = await broker.handleAgentTool(.init("case_list_keys", arguments: ["project": .string("alpha")]))
+        XCTAssertTrue(names.data.object?["names"]?.array?.contains(.string("OPENAI_API_KEY")) == true)
         let keys = await broker.handleAgentTool(.init("case_list_keys", arguments: ["query": .string("openai")]))
+        XCTAssertNil(keys.data.object?["names"], "Filtered queries must not include the unfiltered name list")
         let listing = try XCTUnwrap(keys.data.object?["message"]?.string)
         XCTAssertTrue(listing.contains("OPENAI_API_KEY"))
         XCTAssertFalse(listing.contains("DB_URL"))

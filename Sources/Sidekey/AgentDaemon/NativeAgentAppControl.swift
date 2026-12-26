@@ -40,7 +40,7 @@ enum NativeAgentAppControl {
 
     nonisolated static let toolName = "whytap"
     nonisolated static let prefix = "whytap_"
-    static let resultLimit = 32_000
+    nonisolated static let resultLimit = 32_000
 
     nonisolated static func operationName(_ name: String) -> String {
         name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
@@ -71,6 +71,12 @@ enum NativeAgentAppControl {
     operation (a listed name) and arguments (a JSON object as a string, "{}" when there are none).
     For Case requests use the case_* operations of this tool, including case_open_key_form.
     \(AppControlMCPServer.caseInstructions)
+    A request to add or create keys in a named project (including General) normally means Case.
+    For "create several keys in project Demo", open one draft with project Demo now. Name, count
+    and description are optional. Wait for the user before another. Only the user can save a value.
+    You cannot issue a provider credential. Never request a value in chat. For a list of keys use
+    case_list_keys with the requested project and show names only. Do not confuse keys with
+    keyboard shortcuts (whytap_hotkeys_get) or project tasks (whytap_todo_list).
     Adding a key means opening the secure form. Do not search the web, run a shell command or list keys first.
     If the exact project is unclear, check case_list_projects. If the Agent is unregistered, tell the user
     to connect Whytap Agent in Case → Connect. Never claim that an accepted draft saved a key.
@@ -101,11 +107,19 @@ enum NativeAgentAppControl {
     /// One strict function: two required strings, no unions, no nesting.
     /// Each operation's MCP description and input schema are in its description.
     static func definition(work: AgentWorkTurn? = nil) -> [String: Any] {
+        guard let work else { return pluginDefinition }
+        return work.allowActions ? interactiveDefinition : readOnlyDefinition
+    }
+
+    // Cache only schemas. A turn's identity, references and approvals never enter the cache.
+    private static let pluginDefinition = makeDefinition(extra: [])
+    private static let readOnlyDefinition = makeDefinition(extra: AgentWorkCommand.allCases
+        .filter { $0.policy == .read }.map(\.tool))
+    private static let interactiveDefinition = makeDefinition(extra: AgentWorkCommand.allCases.map(\.tool))
+
+    private static func makeDefinition(extra: [Tool]) -> [String: Any] {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let extra = work.map { turn in
-            AgentWorkCommand.allCases.filter { turn.allowActions || $0.policy == .read }.map(\.tool)
-        } ?? []
         let catalog = (tools + extra).map { tool -> String in
             if AgentWorkCommand.named(tool.name) != nil { return "\(tool.name) \(tool.description)" }
             let schema = (try? encoder.encode(tool.schema)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
@@ -200,6 +214,11 @@ enum NativeAgentAppControl {
         // key. Showing a meeting also succeeds without a saved change.
         // WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
         let presented = response.ok && (tool.name == "case_open_key_form" || tool.name == "whytap_meeting_open")
+        // The provider already gets these names in the formatted listing.
+        if tool.name.hasPrefix("case_"), response.ok, var data = response.data.object,
+           data.removeValue(forKey: "names") != nil {
+            return .init(text: encode(.success(.object(data))))
+        }
         return .init(text: encode(response), change: change, actionSucceeded: presented || change != nil)
     }
 

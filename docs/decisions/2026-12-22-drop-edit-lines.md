@@ -17,6 +17,14 @@ a fresh row, the new frame can disambiguate the prior tracking estimate.
 A leading separator counts for layout and edit offsets. Only visible
 letters contribute to the underline mask and the Silk transition.
 
+A zoomed web font and a larger system font can agree on every wrap
+and still put a changed word a few points apart. For a complete paragraph
+without reported styling, Silk can refine the word offsets separately.
+The scaled face must fit the measured height better, reproduce each
+break and match the enclosing width with hanging spaces. When the same
+point size without zoom also fits, keep the existing offsets. This
+preserves the full underlines and uses no further Accessibility reads.
+
 If the first paste already scrolls, a clipped paragraph can look like
 a shorter paragraph with a smaller font. Check the blank paragraph's
 advance before paste, lay out the whole text and anchor it at the

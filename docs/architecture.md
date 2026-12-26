@@ -57,7 +57,10 @@ Voice flow (Drop / dictation):
         buffer goes out before hardware teardown, then the ordinary
         final drain covers any later callback before endInput.
         Escape cancels capture, including during session setup. Start, release
-        and cancel run on the main queue in detector order.)
+        and cancel run on the main queue in detector order. During a hold,
+        SpaceHoldMonitor lets the registered History shortcut reach Carbon.
+        HistoryHotkeyRouting enables navigation only while History is key.
+        The panel yields the keyboard before Drop processes the take.)
        -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
        -> DropTake.begin fixes the speech feature (dropFast or dropSmart)
             and route for the take, including recovery and Retry. It also

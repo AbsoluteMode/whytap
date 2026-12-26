@@ -457,7 +457,15 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
         // toward the limit across unrelated re-enable events.
         consecutiveReenables = 0
 
-        let (beforeState, actions) = feed(event)
+        // Preserve the trigger, key-up and pending-gesture behaviour. History
+        // uses the original Carbon event and local AppKit monitor exactly once.
+        let historyPress = (event == .otherKeyDown || event == .escapeKeyDown)
+            && HistoryHotkeyRouting.ownsPress(keyCode, flags: flags, isRepeat: isRepeat)
+        // Escape in the drawer clears marks or dismisses it. Holding that
+        // same key after dismissal must not discard the recording.
+        let handledEscape = event == .escapeKeyDown && (historyPress || isRepeat)
+        let (beforeState, actions) = feed(handledEscape ? .otherKeyDown : event)
+        if beforeState == .armed && historyPress { return .passThrough }
         return Self.tapDecision(
             for: event,
             beforeState: beforeState,

@@ -3,12 +3,17 @@ import XCTest
 
 final class AgentGradientCleanupTests: XCTestCase {
     func testUsefulLinkChipUsesSolidBorderInsteadOfRainbowGradient() throws {
-        let source = try loadSource("Agent/UI/Renderers/UsefulLinkChipView.swift")
+        let chip = try loadSource("Agent/UI/Renderers/UsefulLinkChipView.swift")
+        let row = try loadSource("Agent/UI/Renderers/UsefulActionRow.swift")
 
-        XCTAssertFalse(source.contains("LinearGradient("))
-        XCTAssertFalse(source.contains("RainbowBottomEdge"))
-        XCTAssertFalse(source.contains("rainbow"))
-        XCTAssertTrue(source.contains(".strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)"))
+        // The shared button modifier draws the Notch border. Edge uses the row fill.
+        XCTAssertTrue(chip.contains(".modifier(UsefulActionButton())"))
+        XCTAssertTrue(row.contains(".overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))"))
+        for source in [chip, row] {
+            XCTAssertFalse(source.contains("LinearGradient("))
+            XCTAssertFalse(source.contains("RainbowBottomEdge"))
+            XCTAssertFalse(source.contains("rainbow"))
+        }
     }
 
     func testShineBorderViewRendersPlainStroke() throws {

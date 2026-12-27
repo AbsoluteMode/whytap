@@ -928,7 +928,7 @@ final class AgentController: ObservableObject {
     /// down past the cap. Wired by the Dynamic Island toolbar's
     /// voice-agent slot.
     func triggerVoiceAgent() {
-        handleHoldStart()
+        handleHoldStart(keyHeld: false)
     }
 
     /// External trigger for the voice-flow termination normally driven
@@ -1067,7 +1067,7 @@ final class AgentController: ObservableObject {
         // Do not inject a new selection, or synthesize Copy on every new sentence.
         guard let app = FocusSnapshot.applicationProvider.frontmostApplication() else { throw LiveFailure.focus }
         let snapshot = FocusSnapshot(targetPID: app.processIdentifier, bundleID: app.bundleIdentifier,
-                                     appName: app.localizedName, selectionText: nil,
+                                     appName: app.localizedName, selectionText: liveSession?.commandSelection,
                                      isEditable: false, capturedAt: Date())
         continueSubmit(AgentShortcuts(text, screenTool: "capture_screen"), snapshot: snapshot,
                        mode: token.typed ? .text : .voice, provider: provider, live: token, interrupted: interrupted)
@@ -1077,7 +1077,8 @@ final class AgentController: ObservableObject {
         guard liveTurn == id else { return }
         liveTurn = nil
         markActiveRowError(message: "Interrupted")
-        handleCancel()
+        invalidateCurrentStream()
+        finishCancellation(keepLiveInput: true)
     }
 
     private func completeLive() {
@@ -1088,9 +1089,11 @@ final class AgentController: ObservableObject {
 
     private func continueSubmit(_ query: AgentShortcuts, snapshot: FocusSnapshot, mode: HistoryQueryMode,
                                 provider: any CLIProvider, live: AgentLiveTurn? = nil, interrupted: String? = nil) {
+        let visibleQuery = query.historyTitle
+        let live = live ?? (provider.id == .native && mode == .text && state == .textInput
+            ? liveSession?.attachText(visibleQuery) : nil)
         beginSubmit(snapshot: snapshot)
         liveTurn = live?.id
-        let visibleQuery = query.historyTitle
         startActiveRow(queryText: visibleQuery, mode: mode)
         // Stage 0b: emit `voice_turn_started` EAGERLY (before the CLI spawn)
         // with `turn_id="pending"`. The real `turn_id` is captured from the
@@ -1259,7 +1262,18 @@ final class AgentController: ObservableObject {
         submitTextQuery(text, snapshot: snapshot)
     }
 
-    private func handleHoldStart(triggerGesture: String = "hold") {
+    private func handleHoldStart(triggerGesture: String = "hold", keyHeld: Bool = true) {
+        // Only an actual hold has a matching hardware release. Orb and tap
+        // toggles keep their own stop gestures. Never reset a running job
+        // when the user holds the key to add a direction.
+        if keyHeld, triggerGesture == "hold", let liveSession, canUseLive, !textInputActive {
+            if !liveSession.active {
+                invalidateCurrentStream()
+                responseStore.reset()
+            }
+            liveSession.beginHold(selection: snapshotStore.snapshot?.selectionText)
+            return
+        }
         liveSession?.stopIfOwned(by: self)
         // WHY: docs/superpowers/specs/2026-06-27-capability-opt-in-gating-design.md
         guard agentEnabled() else {
@@ -1420,6 +1434,10 @@ final class AgentController: ObservableObject {
     }
 
     private func handleHoldEnd() async {
+        if let liveSession, liveSession.held {
+            liveSession.endHold()
+            return
+        }
         guard state == .voiceRecording else {
             return
         }
@@ -1512,7 +1530,11 @@ final class AgentController: ObservableObject {
     private func handleCancel() {
         (activeTurnProvider as? InteractiveHarness)?.cancelTurn()
         invalidateCurrentStream()
-        if liveTurn != nil {
+        finishCancellation(keepLiveInput: false)
+    }
+
+    private func finishCancellation(keepLiveInput: Bool) {
+        if !keepLiveInput, liveTurn != nil || liveSession?.held == true || (liveSession?.pushToTalk == true && liveSession?.typing == false) {
             liveTurn = nil
             liveSession?.stopIfOwned(by: self)
         }

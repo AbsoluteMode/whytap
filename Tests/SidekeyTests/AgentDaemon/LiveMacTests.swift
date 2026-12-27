@@ -19,6 +19,8 @@ final class LiveMacPage {
     var submissions = [String]()
     var events = [String]()
     var pointers = [LiveMacPointer]()
+    var afterInput: (() async throws -> Void)?
+    var activeField = "amount"
     var prepareEdit: (@Sendable () async throws -> Void)?
     var permission = true
     var legacyReads = 0
@@ -45,10 +47,7 @@ final class LiveMacPage {
             XCTAssertEqual(id, self.display.display)
             return self.bounds
         }
-        access.bindPointer = { [self] app, bounds in
-            let view = LiveMacView(bounds: bounds, id: "first") { [self] event in await pointer(event) }
-            return .init(app: app, title: "Bound window", controls: [], view: view)
-        }
+        access.bindPointer = { [self] app, bounds in await binding(app, bounds) }
         access.inspect = { [self] app, _, _ in await legacy(app) }
         access.inspectLive = { [self] app, _, text, bounds in try await read(app, text, bounds) }
         return AgentWorkspace(ports: .init(mac: access))
@@ -87,6 +86,23 @@ final class LiveMacPage {
             ]
         }
         return .init(app: app, title: destination ? "Form" : "Source", controls: controls, view: view)
+    }
+
+    private func binding(_ app: AgentMacAccess.App, _ rect: CGRect) -> AgentMacAccess.Window {
+        let focus = activeField
+        let view = LiveMacView(bounds: rect, id: "first", insert: { [self] text in
+            try await type(text, focus: focus)
+        }) { [self] event in
+            await pointer(event)
+            try await afterInput?()
+        }
+        return .init(app: app, title: "Bound window", controls: [], view: view)
+    }
+
+    private func type(_ text: String, focus: String) async throws {
+        guard focus == activeField else { throw AgentMacAccess.changed }
+        field += text
+        try await afterInput?()
     }
 
     private func pointer(_ value: LiveMacPointer) { pointers.append(value) }
@@ -178,6 +194,56 @@ final class LiveMacTests: XCTestCase {
         live.toggleScreen()
         XCTAssertEqual(feed.controlSettings, 2)
         XCTAssertEqual(feed.starts, 1)
+    }
+
+    func testRightClickUsesRightButtonDownAndUpOnTheRequestedDisplayPoint() throws {
+        let bounds = CGRect(x: -1440, y: 320, width: 1440, height: 900)
+        let input = try LiveMacPointer(kind: .rightClick,
+                                       args: ["action": .string("right_click"), "x": .int(500), "y": .int(250)], bounds: bounds)
+        let events = try input.events()
+        XCTAssertEqual(events.map(\.type), [.rightMouseDown, .rightMouseUp])
+        for event in events {
+            XCTAssertEqual(event.location, CGPoint(x: -720, y: 545))
+            XCTAssertEqual(event.getIntegerValueField(.mouseEventButtonNumber), 1)
+            XCTAssertEqual(event.getIntegerValueField(.mouseEventClickState), 1)
+            XCTAssertTrue(event.flags.isEmpty)
+        }
+    }
+
+    func testTypingPreservesWhitespaceAndReplacesTheUTF16SelectionOnly() throws {
+        let value = "A🐳Б"
+        let selected = NSRange(location: 1, length: 2)
+        XCTAssertEqual(try AgentMacWindow.inserting("  мир  ", into: value, selection: selected), "A  мир  Б")
+        XCTAssertEqual(try AgentMacWindow.inserting("Z", into: value, selection: .init(location: 3, length: 0)), "A🐳ZБ")
+        XCTAssertEqual(try AgentMacWindow.inserting("Я", into: "", selection: nil), "Я")
+        XCTAssertThrowsError(try AgentMacWindow.inserting("Z", into: value, selection: nil))
+        XCTAssertThrowsError(try AgentMacWindow.inserting("Z", into: value, selection: .init(location: 2, length: 0)))
+        XCTAssertThrowsError(try AgentMacWindow.inserting("Z", into: value, selection: .init(location: .max, length: 2)))
+        XCTAssertThrowsError(try AgentMacWindow.inserting("Z", into: "а\u{0301}б", selection: .init(location: 0, length: 1)))
+    }
+
+    func testScreenTextRequiresTheSameFocusAndRevokesItsBindingAfterOneWrite() async throws {
+        let page = LiveMacPage()
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        let view = try XCTUnwrap(work.liveTurn?.computer)
+        let frame = try XCTUnwrap(work.liveTurn?.latestFrame())
+        let command: AgentFields = ["action": .string("text_pc"), "text": .string("  003 ₽  ")]
+        view.present(frame)
+        _ = try await work.pointerBinding?.value
+        page.activeField = "note"
+        let stale = await act(page, work, command)
+        XCTAssertFalse(stale.actionSucceeded)
+        XCTAssertTrue(page.field.isEmpty)
+        view.present(frame)
+        let success = await act(page, work, command)
+        XCTAssertTrue(success.actionSucceeded, success.text)
+        XCTAssertEqual(page.field, "  003 ₽  ")
+        let repeatWrite = await act(page, work, command)
+        XCTAssertFalse(repeatWrite.actionSucceeded)
+        XCTAssertEqual(page.field, "  003 ₽  ")
+        XCTAssertTrue(page.pointers.isEmpty)
+        XCTAssertTrue(page.submissions.isEmpty)
     }
 
     func testVisualClickCanUseTheFirstFrameOnceWithoutReadingThePage() async throws {

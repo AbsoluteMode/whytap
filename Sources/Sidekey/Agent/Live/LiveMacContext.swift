@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import WhytapCaseKit
 
-/// Only an explicit "Use Mac" session owns this capability. Control handles
+/// Only a current Computer Use share owns this capability. Control handles
 /// expire after each action. Text the user may need on another page lasts
 /// until the end of this share and never uses the general pasteboard.
 // WHY: .project-docs/decisions/2026-12-26-live-mac.md
@@ -16,9 +16,17 @@ final class LiveMacContext {
     private var recent = [AgentFields]()
     weak var work: AgentWorkTurn?
 
+    /// Once the UI has changed, the next decision needs the current view.
+    /// Keep original command frames locally for explicit Shot requests.
+    func stepFrame(_ batch: LiveScreen.Batch, continuation: Bool) -> LiveScreenFrame? {
+        guard !closed, work?.followsDisplay == true else { return nil }
+        return continuation ? shown : batch.update ?? batch.command.last
+    }
+
     /// Only record a frame that became part of the outbound model request.
     func present(_ frame: LiveScreenFrame) {
         guard !closed, frame.source.display == display else { return }
+        let prior = shown
         shown = frame
         // Reserve one visual action on the exact window being presented.
         // The AX header lookup overlaps inference. No tree scan or second
@@ -33,6 +41,13 @@ final class LiveMacContext {
               !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences" else { return }
         let bounds = mac.displayBounds(display)
         guard !bounds.isEmpty, !bounds.isInfinite else { return }
+        // A new image gives the model an observation. A repeated frame or
+        // time passing alone cannot clear the verification requirement.
+        if let issued = work.visualClickAt, let prior, frame.time > issued, frame.differs(from: prior) {
+            work.visualClickAt = nil
+            work.macNeedsObservation = false
+            work.macReminded = false
+        }
         work.pointerBinding = Task {
             try Task.checkCancellation()
             return try await bind(app, bounds)

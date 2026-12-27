@@ -75,6 +75,13 @@ struct LiveSpeechGate {
         return events
     }
 
+    /// Releasing a held key ends the utterance immediately. Include the
+    /// last incomplete 20 ms packet, without adding synthetic silence.
+    mutating func finishHeld() -> Data {
+        defer { reset() }
+        return inSpeech ? Data(buffer.prefix(buffer.count - buffer.count % 2)) : Data()
+    }
+
     mutating func reset() { self = LiveSpeechGate() }
 }
 

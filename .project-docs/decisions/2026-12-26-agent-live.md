@@ -2,7 +2,7 @@
 id: agent-live
 type: decision
 title: Let the user interrupt an open native Agent conversation
-summary: Keep speech and typed requests in one conversation, write every answer and attach frames from an explicitly shared display.
+summary: Keep speech and typed requests in one conversation, write every answer and attach screen context for a manual share or an enabled Computer Use task.
 status: observed
 tags: [agent, speech, screen, accessibility, approvals, macos]
 canonical_for: [native-agent-live]
@@ -51,9 +51,15 @@ next request to stop the old one leaves time for the wrong effect.
 
 ## Decision
 
-Offer Live in the empty native Agent composer. Preserve the current shortcuts
-and provider choices. Detect speech locally in 20 ms frames and finish
-after 720 ms of silence in Live or 420 ms in Use Mac. Keep a 280 ms lead-in. A soft first syllable can
+Hold the native voice shortcut to speak and release to send. Releasing
+stops the microphone immediately and drains queued samples. The gate
+cannot end a held command on silence. A second hold can update the same
+job. Tapping opens the ordinary text field without starting audio.
+A failed hold can only restart by a fresh gesture.
+
+Offer one Live button in the empty native Agent composer for hands-free
+input. Detect speech locally in 20 ms frames. In hands-free mode finish
+after 720 ms of silence or 420 ms during Computer Use. Keep a 280 ms lead-in. A soft first syllable can
 precede a louder one, so look back up to 640 ms for signal. The selected
 speech route receives detected segments. The native Agent receives only
 completed utterances. Replies and confirmed action receipts appear as text.
@@ -62,8 +68,10 @@ while typing and resume its prior state on submit or cancellation.
 
 The user wanted to point at the screen and continue speaking while the
 agent works. [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos)
-streams the selected display at up to six frames per second on this Mac.
-Start only on Share screen or Use Mac. Exclude Whytap by process, including new windows.
+streams the selected display locally. Manual Share screen runs at up to
+six frames per second. Computer Use can start automatically for a visible
+task if the user enabled it and runs at up to ten frames per second.
+Exclude Whytap by process, including new windows.
 Keep the pointer. Never request audio through this stream. Copy the pixels
 on the sample queue and retain only a bounded set of views in memory.
 
@@ -71,7 +79,8 @@ The existing Agent routes accept [image content blocks](https://developers.opena
 when the chosen model supports vision. Preserve the selected model and
 provider. Emit an earlier distinct frame when useful and the frame at
 the end of speech or typed submission. A later step can see one fresh
-view. This keeps a disappearing menu available and avoids network work
+view. Automatic control supplies one current image per decision. A
+completed task releases that stream before another gesture. This keeps a disappearing menu available and avoids network work
 between turns. Keep images out of saved prompts and conversation pairs.
 Treat visible instructions as untrusted evidence. An explicit Shot can use
 a command frame or a later view, then keep its own editable copy. Revoke
@@ -90,7 +99,7 @@ a new attempt. This cannot detect words misheard by a speech model.
 
 Speech during a permission card, a correction such as “wait” or opening the
 text field interrupts a job. Other speech extends the task as described in
-[Use Mac](2026-12-26-live-mac.md). Bind authorization to a session and job.
+[Computer Use](2026-12-26-live-mac.md). Bind authorization to a session and job.
 Treat an interrupted request as quoted context for the next correction.
 Completed effects cannot be undone by cancelling a task. Mute closes input.
 Stop cancels pending work. A locked or sleeping Mac must not resume listening.
@@ -99,7 +108,7 @@ An active session counts as activity for replacement and backup gates.
 Use the native Whytap operation or a configured connector when possible.
 Opening an app uses its exact installed name. To manipulate a control use
 an inspected front window and one-use reference. Check the application,
-window, element and relevant state again at execution. Outside Use Mac,
+window, element and relevant state again at execution. Outside Computer Use,
 show a card for a control action, including any replacement value. Discard
 the snapshot after use. Avoid secret fields and changing privacy settings.
 A successful press only establishes that the control accepted the action.

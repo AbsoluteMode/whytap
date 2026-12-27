@@ -65,6 +65,9 @@ protocol LiveDisplayStreaming: AnyObject {
 @MainActor
 final class LiveDisplayStream: LiveDisplayStreaming {
     enum Failure: Error { case unavailable, secureInput }
+    private let usingMac: Bool
+    init(usingMac: Bool = false) { self.usingMac = usingMac }
+
     private var stream: SCStream?
     private var receiver: Receiver?
     private var closed = false
@@ -75,12 +78,12 @@ final class LiveDisplayStream: LiveDisplayStreaming {
             .deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")].flatMap { ($0 as? NSNumber)?.uint32Value }
     }
 
-    static func configuration(points: CGSize, pixelScale: CGFloat) -> SCStreamConfiguration {
+    static func configuration(points: CGSize, pixelScale: CGFloat, usingMac: Bool = false) -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
         let scale = min(pixelScale, 1920 / max(1, max(points.width, points.height)))
         config.width = max(1, Int((points.width * scale).rounded()))
         config.height = max(1, Int((points.height * scale).rounded()))
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 6)
+        config.minimumFrameInterval = CMTime(value: 1, timescale: usingMac ? 10 : 6)
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
         config.showsCursor = true
@@ -101,7 +104,7 @@ final class LiveDisplayStream: LiveDisplayStreaming {
         let filter = SCContentFilter(display: target, excludingApplications: [own], exceptingWindows: [])
         let points = filter.contentRect.size
         guard points.width > 0, points.height > 0 else { throw Failure.unavailable }
-        let config = Self.configuration(points: points, pixelScale: CGFloat(filter.pointPixelScale))
+        let config = Self.configuration(points: points, pixelScale: CGFloat(filter.pointPixelScale), usingMac: usingMac)
         let (frames, sink) = AsyncThrowingStream<LiveScreenFrame, Error>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let receiver = Receiver(display: display, scale: CGFloat(config.width) / points.width, sink: sink)
         let stream = SCStream(filter: filter, configuration: config, delegate: receiver)

@@ -366,31 +366,37 @@ Cancel and sleep stop capture and cancel requests. See [translation](translation
 
 ## Live conversations and editable results
 
-Clicking **Live** or **Use Mac** starts the built-in Agent’s microphone. While listening,
-Whytap checks microphone levels on the Mac. Detected speech, including a short
-lead-in and the trailing pause, uses the selected Agent voice route. With
-your own key the voice provider receives those segments. Local recognition
-runs on the Mac. The configured Agent provider receives the finished request.
-Nearby speech can trigger a turn. Responses are text only. Typing pauses
-the microphone. Mute releases it until you unmute. Neither action stops a
-screen share. Stop ends both inputs. Whytap saves no continuous Live recording.
+Hold the built-in Agent voice shortcut to speak. Releasing it closes the
+microphone and finishes the request. Tapping the text shortcut opens the
+field without starting the microphone. Choosing **Live** in that field
+starts hands-free listening. Nearby speech can trigger a turn.
+Whytap detects speech on the Mac. The selected speech route processes the
+detected segments, including a short lead-in. With your key the speech
+provider receives that audio. Local recognition runs on the Mac.
+The Agent receives final requests and replies in text. Whytap saves no
+continuous Live recording.
 
-Ordinary **Live** starts with the screen off. **Share screen** adds visual
-context. **Use Mac** starts screen sharing and control together. ScreenCaptureKit streams
-one display locally, with the pointer. The filter excludes this Whytap
-process. Other apps, their private content and notifications may be visible.
-The stream includes no camera, microphone or system sound. Each Live model
-request while sharing can include up to two time-ordered frames from the
-command and a newer view if the display changed. A tool can also return a
-requested image. Frames are sent to the selected Agent model, including
-on follow-up steps. No model call runs just to watch the idle screen.
+**Computer Use** is off on a new installation. If enabled with Agent actions,
+a spoken or typed task can start screen sharing and immediate control.
+The panel indicates when the screen is in use. The share ends when the task
+finishes or you stop it. With **Share screen** you can separately provide
+visual context in Live. This manual share does not grant direct control.
+
+ScreenCaptureKit captures one display locally with the pointer at up to
+10 frames per second during control or six for a manual share. The filter
+excludes this Whytap process. Other apps, notifications and private
+content can appear. The stream includes no camera or audio. During control
+the model gets the current view at each step. A manual share can supply
+two views of the command and one later update. A requested Shot or other
+tool can supply an additional image. There are no model requests just to
+watch an idle screen.
 
 The built-in Agent can handle a simple Live request to open an app
 locally without sending an Agent model request. The selected speech
 recognizer still processes spoken input. The command and reply can appear
 in history and in model context on later turns.
 
-**Use Mac** grants direct control of the front window on that display for
+**Computer Use** grants direct control of the front window on that display for
 this share. Requested clicks, including Send, Save or Publish, run without
 a second confirmation. The Agent provider can receive the window title,
 visible control labels, requested values and the results of actions.
@@ -400,19 +406,27 @@ require the general clipboard. Page content and speech recognition can
 mislead a model. Use this mode only while you can watch the result.
 Separate permissions for service connectors continue to apply.
 
-Click **Sharing** or **Using Mac** to stop capture and direct control.
+Click **Sharing** or **Computer Use** to stop capture and direct control.
+Mute closes the microphone. **Stop** ends both inputs and pending actions.
 A display or model change ends the share.
 Screen contents already sent cannot be recalled. Stream frames are held in
 memory and omitted from the saved conversation and logs. A requested Shot
 becomes an editable working copy. Descriptions of what the Agent saw may
 remain in replies and history. Provider retention and charges apply.
 
+For prompt caching Whytap can send a random conversation ID to OpenAI or
+OpenRouter and mark reusable instructions for compatible routes. The ID
+contains no key, file path or prompt. A cache can still contain provider
+input under that provider's terms. Automatic caching, duration and charges
+depend on the model and service. Whytap does not request extended retention.
+Local diagnostics can record provider-reported cache counts.
+
 Outside Live, screen capture is on demand. A screenshot request can send
 recognized text, selected image previews or both to the model.
 Vision runs on the Mac. Reading clipboard or History items, a meeting,
 a window's labels or a field can put that content into the model request.
 Check the requested source on the approval card. Bypass can skip prompts
-for reads. Outside **Use Mac**, an Accessibility action gets a review card.
+for reads. Outside **Computer Use**, an Accessibility action gets a review card.
 Protect private content before requesting a capture, including before
 asking for redaction. A later edit cannot retract an earlier model request.
 

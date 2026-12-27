@@ -4,6 +4,30 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
+final class LiveGestureFixture: RightCmdGestureMonitoring {
+    var capture: RightCmdGestureMonitor.SnapshotCallback?
+    var tap, down, up, cancel: RightCmdGestureMonitor.Callback?
+
+    func start(onSnapshot: @escaping RightCmdGestureMonitor.SnapshotCallback,
+               onTap: @escaping RightCmdGestureMonitor.Callback,
+               onHoldStart: @escaping RightCmdGestureMonitor.Callback,
+               onHoldEnd: @escaping RightCmdGestureMonitor.Callback,
+               onCancel: @escaping RightCmdGestureMonitor.Callback) {
+        capture = onSnapshot
+        tap = onTap
+        down = onHoldStart
+        up = onHoldEnd
+        cancel = onCancel
+    }
+
+    func snapshot() {
+        capture?(FocusSnapshot(targetPID: 500, bundleID: "test.fixture", appName: "Editor",
+                               selectionText: nil, isEditable: false, capturedAt: Date()))
+    }
+
+    func stop() {}
+}
+
 @MainActor
 final class LiveFixtures: LiveMicrophone {
     var output: AsyncThrowingStream<Data, Error>.Continuation?
@@ -15,6 +39,7 @@ final class LiveFixtures: LiveMicrophone {
     var visibility: [Bool] = []
     var permission = true
     var ready = true
+    var automatic = false
     var badRoute = false
     var micOpens = 0
     var next = "Открой Заметки"
@@ -40,6 +65,7 @@ final class LiveFixtures: LiveMicrophone {
                 return take
             },
             ready: { self.ready },
+            automaticControl: { self.automatic },
             submit: { self.heard.append(($0, $1, $2)) },
             cancel: { self.cancelled.append($0) },
             visibility: { self.visibility.append($0) },
@@ -63,6 +89,80 @@ final class AgentLiveTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(3))
         }
         XCTFail("Timed out waiting for " + description, file: file, line: line)
+    }
+
+    func testHeldSpeechCommitsOnReleaseAndContinuesTheSameJobWithASecondHold() async throws {
+        let mic = LiveFixtures()
+        let live = mic.session()
+        defer { live.stop() }
+        live.beginHold(selection: "Selection")
+        await wait("opened") { mic.output != nil }
+        mic.begin()
+        mic.end()
+        mic.end()
+        await wait("long pause") { live.phase == .hearing && live.level == 0 }
+        XCTAssertTrue(mic.heard.isEmpty)
+        XCTAssertEqual(live.commandSelection, "Selection")
+        live.endHold()
+        XCTAssertNil(mic.output)
+        await wait("one command") { mic.heard.count == 1 }
+        let job = try XCTUnwrap(live.job)
+        let token = try XCTUnwrap(AgentLiveTurn(live, job: job))
+        XCTAssertTrue(live.micPaused)
+        XCTAssertEqual(live.phase, .working)
+        mic.next = "И закрой боковую панель"
+        live.beginHold()
+        await wait("second hold") { mic.output != nil }
+        mic.begin()
+        live.endHold()
+        await wait("follow-up") { token.hasAddition }
+        XCTAssertEqual(token.takeAddition(), mic.next)
+        XCTAssertEqual(live.job, job)
+        XCTAssertEqual(mic.heard.count, 1)
+        XCTAssertTrue(mic.cancelled.isEmpty)
+        live.complete(job)
+        XCTAssertNil(mic.output)
+        XCTAssertEqual(live.phase, .off)
+        XCTAssertEqual(mic.activity, [true, false])
+        XCTAssertEqual(mic.micOpens, 2)
+    }
+
+    func testReleaseBeforeSetupAndSilenceNeverOpenAnotherMicOrSendACommand() async {
+        let mic = LiveFixtures()
+        let live = mic.session()
+        live.beginHold()
+        live.endHold()
+        for _ in 0..<6 { await Task.yield() }
+        XCTAssertEqual(mic.micOpens, 0)
+        XCTAssertEqual(live.phase, .off)
+        live.beginHold()
+        await wait("microphone") { mic.output != nil }
+        mic.end()
+        live.endHold()
+        await wait("idle") { !live.active }
+        XCTAssertNil(live.job)
+        XCTAssertNil(mic.output)
+        XCTAssertEqual(mic.micOpens, 1)
+        XCTAssertTrue(mic.heard.isEmpty)
+    }
+
+    func testFailedHoldNeverRetriesAsAnOpenMicrophone() async {
+        let mic = LiveFixtures()
+        let live = mic.session()
+        defer { live.stop() }
+        mic.permission = false
+        live.beginHold()
+        await wait("failed hold") { live.phase == .problem(LiveFailure.microphone.message) }
+        XCTAssertTrue(live.retryRequiresHold)
+        mic.permission = true
+        live.retry()
+        for _ in 0..<6 { await Task.yield() }
+        XCTAssertNil(mic.output)
+        live.beginHold()
+        await wait("new hold") { mic.output != nil }
+        live.endHold()
+        await wait("released") { !live.active }
+        XCTAssertEqual(mic.micOpens, 1)
     }
 
     func testDeviceFramesToMono16KAndNoClippedTailWhenUsingExistingProviderSession() async throws {

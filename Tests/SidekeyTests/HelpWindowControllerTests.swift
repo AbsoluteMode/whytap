@@ -87,14 +87,14 @@ final class HelpWindowControllerTests: XCTestCase {
         )))
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Agent — text",
-            detail: "Right Option — tap to type or choose Live or Use Mac. Tap again during Live to type.",
+            detail: "Right Option — tap to type. Choose Live for hands-free speech.",
             iconName: "sparkles",
             prefix: nil,
             contents: [.prefixedGlyph(prefix: "right", glyph: HotkeyGlyph.option, accessibilityLabel: "Right Option key")]
         )))
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Agent — voice",
-            detail: "Right Option — hold voice command.",
+            detail: "Right Option — hold to speak, release to send. Hold again to continue.",
             iconName: "waveform",
             prefix: nil,
             contents: [.prefixedGlyph(prefix: "right", glyph: HotkeyGlyph.option, accessibilityLabel: "Right Option key")]

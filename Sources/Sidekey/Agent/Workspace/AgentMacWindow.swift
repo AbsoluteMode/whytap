@@ -90,7 +90,19 @@ actor AgentMacWindow {
             focusedValue = value
             selection = selectedRange(focus)
         }
-        if pointerOnly { return try result([], partial: false) }
+        if pointerOnly {
+            // Capture the editable target together with the frame. A later
+            // text_pc cannot silently follow a different selection or field.
+            if let focus = observedFocus, let value = focusedValue, visible(focus) {
+                let role = string(focus, kAXRoleAttribute)
+                let actions = available(focus, role: role)
+                if actions.contains(.insert) || actions.contains(.setText) {
+                    controls["caret"] = Target(node: focus, role: role, name: name(focus),
+                        identifier: string(focus, kAXIdentifierAttribute), value: value, actions: actions, rect: frame(focus))
+                }
+            }
+            return try result([], partial: false)
+        }
         var results: [AgentMacAccess.Control] = []
         var nodes = [(window, false)]
         if let observedFocus { nodes.append((observedFocus, false)) }
@@ -163,7 +175,9 @@ actor AgentMacWindow {
             throw AgentMacAccess.changed
         }
         let view = display.map { bounds in
-            LiveMacView(bounds: bounds) { [self] input in try await point(input) }
+            LiveMacView(bounds: bounds, insert: { [self] value in try await insertAtCaret(value) }) { [self] input in
+                try await point(input)
+            }
         }
         return .init(app: app, title: title, controls: values, truncated: partial, view: view)
     }
@@ -296,6 +310,58 @@ actor AgentMacWindow {
             }
         }
         throw AgentMacAccess.unknown
+    }
+
+    // AX ranges are UTF-16. Never guess a caret in a nonempty field or
+    // replace the whole value when the selection is no longer valid.
+    nonisolated static func inserting(_ text: String, into value: String, selection: NSRange?) throws -> String {
+        let range = selection ?? (value.isEmpty ? NSRange(location: 0, length: 0) : nil)
+        guard let range, range.location >= 0, range.length >= 0,
+              range.location <= value.utf16.count, range.length <= value.utf16.count - range.location,
+              let start = String.Index(value.utf16.index(value.utf16.startIndex, offsetBy: range.location), within: value),
+              let end = String.Index(value.utf16.index(start, offsetBy: range.length), within: value)
+        else { throw AgentMacAccess.changed }
+        return value.replacingCharacters(in: start..<end, with: text)
+    }
+
+    private func insertAtCaret(_ text: String) async throws {
+        guard let target = controls["caret"], let value = target.value else {
+            throw AgentWorkError.issue("no_focus", "Focus the requested editable field first. No text was entered.")
+        }
+        guard hasFocus(target.node) else { throw AgentMacAccess.changed }
+        let result = try Self.inserting(text, into: value, selection: selection)
+        // WKWebView advertises AXSelectedText even on a plain input where
+        // the write can succeed without changing the value. Send exactly
+        // one checked AXValue replacement there, preserving both sides.
+        let plainField = target.role == kAXTextFieldRole && target.actions.contains(.setText)
+        if target.actions.contains(.insert) && !plainField {
+            try await perform("caret", .insert, text)
+            try await confirm(target, action: .insert, text: result)
+        } else {
+            // Some simple controls expose a writable value only. Never
+            // reconstruct rich text from a plain string in a text area.
+            guard target.actions.contains(.setText), value.isEmpty || target.role == kAXTextFieldRole
+            else { throw AgentWorkError.issue("no_focus", "This field does not support insertion at the caret.") }
+            try await perform("caret", .setText, result)
+            // A whole-value edit can leave the insertion point at the end.
+            // Keep the next text_pc in place if the field is still ours.
+            if plainField, let selection {
+                restoreCaret(selection.location + text.utf16.count, in: target, value: result)
+            }
+        }
+    }
+
+    private func restoreCaret(_ offset: Int, in target: Target, value: String) {
+        guard offset < value.utf16.count, !Task.isCancelled, !IsSecureEventInputEnabled(),
+              let window, let current = focusedWindow(), CFEqual(window, current),
+              owned(target.node), !protected(target.node), hasFocus(target.node),
+              let parent = element(target.node, kAXWindowAttribute), CFEqual(parent, current),
+              settable(target.node, kAXSelectedTextRangeAttribute),
+              selectedRange(target.node) == NSRange(location: value.utf16.count, length: 0),
+              read(target.node, kAXValueAttribute) as? String == value else { return }
+        var caret = CFRange(location: offset, length: 0)
+        guard let ax = AXValueCreate(.cfRange, &caret) else { return }
+        _ = AXUIElementSetAttributeValue(target.node, kAXSelectedTextRangeAttribute as CFString, ax)
     }
 
     private func perform(_ id: String, _ action: Op, _ text: String?) async throws {

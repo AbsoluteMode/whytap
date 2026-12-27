@@ -22,16 +22,11 @@ final class IslandAgentComposerPanel: NSPanel {
     private var submitHandler: (String) -> Void = { _ in }
     private var cancelHandler: () -> Void = {}
     private var textChangedHandler: (String) -> Void = { _ in }
-    private lazy var liveButton = FirstClickHostingView(rootView: LiveComposerButton(
-        action: { [weak self] in self?.launchLive(usingMac: false) },
-        macAction: { [weak self] in self?.launchLive(usingMac: true) }
-    ))
-
-    private func launchLive(usingMac: Bool) {
-        guard isVisible, textView.string.isEmpty, offersLive else { return }
+    private lazy var liveButton = FirstClickHostingView(rootView: LiveComposerButton { [weak self] in
+        guard let self, isVisible, textView.string.isEmpty, offersLive else { return }
         cancelAndHide()
-        AgentLiveSession.shared.start(usingMac: usingMac)
-    }
+        AgentLiveSession.shared.start()
+    })
 
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?

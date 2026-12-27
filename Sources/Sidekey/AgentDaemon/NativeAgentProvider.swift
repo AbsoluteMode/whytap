@@ -54,8 +54,8 @@ final class NativeAgentProvider: CLIProvider {
     private func authorize(_ call: NativeAgentToolCall, operation: NativeAgentAppControl.Tool?,
                            tools: NativeAgentTools, options: AgentRunOptions,
                            events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
-        // Use Mac is granted by the currently open panel, never by a
-        // provider flag, a transcript or an instruction on the page.
+        // Only this job's active Computer Use share authorizes direct
+        // actions. Model output alone never supplies that authorization.
         if let live = options.liveTurn, live.usingMac,
            let operation, let command = AgentWorkCommand.named(operation.name),
            command == .macInspect || command == .macAction || command == .macOpen {
@@ -211,11 +211,13 @@ final class NativeAgentProvider: CLIProvider {
             + WhytapCustomizationContext.promptInstructions + "\n"
             + WhytapCustomizationContext.notificationInstructions
             + (appControl == nil ? "" : "\n" + NativeAgentAppControl.instructions)
-            + (work?.prompt ?? "") + options.liveInstructions
+            + (work?.promptInstructions ?? "") + options.liveInstructions
             + (catalog.map { "\n" + NativeAgentSources.prompt($0) } ?? "")
         var model = NativeAgentModel(options: options, key: key, system: baseSystem + "\n" + search.promptLine,
                                      history: history, prompt: prompt, http: http, usageSink: usageSink,
                                      diagnosticsSink: diagnosticsSink)
+        model.promptCacheSession = UUID(uuidString: conversation.id) ?? UUID()
+        model.objectReferences = work?.referencePrompt ?? ""
         model.builtInSearch = search.isBuiltIn
         model.reasoningRefusals = reasoningRefusals
         let turn = work?.turnID ?? UUID().uuidString
@@ -250,7 +252,10 @@ final class NativeAgentProvider: CLIProvider {
                 var definition = NativeAgentAppControl.definition(work: work)
                 definition["strict"] = true
                 tools[index] = definition
-                if work.offersScreenClick { tools.insert(LiveMacPointer.definition, at: index) }
+                if work.offersMacCommands {
+                    tools.insert(contentsOf: LiveMacCommand.allCases.map(\.definition), at: index)
+                    if work.liveTurn?.automatic == true { tools.insert(LiveComputerUse.definition, at: index) }
+                }
             }
             return tools
         }
@@ -279,7 +284,12 @@ final class NativeAgentProvider: CLIProvider {
         }
         var toolCount = 0, searchCount = 0, screenCount = 0
         // Reading the page again after a click takes a step too.
-        let stepLimit = options.liveTurn?.usingMac == true ? 32 : 12
+        if !tainted, let work, work.offersMacCommands, work.liveTurn?.automatic == true,
+           LiveComputerUse.direct(prompt) {
+            _ = try await work.enterComputer(options: options)
+            if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
+        }
+        let stepLimit = options.liveTurn?.canOperate == true ? 32 : 12
         for _ in 0..<stepLimit {
             try Task.checkCancellation()
             if !model.awaitingContinuation, !model.pendingSearch,
@@ -329,8 +339,8 @@ final class NativeAgentProvider: CLIProvider {
             }
             // Keep the provider call ID while normalizing the visual shortcut
             // before policy, source isolation, execution and action receipts.
-            if !tainted, work?.offersScreenClick == true {
-                calls = calls.map { LiveMacPointer.action($0) ?? $0 }
+            if !tainted, work?.offersMacCommands == true {
+                calls = calls.map(LiveMacCommand.normalize)
             }
             // If the user continued while inference was running, close all
             // outstanding tool IDs without firing any stale proposals. Keep
@@ -340,6 +350,33 @@ final class NativeAgentProvider: CLIProvider {
                 if !calls.isEmpty {
                     model.append(results: calls.map { ($0, .init(text: "Not executed. The user continued speaking. Use their latest instruction.")) })
                 }
+                continue
+            }
+            // A requested Shot or screen read can use the first frame in
+            // this same tool call. It cannot act on the page. Don't make the
+            // user repeat the request to create the editable object.
+            if !tainted, let work, work.offersMacCommands, let live = work.liveTurn,
+               live.automatic, !live.usingMac, calls.count == 1, let first = calls.first,
+               first.name == "capture_screen" || NativeAgentAppControl.operation(of: first)?.name == AgentWorkCommand.shotCapture.name {
+                _ = try await work.enterComputer(options: options)
+                if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
+                if live.hasAddition {
+                    model.append(results: [(first, .init(text: "Apply the user's updated request first."))])
+                    continue
+                }
+            }
+            // A request for a display is a separate step. A model that
+            // guessed a point without a frame must see the actual target
+            // before it can act. Never execute siblings of that request.
+            if !tainted, let work, work.offersMacCommands, let live = work.liveTurn, live.automatic,
+               calls.contains(where: { $0.name == LiveComputerUse.name || (!live.usingMac && LiveComputerUse.needsView($0)) }) {
+                let message: String
+                if calls.count == 1, let first = calls.first, LiveComputerUse.needsView(first) {
+                    message = try await work.enterComputer(options: options)
+                } else {
+                    message = "Request use_computer alone, without arguments. Nothing was attempted."
+                }
+                model.append(results: calls.map { ($0, .init(text: message)) })
                 continue
             }
             // The provider paused after its search: continue the same turn.

@@ -162,8 +162,31 @@ final class AgentSurfaceTests: XCTestCase {
                                   onMute: {}, onStop: {}, onRetry: {}, usingMac: true, macStep: step)
             try render(strip, "mac-step-\(index)", width: frame.width, height: frame.height)
         }
-        try render(LiveComposerButton(action: {}, macAction: {}).background(Color.black), "mac-trigger",
+        let onRelease = LiveStrip(phase: .working, partial: "", level: 0, muted: true,
+                                  screen: .sharing, destination: "OpenAI", onKeyboard: {}, onScreen: {},
+                                  onMute: {}, onStop: {}, onRetry: {}, usingMac: true, macStep: "Clicked · 720, 225 pt")
+        try render(onRelease, "mac-hold", width: frame.width, height: frame.height)
+        try render(LiveComposerButton(action: {}).background(Color.black), "mac-trigger",
                    width: LiveComposerButton.width, height: 22)
+    }
+
+    func testComputerUseSettingWithActionsAvailableOrDisabled() throws {
+        let name = "LiveComputerUseRow-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init())
+        let provider = AgentProviderStore(defaults: defaults)
+        provider.markConnected(.native)
+        for (state, actions, enabled) in [("off", true, false), ("on", true, true), ("disabled", false, false)] {
+            settings.allowActions = actions
+            settings.computerUse = enabled
+            let row = MacCard {
+                AgentComputerUseRow(settings: settings, provider: provider)
+            }
+            .frame(width: 442, height: 132)
+            .environment(\.colorScheme, .dark)
+            try render(row, "mac-setting-" + state, width: 442, height: 132)
+        }
     }
 
     func testInteractiveShotPreviewFitsNarrowAnswer() async throws {

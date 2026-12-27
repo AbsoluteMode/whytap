@@ -9,37 +9,21 @@ import Foundation
 struct LiveMacView: Sendable {
     let id: String
     let bounds: CGRect
+    let insert: (@Sendable (String) async throws -> Void)?
     let perform: @Sendable (LiveMacPointer) async throws -> Void
 
     init(bounds: CGRect, id: String = UUID().uuidString,
+         insert: (@Sendable (String) async throws -> Void)? = nil,
          perform: @escaping @Sendable (LiveMacPointer) async throws -> Void) {
         self.id = id
         self.bounds = bounds
+        self.insert = insert
         self.perform = perform
     }
 }
 
 struct LiveMacPointer: Sendable {
-    enum Kind: String, Sendable { case click, scroll }
-
-    /// Only advertised during an explicit Use Mac share. Route it through
-    /// the same policy, target validation and receipt as other Mac actions.
-    static let toolName = "click_screen"
-    static var definition: [String: Any] {
-        let axis: [String: Any] = ["type": "integer", "minimum": 0, "maximum": 999]
-        return ["name": toolName, "strict": true,
-                "description": "Click a clear user-requested target on the latest FULL displayed image now, without a prior inspect call. x, y are thousandths from the top-left, 0...999. Only one click per new view. Verify the visible result.",
-                "parameters": ["type": "object", "additionalProperties": false, "required": ["x", "y"],
-                               "properties": ["x": axis, "y": axis]]]
-    }
-
-    static func action(_ call: NativeAgentToolCall) -> NativeAgentToolCall? {
-        guard call.name == toolName, Set(call.arguments.keys) == ["x", "y"] else { return nil }
-        var arguments = call.arguments
-        arguments["action"] = Kind.click.rawValue
-        return .init(id: call.id, name: NativeAgentAppControl.toolName,
-                     arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": arguments])
-    }
+    enum Kind: String, Sendable { case click, rightClick = "right_click", scroll }
 
     let kind: Kind
     let point: CGPoint
@@ -83,9 +67,13 @@ struct LiveMacPointer: Sendable {
 
     func events() throws -> [CGEvent] {
         switch kind {
-        case .click:
-            guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
-                  let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
+        case .click, .rightClick:
+            let right = kind == .rightClick
+            let button: CGMouseButton = right ? .right : .left
+            guard let down = CGEvent(mouseEventSource: nil, mouseType: right ? .rightMouseDown : .leftMouseDown,
+                                     mouseCursorPosition: point, mouseButton: button),
+                  let up = CGEvent(mouseEventSource: nil, mouseType: right ? .rightMouseUp : .leftMouseUp,
+                                   mouseCursorPosition: point, mouseButton: button)
             else { throw AgentWorkError.unavailable }
             for event in [down, up] {
                 event.flags = []

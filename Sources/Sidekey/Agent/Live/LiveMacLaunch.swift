@@ -104,9 +104,12 @@ extension AgentMacAccess {
         turn.liveTurn?.progress("Opening \(title)…")
         let issuedAt = ContinuousClock.now
         let app = try await launch(candidate)
-        if let live = turn.liveTurn, live.usingMac {
+        if let live = turn.liveTurn, live.canOperate {
             turn.macSubject = app
-            if !standalone { try await live.settle(after: issuedAt) }
+            if !standalone && live.usingMac {
+                turn.followsDisplay = true
+                try await live.settle(after: issuedAt)
+            }
         }
         try turn.validate()
         // The launch completion and foreground transition are independent.

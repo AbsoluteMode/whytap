@@ -91,7 +91,7 @@ final class LiveScreen: ObservableObject {
     var commandApp: AgentMacAccess.App? { turn?.app }
     var foreground: () -> AgentMacAccess.App? = { AgentWorkspace.installed?.ports.mac?.front() }
     var route: () -> Route? = { nil }
-    private let makeStream: () -> LiveDisplayStreaming
+    private let makeStream: (Bool) -> LiveDisplayStreaming
     private let permission: ScreenshotPermissionGate
     private let openSettings: () -> Void
     let canControl: () -> Bool
@@ -107,7 +107,7 @@ final class LiveScreen: ObservableObject {
     private var input: Input?
     private var turn: (id: UUID, frames: [LiveScreenFrame], app: AgentMacAccess.App?)?
 
-    init(makeStream: @escaping @MainActor () -> LiveDisplayStreaming = { LiveDisplayStream() },
+    init(makeStream: @escaping @MainActor (Bool) -> LiveDisplayStreaming = { LiveDisplayStream(usingMac: $0) },
          permission: ScreenshotPermissionGate? = nil,
          openSettings: @escaping () -> Void = PermissionsHelper.openScreenRecordingSettings,
          display: @escaping @MainActor () -> CGDirectDisplayID? = { LiveDisplayStream.selectedDisplay() },
@@ -141,7 +141,7 @@ final class LiveScreen: ObservableObject {
         case .requestOnly: state = .permission; return
         case .showHelp: state = .permission; openSettings(); return
         }
-        let share = Share(display: display, route: route, stream: makeStream(),
+        let share = Share(display: display, route: route, stream: makeStream(usingMac),
                           computer: usingMac ? LiveMacContext(display: display) : nil)
         connection = share
         state = .starting

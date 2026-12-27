@@ -83,11 +83,11 @@ struct AgentLiveSurface: View {
 
     var body: some View {
         LiveStrip(phase: session.phase, partial: session.partial, level: session.level,
-                  muted: session.muted, screen: screen.state, destination: screen.destination,
+                  muted: session.micPaused, screen: screen.state, destination: screen.destination,
                   onKeyboard: session.openKeyboard, onScreen: session.toggleScreen,
                   onMute: session.toggleMute, onStop: session.stop, onRetry: session.retry,
                   usingMac: session.usingMac, workingWhileListening: session.workingWhileListening,
-                  macStep: session.macStep)
+                  macStep: session.macStep, showRetry: !session.retryRequiresHold)
     }
 }
 
@@ -106,6 +106,7 @@ struct LiveStrip: View {
     var usingMac = false
     var workingWhileListening = false
     var macStep: String?
+    var showRetry = true
 
     private var error: Bool { if case .problem = phase { return true }; return false }
     private var detail: String {
@@ -127,10 +128,10 @@ struct LiveStrip: View {
     private var shareLabel: String {
         switch screen {
         case .starting: return "Starting…"
-        case .sharing: return usingMac ? "Using Mac" : "Sharing"
+        case .sharing: return usingMac ? "Computer Use" : "Sharing"
         case .permission: return "Allow screen"
         case .accessibility: return "Accessibility"
-        case .off: return usingMac ? "Use Mac" : "Share screen"
+        case .off: return usingMac ? "Computer Use" : "Share screen"
         default: return "Retry screen"
         }
     }
@@ -184,9 +185,11 @@ struct LiveStrip: View {
             }
             .accessibilityElement(children: .combine)
             if error {
-                LiveControl(title: needsControl ? "Open Accessibility settings or retry after granting access" : "Try again",
-                            action: onRetry) {
-                    Image(systemName: needsControl ? "gearshape" : "arrow.clockwise").frame(width: 36, height: 36)
+                if showRetry {
+                    LiveControl(title: needsControl ? "Open Accessibility settings or retry after granting access" : "Try again",
+                                action: onRetry) {
+                        Image(systemName: needsControl ? "gearshape" : "arrow.clockwise").frame(width: 36, height: 36)
+                    }
                 }
             } else {
                 LiveControl(title: "Type in this conversation", action: onKeyboard) {
@@ -225,20 +228,13 @@ struct LiveStrip: View {
 }
 
 struct LiveComposerButton: View {
-    static let macHint = "Use Mac. Listen and share this screen with your Agent model. Actions, including Send, run immediately."
-    static let width: CGFloat = 54 + 4 + 78
-
+    static let macHint = "Computer Use shares this display with the Agent. Requested actions, including Send, run immediately."
+    static let width: CGFloat = 60
     let action: () -> Void
-    let macAction: () -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
-            LiveControl(title: "Live. Start listening with the microphone. Replies appear as text.", action: action) {
-                label("Live", symbol: "waveform", width: 54)
-            }
-            LiveControl(title: Self.macHint, tint: .mint, action: macAction) {
-                label("Use Mac", symbol: "cursorarrow.click.2", width: 78).foregroundStyle(Color.mint)
-            }
+        LiveControl(title: "Live. Listen hands-free until Stop. Replies appear as text.", action: action) {
+            label("Live", symbol: "waveform", width: Self.width)
         }
         .foregroundStyle(.white)
         .colorScheme(.dark)

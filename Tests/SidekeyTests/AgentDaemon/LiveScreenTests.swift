@@ -31,7 +31,7 @@ final class LocalLiveDisplay: LiveDisplayStreaming {
     func stop() { stops += 1; sink?.finish() }
 
     func screen(timeout: Duration = .seconds(3), access: ScreenshotPermissionGate? = nil) -> LiveScreen {
-        let value = LiveScreen(makeStream: { self }, permission: access ?? .granted,
+        let value = LiveScreen(makeStream: { _ in self }, permission: access ?? .granted,
                                openSettings: { self.settings += 1 }, display: { self.selected },
                                secure: { self.secure }, allowed: { self.allowed },
                                canControl: { self.controlGranted }, openControlSettings: { self.controlSettings += 1 },
@@ -78,6 +78,11 @@ final class LiveScreenTests: XCTestCase {
             XCTAssertEqual(Double(config.width) / Double(config.height), size.width / size.height, accuracy: 0.002)
             XCTAssertEqual(config.queueDepth, 3)
             XCTAssertEqual(config.minimumFrameInterval.seconds, 1.0 / 6.0, accuracy: 0.0001)
+            let control = LiveDisplayStream.configuration(points: size, pixelScale: 2, usingMac: true)
+            XCTAssertEqual(control.minimumFrameInterval.seconds, 0.1, accuracy: 0.0001)
+            XCTAssertFalse(control.capturesAudio)
+            XCTAssertEqual(control.width, config.width)
+            XCTAssertEqual(control.height, config.height)
             XCTAssertTrue(config.showsCursor)
             XCTAssertFalse(config.capturesAudio)
             if #available(macOS 15.0, *) { XCTAssertFalse(config.captureMicrophone) }

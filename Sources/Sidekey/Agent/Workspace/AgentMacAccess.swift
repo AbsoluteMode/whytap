@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import WhytapCaseKit
 
-/// A normal request uses a reviewed control. Use Mac can also operate
+/// A normal request uses a reviewed control. Computer Use can also operate
 /// inside one currently shared window. Neither mode accepts PIDs or paths.
 // WHY: .project-docs/decisions/2026-12-26-agent-live.md
 @MainActor
@@ -161,6 +161,7 @@ struct AgentMacAccess {
                 if view.truncated || view.controls.isEmpty {
                     result["next"] = .string("The controls may still be loading. If the target is missing, inspect again or check the shared view. Verify the source and fields before proceeding.")
                 }
+                turn.visualClickAt = nil
                 turn.macNeedsObservation = false
                 turn.macReminded = false
             }
@@ -170,7 +171,8 @@ struct AgentMacAccess {
             let live = turn.liveTurn
             let window: Window
             let id: String
-            if args["id"] == nil, LiveMacPointer.Kind(rawValue: name) != nil {
+            let typing = name == LiveMacCommand.textPC.rawValue
+            if args["id"] == nil, typing || LiveMacPointer.Kind(rawValue: name) != nil {
                 guard let binding, let live, live.usingMac else { throw Self.changed }
                 window = try await binding.value
                 try turn.validate()
@@ -185,11 +187,23 @@ struct AgentMacAccess {
             guard app.bundle != "com.apple.systempreferences" else { throw Self.protected }
             let label: String
             let issuedAt: ContinuousClock.Instant
-            if let kind = LiveMacPointer.Kind(rawValue: name) {
+            if typing {
+                try args.check(["action", "text"])
+                let value = try args.string("text", max: 8192)
+                guard let live, let computer = live.computer, let view = window.view, view.id == id,
+                      let insert = view.insert, computer.shown != nil else { throw Self.changed }
+                try await live.beforeEffect(waitForSpeech: false)
+                try turn.validate()
+                guard app == front(), available(), view.bounds == displayBounds(computer.display) else { throw Self.changed }
+                issuedAt = .now
+                try await insert(value)
+                live.progress("Text entered · \(app.name)")
+                label = window.title
+            } else if let kind = LiveMacPointer.Kind(rawValue: name) {
                 guard let live, let computer = live.computer, let view = window.view, view.id == id,
                       view.bounds == displayBounds(computer.display), let shown = computer.shown else { throw Self.changed }
                 let pointer = try LiveMacPointer(kind: kind, args: args, bounds: view.bounds)
-                try await live.beforeEffect(waitForSpeech: kind == .click)
+                try await live.beforeEffect(waitForSpeech: kind != .scroll)
                 try turn.validate()
                 guard app == front(), available(), pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds)
                 else { throw Self.changed }
@@ -197,7 +211,11 @@ struct AgentMacAccess {
                 let x = Int((pointer.point.x - view.bounds.minX).rounded(.down))
                 let y = Int((pointer.point.y - view.bounds.minY).rounded(.down))
                 try await view.perform(pointer)
-                live.progress(kind == .click ? "Clicked · \(x), \(y) pt" : "Scrolled \(app.name)")
+                switch kind {
+                case .click: live.progress("Clicked · \(x), \(y) pt")
+                case .rightClick: live.progress("Right click · \(x), \(y) pt")
+                case .scroll: live.progress("Scrolled \(app.name)")
+                }
                 label = window.title
             } else {
                 try args.check(["id", "action", "text", "from_id"])
@@ -234,7 +252,12 @@ struct AgentMacAccess {
                 label = target.label
             }
             if let live, live.usingMac {
-                if ["click", "press", "enter"].contains(name) { turn.macNeedsObservation = true }
+                turn.followsDisplay = true
+                if ["click", "right_click", "press", "enter"].contains(name) {
+                    turn.macNeedsObservation = true
+                    turn.macReminded = false
+                    turn.visualClickAt = ["click", "right_click"].contains(name) && args["id"] == nil ? issuedAt : nil
+                }
                 try await live.settle(after: issuedAt)
             }
             try turn.validate()
@@ -242,7 +265,7 @@ struct AgentMacAccess {
             // only be established by a connector or another observation.
             return .init(data: ["application": .string(app.name), "control": .string(label),
                                 "performed": .string(name), "deliveryVerified": .bool(false),
-                                "next": .string("Inspect again. Verify the visible result before reporting success. Do not repeat an uncertain send.")],
+                                "next": .string("Check the new display or inspect the result before claiming success. Never repeat an uncertain send.")],
                          performed: true)
         default: throw AgentWorkError.invalid
         }

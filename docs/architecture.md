@@ -2967,23 +2967,29 @@ tracks the original pixels and a revisioned list of edits. AgentDraft retains
 text revisions. The card uses the current turn and flattened preview. The
 whytap-shot-ocr helper can repeat local recognition in a fresh process.
 
-AgentLiveSession owns the open conversation. In the empty built-in Agent
-composer, Live starts LiveMicrophoneInput. Use Mac also starts sharing and
-screen control. LiveSpeechGate detects phrases locally in 20 ms frames.
-TranscriptionSessionFactory.makeLive uses the current Agent voice route.
-The microphone can open the next phrase before the previous one has
-finished recognition. AgentLiveSession holds each final transcript and
-its screen snapshot in input order. Only a final transcript can create an
-instruction. A stop or correction can revoke work earlier. Opening the
-text composer releases the microphone and interrupts work. Replies are text.
+AgentLiveSession owns microphone and conversation lifetimes separately.
+AgentController connects the held voice shortcut to beginHold and endHold.
+The release closes hardware, drains buffered audio, seals the utterance
+and sends the final transcript. The text shortcut and the hands-free Live
+button use the same native turn machinery. TranscriptionSessionFactory.makeLive
+uses the selected Agent voice route. LiveSpeechGate detects speech locally
+in 20 ms frames and performs silence-based turn detection only hands-free.
 
-AgentLiveTurn binds one job to the conversation and optional screen share.
-NativeAgentProvider consumes additional phrases before model steps without
-discarding the completed actions. It closes stale tool calls and sends
-the updated instruction. A phrase arriving during final delivery starts
-the next job after the session ID has been saved. LiveDisplayStream owns
-the video-only SCStream. LiveScreenRequest attaches the command views and
-up to one recent update to a transient copy of the current model request.
+AgentLiveTurn binds one job to the conversation and its optional share.
+With Computer Use allowed, a direct UI instruction or the use_computer
+tool can attach the display during this same job. AgentLiveSession verifies
+the setting, route, target app and permissions. NativeAgentProvider keeps
+the conversation ID, object scope, tool results and additional utterances.
+A correction disarms stale tool proposals. An automatic share expires at
+completion. Further gestures can resume the same text conversation and
+editable objects without reusing the previous display grant.
+
+LiveDisplayStream owns the video-only SCStream. LiveScreenRequest builds
+a transient request with the current Computer Use view or the manual
+share's bounded command views and one later update. NativeAgentPromptCache
+keeps the instructions and tools stable ahead of object references and
+images. A conversation UUID scopes cache routing where supported. Diagnostic
+events count provider-reported reads and writes separately.
 
 LiveMacLaunch recognizes a single app-opening command in a current Live
 request. NativeAgentProvider checks the action policy before taking this
@@ -2992,19 +2998,19 @@ and the model's app tool use AgentMacAccess to resolve a browser through
 Launch Services and check the running application's identity.
 
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
-one-use controls. Use Mac focuses a web input, checks the live request
-and the field again, then writes once. Only the readback can repeat.
-Outside Use Mac, acting on a control requires review.
-Only an explicit Use Mac share owns LiveMacContext. The context retains
-exact field values and the last frame sent to the model. For a direct
-`click_screen(x,y)` request, Whytap prepares a one-use window reference
-while the model processes the image. The click goes through the same
+one-use controls. Computer Use focuses a web input, checks the live
+request and the field again, then writes once. Only the readback can
+repeat. Outside Computer Use, acting on a control requires review.
+LiveMacContext retains exact field values and the frame shown to the
+model during this share. For left_click, right_click and text_pc,
+Whytap prepares a one-use window reference while the model processes
+the image. text_user ends the turn in Whytap. A click goes through the same
 authorization and result checks as an inspected control. LiveMacPointer
 checks a proposed point against that image and the current shared display
 before a system-wide hit test. Revoking the share clears the context and
 cancels the attached job. Connector permissions are independent.
 See the [Live decision](../.project-docs/decisions/2026-12-26-agent-live.md)
-and [Use Mac decision](../.project-docs/decisions/2026-12-26-live-mac.md).
+and [Computer Use decision](../.project-docs/decisions/2026-12-26-live-mac.md).
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets every operation of the
 plugin (AppControlMCPServer.pluginTools) through ONE strict tool, whytap, with two

@@ -129,11 +129,17 @@ Modifier glyphs and their VoiceOver pronunciations live on
 
 ## Typing during Live
 
-In the empty Agent field choose Live or Use Mac. During either mode, the
-Agent text shortcut opens this conversation for a typed correction. Return sends
-the text, Escape cancels it, and the previous mic state resumes. The button
-with a keyboard in Live uses the same path. The separate Agent voice shortcut
-still starts a single voice request and ends Live.
+With Whytap Agent, hold the voice shortcut to speak. Releasing it stops
+the microphone and sends the finished phrase. Hold again to add to the
+current task or continue the conversation. Tap the text shortcut to type
+without opening a microphone. Both default to Right Command.
+
+Choose **Live** in the empty field to listen hands-free. The keyboard
+button and the text shortcut interrupt the pending job and pause the mic.
+Return submits, Escape cancels and the prior microphone state resumes.
+A hold switches hands-free input back to push-to-talk. **Computer Use**
+can join the current task automatically when enabled in Agent settings.
+It has no separate shortcut.
 
 ## Conflict model
 

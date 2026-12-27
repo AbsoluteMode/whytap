@@ -70,66 +70,61 @@ take images.
 
 ## Live conversation
 
-Choose **Whytap Agent** and configure speech recognition in **Keys & models**.
-The optional **Agent voice** choice under **Advanced** controls recognition.
-Tap **Right Command** (the default Agent text shortcut) in the app you want
-to use. In the empty field choose **Live** for conversation or **Use Mac**
-to speak, share the selected display and give the Agent direct control.
-In either mode, the Agent listens while it works and replies only in text.
+Choose **Whytap Agent**. Set up speech recognition in **Keys & models**.
+The **Agent voice** choice under **Advanced** controls speech recognition.
 
-With actions enabled, try “Open my browser” or “Открой браузер”. The built-in
-Agent can open the default browser directly. Say “Open Safari” to request
-Safari specifically. Whytap checks which app came to the front. If you also
-need a click, start with **Use Mac**. Point out the target by name, for
-example “Click the Form tab”. For a clear target the Agent can click from
-the first screen view. The panel shows the action, the click coordinates
-in points from the top left of that display, or why a step was skipped.
+- Hold **Right Command**, speak and release to send. Pauses while holding
+  the key keep the words together. The microphone closes on release.
+- Hold again to add a detail while the Agent works or continue after its
+  reply. The Agent keeps the conversation and the current Shot or draft.
+  Replies appear as text.
+- Tap **Right Command** to type. Return submits and Escape cancels.
+  Opening the field during a task interrupts pending work.
+- For hands-free use, tap **Right Command** and choose **Live** in the empty
+  field. A pause finishes a phrase. The microphone stays open until mute,
+  typing, Stop or a new held request. A nearby voice can trigger a command.
 
-**Use Mac can press Send, Save or Publish without a second prompt.** Stay
-at your Mac. Nearby speech or a recognition error could cause an unintended
-action. Close private windows on that display before starting.
+With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
+open the default browser locally. Ask for Safari by name to open Safari.
+The reply distinguishes an app that came to the front from one that opened
+in the background.
 
-1. Enable **Allow file edits and commands** for Whytap Agent. Choose a model
-   that supports tools and images. Allow Whytap to use the microphone,
-   Accessibility and Screen Recording in macOS. If asked for screen access,
-   grant it and retry from the panel. Some clicks also need event posting.
-2. With the page on the display that hosts Whytap, choose **Use Mac**.
-   Wait for **Using Mac** and **Listening**. Say “Take the total from the
-   last invoice and open the form.” Pause briefly. The Agent can read
-   and navigate while you continue “Put it in Amount and send this form.”
-3. Add details whenever you need to. A short pause finishes each phrase.
-   The Agent can carry an exact field value across pages. It can press a
-   supported control, fill a field, scroll or click on the current view.
-   If the recipient is unclear it should ask. Check the result on screen.
-4. Say “Wait” to interrupt pending work and keep listening. Use **Stop**
-   for an immediate stop. A completed action cannot be cancelled this way.
+### Computer Use
 
-- Click the keyboard button or tap your Agent text shortcut to type or paste
-  a command in this conversation. The microphone pauses while you type.
-  Return submits and Escape cancels. If you muted first, the mic stays off.
-- New speech can extend the current request. Opening the text field, saying
-  “Wait” or speaking over a pending approval interrupts it. A new instruction
-  cannot approve a previous card.
-- In ordinary **Live**, **Share screen** shares the display where the panel
-  sits. The standard review rules for app controls still apply.
-  Grant Screen Recording access if macOS asks, then choose **Share screen**
-  again. The panel shows **Sharing** and the Agent provider. Protect private
-  windows first. Images count toward your provider's usage.
-- Ask “What changed?” while you switch views. Or say “Take a screenshot”
-  and type “Circle the last line.” The Agent can mark the same Shot after
-  the screen changes. A model with image input is required to see the screen.
-- Click **Sharing** or **Using Mac** to end the share, revoke direct control
-  and cancel the request using those frames. Muting the microphone alone
-  leaves the screen and any running actions active.
-- Click **Stop** to end both inputs and cancel pending work. Saying “stop”
-  or “стоп” alone also ends Live once recognized. Use the button if recognition
-  is unreliable. A lost speech connection stops Live before an unconfirmed
-  fragment can become a command. Use **Try again** to start a new session.
+Turn on **Allow file edits and commands** and **Computer Use** in
+**Settings → Features → Agent**. Computer Use starts off on a new Mac.
+Choose a model that supports tools and images. Allow Whytap to use
+Accessibility and Screen Recording in macOS. If macOS asks for access
+during a request, grant it and try the request again.
 
-Drop, a separate hold-to-talk Agent request, a provider switch, lock and
-sleep end Live. Nearby speech can trigger a request while the mic is on.
-[Privacy](privacy.md#live-conversations-and-editable-results) explains which
-frames leave the Mac and when.
+**The Agent can click Send, Save or Publish without another prompt.**
+Stay at your Mac. Close private windows on the display where Whytap
+appears. A speech recognition error or misleading page can affect a step.
+
+1. Open a page on that display. Hold **Right Command**, say “Take the
+   total from the last invoice and put it in Amount on the form” and release.
+   The Agent can request the screen when it needs to work on the page.
+2. The panel shows **Computer Use**, the provider and the current action.
+   A click shows its position in points from the top left of the display.
+   The Agent can click either mouse button, scroll, read visible controls
+   and type into a focused field. A reply stays in Whytap.
+3. Hold again to add “Use the December invoice” or ask to submit the form.
+   Say “Wait” to interrupt pending work. Press **Stop** to cancel the task.
+   An action already performed cannot be undone this way.
+4. The automatic share ends with the task. Ask a follow-up using the same
+   shortcut. Only work that needs the screen opens it again.
+
+The ordinary **Share screen** button in Live gives visual context without
+direct control. Use it to compare two views or to ask for a screenshot of
+a temporary menu. Click **Sharing** or **Computer Use** to stop capture and
+cancel the attached request. Muting alone leaves a running task active.
+The keyboard button uses the same text field and pauses speech input.
+
+Saying “stop” or “стоп” alone ends the conversation once recognized.
+A failed transcription stops Live. Holding the shortcut again starts a
+new take. Drop, switching providers, lock and sleep also stop the session.
+See [privacy](privacy.md#live-conversations-and-editable-results) for
+details about what goes to a provider.
 
 ## Keep working on a result
 
@@ -158,7 +153,7 @@ The Agent can open an installed app by name. For other steps, it can inspect
 the front window using macOS Accessibility. It can press or focus supported
 controls, change a value or replace the text of an editable field. Check
 the app, window, control and any replacement text on the approval card.
-Outside **Use Mac**, each control action requires review, even with Bypass
+Outside **Computer Use**, each control action requires review, even with Bypass
 enabled. The direct mode covers only its Mac tools. Connector and other
 tool approvals keep their own rules.
 

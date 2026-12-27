@@ -133,7 +133,6 @@ private struct BrightnessExtraButton: View {
     let action: () -> Void
     @Environment(\.islandHoverNavigation) private var navigation
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -148,25 +147,10 @@ private struct BrightnessExtraButton: View {
     private var button: some View {
         Button(action: action) {
             Text("Extra")
-                .font(.system(size: 12, weight: isOn ? .bold : .semibold))
-                .foregroundStyle(isOn ? Self.gold : .white)
-                .overlay {
-                    BrightnessGlint(isOn: isOn, reduceMotion: reduceMotion)
-                        .mask(Text("Extra").font(.system(size: 12, weight: .bold)))
-                        .allowsHitTesting(false)
-                }
-                .frame(width: 49, height: 24)
-                .overlay(alignment: .bottom) {
-                    if isOn {
-                        Capsule().fill(Self.gold).frame(width: 18, height: 1)
-                            .shadow(color: Self.gold.opacity(0.4), radius: 2)
-                            .padding(.bottom, 3)
-                    }
-                }
-                .contentShape(Rectangle())
         }
-        .buttonStyle(BrightnessActionStyle(focused: focused))
+        .buttonStyle(BrightnessExtraStyle(isOn: isOn, focused: focused))
         .focused($focused)
+        .focusEffectDisabled()
         .onKeyPress(.return) {
             guard enabled else { return .ignored }
             action()
@@ -176,8 +160,69 @@ private struct BrightnessExtraButton: View {
         .accessibilityValue(isOn ? "On" : "Off")
         .help("Adds brightness on top of the current level. Uses more battery.")
     }
+}
+
+private struct BrightnessExtraStyle: ButtonStyle {
+    let isOn: Bool
+    let focused: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.islandHoverNativePressed) private var nativePressed
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(BrightnessExtraAppearance(isOn: isOn, hovered: hovered,
+                pressed: configuration.isPressed || nativePressed, focused: focused, enabled: enabled))
+            .onHover { hovered = enabled && $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: enabled && hovered)
+    }
+}
+
+struct BrightnessExtraAppearance: ViewModifier {
+    let isOn: Bool
+    let hovered: Bool
+    let pressed: Bool
+    let focused: Bool
+    let enabled: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let gold = Color(red: 1, green: 0.82, blue: 0.52)
+    private var labelFont: Font {
+        .system(size: 12, weight: enabled && focused ? .heavy : isOn ? .bold : .semibold)
+    }
+
+    private var tint: Color {
+        if enabled && (hovered || pressed) {
+            return isOn ? Color(red: 1, green: 0.93, blue: 0.76) : Color(red: 0.71, green: 0.86, blue: 1)
+        }
+        if enabled && focused {
+            return isOn ? Color(red: 1, green: 0.76, blue: 0.37) : Color(red: 0.83, green: 0.92, blue: 1)
+        }
+        return isOn ? Self.gold : .white
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .font(labelFont)
+            .foregroundStyle(tint)
+            .shadow(color: (isOn ? Self.gold : tint).opacity(enabled && hovered && !pressed ? 0.14 : 0), radius: 2.1)
+            .overlay {
+                BrightnessGlint(isOn: isOn, reduceMotion: reduceMotion)
+                    .mask(Text("Extra").font(labelFont))
+                    .allowsHitTesting(false)
+            }
+            .frame(width: 49, height: 24)
+            .overlay(alignment: .bottom) {
+                if isOn {
+                    Capsule().fill(Self.gold).frame(width: 18, height: 1)
+                        .shadow(color: Self.gold.opacity(0.4), radius: 2)
+                        .padding(.bottom, 3)
+                }
+            }
+            .contentShape(Rectangle())
+            .opacity(!enabled ? 0.42 : pressed ? 0.6 : 1)
+    }
 }
 
 /// A single sweep across the letters, with no repeating timeline in the held state.

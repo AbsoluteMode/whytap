@@ -2292,8 +2292,10 @@ An open white lock means Hold is off. A closed blue lock holds the current
 level while Whytap controls remain usable. Extra is a separate boost.
 Enabling it sweeps warm light over the letters once over 0.92 s. Gold text
 and a fine line show the active state. Reopening the panel keeps that state
-still. Reduce Motion shows it immediately. Each button highlights its full
-area on hover, dims on press and shows a focus ring for keyboard use.
+still. Reduce Motion shows it immediately. Hovering anywhere on the 49 × 24 pt
+Extra button turns the letters warm cream when on or pale blue when off.
+The gold line stays in place. Focus changes only the weight and tint of the
+word. Extra never has its own outline or background. Both controls dim on press.
 Reduce Transparency makes the surfaces opaque.
 
 A notice adds a single line below the track. Unreadable displays disable

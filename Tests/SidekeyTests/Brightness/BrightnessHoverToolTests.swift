@@ -160,6 +160,109 @@ final class BrightnessHoverToolTests: XCTestCase {
         }
     }
 
+    func testExtraChangesTheLettersWithoutFillingItsTarget() throws {
+        for isOn in [false, true] {
+            func render(hovered: Bool = false, pressed: Bool = false, focused: Bool = false,
+                        enabled: Bool = true) throws -> NSBitmapImageRep {
+                let renderer = ImageRenderer(content: Text("Extra").modifier(BrightnessExtraAppearance(
+                    isOn: isOn, hovered: hovered, pressed: pressed, focused: focused, enabled: enabled)))
+                renderer.scale = 2
+                let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                XCTAssertEqual(image.pixelsWide, 98)
+                XCTAssertEqual(image.pixelsHigh, 48)
+                return image
+            }
+            func letters(_ image: NSBitmapImageRep) throws -> NSColor {
+                var strongest = NSColor.clear
+                for y in 12..<36 {
+                    for x in 12..<86 {
+                        let pixel = try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                        if pixel.alphaComponent > strongest.alphaComponent { strongest = pixel }
+                    }
+                }
+                return strongest
+            }
+            func ink(_ image: NSBitmapImageRep) throws -> CGFloat {
+                var total: CGFloat = 0
+                for y in 12..<36 {
+                    for x in 12..<86 {
+                        total += try XCTUnwrap(image.colorAt(x: x, y: y)).alphaComponent
+                    }
+                }
+                return total
+            }
+            let rest = try render()
+            let hover = try render(hovered: true)
+            let press = try render(hovered: true, pressed: true)
+            let focus = try render(focused: true)
+            let hoverFocus = try render(hovered: true, focused: true)
+            let keyPress = try render(pressed: true, focused: true)
+            let click = try render(hovered: true, pressed: true, focused: true)
+            let disabled = try render(hovered: true, pressed: true, focused: true, enabled: false)
+            for image in [rest, hover, press, focus, hoverFocus, keyPress, click, disabled] {
+                // The button has no inner outline or plate, including when focus remains after a click.
+                var border: CGFloat = 0
+                for y in 0..<48 {
+                    for x in 0..<98 where x < 6 || x >= 92 || y < 6 || y >= 46 {
+                        border = max(border, try XCTUnwrap(image.colorAt(x: x, y: y)).alphaComponent)
+                    }
+                }
+                XCTAssertLessThan(border, 0.04)
+                let line = try XCTUnwrap(image.colorAt(x: 49, y: 41))
+                XCTAssertEqual(line.alphaComponent > (image === disabled ? 0.35 : 0.5), isOn)
+            }
+            let normal = try letters(rest)
+            let highlighted = try letters(hover)
+            if isOn {
+                XCTAssertGreaterThan(highlighted.blueComponent, normal.blueComponent + 0.15)
+            } else {
+                XCTAssertLessThan(highlighted.redComponent, normal.redComponent - 0.15)
+            }
+            for image in [press, keyPress, click] {
+                XCTAssertEqual(try letters(image).alphaComponent, 0.6, accuracy: 0.02)
+            }
+            XCTAssertGreaterThan(try ink(focus), try ink(rest))
+            XCTAssertGreaterThan(try ink(hoverFocus), try ink(hover))
+            let focused = try letters(focus)
+            XCTAssertGreaterThan(abs(focused.blueComponent - normal.blueComponent)
+                                 + abs(focused.redComponent - normal.redComponent), 0.1)
+            let dimmed = try letters(disabled)
+            XCTAssertEqual(dimmed.alphaComponent, 0.42, accuracy: 0.02)
+            XCTAssertEqual(dimmed.redComponent, normal.redComponent, accuracy: 0.03)
+            XCTAssertEqual(dimmed.blueComponent, normal.blueComponent, accuracy: 0.03)
+            XCTAssertLessThan(try XCTUnwrap(disabled.colorAt(x: 1, y: 24)).alphaComponent, 0.04)
+        }
+    }
+
+    func testExtraReceivesPressesAcrossItsWholeFrameWithoutMovingTheLock() throws {
+        let fixture = StripFixture(state: .extraOff, width: 310)
+        defer { fixture.close() }
+        fixture.settle()
+        let bridge = fixture.bridge, window = fixture.window
+        let extra = IslandHoverHitTargetID(display: .extra)
+        let hold = IslandHoverHitTargetID(display: .hold)
+        let target = try XCTUnwrap(bridge.targetFrame(extra, in: window))
+        let lock = try XCTUnwrap(bridge.targetFrame(hold, in: window))
+        XCTAssertEqual(target.size, CGSize(width: 49, height: 24))
+        XCTAssertEqual(lock.size, CGSize(width: 24, height: 24))
+        for x in [target.minX + 1, target.maxX - 1] {
+            for y in [target.minY + 1, target.maxY - 1] {
+                let wasOn = fixture.controller.isExtraOn
+                let point = CGPoint(x: x, y: y)
+                XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+                XCTAssertEqual(bridge.pressedID, extra)
+                XCTAssertEqual(fixture.controller.isExtraOn, wasOn)
+                bridge.mouseUp(at: point, in: window, allowed: true)
+                fixture.settle()
+                XCTAssertNil(bridge.pressedID)
+                XCTAssertEqual(fixture.controller.isExtraOn, !wasOn)
+                XCTAssertFalse(fixture.controller.isHoldingLevel)
+                XCTAssertEqual(bridge.targetFrame(hold, in: window), lock)
+                XCTAssertEqual(bridge.targetFrame(extra, in: window), target)
+            }
+        }
+    }
+
     func testExtraAndHoldKeepTheirFirstMouseTargetsAndIndependentStates() throws {
         let fixture = StripFixture(state: .extraOff, width: 310)
         defer { fixture.close() }

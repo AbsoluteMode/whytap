@@ -104,7 +104,7 @@ keyboard focus order and VoiceOver in the installed app remain acceptance.
 During review, the Orb stays centered at full brightness in the input
 ring. It reports speech and the waiting state. The approval card owns
 the actions. Agent errors have a single dark surface with a fine neutral
-border, amber icon and readable recovery text. Long messages scroll.
+border, a short English title and recovery text. Long messages scroll.
 
 Edge can move to any side of the selected display. New profiles start
 on the right. If an older profile lacks a valid side, use its last
@@ -1186,27 +1186,19 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
 
 ### Agent confirmation in the island — 2026-12-13
 
-The user checks who will receive a message, reads the exact text, then decides.
-The answer slot shows one dark card with a 12 pt service and action label, a
-16 pt recipient, title or file name and 14 pt literal text. Only the body scrolls
-so long messages never push the buttons offscreen. Known services use local
-marks, including the Gmail M and Telegram plane. Other tools use an action
-symbol. On narrow cards the service and action can occupy separate lines.
-Gmail puts recipients above the subject and shows copy recipients, attachments,
-readable body text and link destinations. Group related fields with indentation
-and put permissions and destructive flags before prose. Keep scheduled times
-in the supplied zone. Commands and file changes use 12 pt monospaced text. The
-agent's own words about a command come after it, marked as a note. No clickable
-links in a draft.
+Keep the 50 pt row quiet. Show the real app icon when available, a
+short English label such as “Action in Discord”, then Deny and Allow.
+Commands, file changes and destructive operations keep explicit names.
+Use the same English controls for every request language.
 
-The header keeps ⌥Y and ⌥N visible at the right edge. Each pair uses the island
-hit bridge, a 46 × 30 pt target, hover, pressed and focus feedback. The recipient
-stays visible unless the name itself needs to scroll. An inline path shows the
-folder in gray and the file name in semibold. Long drafts have a scroll hint and
-character count. Yes waits half a second, so a key meant for something else does
-not confirm. The shortcuts work from any app and the card takes no keyboard
-focus. Holding Option lights both modifier caps. A keypress or click sends the
-choice immediately. The selected pair lights up as the content fades.
+Click the name to review the original recipient, draft and other details.
+Only the body scrolls. Keep links inert and commands and changes in a
+monospaced font. Deny works immediately. Allow waits half a second.
+Both buttons and the name have hover, press and keyboard focus states.
+⌥Y and ⌥N work from another app without shortcut badges on the card.
+
+In Live, the rim moves when voice approval is ready and acknowledges the
+choice on the card itself. Reduce Motion keeps it still. Outside Live,
 Case and Agent use one result mark on Edge. An approval
 shows a plain green check. A refusal shows a circled red cross. The mark
 stays still for 3.25 seconds before a 400 ms fade. In the full row it

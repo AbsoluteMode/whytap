@@ -8,6 +8,15 @@ tags: [vocab, providers, streaming, meetings]
 canonical_for: [vocabulary-budget]
 verified_at: 2026-12-27
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-27 the user approved sending Vocab with Retry and batch recovery, the current ElevenLabs realtime limits and encoding the plus sign.
+    confirmed_at: 2026-12-27
+  - type: url
+    reference: https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/batch/keyterm-prompting
+    confirmed_at: 2026-12-27
+  - type: url
+    reference: https://developers.openai.com/api/docs/guides/speech-to-text
+    confirmed_at: 2026-12-27
   - type: repository
     reference: Sources/Sidekey/Settings/VocabularyBudget.swift
     confirmed_at: 2026-11-23
@@ -20,16 +29,7 @@ sources:
   - type: user-confirmed
     reference: ORCH-TASK 72, REV 25 forwarded by the orchestrator. The user asked to take Drop learning out of the app into a branch ("too raw ... put it in a box for now", translated) and not to touch manual Vocab and Filler.
     confirmed_at: 2026-11-23
-  - type: user-confirmed
-    reference: On 2026-12-27 the user approved sending Vocab with Retry and batch recovery, the current ElevenLabs realtime limits and encoding the plus sign.
-    confirmed_at: 2026-12-27
-  - type: url
-    reference: https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/batch/keyterm-prompting
-    confirmed_at: 2026-12-27
-  - type: url
-    reference: https://developers.openai.com/api/docs/guides/speech-to-text
-    confirmed_at: 2026-12-27
-related: [2026-10-18-provider-batch-transcription.md, 2026-11-21-recorded-meeting-models.md, 2026-11-23-drop-learning-shelved.md, 2026-11-23-agent-drop-lists.md]
+related: [2026-11-21-recorded-meeting-models.md, 2026-11-23-drop-learning-shelved.md, 2026-11-23-agent-drop-lists.md]
 ---
 
 ## Context
@@ -58,7 +58,8 @@ limit per route. On 2026-11-23 Drop learning was shelved (branch
 
 ## Update 2026-12-27
 
-- Retry, batch recovery, the recorder fallback and agent batch voice send the
+- Retry, batch recovery, the recorder fallback and agent batch voice
+  ([batch transcription](2026-10-18-provider-batch-transcription.md)) send the
   list too, read when the call is made: ElevenLabs `keyterms`, Deepgram
   `keyterm` (not on Nova-2, which has no keyterms), Soniox `context.terms`,
   OpenAI `keywords[]`, a server's `prompt`. Until then a recovered take lost

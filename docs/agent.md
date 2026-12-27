@@ -247,8 +247,8 @@ recipient and content of a Telegram message or file.
 Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
 app, and the card does not take your keyboard. Clicking the keycaps does the
 same. Hold Option to see both Option keys light up. Your decision goes through
-immediately. The card fades away. Edge shows a check
-for allow or a cross for decline for 3.25 seconds. You can still press Escape.
+immediately. The card gives way to the next answer. Outside Live, Edge
+shows a check or cross for your decision. You can still press Escape.
 This confirms your choice. The Agent reports the outcome separately.
 A refusal applies to that action. Closing the answer refuses what is
 waiting and stops the request.

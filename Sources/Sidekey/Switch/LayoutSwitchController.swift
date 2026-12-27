@@ -699,7 +699,8 @@ final class LayoutSwitchController: ObservableObject {
             let pairs = spellingData("pairs.deflate").flatMap { try? ($0 as NSData).decompressed(using: .zlib) as Data }
             models.append(LayoutLanguageModel(tsv: text, russianForms: forms.flatMap { try? Data(contentsOf: $0) },
                                               modernForms: spellingData("modern"),
-                                              pairs: pairs.flatMap { String(data: $0, encoding: .utf8) }))
+                                              pairs: pairs.flatMap { String(data: $0, encoding: .utf8) },
+                                              context: spellingData("context")))
         }
         return models
     }

@@ -89,6 +89,27 @@ and packed the resulting list into a compact word graph.
   The pair tables are provided under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
   The tables retain only repeated pairs of words in the existing vocabulary.
 
+`Resources/Switch/ru.context` and `en.context` store statistics for short
+phrases. Whytap filtered, normalized and deduplicated lines, counted
+adjacent words, comma pairs and line endings, then quantized the counts.
+The source tree documents the input revisions in `tools/layout-switcher/README.md`
+and the transformations in `tools/layout-switcher/build_context.py`.
+The following credits apply to the source data.
+
+- English and Russian sentences by [Tatoeba](https://tatoeba.org/) contributors,
+  from the [full exports](https://tatoeba.org/en/downloads), under
+  [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/).
+- Reviewed prompts by [OpenAssistant contributors, OASST2](https://huggingface.co/datasets/OpenAssistant/oasst2)
+  and posts in [Sleeping AI's Pikabu dataset](https://huggingface.co/datasets/teamsleeping/Pikabu)
+  under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- [Civil Comments](https://www.tensorflow.org/datasets/catalog/civil_comments)
+  from Jigsaw, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Additional checks for existing Russian phrases use
+  [Tiny-Russian-Dialogs by GlayAI](https://huggingface.co/datasets/GlayAI/Tiny-Russian-Dialogs)
+  under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and
+  the Russian source turns of [TABIS Sakha Dialogues 7,500 by TABIS AI](https://huggingface.co/datasets/tabisai/tabis-sakha-dialogues-7500)
+  under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
 ## Switch frequency tables
 
 `Resources/Switch/*.tsv.deflate` contains word frequencies and character

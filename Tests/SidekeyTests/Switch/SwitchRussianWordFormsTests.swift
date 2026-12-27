@@ -2,6 +2,33 @@ import XCTest
 @testable import Sidekey
 
 final class SwitchRussianWordFormsTests: XCTestCase {
+    func testContextBindsTheLanguageAndOrderedVocabularyAndRejectsBadRecords() throws {
+        let english = try XCTUnwrap(SwitchSessionTests.models[0].spellingContext)
+        let russian = try XCTUnwrap(SwitchSessionTests.models[1].spellingContext)
+        XCTAssertTrue(english.triple("i", "need", "to").corroborated)
+        XCTAssertGreaterThan(english.pair("like", "this").ending, english.pair("like", "the").ending)
+        XCTAssertTrue(russian.pair("привет", "как", comma: true).corroborated)
+        XCTAssertFalse(russian.pair("привет", "как").observed)
+        XCTAssertGreaterThan(russian.pair("все", "хорошо").strength, 0)
+        XCTAssertEqual(russian.pair("все", "хорошо").strength, russian.pair("всё", "хорошо").strength)
+        XCTAssertFalse(english.triple("i", "нужно", "to").observed)
+        // A small independently encoded index. Entries are "i am" and "am i".
+        let words: [(Substring, Double)] = [("i", 1), ("am", 1)]
+        let header = Array("WCE1".utf8) + [2, 0, 0, 0, 10, 20, 26, 180, 2, 0, 0, 0]
+        let records: [UInt8] = [48, 80, 0, 64, 0, 0, 0, 0, 64, 48, 0, 128, 0, 0, 0, 0]
+        let good = Data(header + records)
+        let context = try XCTUnwrap(SpellingContext(good, script: .latin, vocabulary: words))
+        XCTAssertEqual(context.pair("i", "am").strength, 4)
+        XCTAssertNil(SpellingContext(good, script: .native, vocabulary: words))
+        XCTAssertNil(SpellingContext(good, script: .latin, vocabulary: Array(words.reversed())))
+        for blob in [Data(), Data(good.dropLast()), Data(good.dropLast(8)),
+                     Data(header + records.suffix(8) + records.prefix(8)),
+                     Data(header + records.prefix(8) + records.prefix(8)),
+                     Data(header + [UInt8](repeating: 0xff, count: 16))] {
+            XCTAssertNil(SpellingContext(blob, script: .latin, vocabulary: words))
+        }
+    }
+
     func testAdditionalDictionariesAndNeighbourCountsAreSpellingOnly() throws {
         let english = SwitchSessionTests.models[0]
         let russian = SwitchSessionTests.models[1]

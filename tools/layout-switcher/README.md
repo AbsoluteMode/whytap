@@ -93,6 +93,50 @@ splits and the two CC0 files. It excludes held-out lines and keeps up to
 least two CC0 observations are retained first. Counts stay unweighted.
 See the [resource licenses](../../THIRD_PARTY_LICENSES.md#type-helper-spelling-resources).
 
+### Phrase context
+
+`--spelling-dir` also reads optional `ru.context` and `en.context` beside
+the spelling dictionaries. They contain 50,376 Russian and 251,318
+English records. Each 64-bit record holds two or three 17-bit word IDs
+and 13 bits for peak frequency, terminal frequency and corroboration.
+A leading zero marks an adjacent pair and all ones mark a comma pair.
+The header binds the file to its language and the ordered vocabulary
+in `*.tsv.deflate`.
+
+Use the original Switcher splits under `data/sets` from `build_sets.py`
+and `build_reddit.py`. The compiler needs the held-out files for both
+languages and the Russian `train.pikabu.txt` split. The latter comes
+from [Pikabu](https://huggingface.co/datasets/teamsleeping/Pikabu/tree/065f8567cbd4f992457c54849dbe93873ac4f952).
+Put these additional files in a local input folder outside Git.
+
+| Local file | Source |
+| --- | --- |
+| `eng_sentences.tsv.bz2`, `rus_sentences.tsv.bz2` | Full Tatoeba [English](https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2) and [Russian](https://downloads.tatoeba.org/exports/per_language/rus/rus_sentences.tsv.bz2) exports used on 2026-12-27 UTC. The live links change. |
+| `oasst2.parquet` | [OpenAssistant train](https://huggingface.co/datasets/OpenAssistant/oasst2/resolve/179dd21fc55192153d94adb0e0ce8f69e222bf75/data/train-00000-of-00001-88ba0162028a73fc.parquet) |
+| `civil_comments.parquet` | [First Civil Comments train shard](https://huggingface.co/datasets/google/civil_comments/resolve/f2970eb3a55777454c94069077cc8d9b5866312d/data/train-00000-of-00002.parquet) |
+| `Tiny-Russian-Dialogs.csv` | [GlayAI dialogues](https://huggingface.co/datasets/GlayAI/Tiny-Russian-Dialogs/resolve/8ceef3fe594c112d5518c06709d2ce4fe9e5f441/Tiny-Russian-Dialogs.csv) |
+| `tabis-train.jsonl` | [TABIS train](https://huggingface.co/datasets/tabisai/tabis-sakha-dialogues-7500/resolve/7bf4b2b684ddd57266ebfb25029c0b5abdfb55af/train.jsonl), Russian source messages |
+
+Run from the repository root. Use `--output` to compare the results
+before replacing bundled files.
+
+```bash
+uv run --no-project --python 3.13 --with numpy==2.5.5 --with pyarrow==26.0.1 \
+  python -B tools/layout-switcher/build_context.py "$INPUTS" Resources/Switch \
+  --sets tools/layout-switcher/data/sets --output "$OUT"
+cmp "$OUT/en.context" Resources/Switch/en.context
+cmp "$OUT/ru.context" Resources/Switch/ru.context
+```
+
+The compiler checks the SHA-256 of each input, removes duplicate and
+held-out lines, and counts each span once per line per source. It keeps
+counts of at least six. A single source needs at least 40 lines (16 for
+Tatoeba) or a repeated line ending. Synthetic dialogues only corroborate
+phrases already found in the other sources. They never raise counts.
+These tables are independent of character frequencies and layout scoring.
+
+### Evaluation
+
 From this directory, run
 
 ```bash

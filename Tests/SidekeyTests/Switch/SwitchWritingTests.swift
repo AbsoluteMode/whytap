@@ -806,6 +806,126 @@ final class SwitchWritingTests: XCTestCase {
         }
     }
 
+    func testWaitForTheNextWordAndUndoExactlyThatBoundary() throws {
+        for (layout, fragment, next, expected) in [
+            (0, "I ned", "to", "I need to"), (0, "we nee", "to", "we need to"),
+            (0, "how ar", "you", "how are you"), (0, "read th", "book", "read the book"),
+            (1, "я теб", "люблю", "я тебя люблю"), (1, "я очен", "рад", "я очень рад"),
+            (1, "как тои", "дела", "как твои дела")
+        ] {
+            let desk = Desk(layout, punctuation: false)
+            try desk.type(fragment + " ")
+            XCTAssertEqual(desk.text, fragment + " ", fragment)
+            try desk.type(next + " ")
+            XCTAssertEqual(desk.text, expected + " ", fragment)
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.typos), fragment)
+            XCTAssertEqual(desk.edits.count, 1)
+            XCTAssertTrue(desk.selections.isEmpty)
+            desk.key(51)
+            XCTAssertEqual(desk.text, fragment + " " + next + " ", fragment)
+        }
+    }
+
+    func testShortCompletionsContractionsAndPunctuationInContext() throws {
+        for (layout, input, expected) in [
+            (1, "спаибо теб", "спасибо тебе"), (1, "как эт работает", "как это работает"),
+            (1, "сколко это стот", "сколько это стоит"), (1, "ривет как дла", "привет, как дела"),
+            (1, "первый рза", "первый раз"), (1, "хорошего днч", "хорошего дня"),
+            (1, "все хоршо", "все хорошо"), (1, "всё хоршо", "всё хорошо"),
+            (0, "I cnat beleive it", "I can't believe it"), (0, "it doens't work", "it doesn't work"),
+            (0, "it dosn't work", "it doesn't work"), (0, "I anm happy", "I am happy"),
+            (0, "thank yu", "thank you"), (0, "thanks fo your help", "thanks for your help"),
+            (0, "what is ths?", "what is this?"), (0, "is ths true", "is this true"),
+            (0, "how was ths possible?", "how was this possible?"), (0, "this is ths way", "this is the way"),
+            (0, "I realy like ths.", "I really like this."), (0, "I like ths book", "I like this book")
+        ] {
+            let desk = Desk(layout)
+            try desk.type(input + " ")
+            XCTAssertEqual(desk.text, expected + " ", input)
+            XCTAssertTrue(desk.selections.isEmpty, input)
+        }
+        for punctuation in [false, true] {
+            let desk = Desk(1, punctuation: punctuation)
+            try desk.type("ривет как ")
+            XCTAssertEqual(desk.text, punctuation ? "привет, как " : "привет как ")
+            XCTAssertEqual(desk.statuses.last?.action, .correction(punctuation ? [.typos, .punctuation] : .typos))
+            desk.key(51)
+            XCTAssertEqual(desk.text, "ривет как ")
+        }
+    }
+
+    func testContextAfterChangingLayoutsAndWithOnlyTyposEnabled() throws {
+        for (target, opening, fragment, expected) in [
+            (1, "спасибо", "теб", "тебе"), (0, "thank", "yu", "you")
+        ] {
+            for switchFirst in [false, true] {
+                let desk = Desk(switchFirst ? 1 - target : target, punctuation: false)
+                desk.session.automaticLayout = switchFirst
+                try desk.type(opening + " ", keys: target)
+                XCTAssertEqual(desk.session.activeLayout, target, opening)
+                try desk.type(fragment + " ", keys: target)
+                XCTAssertEqual(desk.text, opening + " " + expected + " ")
+                XCTAssertEqual(desk.statuses.last?.action, .correction(.typos))
+                desk.key(51)
+                XCTAssertEqual(desk.text, opening + " " + fragment + " ")
+                XCTAssertEqual(desk.selections, switchFirst ? [target] : [])
+            }
+        }
+    }
+
+    func testPhraseContextRespectsCaseRealWordsSettingsAndFocus() throws {
+        for (layout, input) in [
+            (0, "thank Yu"), (0, "my name is Ned"), (0, "I Ned to"), (0, "I wrte code"),
+            (0, "I can believe it"), (0, "I cant believe it"), (0, "how r u"),
+            (0, "let's see"), (0, "it's a user's file"), (0, "read TH book"),
+            (0, "see you on th st"), (0, "I like ths"), (0, "windows nt is old"),
+            (1, "в чт встреча в пт"), (1, "хоткей скрейпить чиллить"), (1, "это н работает")
+        ] {
+            let desk = Desk(layout)
+            try desk.type(input + " ")
+            XCTAssertEqual(desk.text, input + " ", input)
+        }
+        for action in 0...7 {
+            let desk = Desk(0, typos: action != 0)
+            if action == 1 { desk.session.exceptions = ["ned"] }
+            try desk.type("I ned ")
+            switch action {
+            case 2: desk.session.forget()
+            case 3: desk.key(49)
+            case 4: desk.session.writing?.typos = false
+            case 5: desk.key(123)
+            case 6:
+                desk.session.systemLayoutChanged(to: 1)
+                desk.session.systemLayoutChanged(to: 0)
+            case 7: desk.session.exceptions = ["ned"]
+            default: break
+            }
+            try desk.type("to ")
+            XCTAssertTrue(desk.edits.isEmpty, "\(action)")
+        }
+    }
+
+    func testPhraseAtSubmitKeepsTheRealReturnAndNoSpace() throws {
+        for (layout, typed, expected) in [
+            (0, "I ned to", "I need to"), (0, "I like ths", "I like this"),
+            (0, "it doens't", "it doesn't"), (1, "как дла?", "как дела?"),
+            (1, "спасибо теб", "спасибо тебе"), (1, "я теб люблю", "я тебя люблю")
+        ] {
+            for key in [SwitchSession.returnKey, SwitchSession.keypadEnter] {
+                let desk = Desk(layout)
+                try desk.type(typed)
+                let outcome = desk.session.keyDown(keyCode: key, modifiers: .init(), now: desk.time)
+                XCTAssertFalse(outcome.swallow)
+                let edit = try XCTUnwrap(outcome.edit, typed)
+                XCTAssertTrue(desk.text.hasSuffix(edit.original))
+                XCTAssertEqual(String(desk.text.dropLast(edit.original.count)) + edit.text, expected, typed)
+                XCTAssertEqual(outcome.action, .correction(.typos))
+                XCTAssertFalse(edit.undoable)
+                XCTAssertFalse(desk.session.canTakeBack)
+            }
+        }
+    }
+
     func testAmbiguousAdverbNeedsBothAnIncompleteVerbAndTheNextWord() throws {
         let desk = Desk(1)
         try desk.type("встрот нудно ")

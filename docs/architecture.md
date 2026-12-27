@@ -2191,7 +2191,7 @@ their own scoring and conversion behavior.
 
 `LayoutWriting` can preview a correction without modifying the text.
 After choosing a layout, the switcher reuses a single preview or checks
-each word in a group with its preceding word. This works on English words
+each word in a group in order. This works on English words
 in every pair and Russian words in the Russian pair. `LayoutSpelling`
 checks common slips, a bounded set of single edits and a missing space
 between two words. For Russian, `LayoutSwitchController` loads
@@ -2201,10 +2201,14 @@ one-edit candidates. `RussianSpelling` checks spelling patterns, key
 proximity and letter sequences. A missing or invalid graph leaves the
 frequency-based search available. The graph does not change the layout
 model's probabilities. The same reader loads separate English and Russian
-`*.modern` dictionaries. `ContextualSpelling` checks remaining candidates
-against these dictionaries and the `*.pairs.deflate` counts for the
-preceding or following word. These optional tables load off the keyboard
-thread. `RussianProtectedWords` expands a small list of names,
+`*.modern` dictionaries. `PhraseSpelling` compares candidates against
+previously observed pairs, triples, comma boundaries and line endings in
+`*.context`. It can reconsider the preceding token after the next word
+arrives. An older word supplies evidence only. A close tie prevents a
+weaker pass from choosing between those candidates. Where evidence is
+absent, the single-word rules and `ContextualSpelling` still use the
+dictionaries and `*.pairs.deflate`. The optional indexes load off the
+keyboard thread. `RussianProtectedWords` expands a small list of names,
 informal expressions and technical terms into exact input forms. This list
 only prevents changes and supplies no candidates. In Russian, Type Helper
 also checks for an extra space inside
@@ -2217,15 +2221,17 @@ space immediately before a question mark, exclamation mark or ellipsis
 character. A comma, period, colon or semicolon waits for the next boundary
 to distinguish punctuation from a face, a filename or a Russian letter.
 Undo restores the exact spacing. `finishForReturn` applies a stricter
-confidence check to the last word. Only explicit punctuation and a pending
-«что то» can involve preceding words at that boundary. An unmodified
+confidence check to the last word. A strongly supported phrase can also
+resolve the preceding word at this boundary. It leaves the layout run
+behind and requires the original suffix to match. An unmodified
 Return or keypad Enter passes through once and clears the undo state.
 Corrections in the same layout preserve the input source. The external
 tap retypes only the changed suffix, while local validation and undo
 retain the full original. Undoing a comma protects that phrase without
 adding its individual words to the exceptions. A layout correction and
 spelling fix on the same word share an undo.
-See [the decision](decisions/2026-12-26-switch-writing.md).
+See [the writing rules](decisions/2026-12-26-switch-writing.md) and
+[the phrase scoring decision](decisions/2026-12-27-type-helper-context.md).
 
 `SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
 on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on. It

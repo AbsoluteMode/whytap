@@ -101,8 +101,9 @@ func evaluate(_ args: Arguments) {
             let modern = try Data(contentsOf: folder.appendingPathComponent(language + ".modern"))
             let packed = try Data(contentsOf: folder.appendingPathComponent(language + ".pairs.deflate"))
             let pairs = try (packed as NSData).decompressed(using: .zlib) as Data
+            let context = try? Data(contentsOf: folder.appendingPathComponent(language + ".context"))
             return try LayoutLanguageModel(contentsOf: url, russianForms: russian, modernForms: modern,
-                                           pairs: String(decoding: pairs, as: UTF8.self))
+                                           pairs: String(decoding: pairs, as: UTF8.self), context: context)
         }
         models = [try model("english", language: "en"),
                   try model("native", language: forms == nil ? nil : "ru", russian: forms)]

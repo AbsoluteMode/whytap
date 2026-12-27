@@ -36,6 +36,7 @@ public struct LayoutLanguageModel: Sendable {
     /// Optional spelling evidence. Never contributes to layout scores.
     private(set) var russianForms: SpellingWordForms?
     private(set) var modernForms: SpellingWordForms?
+    private(set) var spellingContext: SpellingContext?
     private var pairs: [String: UInt16] = [:]
     var grams: [String: Float] = [:]     // n-gram -> count
     var contexts: [String: Float] = [:]  // n-gram minus its last character -> count
@@ -136,12 +137,14 @@ public struct LayoutLanguageModel: Sendable {
 
     public init(script: LayoutScript) { self.script = script }
 
-    public init(contentsOf url: URL, russianForms: Data? = nil, modernForms: Data? = nil, pairs: String? = nil) throws {
+    public init(contentsOf url: URL, russianForms: Data? = nil, modernForms: Data? = nil, pairs: String? = nil,
+                context: Data? = nil) throws {
         self.init(tsv: try String(contentsOf: url, encoding: .utf8), russianForms: russianForms,
-                  modernForms: modernForms, pairs: pairs)
+                  modernForms: modernForms, pairs: pairs, context: context)
     }
 
-    public init(tsv text: String, russianForms: Data? = nil, modernForms: Data? = nil, pairs: String? = nil) {
+    public init(tsv text: String, russianForms: Data? = nil, modernForms: Data? = nil, pairs: String? = nil,
+                context: Data? = nil) {
         var script = LayoutScript.native
         var total = 1.0
         var counts: [(Substring, Double)] = []
@@ -181,6 +184,9 @@ public struct LayoutLanguageModel: Sendable {
             model.modernForms = SpellingWordForms(modernForms, script: script)
             if model.modernForms != nil, let pairs {
                 model.pairs = Self.readPairs(pairs, script: script)
+            }
+            if model.modernForms != nil, let context {
+                model.spellingContext = SpellingContext(context, script: script, vocabulary: counts)
             }
         }
         if script == .native, let russianForms {

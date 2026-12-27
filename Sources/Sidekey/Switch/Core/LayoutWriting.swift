@@ -17,8 +17,7 @@ public struct TypeHelperOptions: OptionSet, Sendable {
 }
 
 /// Optional writing corrections share Switch's physical-key boundary and
-/// undo. Context is the preceding word in the same uninterrupted field,
-/// or two pending words that need a third to disambiguate them.
+/// undo. Spelling may use two preceding words in the same uninterrupted field.
 // WHY: docs/decisions/2026-12-26-switch-writing.md
 public struct LayoutWriting: Equatable, Sendable {
     public var typos: Bool
@@ -40,12 +39,15 @@ public struct LayoutWriting: Equatable, Sendable {
         let insert: String
         let rule: Rule
         let corrections: TypeHelperOptions
+        let confirmedByPhrase: Bool
 
-        init(original: String, insert: String, rule: Rule, including other: TypeHelperOptions = []) {
+        init(original: String, insert: String, rule: Rule, including other: TypeHelperOptions = [],
+             confirmedByPhrase: Bool = false) {
             self.original = original
             self.insert = insert
             self.rule = rule
             self.corrections = other.union(rule.correction)
+            self.confirmedByPhrase = confirmedByPhrase
         }
     }
 
@@ -79,8 +81,13 @@ public struct LayoutWriting: Equatable, Sendable {
         return word
     }
 
-    func correction(of typed: String, mirror: String, after previous: String?, model: LayoutLanguageModel) -> Edit? {
+    func correction(of typed: String, mirror: String, after last: String?, model: LayoutLanguageModel,
+                    earlier: String? = nil, submitting: Bool = false) -> Edit? {
         guard typos || punctuation, !typed.isEmpty, typed.utf8.count <= 64 else { return nil }
+        // Only the stricter phrase pass can revisit plain words on Return.
+        let allowPrevious = !submitting || Self.deferredMarks.contains(typed) || typed.first == ","
+            || typed.last == "?" || typed.last == "!" || last?.lowercased().hasSuffix("что то") == true
+        let previous = allowPrevious ? last : nil
         if punctuation, let previous, Self.separated.contains(typed),
            model.acceptsSpelling(previous.lowercased())
             || (Self.deferredMarks.contains(typed) && previous.allSatisfy({ $0.isLetter || $0.isNumber })) {
@@ -88,30 +95,44 @@ public struct LayoutWriting: Equatable, Sendable {
         }
         if let edit = spacing(typed, after: previous, model: model) { return edit }
 
-        let letters = String(typed.prefix(while: \.isLetter))
+        let apostrophe = model.script == .latin && typed.contains("'")
+        let letters = String(typed.prefix { $0.isLetter || (apostrophe && $0 == "'") })
         var marks = String(typed.dropFirst(letters.count))
         guard !letters.isEmpty, marks.allSatisfy(Self.marks.contains),
               letters.unicodeScalars.allSatisfy({ scalar in
-                  model.script == .latin ? LayoutScript.latin.isLetter(scalar)
+                  model.script == .latin ? LayoutScript.latin.isLetter(scalar) || scalar == "'"
                     : (0x410...0x44F).contains(scalar.value) || scalar == "ё" || scalar == "Ё"
               }) else { return nil }
+        if apostrophe {
+            guard letters.first != "'", letters.last != "'", letters.filter({ $0 == "'" }).count == 1 else { return nil }
+        }
 
         var word = letters
         var rule: Edit.Rule?
         var extra: TypeHelperOptions = []
+        var confirmed = false
+        let ending = submitting || marks.contains { ".?!…".contains($0) }
+        // A tie with context must not be broken by a less informed pass.
+        lazy var phrase = PhraseSpelling.assess(letters, model: model, earlier: earlier,
+                                                after: last, ending: ending, submitting: submitting)
         // A doubled vowel in "историию" is much better explained by
         // "историю" than by interpreting the final Ю as a period.
         if typos, let previous, Self.greetings.contains(previous.lowercased()), word == "чт" || word == "кк" {
             word = word == "чт" ? "что" : "как"
             rule = .spelling
-        } else if typos, let (first, second) = LayoutSpelling.missingSpace(word, model: model) {
+        } else if typos, !apostrophe, let (first, second) = LayoutSpelling.missingSpace(word, model: model) {
             // Two confidently recognized words preserve every letter.
             // Don't turn a greeting like "какдела" into a rare noun.
             let separator = punctuation && Self.comma(after: first.lowercased(), before: second) ? ", " : " "
             if separator == ", " { extra.insert(.punctuation) }
             word = first + separator + second
             rule = .spelling
-        } else if typos, let corrected = LayoutSpelling.corrected(word, model: model, after: previous) {
+        } else if typos, case let .replace(fixed) = phrase {
+            word = fixed
+            rule = .spelling
+            confirmed = true
+        } else if typos, !apostrophe, phrase != .ambiguous,
+                  let corrected = LayoutSpelling.corrected(word, model: model, after: previous) {
             word = corrected
             rule = .spelling
         } else if punctuation, model.script == .native {
@@ -126,7 +147,25 @@ public struct LayoutWriting: Equatable, Sendable {
             }
         }
         let result = word + marks
-        let edit = rule.map { Edit(original: typed, insert: result, rule: $0, including: extra) }
+        let edit = rule.map { Edit(original: typed, insert: result, rule: $0, including: extra,
+                                   confirmedByPhrase: confirmed) }
+        var priorDecision = PhraseSpelling.Decision.noEvidence
+        if typos, let last, last.allSatisfy({ $0.isLetter || $0 == "'" }),
+           !submitting || edit == nil || confirmed || LayoutSpelling.isCommonSlip(letters) {
+            let right = word.lowercased()
+            if model.knows(right) {
+                priorDecision = PhraseSpelling.assess(last, model: model, after: earlier, before: right,
+                                                     ending: ending, submitting: submitting)
+            }
+            if case let .replace(fixed) = priorDecision {
+                let comma = punctuation && Self.comma(after: fixed.lowercased(), before: right)
+                let insert = fixed + (comma ? ", " : " ") + result
+                var corrections = edit?.corrections ?? []
+                if comma { corrections.insert(.punctuation) }
+                return Edit(original: last + " " + typed, insert: insert, rule: .spelling,
+                            including: corrections, confirmedByPhrase: true)
+            }
+        }
         if let previous {
             let corrections = edit?.corrections ?? []
             let left = previous.lowercased(), right = word.prefix(while: \.isLetter).lowercased()
@@ -152,7 +191,7 @@ public struct LayoutWriting: Equatable, Sendable {
                 return Edit(original: previous + " " + typed, insert: verb + " " + result,
                             rule: .spelling, including: corrections)
             }
-            if typos, model.knows(right), previous.allSatisfy(\.isLetter),
+            if typos, priorDecision != .ambiguous, !apostrophe, model.knows(right), previous.allSatisfy(\.isLetter),
                let fixed = ContextualSpelling.correction(previous, model: model, before: right) {
                 return Edit(original: previous + " " + typed, insert: fixed + " " + result,
                             rule: .spelling, including: corrections)
@@ -169,7 +208,7 @@ public struct LayoutWriting: Equatable, Sendable {
                Self.comma(after: left, before: right)
                 || (result == "а?" && ["дела", "думаешь", "скажешь", "согласен", "согласна", "правда"].contains(left)) {
                 return Edit(original: previous + " " + typed, insert: previous + ", " + result,
-                            rule: .comma, including: corrections)
+                            rule: .comma, including: corrections, confirmedByPhrase: confirmed)
             }
         }
         return edit

@@ -18,6 +18,8 @@ public struct LayoutReplacement: Equatable, Sendable {
     /// Report only changes that made it into the replacement, including
     /// writing corrections made at the same time as a layout switch.
     public let corrections: TypeHelperOptions
+    /// An in-place spelling edit that passed the stricter submission check.
+    fileprivate var confirmedByPhrase = false
     /// The layout that was on before this replacement.
     public var previousLayout: Int { staysInLayout ? layout : 1 - layout }
 
@@ -122,7 +124,10 @@ public final class LayoutSwitcher {
     }
     /// The standalone layout scorer can run independently of writing help.
     public var writing: LayoutWriting? { didSet { previous = nil } }
-    private var previous: String? { didSet { joinedMark = false } }
+    // The left neighbour of 'previous' is evidence only. It cannot enlarge
+    // the span deleted for a spelling edit and follows the same reset rules.
+    private var earlier: String?
+    private var previous: String? { didSet { joinedMark = false; earlier = nil } }
     private var joinedMark = false
     public private(set) var active: Int
     private var current: [LayoutKeyPress] = []
@@ -338,8 +343,8 @@ public final class LayoutSwitcher {
     }
 
     /// Return can send a message immediately. Do not take earlier words
-    /// along in a layout change. Retain context only to resolve explicit
-    /// punctuation or a pending «что то» before a confirming word.
+    /// along in a layout change. A spelling edit involving an earlier
+    /// token needs the stronger phrase check and an exact field match.
     func finishForReturn() -> LayoutReplacement? {
         guard !current.isEmpty, !joinedMark, current.count <= 32 else { return nil }
         let from = active
@@ -351,8 +356,9 @@ public final class LayoutSwitcher {
         let terminal = shown.last == "?" || shown.last == "!"
         let particle = previous?.lowercased().hasSuffix("что то") == true
         let reading = layouts[1 - from].render(current)
-        if !mark && !terminal && !particle && shown.first != "," { previous = nil }
-        guard let change = flush() else { return nil }
+        defer { previous = nil; run.removeAll() }
+        guard let change = endWord(submitting: true) else { return nil }
+        if change.staysInLayout && change.confirmedByPhrase { return change }
         if mark, change.corrections == .punctuation, change.original.hasSuffix(" " + shown) { return change }
         if shown.contains(","), change.corrections == .punctuation, change.insert.contains(", ") { return change }
         if particle, change.staysInLayout, change.corrections.contains(.typos),
@@ -404,14 +410,15 @@ public final class LayoutSwitcher {
             && model.russianForms?.confirmsFinalWord(target, for: typed, model: model) == true
     }
 
-    private func endWord() -> LayoutReplacement? {
+    private func endWord(submitting: Bool = false) -> LayoutReplacement? {
         confirming = false
         let stage = label
         label = 0
         // One Latin letter typed in the Latin layout, nothing else in the token.
         let latinLetter = current.count == 1 && models[active].script == .latin
             && layouts[active].render(current).unicodeScalars.allSatisfy(LayoutScript.latin.isLetter)
-        var replacement = automaticLayout && stage == 2 ? secondLabel() ?? decide() : decide()
+        let labelChange = automaticLayout && stage == 2 ? secondLabel() : nil
+        var replacement = labelChange ?? decide(submitting: submitting)
         if joinedMark {
             // The space before the first key is already gone. Restore it
             // if the key turns out to be a letter in the other layout.
@@ -431,10 +438,16 @@ public final class LayoutSwitcher {
         lastWord = replacement == nil && !current.isEmpty && !joinedMark ? (current, active) : nil
         if let writing {
             let text = replacement?.insert ?? layouts[active].render(current)
-            let tail = String(text.split(separator: " ").last ?? "")
+            let words = text.split(separator: " ")
+            let tail = String(words.last ?? "")
             let maybeE = russianPair && active == 0 && writing.typos && tail == "'"
             let usable = tail.utf8.count <= 48 && (maybeE || tail.contains { $0.isLetter || $0.isNumber }) && !protected(tail)
+            let left = words.count > 1 ? String(words[words.count - 2])
+                : (replacement?.staysInLayout == false ? nil : previous)
             previous = usable ? writing.context(tail, after: previous, replacement: replacement, model: models[active]) : nil
+            if writing.typos, previous == tail, let left, left.allSatisfy(\.isLetter), !protected(left) {
+                earlier = left
+            }
         }
         if replacement == nil, !current.isEmpty || run.isEmpty {
             // The word stays as typed in the active layout.
@@ -470,12 +483,14 @@ public final class LayoutSwitcher {
     /// Apply the same exceptions before and after a layout correction.
     /// "Never replace" still applies inside a pair joined by a comma.
     private func writingEdit(_ text: String, mirror: String, after previous: String?,
-                             model: LayoutLanguageModel) -> LayoutWriting.Edit? {
+                             model: LayoutLanguageModel, earlier: String? = nil,
+                             submitting: Bool = false) -> LayoutWriting.Edit? {
         guard russianPair || model.script == .latin,
-              let edit = writing?.correction(of: text, mirror: mirror, after: previous, model: model),
+              let edit = writing?.correction(of: text, mirror: mirror, after: previous, model: model,
+                                             earlier: earlier, submitting: submitting),
               !protected(edit.original) else { return nil }
         if !exceptions.isEmpty || !undone.isEmpty {
-            for word in text.split(whereSeparator: { !$0.isLetter }) where protected(String(word)) { return nil }
+            for word in edit.original.split(whereSeparator: { !$0.isLetter }) where protected(String(word)) { return nil }
         }
         return edit
     }
@@ -534,7 +549,7 @@ public final class LayoutSwitcher {
         return edit
     }
 
-    private func decide() -> LayoutReplacement? {
+    private func decide(submitting: Bool = false) -> LayoutReplacement? {
         guard !current.isEmpty else {
             run.removeAll()  // two separators in a row: the run is over
             return nil
@@ -568,7 +583,8 @@ public final class LayoutSwitcher {
         }
         // A semicolon inside "vj;tn" is a letter in the other layout.
         // Apply an edit in place only once the layout rules let the word stay.
-        lazy var localEdit = self.writingEdit(shown, mirror: rawOther, after: self.previous, model: self.models[self.active])
+        lazy var localEdit = self.writingEdit(shown, mirror: rawOther, after: self.previous,
+                                              model: self.models[self.active], earlier: self.earlier, submitting: submitting)
         func keep(_ reason: String) -> LayoutReplacement? {
             guard let edit = localEdit else {
                 trace?("w\(presses.count):" + reason)
@@ -581,8 +597,10 @@ public final class LayoutSwitcher {
             streak += 1
             confirmed += 1
             if streak > config.homeWindow { home = nil }
-            return LayoutReplacement(deleteCount: original.unicodeScalars.count, insert: edit.insert,
-                                     layout: active, original: original, staysInLayout: true, corrections: edit.corrections)
+            var replacement = LayoutReplacement(deleteCount: original.unicodeScalars.count, insert: edit.insert,
+                                                layout: active, original: original, staysInLayout: true, corrections: edit.corrections)
+            replacement.confirmedByPhrase = submitting && edit.confirmedByPhrase
+            return replacement
         }
         guard automaticLayout else { return keep("writingOnly") }
         if russianPair, writing?.typos == true, models[active].protectsInput(bareTyped) {
@@ -784,6 +802,7 @@ public final class LayoutSwitcher {
         var insert = ""
         var corrections: TypeHelperOptions = .layout
         var preceding: String?
+        var earlierWord: String?
         var anchor: String?
         for token in converted {
             if !insert.isEmpty { insert += " " }
@@ -792,7 +811,8 @@ public final class LayoutSwitcher {
             // Reuse the preview for a single word. A group may supply
             // additional context, so evaluate that group in order.
             let preview = converted.count == 1 ? repair : nil
-            let edit = preview ?? writingEdit(token.text, mirror: token.shown, after: preceding, model: target)
+            let edit = preview ?? writingEdit(token.text, mirror: token.shown, after: preceding,
+                                              model: target, earlier: earlierWord)
             if let edit, insert.hasSuffix(edit.original) {
                 corrections.formUnion(edit.corrections)
                 insert.removeLast(edit.original.count)
@@ -802,8 +822,10 @@ public final class LayoutSwitcher {
                 anchor = token.text
             }
             if let anchor, anchor.allSatisfy(\.isLetter), !protected(anchor) {
+                earlierWord = edit?.original.contains(" ") == true ? nil : preceding
                 preceding = writing?.context(anchor, after: edit == nil ? preceding : nil, replacement: nil, model: target)
             } else {
+                earlierWord = nil
                 preceding = nil
             }
         }

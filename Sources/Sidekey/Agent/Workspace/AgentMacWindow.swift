@@ -64,7 +64,8 @@ actor AgentMacWindow {
         try await AgentMacWindow(app: app).scan(match: nil, text: false, display: display, pointerOnly: true)
     }
 
-    private func scan(match: String?, text: Bool, display: CGRect?, pointerOnly: Bool = false) throws -> AgentMacAccess.Window {
+    private func scan(match: String?, text: Bool, display: CGRect?, pointerOnly: Bool = false,
+                      afterMiss: Bool = false) throws -> AgentMacAccess.Window {
         try Task.checkCancellation()
         AXUIElementSetMessagingTimeout(root, 0.18)
         guard let window = focusedWindow() else {
@@ -130,6 +131,9 @@ actor AgentMacWindow {
             nodes += children.prefix(160).reversed().map { ($0, web) }
             guard visible(node) else { continue }
             let editable = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
+            // On a miss a control label and a one-use handle suffice. Avoid
+            // collecting the rest of the page or the contents of any field.
+            if afterMiss && !editable && role != kAXButtonRole { continue }
             let includeValue = text && (editable || ["AXStaticText", "AXHeading", "AXLink"].contains(role))
             if display != nil {
                 var fields = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute,
@@ -138,7 +142,10 @@ actor AgentMacWindow {
                 preload(node, fields)
             }
             let label = name(node)
-            let actions = available(node, role: role)
+            let actions = available(node, role: role).filter {
+                !afterMiss || $0 == .focus || $0 == .setText || $0 == .press && !editable
+            }
+            if afterMiss && (label.isEmpty || actions.isEmpty) { continue }
             var value: String?
             var truncated = false
             if includeValue {
@@ -161,7 +168,7 @@ actor AgentMacWindow {
                                                  actions: actions, truncated: truncated, perform: { [self] action, proposed in
                 try await perform(id, action, proposed)
             })
-            if display != nil, web, actions.contains(.setText) {
+            if display != nil, (web || afterMiss), actions.contains(.setText) {
                 control.prepareEdit = { [self] in try await prepareEdit(id) }
             }
             results.append(control)
@@ -175,11 +182,30 @@ actor AgentMacWindow {
             throw AgentMacAccess.changed
         }
         let view = display.map { bounds in
-            LiveMacView(bounds: bounds, insert: { [self] value in try await insertAtCaret(value) }) { [self] input in
+            LiveMacView(bounds: bounds, insert: { [self] value in try await insertAtCaret(value) },
+                        controlsAfterMiss: { [self] in try await controlsAfterMiss() }) { [self] input in
                 try await point(input)
             }
         }
         return .init(app: app, title: title, controls: values, truncated: partial, view: view)
+    }
+
+    // Only before a write or click. Re-inspect the window that was actually
+    // shown, with fresh handles tied to the same document and selection.
+    private func controlsAfterMiss() throws -> AgentMacAccess.Window {
+        guard !issued, let display, let original = window,
+              let current = focusedWindow(), CFEqual(original, current), unchanged(current)
+        else { throw AgentMacAccess.changed }
+        let document = documentAtInspection, frame = windowFrame, originalTitle = title
+        let focus = observedFocus, value = focusedValue, range = selection
+        controls.removeAll()
+        let snapshot = try scan(match: nil, text: false, display: display, afterMiss: true)
+        guard let window, CFEqual(original, window), documentAtInspection == document,
+              frame == windowFrame, title == originalTitle, focus == observedFocus,
+              value == focusedValue, range == selection else { throw AgentMacAccess.changed }
+        // New handles get a separate opportunity for an explicit action.
+        // The original pointer binding has already been consumed.
+        return snapshot
     }
 
     private func document(_ node: AXUIElement) -> String? {
@@ -216,19 +242,24 @@ actor AgentMacWindow {
         // the click.
         let target = await LiveMacPointer.target(at: input.point, pid: app.pid)
         try Task.checkCancellation()
-        guard !issued, let target, let display, let window, display.contains(input.point),
+        guard !issued, let display, let window, display.contains(input.point),
               app.bundle != "com.apple.systempreferences",
               let current = focusedWindow(), CFEqual(current, window), unchanged(current) else { throw AgentMacAccess.changed }
         // A different app, overlay or modal may now cover the requested
         // point. System-wide hit testing checks the actual topmost target.
+        guard let target else { throw AgentMacAccess.missedTarget }
         var hit: AXUIElement?
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.18)
         guard AXUIElementCopyElementAtPosition(system, Float(input.point.x), Float(input.point.y), &hit) == .success,
-              let hit, owned(hit), !protected(hit),
-              belongs(hit, to: current, at: input.point),
+              let hit, owned(hit) else { throw AgentMacAccess.missedTarget }
+        guard !protected(hit), belongs(hit, to: current, at: input.point),
               read(hit, kAXEnabledAttribute) as? Bool != false else { throw AgentMacAccess.changed }
-        let press = input.kind == .click && available(hit, role: string(hit, kAXRoleAttribute)).contains(.press)
+        // A browser combo box may implement AXPress as opening the menu.
+        // The requested click must instead place the insertion point.
+        let role = string(hit, kAXRoleAttribute)
+        let press = input.kind == .click && Self.prefersPress(role: role)
+            && available(hit, role: role).contains(.press)
         let events = press ? [] : try input.events(in: target)
         guard let last = focusedWindow(), CFEqual(last, current), unchanged(last) else { throw AgentMacAccess.changed }
         try Task.checkCancellation()
@@ -345,6 +376,14 @@ actor AgentMacWindow {
         return value.replacingCharacters(in: start..<end, with: text)
     }
 
+    nonisolated static func prefersPress(role: String) -> Bool {
+        ![kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
+    }
+
+    nonisolated static func useValueWrite(role: String, value: String, actions: [Op]) -> Bool {
+        actions.contains(.setText) && (role == kAXTextFieldRole || (role == kAXComboBoxRole && value.isEmpty))
+    }
+
     private func insertAtCaret(_ text: String) async throws {
         guard let target = controls["caret"], let value = target.value else {
             throw AgentWorkError.issue("no_focus", "Focus the requested editable field first. No text was entered.")
@@ -354,7 +393,7 @@ actor AgentMacWindow {
         // WKWebView advertises AXSelectedText even on a plain input where
         // the write can succeed without changing the value. Send exactly
         // one checked AXValue replacement there, preserving both sides.
-        let plainField = target.role == kAXTextFieldRole && target.actions.contains(.setText)
+        let plainField = Self.useValueWrite(role: target.role, value: value, actions: target.actions)
         if target.actions.contains(.insert) && !plainField {
             try await perform("caret", .insert, text)
             try await confirm(target, action: .insert, text: result)

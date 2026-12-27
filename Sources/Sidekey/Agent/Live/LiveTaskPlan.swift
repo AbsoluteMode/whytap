@@ -15,7 +15,7 @@ struct AgentTaskStep: Equatable, Sendable {
 struct LiveTaskPlan {
     static let name = "task_steps"
     static let finished = "finished_steps"
-    static let sizes = 2...6
+    static let sizes = 1...6
 
     private(set) var steps: [AgentTaskStep] = []
     /// The final call's list; nil until it comes (or when it left it out).
@@ -23,10 +23,10 @@ struct LiveTaskPlan {
 
     static var definition: [String: Any] {
         ["name": name, "strict": true,
-         "description": "Show the user your plan for a request with several separate actions, and update it. Always send it in the same response as the next tool call.",
+         "description": "Show the user a useful checklist of actions and update it. Always send it in the same response as the next tool call.",
          "parameters": ["type": "object", "additionalProperties": false, "required": ["steps"],
                         "properties": ["steps": [
-                            "type": "array", "description": "The whole plan in order, 2 to 6 steps.",
+                            "type": "array", "description": "The whole plan in order, 1 to 6 steps.",
                             "items": ["type": "object", "additionalProperties": false, "required": ["title", "state"],
                                       "properties": ["title": ["type": "string", "description": "2 to 6 words in the user's language."],
                                                      "state": ["type": "string", "enum": AgentTaskStep.State.allCases.map(\.rawValue)]]]]]]]
@@ -34,12 +34,13 @@ struct LiveTaskPlan {
 
     static let instructions = """
 
-    When a request needs two or more separate actions, show a short plan with task_steps in the
-    same response as the first action. Send it again with a later action when a step changes:
+    Use task_steps only when seeing the actions helps the user follow the task. Show a short
+    checklist alongside the first action. Update it alongside a later action when a step changes:
     one step is active, done only after its tool result confirms it, failed when it did not work.
     task_steps may accompany any other call, including use_computer and finish_answer. Do not use it
-    for a question, a single action, or to ask permission. Rewrite the plan when the user changes
-    the request. On your terminal call set finished_steps to the numbers (from 1) of the steps you
+    for a question or to ask permission. For a single action show one step only when useful.
+    Name outcomes in the user's language. Omit clicks, coordinates, reads and internal tool names.
+    Rewrite it when the request changes. On your terminal call set finished_steps to the numbers (from 1) of the steps you
     completed and verified, or [] without a plan.
     """
 
@@ -75,7 +76,7 @@ struct LiveTaskPlan {
                 steps = next
                 answers.append((call, .init(text: "Shown.")))
             } else {
-                answers.append((call, .init(text: "Not shown. Send 2 to 6 steps with short titles.")))
+                answers.append((call, .init(text: "Not shown. Send 1 to 6 steps with short titles.")))
             }
         }
         calls.removeAll { $0.name == Self.name }

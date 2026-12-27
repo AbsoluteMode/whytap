@@ -458,6 +458,19 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(response, ["Открой Whytap"])
     }
 
+    func testOrbKeepsVoicePeakFromTheWholePacketWithoutChangingSpeechBoundaries() {
+        var gate = LiveSpeechGate()
+        let syllable = LiveFixtures.frames(3, amplitude: 2_000) + LiveFixtures.frames(2)
+        XCTAssertEqual(gate.accept(syllable).first, .began)
+        let peak = gate.level
+        XCTAssertGreaterThan(peak, 0.5)
+        XCTAssertTrue(gate.inSpeech)
+        XCTAssertTrue(gate.accept(Data([0, 0])).isEmpty)
+        XCTAssertEqual(gate.level, peak)
+        XCTAssertEqual(gate.accept(LiveFixtures.frames(34)).last, .end)
+        XCTAssertEqual(gate.level, 0)
+    }
+
     func testGateIncludesStartAndRequiresEndSilenceWithIrregularChunks() {
         var gate = LiveSpeechGate()
         var bytes = LiveFixtures.frames(80) + LiveFixtures.frames(8, amplitude: 4000) + LiveFixtures.frames(35)

@@ -1070,7 +1070,6 @@ final class AgentController: ObservableObject {
         }
         if responseStore.streamCompleted, phase == .off {
             islandAgentFlow?.refreshFromResponseStore()
-            if responseStore.actionCompleted { islandAgentFlow?.showActionCompletion() }
         }
     }
 
@@ -1153,12 +1152,12 @@ final class AgentController: ObservableObject {
                 // The older card keeps its own items. Keyboard shortcuts
                 // belong to the newest card, just like a single answer.
                 card.selection.onInsertItem = { [weak self, weak card] item in
-                    guard let self, let card, self.responseStore.previousLiveCard === card else { return }
+                    guard let self, let card, self.responseStore.isVisibleSnapshot(card) else { return }
                     card.noteInteraction()
                     self.handleActionInsert(item)
                 }
                 card.selection.onOpenItem = { [weak self, weak card] item in
-                    guard let self, let card, self.responseStore.previousLiveCard === card else { return }
+                    guard let self, let card, self.responseStore.isVisibleSnapshot(card) else { return }
                     card.noteInteraction()
                     self.handleActionOpen(item)
                 }
@@ -1758,9 +1757,6 @@ final class AgentController: ObservableObject {
                     guard self.consumeGeneration == generation, !Task.isCancelled else { return }
                     if AppState.shared.agentPhase == .executing {
                         self.setAgentPhase(.idle)
-                        if self.responseStore.actionCompleted {
-                            self.islandAgentFlow?.showActionCompletion()
-                        }
                     }
                     // Persist the CLI session id for native resume / auto-compact
                     // continuity on the next turn. Nil means "keep the previous

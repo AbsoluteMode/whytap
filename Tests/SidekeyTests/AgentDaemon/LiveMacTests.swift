@@ -21,6 +21,8 @@ final class LiveMacPage {
     var pointers = [LiveMacPointer]()
     var afterInput: (() async throws -> Void)?
     var activeField = "amount"
+    var fieldName = "Amount"
+    var pointerBlocked = false
     var prepareEdit: (@Sendable () async throws -> Void)?
     var permission = true
     var legacyReads = 0
@@ -71,12 +73,12 @@ final class LiveMacPage {
             controls = [
                 .init(id: "sum", role: "AXStaticText", label: "Due", text: text ? amount : nil, actions: [],
                       truncated: truncated, perform: { _, _ in XCTFail("Static text must not be activated") }),
-                .init(id: "tab", role: "AXLink", label: "Form", text: nil, actions: [.press],
+                .init(id: "tab", role: pointerBlocked ? "AXButton" : "AXLink", label: "Form", text: nil, actions: [.press],
                       perform: { [self] _, _ in await navigate() })
             ]
         } else {
             controls = [
-                .init(id: "field", role: "AXTextField", label: "Amount", text: text ? field : nil,
+                .init(id: "field", role: "AXTextField", label: fieldName, text: text ? field : nil,
                       actions: [.setText, .insert, .enter], prepareEdit: prepareEdit,
                       perform: { [self] op, value in await write(op, value) }),
                 .init(id: "send", role: "AXButton", label: "Send", text: nil, actions: [.press],
@@ -92,7 +94,10 @@ final class LiveMacPage {
         let focus = activeField
         let view = LiveMacView(bounds: rect, id: "first", insert: { [self] text in
             try await type(text, focus: focus)
+        }, controlsAfterMiss: { [self] in
+            try await read(app, false, rect)
         }) { [self] event in
+            if await pointerBlocked { throw AgentMacAccess.missedTarget }
             await pointer(event)
             try await afterInput?()
         }
@@ -101,6 +106,7 @@ final class LiveMacPage {
 
     private func type(_ text: String, focus: String) async throws {
         guard focus == activeField else { throw AgentMacAccess.changed }
+        guard !focus.isEmpty else { throw AgentWorkError.issue("no_focus", "No text entered.") }
         field += text
         try await afterInput?()
     }
@@ -269,6 +275,110 @@ final class LiveMacTests: XCTestCase {
         XCTAssertThrowsError(try AgentMacWindow.inserting("Z", into: value, selection: .init(location: 2, length: 0)))
         XCTAssertThrowsError(try AgentMacWindow.inserting("Z", into: value, selection: .init(location: .max, length: 2)))
         XCTAssertThrowsError(try AgentMacWindow.inserting("Z", into: "а\u{0301}б", selection: .init(location: 0, length: 1)))
+    }
+
+    func testEditableControlsGetACaretAndEmptyComboReceivesOneVerifiedValueWrite() {
+        for role in ["AXTextField", "AXComboBox", "AXTextArea"] {
+            XCTAssertFalse(AgentMacWindow.prefersPress(role: role))
+        }
+        XCTAssertTrue(AgentMacWindow.prefersPress(role: "AXButton"))
+        XCTAssertTrue(AgentMacWindow.useValueWrite(role: "AXComboBox", value: "", actions: [.insert, .setText]))
+        XCTAssertFalse(AgentMacWindow.useValueWrite(role: "AXComboBox", value: "keep", actions: [.insert, .setText]))
+        XCTAssertFalse(AgentMacWindow.useValueWrite(role: "AXTextArea", value: "keep", actions: [.insert, .setText]))
+        XCTAssertFalse(AgentMacWindow.useValueWrite(role: "AXComboBox", value: "", actions: [.insert]))
+    }
+
+    func testNoFocusReturnsOnlyChoicesWithoutTypingOrReplayingTheFailedText() async throws {
+        let page = LiveMacPage()
+        page.destination = true
+        page.activeField = ""
+        page.field = "PRIVATE EXISTING VALUE"
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        let share = try XCTUnwrap(work.liveTurn?.computer)
+        share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+        let result = await act(page, work, ["action": .string("text_pc"), "text": .string("PRIVATE PROPOSED VALUE")])
+        XCTAssertFalse(result.actionSucceeded)
+        XCTAssertEqual(result.workspaceSucceeded, false)
+        let failure = try AgentFixture.decode(result)
+        XCTAssertFalse(failure.ok)
+        XCTAssertEqual(failure.data.object?["code"]?.string, "no_focus")
+        XCTAssertEqual(failure.data.object?["details"]?.object?["controls"]?.array?.first?.object?["id"]?.string, "field")
+        XCTAssertFalse(result.text.contains("PRIVATE"))
+        XCTAssertEqual(page.reads, 1)
+        XCTAssertEqual(page.field, "PRIVATE EXISTING VALUE")
+        XCTAssertTrue(page.events.isEmpty)
+        XCTAssertTrue(work.followsDisplay)
+        XCTAssertNil(work.pointerBinding)
+        let edit: AgentFields = ["id": .string("field"), "action": .string("set_text"), "text": .string("Correction")]
+        let corrected = await act(page, work, edit)
+        XCTAssertTrue(corrected.actionSucceeded)
+        let stale = await act(page, work, edit)
+        XCTAssertFalse(stale.actionSucceeded)
+        XCTAssertEqual(page.events, ["set_text"])
+        XCTAssertEqual(page.field, "Correction")
+        XCTAssertTrue(page.submissions.isEmpty)
+    }
+
+    func testMissingFocusRechecksShareAppAndPermissionBeforeReturningControls() async throws {
+        for change in ["stop", "permission", "app", "display"] {
+            let page = LiveMacPage()
+            page.activeField = ""
+            page.destination = true
+            page.holds = [1]
+            let (live, work) = try await open(page)
+            defer { live.stop() }
+            let share = try XCTUnwrap(work.liveTurn?.computer)
+            share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+            let operation = Task {
+                await self.act(page, work, ["action": .string("text_pc"), "text": .string("SECRET")])
+            }
+            await wait { page.reads == 1 }
+            switch change {
+            case "stop": live.stop()
+            case "permission": page.permission = false
+            case "app": page.front = MacEffectRecorder.notes
+            default: page.bounds.origin.x += 30
+            }
+            page.holds.removeAll()
+            let result = await operation.value
+            XCTAssertFalse(result.actionSucceeded, change)
+            XCTAssertFalse(result.text.contains("Amount"), change)
+            XCTAssertNil(work.window, change)
+            XCTAssertTrue(page.field.isEmpty)
+        }
+    }
+
+    func testObscuredClickReturnsFreshControlsAndNeverClicksThrough() async throws {
+        let page = LiveMacPage()
+        page.pointerBlocked = true
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        let share = try XCTUnwrap(work.liveTurn?.computer)
+        share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+        let args: AgentFields = ["action": .string("click"), "x": .int(500), "y": .int(250)]
+        let result = await act(page, work, args)
+        XCTAssertFalse(result.actionSucceeded)
+        XCTAssertTrue(result.text.contains("target_unavailable"))
+        XCTAssertTrue(result.text.contains("Form"))
+        XCTAssertTrue(page.pointers.isEmpty)
+        XCTAssertTrue(page.events.isEmpty)
+        XCTAssertNil(work.pointerBinding)
+    }
+
+    func testUnconfirmedEditNeverFallsBackOrRepeats() async throws {
+        let page = LiveMacPage()
+        page.afterInput = { throw AgentMacAccess.unknown }
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        let share = try XCTUnwrap(work.liveTurn?.computer)
+        share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+        let result = await act(page, work, ["action": .string("text_pc"), "text": .string("once")])
+        XCTAssertFalse(result.actionSucceeded)
+        XCTAssertTrue(result.text.contains("unconfirmed"))
+        XCTAssertEqual(page.field, "once")
+        XCTAssertNil(work.window)
+        XCTAssertEqual(page.reads, 0)
     }
 
     func testScreenTextRequiresTheSameFocusAndRevokesItsBindingAfterOneWrite() async throws {

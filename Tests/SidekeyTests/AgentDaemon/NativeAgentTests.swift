@@ -961,6 +961,16 @@ final class NativeAgentTests: XCTestCase {
         }
     }
 
+    func testDiagnosticsDistinguishLiveCallsWithoutSavingTypedTextOrControlIDs() throws {
+        let tools = ["use_computer", "left_click", "text_pc", "task_steps", "text_user", "keep_listening", "PRIVATE"]
+        let messages = tools.map { ["type": "function_call", "name": $0, "call_id": "PRIVATE", "arguments": "PRIVATE"] }
+        let shape = NativeAgentDiagnostics.Shape(messages: messages)
+        XCTAssertEqual(shape.tools, [.use_computer, .left_click, .text_pc, .task_steps, .text_user, .keep_listening, .unknown])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(shape), as: UTF8.self).contains("PRIVATE"))
+        XCTAssertNil(NativeAgentDiagnostics.MacAction(rawValue: "PRIVATE"))
+        XCTAssertNil(NativeAgentDiagnostics.MacOutcome(rawValue: "PRIVATE"))
+    }
+
     func testDiagnosticsPairNativeToolIDsWithoutLoggingTheirValues() {
         let content = NativeAgentDiagnostics.Shape(messages: [["content": ""], ["content": NSNull()], ["content": "PRIVATE"]])
         XCTAssertEqual(content.emptyContent, 1)

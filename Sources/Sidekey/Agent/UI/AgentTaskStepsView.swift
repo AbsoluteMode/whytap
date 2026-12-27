@@ -1,18 +1,13 @@
 import SwiftUI
 
-/// The running request's plan under its title. Once every step is done it
-/// folds into one line, so the answer keeps the room; an unfinished plan
-/// stays open and shows where the work stopped.
+/// Keep the Agent's actual step titles visible when work completes.
 // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
 @MainActor
 struct AgentTaskStepsView: View {
     let steps: [AgentTaskStep]
     let isCompleted: Bool
 
-    static func foldedText(_ steps: [AgentTaskStep], isCompleted: Bool) -> String? {
-        guard isCompleted, !steps.isEmpty, steps.allSatisfy({ $0.state == .done }) else { return nil }
-        return "\(steps.count) of \(steps.count) steps done"
-    }
+    var maximumHeight: CGFloat = 220
 
     static func accessibilityLabel(_ step: AgentTaskStep, number: Int, of count: Int, isCompleted: Bool) -> String {
         let state = switch step.state {
@@ -25,22 +20,33 @@ struct AgentTaskStepsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let folded = Self.foldedText(steps, isCompleted: isCompleted) {
-                row(.done, text: folded).accessibilityElement(children: .combine)
-            } else {
-                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                    row(step.state, text: step.title)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Self.accessibilityLabel(step, number: index + 1, of: steps.count,
-                                                                    isCompleted: isCompleted))
-                }
+        ViewThatFits(in: .vertical) {
+            rows
+            ScrollViewReader { proxy in
+                ScrollView { rows }
+                    .frame(height: maximumHeight)
+                    .onChange(of: steps.firstIndex { $0.state == .active }, initial: true) { _, index in
+                        if let index { proxy.scrollTo(index, anchor: .center) }
+                    }
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
+        .frame(maxHeight: maximumHeight, alignment: .top)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                row(step.state, text: step.title)
+                    .id(index)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Self.accessibilityLabel(step, number: index + 1, of: steps.count,
+                                                                isCompleted: isCompleted))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.thickMaterial))
     }
 
     private func row(_ state: AgentTaskStep.State, text: String) -> some View {
@@ -52,7 +58,7 @@ struct AgentTaskStepsView: View {
                 .accessibilityHidden(true)
             // The Agent's words are plain text, never links or markup.
             Text(verbatim: text)
-                .font(.system(size: 12, weight: state == .active ? .semibold : .regular))
+                .font(.system(size: 12))
                 .foregroundStyle(state == .active || state == .failed ? .primary : .secondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)

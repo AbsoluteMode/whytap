@@ -403,11 +403,7 @@ final class IslandAgentFlowStore: ObservableObject {
     /// True when the response store carries something the answer panel should
     /// render: streamed text, blocks, a task's plan, or a terminal error message.
     private var hasAnswerContent: Bool {
-        !responseStore.streamingText.isEmpty
-            || !responseStore.blocks.isEmpty
-            || !responseStore.taskSteps.isEmpty
-            || responseStore.errorMessage != nil
-            || !responseStore.liveCards.isEmpty
+        responseStore.hasAnswerContent || !responseStore.liveCards.isEmpty
     }
 
     /// Re-reads the response store (also wired to objectWillChange).
@@ -422,24 +418,25 @@ final class IslandAgentFlowStore: ObservableObject {
             // to `.idle` synchronously, so the deferred refresh that carries
             // the final content runs with `phase == .idle`; still open the
             // panel then so a completed turn's answer (or error) is visible.
-            answerPanelVisible = true
+            if !answerPanelVisible { answerPanelVisible = true }
         } else if phase == .idle && answerPanelVisible {
             // An empty terminal reply may have reached idle during feedback.
             answerPanelVisible = false
             queryText = ""
-        } else if phase == .executing, responseStore.currentToolLabel != nil {
+        } else if phase == .executing, answerPanelVisible, responseStore.currentToolLabel != nil {
             // A tool can retract an early preview. Restore the progress wing.
             answerPanelVisible = false
         }
-        activityLabel = AgentActivityCategorizer.label(
-            toolLabel: responseStore.currentToolLabel,
-            status: responseStore.status
-        )
+        // The Orb indicates work. A visible plan belongs to the Agent,
+        // never to the implementation details of the latest tool.
+        if !activityLabel.isEmpty { activityLabel = "" }
         recompute()
     }
 
     private var completionTask: Task<Void, Never>?
 
+    // An explicit request to show a mark is independent of an internal
+    // completion receipt. AgentController does not request one.
     func showActionCompletion(autoDismissDelay: Duration = .milliseconds(1600)) {
         guard phase == .idle, dropPhase == .idle, responseStore.actionCompleted,
               !hasAnswerContent, responseStore.displayedPermission == nil else { return }

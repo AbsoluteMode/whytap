@@ -2924,8 +2924,8 @@ file, NativeAgentFileCreation checks the target before and after the command.
 Confirmation requires a clean exit and a new zero-byte regular file at that
 path. Agent errors never offer to replay the command.
 AskResponseStore waits for done, then AgentController saves
-✓ in History. IslandAgentFlowStore clears the check after 1.6 seconds or when
-a new turn or Drop needs the wing.
+✓ in History. The standalone check described above is a legacy presentation.
+Current Agent turns finish quietly. A receipt alone opens no card or wing.
 WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
 NativeAgentAnswerArtifacts also turns ordinary final HTTP(S) links and returned
 absolute/tilde paths into the same keyboard-action cards if the model omits
@@ -2997,7 +2997,9 @@ only within the same input, route, share and app. NativeAgentProvider can
 end spoken input with keep_listening before any tool or search. A silent
 turn neither starts a local history row nor appends a conversation pair.
 AskResponseStore defers replacing a result until the first material event.
-LiveAnswerStack reuses the existing renderer for two cards during and after speech.
+LiveAnswerStack keeps two saved cards during tool activity. The first
+visible content of a new answer or checklist immediately takes the lower
+slot. Each saved card retains its own selection and request.
 Each card keeps its submitted display text in AskResponseStore.chatTitle.
 The three-line request header and its full-text tooltip use that snapshot.
 The rolling transcript, selected text and model instructions stay out of it.
@@ -3030,7 +3032,11 @@ Launch Services and check the running application's identity.
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
 one-use controls. Computer Use focuses a web input, checks the live
 request and the field again, then writes once. Only the readback can
-repeat. Outside Computer Use, acting on a control requires review.
+repeat. Before any input, a missing caret or a blocked point can return
+fresh control labels with the failure. The next action needs an explicit
+target and the same live authorization. The local agent.mac log records
+only action and outcome enums. Outside Computer Use, acting on a control
+requires review.
 LiveMacContext retains exact field values and the frame shown to the
 model during this share. For left_click, right_click, scroll and text_pc,
 Whytap prepares a one-use window reference while the model processes
@@ -3052,8 +3058,8 @@ does not start and NativeAgentModel drops captured pictures. The
 Computer Use model row lists suitable models for the ordinary Agent route.
 
 LiveTaskPlan takes task_steps out of a response before the rules about
-single calls and receipts. AskResponseStore.taskSteps shows the plan. It is
-presentation only.
+single calls and receipts. AskResponseStore.taskSteps shows the optional
+checklist. Tool labels never enter the visible result.
 See the [Live decision](../.project-docs/decisions/2026-12-26-agent-live.md)
 and [Computer Use decision](../.project-docs/decisions/2026-12-26-live-mac.md).
 [Reliability, models and the plan](../.project-docs/decisions/2026-12-27-live-computer-use-reliability.md)

@@ -373,7 +373,7 @@ final class AgentLiveSession: ObservableObject {
         // while the preceding phrases finish, without dropping audio.
         let events = gate.accept(chunk, conversational: pushToTalk || screen.computer != nil,
                                  endBudget: max(0, 3 - draining.count))
-        level = gate.level
+        if level != gate.level { level = gate.level }
         for event in events where active && !muted {
             switch event {
             case .began:
@@ -1045,6 +1045,9 @@ extension AgentRunOptions {
         negative up. For example use 400 to see more below. Recheck the next view, stop when
         the target appears or scrolling no longer moves that pane. Never click to scroll.
         Use text_pc(text) only for literal input in the focused field. It does not press Return.
+        For a named form field prefer its current control id and set_text. If no_focus or
+        target_unavailable returns controls, use the matching id directly. Open the editor
+        first if needed. Do not repeat a failed point or type into a search box by default.
         Use text_user(text) alone to reply or ask the user a question in Whytap. Never type
         commentary into an app. Use mac_inspect and named controls for exact values and
         ambiguous targets. For a programmatic task, use run_command when available and

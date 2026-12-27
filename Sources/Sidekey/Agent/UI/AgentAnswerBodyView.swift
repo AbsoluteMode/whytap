@@ -40,11 +40,9 @@ struct AgentAnswerBodyView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             }
-            if store.displayedPermission == nil, let pillText = toolLabelPillText {
+            if store.displayedPermission == nil, store.status != .failed, !store.streamingText.isEmpty {
                 ToolLabelPill(
-                    text: pillText,
-                    shimmer: toolLabelPillShimmer,
-                    isAnswerMode: isAnswerMode,
+                    text: store.streamingText,
                     isCompleted: store.streamCompleted,
                     maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty)
                 )
@@ -113,7 +111,10 @@ struct AgentAnswerBodyView: View {
             }
             // An approval card needs the room and the user's attention.
             if store.displayedPermission == nil, !store.taskSteps.isEmpty {
-                AgentTaskStepsView(steps: store.taskSteps, isCompleted: store.streamCompleted)
+                // Leave room for the question and the beginning of the reply
+                // even when both cards have a long plan.
+                AgentTaskStepsView(steps: store.taskSteps, isCompleted: store.streamCompleted,
+                                   maximumHeight: max(44, contentMaxHeight - (store.streamingText.isEmpty ? 86 : 148)))
             }
         }
     }
@@ -142,59 +143,16 @@ struct AgentAnswerBodyView: View {
         }
     }
 
-    /// Pill 1 is the "request artifact". It surfaces the moment a turn
-    /// starts (status flips away from `.ready`) and stays on screen until
-    /// the user closes the panel — even after `done` lands. The only state
-    /// that hides it is a fresh, untouched store (status == .ready, no
-    /// title, no stream completed) and an explicit `.failed` (the state
-    /// error block takes over visually then).
-    private var shouldShowChatTitlePill: Bool {
-        if store.status == .failed { return false }
-        return store.status != .ready
-            || store.streamCompleted
-            || (store.chatTitle?.isEmpty == false)
-    }
-
-    /// Pill 2 content: Sonnet's streaming answer wins as soon as any text
-    /// is in the typewriter; otherwise we show Nano's tool action label;
-    /// otherwise nothing (Pill 2 hidden). Pill 1 owns the "Thinking"
-    /// placeholder so Pill 2 stays empty during the warm-up phase.
-    /// `nil` means hide.
-    private var toolLabelPillText: String? {
-        if store.status == .failed { return nil }
-        if !store.streamingText.isEmpty {
-            return store.streamingText
-        }
-        if let label = store.currentToolLabel, !label.isEmpty {
-            return label
-        }
-        return nil
-    }
-
-    /// Shimmer Pill 2 while it carries the Nano action label. As soon as
-    /// the streaming answer takes over the shimmer turns off — the user
-    /// is now reading the actual response, not an in-flight status.
-    private var toolLabelPillShimmer: Bool {
-        guard !store.streamingText.isEmpty == false else { return false }
-        guard !store.streamCompleted, store.status != .failed else { return false }
-        return store.currentToolLabel?.isEmpty == false
-    }
-
-    /// `true` once Pill 2 has transitioned from "tool action label" to
-    /// "Sonnet streaming answer". Drives layout (multi-line, smaller
-    /// corner radius, plain text styling).
-    private var isAnswerMode: Bool {
-        !store.streamingText.isEmpty
-    }
+    private var shouldShowChatTitlePill: Bool { displayedRequest != nil }
 
     var displayedRequest: String? {
-        if store.actionCompleted && store.taskSteps.isEmpty { return nil }
-        return store.chatTitle
+        guard store.status != .failed, store.hasAnswerContent,
+              let request = store.chatTitle, !request.isEmpty else { return nil }
+        return request
     }
 
     var chatTitlePillText: String {
-        // A previous card can occupy the standalone check's slot.
-        guard let request = displayedRequest else { return store.actionCompleted ? "✓" : "Thinking" }
+        guard let request = displayedRequest else { return "" }
         return request.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } ? "Вы" : "You"
     }
 
@@ -225,7 +183,7 @@ struct AgentAnswerBodyView: View {
     }
 }
 
-/// A speaker label with the submitted request, or a standalone status.
+/// A speaker label with the submitted request.
 private struct ChatTitlePill: View {
     let text: String
     let request: String?
@@ -287,15 +245,12 @@ private struct ChatTitlePill: View {
     }
 }
 
-/// The in-flight tool label becomes a vertically scrolling Markdown answer.
+/// Only user-facing Markdown belongs in the reply.
 private struct ToolLabelPill: View {
     let text: String
-    let shimmer: Bool
-    let isAnswerMode: Bool
     let isCompleted: Bool
     let maxBodyHeight: CGFloat
     static let verticalPadding: CGFloat = 5
-    private static let labelFont: Font = .system(size: 13, weight: .medium)
     private static let cornerRadius: CGFloat = 16
     /// Measured height of the streamed markdown body. A bare ScrollView is
     /// GREEDY: without an external constraint `.frame(maxHeight:)` resolves
@@ -309,19 +264,10 @@ private struct ToolLabelPill: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            Group {
-                if isAnswerMode {
-                    if let answerHitBridge, !hasLiveAnswerRegion {
-                        answerViewport.islandHoverHitRegion(bridge: answerHitBridge, surface: .agentAnswer)
-                    } else {
-                        answerViewport
-                    }
-                } else {
-                    Text(text)
-                        .font(Self.labelFont)
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                }
+            if let answerHitBridge, !hasLiveAnswerRegion {
+                answerViewport.islandHoverHitRegion(bridge: answerHitBridge, surface: .agentAnswer)
+            } else {
+                answerViewport
             }
             Spacer(minLength: 0)
         }

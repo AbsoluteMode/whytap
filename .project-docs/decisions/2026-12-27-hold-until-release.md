@@ -9,6 +9,9 @@ canonical_for: [agent-hold-turn-taking]
 verified_at: 2026-12-27
 sources:
   - type: user-confirmed
+    reference: On 2026-12-27 the user reported that a later spoken reply seemed blocked by two earlier cards and that the Orb gave little feedback during work.
+    confirmed_at: 2026-12-27
+  - type: user-confirmed
     reference: On 2026-12-27 the user clarified that the way they start and stop voice input should have no effect on when the Agent acts or answers.
     confirmed_at: 2026-12-27
   - type: user-confirmed
@@ -72,7 +75,11 @@ even a direct presence check look unanswered.
 Release or the second tap closes the microphone and drains pending speech once.
 If the model was waiting for an unfinished request, it can now finish
 or ask for clarification. Completed work needs no extra model request.
-A verified action with no other result gets the usual completion check.
+A verified action with no other result finishes quietly. The previous cards
+remain available until dismissed or displaced by a real result. A new
+answer or checklist immediately takes the lower slot while speech continues.
+The Orb uses the strongest 20 ms frame in each audio packet so silence at
+the end of a packet does not erase a short syllable.
 
 ## How the model knows
 

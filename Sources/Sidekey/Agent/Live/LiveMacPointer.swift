@@ -11,14 +11,17 @@ struct LiveMacView: Sendable {
     let id: String
     let bounds: CGRect
     let insert: (@Sendable (String) async throws -> Void)?
+    let controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)?
     let perform: @Sendable (LiveMacPointer) async throws -> Void
 
     init(bounds: CGRect, id: String = UUID().uuidString,
          insert: (@Sendable (String) async throws -> Void)? = nil,
+         controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
          perform: @escaping @Sendable (LiveMacPointer) async throws -> Void) {
         self.id = id
         self.bounds = bounds
         self.insert = insert
+        self.controlsAfterMiss = controlsAfterMiss
         self.perform = perform
     }
 }

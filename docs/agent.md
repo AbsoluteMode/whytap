@@ -90,20 +90,21 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
 Pause between thoughts. Whytap ignores common hesitation sounds. The
 Agent can wait for the rest of a sentence or stay quiet for an aside.
 It can answer, show a plan or ask for details while you speak. Stop
-listening to use answer shortcuts or review a pending approval. For both
-spoken and typed requests, a check mark confirms a verified action that
-has no other result. Details and warnings still appear in the answer.
+listening to use answer shortcuts or review a pending approval. Verified
+actions with no further result finish quietly. You still see questions,
+details and warnings.
 Each text reply shows the words you spoke or typed above it. A long
 request takes up to three lines. Hover over it to read the full text.
-Two results can stay on screen together. Try “Why 700?”
+Two results can stay on screen together. The next reply appears below the
+most recent one, even while you keep talking. Try “Why 700?”
 to keep the amount and see the calculation, then “Hide the first answer”.
 The Agent can also dismiss a result you acknowledged or replaced. Closing
 a card leaves its saved answer in local Agent history.
 
 With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
 open the default browser locally. Ask for Safari by name to open Safari.
-A check mark confirms that the requested app came to the front.
-If it opened in the background, Whytap tells you.
+Whytap checks that the requested app came to the front and tells you if it
+opened in the background.
 
 ### Computer Use
 
@@ -135,9 +136,10 @@ appears. A speech recognition error or misleading page can affect a step.
 4. The automatic share ends with the task and the ring resumes its usual
    appearance. Follow up in the same conversation.
 
-A request with several actions shows a short plan under its title. The
-current step is highlighted, and finished steps get a check mark. A plan
-that stopped halfway stays open and shows where.
+The Agent can show a short checklist under the request. A blue circle
+marks the current step. Completed steps keep their names and get a check
+mark. If work stops, the checklist shows where it stopped. Individual
+clicks and window reads stay out of the answer.
 
 Without Bypass mode, clicking or typing in a terminal or script editor asks
 first. The Agent never reads password managers.

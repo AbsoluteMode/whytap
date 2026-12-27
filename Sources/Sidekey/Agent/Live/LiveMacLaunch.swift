@@ -44,12 +44,12 @@ struct LiveMacLaunch {
         // No substring matching. Questions about how to launch, negative
         // commands and multi-step instructions go to the full Agent.
         let pattern = [
-            #"^(?:(?:привет|здравствуй|здравствуйте|hi|hello|hey)[,.!? ]+)?"#,
+            #"^(?:(?:привет|здравствуй|здравствуйте|ага|а|давай|hi|hello|hey)[,.!? ]+)?"#,
             #"(?:(?:пожалуйста|please)[, ]+)?"#,
             #"(?:(?:(?:ты )?(?:можешь|можете|мог бы ты)|(?:can|could|would) you)(?:,? (?:пожалуйста|please))?[, ]+)?"#,
             #"(?:открой(?:те)?|открыть|запусти(?:те)?|запустить|open|launch|start)"#,
             #"(?:[, ]+(?:мне|пожалуйста|please|the|my|a)){0,2}[, ]+"#,
-            #"([\p{L}\p{N}][\p{L}\p{N} -]{0,100}?)(?:[, ]+(?:пожалуйста|please|for me))?[!.? ]*$"#
+            #"([\p{L}\p{N}][\p{L}\p{N} -]{0,100}?)(?:[, ]+(?:пожалуйста|please|for me|теперь))?[!.? ]*$"#
         ].joined()
         guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let m = re.firstMatch(in: request, range: NSRange(request.startIndex..., in: request)),

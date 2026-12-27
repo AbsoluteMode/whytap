@@ -2,12 +2,15 @@
 id: live-computer-use-reliability
 type: decision
 title: Make Computer Use finish what it starts and say what it is doing
-summary: Clicks and scrolls carry their window, a lost view or phrase is answered instead of ending silently, only models that see the screen drive the Mac, and a longer task shows its plan.
+summary: Clicks and scrolls carry their window, a lost view or phrase is answered instead of ending silently, only models that see the screen drive the Mac, and the Agent can show a checklist.
 status: observed
 tags: [agent, computer-use, models, accessibility, speech, macos]
 canonical_for: [computer-use-models, live-task-plan]
 verified_at: 2026-12-27
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-27 the user asked for plain checklists when helpful, without a highlighted panel, separate completion mark, click coordinates or tool activity lines.
+    confirmed_at: 2026-12-27
   - type: user-confirmed
     reference: On 2026-12-27 the user asked to combine the planned fixes with the useful points of an external audit, to offer the models available for Computer Use, and left the choice of fixes to the developer. The same day they asked that a task becomes a checklist worked through step by step.
     confirmed_at: 2026-12-27
@@ -113,11 +116,11 @@ before catalogs do.
 
 ## Plan of a longer task
 
-For two or more separate actions the Agent shows 2 to 6 short steps under
-the request. It sends the plan in the same response as an action, so no
-extra model request is made. The final call names the steps it completed
-and verified. A step it does not name stays open. An error marks the
-running step. A finished plan folds into one line above the answer.
+The Agent can show one to six user-facing steps when they help explain
+the task. It sends the checklist with an action. Titles stay visible on
+completion. The running step has a blue indicator. A check belongs to a
+confirmed step. Unfinished steps remain open and a failure marks the active
+step. Quiet actions, tool calls and clicks add no card of their own.
 
 The plan is text from the model. It never approves an action, counts as a
 receipt or replaces the check of the result on screen. The approval card

@@ -303,7 +303,7 @@ final class NativeAgentProvider: CLIProvider {
             if let answer {
                 try work.validate()
                 // Preserve the actual app name for follow-ups. Only a verified
-                // foreground transition can finish with a check.
+                // foreground transition can finish silently.
                 let event: AgentSSEEvent
                 switch answer {
                 case .foreground(let text):
@@ -539,12 +539,12 @@ final class NativeAgentProvider: CLIProvider {
                     return
                 }
                 // A bare acknowledgement sometimes arrives as ordinary text.
-                // Only a verified operation can earn a check. Keep all actual
+                // Only a verified operation can end silently. Keep all actual
                 // results (including sources and app change descriptions).
                 let acknowledgement = final.status == .answered && receipt.confirmed && !tainted
                     && calls.count == 1 && final.actions.items.isEmpty && final.insert == nil
                     && changes.isEmpty && model.searchSources.isEmpty
-                    && ["готово", "готово.", "готово!", "done", "done.", "done!"].contains(final.answer.lowercased())
+                    && ["готово", "готово.", "готово!", "done", "done.", "done!", "✓", "✔", "✅"].contains(final.answer.lowercased())
                 if final.status == .done || acknowledgement {
                     guard calls.count == 1, receipt.confirmed, !tainted else {
                         throw NativeAgentError.message(AgentActionReceipt.unconfirmedMessage)

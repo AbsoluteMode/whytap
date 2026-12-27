@@ -15,7 +15,24 @@ enum NativeAgentDiagnostics {
     }
     enum Tool: String, Codable {
         case web_search, capture_screen, show_actions, finish_answer, run_command, write_file, read_file, list_directory, search_files, fetch_url, case_list_keys, whytap, unknown
+        case use_computer, left_click, right_click, scroll, text_pc, text_user, task_steps, keep_listening
     }
+    // The request shape cannot distinguish two whytap calls or tell
+    // whether a local edit reached the field. Only log closed enums.
+    enum MacAction: String {
+        case click, right_click, scroll, text_pc, set_text, insert, focus, press, enter, increment, decrement, other
+    }
+    enum MacOutcome: String {
+        case performed, unchanged, no_focus, target_unavailable, window_changed, app_changed, protected
+        case unconfirmed, wrong_display, accessibility, post_access, updated_instruction, cancelled, other
+    }
+    private static let macLog = OSLog(subsystem: "com.rootwise.sidekey", category: "agent.mac")
+
+    static func recordMac(_ action: MacAction, outcome: MacOutcome) {
+        os_log("action=%{public}@ outcome=%{public}@", log: macLog, type: .default,
+               action.rawValue, outcome.rawValue)
+    }
+
     struct ErrorShape: Codable {
         // Protocol names chosen from a closed set; unknown values never leave memory.
         let category: Category

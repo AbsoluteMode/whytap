@@ -27,7 +27,7 @@ final class LiveTaskPlanTests: XCTestCase {
         _ = plan.take(from: &good)
         let kept = plan.steps
         let many = (1...7).map { ("Step \($0)", "pending") }
-        for bad in [steps([("Only one", "active")]), steps(many), steps([("", "active"), ("B", "pending")]),
+        for bad in [steps([]), steps(many), steps([("", "active"), ("B", "pending")]),
                     steps([("A", "finished"), ("B", "pending")]), call(LiveTaskPlan.name)] {
             var calls = [bad]
             let shown = plan.take(from: &calls)
@@ -97,11 +97,13 @@ final class LiveTaskPlanTests: XCTestCase {
         XCTAssertTrue(store.taskSteps.isEmpty)
     }
 
-    func testFinishedPlanFoldsAndVoiceOverNamesEachStep() {
-        let done: [AgentTaskStep] = [.init(title: "A", state: .done), .init(title: "B", state: .done)]
-        XCTAssertEqual(AgentTaskStepsView.foldedText(done, isCompleted: true), "2 of 2 steps done")
-        XCTAssertNil(AgentTaskStepsView.foldedText(done, isCompleted: false))
-        XCTAssertNil(AgentTaskStepsView.foldedText([done[0], .init(title: "B", state: .pending)], isCompleted: true))
+    func testOneIntentionalStepIsVisibleAndKeepsItsTitleOnCompletion() {
+        var plan = LiveTaskPlan()
+        var calls = [steps([("Открыть форму", "active")]), call("left_click")]
+        _ = plan.take(from: &calls)
+        XCTAssertEqual(calls.map(\.name), ["left_click"])
+        plan.finish(verified: true)
+        XCTAssertEqual(plan.steps, [.init(title: "Открыть форму", state: .done)])
         XCTAssertEqual(AgentTaskStepsView.accessibilityLabel(.init(title: "B", state: .pending), number: 2, of: 2, isCompleted: true),
                        "Step 2 of 2, not done: B")
     }

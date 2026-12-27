@@ -75,6 +75,7 @@ struct AgentMacAccess {
     }
 
     nonisolated static let changed = AgentWorkError.issue("window_changed", "The application, window or control changed. Nothing was attempted. Inspect it again.")
+    nonisolated static let missedTarget = AgentWorkError.issue("target_unavailable", "The point did not reach the requested window. No click was issued.")
     nonisolated static let protected = AgentWorkError.issue("protected", "This control is private or requires a manual action.")
     nonisolated static let unknown = AgentWorkError.issue("unconfirmed", "Could not verify the result. Do not retry automatically. Read the current state or ask.")
 
@@ -187,7 +188,7 @@ struct AgentMacAccess {
             guard app.bundle != "com.apple.systempreferences" else { throw Self.protected }
             let label: String
             let issuedAt: ContinuousClock.Instant
-            var scrollOrigin: LiveScreenFrame?
+            var pointerOrigin: LiveScreenFrame?
             if typing {
                 try args.check(["action", "text"])
                 let value = try args.string("text", max: 8192)
@@ -197,7 +198,12 @@ struct AgentMacAccess {
                 try turn.validate()
                 guard app == front(), available(), view.bounds == displayBounds(computer.display) else { throw Self.changed }
                 issuedAt = .now
-                try await insert(value)
+                do {
+                    try await insert(value)
+                } catch AgentWorkError.issue("no_focus", let message) {
+                    try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
+                    throw AgentWorkError.issue("no_focus", message)
+                }
                 live.progress("Text entered · \(app.name)")
                 label = window.title
             } else if let kind = LiveMacPointer.Kind(rawValue: name) {
@@ -211,12 +217,17 @@ struct AgentMacAccess {
                 issuedAt = .now
                 let x = Int((pointer.point.x - view.bounds.minX).rounded(.down))
                 let y = Int((pointer.point.y - view.bounds.minY).rounded(.down))
-                try await view.perform(pointer)
+                do {
+                    try await view.perform(pointer)
+                } catch AgentWorkError.issue("target_unavailable", _) where kind == .click {
+                    try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
+                    throw Self.missedTarget
+                }
+                pointerOrigin = shown
                 switch kind {
                 case .click: live.progress("Clicked · \(x), \(y) pt")
                 case .rightClick: live.progress("Right click · \(x), \(y) pt")
                 case .scroll:
-                    scrollOrigin = shown
                     live.progress("Scrolling \(app.name)…")
                 }
                 label = window.title
@@ -261,8 +272,10 @@ struct AgentMacAccess {
                     turn.macReminded = false
                     turn.visualClickAt = ["click", "right_click"].contains(name) && args["id"] == nil ? issuedAt : nil
                 }
-                try await live.settle(after: issuedAt, changedFrom: scrollOrigin)
-                if let scrollOrigin {
+                // A frame queued just before the click can arrive after it.
+                // Give the requested change a chance to reach the next step.
+                try await live.settle(after: issuedAt, changedFrom: pointerOrigin)
+                if name == "scroll", let scrollOrigin = pointerOrigin {
                     try turn.validate()
                     let frame = try live.latestFrame()
                     let changed = frame.time > issuedAt && frame.differs(from: scrollOrigin)
@@ -284,6 +297,26 @@ struct AgentMacAccess {
                          performed: true)
         default: throw AgentWorkError.invalid
         }
+    }
+
+    /// A definite pre-input miss can return fresh choices with the failure.
+    /// Uncertain writes and clicks never enter this path.
+    private func controlsAfterMiss(_ turn: AgentWorkTurn, app: App, view: LiveMacView,
+                                   computer: LiveMacContext) async throws {
+        guard let read = view.controlsAfterMiss else { return }
+        func validate() throws {
+            try turn.validate()
+            guard let live = turn.liveTurn, live.computer === computer, !computer.closed,
+                  !live.hasAddition, turn.macSubject == app, front() == app, available(),
+                  view.bounds == displayBounds(computer.display) else { throw Self.changed }
+            _ = try live.latestFrame()
+        }
+        try validate()
+        let snapshot = try await read()
+        try validate()
+        guard snapshot.app == app, snapshot.view?.bounds == view.bounds else { throw Self.changed }
+        turn.window = snapshot
+        turn.followsDisplay = true
     }
 
     /// Never read or operate these, whatever the user's action settings are.

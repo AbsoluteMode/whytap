@@ -11,7 +11,7 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var streamingText: String = ""
     @Published private(set) var blocks: [UIBlock] = []
     @Published private(set) var sources: [Source] = []
-    @Published private(set) var currentToolLabel: String?
+    private(set) var currentToolLabel: String?
     /// The running request's plan, kept beside its answer.
     @Published private(set) var taskSteps: [AgentTaskStep] = []
     private(set) var answerTurnID: String?
@@ -62,16 +62,10 @@ final class AskResponseStore: ObservableObject {
     private var narrationBuffer = ""
     private var pendingFinalAnswer = ""
 
-    // Typewriter streams smooth out Pill 2 tool action labels: those arrive
-    // as single short bursts and would otherwise flash on screen in one frame.
-    // The agent's streaming answer text is NOT typewriter-smoothed — it's
-    // piped directly from `summary.delta` events into `streamingText` at
-    // whatever pace the CLI emits them. Removing per-tick typewriter drain
-    // cuts the MarkdownBlockParser re-parse rate from 80-160/sec down to the
-    // CLI's own delta rate, which is the dominant perf cost during a streaming
-    // answer with a long markdown body.
-    private lazy var toolLabelTypewriter = TypewriterStream { [weak self] text in
-        self?.currentToolLabel = text.isEmpty ? nil : text
+    // A label can retract a preview. Keep only the latest value for that
+    // decision, with no per-character timer or visible activity card.
+    private func recordActivity(_ text: String) {
+        currentToolLabel = text.isEmpty ? nil : text
     }
 
     /// Keep the user's complete display text. The view bounds the header, so
@@ -148,7 +142,7 @@ final class AskResponseStore: ObservableObject {
                     log: Self.log, type: .info,
                     tool, label.count
                 )
-                toolLabelTypewriter.replace(label)
+                recordActivity(label)
                 status = .thinking
                 onToolEvent(tool)
             case .taskSteps(let steps):
@@ -161,7 +155,7 @@ final class AskResponseStore: ObservableObject {
                 summary += text
                 streamingText += text
             case .narrationDelta(let text):
-                // Hidden during the turn so the pill stays on tool-step labels.
+                // Keep internal narration separate from the visible answer.
                 // Only surfaced at `done` as a fallback if no finalAnswer landed.
                 status = .thinking
                 narrationBuffer += text
@@ -227,7 +221,7 @@ final class AskResponseStore: ObservableObject {
             case .done(let sources):
                 clearPreview()
                 self.sources = sources
-                toolLabelTypewriter.clear()
+                currentToolLabel = nil
                 if !didFireError {
                     actionCompleted = pendingAction && !declinedAction && pendingPermission == nil
                         && pendingFinalAnswer.isEmpty && streamingText.isEmpty && blocks.isEmpty && sources.isEmpty
@@ -257,7 +251,7 @@ final class AskResponseStore: ObservableObject {
                 // The native turn deadline can expire while a card is open.
                 if code == "native_agent" { denyAllPending() }
                 didFireError = true
-                toolLabelTypewriter.clear()
+                currentToolLabel = nil
                 // The plan stays and shows where the work stopped.
                 taskSteps = taskSteps.map { $0.state == .active ? .init(title: $0.title, state: .failed) : $0 }
                 errorCode = code
@@ -303,7 +297,7 @@ final class AskResponseStore: ObservableObject {
                     "sse status.narration label_chars=%{public}d",
                     log: Self.log, type: .info, text.count
                 )
-                toolLabelTypewriter.replace(text)
+                recordActivity(text)
                 status = .thinking
             }
         }
@@ -371,10 +365,33 @@ final class AskResponseStore: ObservableObject {
     }
 
     // WHY: .project-docs/decisions/2026-12-26-agent-live.md
+    /// The question is the heading of a result. It never creates a card by
+    /// itself. Internal tool names and action receipts are not user replies.
+    var hasAnswerContent: Bool {
+        !streamingText.isEmpty || !blocks.isEmpty || !taskSteps.isEmpty || errorMessage != nil
+    }
+
+    /// A real new result takes the lower slot immediately, even before the
+    /// turn finishes. A tool call alone leaves both previous results intact.
+    var showsPendingAnswer: Bool {
+        currentLiveCard == nil && (hasAnswerContent || displayedPermission != nil)
+    }
+
+    var visibleLiveCards: [LiveAnswerCard] {
+        guard displayedPermission == nil, status != .failed else { return [] }
+        return showsPendingAnswer ? Array(liveCards.suffix(1)) : liveCards
+    }
+
     var currentLiveCard: LiveAnswerCard? {
         guard displayedPermission == nil, streamCompleted, status == .ready,
               let last = liveCards.last, last.turn == answerTurnID else { return nil }
         return last
+    }
+
+    // A new turn can have two saved results while its own tools are
+    // running. Keep both interactive until a visible result displaces one.
+    func isVisibleSnapshot(_ card: LiveAnswerCard) -> Bool {
+        card !== currentLiveCard && visibleLiveCards.contains { $0 === card }
     }
 
     var previousLiveCard: LiveAnswerCard? {
@@ -382,14 +399,14 @@ final class AskResponseStore: ObservableObject {
         return currentLiveCard == nil ? liveCards.last : liveCards.dropLast().last
     }
 
-    /// What the running task is doing right now. Never over its answer.
+    /// Internal activity only. A tool cannot replace an answer.
     func showActivity(_ text: String) {
         guard !streamCompleted, status != .ready, status != .failed, streamingText.isEmpty else { return }
-        toolLabelTypewriter.replace(text)
+        recordActivity(text)
     }
 
     /// Only completed presentation data moves between slots. Never copy
-    /// action authority, permission queues, typewriters or a nested registry.
+    /// action authority, permission queues or a nested registry.
     private func showAnswer(from source: AskResponseStore) {
         answerTurnID = source.answerTurnID
         summary = source.summary
@@ -406,12 +423,15 @@ final class AskResponseStore: ObservableObject {
         guard streamCompleted, status == .ready, pendingPermission == nil, let turn = answerTurnID else { return nil }
         // A verified action adds a reply to the conversation without a
         // new card. Existing cards must still refer to their own replies.
-        if actionCompleted, !local {
-            for card in liveCards where card.session == session {
-                if let age = card.turnsAgo { card.turnsAgo = age + 1 }
+        guard hasAnswerContent else {
+            if actionCompleted, !local {
+                if !closing.isEmpty { liveCards.removeAll { $0.session == session && closing.contains($0.id) } }
+                for card in liveCards where card.session == session {
+                    if let age = card.turnsAgo { card.turnsAgo = age + 1 }
+                }
             }
+            return nil
         }
-        guard !streamingText.isEmpty || !blocks.isEmpty else { return nil }
         let shot = AgentWorkspace.installed?.preview.flatMap { $0.turn == turn ? $0.id : nil }
         let snapshot = AskResponseStore()
         snapshot.showAnswer(from: self)
@@ -428,9 +448,10 @@ final class AskResponseStore: ObservableObject {
     }
 
     func dismissLiveCards(_ ids: Set<String>) {
-        guard !ids.isEmpty, let currentLiveCard, displayedPermission == nil else { return }
+        guard !ids.isEmpty, displayedPermission == nil else { return }
+        let removesCurrent = currentLiveCard.map { ids.contains($0.id) } == true
         liveCards.removeAll { ids.contains($0.id) }
-        guard ids.contains(currentLiveCard.id) else { return }
+        guard removesCurrent else { return }
         restoreLiveAnswers()
     }
 
@@ -459,7 +480,7 @@ final class AskResponseStore: ObservableObject {
         blocks = []
         sources = []
         if !taskSteps.isEmpty { taskSteps = [] }
-        toolLabelTypewriter.clear()
+        currentToolLabel = nil
         chatTitle = nil
         errorCode = nil
         errorMessage = nil
@@ -474,13 +495,7 @@ final class AskResponseStore: ObservableObject {
         }
         self.status = status
         streamingText = ""
-        // Do not seed Pill 2 here. Pill 1 already shows the "Thinking"
-        // shimmer placeholder while the request is in flight; Pill 2 must
-        // stay hidden until Nano's first `tool.executing` (action label) or
-        // Sonnet's first `block.complete` actually arrives. Seeding made
-        // Pill 2 surface synchronously with Pill 1 and then flicker on the
-        // real `tool.executing` swap.
-        toolLabelTypewriter.clear()
+        currentToolLabel = nil
         errorCode = nil
         errorMessage = nil
         isErrorRetryable = false
@@ -490,7 +505,7 @@ final class AskResponseStore: ObservableObject {
     func markError(_ error: AgentClientError, code: String? = nil) {
         status = .failed
         streamingText = ""
-        toolLabelTypewriter.clear()
+        currentToolLabel = nil
         errorCode = code ?? error.code
         errorMessage = error.description
         isErrorRetryable = error.retryable
@@ -502,7 +517,7 @@ final class AskResponseStore: ObservableObject {
         streamingText = ""
         blocks = [.stateError(block)]
         sources = []
-        toolLabelTypewriter.clear()
+        currentToolLabel = nil
         errorCode = block.code
         errorMessage = block.message
         isErrorRetryable = block.retryable
@@ -515,11 +530,6 @@ final class AskResponseStore: ObservableObject {
     func markStreamCompletedForTesting() {
         status = .ready
         streamCompleted = true
-    }
-
-    /// Finish the animated tool label without waiting for the drain ticks.
-    func flushTypewritersForTesting() {
-        toolLabelTypewriter.flush()
     }
 
     /// Strips a trailing fenced JSON code block (`​```json …`​) from `text`,

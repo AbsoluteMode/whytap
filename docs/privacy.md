@@ -415,7 +415,10 @@ in history and in model context on later turns.
 this share. Requested clicks, including Send, Save or Publish, run without
 a second confirmation. The Agent provider can receive the window title,
 visible control labels, requested values and the results of actions.
-A request to read a page can include nearby fields. Whytap keeps full
+If a field lacks focus or a click cannot reach the window, the Agent can
+receive fresh button and field labels from that window to find the target.
+The local action log records the type of action and its outcome. It omits
+labels, coordinates and text. A request to read a page can include nearby fields. Whytap keeps full
 values for exact transfers in memory during this share. This does not
 require the general clipboard. Page content and speech recognition can
 mislead a model. Use this mode only while you can watch the result.

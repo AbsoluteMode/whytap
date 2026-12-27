@@ -199,13 +199,11 @@ struct AgentAnswerBodyView: View {
         if store.status == .failed {
             let issue = store.errorCode.flatMap(AgentActionIssue.init(rawValue:))
             let code = issue == nil && store.errorCode != "native_agent" ? store.errorCode : nil
-            let russian = store.chatTitle?.unicodeScalars.contains { (0x0400...0x04ff).contains($0.value) } == true
-            let localized = russian ? issue?.russianTelegramNotice : nil
             return [
                 .stateError(StateErrorBlock(
-                    title: localized?.title ?? issue?.title ?? "Agent error",
+                    title: issue?.title ?? "Agent error",
                     subtitle: code,
-                    message: localized?.message ?? store.errorMessage ?? "Request failed.",
+                    message: store.errorMessage ?? "Request failed.",
                     code: code,
                     retryable: store.isErrorRetryable
                 ))

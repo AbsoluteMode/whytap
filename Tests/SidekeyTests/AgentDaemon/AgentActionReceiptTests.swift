@@ -4,6 +4,18 @@ import XCTest
 final class AgentActionReceiptTests: XCTestCase {
     private let done = AgentSSEEvent.finalAnswer(text: AgentActionReceipt.marker)
 
+    func testTelegramNoticesSeparateUnsentFromUnknownDelivery() {
+        for issue in [AgentActionIssue.chatMissing, .chatAmbiguous, .chatUnavailable, .connectorError, .deliveryUnconfirmed] {
+            guard case .error(let code, let message, let retryable) = issue.event else { return XCTFail() }
+            XCTAssertEqual(code, issue.rawValue)
+            XCTAssertFalse(retryable)
+            XCTAssertNil((issue.title + message).range(of: "[А-Яа-яЁё]", options: .regularExpression))
+            let uncertain = issue == .connectorError || issue == .deliveryUnconfirmed
+            XCTAssertEqual(message.contains("Nothing sent"), !uncertain)
+            if uncertain { XCTAssertTrue(message.contains("before sending again")) }
+        }
+    }
+
     func testClaudeNeedsMatchingSuccessfulResultFromTopLevel() {
         let receipt = AgentActionReceipt()
         let start = #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c","name":"Bash","input":{"command":"printf '%s' '42' | pbcopy"}}]}}"#

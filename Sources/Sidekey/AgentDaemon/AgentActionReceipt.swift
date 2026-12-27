@@ -23,28 +23,14 @@ enum AgentActionIssue: String, Error {
         }
     }
 
-    var russianTelegramNotice: (title: String, message: String)? {
-        switch self {
-        case .chatMissing:
-            return ("Чат в Telegram не найден", "Ничего не отправлено. Назови полное имя чата или @username.")
-        case .chatAmbiguous:
-            return ("В Telegram несколько совпадений", "Ничего не отправлено. Уточни @username или ID чата.")
-        case .chatUnavailable:
-            return ("Не удалось проверить получателя", "Ничего не отправлено. Проверь подключение к Telegram.")
-        case .connectorError, .deliveryUnconfirmed:
-            return ("Telegram не подтвердил отправку", "Проверь чат. Whytap не повторит отправку автоматически.")
-        default: return nil
-        }
-    }
-
     var event: AgentSSEEvent {
         let message: String
         switch self {
         case .chatMissing: message = "Nothing sent. Use the full chat name or @username."
-        case .chatAmbiguous: message = "More than one chat could match. Nothing sent. Use the @username or chat ID."
+        case .chatAmbiguous: message = "Nothing sent. Use the @username or chat ID."
         case .chatUnavailable: message = "Nothing sent. Check the Telegram connection and try again."
         case .deliveryUnconfirmed: message = "The message or file may have been sent. Check Telegram before sending again."
-        case .connectorError: message = "Check the chat before sending again. Whytap won’t retry automatically."
+        case .connectorError: message = "Check the chat before sending again."
         case .actionUnconfirmed: message = AgentActionReceipt.unconfirmedMessage
         case .actionFailed: message = "A tool failed. Check the result before trying again."
         }

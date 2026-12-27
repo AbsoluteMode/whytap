@@ -132,7 +132,7 @@ final class TodoHoverTests: XCTestCase {
         func fields(_ view: NSView) -> [NSTextField] {
             (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
         }
-        let field = try XCTUnwrap(fields(host).first { $0.placeholderString == "Add a task, press Enter" })
+        let field = try XCTUnwrap(fields(host).first { $0.placeholderString == "Add a task" })
         XCTAssertTrue(window.makeFirstResponder(field))
         field.stringValue = "Written with native Return"
         field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
@@ -152,7 +152,7 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
     }
 
-    func testClickTitleRevealsStepsAndCircleStillCompletesInBothHosts() async throws {
+    func testTitleOnlyEditsAndCircleCompletesInBothHosts() async throws {
         for detached in [false, true] {
             let store = PlannerStore(url: directory.appendingPathComponent("list-\(detached).json"))
             let model = TodoHoverModel(store: store)
@@ -177,41 +177,47 @@ final class TodoHoverTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(90))
             host.layoutSubtreeIfNeeded()
 
+            // A fast first press can arrive before the island mouse monitor
+            // turns off click-through. Exercise the native route into SwiftUI.
+            let backing = detached ? nil : EdgeTasksPointerPanel(frame: window.frame)
+            if let backing {
+                backing.alphaValue = 0
+                window.ignoresMouseEvents = true
+                backing.follow(window, drawer: window.frame)
+            }
+            defer { backing?.dismiss(); backing?.close() }
+            let target: NSWindow = backing ?? window
+
             func click(_ x: CGFloat, y: CGFloat = 104) async throws {
                 // In the 350 pt panel both controls share the first title's baseline.
-                let point = host.convert(CGPoint(x: x, y: y), to: nil)
+                let local = host.convert(CGPoint(x: x, y: y), to: nil)
+                let point = target.convertPoint(fromScreen: window.convertPoint(toScreen: local))
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                     let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
                         context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-                    window.sendEvent(event)
+                    target.sendEvent(event)
                 }
                 try await Task.sleep(for: .milliseconds(70))
             }
-            XCTAssertEqual(model.compactSnapshot.counts[.review], 1)
-            XCTAssertEqual(TodoTaskPreview(task: root, status: root.status, parent: nil).reviewCaption,
-                           "Ready for review · Проверить правку")
-            try await click(48)
-            XCTAssertEqual(model.opened, root.id)
-            XCTAssertEqual(model.tasks.map(\.id), [root.id, step.id])
-            XCTAssertEqual(model.tasks.first?.status, root.status)
-            // The folder in the metadata row and the plus below the step are independent controls.
-            try await click(327, y: 123)
-            XCTAssertEqual(model.picker, .move(root.id))
-            model.showProjects(nil)
-            try await Task.sleep(for: .milliseconds(70))
-            try await click(52, y: 194)
-            XCTAssertEqual(model.editor?.kind, .subtask(parent: root.id))
-            model.editor = nil
-            try await Task.sleep(for: .milliseconds(70))
+            XCTAssertEqual(model.listRows.map(\.id), [root.id])
             try await click(48)
             XCTAssertNil(model.opened)
-            XCTAssertEqual(model.tasks.map(\.id), [root.id])
+            XCTAssertNil(model.picker)
+            XCTAssertEqual(model.editor?.kind, .title(root.id))
+            model.editor?.text = "Updated title"
+            XCTAssertTrue(model.commitEditor())
+            try await Task.sleep(for: .milliseconds(70))
+            XCTAssertEqual(model.listRows.map(\.task.title), ["Updated title"])
+            XCTAssertEqual(store.archive.tasks.map(\.id), [root.id, step.id])
+            XCTAssertEqual(model.tasks.first?.status, root.status)
             XCTAssertEqual(model.compactSnapshot.counts[.review], 1)
             XCTAssertFalse(store.archive.tasks.contains(where: \.completed))
             try await click(22)
             XCTAssertTrue(store.archive.tasks.allSatisfy(\.completed))
             XCTAssertNil(model.compactSnapshot.counts[.review])
+            model.showingHistory = true
+            XCTAssertEqual(model.listRows.map(\.id), [root.id])
             XCTAssertEqual(store.archive.tasks.first?.status, root.status)
             XCTAssertNil(model.opened)
         }
@@ -315,7 +321,7 @@ final class TodoHoverTests: XCTestCase {
 
     func testOffscreenTodoFixtures() async throws {
         guard let output = ProcessInfo.processInfo.environment["WHYTap_TODO_RENDER_DIR"] else {
-            throw XCTSkip("Set WHYTap_TODO_RENDER_DIR for synthetic offscreen To-do fixtures")
+            throw XCTSkip("Set WHYTap_TODO_RENDER_DIR for synthetic offscreen To Do fixtures")
         }
         _ = NSApplication.shared
         let destination = URL(fileURLWithPath: output)
@@ -344,9 +350,10 @@ final class TodoHoverTests: XCTestCase {
         _ = try cards.addTasks(["Проверить данные за сегодня"], under: chart.id)
         XCTAssertTrue(cards.saveTask(PlannerTask(title: "Подсказки в редакторе", status: "В работе", project: "whycode")))
         XCTAssertTrue(cards.saveTask(PlannerTask(title: "Выбрать шрифт", status: "Нужен выбор", project: "Design")))
+        XCTAssertTrue(cards.saveTask(PlannerTask(title: "Заказать кофе")))
+        XCTAssertTrue(cards.saveTask(PlannerTask(title: "Подготовить вопросы к созвону")))
         for width: CGFloat in [310, 360] {
             try await render(cardsModel, width: width, name: "cards", destination: destination)
-            try await render(cardsModel, width: width, name: "cards-open", destination: destination)
         }
         model.draft = String(repeating: "long ", count: 110); XCTAssertFalse(model.submit())
         try await render(model, width: 310, name: "validation", destination: destination)
@@ -359,7 +366,6 @@ final class TodoHoverTests: XCTestCase {
         fixture.begin()
         fixture.showingHistory = name == "history"
         fixture.draft = model.draft
-        if name == "cards-open" { fixture.toggleOpened(try XCTUnwrap(fixture.rows.first?.id)) }
         if name == "tasks", let completed = model.store.archive.tasks.first(where: \.completed) {
             fixture.toggle(completed.id)
             fixture.toggle(completed.id, now: completed.completedAt ?? Date())
@@ -371,7 +377,9 @@ final class TodoHoverTests: XCTestCase {
             }
         }
         let host = NSHostingView(rootView: TodoHoverView(model: fixture, onBack: {})
-            .background(Color(white: 0.12)).environment(\.colorScheme, .dark))
+            .islandHoverGlassSurface()
+            .environment(\.islandEdgeStyle, true)
+            .environment(\.colorScheme, .dark))
         let size = NSSize(width: width, height: TodoHoverView.contentHeight)
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: size),
                               styleMask: .borderless, backing: .buffered, defer: true)

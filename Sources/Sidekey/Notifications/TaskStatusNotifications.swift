@@ -71,7 +71,7 @@ final class TaskStatusNotifications: ObservableObject {
         hub.removeStaleTaskBanners()
         for change in changes where visibleIDs.contains(change.taskID) {
             let event = LocalNotificationEvent(id: Self.sourceID + ":" + UUID().uuidString,
-                source: Self.sourceID, sourceName: "Tasks", title: change.title,
+                source: Self.sourceID, sourceName: "To Do", title: change.title,
                 body: "\(change.previousLabel) → \(change.currentLabel)", link: nil, timestamp: Date(),
                 customDuration: 3, customTint: Self.tint, customLogo: Self.logo)
             let group = TodoCompactStatus.classify(change.to)

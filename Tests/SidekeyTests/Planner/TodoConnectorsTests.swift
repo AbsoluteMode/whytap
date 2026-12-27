@@ -265,7 +265,7 @@ final class TodoConnectorsTests: XCTestCase {
         harness.integrations = .success([gmail()])
         harness.command = nil
         outcome = await runner(harness).check()
-        XCTAssertEqual(outcome, .failed("Tasks can’t be reached from this build of Whytap."))
+        XCTAssertEqual(outcome, .failed("To Do can’t be reached from this build of Whytap."))
         XCTAssertTrue(harness.turns.isEmpty)
     }
 

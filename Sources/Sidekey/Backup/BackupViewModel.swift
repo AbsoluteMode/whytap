@@ -1467,7 +1467,7 @@ final class BackupViewModel: ObservableObject {
             return false
         }
         guard !AppState.shared.todoActive else {
-            errorMessage = "Finish or clear your task draft and close Tasks before restoring a backup."
+            errorMessage = "Finish or clear your task draft and close To Do before restoring a backup."
             return false
         }
         return true

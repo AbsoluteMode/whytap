@@ -1224,10 +1224,7 @@ struct IslandView: View {
             if let anchor = todoPreview.anchor, !agentFlow.answerPanelVisible,
                isHoverExpanded, hoverPanelMode == .tasks,
                let task = PlannerStore.shared.archive.tasks.first(where: { $0.id == anchor.taskID }) {
-                TodoHoverPreviewBubble(
-                    task: task,
-                    parentTitle: task.parentID.flatMap { id in PlannerStore.shared.archive.tasks.first { $0.id == id }?.title },
-                    subtasks: PlannerStore.shared.archive.tasks.filter { $0.parentID == task.id && !$0.completed }.count)
+                TodoHoverPreviewBubble(task: task)
                 .modifier(EdgePreviewPlacement(rowTop: anchor.rowFrame.minY, range: previewRange()))
                 .offset(x: edge.opensRight ? compactWidth + 8 : -(TodoHoverPreviewPolicy.bubbleWidth + 8
                     + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))

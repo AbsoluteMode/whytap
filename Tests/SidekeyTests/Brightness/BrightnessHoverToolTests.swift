@@ -182,14 +182,34 @@ final class BrightnessHoverToolTests: XCTestCase {
                 }
                 return strongest
             }
+            func ink(_ image: NSBitmapImageRep) throws -> CGFloat {
+                var total: CGFloat = 0
+                for y in 12..<36 {
+                    for x in 12..<86 {
+                        total += try XCTUnwrap(image.colorAt(x: x, y: y)).alphaComponent
+                    }
+                }
+                return total
+            }
             let rest = try render()
             let hover = try render(hovered: true)
             let press = try render(hovered: true, pressed: true)
-            for image in [rest, hover, press] {
-                // Inside the former hover capsule, outside the letters.
-                XCTAssertLessThan(try XCTUnwrap(image.colorAt(x: 5, y: 24)).alphaComponent, 0.04)
+            let focus = try render(focused: true)
+            let hoverFocus = try render(hovered: true, focused: true)
+            let keyPress = try render(pressed: true, focused: true)
+            let click = try render(hovered: true, pressed: true, focused: true)
+            let disabled = try render(hovered: true, pressed: true, focused: true, enabled: false)
+            for image in [rest, hover, press, focus, hoverFocus, keyPress, click, disabled] {
+                // The button has no inner outline or plate, including when focus remains after a click.
+                var border: CGFloat = 0
+                for y in 0..<48 {
+                    for x in 0..<98 where x < 6 || x >= 92 || y < 6 || y >= 46 {
+                        border = max(border, try XCTUnwrap(image.colorAt(x: x, y: y)).alphaComponent)
+                    }
+                }
+                XCTAssertLessThan(border, 0.04)
                 let line = try XCTUnwrap(image.colorAt(x: 49, y: 41))
-                XCTAssertEqual(line.alphaComponent > 0.5, isOn)
+                XCTAssertEqual(line.alphaComponent > (image === disabled ? 0.35 : 0.5), isOn)
             }
             let normal = try letters(rest)
             let highlighted = try letters(hover)
@@ -198,10 +218,14 @@ final class BrightnessHoverToolTests: XCTestCase {
             } else {
                 XCTAssertLessThan(highlighted.redComponent, normal.redComponent - 0.15)
             }
-            XCTAssertEqual(try letters(press).alphaComponent, 0.6, accuracy: 0.02)
-            let focus = try render(hovered: true, focused: true)
-            XCTAssertGreaterThan(try XCTUnwrap(focus.colorAt(x: 1, y: 24)).alphaComponent, 0.8)
-            let disabled = try render(hovered: true, pressed: true, focused: true, enabled: false)
+            for image in [press, keyPress, click] {
+                XCTAssertEqual(try letters(image).alphaComponent, 0.6, accuracy: 0.02)
+            }
+            XCTAssertGreaterThan(try ink(focus), try ink(rest))
+            XCTAssertGreaterThan(try ink(hoverFocus), try ink(hover))
+            let focused = try letters(focus)
+            XCTAssertGreaterThan(abs(focused.blueComponent - normal.blueComponent)
+                                 + abs(focused.redComponent - normal.redComponent), 0.1)
             let dimmed = try letters(disabled)
             XCTAssertEqual(dimmed.alphaComponent, 0.42, accuracy: 0.02)
             XCTAssertEqual(dimmed.redComponent, normal.redComponent, accuracy: 0.03)

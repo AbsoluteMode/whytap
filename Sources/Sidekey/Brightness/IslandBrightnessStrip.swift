@@ -150,6 +150,7 @@ private struct BrightnessExtraButton: View {
         }
         .buttonStyle(BrightnessExtraStyle(isOn: isOn, focused: focused))
         .focused($focused)
+        .focusEffectDisabled()
         .onKeyPress(.return) {
             guard enabled else { return .ignored }
             action()
@@ -187,19 +188,28 @@ struct BrightnessExtraAppearance: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let gold = Color(red: 1, green: 0.82, blue: 0.52)
+    private var labelFont: Font {
+        .system(size: 12, weight: enabled && focused ? .heavy : isOn ? .bold : .semibold)
+    }
+
     private var tint: Color {
-        guard enabled && (hovered || pressed) else { return isOn ? Self.gold : .white }
-        return isOn ? Color(red: 1, green: 0.93, blue: 0.76) : Color(red: 0.71, green: 0.86, blue: 1)
+        if enabled && (hovered || pressed) {
+            return isOn ? Color(red: 1, green: 0.93, blue: 0.76) : Color(red: 0.71, green: 0.86, blue: 1)
+        }
+        if enabled && focused {
+            return isOn ? Color(red: 1, green: 0.76, blue: 0.37) : Color(red: 0.83, green: 0.92, blue: 1)
+        }
+        return isOn ? Self.gold : .white
     }
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 12, weight: isOn ? .bold : .semibold))
+            .font(labelFont)
             .foregroundStyle(tint)
             .shadow(color: (isOn ? Self.gold : tint).opacity(enabled && hovered && !pressed ? 0.14 : 0), radius: 2.1)
             .overlay {
                 BrightnessGlint(isOn: isOn, reduceMotion: reduceMotion)
-                    .mask(Text("Extra").font(.system(size: 12, weight: .bold)))
+                    .mask(Text("Extra").font(labelFont))
                     .allowsHitTesting(false)
             }
             .frame(width: 49, height: 24)
@@ -212,10 +222,6 @@ struct BrightnessExtraAppearance: ViewModifier {
             }
             .contentShape(Rectangle())
             .opacity(!enabled ? 0.42 : pressed ? 0.6 : 1)
-            .overlay {
-                if enabled && focused { Capsule().strokeBorder(.white, lineWidth: 1.25) }
-            }
-            .focusEffectDisabled()
     }
 }
 

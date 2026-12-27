@@ -2294,8 +2294,8 @@ Enabling it sweeps warm light over the letters once over 0.92 s. Gold text
 and a fine line show the active state. Reopening the panel keeps that state
 still. Reduce Motion shows it immediately. Hovering anywhere on the 49 × 24 pt
 Extra button turns the letters warm cream when on or pale blue when off.
-The gold line stays in place. The background stays clear on hover and press.
-Both controls dim on press and show a keyboard focus ring.
+The gold line stays in place. Focus changes only the weight and tint of the
+word. Extra never has its own outline or background. Both controls dim on press.
 Reduce Transparency makes the surfaces opaque.
 
 A notice adds a single line below the track. Unreadable displays disable

@@ -271,12 +271,12 @@ struct BrightnessHoldButton: View {
     private var button: some View {
         Button(action: action) {
             Image(systemName: isOn ? "lock.fill" : "lock.open")
-                .font(.system(size: 11, weight: .semibold))
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(BrightnessActionStyle(isHoldOn: isOn, focused: focused))
+        .buttonStyle(BrightnessHoldStyle(isOn: isOn, focused: focused))
         .focused($focused)
+        .focusEffectDisabled()
         .disabled(!isEnabled)
         .onKeyPress(.return) {
             guard isEnabled && inheritedEnabled else { return .ignored }
@@ -291,8 +291,8 @@ struct BrightnessHoldButton: View {
     }
 }
 
-private struct BrightnessActionStyle: ButtonStyle {
-    var isHoldOn = false
+private struct BrightnessHoldStyle: ButtonStyle {
+    let isOn: Bool
     let focused: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.islandHoverNativePressed) private var nativePressed
@@ -301,7 +301,7 @@ private struct BrightnessActionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .modifier(BrightnessHoldAppearance(isOn: isHoldOn, hovered: hovered,
+            .modifier(BrightnessHoldAppearance(isOn: isOn, hovered: hovered,
                 pressed: configuration.isPressed || nativePressed, focused: focused, enabled: enabled))
             .onHover { hovered = enabled && $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: enabled && hovered)
@@ -315,21 +315,18 @@ struct BrightnessHoldAppearance: ViewModifier {
     let focused: Bool
     let enabled: Bool
 
-    private var iconOpacity: Double {
-        if !enabled { return 0.42 }
-        if pressed { return 0.6 }
-        return 1
+    private var tint: Color {
+        if enabled && hovered {
+            return isOn ? Color(red: 0.39, green: 0.75, blue: 1) : Color(red: 0.76, green: 0.89, blue: 1)
+        }
+        return isOn ? Color(red: 0.61, green: 0.82, blue: 1) : .white
     }
 
     func body(content: Content) -> some View {
         content
-            .foregroundStyle(isOn ? Color(red: 0.61, green: 0.82, blue: 1) : .white)
-            .opacity(iconOpacity)
-            .background(.white.opacity(!enabled ? 0 : pressed ? 0.22 : hovered ? 0.15 : 0), in: Capsule())
-            .overlay {
-                if enabled && focused { Capsule().strokeBorder(.white, lineWidth: 1.25) }
-            }
-            .focusEffectDisabled()
+            .font(.system(size: 11, weight: enabled && focused ? .heavy : .semibold))
+            .foregroundStyle(tint)
+            .opacity(!enabled ? 0.42 : pressed ? 0.6 : 1)
     }
 }
 

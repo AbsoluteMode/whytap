@@ -2289,7 +2289,9 @@ two controls. On the top and bottom edges keep the group above the right
 end. The fill always grows from left to right.
 
 An open white lock means Hold is off. A closed blue lock holds the current
-level while Whytap controls remain usable. Extra is a separate boost.
+level while Whytap controls remain usable. Hover tints the lock and keyboard
+focus thickens its strokes. The lock has no separate background or outline.
+Extra is a separate boost.
 Enabling it sweeps warm light over the letters once over 0.92 s. Gold text
 and a fine line show the active state. Reopening the panel keeps that state
 still. Reduce Motion shows it immediately. Hovering anywhere on the 49 × 24 pt

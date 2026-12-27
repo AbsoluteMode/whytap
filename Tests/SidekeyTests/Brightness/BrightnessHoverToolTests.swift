@@ -317,13 +317,16 @@ final class BrightnessHoverToolTests: XCTestCase {
                 host.layoutSubtreeIfNeeded()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             }
-            // The 24 pt target starts at x = 8. Its transparent edge is still clickable.
-            for x: CGFloat in [20, 9] {
-                let point = host.convert(CGPoint(x: x, y: 20), to: nil)
+            // The entire 24 pt target remains clickable, including all four clear corners.
+            let points: [CGPoint] = [.init(x: 20, y: 20), .init(x: 9, y: 20),
+                                     .init(x: 9, y: 9), .init(x: 31, y: 9),
+                                     .init(x: 9, y: 31), .init(x: 31, y: 31)]
+            for location in points {
+                let point = host.convert(location, to: nil)
                 XCTAssertEqual(bridge.mouseDown(at: point, in: window, allowed: true), local && inherited)
                 bridge.mouseUp(at: point, in: window, allowed: true)
             }
-            XCTAssertEqual(activations, local && inherited ? 2 : 0)
+            XCTAssertEqual(activations, local && inherited ? points.count : 0)
         }
     }
 
@@ -347,18 +350,55 @@ final class BrightnessHoverToolTests: XCTestCase {
 
     func testHoldFeedbackSurfaces() throws {
         for isOn in [false, true] {
-            for state in ["idle", "hover", "pressed", "focus", "disabled"] {
-                let host = NSHostingView(rootView:
-                    Image(systemName: isOn ? "lock.fill" : "lock.open")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 24, height: 24)
-                        .modifier(BrightnessHoldAppearance(isOn: isOn, hovered: state == "hover" || state == "disabled",
-                            pressed: state == "pressed", focused: state == "focus", enabled: state != "disabled"))
-                        .padding(8).background(Color(white: 0.11)))
+            let icon = Image(systemName: isOn ? "lock.fill" : "lock.open").frame(width: 24, height: 24)
+            var colors: [String: NSColor] = [:]
+            for state in ["idle", "hover", "pressed", "focus", "hover-focus", "pressed-focus", "key-focus", "disabled"] {
+                let enabled = state != "disabled"
+                let pressed = state.hasPrefix("pressed") || state == "key-focus"
+                let focused = state.hasSuffix("focus")
+                let view = icon.modifier(BrightnessHoldAppearance(isOn: isOn,
+                    hovered: state.hasPrefix("hover") || state.hasPrefix("pressed") || !enabled,
+                    pressed: pressed || !enabled, focused: focused || !enabled, enabled: enabled))
+                let renderer = ImageRenderer(content: view)
+                // Every pixel must belong to the centered symbol, even when the lock has focus.
+                let reference = ImageRenderer(content: icon
+                    .font(.system(size: 11, weight: focused ? .heavy : .semibold))
+                    .foregroundStyle(.white)
+                    .opacity(!enabled ? 0.42 : pressed ? 0.6 : 1))
+                renderer.scale = 2
+                reference.scale = 2
+                let actual = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                let expected = NSBitmapImageRep(cgImage: try XCTUnwrap(reference.cgImage))
+                var difference: CGFloat = 0
+                var strongest = NSColor.clear
+                for y in 0..<48 {
+                    for x in 0..<48 {
+                        let pixel = try XCTUnwrap(actual.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                        let mask = try XCTUnwrap(expected.colorAt(x: x, y: y))
+                        difference = max(difference, abs(pixel.alphaComponent - mask.alphaComponent))
+                        if pixel.alphaComponent > strongest.alphaComponent { strongest = pixel }
+                    }
+                }
+                XCTAssertLessThan(difference, 0.02, "Hold \(isOn), \(state)")
+                colors[state] = strongest
+                let host = NSHostingView(rootView: view.padding(8).background(Color(white: 0.11)))
                 host.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
                 host.layoutSubtreeIfNeeded()
                 try saveProofImage(of: host, named: "hold-\(isOn ? "on" : "off")-\(state)")
             }
+            let rest = try XCTUnwrap(colors["idle"])
+            if isOn {
+                XCTAssertGreaterThan(rest.blueComponent, rest.redComponent + 0.25)
+                XCTAssertGreaterThan(rest.greenComponent, rest.redComponent)
+            } else {
+                XCTAssertEqual(rest.redComponent, 1, accuracy: 0.02)
+                XCTAssertEqual(rest.greenComponent, 1, accuracy: 0.02)
+            }
+            XCTAssertEqual(rest.blueComponent, 1, accuracy: 0.02)
+            for key in ["hover", "hover-focus"] {
+                XCTAssertLessThan(try XCTUnwrap(colors[key]).redComponent, rest.redComponent - 0.12)
+            }
+            XCTAssertEqual(try XCTUnwrap(colors["disabled"]).redComponent, rest.redComponent, accuracy: 0.02)
         }
     }
 

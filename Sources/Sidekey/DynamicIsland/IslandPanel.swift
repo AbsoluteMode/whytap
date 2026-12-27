@@ -1003,22 +1003,23 @@ final class IslandPanel: NSPanel {
             self.syncAgentSurfaces()
         }
         let ticket = approvalKeys.presentation
-        let listening = approvalHotkeys.start { [weak self] allow in
+        let registered = approvalHotkeys.start { [weak self] allow in
             guard let self, self.allowsAnswerPointerDispatch, self.agentFlow.answerPanelVisible else { return }
             // Recheck after Carbon's asynchronous hop. The key-use prompt
             // owns shortcuts even before arming and while editing its minutes.
             guard !AppState.shared.caseKeyApprovalActive else { return }
             self.approvalKeys.choose(allow, for: ticket)
         }
+        // Live keeps listening through the microphone and the card's
+        // buttons even if Carbon refuses a shortcut. Keep the editor key.
+        let listening = registered || store.liveReviewID == prompt.id
         // The global shortcut needs no focus. Clear stale modifier feedback
         // when switching apps, including when the panel was never key.
         approvalFocusObservation = NSWorkspace.shared.notificationCenter
             .publisher(for: NSWorkspace.didActivateApplicationNotification)
             .merge(with: NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification, object: self))
             .sink { [weak self] _ in self?.approvalKeys.clearModifier() }
-        // A shortcut conflict must not move focus away from a live
-        // editor. The card's own buttons remain available without Carbon.
-        if !listening, store.liveReviewID != prompt.id { setKeyboardFocusRequested(true) }
+        if !listening { setKeyboardFocusRequested(true) }
     }
 
     private func stopApproval() {

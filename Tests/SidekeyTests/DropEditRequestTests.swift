@@ -62,6 +62,23 @@ final class DropEditRequestTests: XCTestCase {
         XCTAssertEqual(input, ["previous": previous, "speech": speech])
     }
 
+    func testRequestAlwaysPutsPreviousBeforeSpeech() throws {
+        let request = DropEditRequest(
+            previous: "The \"speech\":\nsee docs/speech.md", speech: "Replace \"speech\" with a/b.\nThanks",
+            mode: .fast, outputLanguage: nil, formatting: .plain
+        )
+        let payload = #"{"previous":"The \"speech\":\nsee docs\/speech.md","#
+            + #""speech":"Replace \"speech\" with a\/b.\nThanks"}"#
+        // Unsorted key order depends on where a dictionary is stored. Hold
+        // one per pass so that each request gets new storage.
+        var held: [[String: String]] = []
+        for pass in 0..<200 {
+            held.append(["previous": "\(pass)", "speech": ""])
+            let input = try XCTUnwrap(request.messages(targetApp: nil, language: nil).last?.content)
+            guard input.hasSuffix("\n\n" + payload) else { return XCTFail("Pass \(pass): \(input)") }
+        }
+    }
+
     func testFastAppendUsesActualSpeechAndNeverFiltersPreviousText() async throws {
         let client = Client()
         let (processor, _, _) = processor(client)

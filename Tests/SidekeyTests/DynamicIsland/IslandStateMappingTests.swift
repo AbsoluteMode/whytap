@@ -167,4 +167,13 @@ final class IslandStateMappingTests: XCTestCase {
             .agentTextInputActive
         )
     }
+
+    // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+    func testRingKeepsListeningWhileTheAgentWorksUnderAHeldKey() {
+        let working = IslandState.from(phase: .idle, agentPhase: .executing)
+        XCTAssertEqual(working.orbMode(phase: .idle, agentPhase: .executing), .agentProcessing)
+        XCTAssertEqual(working.orbMode(phase: .idle, agentPhase: .executing, listening: true), .agentVoice)
+        let dictation = IslandState.from(phase: .verifying, agentPhase: .executing)
+        XCTAssertEqual(dictation.orbMode(phase: .verifying, agentPhase: .executing, listening: true), .dropProcessing)
+    }
 }

@@ -33,6 +33,7 @@ final class AgentLiveSession: ObservableObject {
         var submit: @MainActor (String, UUID, String?) throws -> Void = { _, _, _ in throw LiveFailure.agent }
         var cancel: @MainActor (UUID) -> Void = { _ in }
         var activity: @MainActor (Bool) -> Void = { AppState.shared.agentLiveActive = $0 }
+        var listening: @MainActor (Bool) -> Void = { AppState.shared.agentLiveListening = $0 }
     }
 
     @Published private(set) var phase: Phase = .off
@@ -52,7 +53,20 @@ final class AgentLiveSession: ObservableObject {
     private(set) var session: UUID?
     private var microphoneID: UUID?
     private(set) var pushToTalk = false
-    private(set) var held = false
+    private(set) var held = false {
+        didSet {
+            guard held != oldValue else { return }
+            showKey()
+            if !held, active, let owner {
+                if job == nil { owner.displayLiveInput(phase) } else { owner.displayLiveWork() }
+            }
+        }
+    }
+    /// The ring keeps listening under a held key. Mac control has its own color.
+    private func showKey() {
+        ports.listening(held && !usingMac)
+        if usingMac, active { owner?.displayLiveWork() }
+    }
     private var endingHold = false
     private var heldSelection: String?
     var micPaused: Bool { muted || (pushToTalk && !held) }
@@ -62,6 +76,12 @@ final class AgentLiveSession: ObservableObject {
     private var draining = [LiveTake]()
     private var speech = LiveSpeech()
     private var jobContext: LiveSpeech.Context?
+    /// The hold that carried the latest words of the running job.
+    private var jobInput: UUID?
+    /// The user had already released the key when this job began.
+    private var jobReleased = false
+    /// The last hold in which the user said more than a greeting.
+    private var spokenInput: UUID?
     fileprivate struct Addition {
         let text: String
         let snapshot: LiveScreen.Snapshot
@@ -69,7 +89,7 @@ final class AgentLiveSession: ObservableObject {
     }
     fileprivate var addition: Addition?
     fileprivate var consumed = ""
-    @Published private(set) var usingMac = false
+    @Published private(set) var usingMac = false { didSet { showKey() } }
     private var retryMac = false
     private(set) var retryRequiresHold = false
     fileprivate var automaticShare: UUID?
@@ -198,6 +218,8 @@ final class AgentLiveSession: ObservableObject {
         guard job != nil || !draining.isEmpty || endingHold else { stop(); return }
         // After key-up only packets the user already spoke are left to drain.
         guard microphoneID != nil, !endingHold else { return }
+        // A greeting that opened this hold is no reason to disturb the task.
+        if job != nil { speech.clear() }
         // Behave like a released key, also for a hands-free conversation.
         pushToTalk = true
         muted = false
@@ -442,10 +464,16 @@ final class AgentLiveSession: ObservableObject {
             guard !phrase.isEmpty, snapshot.share == screen.identity, !LiveSpeech.isHesitation(phrase) else { continue }
             if reviewing { interrupt() }
             let context = LiveSpeech.Context(input: head.input, route: screen.route(), share: snapshot.share, app: snapshot.app)
+            // A hold that begins with "hi" or "listen" goes on. Keep the
+            // words for the next phrase or for key-up. Later in the same
+            // hold they can be an answer or a text to type.
+            if holds(head.input), spokenInput != head.input, LiveSpeech.isGreeting(phrase) {
+                speech.remember(speech.joined(phrase, in: context), in: context)
+                continue
+            }
+            spokenInput = head.input
             if job != nil {
-                // Pending instructions must disarm a stale proposal immediately.
-                let prior = addition.map { $0.text + "\n" } ?? ""
-                addition = Addition(text: prior + phrase, snapshot: snapshot, context: context)
+                add(speech.joined(phrase, in: context), snapshot: snapshot, context: context)
             } else {
                 submitSpeech(phrase, snapshot: snapshot, context: context)
             }
@@ -456,8 +484,44 @@ final class AgentLiveSession: ObservableObject {
 
     private func submitSpeech(_ words: String, snapshot: LiveScreen.Snapshot, context: LiveSpeech.Context) {
         guard let request = speech.request(words, in: context) else { return }
+        begin(request, snapshot: snapshot, context: context)
+    }
+
+    private func begin(_ request: String, snapshot: LiveScreen.Snapshot, context: LiveSpeech.Context) {
         jobContext = context
+        jobInput = context.input
+        jobReleased = pushToTalk && !holds(context.input)
         submit(request, typed: false, snapshot: snapshot)
+    }
+
+    private func add(_ words: String, snapshot: LiveScreen.Snapshot, context: LiveSpeech.Context) {
+        // Pending instructions must disarm a stale proposal immediately.
+        let prior = addition.map { $0.text + "\n" } ?? ""
+        addition = Addition(text: prior + words, snapshot: snapshot, context: context)
+    }
+
+    /// The key that recorded this input is still down.
+    private func holds(_ input: UUID?) -> Bool { pushToTalk && held && input != nil && input == microphoneID }
+
+    /// The key is up and every phrase recorded with it has arrived.
+    private func settled(_ input: UUID) -> Bool {
+        pushToTalk && !endingHold && !holds(input) && current?.input != input
+            && !draining.contains { $0.input == input }
+    }
+
+    fileprivate var jobIsHeld: Bool { holds(jobInput) }
+    fileprivate var jobIsReleased: Bool { addition == nil && jobInput.map(settled) == true }
+
+    /// Only key-up ends a request. Hand over whatever still waited for more
+    /// words, so the Agent acts on it or asks about it.
+    // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+    private func deliverReleased() {
+        guard active, !typing, let input = speech.input, settled(input), let words = speech.take(),
+              words.context.route == screen.route() else { return }
+        // The app was read with the words. A new hold may own the current view.
+        let snapshot = LiveScreen.Snapshot(share: screen.identity, frames: [], app: words.context.app)
+        if job != nil { add(words.text, snapshot: snapshot, context: words.context) }
+        else { begin(words.text, snapshot: snapshot, context: words.context) }
     }
 
     private func interrupt() {
@@ -498,6 +562,7 @@ final class AgentLiveSession: ObservableObject {
         guard addition.snapshot.share == screen.identity else { return nil }
         requestedApp = addition.snapshot.app
         if jobContext != addition.context { jobContext = nil }
+        jobInput = addition.context.input
         screen.updateTurn(id, snapshot: addition.snapshot)
         consumed += "\n" + addition.text
         previous = (previous ?? "") + "\n" + addition.text
@@ -590,10 +655,14 @@ final class AgentLiveSession: ObservableObject {
 
     func complete(_ id: UUID, silence: LiveSilence? = nil) {
         guard active, job == id else { return }
-        if silence == .unfinished, !isTypedTurn, let jobContext, let previous {
+        // The key was up before the Agent started, and it still heard no request.
+        let nothing = silence == .unfinished && jobReleased && addition == nil
+        if silence == .unfinished, !isTypedTurn, !nothing, !speech.waiting, let jobContext, let previous {
             speech.remember(previous, in: jobContext)
         }
         jobContext = nil
+        jobInput = nil
+        jobReleased = false
         job = nil
         reviewing = false
         previous = nil
@@ -602,12 +671,17 @@ final class AgentLiveSession: ObservableObject {
         addition = nil
         // A command may have arrived between the final provider event and
         // the controller saving its resume ID. It still needs one delivery.
-        if let queued { submitSpeech(queued.text, snapshot: queued.snapshot, context: queued.context) }
-        else if automaticShare != nil, !speaking { screen.stop(); return }
+        if queued?.context.input != speech.input { deliverReleased() }
+        if let queued {
+            if job == nil { submitSpeech(queued.text, snapshot: queued.snapshot, context: queued.context) }
+            else { add(queued.text, snapshot: queued.snapshot, context: queued.context) }
+        } else if nothing, !held { fail(.unfinished); return }
+        else if job == nil, automaticShare != nil, !speaking { screen.stop(); return }
         rest()
     }
 
     private func rest() {
+        deliverReleased()
         guard active else { return }
         if job == nil, !typing, !speaking, automaticShare != nil { screen.stop(); return }
         if typing { phase = .typing }
@@ -615,10 +689,7 @@ final class AgentLiveSession: ObservableObject {
         else if !draining.isEmpty { phase = .transcribing }
         else if reviewing { phase = .review }
         else if job != nil { phase = .working }
-        else if pushToTalk && !held && !endingHold {
-            // Say so instead of silently dropping half a request.
-            if speech.waiting { fail(.unfinished) } else { stop() }
-        }
+        else if pushToTalk && !held && !endingHold { stop() }
         else { phase = muted ? .muted : .listening }
     }
 
@@ -799,6 +870,11 @@ struct AgentLiveTurn: Equatable {
     }
 
     @MainActor var hasAddition: Bool { current && owner?.addition != nil }
+    /// The user is still holding the key that recorded this request.
+    @MainActor var keyHeld: Bool { !typed && current && owner?.jobIsHeld == true }
+    /// The key is up and nothing more is coming with this request.
+    @MainActor var keyReleased: Bool { !typed && current && owner?.jobIsReleased == true }
+    @MainActor var keyLine: String { keyHeld ? LiveSilence.held : keyReleased ? LiveSilence.released : "" }
     // Wait for actual speech (including a transcript still being finalized).
     // Waiting for key-up would stall every click after the first phrase.
     @MainActor var speaking: Bool { current && owner?.speaking == true }

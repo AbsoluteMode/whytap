@@ -77,7 +77,8 @@ answer and go to the Agent. “Wait” and “pause” never do.
 When a follow-up is not recognized, keep the running answer and ask the
 user to repeat. While the Agent controls the Mac the lost words could have
 been “stop”, so everything still ends. Releasing the key after half a
-request says so instead of dropping it.
+request hands it to the Agent, see
+[Key-up ends the request](2026-12-27-hold-until-release.md).
 
 Closing a task's own share keeps the beginning of the user's next phrase.
 

@@ -77,13 +77,16 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   start a confirmed command while you keep holding the key. You can
   give another command, correct the current task or ask about the result.
   The Agent replies in text and keeps the conversation and working object.
-- Release to stop listening. Whytap finishes any last phrase and lets
-  work continue. Hold again to resume the conversation.
+- Talk for as long as you like. While you hold the key, a pause or a
+  “hello” does not end your request and the ring keeps listening.
+- Release when you have said everything. The Agent then answers, asks about
+  a missing detail or keeps working. Hold again to resume the conversation.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
 
 Pause between thoughts. Whytap ignores common hesitation sounds. The
 Agent can wait for the rest of a sentence or stay quiet for an aside.
+It asks questions back only after you release the key.
 When you speak again, the words appear in the question line while you
 read the answer. Two results can stay on screen together. Try “Why 700?”
 to keep the amount and see the calculation, then “Hide the first answer”.

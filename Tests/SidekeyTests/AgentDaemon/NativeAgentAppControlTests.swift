@@ -1135,6 +1135,99 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+    func testLiveHoldGreetingKeepsRecordingUntilReleaseThenGetsOneReply() async throws {
+        let page = LiveMacPage(), gesture = LiveGestureFixture()
+        var ring: [AgentPhase] = []
+        try await withLiveConversation("Привет !", objects: page.workspace(), script: [final("Привет!")],
+            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture) { mic, live, controller in
+            let watch = AppState.shared.$agentPhase.sink { ring.append($0) }
+            defer { watch.cancel() }
+            await waitFor { mic.turns[0].stopped && live.phase == .listening }
+            XCTAssertTrue(live.held && live.job == nil)
+            XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+            XCTAssertTrue(controller.responseStore.streamingText.isEmpty)
+            XCTAssertEqual(Set(ring), [.voiceRecording])
+            gesture.up?()
+            await waitFor { controller.responseStore.streamingText == "Привет!" && !live.active }
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
+            let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertTrue(body.contains("Привет !\\n\\n[Voice key: released]"))
+            XCTAssertEqual(controller.responseStore.chatTitle, "Привет !")
+            XCTAssertEqual(AppState.shared.agentPhase, .idle)
+        }
+    }
+
+    func testLiveHoldAsksAboutMissingDetailsOnlyAfterReleaseAndNeverLeavesRecording() async throws {
+        let page = LiveMacPage(), gesture = LiveGestureFixture()
+        let question = call("finish_answer", ["status": "needs_clarification", "answer": "Что написать?", "sources": [], "actions": []], id: "ask")
+        var ring: [AgentPhase] = []
+        try await withLiveConversation("Напиши Саше", objects: page.workspace(),
+            script: [question, call("keep_listening", ["reason": "unfinished"], id: "wait"), question],
+            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture) { mic, live, controller in
+            let watch = AppState.shared.$agentPhase.sink { ring.append($0) }
+            defer { watch.cancel() }
+            await waitFor { StubURLProtocol.capturedBodies.count == 1 && live.job == nil && live.phase == .listening }
+            XCTAssertTrue(String(decoding: StubURLProtocol.capturedBodies[0], as: UTF8.self).contains("Напиши Саше\\n\\n[Voice key: held]"))
+            mic.next = "что я опоздаю на"
+            mic.begin()
+            mic.end()
+            await waitFor { StubURLProtocol.capturedBodies.count == 2 && live.job == nil && live.phase == .listening }
+            XCTAssertTrue(live.held)
+            XCTAssertTrue(controller.responseStore.streamingText.isEmpty)
+            XCTAssertNil(controller.responseStore.chatTitle)
+            XCTAssertEqual(Set(ring), [.voiceRecording], "\(ring)")
+            gesture.up?()
+            await waitFor { controller.responseStore.streamingText.contains("Что написать?") && !live.active }
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 3)
+            let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertTrue(body.contains("Напиши Саше что я опоздаю на\\n\\n[Voice key: released]"))
+            XCTAssertFalse(body.contains("[Voice key: held]"))
+        }
+    }
+
+    func testLiveHoldReleasedDuringTheDecisionMakesTheAgentFinishTheSameTurn() async throws {
+        let page = LiveMacPage(), gesture = LiveGestureFixture(), gate = DispatchSemaphore(value: 0)
+        try await withLiveConversation("Расскажи про", objects: page.workspace(),
+            script: [call("keep_listening", ["reason": "unfinished"], id: "wait"), final("Про что рассказать?")],
+            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture, holdFirstResponse: gate) { mic, live, controller in
+            await waitFor { StubURLProtocol.capturedBodies.count == 1 }
+            XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
+            gesture.up?()
+            await waitFor { !live.held && live.phase == .working }
+            XCTAssertEqual(AppState.shared.agentPhase, .executing)
+            gate.signal()
+            await waitFor { controller.responseStore.streamingText == "Про что рассказать?" && !live.active }
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+            XCTAssertTrue(String(decoding: StubURLProtocol.capturedBodies[1], as: UTF8.self).contains(LiveSilence.finished))
+            XCTAssertNil(controller.responseStore.errorMessage)
+        }
+    }
+
+    func testLiveHoldStillWorksAndAnswersWhileTheUserGoesOnTalking() async throws {
+        let page = LiveMacPage(), gesture = LiveGestureFixture()
+        try await withLiveConversation("Сколько будет пятью пять?", objects: page.workspace(),
+            script: [final("25"), final("30")],
+            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture) { mic, live, controller in
+            await waitFor { controller.responseStore.streamingText == "25" && live.job == nil }
+            XCTAssertTrue(live.held)
+            XCTAssertEqual(live.phase, .listening)
+            XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
+            mic.next = "А плюс ещё пять?"
+            mic.begin()
+            mic.end()
+            await waitFor { controller.responseStore.streamingText == "30" && live.job == nil }
+            XCTAssertTrue(live.held)
+            XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
+            XCTAssertEqual(mic.micOpens, 1)
+            let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertEqual(body.components(separatedBy: "[Voice key:").count, 2, "Saved history carries no key state")
+            gesture.up?()
+            await waitFor { !live.active }
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+        }
+    }
+
     func testLiveSpeechPauseMidLaunchOpensBrowserOnceDuringHoldWithoutInference() async throws {
         try await withDefaultBrowser { page, workspace in
             let gesture = LiveGestureFixture()
@@ -1163,8 +1256,13 @@ final class NativeAgentAppControlTests: XCTestCase {
             script: [call("keep_listening", ["reason": "unfinished"], id: "more"), call("text_user", ["text": "Понял."], id: "ok")],
             screen: page.display.screen(), automatic: true, input: .hold) { mic, live, controller in
             await waitFor { page.display.sink != nil }
+            // Mac control has its own ring, also under a held key.
+            XCTAssertEqual(AppState.shared.agentPhase, .executing)
+            XCTAssertFalse(AppState.shared.agentLiveListening)
             try await page.display.send(page.display.frame(0.2))
             await waitFor { live.job == nil && live.phase == .listening }
+            XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
+            XCTAssertTrue(AppState.shared.agentLiveListening)
             XCTAssertEqual(page.display.stops, 1)
             mic.next = "синюю кнопку"
             mic.begin()

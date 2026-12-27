@@ -53,7 +53,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentMacTests.swift
     confirmed_at: 2026-12-26
-related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md]
+related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md]
 ---
 
 # Let the user interrupt an open native Agent conversation
@@ -136,8 +136,9 @@ finished a thought. Skip common fillers locally and hold an unmistakable
 sentence start. For ambiguous speech use the same model call that can
 answer or start work. Accept keep_listening alone before any work.
 Remember only confirmed words for an unfinished thought, up to 16 KiB.
-A different hold, app, route or share discards that continuation. An
-aside contributes no text. Delay the answer reset and history row until
+A different app, route or share discards that continuation. Key-up
+[ends the request](2026-12-27-hold-until-release.md): the waiting words go
+to the Agent. An aside contributes no text. Delay the answer reset and history row until
 a material event arrives. Never suppress a tool failure or a permission.
 
 Reuse the existing question line for partial speech. Keep completed

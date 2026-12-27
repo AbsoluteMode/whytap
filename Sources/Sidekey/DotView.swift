@@ -71,7 +71,7 @@ struct DotView: View {
             case .voiceRecording:
                 return .agentVoice
             case .transcribing, .executing:
-                return .agentProcessing
+                return state.agentLiveListening ? .agentVoice : .agentProcessing
             }
         }
 

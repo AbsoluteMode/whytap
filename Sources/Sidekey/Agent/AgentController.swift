@@ -1061,7 +1061,8 @@ final class AgentController: ObservableObject {
         }
         if liveSession.pushToTalk, liveSession.job == nil {
             switch phase {
-            case .connecting, .listening, .hearing:
+            // A pause under a held key is not the end of the recording.
+            case .connecting, .listening, .hearing, .transcribing where liveSession.held:
                 // The ring follows the live mic. The answer's own status
                 // stays ready, so the renderer keeps both results in place.
                 if state != .voiceRecording || AppState.shared.agentPhase == .transcribing {
@@ -1080,11 +1081,22 @@ final class AgentController: ObservableObject {
             default: break
             }
         }
+        // The Agent may stay silent about this phrase and keep listening.
+        if liveSession.held, phase == .working, state == .voiceRecording { return }
         if state == .voiceRecording {
             setAgentPhase(.idle)
             state = .idle
         }
         if responseStore.streamCompleted, phase == .off { islandAgentFlow?.refreshFromResponseStore() }
+    }
+
+    /// The key came up or the Agent took the Mac. Until then an undecided
+    /// request looks like the recording it is.
+    func displayLiveWork() {
+        guard liveTurn != nil, pendingLiveQuery != nil, state == .voiceRecording else { return }
+        if !responseStore.streamCompleted { responseStore.markLocalStatus(.thinking) }
+        setAgentPhase(.executing)
+        state = .executing
     }
 
     func displayLiveTranscript(_ text: String) {
@@ -1124,7 +1136,7 @@ final class AgentController: ObservableObject {
               let provider = resolveProvider(), provider.id == .native else { throw LiveFailure.agent }
         // A Drop take may be recording: this phrase was finished before it.
         guard !textInputActive, liveTurn == nil,
-              AppState.shared.agentPhase == .idle else { throw LiveFailure.busy }
+              AppState.shared.agentPhase == .idle || (!token.typed && recordingUnderHeldKey) else { throw LiveFailure.busy }
         // Do not inject a new selection, or synthesize Copy on every new sentence.
         guard let app = FocusSnapshot.applicationProvider.frontmostApplication() else { throw LiveFailure.focus }
         let snapshot = FocusSnapshot(targetPID: app.processIdentifier, bundleID: app.bundleIdentifier,
@@ -1133,6 +1145,8 @@ final class AgentController: ObservableObject {
         continueSubmit(AgentShortcuts(text, screenTool: "capture_screen"), snapshot: snapshot,
                        mode: token.typed ? .text : .voice, provider: provider, live: token, interrupted: interrupted)
     }
+
+    private var recordingUnderHeldKey: Bool { liveSession?.held == true && state == .voiceRecording }
 
     func interruptLive(_ id: UUID) {
         guard liveTurn == id else { return }
@@ -1184,12 +1198,20 @@ final class AgentController: ObservableObject {
         activeTurnProvider = nil
         resetTurnTelemetryState()
         if !responseStore.streamCompleted { responseStore.reset() }
-        setAgentPhase(.idle)
-        state = .idle
+        if recordingUnderHeldKey {
+            if !responseStore.streamCompleted { responseStore.markLocalStatus(.recording) }
+        } else {
+            setAgentPhase(.idle)
+            state = .idle
+        }
         completeLive(silence: silence)
     }
 
     private func presentQuery(_ visibleQuery: String, mode: HistoryQueryMode) {
+        if state != .executing {
+            setAgentPhase(.executing)
+            state = .executing
+        }
         responseStore.reset(keepingLiveCards: pendingLiveQuery != nil)
         pendingLiveQuery = nil
         if mode == .voice, let liveSession, liveSession.held {
@@ -1712,6 +1734,8 @@ final class AgentController: ObservableObject {
         invalidateCurrentStream()
         currentSnapshot = snapshot
         snapshotStore.snapshot = snapshot
+        // The ring keeps recording until there is something to show.
+        guard !recordingUnderHeldKey else { return }
         setAgentPhase(.executing)
         state = .executing
     }

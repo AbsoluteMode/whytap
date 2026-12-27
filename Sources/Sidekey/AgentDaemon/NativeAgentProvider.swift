@@ -229,7 +229,7 @@ final class NativeAgentProvider: CLIProvider {
             + (work?.promptInstructions ?? "") + options.liveInstructions
             + (catalog.map { "\n" + NativeAgentSources.prompt($0) } ?? "")
         var model = NativeAgentModel(options: options, key: key, system: baseSystem + "\n" + search.promptLine,
-                                     history: history, prompt: prompt, http: http, usageSink: usageSink,
+                                     history: history, prompt: prompt + (options.liveTurn?.keyLine ?? ""), http: http, usageSink: usageSink,
                                      diagnosticsSink: diagnosticsSink)
         model.promptCacheSession = UUID(uuidString: conversation.id) ?? UUID()
         let cards = options.liveTurn?.cardContext(session: conversation.id)
@@ -313,6 +313,7 @@ final class NativeAgentProvider: CLIProvider {
             if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
         }
         var requestedView = false
+        var toldReleased = false
         var plan = LiveTaskPlan()
         func showFinalPlan(verified: Bool) {
             guard !plan.steps.isEmpty else { return }
@@ -325,7 +326,7 @@ final class NativeAgentProvider: CLIProvider {
             if !model.awaitingContinuation, !model.pendingSearch,
                let words = options.liveTurn?.takeAddition() {
                 work?.followUser()
-                model.appendDirection(words)
+                model.appendDirection(words + (options.liveTurn?.keyLine ?? ""))
             }
             var calls: [NativeAgentToolCall]
             var text = ""
@@ -393,6 +394,13 @@ final class NativeAgentProvider: CLIProvider {
                     throw NativeAgentError.message("The agent returned an invalid listening decision." + warning)
                 }
                 try options.checkLiveTurn()
+                // The key can come up while the model decides to wait.
+                // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+                if silence == .unfinished, !toldReleased, options.liveTurn?.keyReleased == true {
+                    toldReleased = true
+                    append([(call, .init(text: LiveSilence.finished))])
+                    continue
+                }
                 if silence == .aside, !tainted { options.liveTurn?.closeOnCompletion(dismissals) }
                 continuation.yield(.keepListening(silence))
                 return
@@ -490,6 +498,13 @@ final class NativeAgentProvider: CLIProvider {
                 completion = nil
             }
             if let final = completion {
+                // A question back would cut off a user who still holds the
+                // key. The same words return with key-up, or with more words.
+                if final.status == .needs_clarification, options.liveTurn?.keyHeld == true, toolCount == calls.count,
+                   !actionsAttempted, !requestedView, !planning, searchCount == 0 {
+                    continuation.yield(.keepListening(.unfinished))
+                    return
+                }
                 let prompt = prompt + (options.liveTurn?.consumed ?? "")
                 // A click is never a delivery receipt. Allow one verification
                 // step even if the model tried to finish immediately.

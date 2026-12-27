@@ -64,7 +64,8 @@ enum IslandState: Equatable {
     func orbMode(
         phase: AppPhase,
         agentPhase: AgentPhase,
-        activeSourceIsGoogle: Bool = false
+        activeSourceIsGoogle: Bool = false,
+        listening: Bool = false
     ) -> VoiceOrbMode {
         // Google branch: intercept agent phases before the generic mapping.
         // Safe to run before the `.listening` drop-vs-agent split: Drop (hold
@@ -102,7 +103,8 @@ enum IslandState: Equatable {
             case .idle, .recording, .deliveryFailed:
                 // `.deliveryFailed` never maps to `.thinking` (it resolves to
                 // `.idle` in `from(...)`); listed for exhaustiveness.
-                return .agentProcessing
+                // The Agent can work while the user still holds the key.
+                return listening ? .agentVoice : .agentProcessing
             }
         }
     }
@@ -600,7 +602,8 @@ struct IslandView: View {
         islandState.orbMode(
             phase: appState.phase,
             agentPhase: appState.agentPhase,
-            activeSourceIsGoogle: agentFlow.activeSourceIsGoogle
+            activeSourceIsGoogle: agentFlow.activeSourceIsGoogle,
+            listening: appState.agentLiveListening
         )
     }
 

@@ -327,6 +327,18 @@ final class AgentLiveTests: XCTestCase {
                 live.beginHold()
                 await wait("new input") { mic.micOpens == 2 }
                 if reset != "release" { live.complete(id, silence: .unfinished) }
+                // Key-up finished that request. It goes to the Agent whole,
+                // and words from the next hold only follow it.
+                XCTAssertEqual(mic.heard.map(\.0), ["Перешли документ к", "Перешли документ к"])
+                let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+                XCTAssertNotEqual(turn.id, id)
+                XCTAssertTrue(turn.keyReleased)
+                mic.begin()
+                mic.end()
+                await wait("follow-up") { turn.hasAddition }
+                XCTAssertEqual(turn.takeAddition(), mic.next)
+                XCTAssertTrue(turn.keyHeld)
+                continue
             }
             mic.begin()
             mic.end()

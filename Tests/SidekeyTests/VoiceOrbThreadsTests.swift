@@ -5,6 +5,23 @@ import XCTest
 
 @MainActor
 final class VoiceOrbThreadsTests: XCTestCase {
+    func testLiveVoiceAndWorkHaveIndependentMotion() {
+        let quiet = LiveAgentOrb(raw: 0, working: false)
+        XCTAssertEqual(quiet.amplitude, 0)
+        XCTAssertEqual(quiet.energy(voice: 0, elapsed: 1), 0)
+        let work = LiveAgentOrb(raw: 0, working: true)
+        let pulse = work.energy(voice: 0, elapsed: 0)
+        XCTAssertGreaterThan(pulse, 0)
+        XCTAssertGreaterThan(work.energy(voice: 0, elapsed: 0.45), pulse)
+        let soft = LiveAgentOrb(raw: AudioMeter.normalize(dB: -38), working: true)
+        let strong = LiveAgentOrb(raw: AudioMeter.normalize(dB: -20), working: true)
+        XCTAssertGreaterThan(soft.amplitude, 0.15)
+        XCTAssertGreaterThan(strong.amplitude, soft.amplitude)
+        XCTAssertGreaterThan(soft.energy(voice: soft.amplitude, elapsed: 0), pulse)
+        XCTAssertEqual(strong.energy(voice: 1, elapsed: 0.5), 1)
+        XCTAssertEqual(soft.amplitude, LiveAgentOrb(raw: AudioMeter.normalize(dB: -38), working: false).amplitude)
+    }
+
     func testMeterRestoresRelativeAmplitudeAndRejectsRoomTone() {
         let amplitude = VoiceOrbThreads.amplitude(raw:floor:peak:)
         XCTAssertEqual(amplitude(0.06, 0.06, 0.8), 0)

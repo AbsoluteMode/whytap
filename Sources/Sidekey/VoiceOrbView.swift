@@ -309,6 +309,7 @@ struct VoiceOrbView: View {
             // commit 072b66e (alpha leak in the canvas corners caused
             // the original "square halo" regression).
             .mask(softHaloMask)
+            .environment(\.liveAgentOrb, LiveAgentOrb(mode: mode, session: .shared))
             .saturation(tint == nil ? 1 : 0.4)
             .colorMultiply(tint ?? .white)
             .animation(.easeInOut(duration: 0.22), value: mode)

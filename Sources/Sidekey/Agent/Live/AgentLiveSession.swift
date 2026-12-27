@@ -12,21 +12,6 @@ final class AgentLiveSession: ObservableObject {
 
     enum Phase: Equatable {
         case off, connecting, listening, hearing, transcribing, working, review, typing, muted, problem(String)
-
-        var label: String {
-            switch self {
-            case .off: return "Live"
-            case .connecting: return "Connecting…"
-            case .listening: return "Listening"
-            case .hearing: return "Listening…"
-            case .transcribing: return "Finishing…"
-            case .working: return "Working"
-            case .review: return "Review in Agent"
-            case .typing: return "Typing · mic paused"
-            case .muted: return "Microphone off"
-            case .problem(let message): return message
-            }
-        }
     }
 
     struct Ports {
@@ -45,7 +30,6 @@ final class AgentLiveSession: ObservableObject {
         var automaticControl: @MainActor () -> Bool = { false }
         var submit: @MainActor (String, UUID, String?) throws -> Void = { _, _, _ in throw LiveFailure.agent }
         var cancel: @MainActor (UUID) -> Void = { _ in }
-        var visibility: (@MainActor (Bool) -> Void)?
         var activity: @MainActor (Bool) -> Void = { AppState.shared.agentLiveActive = $0 }
     }
 
@@ -101,7 +85,6 @@ final class AgentLiveSession: ObservableObject {
     private var ports: Ports
     private var watchers: Set<AnyCancellable> = []
     private weak var owner: AgentController?
-    private var panel: AgentLivePanel?
     private var reviewing = false
     var canLaunch: Bool { !active && ports.ready() }
 
@@ -158,15 +141,12 @@ final class AgentLiveSession: ObservableObject {
             try controller.submitLive(text, id: id, interrupted: earlier)
         }
         ports.cancel = { [weak controller] id in controller?.interruptLive(id) }
-        if ports.visibility == nil {
-            ports.visibility = { [weak self] show in
-                guard let self else { return }
-                if show {
-                    if panel == nil { panel = AgentLivePanel(session: self) }
-                    panel?.showLive()
-                } else { panel?.orderOut(nil) }
-            }
-        }
+        $phase.removeDuplicates().dropFirst().sink { [weak controller] phase in
+            controller?.displayLiveInput(phase)
+        }.store(in: &watchers)
+        $partial.removeDuplicates().dropFirst().sink { [weak controller] text in
+            controller?.displayLiveTranscript(text)
+        }.store(in: &watchers)
         controller.responseStore.$pendingPermission.map { $0 != nil }.removeDuplicates()
             .sink { [weak self] in self?.review($0) }.store(in: &watchers)
         observeLock(DistributedNotificationCenter.default())
@@ -205,7 +185,6 @@ final class AgentLiveSession: ObservableObject {
             active = true
             session = UUID()
             ports.activity(true)
-            ports.visibility?(true)
         }
         if job == nil { heldSelection = selection }
         if reviewing { interrupt() }
@@ -284,7 +263,6 @@ final class AgentLiveSession: ObservableObject {
         active = true
         session = UUID()
         ports.activity(true)
-        ports.visibility?(true)
         listen(startScreen: usingMac)
     }
 
@@ -471,7 +449,6 @@ final class AgentLiveSession: ObservableObject {
         }
         automaticShare = grant
         usingMac = true
-        ports.visibility?(true)
         guard screen.beginTurn(id, snapshot: .init(share: grant, frames: [], app: app)) else {
             screen.stop()
             throw CancellationError()
@@ -626,7 +603,6 @@ final class AgentLiveSession: ObservableObject {
         usingMac = false
         phase = .off
         if let prior { ports.cancel(prior) }
-        ports.visibility?(false)
         ports.activity(false)
     }
 
@@ -637,7 +613,6 @@ final class AgentLiveSession: ObservableObject {
     private func showProblem(_ message: String) {
         stop()
         phase = .problem(message)
-        ports.visibility?(true)
     }
 }
 

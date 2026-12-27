@@ -222,6 +222,15 @@ struct VoiceOrbView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @ObservedObject private var liveScreen = AgentLiveSession.shared.screen
+
+    // A control grant is independent of the preference and a read-only share.
+    // The extra blue gain keeps the dimmer strands visible after desaturation.
+    static func controlTint(for mode: VoiceOrbMode, screen: LiveScreen) -> Color? {
+        guard mode == .agentProcessing, screen.computer != nil else { return nil }
+        return Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1)
+    }
+
     /// Per-session epoch used to anchor TimelineView's `time` to a
     /// session-relative value instead of `Date()` wall-clock.
     ///
@@ -266,6 +275,7 @@ struct VoiceOrbView: View {
             let time = reduceMotion ? 0 : (absoluteTime - referenceTime)
             let energy = Self.displayEnergy(levels: levels, time: time, mode: mode)
             let palette = Self.paletteFlavor(for: mode, isDarkBackground: isDarkBackground)
+            let tint = Self.controlTint(for: mode, screen: liveScreen)
 
             // Throttled animation probe (DEBUG only).
             let _ = debugProbe(time: time, energy: energy)
@@ -297,6 +307,8 @@ struct VoiceOrbView: View {
             // commit 072b66e (alpha leak in the canvas corners caused
             // the original "square halo" regression).
             .mask(softHaloMask)
+            .saturation(tint == nil ? 1 : 0.4)
+            .colorMultiply(tint ?? .white)
             .animation(.easeInOut(duration: 0.22), value: mode)
             .animation(.easeInOut(duration: 0.30), value: palette)
             .allowsHitTesting(false)

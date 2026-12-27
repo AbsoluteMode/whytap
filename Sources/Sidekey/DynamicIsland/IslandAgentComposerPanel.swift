@@ -22,12 +22,6 @@ final class IslandAgentComposerPanel: NSPanel {
     private var submitHandler: (String) -> Void = { _ in }
     private var cancelHandler: () -> Void = {}
     private var textChangedHandler: (String) -> Void = { _ in }
-    private lazy var liveButton = FirstClickHostingView(rootView: LiveComposerButton { [weak self] in
-        guard let self, isVisible, textView.string.isEmpty, offersLive else { return }
-        cancelAndHide()
-        AgentLiveSession.shared.start()
-    })
-
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
 
@@ -88,7 +82,6 @@ final class IslandAgentComposerPanel: NSPanel {
         setFrame(targetFrame, display: false)
         layoutComposerSubviews()
 
-        configureLiveButton(placeholder: placeholder, available: AgentLiveSession.shared.canLaunch)
         // Same overlay pattern as the old bottom-centre AgentPanel: stay
         // non-activating so the panel joins the current full-screen Space
         // instead of pulling Whytap into a different Space.
@@ -134,10 +127,6 @@ final class IslandAgentComposerPanel: NSPanel {
         rootView.autoresizingMask = [.width, .height]
         rootView.addSubview(scrollView)
         rootView.addSubview(placeholderLabel)
-        liveButton.sizingOptions = []
-        liveButton.autoresizingMask = [.minXMargin, .minYMargin, .maxYMargin]
-        liveButton.isHidden = true
-        rootView.addSubview(liveButton)
     }
 
     private func configureTextView() {
@@ -155,7 +144,6 @@ final class IslandAgentComposerPanel: NSPanel {
         textView.onTextChanged = { [weak self] in
             guard let self else { return }
             placeholderLabel.isHidden = !textView.string.isEmpty
-            liveButton.isHidden = !textView.string.isEmpty || !offersLive
             textChangedHandler(textView.string)
         }
 
@@ -294,21 +282,6 @@ final class IslandAgentComposerPanel: NSPanel {
         if let monitor = localMouseMonitor {
             NSEvent.removeMonitor(monitor)
             localMouseMonitor = nil
-        }
-    }
-
-    private var offersLive = false
-
-    func configureLiveButton(placeholder: String, available: Bool) {
-        offersLive = placeholder == IslandAgentWingView.composerPlaceholder && available
-        liveButton.isHidden = !offersLive || !textView.string.isEmpty
-        guard offersLive else { return }
-        let bounds = rootView.bounds
-        let width = LiveComposerButton.width
-        let x = bounds.width - width - 6
-        liveButton.frame = NSRect(x: x, y: floor(bounds.midY - 11), width: width, height: 22)
-        if x < placeholderLabel.frame.minX + placeholderLabel.intrinsicContentSize.width + 4 {
-            placeholderLabel.stringValue = "Ask…"
         }
     }
 

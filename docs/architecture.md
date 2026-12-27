@@ -2970,10 +2970,12 @@ whytap-shot-ocr helper can repeat local recognition in a fresh process.
 AgentLiveSession owns microphone and conversation lifetimes separately.
 AgentController connects the held voice shortcut to beginHold and endHold.
 The release closes hardware, drains buffered audio, seals the utterance
-and sends the final transcript. The text shortcut and the hands-free Live
-button use the same native turn machinery. TranscriptionSessionFactory.makeLive
-uses the selected Agent voice route. LiveSpeechGate detects speech locally
-in 20 ms frames and performs silence-based turn detection only hands-free.
+and sends the final transcript. The text shortcut uses the same native
+turn machinery. TranscriptionSessionFactory.makeLive uses the selected
+Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
+AgentController routes held input and partial text to the usual Agent
+surface. VoiceOrbView observes LiveScreen and tints the processing ring
+blue only while the screen has a computer control grant.
 
 AgentLiveTurn binds one job to the conversation and its optional share.
 With Computer Use allowed, a direct UI instruction or the use_computer

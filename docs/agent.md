@@ -80,9 +80,6 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   Replies appear as text.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
-- For hands-free use, tap **Right Command** and choose **Live** in the empty
-  field. A pause finishes a phrase. The microphone stays open until mute,
-  typing, Stop or a new held request. A nearby voice can trigger a command.
 
 With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
 open the default browser locally. Ask for Safari by name to open Safari.
@@ -103,26 +100,18 @@ appears. A speech recognition error or misleading page can affect a step.
 
 1. Open a page on that display. Hold **Right Command**, say “Take the
    total from the last invoice and put it in Amount on the form” and release.
-   The Agent can request the screen when it needs to work on the page.
-2. The panel shows **Computer Use**, the provider and the current action.
-   A click shows its position in points from the top left of the display.
+2. The Agent ring turns blue when the Agent takes control of the Mac.
    The Agent can click either mouse button, scroll, read visible controls
-   and type into a focused field. A reply stays in Whytap.
+   and type into a focused field. The reply stays in Whytap.
 3. Hold again to add “Use the December invoice” or ask to submit the form.
-   Say “Wait” to interrupt pending work. Press **Stop** to cancel the task.
-   An action already performed cannot be undone this way.
-4. The automatic share ends with the task. Ask a follow-up using the same
-   shortcut. Only work that needs the screen opens it again.
-
-The ordinary **Share screen** button in Live gives visual context without
-direct control. Use it to compare two views or to ask for a screenshot of
-a temporary menu. Click **Sharing** or **Computer Use** to stop capture and
-cancel the attached request. Muting alone leaves a running task active.
-The keyboard button uses the same text field and pauses speech input.
+   Say “Wait” to interrupt pending work. An action already performed cannot
+   be undone this way.
+4. The automatic share ends with the task and the ring resumes its usual
+   appearance. Follow up in the same conversation.
 
 Saying “stop” or “стоп” alone ends the conversation once recognized.
-A failed transcription stops Live. Holding the shortcut again starts a
-new take. Drop, switching providers, lock and sleep also stop the session.
+A failed transcription ends the session. Holding the shortcut again starts
+a new take. Drop, switching providers, lock and sleep also stop the session.
 See [privacy](privacy.md#live-conversations-and-editable-results) for
 details about what goes to a provider.
 

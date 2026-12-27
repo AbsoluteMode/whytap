@@ -1145,6 +1145,8 @@ final class NativeAgentAppControlTests: XCTestCase {
         try await withLiveConversation("Нажми на вкладку формы", objects: page.workspace(), script: plan,
             screen: page.display.screen(), automatic: true, hold: true, gesture: gesture) { mic, live, controller in
             await waitFor { page.display.sink != nil }
+            XCTAssertEqual(AppState.shared.agentPhase, .executing)
+            XCTAssertNotNil(VoiceOrbView.controlTint(for: .agentProcessing, screen: live.screen))
             XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
             XCTAssertNil(mic.output)
             try await page.display.send(page.display.frame(0.2))
@@ -1154,13 +1156,16 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(page.display.stops, 1)
             XCTAssertNil(live.screen.identity)
             XCTAssertFalse(live.usingMac)
+            XCTAssertNil(VoiceOrbView.controlTint(for: .agentProcessing, screen: live.screen))
             mic.next = "А как называлась вкладка?"
             gesture.snapshot()
             gesture.down?()
             await waitFor { mic.output != nil }
+            XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
             mic.begin()
             gesture.up?()
             await waitFor { !live.active }
+            XCTAssertEqual(AppState.shared.agentPhase, .idle)
             XCTAssertEqual(controller.responseStore.streamingText, "Форма.")
             let bodies = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
             XCTAssertEqual(try liveImageCounts(), [1, 1, 0])

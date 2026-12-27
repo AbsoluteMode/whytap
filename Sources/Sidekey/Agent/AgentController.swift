@@ -1048,6 +1048,41 @@ final class AgentController: ObservableObject {
         return options.allowActions && options.onlyTools == nil && options.codexReadOnly == nil
     }
 
+    // A held command uses the normal Agent ring and transcript. A follow-up
+    // during execution must not replace the current task's progress or answer.
+    func displayLiveInput(_ phase: AgentLiveSession.Phase) {
+        guard liveTurn == nil, !textInputActive, let liveSession else { return }
+        if case .problem(let message) = phase {
+            islandAgentFlow?.sttFailed(message: message)
+            return
+        }
+        if liveSession.pushToTalk, liveSession.job == nil {
+            switch phase {
+            case .connecting, .listening, .hearing:
+                if state != .voiceRecording {
+                    responseStore.markLocalStatus(.recording)
+                    setAgentPhase(.voiceRecording)
+                    state = .voiceRecording
+                }
+                return
+            case .transcribing:
+                responseStore.markLocalStatus(.transcribing)
+                setAgentPhase(.transcribing)
+                return
+            default: break
+            }
+        }
+        if state == .voiceRecording {
+            setAgentPhase(.idle)
+            state = .idle
+        }
+    }
+
+    func displayLiveTranscript(_ text: String) {
+        guard state == .voiceRecording, liveSession?.held == true else { return }
+        islandAgentFlow?.transcriptUpdated(text)
+    }
+
     func appendLiveInstruction(_ id: UUID, text: String) {
         guard liveTurn == id else { return }
         updateActiveRowQueryText(text)

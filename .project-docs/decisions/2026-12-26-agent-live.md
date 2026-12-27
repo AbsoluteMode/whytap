@@ -57,14 +57,12 @@ cannot end a held command on silence. A second hold can update the same
 job. Tapping opens the ordinary text field without starting audio.
 A failed hold can only restart by a fresh gesture.
 
-Offer one Live button in the empty native Agent composer for hands-free
-input. Detect speech locally in 20 ms frames. In hands-free mode finish
-after 720 ms of silence or 420 ms during Computer Use. Keep a 280 ms lead-in. A soft first syllable can
+Keep the existing Agent composer and voice indicator. Detect speech
+locally in 20 ms frames. Keep a 280 ms lead-in. A soft first syllable can
 precede a louder one, so look back up to 640 ms for signal. The selected
 speech route receives detected segments. The native Agent receives only
 completed utterances. Replies and confirmed action receipts appear as text.
-The keyboard control uses the existing Agent composer. Release the mic
-while typing and resume its prior state on submit or cancellation.
+A tap uses the existing text field. Release the mic while typing.
 
 The user wanted to point at the screen and continue speaking while the
 agent works. [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos)

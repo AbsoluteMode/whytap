@@ -36,7 +36,6 @@ final class LiveFixtures: LiveMicrophone {
     var turns: [FakeRealtimeVoiceSession] = []
     var sources: [LiveUtterance] = []
     var activity: [Bool] = []
-    var visibility: [Bool] = []
     var permission = true
     var ready = true
     var automatic = false
@@ -68,7 +67,6 @@ final class LiveFixtures: LiveMicrophone {
             automaticControl: { self.automatic },
             submit: { self.heard.append(($0, $1, $2)) },
             cancel: { self.cancelled.append($0) },
-            visibility: { self.visibility.append($0) },
             activity: { self.activity.append($0) }
         ), screen: screen)
     }
@@ -89,6 +87,42 @@ final class AgentLiveTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(3))
         }
         XCTFail("Timed out waiting for " + description, file: file, line: line)
+    }
+
+    func testHeldVoiceKeepsOriginalTranscriptAndCancelWithoutAnotherPanel() async throws {
+        let savedPhase = AppState.shared.agentPhase
+        let savedDrop = AppState.shared.phase
+        AppState.shared.phase = .idle
+        AppState.shared.agentPhase = .idle
+        defer { AppState.shared.agentPhase = savedPhase; AppState.shared.phase = savedDrop }
+
+        let mic = LiveFixtures()
+        let live = mic.session()
+        let response = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: response, agentProviderBrand: { nil })
+        let provider = NativeAgentProvider()
+        let controller = AgentController(gestureMonitor: LiveGestureFixture(), snapshotProvider: { nil },
+            resolveProvider: { provider }, responseStore: response, agentEnabled: { true }, islandAgentFlow: flow)
+        live.install(controller)
+        defer { live.stop() }
+        live.beginHold()
+        await wait("microphone") { live.phase == .listening }
+        XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
+        mic.begin()
+        await wait("listening") { live.phase == .hearing && mic.turns.first?.onTranscriptUpdate != nil }
+        mic.turns.first?.onTranscriptUpdate?("Открой вкладку")
+        await wait("Agent transcript") { flow.wing == .recording(transcript: "Открой вкладку") }
+        controller.cancelAgentFlowFromIsland()
+        XCTAssertNil(mic.output)
+        XCTAssertEqual(live.phase, .off)
+        XCTAssertEqual(flow.wing, .hidden)
+        XCTAssertEqual(AppState.shared.agentPhase, .idle)
+        live.beginHold()
+        await wait("second microphone") { live.phase == .listening }
+        live.endHold()
+        await wait("empty hold") { !live.active }
+        XCTAssertEqual(flow.wing, .hidden)
+        XCTAssertEqual(AppState.shared.agentPhase, .idle)
     }
 
     func testHeldSpeechCommitsOnReleaseAndContinuesTheSameJobWithASecondHold() async throws {
@@ -195,7 +229,7 @@ final class AgentLiveTests: XCTestCase {
             build: { DirectProviderStreamingSession(audioEngine: $0, adapter: adapter,
                                                      language: "ru", terms: ["Whytap"], resilient: false) },
             ready: { true }, submit: { text, _, _ in response.append(text) },
-            visibility: { _ in }, activity: { _ in }))
+            activity: { _ in }))
         defer { session.stop() }
         session.start()
         await wait("open") { mic.output != nil }
@@ -296,7 +330,6 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(fixture.heard.count, 2)
         XCTAssertEqual(fixture.cancelled, [fixture.heard[1].1])
         XCTAssertEqual(fixture.activity, [true, false])
-        XCTAssertEqual(fixture.visibility, [true, false])
         XCTAssertEqual(fixture.micOpens, 1)
         XCTAssertNil(fixture.output)
     }
@@ -375,7 +408,7 @@ final class AgentLiveTests: XCTestCase {
         session.start()
         await wait("retry") { session.phase == .listening }
         XCTAssertEqual(fixture.micOpens, 1)
-        XCTAssertEqual(fixture.visibility.last, true)
+        XCTAssertNotNil(fixture.output)
     }
 
     func testLockEndsConversationAndRevokesOpenPrompt() async throws {

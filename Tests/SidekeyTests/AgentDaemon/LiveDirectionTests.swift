@@ -128,7 +128,7 @@ final class LiveDirectionTests: XCTestCase {
         let live = AgentLiveSession(ports: .init(microphone: { mic }, permission: { true },
             build: { _ in let task = HeldVoice(); tasks.append(task); return task },
             ready: { true }, submit: { mic.heard.append(($0, $1, $2)) },
-            visibility: { _ in }, activity: { _ in }), screen: feed.screen())
+            activity: { _ in }), screen: feed.screen())
         defer { live.stop() }
         live.start(usingMac: true)
         await wait { feed.sink != nil }

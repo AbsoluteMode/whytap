@@ -368,8 +368,7 @@ Cancel and sleep stop capture and cancel requests. See [translation](translation
 
 Hold the built-in Agent voice shortcut to speak. Releasing it closes the
 microphone and finishes the request. Tapping the text shortcut opens the
-field without starting the microphone. Choosing **Live** in that field
-starts hands-free listening. Nearby speech can trigger a turn.
+field without starting the microphone.
 Whytap detects speech on the Mac. The selected speech route processes the
 detected segments, including a short lead-in. With your key the speech
 provider receives that audio. Local recognition runs on the Mac.
@@ -378,18 +377,15 @@ continuous Live recording.
 
 **Computer Use** is off on a new installation. If enabled with Agent actions,
 a spoken or typed task can start screen sharing and immediate control.
-The panel indicates when the screen is in use. The share ends when the task
-finishes or you stop it. With **Share screen** you can separately provide
-visual context in Live. This manual share does not grant direct control.
+The existing Agent ring turns blue while the Agent has control. Sharing
+ends with the task or when you stop it.
 
 ScreenCaptureKit captures one display locally with the pointer at up to
-10 frames per second during control or six for a manual share. The filter
-excludes this Whytap process. Other apps, notifications and private
-content can appear. The stream includes no camera or audio. During control
-the model gets the current view at each step. A manual share can supply
-two views of the command and one later update. A requested Shot or other
-tool can supply an additional image. There are no model requests just to
-watch an idle screen.
+10 frames per second during control. The filter excludes this Whytap
+process. Other apps, notifications and private content can appear. The
+stream includes no camera or audio. The model gets the current view at
+each step. A requested Shot or other tool can supply an additional image.
+There are no model requests just to watch an idle screen.
 
 The built-in Agent can handle a simple Live request to open an app
 locally without sending an Agent model request. The selected speech
@@ -406,8 +402,7 @@ require the general clipboard. Page content and speech recognition can
 mislead a model. Use this mode only while you can watch the result.
 Separate permissions for service connectors continue to apply.
 
-Click **Sharing** or **Computer Use** to stop capture and direct control.
-Mute closes the microphone. **Stop** ends both inputs and pending actions.
+Turning off Computer Use in Agent settings stops automatic control.
 A display or model change ends the share.
 Screen contents already sent cannot be recalled. Stream frames are held in
 memory and omitted from the saved conversation and logs. A requested Shot

@@ -38,16 +38,14 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Agent — text",
-                detail: "\(configuration.agentTextShortcut.title) — tap to type. Choose Live for hands-free speech.",
+                detail: "\(configuration.agentTextShortcut.title) — tap to open the input panel and type.",
                 iconName: "sparkles",
                 prefix: nil,
                 contents: configuration.agentTextShortcut.contents
             ),
             HelpHotkeyRowSpec(
                 title: "Agent — voice",
-                detail: configuration.agentVoiceGesture == .hold
-                    ? "\(configuration.agentVoiceShortcut.title) — hold to speak, release to send. Hold again to continue."
-                    : "\(configuration.agentVoiceShortcut.title) — toggle voice command.",
+                detail: "\(configuration.agentVoiceShortcut.title) — \(configuration.agentVoiceGesture.voiceTitle.lowercased()) voice command.",
                 iconName: "waveform",
                 prefix: nil,
                 contents: configuration.agentVoiceShortcut.contents

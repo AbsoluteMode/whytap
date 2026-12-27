@@ -1,0 +1,19 @@
+{
+  "seed": 4287,
+  "splitSeed": 741930,
+  "steps": [
+    126,
+    252,
+    378,
+    504
+  ],
+  "primary": "Count complete triplets: exact clean unchanged, both dirty versions restored to same words as clean (ignore punctuation, case, yo/e; term must occur verbatim on Vocab items). All three must pass.",
+  "selection": "One common step maximizing pooled A+B dev complete triplets. Ties: fewer spurious dictionary insertions, then more unchanged clean, then earlier step. No test access for selection.",
+  "secondary": "Exact output, useful Vocab recall, unneeded insertions, erroneous keep. Two independent blind grades of readiness and serious errors on 59 historical dictations; blind fact check on 16 long minimal pairs. No release on the basis of short test alone.",
+  "files": {
+    "cases.jsonl": "c75ac4903ccd4da4f8c7b799264a1492a7a8f3b12b0cbe6943eea2a4e537ebb2",
+    "train_delta.jsonl": "2715df4a0f4bf0abb617b0f4f0967d24130e3e0a12825bc34c8e6a675bea28cd",
+    "train.json": "7dd0723311fa08d95c5c9ee7bf593a8daf6b905394735aa9ea3b63cebda10e51",
+    "abtrain.py": "5193942f3cad1bf6b8ee88f057865a0ae5eade3f4b6e8d5ef284d70c9149b56e"
+  }
+}

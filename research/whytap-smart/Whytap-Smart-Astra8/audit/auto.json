@@ -1,0 +1,1015 @@
+{
+  "R": {
+    "authored": {
+      "n": 273,
+      "exact": 89,
+      "words": 146,
+      "valid": 273,
+      "unchanged": 68,
+      "passed": 41,
+      "extra": 7,
+      "term": 42,
+      "structured": 98,
+      "layout": 10,
+      "truncated": 0
+    },
+    "dirty": {
+      "n": 243,
+      "exact": 59,
+      "words": 116,
+      "valid": 243,
+      "unchanged": 38,
+      "passed": 12,
+      "extra": 7,
+      "term": 42,
+      "structured": 98,
+      "layout": 10,
+      "truncated": 0
+    },
+    "pairs": 111,
+    "pairsExact": 23,
+    "pairsWords": 48,
+    "collapsed": 0,
+    "replay": {
+      "n": 47,
+      "exact": 40,
+      "words": 42,
+      "valid": 47,
+      "unchanged": 40,
+      "passed": 19,
+      "extra": 1,
+      "term": 0,
+      "structured": 19,
+      "layout": 19,
+      "truncated": 0
+    },
+    "multiline": {
+      "n": 98,
+      "exact": 1,
+      "words": 27,
+      "valid": 98,
+      "unchanged": 31,
+      "passed": 6,
+      "extra": 2,
+      "term": 0,
+      "structured": 98,
+      "layout": 10,
+      "truncated": 0
+    },
+    "kind": {
+      "term": {
+        "n": 45,
+        "exact": 29,
+        "words": 32,
+        "valid": 45,
+        "unchanged": 3,
+        "passed": 3,
+        "extra": 0,
+        "term": 42,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "keep": {
+        "n": 36,
+        "exact": 12,
+        "words": 23,
+        "valid": 36,
+        "unchanged": 2,
+        "passed": 1,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "long": {
+        "n": 98,
+        "exact": 1,
+        "words": 27,
+        "valid": 98,
+        "unchanged": 31,
+        "passed": 6,
+        "extra": 2,
+        "term": 0,
+        "structured": 98,
+        "layout": 10,
+        "truncated": 0
+      },
+      "fix": {
+        "n": 64,
+        "exact": 17,
+        "words": 34,
+        "valid": 64,
+        "unchanged": 2,
+        "passed": 2,
+        "extra": 5,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "pass": {
+        "n": 30,
+        "exact": 30,
+        "words": 30,
+        "valid": 30,
+        "unchanged": 30,
+        "passed": 29,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      }
+    },
+    "stratum": {
+      "unseen_domain": {
+        "n": 231,
+        "exact": 88,
+        "words": 140,
+        "valid": 231,
+        "unchanged": 59,
+        "passed": 41,
+        "extra": 5,
+        "term": 42,
+        "structured": 56,
+        "layout": 5,
+        "truncated": 0
+      },
+      "long_holdout": {
+        "n": 42,
+        "exact": 1,
+        "words": 6,
+        "valid": 42,
+        "unchanged": 9,
+        "passed": 0,
+        "extra": 2,
+        "term": 0,
+        "structured": 42,
+        "layout": 5,
+        "truncated": 0
+      }
+    },
+    "plain": {
+      "n": 122,
+      "exact": 38,
+      "words": 62,
+      "valid": 122,
+      "unchanged": 0,
+      "passed": 0,
+      "extra": 6,
+      "term": 32,
+      "structured": 3,
+      "layout": 0,
+      "truncated": 0
+    },
+    "punctuated": {
+      "n": 122,
+      "exact": 43,
+      "words": 66,
+      "valid": 122,
+      "unchanged": 7,
+      "passed": 6,
+      "extra": 4,
+      "term": 29,
+      "structured": 3,
+      "layout": 0,
+      "truncated": 0
+    },
+    "real": {
+      "clean": {
+        "n": 17,
+        "exact": 16,
+        "words": 17,
+        "valid": 17,
+        "unchanged": 16,
+        "passed": 12,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "dirty": {
+        "n": 42,
+        "exact": 1,
+        "words": 1,
+        "valid": 42,
+        "unchanged": 13,
+        "passed": 6,
+        "extra": 0,
+        "term": 0,
+        "structured": 3,
+        "layout": 0,
+        "truncated": 0
+      },
+      "medianSeconds": 2.098,
+      "sameBefore": 58
+    },
+    "triples": {
+      "n": 60,
+      "complete": 43,
+      "exact": 38,
+      "unwanted": 0,
+      "clean": {
+        "ok": 60,
+        "kept": 60,
+        "exact": 60,
+        "term": 20,
+        "unwanted": 0
+      },
+      "dirty": {
+        "ok": 45,
+        "kept": 14,
+        "exact": 45,
+        "term": 12,
+        "unwanted": 0
+      },
+      "plain": {
+        "ok": 53,
+        "kept": 0,
+        "exact": 48,
+        "term": 18,
+        "unwanted": 0
+      }
+    },
+    "old": {
+      "n": 72,
+      "exact": 31,
+      "words": 34,
+      "valid": 72,
+      "unchanged": 31,
+      "passed": 17,
+      "extra": 0,
+      "term": 0,
+      "structured": 1,
+      "layout": 0,
+      "truncated": 0
+    },
+    "all": {
+      "n": 785,
+      "invalid": 0,
+      "truncated": 0
+    }
+  },
+  "S": {
+    "authored": {
+      "n": 273,
+      "exact": 103,
+      "words": 149,
+      "valid": 273,
+      "unchanged": 68,
+      "passed": 48,
+      "extra": 4,
+      "term": 36,
+      "structured": 98,
+      "layout": 51,
+      "truncated": 0
+    },
+    "dirty": {
+      "n": 243,
+      "exact": 73,
+      "words": 119,
+      "valid": 243,
+      "unchanged": 38,
+      "passed": 19,
+      "extra": 4,
+      "term": 36,
+      "structured": 98,
+      "layout": 51,
+      "truncated": 0
+    },
+    "pairs": 111,
+    "pairsExact": 27,
+    "pairsWords": 48,
+    "collapsed": 0,
+    "replay": {
+      "n": 47,
+      "exact": 43,
+      "words": 45,
+      "valid": 47,
+      "unchanged": 43,
+      "passed": 27,
+      "extra": 0,
+      "term": 0,
+      "structured": 19,
+      "layout": 19,
+      "truncated": 0
+    },
+    "multiline": {
+      "n": 98,
+      "exact": 7,
+      "words": 32,
+      "valid": 98,
+      "unchanged": 29,
+      "passed": 12,
+      "extra": 0,
+      "term": 0,
+      "structured": 98,
+      "layout": 51,
+      "truncated": 0
+    },
+    "kind": {
+      "term": {
+        "n": 45,
+        "exact": 28,
+        "words": 30,
+        "valid": 45,
+        "unchanged": 4,
+        "passed": 4,
+        "extra": 0,
+        "term": 36,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "keep": {
+        "n": 36,
+        "exact": 14,
+        "words": 21,
+        "valid": 36,
+        "unchanged": 3,
+        "passed": 1,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "long": {
+        "n": 98,
+        "exact": 7,
+        "words": 32,
+        "valid": 98,
+        "unchanged": 29,
+        "passed": 12,
+        "extra": 0,
+        "term": 0,
+        "structured": 98,
+        "layout": 51,
+        "truncated": 0
+      },
+      "fix": {
+        "n": 64,
+        "exact": 24,
+        "words": 36,
+        "valid": 64,
+        "unchanged": 2,
+        "passed": 2,
+        "extra": 4,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "pass": {
+        "n": 30,
+        "exact": 30,
+        "words": 30,
+        "valid": 30,
+        "unchanged": 30,
+        "passed": 29,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      }
+    },
+    "stratum": {
+      "unseen_domain": {
+        "n": 231,
+        "exact": 100,
+        "words": 137,
+        "valid": 231,
+        "unchanged": 58,
+        "passed": 45,
+        "extra": 4,
+        "term": 36,
+        "structured": 56,
+        "layout": 24,
+        "truncated": 0
+      },
+      "long_holdout": {
+        "n": 42,
+        "exact": 3,
+        "words": 12,
+        "valid": 42,
+        "unchanged": 10,
+        "passed": 3,
+        "extra": 0,
+        "term": 0,
+        "structured": 42,
+        "layout": 27,
+        "truncated": 0
+      }
+    },
+    "plain": {
+      "n": 122,
+      "exact": 40,
+      "words": 63,
+      "valid": 122,
+      "unchanged": 0,
+      "passed": 0,
+      "extra": 6,
+      "term": 32,
+      "structured": 3,
+      "layout": 0,
+      "truncated": 0
+    },
+    "punctuated": {
+      "n": 122,
+      "exact": 50,
+      "words": 65,
+      "valid": 122,
+      "unchanged": 9,
+      "passed": 7,
+      "extra": 3,
+      "term": 24,
+      "structured": 3,
+      "layout": 0,
+      "truncated": 0
+    },
+    "real": {
+      "clean": {
+        "n": 17,
+        "exact": 16,
+        "words": 17,
+        "valid": 17,
+        "unchanged": 16,
+        "passed": 13,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "dirty": {
+        "n": 42,
+        "exact": 1,
+        "words": 1,
+        "valid": 42,
+        "unchanged": 17,
+        "passed": 7,
+        "extra": 0,
+        "term": 0,
+        "structured": 3,
+        "layout": 1,
+        "truncated": 0
+      },
+      "medianSeconds": 2.202
+    },
+    "triples": {
+      "n": 60,
+      "complete": 39,
+      "exact": 35,
+      "unwanted": 0,
+      "clean": {
+        "ok": 60,
+        "kept": 60,
+        "exact": 60,
+        "term": 20,
+        "unwanted": 0
+      },
+      "dirty": {
+        "ok": 41,
+        "kept": 19,
+        "exact": 41,
+        "term": 11,
+        "unwanted": 0
+      },
+      "plain": {
+        "ok": 54,
+        "kept": 0,
+        "exact": 50,
+        "term": 18,
+        "unwanted": 0
+      }
+    },
+    "old": {
+      "n": 72,
+      "exact": 29,
+      "words": 31,
+      "valid": 72,
+      "unchanged": 36,
+      "passed": 25,
+      "extra": 0,
+      "term": 0,
+      "structured": 1,
+      "layout": 1,
+      "truncated": 0
+    },
+    "all": {
+      "n": 785,
+      "invalid": 0,
+      "truncated": 0
+    }
+  },
+  "M": {
+    "authored": {
+      "n": 273,
+      "exact": 112,
+      "words": 154,
+      "valid": 273,
+      "unchanged": 52,
+      "passed": 42,
+      "extra": 5,
+      "term": 38,
+      "structured": 98,
+      "layout": 72,
+      "truncated": 0
+    },
+    "dirty": {
+      "n": 243,
+      "exact": 82,
+      "words": 124,
+      "valid": 243,
+      "unchanged": 22,
+      "passed": 14,
+      "extra": 5,
+      "term": 38,
+      "structured": 98,
+      "layout": 72,
+      "truncated": 0
+    },
+    "pairs": 111,
+    "pairsExact": 31,
+    "pairsWords": 51,
+    "collapsed": 0,
+    "replay": {
+      "n": 47,
+      "exact": 44,
+      "words": 45,
+      "valid": 47,
+      "unchanged": 44,
+      "passed": 29,
+      "extra": 0,
+      "term": 0,
+      "structured": 19,
+      "layout": 19,
+      "truncated": 0
+    },
+    "multiline": {
+      "n": 98,
+      "exact": 10,
+      "words": 33,
+      "valid": 98,
+      "unchanged": 16,
+      "passed": 11,
+      "extra": 2,
+      "term": 0,
+      "structured": 98,
+      "layout": 72,
+      "truncated": 0
+    },
+    "kind": {
+      "term": {
+        "n": 45,
+        "exact": 30,
+        "words": 32,
+        "valid": 45,
+        "unchanged": 4,
+        "passed": 3,
+        "extra": 0,
+        "term": 38,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "keep": {
+        "n": 36,
+        "exact": 15,
+        "words": 21,
+        "valid": 36,
+        "unchanged": 2,
+        "passed": 0,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "long": {
+        "n": 98,
+        "exact": 10,
+        "words": 33,
+        "valid": 98,
+        "unchanged": 16,
+        "passed": 11,
+        "extra": 2,
+        "term": 0,
+        "structured": 98,
+        "layout": 72,
+        "truncated": 0
+      },
+      "fix": {
+        "n": 64,
+        "exact": 27,
+        "words": 38,
+        "valid": 64,
+        "unchanged": 0,
+        "passed": 0,
+        "extra": 3,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "pass": {
+        "n": 30,
+        "exact": 30,
+        "words": 30,
+        "valid": 30,
+        "unchanged": 30,
+        "passed": 28,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      }
+    },
+    "stratum": {
+      "unseen_domain": {
+        "n": 231,
+        "exact": 108,
+        "words": 141,
+        "valid": 231,
+        "unchanged": 48,
+        "passed": 39,
+        "extra": 5,
+        "term": 38,
+        "structured": 56,
+        "layout": 34,
+        "truncated": 0
+      },
+      "long_holdout": {
+        "n": 42,
+        "exact": 4,
+        "words": 13,
+        "valid": 42,
+        "unchanged": 4,
+        "passed": 3,
+        "extra": 0,
+        "term": 0,
+        "structured": 42,
+        "layout": 38,
+        "truncated": 0
+      }
+    },
+    "plain": {
+      "n": 122,
+      "exact": 43,
+      "words": 68,
+      "valid": 122,
+      "unchanged": 0,
+      "passed": 0,
+      "extra": 4,
+      "term": 32,
+      "structured": 3,
+      "layout": 1,
+      "truncated": 0
+    },
+    "punctuated": {
+      "n": 122,
+      "exact": 55,
+      "words": 68,
+      "valid": 122,
+      "unchanged": 5,
+      "passed": 3,
+      "extra": 2,
+      "term": 26,
+      "structured": 3,
+      "layout": 1,
+      "truncated": 0
+    },
+    "real": {
+      "clean": {
+        "n": 17,
+        "exact": 16,
+        "words": 17,
+        "valid": 17,
+        "unchanged": 16,
+        "passed": 14,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "dirty": {
+        "n": 42,
+        "exact": 1,
+        "words": 2,
+        "valid": 42,
+        "unchanged": 14,
+        "passed": 5,
+        "extra": 0,
+        "term": 0,
+        "structured": 3,
+        "layout": 1,
+        "truncated": 0
+      },
+      "medianSeconds": 2.104
+    },
+    "triples": {
+      "n": 60,
+      "complete": 46,
+      "exact": 42,
+      "unwanted": 0,
+      "clean": {
+        "ok": 60,
+        "kept": 60,
+        "exact": 60,
+        "term": 20,
+        "unwanted": 0
+      },
+      "dirty": {
+        "ok": 49,
+        "kept": 10,
+        "exact": 49,
+        "term": 15,
+        "unwanted": 0
+      },
+      "plain": {
+        "ok": 54,
+        "kept": 0,
+        "exact": 50,
+        "term": 18,
+        "unwanted": 0
+      }
+    },
+    "old": {
+      "n": 72,
+      "exact": 28,
+      "words": 31,
+      "valid": 72,
+      "unchanged": 35,
+      "passed": 21,
+      "extra": 0,
+      "term": 0,
+      "structured": 1,
+      "layout": 3,
+      "truncated": 0
+    },
+    "all": {
+      "n": 785,
+      "invalid": 0,
+      "truncated": 0
+    }
+  },
+  "F": {
+    "authored": {
+      "n": 273,
+      "exact": 117,
+      "words": 159,
+      "valid": 273,
+      "unchanged": 45,
+      "passed": 40,
+      "extra": 5,
+      "term": 42,
+      "structured": 98,
+      "layout": 75,
+      "truncated": 0
+    },
+    "dirty": {
+      "n": 243,
+      "exact": 87,
+      "words": 129,
+      "valid": 243,
+      "unchanged": 15,
+      "passed": 12,
+      "extra": 5,
+      "term": 42,
+      "structured": 98,
+      "layout": 75,
+      "truncated": 0
+    },
+    "pairs": 111,
+    "pairsExact": 32,
+    "pairsWords": 51,
+    "collapsed": 1,
+    "replay": {
+      "n": 47,
+      "exact": 43,
+      "words": 44,
+      "valid": 47,
+      "unchanged": 43,
+      "passed": 30,
+      "extra": 0,
+      "term": 0,
+      "structured": 19,
+      "layout": 19,
+      "truncated": 0
+    },
+    "multiline": {
+      "n": 98,
+      "exact": 11,
+      "words": 33,
+      "valid": 98,
+      "unchanged": 13,
+      "passed": 11,
+      "extra": 2,
+      "term": 0,
+      "structured": 98,
+      "layout": 75,
+      "truncated": 0
+    },
+    "kind": {
+      "term": {
+        "n": 45,
+        "exact": 31,
+        "words": 34,
+        "valid": 45,
+        "unchanged": 1,
+        "passed": 1,
+        "extra": 0,
+        "term": 42,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "keep": {
+        "n": 36,
+        "exact": 17,
+        "words": 21,
+        "valid": 36,
+        "unchanged": 1,
+        "passed": 0,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "long": {
+        "n": 98,
+        "exact": 11,
+        "words": 33,
+        "valid": 98,
+        "unchanged": 13,
+        "passed": 11,
+        "extra": 2,
+        "term": 0,
+        "structured": 98,
+        "layout": 75,
+        "truncated": 0
+      },
+      "fix": {
+        "n": 64,
+        "exact": 28,
+        "words": 41,
+        "valid": 64,
+        "unchanged": 0,
+        "passed": 0,
+        "extra": 3,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "pass": {
+        "n": 30,
+        "exact": 30,
+        "words": 30,
+        "valid": 30,
+        "unchanged": 30,
+        "passed": 28,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      }
+    },
+    "stratum": {
+      "unseen_domain": {
+        "n": 231,
+        "exact": 112,
+        "words": 145,
+        "valid": 231,
+        "unchanged": 42,
+        "passed": 37,
+        "extra": 5,
+        "term": 42,
+        "structured": 56,
+        "layout": 36,
+        "truncated": 0
+      },
+      "long_holdout": {
+        "n": 42,
+        "exact": 5,
+        "words": 14,
+        "valid": 42,
+        "unchanged": 3,
+        "passed": 3,
+        "extra": 0,
+        "term": 0,
+        "structured": 42,
+        "layout": 39,
+        "truncated": 0
+      }
+    },
+    "plain": {
+      "n": 122,
+      "exact": 43,
+      "words": 68,
+      "valid": 122,
+      "unchanged": 0,
+      "passed": 0,
+      "extra": 4,
+      "term": 31,
+      "structured": 3,
+      "layout": 1,
+      "truncated": 0
+    },
+    "punctuated": {
+      "n": 122,
+      "exact": 58,
+      "words": 72,
+      "valid": 122,
+      "unchanged": 2,
+      "passed": 1,
+      "extra": 2,
+      "term": 29,
+      "structured": 3,
+      "layout": 1,
+      "truncated": 0
+    },
+    "real": {
+      "clean": {
+        "n": 17,
+        "exact": 16,
+        "words": 16,
+        "valid": 17,
+        "unchanged": 16,
+        "passed": 15,
+        "extra": 0,
+        "term": 0,
+        "structured": 0,
+        "layout": 0,
+        "truncated": 0
+      },
+      "dirty": {
+        "n": 42,
+        "exact": 1,
+        "words": 1,
+        "valid": 42,
+        "unchanged": 16,
+        "passed": 8,
+        "extra": 1,
+        "term": 0,
+        "structured": 3,
+        "layout": 1,
+        "truncated": 0
+      },
+      "medianSeconds": 1.985
+    },
+    "triples": {
+      "n": 60,
+      "complete": 48,
+      "exact": 44,
+      "unwanted": 0,
+      "clean": {
+        "ok": 60,
+        "kept": 60,
+        "exact": 60,
+        "term": 20,
+        "unwanted": 0
+      },
+      "dirty": {
+        "ok": 51,
+        "kept": 7,
+        "exact": 51,
+        "term": 16,
+        "unwanted": 0
+      },
+      "plain": {
+        "ok": 52,
+        "kept": 0,
+        "exact": 48,
+        "term": 18,
+        "unwanted": 0
+      }
+    },
+    "old": {
+      "n": 72,
+      "exact": 29,
+      "words": 32,
+      "valid": 72,
+      "unchanged": 27,
+      "passed": 21,
+      "extra": 0,
+      "term": 0,
+      "structured": 1,
+      "layout": 3,
+      "truncated": 0
+    },
+    "all": {
+      "n": 785,
+      "invalid": 0,
+      "truncated": 0
+    }
+  }
+}

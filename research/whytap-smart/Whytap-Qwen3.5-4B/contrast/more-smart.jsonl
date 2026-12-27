@@ -1,0 +1,96 @@
+{"id": "contrast-00-raw", "answer": "Забронируй на пятницу переговорку в Туле.", "truncated": false, "tokens": 14, "ms": 362, "first_ms": 160, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-00-asr", "answer": "Забронируй на пятницу переговорку в Туле.", "truncated": false, "tokens": 14, "ms": 311, "first_ms": 130, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3315}
+{"id": "contrast-01-raw", "answer": "Добавь в корзину миндальное молоко без сахара.", "truncated": false, "tokens": 15, "ms": 315, "first_ms": 120, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-01-asr", "answer": "Добавь в корзину миндальное молоко без сахара.", "truncated": false, "tokens": 15, "ms": 332, "first_ms": 129, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3316}
+{"id": "contrast-02-raw", "answer": "Можешь скинуть ссылку на сборку в Telegram?", "truncated": false, "tokens": 14, "ms": 303, "first_ms": 119, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-02-asr", "answer": "Можешь скинуть ссылку на сборку в Telegram?", "truncated": false, "tokens": 14, "ms": 298, "first_ms": 120, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3314}
+{"id": "contrast-03-raw", "answer": "Я смогу забрать заказ после восьми.", "truncated": false, "tokens": 10, "ms": 254, "first_ms": 121, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3308}
+{"id": "contrast-03-asr", "answer": "Я смогу забрать заказ после восьми.", "truncated": false, "tokens": 10, "ms": 247, "first_ms": 120, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-04-raw", "answer": "Мы будем ждать тебя за аркой со стороны двора.", "truncated": false, "tokens": 13, "ms": 283, "first_ms": 117, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-04-asr", "answer": "<WHYTAP_PASS>", "truncated": false, "tokens": 7, "ms": 210, "first_ms": 123, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3315}
+{"id": "contrast-05-raw", "answer": "Запроси вчерашние логи у Kusto из поддержки.", "truncated": false, "tokens": 15, "ms": 340, "first_ms": 129, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-05-asr", "answer": "Запроси вчерашние логи у Кости из поддержки.", "truncated": false, "tokens": 15, "ms": 356, "first_ms": 133, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3316}
+{"id": "contrast-06-raw", "answer": "Нам нужны логи и с клиента, и с сервера.", "truncated": false, "tokens": 14, "ms": 309, "first_ms": 126, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-06-asr", "answer": "Нам нужны логи и с клиента, и с сервера.", "truncated": false, "tokens": 14, "ms": 329, "first_ms": 133, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-07-raw", "answer": "Ты мне взять и груши и яблоки.", "truncated": false, "tokens": 12, "ms": 291, "first_ms": 136, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3305}
+{"id": "contrast-07-asr", "answer": "Тебе взять и груши, и яблоки?", "truncated": false, "tokens": 12, "ms": 289, "first_ms": 136, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3309}
+{"id": "contrast-08-raw", "answer": "Does the night train stop in York on the way back?", "truncated": false, "tokens": 13, "ms": 293, "first_ms": 125, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-08-asr", "answer": "Does the night train stop in York on the way back?", "truncated": false, "tokens": 13, "ms": 298, "first_ms": 130, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-09-raw", "answer": "Pick up a bag of chickpeas for the stew.", "truncated": false, "tokens": 13, "ms": 294, "first_ms": 132, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-09-asr", "answer": "Pick up a bag of chickpeas for the stew.", "truncated": false, "tokens": 13, "ms": 296, "first_ms": 120, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3315}
+{"id": "contrast-10-raw", "answer": "For now, route crash reports to Sentry.", "truncated": false, "tokens": 10, "ms": 254, "first_ms": 123, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-10-asr", "answer": "For now, route crash reports to Sentry.", "truncated": false, "tokens": 10, "ms": 247, "first_ms": 121, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3313}
+{"id": "contrast-11-raw", "answer": "Can we push the demo to Friday afternoon?", "truncated": false, "tokens": 10, "ms": 250, "first_ms": 122, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-11-asr", "answer": "Can we push the demo to Friday afternoon?", "truncated": false, "tokens": 10, "ms": 247, "first_ms": 120, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3309}
+{"id": "contrast-12-raw", "answer": "Put the retry loop inside the transaction.", "truncated": false, "tokens": 9, "ms": 237, "first_ms": 122, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-12-asr", "answer": "Put the retry loop outside the transaction.", "truncated": false, "tokens": 9, "ms": 232, "first_ms": 120, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-13-raw", "answer": "The person on call tonight is Sam.", "truncated": false, "tokens": 9, "ms": 234, "first_ms": 119, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3308}
+{"id": "contrast-13-asr", "answer": "The person on call tonight is Sam.", "truncated": false, "tokens": 9, "ms": 239, "first_ms": 124, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-14-raw", "answer": "We should test this on Safari as well as Firefox.", "truncated": false, "tokens": 12, "ms": 283, "first_ms": 124, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-14-asr", "answer": "We should test this on Safari as well as Firefox.", "truncated": false, "tokens": 12, "ms": 282, "first_ms": 127, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3309}
+{"id": "contrast-15-raw", "answer": "Could you get both red and green peppers for dinner?", "truncated": false, "tokens": 12, "ms": 292, "first_ms": 127, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-15-asr", "answer": "Could you get both red and green peppers for dinner?", "truncated": false, "tokens": 12, "ms": 281, "first_ms": 123, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-16-raw", "answer": "Fährt der Ersatzbus bis nach Köln?", "truncated": false, "tokens": 10, "ms": 250, "first_ms": 121, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-16-asr", "answer": "Fährt der Ersatzbus bis nach Köln?", "truncated": false, "tokens": 10, "ms": 253, "first_ms": 122, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-17-raw", "answer": "Bring bitte Roggenmehl mit.", "truncated": false, "tokens": 9, "ms": 236, "first_ms": 119, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-17-asr", "answer": "Bring bitte Roggenmehl mit.", "truncated": false, "tokens": 9, "ms": 237, "first_ms": 121, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3313}
+{"id": "contrast-18-raw", "answer": "Die neuen Tickets lege ich in Linear an.", "truncated": false, "tokens": 10, "ms": 253, "first_ms": 123, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-18-asr", "answer": "Die neuen Tickets lege ich in Linear an.", "truncated": false, "tokens": 10, "ms": 252, "first_ms": 125, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3314}
+{"id": "contrast-19-raw", "answer": "Wir treffen uns um acht vor dem Kino.", "truncated": false, "tokens": 10, "ms": 273, "first_ms": 140, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3309}
+{"id": "contrast-19-asr", "answer": "Wir treffen uns um acht vor dem Kino.", "truncated": false, "tokens": 10, "ms": 264, "first_ms": 132, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-20-raw", "answer": "Setz den Hinweis unter den Schalter.", "truncated": false, "tokens": 10, "ms": 265, "first_ms": 134, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-20-asr", "answer": "Setz den Hinweis unter den Schalter.", "truncated": false, "tokens": 10, "ms": 271, "first_ms": 142, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-21-raw", "answer": "Kannst du Nora nach dem aktuellen Stand fragen?", "truncated": false, "tokens": 12, "ms": 287, "first_ms": 127, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-21-asr", "answer": "Kannst du Nora nach dem aktuellen Stand fragen?", "truncated": false, "tokens": 12, "ms": 278, "first_ms": 124, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3313}
+{"id": "contrast-22-raw", "answer": "Wir brauchen die Werte vor und nach dem Update.", "truncated": false, "tokens": 11, "ms": 256, "first_ms": 118, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-22-asr", "answer": "Wir brauchen die Werte vor und nach dem Update.", "truncated": false, "tokens": 11, "ms": 251, "first_ms": 115, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3308}
+{"id": "contrast-23-raw", "answer": "Leg bitte sowohl den Hammer als auch die Zange in den Koffer.", "truncated": false, "tokens": 16, "ms": 317, "first_ms": 115, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-23-asr", "answer": "Leg bitte sowohl den Hammer als auch die Zange in den Koffer.", "truncated": false, "tokens": 16, "ms": 319, "first_ms": 114, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3314}
+{"id": "contrast-24-raw", "answer": "Le colis part pour Dijon demain matin.", "truncated": false, "tokens": 10, "ms": 253, "first_ms": 128, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-24-asr", "answer": "<WHYTAP_PASS>", "truncated": false, "tokens": 7, "ms": 205, "first_ms": 117, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-25-raw", "answer": "Tu peux prendre de la crème pour la sauce.", "truncated": false, "tokens": 11, "ms": 252, "first_ms": 113, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3309}
+{"id": "contrast-25-asr", "answer": "Tu peux prendre de la crème pour la sauce ?", "truncated": false, "tokens": 11, "ms": 252, "first_ms": 115, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-26-raw", "answer": "Je vais déposer les maquettes sur Google Drive.", "truncated": false, "tokens": 11, "ms": 258, "first_ms": 122, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-26-asr", "answer": "Je vais déposer les maquettes sur Google Drive.", "truncated": false, "tokens": 11, "ms": 261, "first_ms": 122, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3314}
+{"id": "contrast-27-raw", "answer": "Le plombier passe jeudi vers midi.", "truncated": false, "tokens": 9, "ms": 238, "first_ms": 127, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3306}
+{"id": "contrast-27-asr", "answer": "Le plombier passe jeudi vers midi.", "truncated": false, "tokens": 9, "ms": 235, "first_ms": 119, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3309}
+{"id": "contrast-28-raw", "answer": "Fixe le capteur derrière la grille.", "truncated": false, "tokens": 10, "ms": 248, "first_ms": 122, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-28-asr", "answer": "Fixe le capteur derrière la grille.", "truncated": false, "tokens": 10, "ms": 250, "first_ms": 119, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-29-raw", "answer": "Vous pouvez demander le numéro du dossier à Léa.", "truncated": false, "tokens": 12, "ms": 281, "first_ms": 129, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-29-asr", "answer": "Vous pouvez demander le numéro du dossier à Léa ?", "truncated": false, "tokens": 12, "ms": 277, "first_ms": 128, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3315}
+{"id": "contrast-30-raw", "answer": "On doit comparer les résultats de mars et ceux de juin.", "truncated": false, "tokens": 13, "ms": 291, "first_ms": 123, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3308}
+{"id": "contrast-30-asr", "answer": "On doit comparer les résultats de mars et ceux de juin.", "truncated": false, "tokens": 13, "ms": 279, "first_ms": 118, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-31-raw", "answer": "Tu gardes bien les versions mobile et tablette.", "truncated": false, "tokens": 11, "ms": 266, "first_ms": 130, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-31-asr", "answer": "Tu gardes bien les versions mobile et tablette ?", "truncated": false, "tokens": 11, "ms": 261, "first_ms": 125, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3309}
+{"id": "contrast-32-raw", "answer": "El vuelo sale de Valencia a primera hora.", "truncated": false, "tokens": 10, "ms": 250, "first_ms": 125, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-32-asr", "answer": "El vuelo sale de Valencia a primera hora.", "truncated": false, "tokens": 10, "ms": 236, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-33-raw", "answer": "Para la cena compra salmón.", "truncated": false, "tokens": 9, "ms": 226, "first_ms": 115, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3308}
+{"id": "contrast-33-asr", "answer": "Para la cena compra salmón.", "truncated": false, "tokens": 9, "ms": 230, "first_ms": 119, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-34-raw", "answer": "Sube el parche a GitLab antes de comer.", "truncated": false, "tokens": 13, "ms": 295, "first_ms": 125, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-34-asr", "answer": "Sube el parche a GitLab antes de comer.", "truncated": false, "tokens": 13, "ms": 273, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3313}
+{"id": "contrast-35-raw", "answer": "Puedes cambiar la cita a las cinco.", "truncated": false, "tokens": 11, "ms": 254, "first_ms": 114, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-35-asr", "answer": "¿Puedes cambiar la cita a las cinco?", "truncated": false, "tokens": 12, "ms": 269, "first_ms": 120, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3314}
+{"id": "contrast-36-raw", "answer": "Deja la bici delante del portal.", "truncated": false, "tokens": 9, "ms": 226, "first_ms": 114, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-36-asr", "answer": "Deja la bici detrás del portal.", "truncated": false, "tokens": 9, "ms": 222, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-37-raw", "answer": "El viernes Mateo cubre la guardia.", "truncated": false, "tokens": 10, "ms": 237, "first_ms": 113, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3309}
+{"id": "contrast-37-asr", "answer": "El viernes cubre la guardia Mateo.", "truncated": false, "tokens": 10, "ms": 235, "first_ms": 113, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-38-raw", "answer": "Me pasas los registros de entrada y de salida.", "truncated": false, "tokens": 12, "ms": 260, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-38-asr", "answer": "¿Me pasas los registros de entrada y de salida?", "truncated": false, "tokens": 13, "ms": 272, "first_ms": 111, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-39-raw", "answer": "Acuérdate de llevar tanto el pasaporte como el permiso de conducir.", "truncated": false, "tokens": 17, "ms": 327, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-39-asr", "answer": "Acuérdate de llevar tanto el pasaporte como el permiso de conducir.", "truncated": false, "tokens": 17, "ms": 327, "first_ms": 113, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3315}
+{"id": "contrast-40-raw", "answer": "A gente vai trocar de avião em Salvador.", "truncated": false, "tokens": 11, "ms": 247, "first_ms": 111, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-40-asr", "answer": "A gente vai trocar de avião em Salvador.", "truncated": false, "tokens": 11, "ms": 249, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-41-raw", "answer": "Traz dois pacotes de café e de açúcar quando voltar.", "truncated": false, "tokens": 14, "ms": 287, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3308}
+{"id": "contrast-41-asr", "answer": "Traz dois pacotes de café quando voltar.", "truncated": false, "tokens": 11, "ms": 248, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-42-raw", "answer": "A reunião vai ser pelo Google Meet.", "truncated": false, "tokens": 9, "ms": 222, "first_ms": 110, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-42-asr", "answer": "A reunião vai ser pelo Google Meet.", "truncated": false, "tokens": 9, "ms": 224, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3310}
+{"id": "contrast-43-raw", "answer": "Marca a entrega para as nove.", "truncated": false, "tokens": 8, "ms": 212, "first_ms": 114, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3307}
+{"id": "contrast-43-asr", "answer": "Marca a entrega para as 11h.", "truncated": false, "tokens": 11, "ms": 248, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-44-raw", "answer": "Coloca o aviso antes do botão de pagar.", "truncated": false, "tokens": 11, "ms": 248, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-44-asr", "answer": "Coloca o aviso antes do botão de pagar.", "truncated": false, "tokens": 11, "ms": 249, "first_ms": 112, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3315}
+{"id": "contrast-45-raw", "answer": "Quem vai revisar o código é o Rafael.", "truncated": false, "tokens": 11, "ms": 269, "first_ms": 133, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3312}
+{"id": "contrast-45-asr", "answer": "Quem vai revisar o código é o Rafael.", "truncated": false, "tokens": 11, "ms": 261, "first_ms": 126, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3315}
+{"id": "contrast-46-raw", "answer": "Eu preciso dos números de ontem e de hoje.", "truncated": false, "tokens": 11, "ms": 267, "first_ms": 123, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3306}
+{"id": "contrast-46-asr", "answer": "Eu preciso dos números de ontem e de hoje.", "truncated": false, "tokens": 11, "ms": 268, "first_ms": 119, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3308}
+{"id": "contrast-47-raw", "answer": "Dá pra separar os recibos tanto do táxi quanto do hotel.", "truncated": false, "tokens": 17, "ms": 353, "first_ms": 125, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3311}
+{"id": "contrast-47-asr", "answer": "Dá pra separar os recibos tanto do táxi quanto do hotel?", "truncated": false, "tokens": 17, "ms": 367, "first_ms": 135, "prefix_ms": 4237, "peak_gb": 3.567, "prompt_len": 3315}

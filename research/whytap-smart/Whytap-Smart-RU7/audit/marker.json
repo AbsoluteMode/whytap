@@ -1,0 +1,248 @@
+{
+  "R": {
+    "terms": {
+      "n": 20,
+      "miss": 8,
+      "passOnMiss": 8,
+      "plainOKAfterPass": 6,
+      "pairedIDs": [
+        "terms7",
+        "terms11",
+        "terms12",
+        "terms15",
+        "terms16",
+        "terms19"
+      ],
+      "otherMisses": []
+    },
+    "repeats": {
+      "n": 20,
+      "miss": 3,
+      "passOnMiss": 3,
+      "plainOKAfterPass": 3,
+      "pairedIDs": [
+        "repeats1",
+        "repeats16",
+        "repeats19"
+      ],
+      "otherMisses": []
+    },
+    "corrections": {
+      "n": 20,
+      "miss": 4,
+      "passOnMiss": 3,
+      "plainOKAfterPass": 1,
+      "pairedIDs": [
+        "corrections2"
+      ],
+      "otherMisses": [
+        "corrections7"
+      ]
+    },
+    "all": {
+      "n": 60,
+      "miss": 15,
+      "passOnMiss": 14,
+      "plainOKAfterPass": 10,
+      "pairedIDs": [
+        "terms7",
+        "terms11",
+        "terms12",
+        "terms15",
+        "terms16",
+        "terms19",
+        "repeats1",
+        "repeats16",
+        "repeats19",
+        "corrections2"
+      ],
+      "otherMisses": [
+        "corrections7"
+      ]
+    }
+  },
+  "C": {
+    "terms": {
+      "n": 20,
+      "miss": 19,
+      "passOnMiss": 19,
+      "plainOKAfterPass": 17,
+      "pairedIDs": [
+        "terms1",
+        "terms3",
+        "terms4",
+        "terms5",
+        "terms6",
+        "terms7",
+        "terms8",
+        "terms10",
+        "terms11",
+        "terms12",
+        "terms13",
+        "terms14",
+        "terms15",
+        "terms16",
+        "terms17",
+        "terms18",
+        "terms19"
+      ],
+      "otherMisses": []
+    },
+    "repeats": {
+      "n": 20,
+      "miss": 10,
+      "passOnMiss": 10,
+      "plainOKAfterPass": 10,
+      "pairedIDs": [
+        "repeats1",
+        "repeats5",
+        "repeats6",
+        "repeats8",
+        "repeats10",
+        "repeats12",
+        "repeats16",
+        "repeats17",
+        "repeats18",
+        "repeats19"
+      ],
+      "otherMisses": []
+    },
+    "corrections": {
+      "n": 20,
+      "miss": 12,
+      "passOnMiss": 11,
+      "plainOKAfterPass": 7,
+      "pairedIDs": [
+        "corrections2",
+        "corrections8",
+        "corrections11",
+        "corrections13",
+        "corrections17",
+        "corrections18",
+        "corrections19"
+      ],
+      "otherMisses": [
+        "corrections7"
+      ]
+    },
+    "all": {
+      "n": 60,
+      "miss": 41,
+      "passOnMiss": 40,
+      "plainOKAfterPass": 34,
+      "pairedIDs": [
+        "terms1",
+        "terms3",
+        "terms4",
+        "terms5",
+        "terms6",
+        "terms7",
+        "terms8",
+        "terms10",
+        "terms11",
+        "terms12",
+        "terms13",
+        "terms14",
+        "terms15",
+        "terms16",
+        "terms17",
+        "terms18",
+        "terms19",
+        "repeats1",
+        "repeats5",
+        "repeats6",
+        "repeats8",
+        "repeats10",
+        "repeats12",
+        "repeats16",
+        "repeats17",
+        "repeats18",
+        "repeats19",
+        "corrections2",
+        "corrections8",
+        "corrections11",
+        "corrections13",
+        "corrections17",
+        "corrections18",
+        "corrections19"
+      ],
+      "otherMisses": [
+        "corrections7"
+      ]
+    }
+  },
+  "T": {
+    "terms": {
+      "n": 20,
+      "miss": 9,
+      "passOnMiss": 9,
+      "plainOKAfterPass": 7,
+      "pairedIDs": [
+        "terms4",
+        "terms7",
+        "terms11",
+        "terms12",
+        "terms15",
+        "terms16",
+        "terms19"
+      ],
+      "otherMisses": []
+    },
+    "repeats": {
+      "n": 20,
+      "miss": 4,
+      "passOnMiss": 4,
+      "plainOKAfterPass": 4,
+      "pairedIDs": [
+        "repeats1",
+        "repeats5",
+        "repeats16",
+        "repeats19"
+      ],
+      "otherMisses": []
+    },
+    "corrections": {
+      "n": 20,
+      "miss": 8,
+      "passOnMiss": 6,
+      "plainOKAfterPass": 4,
+      "pairedIDs": [
+        "corrections2",
+        "corrections10",
+        "corrections13",
+        "corrections17"
+      ],
+      "otherMisses": [
+        "corrections7",
+        "corrections11"
+      ]
+    },
+    "all": {
+      "n": 60,
+      "miss": 21,
+      "passOnMiss": 19,
+      "plainOKAfterPass": 15,
+      "pairedIDs": [
+        "terms4",
+        "terms7",
+        "terms11",
+        "terms12",
+        "terms15",
+        "terms16",
+        "terms19",
+        "repeats1",
+        "repeats5",
+        "repeats16",
+        "repeats19",
+        "corrections2",
+        "corrections10",
+        "corrections13",
+        "corrections17"
+      ],
+      "otherMisses": [
+        "corrections7",
+        "corrections11"
+      ]
+    }
+  }
+}

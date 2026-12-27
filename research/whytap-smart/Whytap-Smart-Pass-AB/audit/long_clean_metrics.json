@@ -1,0 +1,12 @@
+{
+  "A": {
+    "ready": 12,
+    "exact": 12,
+    "severe": 0
+  },
+  "B": {
+    "ready": 12,
+    "exact": 12,
+    "severe": 0
+  }
+}

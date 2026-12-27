@@ -1,0 +1,22 @@
+{"id": "edit-test-129", "kind": "replace", "answer": "[\"edit\",[[\"во вторник\",\"в среду\"]],\"\"]", "passed": true, "ms": 357, "generation": null, "finish": "stop"}
+{"id": "edit-test-130", "kind": "replace", "answer": "[\"edit\",[[\"1500\",\"1750\"]],\"\"]", "passed": true, "ms": 326, "generation": null, "finish": "stop"}
+{"id": "edit-test-131", "kind": "replace", "answer": "[</think>[\"edit\",[[\"Qwen3\",\"Qwen3.5\"]],\"\"]", "passed": false, "ms": 186, "generation": null, "finish": "stop"}
+{"id": "edit-test-132", "kind": "repeat", "answer": "[\"edit\",[[\"копия db-01\",\"копия db-02\"]],\"\"]", "passed": true, "ms": 155, "generation": null, "finish": "stop"}
+{"id": "edit-test-133", "kind": "multiple", "answer": "[\"edit\",[[\"Старт в 10:30, финиш в 14:15.\",\"Старт в 11:00, финиш в 14:45.\"],\"\"]", "passed": false, "ms": 198, "generation": null, "finish": "stop"}
+{"id": "edit-test-134", "kind": "delete", "answer": "[\"edit\",[[\"Не для публикации.\\n\\n\"]],\"\"]", "passed": false, "ms": 340, "generation": null, "finish": "stop"}
+{"id": "edit-test-135", "kind": "cancel", "answer": "[\"edit\",[[\"Беру отпуск.\",\"Работаю как обычно.\"]],\"\"]", "passed": false, "ms": 177, "generation": null, "finish": "stop"}
+{"id": "edit-test-136", "kind": "missing", "answer": "[\"edit\",[],\"\"]", "passed": true, "ms": 261, "generation": null, "finish": "stop"}
+{"id": "edit-test-137", "kind": "rewrite", "answer": "[\"rewrite\",\"I will forward the email.\"]", "passed": false, "ms": 124, "generation": null, "finish": "stop"}
+{"id": "edit-test-138", "kind": "both", "answer": "[\"both\",[[\"19:00\",\"20:00\"]],\"Билеты у меня.\"]", "passed": true, "ms": 150, "generation": null, "finish": "stop"}
+{"id": "edit-test-139", "kind": "both", "answer": "[\"both\",[[\"8\",\"9\"]],\" Две повреждены.\"]", "passed": false, "ms": 377, "generation": null, "finish": "stop"}
+{"id": "edit-test-140", "kind": "both", "answer": "[\"both\",[[\"за май\",\"за июнь\"]],\"Я выслал копию.\"]", "passed": true, "ms": 176, "generation": null, "finish": "stop"}
+{"id": "edit-test-141", "kind": "both", "answer": "[\"both\",[[\"завтра\",\"сегодня\"]],\"Тесты прошли.\"]", "passed": true, "ms": 182, "generation": null, "finish": "stop"}
+{"id": "edit-test-142", "kind": "append", "answer": "[\"append\",[],\"\"]", "passed": true, "ms": 123, "generation": null, "finish": "stop"}
+{"id": "edit-test-143", "kind": "append", "answer": "[\"append\",[],\"<WHYTAP_PASS>\"]", "passed": true, "ms": 130, "generation": null, "finish": "stop"}
+{"id": "edit-test-144", "kind": "append", "answer": "[\"append\",[],\"<WHYTAP_PASS>\"]", "passed": true, "ms": 125, "generation": null, "finish": "stop"}
+{"id": "edit-test-145", "kind": "append", "answer": "[\"append\",[],\"\"]", "passed": true, "ms": 249, "generation": null, "finish": "stop"}
+{"id": "edit-test-146", "kind": "cleanup", "answer": "[\"append\",[],\"Куда положить договор?\"]", "passed": true, "ms": 140, "generation": null, "finish": "stop"}
+{"id": "edit-test-147", "kind": "cleanup", "answer": "[\"append\",[],\"<WHYTAP_PASS>\"]", "passed": false, "ms": 150, "generation": null, "finish": "stop"}
+{"id": "edit-test-148", "kind": "correct", "answer": "[\"edit\",[[\"Ребята спасибо!\",\"Ребята, спасибо!\"]],\"\"]", "passed": true, "ms": 214, "generation": null, "finish": "stop"}
+{"id": "edit-test-149", "kind": "correct", "answer": "[\"edit\",[],\"\"]", "passed": true, "ms": 172, "generation": null, "finish": "stop"}
+{"id": "edit-test-150", "kind": "correct", "answer": "[\"edit\",[[\"Я думаю что не стоит.\",\"Я думаю, что не стоит.\"],\"\"]", "passed": false, "ms": 193, "generation": null, "finish": "stop"}

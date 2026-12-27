@@ -1,0 +1,128 @@
+{
+  "craft": {
+    "count": 200,
+    "sha": "1a63c8477d9a0978d238da3a4c06c1e3bb2256b6c440f3318bbcd5e869dd4ad1",
+    "reviewed": true,
+    "edits": 31,
+    "review_sha": "7423fcc2927d1dcc38f83152c38a78e60d7fef7e6ffe55df1c80abf886265ab3"
+  },
+  "craft_deep": {
+    "count": 55,
+    "sha": "be9fd14e30bf7581a27dae3801dba4aa8c56dc4108e6c0aaa1497539fc17c8d6",
+    "reviewed": true,
+    "edits": 18,
+    "review_sha": "7c091aeddf360c0a680fd3477f5dee15268aa1eab2637fa03115091d14426173"
+  },
+  "craft_edge": {
+    "count": 120,
+    "sha": "9426ab6a818c7d54320da986450f808cd002cfdf4ce5d5eb9e0b333db0ee08e5",
+    "reviewed": true,
+    "edits": 37,
+    "review_sha": "a5189bb3fba38b30b2ac4473ccf18f6785bee11bb80766a8a54d6452505f2598"
+  },
+  "dev": {
+    "count": 200,
+    "sha": "b0db6c7e1e9409d0b2d217ce6b0737a057a2869316a57f45527119dff1bb2757",
+    "reviewed": true,
+    "edits": 19,
+    "review_sha": "366a59ea7cfe823a1fedf95bf97efb63b68620f298154c17701c112ea676165c"
+  },
+  "dev_deep": {
+    "count": 55,
+    "sha": "8cdf17b94766aa09b1cd77582dac91452a9109beb903121e342a55373b6203c0",
+    "reviewed": true,
+    "edits": 19,
+    "review_sha": "3200614fef476d41d01b641a8d1fc6fa945a1f1af4b204f7465a2c4c34b0a0ad"
+  },
+  "dev_edge": {
+    "count": 120,
+    "sha": "774115d915ef1933fd4589dba8ed4fda60c5d6a6026ff46fe0bd186213e806b3",
+    "reviewed": true,
+    "edits": 18,
+    "review_sha": "673165ddd178eeef7e642f15a5d22ea666d92da26b7051eec722a5180f0dbd41"
+  },
+  "learn": {
+    "count": 200,
+    "sha": "d8da56a2d5d011fc4433dadd66bddd47ac5849671ccf7b394dae98ef6c729b8d",
+    "reviewed": true,
+    "edits": 23,
+    "review_sha": "32f7bfeb7f63bebeeaf6e3a0f42a8387a746a9eb1e7bb85e7f0c3f836ac70e71"
+  },
+  "learn_deep": {
+    "count": 55,
+    "sha": "1baa8cda7eb4755c1cdf3c5227de96c8aaff5bf49ce1ac132dffa62115393052",
+    "reviewed": true,
+    "edits": 16,
+    "review_sha": "e9e4a1dccf0e7309beabc16efa32d400bb5637e5d1e0f500245d97720467dc42"
+  },
+  "learn_edge": {
+    "count": 120,
+    "sha": "3f2628ff60d9e36ddf633aa9c3756691c2548bea12198f0760db5aa0de1d902c",
+    "reviewed": true,
+    "edits": 34,
+    "review_sha": "34bc5ef2ebafb223f07062b4a4092cb73b6442e7e35f3934763d156f995717aa"
+  },
+  "product": {
+    "count": 200,
+    "sha": "3e8fa88bd967a237ae929cb357992e96240482684fe58c5917c7b14db7bb257a",
+    "reviewed": true,
+    "edits": 26,
+    "review_sha": "4c3fcba3d7d4719f79293d82d3ee8f46cde6ae04eab351858872be95c6788ccc"
+  },
+  "product_deep": {
+    "count": 55,
+    "sha": "47ceef93a8377ebc48172ccdf3a2b7b93363f1658905a18f01ec1b095a152c05",
+    "reviewed": true,
+    "edits": 14,
+    "review_sha": "61018d48c9606a3eb24fdedd97d778933e687250de8808557252dc4128461ff6"
+  },
+  "product_edge": {
+    "count": 120,
+    "sha": "3fae8c566821c2344562d6deb7dc844ac54ce1adb21ccff09c34f413977310f0",
+    "reviewed": true,
+    "edits": 35,
+    "review_sha": "4f9236f6062ed7caeb39bf6b2b41919b5ad4c602950286eaba19e298533bfa81"
+  },
+  "social": {
+    "count": 200,
+    "sha": "9667a1b4d4ac12a78ce6356c0af15940a39e2cac7e495422d0f2c9bdd27b19e3",
+    "reviewed": true,
+    "edits": 23,
+    "review_sha": "59745d82cc6a889fdfa6b09b95670267346a0090802ce9b2e60310d3109a07df"
+  },
+  "social_deep": {
+    "count": 55,
+    "sha": "99b95d2b76ae7d2a7b2a5d2c0e54626956beca7b957f18f69c2bd8ac1382b982",
+    "reviewed": true,
+    "edits": 20,
+    "review_sha": "f188c3d243eab1a96b4c4b90580444737aebe6f1285b68cb99e5a0b850f89494"
+  },
+  "social_edge": {
+    "count": 120,
+    "sha": "336b0790d49b3e5a98e1065080befc49cc07c671b10debcd9096527e6c49e4d8",
+    "reviewed": true,
+    "edits": 27,
+    "review_sha": "8f152cba7ab02d58e08245b498c9b4975385b876d902ca24a22c2b6b52f63441"
+  },
+  "work": {
+    "count": 200,
+    "sha": "8473938011560ff4196c88d3d8eff7ff9793e3125ec18ee7d5e62d6be4aede73",
+    "reviewed": true,
+    "edits": 26,
+    "review_sha": "3b6a339658ce29a475f5a55f8e2d2c2440a2618bd22265593dd745bfd9e37fbb"
+  },
+  "work_deep": {
+    "count": 55,
+    "sha": "377e6b82a6c19fd67c8b40b2e921a2b2330608bc90679b39bf28f37a62756318",
+    "reviewed": true,
+    "edits": 15,
+    "review_sha": "e7afe9e9a926c4fcc8ec7c6f2b418dd8d7c112622565987b3be32661b6a3f406"
+  },
+  "work_edge": {
+    "count": 120,
+    "sha": "ab989c2a5b537cfcd2752a318f87af796d6723fc6605fd51c85c86757bf66040",
+    "reviewed": true,
+    "edits": 17,
+    "review_sha": "20a12e093e2a98f2989cbfc0d4ac08e1c68ad8ba2b076fd4583345008cfeb0e0"
+  }
+}

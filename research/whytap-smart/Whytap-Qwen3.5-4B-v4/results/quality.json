@@ -1,0 +1,940 @@
+{
+  "real": {
+    "ready": {
+      "n": 59,
+      "v3": 17,
+      "v4": 22,
+      "wins": 6,
+      "ties": 52,
+      "losses": 1,
+      "sign_p": 0.125
+    },
+    "usable": {
+      "n": 59,
+      "v3": 32,
+      "v4": 38,
+      "wins": 9,
+      "ties": 47,
+      "losses": 3,
+      "sign_p": 0.145996
+    },
+    "risk": {
+      "n": 59,
+      "v3": 14,
+      "v4": 6,
+      "wins": 3,
+      "ties": 45,
+      "losses": 11,
+      "sign_p": 0.057373
+    },
+    "severe": {
+      "n": 59,
+      "v3": 13,
+      "v4": 6,
+      "wins": 3,
+      "ties": 46,
+      "losses": 10,
+      "sign_p": 0.092285
+    },
+    "agreement": {
+      "n": 59,
+      "v3": 50,
+      "v4": 50,
+      "wins": 3,
+      "ties": 53,
+      "losses": 3,
+      "sign_p": 1.0
+    },
+    "rating": {
+      "v3": 2.6695,
+      "v4": 2.9915
+    },
+    "paired": {
+      "wins": 14,
+      "ties": 38,
+      "losses": 7,
+      "sign_p": 0.189247
+    },
+    "ready_by_judge": {
+      "v3": [
+        20,
+        18
+      ],
+      "v4": [
+        25,
+        23
+      ]
+    }
+  },
+  "needs": {
+    "ready": {
+      "n": 42,
+      "v3": 4,
+      "v4": 9,
+      "wins": 6,
+      "ties": 35,
+      "losses": 1,
+      "sign_p": 0.125
+    },
+    "usable": {
+      "n": 42,
+      "v3": 16,
+      "v4": 21,
+      "wins": 8,
+      "ties": 31,
+      "losses": 3,
+      "sign_p": 0.226562
+    },
+    "risk": {
+      "n": 42,
+      "v3": 13,
+      "v4": 6,
+      "wins": 3,
+      "ties": 29,
+      "losses": 10,
+      "sign_p": 0.092285
+    },
+    "severe": {
+      "n": 42,
+      "v3": 13,
+      "v4": 6,
+      "wins": 3,
+      "ties": 29,
+      "losses": 10,
+      "sign_p": 0.092285
+    },
+    "agreement": {
+      "n": 42,
+      "v3": 37,
+      "v4": 36,
+      "wins": 2,
+      "ties": 37,
+      "losses": 3,
+      "sign_p": 1.0
+    },
+    "rating": {
+      "v3": 2.2262,
+      "v4": 2.6429
+    },
+    "paired": {
+      "wins": 13,
+      "ties": 22,
+      "losses": 7,
+      "sign_p": 0.263176
+    },
+    "ready_by_judge": {
+      "v3": [
+        5,
+        4
+      ],
+      "v4": [
+        10,
+        9
+      ]
+    }
+  },
+  "clean": {
+    "ready": {
+      "n": 17,
+      "v3": 13,
+      "v4": 13,
+      "wins": 0,
+      "ties": 17,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "usable": {
+      "n": 17,
+      "v3": 16,
+      "v4": 17,
+      "wins": 1,
+      "ties": 16,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "risk": {
+      "n": 17,
+      "v3": 1,
+      "v4": 0,
+      "wins": 0,
+      "ties": 16,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "severe": {
+      "n": 17,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 17,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "agreement": {
+      "n": 17,
+      "v3": 13,
+      "v4": 14,
+      "wins": 1,
+      "ties": 16,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "rating": {
+      "v3": 3.7647,
+      "v4": 3.8529
+    },
+    "paired": {
+      "wins": 1,
+      "ties": 16,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "ready_by_judge": {
+      "v3": [
+        15,
+        14
+      ],
+      "v4": [
+        15,
+        14
+      ]
+    }
+  },
+  "long_real": {
+    "ready": {
+      "n": 17,
+      "v3": 0,
+      "v4": 4,
+      "wins": 4,
+      "ties": 13,
+      "losses": 0,
+      "sign_p": 0.125
+    },
+    "usable": {
+      "n": 17,
+      "v3": 1,
+      "v4": 6,
+      "wins": 5,
+      "ties": 12,
+      "losses": 0,
+      "sign_p": 0.0625
+    },
+    "risk": {
+      "n": 17,
+      "v3": 7,
+      "v4": 3,
+      "wins": 2,
+      "ties": 9,
+      "losses": 6,
+      "sign_p": 0.289062
+    },
+    "severe": {
+      "n": 17,
+      "v3": 7,
+      "v4": 3,
+      "wins": 2,
+      "ties": 9,
+      "losses": 6,
+      "sign_p": 0.289062
+    },
+    "agreement": {
+      "n": 17,
+      "v3": 14,
+      "v4": 16,
+      "wins": 2,
+      "ties": 15,
+      "losses": 0,
+      "sign_p": 0.5
+    },
+    "rating": {
+      "v3": 1.7353,
+      "v4": 2.4412
+    },
+    "paired": {
+      "wins": 9,
+      "ties": 6,
+      "losses": 2,
+      "sign_p": 0.06543
+    },
+    "ready_by_judge": {
+      "v3": [
+        0,
+        0
+      ],
+      "v4": [
+        4,
+        4
+      ]
+    }
+  },
+  "corpus": {
+    "ready": {
+      "n": 221,
+      "v3": 92,
+      "v4": 118,
+      "wins": 39,
+      "ties": 169,
+      "losses": 13,
+      "sign_p": 0.00041
+    },
+    "usable": {
+      "n": 221,
+      "v3": 130,
+      "v4": 164,
+      "wins": 42,
+      "ties": 171,
+      "losses": 8,
+      "sign_p": 1e-06
+    },
+    "risk": {
+      "n": 221,
+      "v3": 53,
+      "v4": 40,
+      "wins": 11,
+      "ties": 186,
+      "losses": 24,
+      "sign_p": 0.04096
+    },
+    "severe": {
+      "n": 221,
+      "v3": 47,
+      "v4": 34,
+      "wins": 11,
+      "ties": 186,
+      "losses": 24,
+      "sign_p": 0.04096
+    },
+    "agreement": {
+      "n": 221,
+      "v3": 202,
+      "v4": 200,
+      "wins": 8,
+      "ties": 203,
+      "losses": 10,
+      "sign_p": 0.814529
+    },
+    "rating": {
+      "v3": 2.8167,
+      "v4": 3.1516
+    },
+    "paired": {
+      "wins": 60,
+      "ties": 137,
+      "losses": 24,
+      "sign_p": 0.000107
+    },
+    "ready_by_judge": {
+      "v3": [
+        97,
+        92
+      ],
+      "v4": [
+        125,
+        121
+      ]
+    }
+  },
+  "corpus_ru": {
+    "ready": {
+      "n": 154,
+      "v3": 63,
+      "v4": 81,
+      "wins": 30,
+      "ties": 112,
+      "losses": 12,
+      "sign_p": 0.007916
+    },
+    "usable": {
+      "n": 154,
+      "v3": 92,
+      "v4": 116,
+      "wins": 30,
+      "ties": 118,
+      "losses": 6,
+      "sign_p": 7e-05
+    },
+    "risk": {
+      "n": 154,
+      "v3": 34,
+      "v4": 25,
+      "wins": 8,
+      "ties": 129,
+      "losses": 17,
+      "sign_p": 0.107752
+    },
+    "severe": {
+      "n": 154,
+      "v3": 30,
+      "v4": 19,
+      "wins": 7,
+      "ties": 129,
+      "losses": 18,
+      "sign_p": 0.043285
+    },
+    "agreement": {
+      "n": 154,
+      "v3": 138,
+      "v4": 135,
+      "wins": 6,
+      "ties": 139,
+      "losses": 9,
+      "sign_p": 0.607239
+    },
+    "rating": {
+      "v3": 2.8474,
+      "v4": 3.1916
+    },
+    "paired": {
+      "wins": 47,
+      "ties": 87,
+      "losses": 20,
+      "sign_p": 0.001307
+    },
+    "ready_by_judge": {
+      "v3": [
+        68,
+        63
+      ],
+      "v4": [
+        86,
+        84
+      ]
+    }
+  },
+  "long40": {
+    "ready": {
+      "n": 61,
+      "v3": 5,
+      "v4": 14,
+      "wins": 9,
+      "ties": 52,
+      "losses": 0,
+      "sign_p": 0.003906
+    },
+    "usable": {
+      "n": 61,
+      "v3": 13,
+      "v4": 31,
+      "wins": 21,
+      "ties": 37,
+      "losses": 3,
+      "sign_p": 0.000277
+    },
+    "risk": {
+      "n": 61,
+      "v3": 13,
+      "v4": 17,
+      "wins": 7,
+      "ties": 51,
+      "losses": 3,
+      "sign_p": 0.34375
+    },
+    "severe": {
+      "n": 61,
+      "v3": 12,
+      "v4": 17,
+      "wins": 8,
+      "ties": 50,
+      "losses": 3,
+      "sign_p": 0.226562
+    },
+    "agreement": {
+      "n": 61,
+      "v3": 51,
+      "v4": 50,
+      "wins": 6,
+      "ties": 48,
+      "losses": 7,
+      "sign_p": 1.0
+    },
+    "rating": {
+      "v3": 2.1639,
+      "v4": 2.5492
+    },
+    "paired": {
+      "wins": 26,
+      "ties": 26,
+      "losses": 9,
+      "sign_p": 0.005988
+    },
+    "ready_by_judge": {
+      "v3": [
+        7,
+        5
+      ],
+      "v4": [
+        17,
+        17
+      ]
+    }
+  },
+  "corpus_keep": {
+    "ready": {
+      "n": 40,
+      "v3": 35,
+      "v4": 40,
+      "wins": 5,
+      "ties": 35,
+      "losses": 0,
+      "sign_p": 0.0625
+    },
+    "usable": {
+      "n": 40,
+      "v3": 35,
+      "v4": 40,
+      "wins": 5,
+      "ties": 35,
+      "losses": 0,
+      "sign_p": 0.0625
+    },
+    "risk": {
+      "n": 40,
+      "v3": 5,
+      "v4": 0,
+      "wins": 0,
+      "ties": 35,
+      "losses": 5,
+      "sign_p": 0.0625
+    },
+    "severe": {
+      "n": 40,
+      "v3": 5,
+      "v4": 0,
+      "wins": 0,
+      "ties": 35,
+      "losses": 5,
+      "sign_p": 0.0625
+    },
+    "agreement": {
+      "n": 40,
+      "v3": 40,
+      "v4": 40,
+      "wins": 0,
+      "ties": 40,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "rating": {
+      "v3": 3.625,
+      "v4": 4
+    },
+    "paired": {
+      "wins": 5,
+      "ties": 35,
+      "losses": 0,
+      "sign_p": 0.0625
+    },
+    "ready_by_judge": {
+      "v3": [
+        35,
+        35
+      ],
+      "v4": [
+        40,
+        40
+      ]
+    }
+  },
+  "corpus_edit": {
+    "ready": {
+      "n": 181,
+      "v3": 57,
+      "v4": 78,
+      "wins": 34,
+      "ties": 134,
+      "losses": 13,
+      "sign_p": 0.003088
+    },
+    "usable": {
+      "n": 181,
+      "v3": 95,
+      "v4": 124,
+      "wins": 37,
+      "ties": 136,
+      "losses": 8,
+      "sign_p": 1.5e-05
+    },
+    "risk": {
+      "n": 181,
+      "v3": 48,
+      "v4": 40,
+      "wins": 11,
+      "ties": 151,
+      "losses": 19,
+      "sign_p": 0.200488
+    },
+    "severe": {
+      "n": 181,
+      "v3": 42,
+      "v4": 34,
+      "wins": 11,
+      "ties": 151,
+      "losses": 19,
+      "sign_p": 0.200488
+    },
+    "agreement": {
+      "n": 181,
+      "v3": 162,
+      "v4": 160,
+      "wins": 8,
+      "ties": 163,
+      "losses": 10,
+      "sign_p": 0.814529
+    },
+    "rating": {
+      "v3": 2.6381,
+      "v4": 2.9641
+    },
+    "paired": {
+      "wins": 55,
+      "ties": 102,
+      "losses": 24,
+      "sign_p": 0.000639
+    },
+    "ready_by_judge": {
+      "v3": [
+        62,
+        57
+      ],
+      "v4": [
+        85,
+        81
+      ]
+    }
+  },
+  "vocab_on": {
+    "ready": {
+      "n": 113,
+      "v3": 49,
+      "v4": 59,
+      "wins": 19,
+      "ties": 85,
+      "losses": 9,
+      "sign_p": 0.087159
+    },
+    "usable": {
+      "n": 113,
+      "v3": 70,
+      "v4": 84,
+      "wins": 18,
+      "ties": 91,
+      "losses": 4,
+      "sign_p": 0.004344
+    },
+    "risk": {
+      "n": 113,
+      "v3": 32,
+      "v4": 24,
+      "wins": 6,
+      "ties": 93,
+      "losses": 14,
+      "sign_p": 0.115318
+    },
+    "severe": {
+      "n": 113,
+      "v3": 28,
+      "v4": 19,
+      "wins": 5,
+      "ties": 94,
+      "losses": 14,
+      "sign_p": 0.063568
+    },
+    "agreement": {
+      "n": 113,
+      "v3": 103,
+      "v4": 99,
+      "wins": 2,
+      "ties": 105,
+      "losses": 6,
+      "sign_p": 0.289062
+    },
+    "rating": {
+      "v3": 2.8274,
+      "v4": 3.1283
+    },
+    "paired": {
+      "wins": 29,
+      "ties": 70,
+      "losses": 14,
+      "sign_p": 0.031539
+    },
+    "ready_by_judge": {
+      "v3": [
+        53,
+        49
+      ],
+      "v4": [
+        63,
+        62
+      ]
+    }
+  },
+  "paired": {
+    "ready": {
+      "n": 50,
+      "v3": 19,
+      "v4": 19,
+      "wins": 3,
+      "ties": 44,
+      "losses": 3,
+      "sign_p": 1.0
+    },
+    "usable": {
+      "n": 50,
+      "v3": 29,
+      "v4": 35,
+      "wins": 9,
+      "ties": 38,
+      "losses": 3,
+      "sign_p": 0.145996
+    },
+    "risk": {
+      "n": 50,
+      "v3": 11,
+      "v4": 12,
+      "wins": 5,
+      "ties": 41,
+      "losses": 4,
+      "sign_p": 1.0
+    },
+    "severe": {
+      "n": 50,
+      "v3": 8,
+      "v4": 8,
+      "wins": 4,
+      "ties": 42,
+      "losses": 4,
+      "sign_p": 1.0
+    },
+    "agreement": {
+      "n": 50,
+      "v3": 42,
+      "v4": 38,
+      "wins": 2,
+      "ties": 42,
+      "losses": 6,
+      "sign_p": 0.289062
+    },
+    "rating": {
+      "v3": 2.84,
+      "v4": 2.98
+    },
+    "paired": {
+      "wins": 12,
+      "ties": 30,
+      "losses": 8,
+      "sign_p": 0.503445
+    },
+    "ready_by_judge": {
+      "v3": [
+        22,
+        19
+      ],
+      "v4": [
+        22,
+        22
+      ]
+    }
+  },
+  "structure": {
+    "ready": {
+      "n": 24,
+      "v3": 10,
+      "v4": 14,
+      "wins": 5,
+      "ties": 18,
+      "losses": 1,
+      "sign_p": 0.21875
+    },
+    "usable": {
+      "n": 24,
+      "v3": 13,
+      "v4": 17,
+      "wins": 4,
+      "ties": 20,
+      "losses": 0,
+      "sign_p": 0.125
+    },
+    "risk": {
+      "n": 24,
+      "v3": 3,
+      "v4": 2,
+      "wins": 0,
+      "ties": 23,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "severe": {
+      "n": 24,
+      "v3": 2,
+      "v4": 1,
+      "wins": 0,
+      "ties": 23,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "agreement": {
+      "n": 24,
+      "v3": 21,
+      "v4": 22,
+      "wins": 1,
+      "ties": 23,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "rating": {
+      "v3": 2.9375,
+      "v4": 3.2917
+    },
+    "paired": {
+      "wins": 6,
+      "ties": 17,
+      "losses": 1,
+      "sign_p": 0.125
+    },
+    "ready_by_judge": {
+      "v3": [
+        12,
+        10
+      ],
+      "v4": [
+        15,
+        14
+      ]
+    }
+  },
+  "pilot": {
+    "ready": {
+      "n": 28,
+      "v3": 9,
+      "v4": 15,
+      "wins": 7,
+      "ties": 20,
+      "losses": 1,
+      "sign_p": 0.070312
+    },
+    "usable": {
+      "n": 28,
+      "v3": 16,
+      "v4": 21,
+      "wins": 6,
+      "ties": 21,
+      "losses": 1,
+      "sign_p": 0.125
+    },
+    "risk": {
+      "n": 28,
+      "v3": 10,
+      "v4": 7,
+      "wins": 3,
+      "ties": 19,
+      "losses": 6,
+      "sign_p": 0.507812
+    },
+    "severe": {
+      "n": 28,
+      "v3": 10,
+      "v4": 7,
+      "wins": 3,
+      "ties": 19,
+      "losses": 6,
+      "sign_p": 0.507812
+    },
+    "agreement": {
+      "n": 28,
+      "v3": 28,
+      "v4": 28,
+      "wins": 0,
+      "ties": 28,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "rating": {
+      "v3": 2.5357,
+      "v4": 3.0357
+    },
+    "paired": {
+      "wins": 8,
+      "ties": 16,
+      "losses": 4,
+      "sign_p": 0.387695
+    },
+    "ready_by_judge": {
+      "v3": [
+        9,
+        9
+      ],
+      "v4": [
+        15,
+        15
+      ]
+    }
+  },
+  "vocab": {
+    "ready": {
+      "n": 24,
+      "v3": 20,
+      "v4": 13,
+      "wins": 3,
+      "ties": 11,
+      "losses": 10,
+      "sign_p": 0.092285
+    },
+    "usable": {
+      "n": 24,
+      "v3": 20,
+      "v4": 20,
+      "wins": 3,
+      "ties": 18,
+      "losses": 3,
+      "sign_p": 1.0
+    },
+    "risk": {
+      "n": 24,
+      "v3": 3,
+      "v4": 0,
+      "wins": 0,
+      "ties": 21,
+      "losses": 3,
+      "sign_p": 0.25
+    },
+    "severe": {
+      "n": 24,
+      "v3": 3,
+      "v4": 0,
+      "wins": 0,
+      "ties": 21,
+      "losses": 3,
+      "sign_p": 0.25
+    },
+    "agreement": {
+      "n": 24,
+      "v3": 23,
+      "v4": 22,
+      "wins": 0,
+      "ties": 23,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "rating": {
+      "v3": 3.5625,
+      "v4": 3.4167
+    },
+    "paired": {
+      "wins": 3,
+      "ties": 11,
+      "losses": 10,
+      "sign_p": 0.092285
+    },
+    "ready_by_judge": {
+      "v3": [
+        20,
+        20
+      ],
+      "v4": [
+        13,
+        13
+      ]
+    }
+  }
+}

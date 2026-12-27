@@ -1,0 +1,225 @@
+{
+  "all": {
+    "n": 32,
+    "R": {
+      "facts": 24,
+      "delta": 30,
+      "ready": 13,
+      "regrouped": 22,
+      "regroupedWithFacts": 16
+    },
+    "S": {
+      "facts": 24,
+      "delta": 31,
+      "ready": 12,
+      "regrouped": 22,
+      "regroupedWithFacts": 15
+    },
+    "M": {
+      "facts": 25,
+      "delta": 30,
+      "ready": 10,
+      "regrouped": 19,
+      "regroupedWithFacts": 14
+    },
+    "F": {
+      "facts": 24,
+      "delta": 32,
+      "ready": 9,
+      "regrouped": 21,
+      "regroupedWithFacts": 15
+    },
+    "RS": {
+      "facts": {
+        "n": 32,
+        "a": 24,
+        "b": 24,
+        "gained": 3,
+        "lost": 3,
+        "same": 26,
+        "signP": 1.0
+      },
+      "delta": {
+        "n": 32,
+        "a": 30,
+        "b": 31,
+        "gained": 1,
+        "lost": 0,
+        "same": 31,
+        "signP": 1.0
+      },
+      "ready": {
+        "n": 32,
+        "a": 13,
+        "b": 12,
+        "gained": 2,
+        "lost": 3,
+        "same": 27,
+        "signP": 1.0
+      },
+      "regrouped": {
+        "n": 32,
+        "a": 22,
+        "b": 22,
+        "gained": 3,
+        "lost": 3,
+        "same": 26,
+        "signP": 1.0
+      },
+      "regroupedWithFacts": {
+        "n": 32,
+        "a": 16,
+        "b": 15,
+        "gained": 3,
+        "lost": 4,
+        "same": 25,
+        "signP": 1.0
+      }
+    },
+    "RM": {
+      "facts": {
+        "n": 32,
+        "a": 24,
+        "b": 25,
+        "gained": 4,
+        "lost": 3,
+        "same": 25,
+        "signP": 1.0
+      },
+      "delta": {
+        "n": 32,
+        "a": 30,
+        "b": 30,
+        "gained": 2,
+        "lost": 2,
+        "same": 28,
+        "signP": 1.0
+      },
+      "ready": {
+        "n": 32,
+        "a": 13,
+        "b": 10,
+        "gained": 2,
+        "lost": 5,
+        "same": 25,
+        "signP": 0.453125
+      },
+      "regrouped": {
+        "n": 32,
+        "a": 22,
+        "b": 19,
+        "gained": 3,
+        "lost": 6,
+        "same": 23,
+        "signP": 0.507812
+      },
+      "regroupedWithFacts": {
+        "n": 32,
+        "a": 16,
+        "b": 14,
+        "gained": 3,
+        "lost": 5,
+        "same": 24,
+        "signP": 0.726562
+      }
+    },
+    "RF": {
+      "facts": {
+        "n": 32,
+        "a": 24,
+        "b": 24,
+        "gained": 3,
+        "lost": 3,
+        "same": 26,
+        "signP": 1.0,
+        "interval_pp": [
+          -15.62,
+          18.75
+        ]
+      },
+      "delta": {
+        "n": 32,
+        "a": 30,
+        "b": 32,
+        "gained": 2,
+        "lost": 0,
+        "same": 30,
+        "signP": 0.5,
+        "interval_pp": [
+          0.0,
+          18.75
+        ]
+      },
+      "ready": {
+        "n": 32,
+        "a": 13,
+        "b": 9,
+        "gained": 3,
+        "lost": 7,
+        "same": 22,
+        "signP": 0.34375,
+        "interval_pp": [
+          -34.38,
+          12.5
+        ]
+      },
+      "regrouped": {
+        "n": 32,
+        "a": 22,
+        "b": 21,
+        "gained": 6,
+        "lost": 7,
+        "same": 19,
+        "signP": 1.0,
+        "interval_pp": [
+          -31.25,
+          25.0
+        ]
+      },
+      "regroupedWithFacts": {
+        "n": 32,
+        "a": 16,
+        "b": 15,
+        "gained": 5,
+        "lost": 6,
+        "same": 21,
+        "signP": 1.0,
+        "interval_pp": [
+          -28.12,
+          21.88
+        ]
+      }
+    },
+    "pairs": {
+      "R": {
+        "facts": 11,
+        "delta": 15,
+        "ready": 6,
+        "regrouped": 10,
+        "regroupedWithFacts": 7
+      },
+      "S": {
+        "facts": 11,
+        "delta": 15,
+        "ready": 5,
+        "regrouped": 10,
+        "regroupedWithFacts": 6
+      },
+      "M": {
+        "facts": 11,
+        "delta": 14,
+        "ready": 4,
+        "regrouped": 9,
+        "regroupedWithFacts": 6
+      },
+      "F": {
+        "facts": 11,
+        "delta": 16,
+        "ready": 3,
+        "regrouped": 10,
+        "regroupedWithFacts": 6
+      }
+    },
+    "npairs": 16
+  }
+}

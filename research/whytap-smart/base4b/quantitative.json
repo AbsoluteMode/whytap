@@ -1,0 +1,797 @@
+[
+  {
+    "task": "smart",
+    "group": "real",
+    "method": "base",
+    "n": 37,
+    "median_input": 3234,
+    "median_output": 15,
+    "truncated": 0,
+    "changed": 23,
+    "exact": 15
+  },
+  {
+    "task": "smart",
+    "group": "real",
+    "method": "prompt",
+    "n": 37,
+    "median_input": 753,
+    "median_output": 14,
+    "truncated": 0,
+    "changed": 21,
+    "exact": 15
+  },
+  {
+    "task": "smart",
+    "group": "real",
+    "method": "hint",
+    "n": 37,
+    "median_input": 3259,
+    "median_output": 15,
+    "truncated": 0,
+    "changed": 23,
+    "exact": 15
+  },
+  {
+    "task": "smart",
+    "group": "real",
+    "method": "both",
+    "n": 37,
+    "median_input": 778,
+    "median_output": 13,
+    "truncated": 0,
+    "changed": 21,
+    "exact": 14
+  },
+  {
+    "task": "smart",
+    "group": "real",
+    "method": "tool",
+    "n": 37,
+    "median_input": 795,
+    "median_output": 15,
+    "truncated": 0,
+    "changed": 19,
+    "exact": 13
+  },
+  {
+    "task": "smart",
+    "group": "fresh",
+    "method": "base",
+    "n": 22,
+    "median_input": 3241.0,
+    "median_output": 20.5,
+    "truncated": 0,
+    "changed": 16,
+    "exact": 3
+  },
+  {
+    "task": "smart",
+    "group": "fresh",
+    "method": "prompt",
+    "n": 22,
+    "median_input": 760.0,
+    "median_output": 12.0,
+    "truncated": 0,
+    "changed": 14,
+    "exact": 3
+  },
+  {
+    "task": "smart",
+    "group": "fresh",
+    "method": "hint",
+    "n": 22,
+    "median_input": 3246.0,
+    "median_output": 20.5,
+    "truncated": 0,
+    "changed": 16,
+    "exact": 3
+  },
+  {
+    "task": "smart",
+    "group": "fresh",
+    "method": "both",
+    "n": 22,
+    "median_input": 765.0,
+    "median_output": 12.0,
+    "truncated": 0,
+    "changed": 14,
+    "exact": 3
+  },
+  {
+    "task": "smart",
+    "group": "fresh",
+    "method": "tool",
+    "n": 22,
+    "median_input": 781.5,
+    "median_output": 15.5,
+    "truncated": 0,
+    "changed": 13,
+    "exact": 3
+  },
+  {
+    "task": "smart",
+    "group": "intent",
+    "method": "base",
+    "n": 36,
+    "median_input": 3127.0,
+    "median_output": 22.0,
+    "truncated": 0,
+    "changed": 36,
+    "exact": 6,
+    "intent": 16
+  },
+  {
+    "task": "smart",
+    "group": "intent",
+    "method": "prompt",
+    "n": 36,
+    "median_input": 673.0,
+    "median_output": 21.0,
+    "truncated": 0,
+    "changed": 36,
+    "exact": 6,
+    "intent": 14
+  },
+  {
+    "task": "smart",
+    "group": "intent",
+    "method": "hint",
+    "n": 36,
+    "median_input": 3128.0,
+    "median_output": 22.0,
+    "truncated": 0,
+    "changed": 36,
+    "exact": 7,
+    "intent": 16
+  },
+  {
+    "task": "smart",
+    "group": "intent",
+    "method": "both",
+    "n": 36,
+    "median_input": 674.0,
+    "median_output": 21.0,
+    "truncated": 0,
+    "changed": 36,
+    "exact": 6,
+    "intent": 14
+  },
+  {
+    "task": "smart",
+    "group": "intent",
+    "method": "tool",
+    "n": 36,
+    "median_input": 674.0,
+    "median_output": 21.0,
+    "truncated": 0,
+    "changed": 36,
+    "exact": 7,
+    "intent": 16
+  },
+  {
+    "task": "smart",
+    "group": "clean",
+    "method": "base",
+    "n": 48,
+    "median_input": 3122.0,
+    "median_output": 12.0,
+    "truncated": 0,
+    "changed": 40,
+    "exact": 28,
+    "intent": 32
+  },
+  {
+    "task": "smart",
+    "group": "clean",
+    "method": "prompt",
+    "n": 48,
+    "median_input": 668.0,
+    "median_output": 10.0,
+    "truncated": 0,
+    "changed": 46,
+    "exact": 30,
+    "intent": 33
+  },
+  {
+    "task": "smart",
+    "group": "clean",
+    "method": "hint",
+    "n": 48,
+    "median_input": 3124.0,
+    "median_output": 12.0,
+    "truncated": 0,
+    "changed": 40,
+    "exact": 28,
+    "intent": 32
+  },
+  {
+    "task": "smart",
+    "group": "clean",
+    "method": "both",
+    "n": 48,
+    "median_input": 670.0,
+    "median_output": 10.0,
+    "truncated": 0,
+    "changed": 45,
+    "exact": 30,
+    "intent": 33
+  },
+  {
+    "task": "smart",
+    "group": "clean",
+    "method": "tool",
+    "n": 48,
+    "median_input": 670.0,
+    "median_output": 10.0,
+    "truncated": 0,
+    "changed": 45,
+    "exact": 32,
+    "intent": 35
+  },
+  {
+    "task": "smart",
+    "group": "structure",
+    "method": "base",
+    "n": 24,
+    "median_input": 3265.0,
+    "median_output": 39.5,
+    "truncated": 0,
+    "changed": 20,
+    "list": [
+      1,
+      4
+    ],
+    "paragraph": [
+      3,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "task": "smart",
+    "group": "structure",
+    "method": "prompt",
+    "n": 24,
+    "median_input": 784.0,
+    "median_output": 36.0,
+    "truncated": 0,
+    "changed": 21,
+    "list": [
+      3,
+      4
+    ],
+    "paragraph": [
+      2,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "task": "smart",
+    "group": "structure",
+    "method": "hint",
+    "n": 24,
+    "median_input": 3331.0,
+    "median_output": 39.5,
+    "truncated": 0,
+    "changed": 20,
+    "list": [
+      1,
+      4
+    ],
+    "paragraph": [
+      3,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "task": "smart",
+    "group": "structure",
+    "method": "both",
+    "n": 24,
+    "median_input": 850.0,
+    "median_output": 35.0,
+    "truncated": 0,
+    "changed": 21,
+    "list": [
+      3,
+      4
+    ],
+    "paragraph": [
+      2,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "task": "smart",
+    "group": "structure",
+    "method": "tool",
+    "n": 24,
+    "median_input": 968.5,
+    "median_output": 41.0,
+    "truncated": 0,
+    "changed": 18,
+    "list": [
+      3,
+      4
+    ],
+    "paragraph": [
+      3,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "task": "smart",
+    "group": "vocab",
+    "method": "base",
+    "n": 24,
+    "median_input": 3231.0,
+    "median_output": 10.0,
+    "truncated": 0,
+    "changed": 17,
+    "exact": 14
+  },
+  {
+    "task": "smart",
+    "group": "vocab",
+    "method": "prompt",
+    "n": 24,
+    "median_input": 750.0,
+    "median_output": 9.5,
+    "truncated": 0,
+    "changed": 18,
+    "exact": 16
+  },
+  {
+    "task": "smart",
+    "group": "vocab",
+    "method": "hint",
+    "n": 24,
+    "median_input": 3231.0,
+    "median_output": 10.0,
+    "truncated": 0,
+    "changed": 17,
+    "exact": 14
+  },
+  {
+    "task": "smart",
+    "group": "vocab",
+    "method": "both",
+    "n": 24,
+    "median_input": 750.0,
+    "median_output": 9.5,
+    "truncated": 0,
+    "changed": 18,
+    "exact": 16
+  },
+  {
+    "task": "smart",
+    "group": "vocab",
+    "method": "tool",
+    "n": 24,
+    "median_input": 750.0,
+    "median_output": 9.5,
+    "truncated": 0,
+    "changed": 18,
+    "exact": 16
+  },
+  {
+    "task": "edit",
+    "group": "vocab",
+    "method": "base",
+    "n": 24,
+    "median_input": 2389.5,
+    "median_output": 21.0,
+    "truncated": 0,
+    "exact": 7,
+    "valid": 17,
+    "action": 8
+  },
+  {
+    "task": "edit",
+    "group": "vocab",
+    "method": "prompt",
+    "n": 24,
+    "median_input": 630.5,
+    "median_output": 21.0,
+    "truncated": 0,
+    "exact": 8,
+    "valid": 21,
+    "action": 14
+  },
+  {
+    "task": "edit",
+    "group": "vocab",
+    "method": "hint",
+    "n": 24,
+    "median_input": 2389.5,
+    "median_output": 21.0,
+    "truncated": 0,
+    "exact": 7,
+    "valid": 17,
+    "action": 8
+  },
+  {
+    "task": "edit",
+    "group": "vocab",
+    "method": "both",
+    "n": 24,
+    "median_input": 630.5,
+    "median_output": 21.0,
+    "truncated": 0,
+    "exact": 8,
+    "valid": 21,
+    "action": 14
+  },
+  {
+    "task": "edit",
+    "group": "vocab",
+    "method": "tool",
+    "n": 24,
+    "median_input": 536.0,
+    "median_output": 22.0,
+    "truncated": 0,
+    "exact": 0,
+    "valid": 18,
+    "action": 0
+  },
+  {
+    "task": "edit",
+    "group": "live",
+    "method": "base",
+    "n": 115,
+    "median_input": 2279,
+    "median_output": 24,
+    "truncated": 0,
+    "exact": 26,
+    "valid": 50,
+    "action": 34,
+    "sessions": 30,
+    "perfect": 1,
+    "wait": [
+      3,
+      26
+    ],
+    "edit": [
+      15,
+      59
+    ],
+    "none": [
+      5,
+      6
+    ],
+    "both": [
+      0,
+      11
+    ],
+    "append": [
+      3,
+      13
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "live",
+    "method": "prompt",
+    "n": 115,
+    "median_input": 607,
+    "median_output": 23,
+    "truncated": 0,
+    "exact": 50,
+    "valid": 96,
+    "action": 69,
+    "sessions": 30,
+    "perfect": 1,
+    "wait": [
+      2,
+      26
+    ],
+    "edit": [
+      36,
+      59
+    ],
+    "none": [
+      5,
+      6
+    ],
+    "both": [
+      0,
+      11
+    ],
+    "append": [
+      7,
+      13
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "live",
+    "method": "hint",
+    "n": 115,
+    "median_input": 2279,
+    "median_output": 23,
+    "truncated": 0,
+    "exact": 26,
+    "valid": 45,
+    "action": 33,
+    "sessions": 30,
+    "perfect": 2,
+    "wait": [
+      3,
+      26
+    ],
+    "edit": [
+      15,
+      59
+    ],
+    "none": [
+      4,
+      6
+    ],
+    "both": [
+      0,
+      11
+    ],
+    "append": [
+      4,
+      13
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "live",
+    "method": "both",
+    "n": 115,
+    "median_input": 645,
+    "median_output": 23,
+    "truncated": 0,
+    "exact": 49,
+    "valid": 95,
+    "action": 67,
+    "sessions": 30,
+    "perfect": 1,
+    "wait": [
+      2,
+      26
+    ],
+    "edit": [
+      31,
+      59
+    ],
+    "none": [
+      6,
+      6
+    ],
+    "both": [
+      0,
+      11
+    ],
+    "append": [
+      10,
+      13
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "live",
+    "method": "tool",
+    "n": 115,
+    "median_input": 558,
+    "median_output": 22,
+    "truncated": 0,
+    "exact": 8,
+    "valid": 83,
+    "action": 15,
+    "sessions": 30,
+    "perfect": 0,
+    "wait": [
+      0,
+      26
+    ],
+    "edit": [
+      0,
+      59
+    ],
+    "none": [
+      5,
+      6
+    ],
+    "both": [
+      3,
+      11
+    ],
+    "append": [
+      0,
+      13
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "transfer",
+    "method": "base",
+    "n": 43,
+    "median_input": 894,
+    "median_output": 23,
+    "truncated": 0,
+    "exact": 7,
+    "valid": 21,
+    "action": 12,
+    "sessions": 12,
+    "perfect": 0,
+    "wait": [
+      2,
+      7
+    ],
+    "edit": [
+      0,
+      19
+    ],
+    "none": [
+      3,
+      4
+    ],
+    "both": [
+      1,
+      3
+    ],
+    "append": [
+      1,
+      10
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "transfer",
+    "method": "prompt",
+    "n": 43,
+    "median_input": 568,
+    "median_output": 26,
+    "truncated": 0,
+    "exact": 18,
+    "valid": 35,
+    "action": 29,
+    "sessions": 12,
+    "perfect": 1,
+    "wait": [
+      2,
+      7
+    ],
+    "edit": [
+      9,
+      19
+    ],
+    "none": [
+      3,
+      4
+    ],
+    "both": [
+      0,
+      3
+    ],
+    "append": [
+      4,
+      10
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "transfer",
+    "method": "hint",
+    "n": 43,
+    "median_input": 962,
+    "median_output": 21,
+    "truncated": 0,
+    "exact": 12,
+    "valid": 22,
+    "action": 17,
+    "sessions": 12,
+    "perfect": 0,
+    "wait": [
+      3,
+      7
+    ],
+    "edit": [
+      1,
+      19
+    ],
+    "none": [
+      4,
+      4
+    ],
+    "both": [
+      1,
+      3
+    ],
+    "append": [
+      3,
+      10
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "transfer",
+    "method": "both",
+    "n": 43,
+    "median_input": 614,
+    "median_output": 22,
+    "truncated": 0,
+    "exact": 18,
+    "valid": 37,
+    "action": 30,
+    "sessions": 12,
+    "perfect": 1,
+    "wait": [
+      2,
+      7
+    ],
+    "edit": [
+      7,
+      19
+    ],
+    "none": [
+      3,
+      4
+    ],
+    "both": [
+      0,
+      3
+    ],
+    "append": [
+      6,
+      10
+    ]
+  },
+  {
+    "task": "edit",
+    "group": "transfer",
+    "method": "tool",
+    "n": 43,
+    "median_input": 525,
+    "median_output": 22,
+    "truncated": 0,
+    "exact": 2,
+    "valid": 34,
+    "action": 5,
+    "sessions": 12,
+    "perfect": 0,
+    "wait": [
+      0,
+      7
+    ],
+    "edit": [
+      0,
+      19
+    ],
+    "none": [
+      2,
+      4
+    ],
+    "both": [
+      0,
+      3
+    ],
+    "append": [
+      0,
+      10
+    ]
+  }
+]

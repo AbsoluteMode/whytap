@@ -1,0 +1,214 @@
+{
+  "all": {
+    "n": 72,
+    "R": {
+      "ready": 43,
+      "usable": 60,
+      "risk": 2,
+      "confirmed": 2,
+      "agree": 65
+    },
+    "F": {
+      "ready": 48,
+      "usable": 59,
+      "risk": 3,
+      "confirmed": 3,
+      "agree": 64
+    },
+    "RF": {
+      "ready": {
+        "n": 72,
+        "a": 43,
+        "b": 48,
+        "gained": 10,
+        "lost": 5,
+        "same": 57,
+        "signP": 0.301758,
+        "interval_pp": [
+          -2.78,
+          16.67
+        ]
+      },
+      "usable": {
+        "n": 72,
+        "a": 60,
+        "b": 59,
+        "gained": 2,
+        "lost": 3,
+        "same": 67,
+        "signP": 1.0,
+        "interval_pp": [
+          -6.94,
+          4.17
+        ]
+      },
+      "risk": {
+        "n": 72,
+        "a": 2,
+        "b": 3,
+        "gained": 1,
+        "lost": 0,
+        "same": 71,
+        "signP": 1.0,
+        "interval_pp": [
+          0.0,
+          4.17
+        ]
+      },
+      "confirmed": {
+        "n": 72,
+        "a": 2,
+        "b": 3,
+        "gained": 1,
+        "lost": 0,
+        "same": 71,
+        "signP": 1.0,
+        "interval_pp": [
+          0.0,
+          4.17
+        ]
+      },
+      "agree": {
+        "n": 72,
+        "a": 65,
+        "b": 64,
+        "gained": 0,
+        "lost": 1,
+        "same": 71,
+        "signP": 1.0,
+        "interval_pp": [
+          -4.17,
+          0.0
+        ]
+      }
+    }
+  },
+  "needs": {
+    "n": 50,
+    "R": {
+      "ready": 21,
+      "usable": 38,
+      "risk": 2,
+      "confirmed": 2,
+      "agree": 43
+    },
+    "F": {
+      "ready": 26,
+      "usable": 37,
+      "risk": 3,
+      "confirmed": 3,
+      "agree": 42
+    },
+    "RF": {
+      "ready": {
+        "n": 50,
+        "a": 21,
+        "b": 26,
+        "gained": 10,
+        "lost": 5,
+        "same": 35,
+        "signP": 0.301758
+      },
+      "usable": {
+        "n": 50,
+        "a": 38,
+        "b": 37,
+        "gained": 2,
+        "lost": 3,
+        "same": 45,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 50,
+        "a": 2,
+        "b": 3,
+        "gained": 1,
+        "lost": 0,
+        "same": 49,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 50,
+        "a": 2,
+        "b": 3,
+        "gained": 1,
+        "lost": 0,
+        "same": 49,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 50,
+        "a": 43,
+        "b": 42,
+        "gained": 0,
+        "lost": 1,
+        "same": 49,
+        "signP": 1.0
+      }
+    }
+  },
+  "clean": {
+    "n": 22,
+    "R": {
+      "ready": 22,
+      "usable": 22,
+      "risk": 0,
+      "confirmed": 0,
+      "agree": 22
+    },
+    "F": {
+      "ready": 22,
+      "usable": 22,
+      "risk": 0,
+      "confirmed": 0,
+      "agree": 22
+    },
+    "RF": {
+      "ready": {
+        "n": 22,
+        "a": 22,
+        "b": 22,
+        "gained": 0,
+        "lost": 0,
+        "same": 22,
+        "signP": 1.0
+      },
+      "usable": {
+        "n": 22,
+        "a": 22,
+        "b": 22,
+        "gained": 0,
+        "lost": 0,
+        "same": 22,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 22,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 22,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 22,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 22,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 22,
+        "a": 22,
+        "b": 22,
+        "gained": 0,
+        "lost": 0,
+        "same": 22,
+        "signP": 1.0
+      }
+    }
+  }
+}

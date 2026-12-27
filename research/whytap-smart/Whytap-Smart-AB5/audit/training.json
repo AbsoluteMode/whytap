@@ -1,0 +1,105 @@
+{
+  "base": "Qwen/Qwen3.5-4B",
+  "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+  "init": "be900c2140880f1fb9c5825d8e60cc7069ddab92c0bfb81ea41ba7f033c951af",
+  "results": {
+    "A": {
+      "checkpoints": {
+        "126": {
+          "arm": "ab5r1A",
+          "step": 126,
+          "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+          "sha": "9488077ac2a42d62d1b47edea27eff17b48e35c2384864353be01569912c87b0",
+          "elapsed": 274.795656759
+        },
+        "252": {
+          "arm": "ab5r1A",
+          "step": 252,
+          "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+          "sha": "bceee6101d973c641296f659f325b7c5bbabeccd10e7e9ce8f3d209e778ac9b6",
+          "elapsed": 406.589350617
+        },
+        "378": {
+          "arm": "ab5r1A",
+          "step": 378,
+          "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+          "sha": "cd36b277a96900007a9145340e3c48dbe19fd5b7fcd28a182d4e06f3f0102d13",
+          "elapsed": 536.812769331
+        },
+        "504": {
+          "arm": "ab5r1A",
+          "step": 504,
+          "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+          "sha": "ff545a026180206bc7b9fec9e6b69d7ace61c7be8fcde9f429d19351d1bac5b2",
+          "elapsed": 664.259875992
+        }
+      },
+      "early": 0.5521663427352905,
+      "final": 0.12168246449436992,
+      "selected": {
+        "tool": "smart",
+        "deltaCheckMaxError": 0.0,
+        "peftSHA256": "bceee6101d973c641296f659f325b7c5bbabeccd10e7e9ce8f3d209e778ac9b6",
+        "steps": 252,
+        "changed": 64,
+        "peakGradient": 6.125370979309082,
+        "earlyLoss": 0.2956299939410292,
+        "lateLoss": 0.23369350796885555,
+        "rank": 16,
+        "scale": 2.0,
+        "trainable": 3145728,
+        "bytes": 12590856,
+        "sha256": "b36bd61e9f73438b3c55be0884952c1003d0df80165fbe0f73c9586e4b5ca022"
+      }
+    },
+    "B": {
+      "checkpoints": {
+        "126": {
+          "arm": "ab5r1B",
+          "step": 126,
+          "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+          "sha": "3d2bbeb27eb4a064c3c43f0372ac9e2417f53dc65e078f6db0637f76b55a7699",
+          "elapsed": 281.274622579
+        },
+        "252": {
+          "arm": "ab5r1B",
+          "step": 252,
+          "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+          "sha": "f488e9f14800f4dee195f30acfb4568aa51dd5df408efd01107caba88f34bf6e",
+          "elapsed": 416.021476181
+        },
+        "378": {
+          "arm": "ab5r1B",
+          "step": 378,
+          "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+          "sha": "a5eecbb141211f4a30a6128c3abd77d15bee0fa9e349d0d821b1e4183efdf9d4",
+          "elapsed": 548.6808169750001
+        },
+        "504": {
+          "arm": "ab5r1B",
+          "step": 504,
+          "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+          "sha": "24962bd23978f105d7d797f075c82d38dd92356638abc8265590463cd6d3cb19",
+          "elapsed": 677.614327362
+        }
+      },
+      "early": 0.5478491522371769,
+      "final": 0.12133801949676126,
+      "selected": {
+        "tool": "smart",
+        "deltaCheckMaxError": 0.0,
+        "peftSHA256": "f488e9f14800f4dee195f30acfb4568aa51dd5df408efd01107caba88f34bf6e",
+        "steps": 252,
+        "changed": 64,
+        "peakGradient": 6.166932582855225,
+        "earlyLoss": 0.29845333743647645,
+        "lateLoss": 0.23394876655307598,
+        "rank": 16,
+        "scale": 2.0,
+        "trainable": 3145728,
+        "bytes": 12590856,
+        "sha256": "d8ba8c35cceafab28411d7e75f9462ae25898d2557797da73a56358d60132fe1"
+      }
+    }
+  }
+}

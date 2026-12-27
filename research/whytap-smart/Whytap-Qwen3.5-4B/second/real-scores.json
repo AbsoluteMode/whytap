@@ -1,0 +1,54 @@
+{
+  "validation": {
+    "base": {
+      "n": 37,
+      "needs_edit": 23,
+      "passes": 11,
+      "unwanted_pass": 4,
+      "missed_pass": 7,
+      "exact": 9
+    },
+    "first": {
+      "n": 37,
+      "needs_edit": 23,
+      "passes": 34,
+      "unwanted_pass": 20,
+      "missed_pass": 0,
+      "exact": 14
+    },
+    "second": {
+      "n": 37,
+      "needs_edit": 23,
+      "passes": 6,
+      "unwanted_pass": 1,
+      "missed_pass": 9,
+      "exact": 6
+    }
+  },
+  "fresh": {
+    "base": {
+      "n": 22,
+      "needs_edit": 19,
+      "passes": 4,
+      "unwanted_pass": 4,
+      "missed_pass": 3,
+      "exact": 0
+    },
+    "first": {
+      "n": 22,
+      "needs_edit": 19,
+      "passes": 16,
+      "unwanted_pass": 13,
+      "missed_pass": 0,
+      "exact": 3
+    },
+    "second": {
+      "n": 22,
+      "needs_edit": 19,
+      "passes": 1,
+      "unwanted_pass": 1,
+      "missed_pass": 3,
+      "exact": 1
+    }
+  }
+}

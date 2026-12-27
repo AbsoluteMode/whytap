@@ -1,0 +1,330 @@
+{
+  "s01": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s02": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s03": {
+    "groups": [
+      "structure",
+      "lists"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s04": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s05": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "review",
+      "selective"
+    ]
+  },
+  "s06": {
+    "groups": [
+      "structure",
+      "lists"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s07": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "review",
+      "selective"
+    ]
+  },
+  "s08": {
+    "groups": [
+      "structure"
+    ],
+    "changes": []
+  },
+  "s09": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s10": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "prompt",
+      "both",
+      "tool",
+      "assisted"
+    ]
+  },
+  "s11": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s12": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s13": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s14": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s15": {
+    "groups": [
+      "structure"
+    ],
+    "changes": []
+  },
+  "s16": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s17": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s18": {
+    "groups": [
+      "structure",
+      "lists"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s19": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s20": {
+    "groups": [
+      "structure"
+    ],
+    "changes": []
+  },
+  "s21": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s22": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s23": {
+    "groups": [
+      "structure",
+      "lists"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  },
+  "s24": {
+    "groups": [
+      "structure"
+    ],
+    "changes": [
+      "base",
+      "prompt",
+      "hint",
+      "both",
+      "tool",
+      "assisted",
+      "review",
+      "selective"
+    ]
+  }
+}

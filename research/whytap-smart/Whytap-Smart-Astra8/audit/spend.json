@@ -1,0 +1,10 @@
+{
+  "eval_Network Egress": 2.433e-05,
+  "eval_Memory": 0.16438952,
+  "eval_CPU": 0.16199217,
+  "eval_L4": 1.26716915,
+  "fit_Memory": 0.04810668,
+  "fit_H100": 1.07488365,
+  "fit_CPU": 0.04740513,
+  "total": 2.764
+}

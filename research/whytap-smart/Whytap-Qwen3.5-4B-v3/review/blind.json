@@ -1,0 +1,38 @@
+{
+  "real": {
+    "n": 37,
+    "new": {
+      "ready": 19,
+      "usable": 29,
+      "severe": 2,
+      "mean": 3.243
+    },
+    "old": {
+      "ready": 8,
+      "usable": 11,
+      "severe": 21,
+      "mean": 1.946
+    },
+    "wins": 23,
+    "losses": 1,
+    "ties": 13
+  },
+  "fresh": {
+    "n": 22,
+    "new": {
+      "ready": 7,
+      "usable": 12,
+      "severe": 6,
+      "mean": 2.591
+    },
+    "old": {
+      "ready": 1,
+      "usable": 5,
+      "severe": 16,
+      "mean": 1.545
+    },
+    "wins": 12,
+    "losses": 1,
+    "ties": 9
+  }
+}

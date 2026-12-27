@@ -1,0 +1,19 @@
+{
+  "full": "42557f871f80c1a417f55ca3df56bea356c0500562a2aba0cd01b2615fdfbcfc",
+  "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+  "n": 2013,
+  "steps": 252,
+  "examples": 1008,
+  "seenChanges": 200,
+  "promptReduction": {
+    "45": 2013
+  },
+  "a": {
+    "arm": "ab5r1A",
+    "step": 252,
+    "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+    "sha": "bceee6101d973c641296f659f325b7c5bbabeccd10e7e9ce8f3d209e778ac9b6",
+    "elapsed": 406.589350617
+  },
+  "original": "6ca4acda9160bb033bbeda7406aa6acff9c73221148beb453ea9da4ed2a401ea"
+}

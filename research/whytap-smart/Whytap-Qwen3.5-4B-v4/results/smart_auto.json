@@ -1,0 +1,831 @@
+{
+  "real": {
+    "valid": {
+      "n": 59,
+      "v3": 59,
+      "v4": 59,
+      "wins": 0,
+      "ties": 59,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 59,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 59,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 59,
+      "v3": 22,
+      "v4": 30,
+      "wins": 10,
+      "ties": 47,
+      "losses": 2,
+      "sign_p": 0.038574
+    },
+    "modelUnchanged": {
+      "n": 59,
+      "v3": 22,
+      "v4": 30,
+      "wins": 10,
+      "ties": 47,
+      "losses": 2,
+      "sign_p": 0.038574
+    },
+    "literal": {
+      "n": 59,
+      "v3": 16,
+      "v4": 17,
+      "wins": 1,
+      "ties": 58,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "needs": {
+    "valid": {
+      "n": 42,
+      "v3": 42,
+      "v4": 42,
+      "wins": 0,
+      "ties": 42,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 42,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 42,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 42,
+      "v3": 7,
+      "v4": 14,
+      "wins": 9,
+      "ties": 31,
+      "losses": 2,
+      "sign_p": 0.06543
+    },
+    "modelUnchanged": {
+      "n": 42,
+      "v3": 7,
+      "v4": 14,
+      "wins": 9,
+      "ties": 31,
+      "losses": 2,
+      "sign_p": 0.06543
+    },
+    "literal": {
+      "n": 42,
+      "v3": 1,
+      "v4": 1,
+      "wins": 0,
+      "ties": 42,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "clean": {
+    "valid": {
+      "n": 17,
+      "v3": 17,
+      "v4": 17,
+      "wins": 0,
+      "ties": 17,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 17,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 17,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 17,
+      "v3": 15,
+      "v4": 16,
+      "wins": 1,
+      "ties": 16,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "modelUnchanged": {
+      "n": 17,
+      "v3": 15,
+      "v4": 16,
+      "wins": 1,
+      "ties": 16,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "literal": {
+      "n": 17,
+      "v3": 15,
+      "v4": 16,
+      "wins": 1,
+      "ties": 16,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "long_real": {
+    "valid": {
+      "n": 17,
+      "v3": 17,
+      "v4": 17,
+      "wins": 0,
+      "ties": 17,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 17,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 17,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 17,
+      "v3": 3,
+      "v4": 1,
+      "wins": 0,
+      "ties": 15,
+      "losses": 2,
+      "sign_p": 0.5
+    },
+    "modelUnchanged": {
+      "n": 17,
+      "v3": 3,
+      "v4": 1,
+      "wins": 0,
+      "ties": 15,
+      "losses": 2,
+      "sign_p": 0.5
+    },
+    "literal": {
+      "n": 17,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 17,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "corpus": {
+    "valid": {
+      "n": 221,
+      "v3": 221,
+      "v4": 221,
+      "wins": 0,
+      "ties": 221,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 221,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 221,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 221,
+      "v3": 32,
+      "v4": 39,
+      "wins": 8,
+      "ties": 212,
+      "losses": 1,
+      "sign_p": 0.039062
+    },
+    "modelUnchanged": {
+      "n": 221,
+      "v3": 35,
+      "v4": 42,
+      "wins": 8,
+      "ties": 212,
+      "losses": 1,
+      "sign_p": 0.039062
+    },
+    "literal": {
+      "n": 221,
+      "v3": 58,
+      "v4": 60,
+      "wins": 13,
+      "ties": 197,
+      "losses": 11,
+      "sign_p": 0.83882
+    }
+  },
+  "corpus_ru": {
+    "valid": {
+      "n": 154,
+      "v3": 154,
+      "v4": 154,
+      "wins": 0,
+      "ties": 154,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 154,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 154,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 154,
+      "v3": 22,
+      "v4": 28,
+      "wins": 7,
+      "ties": 146,
+      "losses": 1,
+      "sign_p": 0.070312
+    },
+    "modelUnchanged": {
+      "n": 154,
+      "v3": 22,
+      "v4": 28,
+      "wins": 7,
+      "ties": 146,
+      "losses": 1,
+      "sign_p": 0.070312
+    },
+    "literal": {
+      "n": 154,
+      "v3": 38,
+      "v4": 39,
+      "wins": 9,
+      "ties": 137,
+      "losses": 8,
+      "sign_p": 1.0
+    }
+  },
+  "long40": {
+    "valid": {
+      "n": 61,
+      "v3": 61,
+      "v4": 61,
+      "wins": 0,
+      "ties": 61,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 61,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 61,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 61,
+      "v3": 1,
+      "v4": 0,
+      "wins": 0,
+      "ties": 60,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "modelUnchanged": {
+      "n": 61,
+      "v3": 1,
+      "v4": 0,
+      "wins": 0,
+      "ties": 60,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "literal": {
+      "n": 61,
+      "v3": 1,
+      "v4": 1,
+      "wins": 1,
+      "ties": 59,
+      "losses": 1,
+      "sign_p": 1.0
+    }
+  },
+  "corpus_keep": {
+    "valid": {
+      "n": 40,
+      "v3": 40,
+      "v4": 40,
+      "wins": 0,
+      "ties": 40,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 40,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 40,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 40,
+      "v3": 31,
+      "v4": 37,
+      "wins": 6,
+      "ties": 34,
+      "losses": 0,
+      "sign_p": 0.03125
+    },
+    "modelUnchanged": {
+      "n": 40,
+      "v3": 34,
+      "v4": 40,
+      "wins": 6,
+      "ties": 34,
+      "losses": 0,
+      "sign_p": 0.03125
+    },
+    "literal": {
+      "n": 40,
+      "v3": 34,
+      "v4": 40,
+      "wins": 6,
+      "ties": 34,
+      "losses": 0,
+      "sign_p": 0.03125
+    }
+  },
+  "corpus_edit": {
+    "valid": {
+      "n": 181,
+      "v3": 181,
+      "v4": 181,
+      "wins": 0,
+      "ties": 181,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 181,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 181,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 181,
+      "v3": 1,
+      "v4": 2,
+      "wins": 2,
+      "ties": 178,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "modelUnchanged": {
+      "n": 181,
+      "v3": 1,
+      "v4": 2,
+      "wins": 2,
+      "ties": 178,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "literal": {
+      "n": 181,
+      "v3": 24,
+      "v4": 20,
+      "wins": 7,
+      "ties": 163,
+      "losses": 11,
+      "sign_p": 0.480682
+    }
+  },
+  "vocab_on": {
+    "valid": {
+      "n": 113,
+      "v3": 113,
+      "v4": 113,
+      "wins": 0,
+      "ties": 113,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 113,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 113,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 113,
+      "v3": 11,
+      "v4": 16,
+      "wins": 6,
+      "ties": 106,
+      "losses": 1,
+      "sign_p": 0.125
+    },
+    "modelUnchanged": {
+      "n": 113,
+      "v3": 12,
+      "v4": 17,
+      "wins": 6,
+      "ties": 106,
+      "losses": 1,
+      "sign_p": 0.125
+    },
+    "literal": {
+      "n": 113,
+      "v3": 27,
+      "v4": 30,
+      "wins": 10,
+      "ties": 96,
+      "losses": 7,
+      "sign_p": 0.629059
+    }
+  },
+  "paired": {
+    "valid": {
+      "n": 50,
+      "v3": 50,
+      "v4": 50,
+      "wins": 0,
+      "ties": 50,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 50,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 50,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 50,
+      "v3": 4,
+      "v4": 5,
+      "wins": 2,
+      "ties": 47,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "modelUnchanged": {
+      "n": 50,
+      "v3": 4,
+      "v4": 5,
+      "wins": 2,
+      "ties": 47,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "literal": {
+      "n": 50,
+      "v3": 9,
+      "v4": 12,
+      "wins": 4,
+      "ties": 45,
+      "losses": 1,
+      "sign_p": 0.375
+    }
+  },
+  "structure": {
+    "valid": {
+      "n": 24,
+      "v3": 24,
+      "v4": 24,
+      "wins": 0,
+      "ties": 24,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 24,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 24,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 24,
+      "v3": 7,
+      "v4": 8,
+      "wins": 2,
+      "ties": 21,
+      "losses": 1,
+      "sign_p": 1.0
+    },
+    "modelUnchanged": {
+      "n": 24,
+      "v3": 7,
+      "v4": 8,
+      "wins": 2,
+      "ties": 21,
+      "losses": 1,
+      "sign_p": 1.0
+    }
+  },
+  "pilot": {
+    "valid": {
+      "n": 28,
+      "v3": 28,
+      "v4": 28,
+      "wins": 0,
+      "ties": 28,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 28,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 28,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 28,
+      "v3": 2,
+      "v4": 5,
+      "wins": 3,
+      "ties": 25,
+      "losses": 0,
+      "sign_p": 0.25
+    },
+    "modelUnchanged": {
+      "n": 28,
+      "v3": 2,
+      "v4": 5,
+      "wins": 3,
+      "ties": 25,
+      "losses": 0,
+      "sign_p": 0.25
+    },
+    "literal": {
+      "n": 28,
+      "v3": 3,
+      "v4": 3,
+      "wins": 1,
+      "ties": 26,
+      "losses": 1,
+      "sign_p": 1.0
+    }
+  },
+  "vocab": {
+    "valid": {
+      "n": 24,
+      "v3": 24,
+      "v4": 24,
+      "wins": 0,
+      "ties": 24,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 24,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 24,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "unchanged": {
+      "n": 24,
+      "v3": 4,
+      "v4": 17,
+      "wins": 13,
+      "ties": 11,
+      "losses": 0,
+      "sign_p": 0.000244
+    },
+    "modelUnchanged": {
+      "n": 24,
+      "v3": 4,
+      "v4": 17,
+      "wins": 13,
+      "ties": 11,
+      "losses": 0,
+      "sign_p": 0.000244
+    },
+    "literal": {
+      "n": 24,
+      "v3": 20,
+      "v4": 13,
+      "wins": 3,
+      "ties": 11,
+      "losses": 10,
+      "sign_p": 0.092285
+    }
+  },
+  "structure_list": {
+    "n": 4,
+    "v3": 0,
+    "v4": 3,
+    "wins": 3,
+    "ties": 1,
+    "losses": 0,
+    "sign_p": 0.25
+  },
+  "structure_topics": {
+    "n": 3,
+    "v3": 0,
+    "v4": 2,
+    "wins": 2,
+    "ties": 1,
+    "losses": 0,
+    "sign_p": 0.5
+  },
+  "corpus_bullets": {
+    "n": 8,
+    "v3": 3,
+    "v4": 4,
+    "wins": 1,
+    "ties": 7,
+    "losses": 0,
+    "sign_p": 1.0
+  },
+  "corpus_steps": {
+    "n": 11,
+    "v3": 0,
+    "v4": 4,
+    "wins": 4,
+    "ties": 7,
+    "losses": 0,
+    "sign_p": 0.125
+  },
+  "corpus_topics": {
+    "n": 26,
+    "v3": 6,
+    "v4": 22,
+    "wins": 16,
+    "ties": 10,
+    "losses": 0,
+    "sign_p": 3.1e-05
+  },
+  "corpus_extra_list": {
+    "n": 202,
+    "v3": 0,
+    "v4": 1,
+    "wins": 1,
+    "ties": 201,
+    "losses": 0,
+    "sign_p": 1.0
+  },
+  "vocab_pairs": {
+    "n": 25,
+    "v3": 17,
+    "v4": 19,
+    "wins": 2,
+    "ties": 23,
+    "losses": 0,
+    "sign_p": 0.5
+  },
+  "vocab_pair_a": {
+    "n": 25,
+    "v3": 20,
+    "v4": 20,
+    "wins": 0,
+    "ties": 25,
+    "losses": 0,
+    "sign_p": 1.0
+  },
+  "vocab_pair_b": {
+    "n": 25,
+    "v3": 21,
+    "v4": 24,
+    "wins": 3,
+    "ties": 22,
+    "losses": 0,
+    "sign_p": 0.25
+  },
+  "vocab_terms": {
+    "n": 24,
+    "v3": 21,
+    "v4": 16,
+    "wins": 3,
+    "ties": 13,
+    "losses": 8,
+    "sign_p": 0.226562
+  },
+  "pilot_on_all": {
+    "n": 28,
+    "v3": 22,
+    "v4": 22,
+    "wins": 4,
+    "ties": 20,
+    "losses": 4,
+    "sign_p": 1.0
+  },
+  "pilot_on_needed": {
+    "n": 19,
+    "v3": 17,
+    "v4": 14,
+    "wins": 1,
+    "ties": 14,
+    "losses": 4,
+    "sign_p": 0.375
+  },
+  "pilot_on_unused": {
+    "n": 9,
+    "v3": 5,
+    "v4": 8,
+    "wins": 3,
+    "ties": 6,
+    "losses": 0,
+    "sign_p": 0.25
+  },
+  "pilot_off_all": {
+    "n": 28,
+    "v3": 15,
+    "v4": 12,
+    "wins": 2,
+    "ties": 21,
+    "losses": 5,
+    "sign_p": 0.453125
+  },
+  "pilot_off_needed": {
+    "n": 19,
+    "v3": 7,
+    "v4": 3,
+    "wins": 1,
+    "ties": 13,
+    "losses": 5,
+    "sign_p": 0.21875
+  },
+  "pilot_off_unused": {
+    "n": 9,
+    "v3": 8,
+    "v4": 9,
+    "wins": 1,
+    "ties": 8,
+    "losses": 0,
+    "sign_p": 1.0
+  },
+  "pilot_reordered_all": {
+    "n": 28,
+    "v3": 20,
+    "v4": 22,
+    "wins": 5,
+    "ties": 20,
+    "losses": 3,
+    "sign_p": 0.726562
+  },
+  "pilot_reordered_needed": {
+    "n": 19,
+    "v3": 15,
+    "v4": 14,
+    "wins": 2,
+    "ties": 14,
+    "losses": 3,
+    "sign_p": 1.0
+  },
+  "pilot_reordered_unused": {
+    "n": 9,
+    "v3": 5,
+    "v4": 8,
+    "wins": 3,
+    "ties": 6,
+    "losses": 0,
+    "sign_p": 0.25
+  },
+  "pilot_order_changed": {
+    "n": 28,
+    "v3": 7,
+    "v4": 8,
+    "wins": 5,
+    "ties": 19,
+    "losses": 4,
+    "sign_p": 1.0
+  }
+}

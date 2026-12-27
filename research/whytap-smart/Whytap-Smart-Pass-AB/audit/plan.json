@@ -1,0 +1,19 @@
+{
+  "withMarker": "A",
+  "noMarker": "B",
+  "step": 252,
+  "init": "same Smart v3, same batch order 4287, 1008 training rows including 200 clean",
+  "primary": "new 60 triples in prior strict scoring, unchanged clean, same words for dirty with exact spelling of required term; separate blind scoring for semantic acceptability. Prior 16 long pairs, 59 historical dictations and 12 long clean controls.",
+  "speed": "L4 BF16 single request, warm, two replications AB then BA or BA then AB per item on one device; first replication used for all quality ratings. Compare median and p90 of per-example means; also report marker leakage, token counts, refusal rates and repeated stability.",
+  "files": {
+    "cases.jsonl": "c616530c1598618e046a97f92d76dbeeeb2ba7bd202bd0857bc1fc8fd1381e9d",
+    "train.json": "c6b2ea78dbc7ff4bbefb6edfb12a620a3f617396de53a1bceb67446053ee6b36",
+    "prompt_example.json": "7e0e5ad166544e07bb7db534c85a7a0b14f41707a45b53ded65a98f0e224c483",
+    "bench.py": "a5ef8ae4554952a7c4f89df9c75096168f02ae8340948b06a0159bc2223cd3de",
+    "fitpass.py": "45652ef899dad903b181ed736d67fcc4954b75713e66c89498235dad57409acd",
+    "policy.py": "6b004a9aa5a6652f35bede2e7eaafe11f741070300859da7ada2b3064a69a811",
+    "inputs.py": "0386aded823f9daa2ea3a3d307d82341458138a18389fa0d252fbc11d8b75542"
+  },
+  "originalBench": "b621e11f78b812d617cbe3968de67ab1c0e4e5ab70e49c9c2d001d8ecd0c0736",
+  "change": "Return only JSON-native data including torch version string after the first transport failure. No model or measurement code changed."
+}

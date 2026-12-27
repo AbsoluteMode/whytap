@@ -1,0 +1,65 @@
+diff --git a/Tests/SidekeyTests/DropEditRequestTests.swift b/Tests/SidekeyTests/DropEditRequestTests.swift
+index 13457bd0c..51a942671 100644
+--- a/Tests/SidekeyTests/DropEditRequestTests.swift
++++ b/Tests/SidekeyTests/DropEditRequestTests.swift
+@@ -37,6 +37,48 @@ final class DropEditRequestTests: XCTestCase {
+         return (processor, routing, server)
+     }
+
++    func testVocabCrossesSmartAndContinuousEditWithSeparateRoutes() async throws {
++        let suite = UUID().uuidString
++        let defaults = UserDefaults(suiteName: suite)!
++        defer { defaults.removePersistentDomain(forName: suite) }
++        let store = VocabularyCache(defaults: defaults)
++        let routing = AIRoutingStore(defaults: defaults)
++        let server = routing.addServer(name: "Test", baseURL: "http://localhost:8000/v1")
++        routing.setRoute(.init(account: .server(server.id), model: "smart"), for: .dropSmartCleanup)
++        routing.setRoute(.init(account: .server(server.id), model: "edit"), for: .dropEdit)
++        let box = InMemoryTokenStore.Box()
++        let keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
++        let client = Client()
++        let processor = PostProcessor(
++            llmRoute: .init(feature: .dropSmartCleanup, routing: routing, keys: keys),
++            openRouterClient: DropVocabularyClient(client: client, vocabulary: store), checks: ModelCheckStore(defaults: defaults))
++        store.setTerms(["MiraFlux"])
++        client.reply = "Открой MiraFlux."
++        _ = try await processor.process("Открой мирафлакс.", transcriptionMode: "smart")
++        XCTAssertTrue(client.messages[1].content.hasPrefix("Vocab: [\"MiraFlux\"]\n\n"))
++        let route = await processor.repeatRoute()
++        let verified = try XCTUnwrap(route)
++        store.setTerms(["DigiWave"])
++        client.reply = #"["wait",[],""]"#
++        do {
++            _ = try await processor.processRepeat("Замени на", previous: "Открой MiraFlux.", mode: .smart, fillerTerms: [], expectedRoute: verified, live: true)
++            XCTFail("Should wait")
++        } catch DropEditRequest.Failure.waiting {}
++        XCTAssertTrue(client.messages[1].content.hasPrefix("Vocab: [\"DigiWave\"]\n\n"))
++        client.reply = #"["edit",[["MiraFlux","DigiWave"]],""]"#
++        let changed = try await processor.processRepeat("Замени на диджи вейв.", previous: "Открой MiraFlux.", mode: .smart, fillerTerms: [], expectedRoute: verified, live: true)
++        XCTAssertEqual(changed.text, "Открой DigiWave.")
++        client.reply = #"["none",[],""]"#
++        let accepted = try await processor.processRepeat("Да, вот так оставь.", previous: changed.text, mode: .smart,
++          fillerTerms: [], expectedRoute: verified, live: true, precedingCommand: "Замени на диджи вейв.")
++        XCTAssertEqual(accepted.action, .noChange)
++        XCTAssertEqual(accepted.text, changed.text)
++        XCTAssertEqual(client.models, ["smart", "edit", "edit", "edit"])
++        XCTAssertTrue(client.messages[1].content.contains("precedingCommand"))
++        XCTAssertTrue(client.messages[1].content.contains("Vocab: [\"DigiWave\"]"))
++        XCTAssertFalse(client.messages[0].content.contains("DigiWave"))
++    }
++
+     func testEditAndSmartUseSeparateModelsAndUsageEvenOnTheSameServer() async throws {
+         let client = Client()
+         let (processor, routing, server) = processor(client)
+diff --git a/Tests/SidekeyTests/PostProcessorOpenRouterTests.swift b/Tests/SidekeyTests/PostProcessorOpenRouterTests.swift
+index 834e944d0..ed5e42edc 100644
+--- a/Tests/SidekeyTests/PostProcessorOpenRouterTests.swift
++++ b/Tests/SidekeyTests/PostProcessorOpenRouterTests.swift
+@@ -155,6 +155,7 @@ final class PostProcessorOpenRouterTests: XCTestCase {
+         let env = makeEnv()
+         let server = env.routing.addServer(name: "Local", baseURL: "http://localhost:8000/v1")
+         env.routing.setRoute(.init(account: .server(server.id), model: "Qwen4-35B-A3B"), for: .dropSmartCleanup)
++        env.routing.setRoute(.init(account: .server(server.id), model: "Qwen4-35B-A3B"), for: .dropEdit)
+         let client = FakeOpenRouterClient(completion: #"["append",[],"Проверю утром."]"#)
+         let processor = env.processor(client)
+         let route = await processor.repeatRoute()

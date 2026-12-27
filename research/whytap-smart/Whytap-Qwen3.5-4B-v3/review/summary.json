@@ -1,0 +1,481 @@
+{
+  "edit-base": {
+    "vocab-on": {
+      "n": 24,
+      "exact": 12,
+      "correct_action": 16,
+      "truncated": 0,
+      "invalid": 2,
+      "term": 9,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "vocab-off": {
+      "n": 24,
+      "exact": 6,
+      "correct_action": 17,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 0,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "live-on": {
+      "n": 115,
+      "exact": 38,
+      "correct_action": 46,
+      "truncated": 0,
+      "invalid": 56,
+      "sessions": 30,
+      "perfect": 2,
+      "by_action": {
+        "wait": {
+          "n": 26,
+          "correct": 9,
+          "exact": 9,
+          "predicted": 9
+        },
+        "none": {
+          "n": 6,
+          "correct": 5,
+          "exact": 5,
+          "predicted": 6
+        },
+        "edit": {
+          "n": 59,
+          "correct": 23,
+          "exact": 18,
+          "predicted": 32
+        },
+        "append": {
+          "n": 13,
+          "correct": 6,
+          "exact": 6,
+          "predicted": 8
+        },
+        "both": {
+          "n": 11,
+          "correct": 3,
+          "exact": 0,
+          "predicted": 4
+        }
+      }
+    }
+  },
+  "edit-new": {
+    "vocab-on": {
+      "n": 24,
+      "exact": 18,
+      "correct_action": 24,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 6,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "vocab-off": {
+      "n": 24,
+      "exact": 12,
+      "correct_action": 24,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 0,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "live-on": {
+      "n": 115,
+      "exact": 98,
+      "correct_action": 105,
+      "truncated": 0,
+      "invalid": 8,
+      "sessions": 30,
+      "perfect": 16,
+      "by_action": {
+        "wait": {
+          "n": 26,
+          "correct": 25,
+          "exact": 25,
+          "predicted": 25
+        },
+        "none": {
+          "n": 6,
+          "correct": 6,
+          "exact": 6,
+          "predicted": 6
+        },
+        "edit": {
+          "n": 59,
+          "correct": 51,
+          "exact": 46,
+          "predicted": 52
+        },
+        "append": {
+          "n": 13,
+          "correct": 13,
+          "exact": 12,
+          "predicted": 14
+        },
+        "both": {
+          "n": 11,
+          "correct": 10,
+          "exact": 9,
+          "predicted": 10
+        }
+      }
+    },
+    "old-on": {
+      "n": 60,
+      "exact": 45,
+      "correct_action": 57,
+      "truncated": 0,
+      "invalid": 2
+    },
+    "control-on": {
+      "n": 22,
+      "exact": 17,
+      "correct_action": 22,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "intent-on": {
+      "n": 36,
+      "exact": 16,
+      "correct_action": 29,
+      "truncated": 0,
+      "invalid": 1,
+      "intent_ok": 25,
+      "pass_count": 0
+    }
+  },
+  "edit-old": {
+    "vocab-on": {
+      "n": 24,
+      "exact": 22,
+      "correct_action": 24,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 11,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "vocab-off": {
+      "n": 24,
+      "exact": 12,
+      "correct_action": 24,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 0,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "live-on": {
+      "n": 115,
+      "exact": 63,
+      "correct_action": 68,
+      "truncated": 0,
+      "invalid": 42,
+      "sessions": 30,
+      "perfect": 4,
+      "by_action": {
+        "wait": {
+          "n": 26,
+          "correct": 14,
+          "exact": 14,
+          "predicted": 14
+        },
+        "none": {
+          "n": 6,
+          "correct": 6,
+          "exact": 6,
+          "predicted": 6
+        },
+        "edit": {
+          "n": 59,
+          "correct": 24,
+          "exact": 23,
+          "predicted": 25
+        },
+        "append": {
+          "n": 13,
+          "correct": 13,
+          "exact": 12,
+          "predicted": 17
+        },
+        "both": {
+          "n": 11,
+          "correct": 11,
+          "exact": 8,
+          "predicted": 11
+        }
+      }
+    },
+    "old-on": {
+      "n": 60,
+      "exact": 40,
+      "correct_action": 54,
+      "truncated": 0,
+      "invalid": 3
+    },
+    "control-on": {
+      "n": 22,
+      "exact": 19,
+      "correct_action": 21,
+      "truncated": 0,
+      "invalid": 1
+    },
+    "intent-on": {
+      "n": 36,
+      "exact": 15,
+      "correct_action": 27,
+      "truncated": 0,
+      "invalid": 1,
+      "intent_ok": 23,
+      "pass_count": 0
+    }
+  },
+  "smart-base": {
+    "vocab-on": {
+      "n": 24,
+      "exact": 14,
+      "correct_action": 18,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 12,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "vocab-off": {
+      "n": 24,
+      "exact": 7,
+      "correct_action": 20,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 0,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "real-on": {
+      "n": 37,
+      "exact": 15,
+      "correct_action": 25,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "real-off": {
+      "n": 37,
+      "exact": 17,
+      "correct_action": 28,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "fresh-on": {
+      "n": 22,
+      "exact": 3,
+      "correct_action": 18,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "fresh-off": {
+      "n": 22,
+      "exact": 3,
+      "correct_action": 17,
+      "truncated": 0,
+      "invalid": 0
+    }
+  },
+  "smart-new": {
+    "vocab-on": {
+      "n": 24,
+      "exact": 20,
+      "correct_action": 19,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 12,
+      "false_insert": 3,
+      "pos": 12,
+      "neg": 12
+    },
+    "vocab-off": {
+      "n": 24,
+      "exact": 11,
+      "correct_action": 19,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 0,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "old-on": {
+      "n": 60,
+      "exact": 29,
+      "correct_action": 60,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "real-on": {
+      "n": 37,
+      "exact": 13,
+      "correct_action": 27,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "real-off": {
+      "n": 37,
+      "exact": 11,
+      "correct_action": 27,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "fresh-on": {
+      "n": 22,
+      "exact": 2,
+      "correct_action": 19,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "fresh-off": {
+      "n": 22,
+      "exact": 4,
+      "correct_action": 19,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "control-on": {
+      "n": 20,
+      "exact": 13,
+      "correct_action": 20,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "intent-on": {
+      "n": 36,
+      "exact": 18,
+      "correct_action": 36,
+      "truncated": 0,
+      "invalid": 0,
+      "intent_ok": 27,
+      "pass_count": 0
+    },
+    "clean-on": {
+      "n": 48,
+      "exact": 44,
+      "correct_action": 46,
+      "truncated": 0,
+      "invalid": 0,
+      "intent_ok": 44,
+      "pass_count": 2
+    },
+    "raw-on": {
+      "n": 48,
+      "exact": 38,
+      "correct_action": 48,
+      "truncated": 0,
+      "invalid": 0,
+      "intent_ok": 42,
+      "pass_count": 0
+    }
+  },
+  "smart-old": {
+    "vocab-on": {
+      "n": 24,
+      "exact": 15,
+      "correct_action": 20,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 9,
+      "false_insert": 5,
+      "pos": 12,
+      "neg": 12
+    },
+    "vocab-off": {
+      "n": 24,
+      "exact": 10,
+      "correct_action": 19,
+      "truncated": 0,
+      "invalid": 0,
+      "term": 0,
+      "false_insert": 0,
+      "pos": 12,
+      "neg": 12
+    },
+    "old-on": {
+      "n": 60,
+      "exact": 28,
+      "correct_action": 59,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "real-on": {
+      "n": 37,
+      "exact": 4,
+      "correct_action": 24,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "real-off": {
+      "n": 37,
+      "exact": 11,
+      "correct_action": 26,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "fresh-on": {
+      "n": 22,
+      "exact": 0,
+      "correct_action": 19,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "fresh-off": {
+      "n": 22,
+      "exact": 2,
+      "correct_action": 19,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "control-on": {
+      "n": 20,
+      "exact": 12,
+      "correct_action": 20,
+      "truncated": 0,
+      "invalid": 0
+    },
+    "intent-on": {
+      "n": 36,
+      "exact": 11,
+      "correct_action": 36,
+      "truncated": 0,
+      "invalid": 0,
+      "intent_ok": 23,
+      "pass_count": 0
+    },
+    "clean-on": {
+      "n": 48,
+      "exact": 46,
+      "correct_action": 48,
+      "truncated": 0,
+      "invalid": 0,
+      "intent_ok": 46,
+      "pass_count": 0
+    },
+    "raw-on": {
+      "n": 48,
+      "exact": 35,
+      "correct_action": 48,
+      "truncated": 0,
+      "invalid": 0,
+      "intent_ok": 41,
+      "pass_count": 0
+    }
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "train": {
+    "n": 1920,
+    "median_words": 11.0,
+    "punctuation": 257,
+    "pass_total": 281,
+    "pass_punctuated": 257,
+    "comma": 117
+  },
+  "train_ru": {
+    "n": 320,
+    "median_words": 11.0,
+    "punctuation": 44,
+    "pass_total": 47,
+    "pass_punctuated": 44,
+    "comma": 24
+  },
+  "validation": {
+    "n": 37,
+    "median_words": 10,
+    "punctuation": 37,
+    "pass_total": 14,
+    "pass_punctuated": 14,
+    "comma": 27,
+    "base": {
+      "pass_total": 11,
+      "unwanted_pass": 4,
+      "missed_pass": 7
+    },
+    "lora": {
+      "pass_total": 34,
+      "unwanted_pass": 20,
+      "missed_pass": 0
+    }
+  },
+  "multilingual": {
+    "n": 60,
+    "median_words": 14.0,
+    "punctuation": 11,
+    "pass_total": 12,
+    "pass_punctuated": 11,
+    "comma": 7,
+    "base": {
+      "pass_total": 2,
+      "unwanted_pass": 1,
+      "missed_pass": 11
+    },
+    "lora": {
+      "pass_total": 13,
+      "unwanted_pass": 1,
+      "missed_pass": 0
+    }
+  },
+  "original": {
+    "n": 20,
+    "median_words": 10.0,
+    "punctuation": 4,
+    "pass_total": 4,
+    "pass_punctuated": 4,
+    "comma": 2,
+    "base": {
+      "pass_total": 2,
+      "unwanted_pass": 1,
+      "missed_pass": 3
+    },
+    "lora": {
+      "pass_total": 4,
+      "unwanted_pass": 0,
+      "missed_pass": 0
+    }
+  },
+  "intent": {
+    "n": 36,
+    "median_words": 16.0,
+    "punctuation": 0,
+    "pass_total": 0,
+    "pass_punctuated": 0,
+    "comma": 0,
+    "base": {
+      "pass_total": 0,
+      "unwanted_pass": 0,
+      "missed_pass": 0
+    },
+    "lora": {
+      "pass_total": 0,
+      "unwanted_pass": 0,
+      "missed_pass": 0
+    }
+  }
+}

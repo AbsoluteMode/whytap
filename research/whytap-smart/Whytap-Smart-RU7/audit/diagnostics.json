@@ -1,0 +1,135 @@
+{
+  "agreement": {
+    "meaning": 4,
+    "ok": 21,
+    "ambiguous": 4,
+    "asr": 7,
+    "grammar": 4,
+    "filler": 4,
+    "repeat": 5,
+    "structure": 1,
+    "punctuation": 1
+  },
+  "profiles": {
+    "C": {
+      "n": 160,
+      "lastPunct": 43,
+      "lastQuestion": 3,
+      "anyVocabInTarget": 66,
+      "newVocab": 60,
+      "meanWords": 21.85,
+      "passCount": 27
+    },
+    "T": {
+      "n": 160,
+      "lastPunct": 160,
+      "lastQuestion": 55,
+      "anyVocabInTarget": 13,
+      "newVocab": 13,
+      "meanWords": 21.59,
+      "passCount": 27
+    },
+    "real": {
+      "n": 59,
+      "lastPunct": 59,
+      "lastQuestion": 17,
+      "anyVocabInTarget": 6,
+      "newVocab": 4,
+      "meanWords": 15.8,
+      "passCount": 17
+    },
+    "held": {
+      "n": 72,
+      "lastPunct": 72,
+      "lastQuestion": 31,
+      "anyVocabInTarget": 10,
+      "newVocab": 10,
+      "meanWords": 18.12,
+      "passCount": 22
+    }
+  },
+  "held": {
+    "R": {
+      "termCases": 10,
+      "ignoringCase": 10,
+      "rightSpelling": 10,
+      "unexpected": 0,
+      "invalid": 0,
+      "changed": 41,
+      "tokens": 26.041666666666668,
+      "passOnNeeds": 1
+    },
+    "C": {
+      "termCases": 10,
+      "ignoringCase": 6,
+      "rightSpelling": 6,
+      "unexpected": 0,
+      "invalid": 0,
+      "changed": 29,
+      "tokens": 22.48611111111111,
+      "passOnNeeds": 13
+    },
+    "T": {
+      "termCases": 10,
+      "ignoringCase": 8,
+      "rightSpelling": 8,
+      "unexpected": 0,
+      "invalid": 0,
+      "changed": 47,
+      "tokens": 23.73611111111111,
+      "passOnNeeds": 3
+    }
+  },
+  "real": {
+    "R": {
+      "termCases": 4,
+      "ignoringCase": 3,
+      "rightSpelling": 0,
+      "unexpected": 0,
+      "invalid": 0,
+      "changed": 30,
+      "tokens": 21.847457627118644,
+      "passOnNeeds": 6
+    },
+    "C": {
+      "termCases": 4,
+      "ignoringCase": 1,
+      "rightSpelling": 0,
+      "unexpected": 0,
+      "invalid": 0,
+      "changed": 24,
+      "tokens": 18.966101694915253,
+      "passOnNeeds": 16
+    },
+    "T": {
+      "termCases": 4,
+      "ignoringCase": 2,
+      "rightSpelling": 0,
+      "unexpected": 0,
+      "invalid": 0,
+      "changed": 35,
+      "tokens": 19.406779661016948,
+      "passOnNeeds": 7
+    }
+  },
+  "totals": {
+    "R": {
+      "n": 343,
+      "truncated": 0,
+      "invalid": 0,
+      "markerLeaked": 0
+    },
+    "C": {
+      "n": 343,
+      "truncated": 0,
+      "invalid": 0,
+      "markerLeaked": 0
+    },
+    "T": {
+      "n": 343,
+      "truncated": 0,
+      "invalid": 0,
+      "markerLeaked": 0
+    }
+  }
+}

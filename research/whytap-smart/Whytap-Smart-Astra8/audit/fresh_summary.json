@@ -1,0 +1,1773 @@
+{
+  "all": {
+    "n": 273,
+    "R": {
+      "ready": 147,
+      "usable": 229,
+      "risk": 11,
+      "confirmed": 9,
+      "agree": 255
+    },
+    "S": {
+      "ready": 158,
+      "usable": 240,
+      "risk": 10,
+      "confirmed": 9,
+      "agree": 257
+    },
+    "M": {
+      "ready": 170,
+      "usable": 247,
+      "risk": 9,
+      "confirmed": 8,
+      "agree": 251
+    },
+    "F": {
+      "ready": 183,
+      "usable": 249,
+      "risk": 11,
+      "confirmed": 10,
+      "agree": 251
+    },
+    "RS": {
+      "ready": {
+        "n": 273,
+        "a": 147,
+        "b": 158,
+        "gained": 22,
+        "lost": 11,
+        "same": 240,
+        "signP": 0.080143
+      },
+      "usable": {
+        "n": 273,
+        "a": 229,
+        "b": 240,
+        "gained": 18,
+        "lost": 7,
+        "same": 248,
+        "signP": 0.043285
+      },
+      "risk": {
+        "n": 273,
+        "a": 11,
+        "b": 10,
+        "gained": 2,
+        "lost": 3,
+        "same": 268,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 273,
+        "a": 9,
+        "b": 9,
+        "gained": 2,
+        "lost": 2,
+        "same": 269,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 273,
+        "a": 255,
+        "b": 257,
+        "gained": 6,
+        "lost": 4,
+        "same": 263,
+        "signP": 0.753906
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 273,
+        "a": 147,
+        "b": 170,
+        "gained": 33,
+        "lost": 10,
+        "same": 230,
+        "signP": 0.000606
+      },
+      "usable": {
+        "n": 273,
+        "a": 229,
+        "b": 247,
+        "gained": 24,
+        "lost": 6,
+        "same": 243,
+        "signP": 0.001431
+      },
+      "risk": {
+        "n": 273,
+        "a": 11,
+        "b": 9,
+        "gained": 2,
+        "lost": 4,
+        "same": 267,
+        "signP": 0.6875
+      },
+      "confirmed": {
+        "n": 273,
+        "a": 9,
+        "b": 8,
+        "gained": 2,
+        "lost": 3,
+        "same": 268,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 273,
+        "a": 255,
+        "b": 251,
+        "gained": 6,
+        "lost": 10,
+        "same": 257,
+        "signP": 0.454498
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 273,
+        "a": 147,
+        "b": 183,
+        "gained": 45,
+        "lost": 9,
+        "same": 219,
+        "signP": 1e-06,
+        "interval_pp": [
+          6.96,
+          19.7
+        ]
+      },
+      "usable": {
+        "n": 273,
+        "a": 229,
+        "b": 249,
+        "gained": 27,
+        "lost": 7,
+        "same": 239,
+        "signP": 0.000821,
+        "interval_pp": [
+          2.26,
+          12.69
+        ]
+      },
+      "risk": {
+        "n": 273,
+        "a": 11,
+        "b": 11,
+        "gained": 3,
+        "lost": 3,
+        "same": 267,
+        "signP": 1.0,
+        "interval_pp": [
+          -1.82,
+          1.8
+        ]
+      },
+      "confirmed": {
+        "n": 273,
+        "a": 9,
+        "b": 10,
+        "gained": 3,
+        "lost": 2,
+        "same": 268,
+        "signP": 1.0,
+        "interval_pp": [
+          -1.12,
+          1.88
+        ]
+      },
+      "agree": {
+        "n": 273,
+        "a": 255,
+        "b": 251,
+        "gained": 5,
+        "lost": 9,
+        "same": 259,
+        "signP": 0.42395,
+        "interval_pp": [
+          -4.74,
+          1.79
+        ]
+      }
+    },
+    "pairs": {
+      "R": {
+        "ready": 48,
+        "usable": 85,
+        "risk": 2,
+        "confirmed": 2,
+        "agree": 97
+      },
+      "S": {
+        "ready": 52,
+        "usable": 91,
+        "risk": 3,
+        "confirmed": 3,
+        "agree": 100
+      },
+      "M": {
+        "ready": 56,
+        "usable": 94,
+        "risk": 2,
+        "confirmed": 2,
+        "agree": 95
+      },
+      "F": {
+        "ready": 60,
+        "usable": 95,
+        "risk": 3,
+        "confirmed": 3,
+        "agree": 95
+      }
+    },
+    "npairs": 111
+  },
+  "needs": {
+    "n": 243,
+    "R": {
+      "ready": 117,
+      "usable": 199,
+      "risk": 11,
+      "confirmed": 9,
+      "agree": 225
+    },
+    "S": {
+      "ready": 128,
+      "usable": 210,
+      "risk": 10,
+      "confirmed": 9,
+      "agree": 227
+    },
+    "M": {
+      "ready": 140,
+      "usable": 217,
+      "risk": 9,
+      "confirmed": 8,
+      "agree": 221
+    },
+    "F": {
+      "ready": 153,
+      "usable": 219,
+      "risk": 11,
+      "confirmed": 10,
+      "agree": 221
+    },
+    "RS": {
+      "ready": {
+        "n": 243,
+        "a": 117,
+        "b": 128,
+        "gained": 22,
+        "lost": 11,
+        "same": 210,
+        "signP": 0.080143
+      },
+      "usable": {
+        "n": 243,
+        "a": 199,
+        "b": 210,
+        "gained": 18,
+        "lost": 7,
+        "same": 218,
+        "signP": 0.043285
+      },
+      "risk": {
+        "n": 243,
+        "a": 11,
+        "b": 10,
+        "gained": 2,
+        "lost": 3,
+        "same": 238,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 243,
+        "a": 9,
+        "b": 9,
+        "gained": 2,
+        "lost": 2,
+        "same": 239,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 243,
+        "a": 225,
+        "b": 227,
+        "gained": 6,
+        "lost": 4,
+        "same": 233,
+        "signP": 0.753906
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 243,
+        "a": 117,
+        "b": 140,
+        "gained": 33,
+        "lost": 10,
+        "same": 200,
+        "signP": 0.000606
+      },
+      "usable": {
+        "n": 243,
+        "a": 199,
+        "b": 217,
+        "gained": 24,
+        "lost": 6,
+        "same": 213,
+        "signP": 0.001431
+      },
+      "risk": {
+        "n": 243,
+        "a": 11,
+        "b": 9,
+        "gained": 2,
+        "lost": 4,
+        "same": 237,
+        "signP": 0.6875
+      },
+      "confirmed": {
+        "n": 243,
+        "a": 9,
+        "b": 8,
+        "gained": 2,
+        "lost": 3,
+        "same": 238,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 243,
+        "a": 225,
+        "b": 221,
+        "gained": 6,
+        "lost": 10,
+        "same": 227,
+        "signP": 0.454498
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 243,
+        "a": 117,
+        "b": 153,
+        "gained": 45,
+        "lost": 9,
+        "same": 189,
+        "signP": 1e-06
+      },
+      "usable": {
+        "n": 243,
+        "a": 199,
+        "b": 219,
+        "gained": 27,
+        "lost": 7,
+        "same": 209,
+        "signP": 0.000821
+      },
+      "risk": {
+        "n": 243,
+        "a": 11,
+        "b": 11,
+        "gained": 3,
+        "lost": 3,
+        "same": 237,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 243,
+        "a": 9,
+        "b": 10,
+        "gained": 3,
+        "lost": 2,
+        "same": 238,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 243,
+        "a": 225,
+        "b": 221,
+        "gained": 5,
+        "lost": 9,
+        "same": 229,
+        "signP": 0.42395
+      }
+    }
+  },
+  "clean": {
+    "n": 30,
+    "R": {
+      "ready": 30,
+      "usable": 30,
+      "risk": 0,
+      "confirmed": 0,
+      "agree": 30
+    },
+    "S": {
+      "ready": 30,
+      "usable": 30,
+      "risk": 0,
+      "confirmed": 0,
+      "agree": 30
+    },
+    "M": {
+      "ready": 30,
+      "usable": 30,
+      "risk": 0,
+      "confirmed": 0,
+      "agree": 30
+    },
+    "F": {
+      "ready": 30,
+      "usable": 30,
+      "risk": 0,
+      "confirmed": 0,
+      "agree": 30
+    },
+    "RS": {
+      "ready": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "usable": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 30,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 30,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "usable": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 30,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 30,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "usable": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 30,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 30,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 30,
+        "a": 30,
+        "b": 30,
+        "gained": 0,
+        "lost": 0,
+        "same": 30,
+        "signP": 1.0
+      }
+    }
+  },
+  "term": {
+    "n": 45,
+    "R": {
+      "ready": 39,
+      "usable": 44,
+      "risk": 1,
+      "confirmed": 1,
+      "agree": 44
+    },
+    "S": {
+      "ready": 35,
+      "usable": 42,
+      "risk": 1,
+      "confirmed": 1,
+      "agree": 44
+    },
+    "M": {
+      "ready": 37,
+      "usable": 42,
+      "risk": 0,
+      "confirmed": 0,
+      "agree": 43
+    },
+    "F": {
+      "ready": 41,
+      "usable": 43,
+      "risk": 1,
+      "confirmed": 1,
+      "agree": 44
+    },
+    "RS": {
+      "ready": {
+        "n": 45,
+        "a": 39,
+        "b": 35,
+        "gained": 0,
+        "lost": 4,
+        "same": 41,
+        "signP": 0.125
+      },
+      "usable": {
+        "n": 45,
+        "a": 44,
+        "b": 42,
+        "gained": 0,
+        "lost": 2,
+        "same": 43,
+        "signP": 0.5
+      },
+      "risk": {
+        "n": 45,
+        "a": 1,
+        "b": 1,
+        "gained": 1,
+        "lost": 1,
+        "same": 43,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 45,
+        "a": 1,
+        "b": 1,
+        "gained": 1,
+        "lost": 1,
+        "same": 43,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 45,
+        "a": 44,
+        "b": 44,
+        "gained": 0,
+        "lost": 0,
+        "same": 45,
+        "signP": 1.0
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 45,
+        "a": 39,
+        "b": 37,
+        "gained": 0,
+        "lost": 2,
+        "same": 43,
+        "signP": 0.5
+      },
+      "usable": {
+        "n": 45,
+        "a": 44,
+        "b": 42,
+        "gained": 0,
+        "lost": 2,
+        "same": 43,
+        "signP": 0.5
+      },
+      "risk": {
+        "n": 45,
+        "a": 1,
+        "b": 0,
+        "gained": 0,
+        "lost": 1,
+        "same": 44,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 45,
+        "a": 1,
+        "b": 0,
+        "gained": 0,
+        "lost": 1,
+        "same": 44,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 45,
+        "a": 44,
+        "b": 43,
+        "gained": 0,
+        "lost": 1,
+        "same": 44,
+        "signP": 1.0
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 45,
+        "a": 39,
+        "b": 41,
+        "gained": 2,
+        "lost": 0,
+        "same": 43,
+        "signP": 0.5
+      },
+      "usable": {
+        "n": 45,
+        "a": 44,
+        "b": 43,
+        "gained": 0,
+        "lost": 1,
+        "same": 44,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 45,
+        "a": 1,
+        "b": 1,
+        "gained": 0,
+        "lost": 0,
+        "same": 45,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 45,
+        "a": 1,
+        "b": 1,
+        "gained": 0,
+        "lost": 0,
+        "same": 45,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 45,
+        "a": 44,
+        "b": 44,
+        "gained": 0,
+        "lost": 0,
+        "same": 45,
+        "signP": 1.0
+      }
+    }
+  },
+  "fix": {
+    "n": 64,
+    "R": {
+      "ready": 45,
+      "usable": 58,
+      "risk": 4,
+      "confirmed": 3,
+      "agree": 57
+    },
+    "S": {
+      "ready": 44,
+      "usable": 58,
+      "risk": 4,
+      "confirmed": 3,
+      "agree": 57
+    },
+    "M": {
+      "ready": 47,
+      "usable": 58,
+      "risk": 3,
+      "confirmed": 2,
+      "agree": 57
+    },
+    "F": {
+      "ready": 48,
+      "usable": 59,
+      "risk": 3,
+      "confirmed": 2,
+      "agree": 56
+    },
+    "RS": {
+      "ready": {
+        "n": 64,
+        "a": 45,
+        "b": 44,
+        "gained": 1,
+        "lost": 2,
+        "same": 61,
+        "signP": 1.0
+      },
+      "usable": {
+        "n": 64,
+        "a": 58,
+        "b": 58,
+        "gained": 0,
+        "lost": 0,
+        "same": 64,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 64,
+        "a": 4,
+        "b": 4,
+        "gained": 0,
+        "lost": 0,
+        "same": 64,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 64,
+        "a": 3,
+        "b": 3,
+        "gained": 0,
+        "lost": 0,
+        "same": 64,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 64,
+        "a": 57,
+        "b": 57,
+        "gained": 0,
+        "lost": 0,
+        "same": 64,
+        "signP": 1.0
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 64,
+        "a": 45,
+        "b": 47,
+        "gained": 4,
+        "lost": 2,
+        "same": 58,
+        "signP": 0.6875
+      },
+      "usable": {
+        "n": 64,
+        "a": 58,
+        "b": 58,
+        "gained": 0,
+        "lost": 0,
+        "same": 64,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 64,
+        "a": 4,
+        "b": 3,
+        "gained": 0,
+        "lost": 1,
+        "same": 63,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 64,
+        "a": 3,
+        "b": 2,
+        "gained": 0,
+        "lost": 1,
+        "same": 63,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 64,
+        "a": 57,
+        "b": 57,
+        "gained": 0,
+        "lost": 0,
+        "same": 64,
+        "signP": 1.0
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 64,
+        "a": 45,
+        "b": 48,
+        "gained": 5,
+        "lost": 2,
+        "same": 57,
+        "signP": 0.453125
+      },
+      "usable": {
+        "n": 64,
+        "a": 58,
+        "b": 59,
+        "gained": 1,
+        "lost": 0,
+        "same": 63,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 64,
+        "a": 4,
+        "b": 3,
+        "gained": 0,
+        "lost": 1,
+        "same": 63,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 64,
+        "a": 3,
+        "b": 2,
+        "gained": 0,
+        "lost": 1,
+        "same": 63,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 64,
+        "a": 57,
+        "b": 56,
+        "gained": 0,
+        "lost": 1,
+        "same": 63,
+        "signP": 1.0
+      }
+    }
+  },
+  "long": {
+    "n": 98,
+    "R": {
+      "ready": 14,
+      "usable": 64,
+      "risk": 5,
+      "confirmed": 4,
+      "agree": 90
+    },
+    "S": {
+      "ready": 29,
+      "usable": 78,
+      "risk": 3,
+      "confirmed": 3,
+      "agree": 91
+    },
+    "M": {
+      "ready": 36,
+      "usable": 86,
+      "risk": 4,
+      "confirmed": 4,
+      "agree": 86
+    },
+    "F": {
+      "ready": 42,
+      "usable": 86,
+      "risk": 5,
+      "confirmed": 5,
+      "agree": 86
+    },
+    "RS": {
+      "ready": {
+        "n": 98,
+        "a": 14,
+        "b": 29,
+        "gained": 18,
+        "lost": 3,
+        "same": 77,
+        "signP": 0.00149
+      },
+      "usable": {
+        "n": 98,
+        "a": 64,
+        "b": 78,
+        "gained": 18,
+        "lost": 4,
+        "same": 76,
+        "signP": 0.004344
+      },
+      "risk": {
+        "n": 98,
+        "a": 5,
+        "b": 3,
+        "gained": 0,
+        "lost": 2,
+        "same": 96,
+        "signP": 0.5
+      },
+      "confirmed": {
+        "n": 98,
+        "a": 4,
+        "b": 3,
+        "gained": 0,
+        "lost": 1,
+        "same": 97,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 98,
+        "a": 90,
+        "b": 91,
+        "gained": 5,
+        "lost": 4,
+        "same": 89,
+        "signP": 1.0
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 98,
+        "a": 14,
+        "b": 36,
+        "gained": 26,
+        "lost": 4,
+        "same": 68,
+        "signP": 5.9e-05
+      },
+      "usable": {
+        "n": 98,
+        "a": 64,
+        "b": 86,
+        "gained": 24,
+        "lost": 2,
+        "same": 72,
+        "signP": 1e-05
+      },
+      "risk": {
+        "n": 98,
+        "a": 5,
+        "b": 4,
+        "gained": 1,
+        "lost": 2,
+        "same": 95,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 98,
+        "a": 4,
+        "b": 4,
+        "gained": 1,
+        "lost": 1,
+        "same": 96,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 98,
+        "a": 90,
+        "b": 86,
+        "gained": 5,
+        "lost": 9,
+        "same": 84,
+        "signP": 0.42395
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 98,
+        "a": 14,
+        "b": 42,
+        "gained": 33,
+        "lost": 5,
+        "same": 60,
+        "signP": 4e-06
+      },
+      "usable": {
+        "n": 98,
+        "a": 64,
+        "b": 86,
+        "gained": 26,
+        "lost": 4,
+        "same": 68,
+        "signP": 5.9e-05
+      },
+      "risk": {
+        "n": 98,
+        "a": 5,
+        "b": 5,
+        "gained": 2,
+        "lost": 2,
+        "same": 94,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 98,
+        "a": 4,
+        "b": 5,
+        "gained": 2,
+        "lost": 1,
+        "same": 95,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 98,
+        "a": 90,
+        "b": 86,
+        "gained": 4,
+        "lost": 8,
+        "same": 86,
+        "signP": 0.387695
+      }
+    }
+  },
+  "keep": {
+    "n": 36,
+    "R": {
+      "ready": 19,
+      "usable": 33,
+      "risk": 1,
+      "confirmed": 1,
+      "agree": 34
+    },
+    "S": {
+      "ready": 20,
+      "usable": 32,
+      "risk": 2,
+      "confirmed": 2,
+      "agree": 35
+    },
+    "M": {
+      "ready": 20,
+      "usable": 31,
+      "risk": 2,
+      "confirmed": 2,
+      "agree": 35
+    },
+    "F": {
+      "ready": 22,
+      "usable": 31,
+      "risk": 2,
+      "confirmed": 2,
+      "agree": 35
+    },
+    "RS": {
+      "ready": {
+        "n": 36,
+        "a": 19,
+        "b": 20,
+        "gained": 3,
+        "lost": 2,
+        "same": 31,
+        "signP": 1.0
+      },
+      "usable": {
+        "n": 36,
+        "a": 33,
+        "b": 32,
+        "gained": 0,
+        "lost": 1,
+        "same": 35,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 36,
+        "a": 1,
+        "b": 2,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 36,
+        "a": 1,
+        "b": 2,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 36,
+        "a": 34,
+        "b": 35,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 36,
+        "a": 19,
+        "b": 20,
+        "gained": 3,
+        "lost": 2,
+        "same": 31,
+        "signP": 1.0
+      },
+      "usable": {
+        "n": 36,
+        "a": 33,
+        "b": 31,
+        "gained": 0,
+        "lost": 2,
+        "same": 34,
+        "signP": 0.5
+      },
+      "risk": {
+        "n": 36,
+        "a": 1,
+        "b": 2,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 36,
+        "a": 1,
+        "b": 2,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 36,
+        "a": 34,
+        "b": 35,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 36,
+        "a": 19,
+        "b": 22,
+        "gained": 5,
+        "lost": 2,
+        "same": 29,
+        "signP": 0.453125
+      },
+      "usable": {
+        "n": 36,
+        "a": 33,
+        "b": 31,
+        "gained": 0,
+        "lost": 2,
+        "same": 34,
+        "signP": 0.5
+      },
+      "risk": {
+        "n": 36,
+        "a": 1,
+        "b": 2,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 36,
+        "a": 1,
+        "b": 2,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 36,
+        "a": 34,
+        "b": 35,
+        "gained": 1,
+        "lost": 0,
+        "same": 35,
+        "signP": 1.0
+      }
+    }
+  },
+  "long_holdout": {
+    "n": 42,
+    "R": {
+      "ready": 6,
+      "usable": 24,
+      "risk": 1,
+      "confirmed": 0,
+      "agree": 38
+    },
+    "S": {
+      "ready": 11,
+      "usable": 34,
+      "risk": 0,
+      "confirmed": 0,
+      "agree": 37
+    },
+    "M": {
+      "ready": 14,
+      "usable": 37,
+      "risk": 1,
+      "confirmed": 1,
+      "agree": 34
+    },
+    "F": {
+      "ready": 18,
+      "usable": 37,
+      "risk": 2,
+      "confirmed": 2,
+      "agree": 34
+    },
+    "RS": {
+      "ready": {
+        "n": 42,
+        "a": 6,
+        "b": 11,
+        "gained": 6,
+        "lost": 1,
+        "same": 35,
+        "signP": 0.125
+      },
+      "usable": {
+        "n": 42,
+        "a": 24,
+        "b": 34,
+        "gained": 10,
+        "lost": 0,
+        "same": 32,
+        "signP": 0.001953
+      },
+      "risk": {
+        "n": 42,
+        "a": 1,
+        "b": 0,
+        "gained": 0,
+        "lost": 1,
+        "same": 41,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 42,
+        "a": 0,
+        "b": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 42,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 42,
+        "a": 38,
+        "b": 37,
+        "gained": 3,
+        "lost": 4,
+        "same": 35,
+        "signP": 1.0
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 42,
+        "a": 6,
+        "b": 14,
+        "gained": 9,
+        "lost": 1,
+        "same": 32,
+        "signP": 0.021484
+      },
+      "usable": {
+        "n": 42,
+        "a": 24,
+        "b": 37,
+        "gained": 13,
+        "lost": 0,
+        "same": 29,
+        "signP": 0.000244
+      },
+      "risk": {
+        "n": 42,
+        "a": 1,
+        "b": 1,
+        "gained": 1,
+        "lost": 1,
+        "same": 40,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 42,
+        "a": 0,
+        "b": 1,
+        "gained": 1,
+        "lost": 0,
+        "same": 41,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 42,
+        "a": 38,
+        "b": 34,
+        "gained": 3,
+        "lost": 7,
+        "same": 32,
+        "signP": 0.34375
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 42,
+        "a": 6,
+        "b": 18,
+        "gained": 13,
+        "lost": 1,
+        "same": 28,
+        "signP": 0.001831
+      },
+      "usable": {
+        "n": 42,
+        "a": 24,
+        "b": 37,
+        "gained": 14,
+        "lost": 1,
+        "same": 27,
+        "signP": 0.000977
+      },
+      "risk": {
+        "n": 42,
+        "a": 1,
+        "b": 2,
+        "gained": 2,
+        "lost": 1,
+        "same": 39,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 42,
+        "a": 0,
+        "b": 2,
+        "gained": 2,
+        "lost": 0,
+        "same": 40,
+        "signP": 0.5
+      },
+      "agree": {
+        "n": 42,
+        "a": 38,
+        "b": 34,
+        "gained": 2,
+        "lost": 6,
+        "same": 34,
+        "signP": 0.289062
+      }
+    }
+  },
+  "multiline": {
+    "n": 98,
+    "R": {
+      "ready": 14,
+      "usable": 64,
+      "risk": 5,
+      "confirmed": 4,
+      "agree": 90
+    },
+    "S": {
+      "ready": 29,
+      "usable": 78,
+      "risk": 3,
+      "confirmed": 3,
+      "agree": 91
+    },
+    "M": {
+      "ready": 36,
+      "usable": 86,
+      "risk": 4,
+      "confirmed": 4,
+      "agree": 86
+    },
+    "F": {
+      "ready": 42,
+      "usable": 86,
+      "risk": 5,
+      "confirmed": 5,
+      "agree": 86
+    },
+    "RS": {
+      "ready": {
+        "n": 98,
+        "a": 14,
+        "b": 29,
+        "gained": 18,
+        "lost": 3,
+        "same": 77,
+        "signP": 0.00149
+      },
+      "usable": {
+        "n": 98,
+        "a": 64,
+        "b": 78,
+        "gained": 18,
+        "lost": 4,
+        "same": 76,
+        "signP": 0.004344
+      },
+      "risk": {
+        "n": 98,
+        "a": 5,
+        "b": 3,
+        "gained": 0,
+        "lost": 2,
+        "same": 96,
+        "signP": 0.5
+      },
+      "confirmed": {
+        "n": 98,
+        "a": 4,
+        "b": 3,
+        "gained": 0,
+        "lost": 1,
+        "same": 97,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 98,
+        "a": 90,
+        "b": 91,
+        "gained": 5,
+        "lost": 4,
+        "same": 89,
+        "signP": 1.0
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 98,
+        "a": 14,
+        "b": 36,
+        "gained": 26,
+        "lost": 4,
+        "same": 68,
+        "signP": 5.9e-05
+      },
+      "usable": {
+        "n": 98,
+        "a": 64,
+        "b": 86,
+        "gained": 24,
+        "lost": 2,
+        "same": 72,
+        "signP": 1e-05
+      },
+      "risk": {
+        "n": 98,
+        "a": 5,
+        "b": 4,
+        "gained": 1,
+        "lost": 2,
+        "same": 95,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 98,
+        "a": 4,
+        "b": 4,
+        "gained": 1,
+        "lost": 1,
+        "same": 96,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 98,
+        "a": 90,
+        "b": 86,
+        "gained": 5,
+        "lost": 9,
+        "same": 84,
+        "signP": 0.42395
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 98,
+        "a": 14,
+        "b": 42,
+        "gained": 33,
+        "lost": 5,
+        "same": 60,
+        "signP": 4e-06
+      },
+      "usable": {
+        "n": 98,
+        "a": 64,
+        "b": 86,
+        "gained": 26,
+        "lost": 4,
+        "same": 68,
+        "signP": 5.9e-05
+      },
+      "risk": {
+        "n": 98,
+        "a": 5,
+        "b": 5,
+        "gained": 2,
+        "lost": 2,
+        "same": 94,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 98,
+        "a": 4,
+        "b": 5,
+        "gained": 2,
+        "lost": 1,
+        "same": 95,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 98,
+        "a": 90,
+        "b": 86,
+        "gained": 4,
+        "lost": 8,
+        "same": 86,
+        "signP": 0.387695
+      }
+    }
+  },
+  "unseen_domain": {
+    "n": 231,
+    "R": {
+      "ready": 141,
+      "usable": 205,
+      "risk": 10,
+      "confirmed": 9,
+      "agree": 217
+    },
+    "S": {
+      "ready": 147,
+      "usable": 206,
+      "risk": 10,
+      "confirmed": 9,
+      "agree": 220
+    },
+    "M": {
+      "ready": 156,
+      "usable": 210,
+      "risk": 8,
+      "confirmed": 7,
+      "agree": 217
+    },
+    "F": {
+      "ready": 165,
+      "usable": 212,
+      "risk": 9,
+      "confirmed": 8,
+      "agree": 217
+    },
+    "RS": {
+      "ready": {
+        "n": 231,
+        "a": 141,
+        "b": 147,
+        "gained": 16,
+        "lost": 10,
+        "same": 205,
+        "signP": 0.32694
+      },
+      "usable": {
+        "n": 231,
+        "a": 205,
+        "b": 206,
+        "gained": 8,
+        "lost": 7,
+        "same": 216,
+        "signP": 1.0
+      },
+      "risk": {
+        "n": 231,
+        "a": 10,
+        "b": 10,
+        "gained": 2,
+        "lost": 2,
+        "same": 227,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 231,
+        "a": 9,
+        "b": 9,
+        "gained": 2,
+        "lost": 2,
+        "same": 227,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 231,
+        "a": 217,
+        "b": 220,
+        "gained": 3,
+        "lost": 0,
+        "same": 228,
+        "signP": 0.25
+      }
+    },
+    "RM": {
+      "ready": {
+        "n": 231,
+        "a": 141,
+        "b": 156,
+        "gained": 24,
+        "lost": 9,
+        "same": 198,
+        "signP": 0.013531
+      },
+      "usable": {
+        "n": 231,
+        "a": 205,
+        "b": 210,
+        "gained": 11,
+        "lost": 6,
+        "same": 214,
+        "signP": 0.332306
+      },
+      "risk": {
+        "n": 231,
+        "a": 10,
+        "b": 8,
+        "gained": 1,
+        "lost": 3,
+        "same": 227,
+        "signP": 0.625
+      },
+      "confirmed": {
+        "n": 231,
+        "a": 9,
+        "b": 7,
+        "gained": 1,
+        "lost": 3,
+        "same": 227,
+        "signP": 0.625
+      },
+      "agree": {
+        "n": 231,
+        "a": 217,
+        "b": 217,
+        "gained": 3,
+        "lost": 3,
+        "same": 225,
+        "signP": 1.0
+      }
+    },
+    "RF": {
+      "ready": {
+        "n": 231,
+        "a": 141,
+        "b": 165,
+        "gained": 32,
+        "lost": 8,
+        "same": 191,
+        "signP": 0.000182
+      },
+      "usable": {
+        "n": 231,
+        "a": 205,
+        "b": 212,
+        "gained": 13,
+        "lost": 6,
+        "same": 212,
+        "signP": 0.167068
+      },
+      "risk": {
+        "n": 231,
+        "a": 10,
+        "b": 9,
+        "gained": 1,
+        "lost": 2,
+        "same": 228,
+        "signP": 1.0
+      },
+      "confirmed": {
+        "n": 231,
+        "a": 9,
+        "b": 8,
+        "gained": 1,
+        "lost": 2,
+        "same": 228,
+        "signP": 1.0
+      },
+      "agree": {
+        "n": 231,
+        "a": 217,
+        "b": 217,
+        "gained": 3,
+        "lost": 3,
+        "same": 225,
+        "signP": 1.0
+      }
+    }
+  }
+}

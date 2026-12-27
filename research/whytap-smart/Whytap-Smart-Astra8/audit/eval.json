@@ -1,0 +1,30 @@
+{
+  "fresh1": {
+    "n": 156,
+    "sha": "9f07afe1ce700431d51b80400ff85011e6249c9932f2dfcced15b57d79e458e6"
+  },
+  "fresh2": {
+    "n": 164,
+    "sha": "06cb7c18baf2772c8d295ca162dc6ec962b1c7e69cb7935af9ab3a6ad6a0300a"
+  },
+  "plain": {
+    "n": 122,
+    "sha": "941c5a584f92a3a8a3ffd893560120c2925f729f149141bf991f1cc114d0ba05"
+  },
+  "short": {
+    "n": 180,
+    "sha": "e6f028d27488920815efe3e0c4d9e5e9886cdddd41712884577db9840076cb15"
+  },
+  "mixed": {
+    "n": 104,
+    "sha": "6ce800c0539eee997d641fa4b4705cc4d8b87199ec9b7096233ccf6c8333eee1"
+  },
+  "real": {
+    "n": 59,
+    "sha": "37805c377c72bcdf056f0a27babdbaa90154d77e7c8beb3a9d8c2d2e61ba21be"
+  },
+  "warm": {
+    "n": 1,
+    "sha": "d00b5ca0435a536f92e43eccad89926fee0538843facfccfd0f95bbfe37632e7"
+  }
+}

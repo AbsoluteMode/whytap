@@ -1,0 +1,285 @@
+{
+  "categories": {
+    "ambiguous": {
+      "n": 4,
+      "R": {
+        "ready": 1,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 4
+      },
+      "C": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 3
+      },
+      "T": {
+        "ready": 0,
+        "bothSevere": 1,
+        "anySevere": 1,
+        "sameAsR": 2
+      }
+    },
+    "asr": {
+      "n": 7,
+      "R": {
+        "ready": 0,
+        "bothSevere": 1,
+        "anySevere": 2,
+        "sameAsR": 7
+      },
+      "C": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 1,
+        "sameAsR": 5
+      },
+      "T": {
+        "ready": 0,
+        "bothSevere": 2,
+        "anySevere": 3,
+        "sameAsR": 5
+      }
+    },
+    "disagreed": {
+      "n": 8,
+      "R": {
+        "ready": 2,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 8
+      },
+      "C": {
+        "ready": 2,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 8
+      },
+      "T": {
+        "ready": 1,
+        "bothSevere": 2,
+        "anySevere": 3,
+        "sameAsR": 4
+      }
+    },
+    "filler": {
+      "n": 4,
+      "R": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 4
+      },
+      "C": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 3
+      },
+      "T": {
+        "ready": 1,
+        "bothSevere": 1,
+        "anySevere": 1,
+        "sameAsR": 1
+      }
+    },
+    "grammar": {
+      "n": 4,
+      "R": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 4
+      },
+      "C": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 2
+      },
+      "T": {
+        "ready": 0,
+        "bothSevere": 1,
+        "anySevere": 1,
+        "sameAsR": 2
+      }
+    },
+    "meaning": {
+      "n": 4,
+      "R": {
+        "ready": 0,
+        "bothSevere": 3,
+        "anySevere": 4,
+        "sameAsR": 4
+      },
+      "C": {
+        "ready": 0,
+        "bothSevere": 3,
+        "anySevere": 4,
+        "sameAsR": 4
+      },
+      "T": {
+        "ready": 1,
+        "bothSevere": 3,
+        "anySevere": 3,
+        "sameAsR": 0
+      }
+    },
+    "ok": {
+      "n": 21,
+      "R": {
+        "ready": 17,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 21
+      },
+      "C": {
+        "ready": 16,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 20
+      },
+      "T": {
+        "ready": 16,
+        "bothSevere": 2,
+        "anySevere": 2,
+        "sameAsR": 15
+      }
+    },
+    "punctuation": {
+      "n": 1,
+      "R": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 1
+      },
+      "C": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 1
+      },
+      "T": {
+        "ready": 1,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 0
+      }
+    },
+    "repeat": {
+      "n": 5,
+      "R": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 5
+      },
+      "C": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 2
+      },
+      "T": {
+        "ready": 2,
+        "bothSevere": 3,
+        "anySevere": 3,
+        "sameAsR": 0
+      }
+    },
+    "structure": {
+      "n": 1,
+      "R": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 1
+      },
+      "C": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 0
+      },
+      "T": {
+        "ready": 0,
+        "bothSevere": 0,
+        "anySevere": 0,
+        "sameAsR": 0
+      }
+    }
+  },
+  "baseSameText": 59,
+  "oldVsNewJudges": {
+    "n": 59,
+    "a": 25,
+    "b": 20,
+    "gained": 0,
+    "lost": 5,
+    "same": 54,
+    "signP": 0.0625
+  },
+  "testSameText": 180,
+  "longSameText": 32,
+  "longFormat": {
+    "R": {
+      "paragraphs": 16,
+      "lists": 12,
+      "bothMissingFacts": 8
+    },
+    "C": {
+      "paragraphs": 16,
+      "lists": 16,
+      "bothMissingFacts": 7
+    },
+    "T": {
+      "paragraphs": 26,
+      "lists": 16,
+      "bothMissingFacts": 15
+    }
+  },
+  "realPerJudge": {
+    "R": [
+      23,
+      23
+    ],
+    "C": [
+      21,
+      21
+    ],
+    "T": [
+      24,
+      25
+    ]
+  },
+  "realIdenticalAll": 26,
+  "realUnique": 99,
+  "realCleanVerbatim": {
+    "R": 16,
+    "C": 16,
+    "T": 15
+  },
+  "heldPerJudge": {
+    "R": [
+      44,
+      39
+    ],
+    "C": [
+      40,
+      35
+    ],
+    "T": [
+      48,
+      50
+    ]
+  },
+  "heldIdenticalAll": 32,
+  "heldUnique": 118,
+  "heldCleanVerbatim": {
+    "R": 21,
+    "C": 22,
+    "T": 20
+  }
+}

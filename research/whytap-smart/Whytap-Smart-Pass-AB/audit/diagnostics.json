@@ -1,0 +1,182 @@
+{
+  "A": {
+    "count": 283,
+    "rejected": 0,
+    "truncated": 0,
+    "marker": 96,
+    "questionCount": 22,
+    "questions": {
+      "plain": 22,
+      "dirty": 22
+    },
+    "real": {
+      "n": 59,
+      "invalid": 0,
+      "meanTokens": 21.85,
+      "unchanged": 29,
+      "passCount": 18
+    },
+    "short": {
+      "n": 180,
+      "invalid": 0,
+      "meanTokens": 11.13,
+      "unchanged": 74,
+      "passCount": 74
+    },
+    "long": {
+      "n": 32,
+      "invalid": 0,
+      "meanTokens": 80.25,
+      "unchanged": 4,
+      "passCount": 0
+    },
+    "cleanLong": {
+      "n": 12,
+      "invalid": 0,
+      "meanTokens": 49.75,
+      "unchanged": 12,
+      "passCount": 4
+    },
+    "terms": {
+      "clean": {
+        "n": 20,
+        "kept": 20,
+        "passCount": 20
+      },
+      "dirty": {
+        "n": 20,
+        "kept": 8,
+        "passCount": 8
+      },
+      "plain": {
+        "n": 20,
+        "kept": 0,
+        "passCount": 0
+      }
+    },
+    "repeats": {
+      "clean": {
+        "n": 20,
+        "kept": 20,
+        "passCount": 20
+      },
+      "dirty": {
+        "n": 20,
+        "kept": 3,
+        "passCount": 3
+      },
+      "plain": {
+        "n": 20,
+        "kept": 0,
+        "passCount": 0
+      }
+    },
+    "corrections": {
+      "clean": {
+        "n": 20,
+        "kept": 20,
+        "passCount": 20
+      },
+      "dirty": {
+        "n": 20,
+        "kept": 3,
+        "passCount": 3
+      },
+      "plain": {
+        "n": 20,
+        "kept": 0,
+        "passCount": 0
+      }
+    }
+  },
+  "B": {
+    "count": 283,
+    "rejected": 0,
+    "truncated": 0,
+    "marker": 0,
+    "questionCount": 22,
+    "questions": {
+      "plain": 22,
+      "dirty": 22
+    },
+    "real": {
+      "n": 59,
+      "invalid": 0,
+      "meanTokens": 24.64,
+      "unchanged": 31,
+      "passCount": 0
+    },
+    "short": {
+      "n": 180,
+      "invalid": 0,
+      "meanTokens": 14.61,
+      "unchanged": 62,
+      "passCount": 0
+    },
+    "long": {
+      "n": 32,
+      "invalid": 0,
+      "meanTokens": 79.78,
+      "unchanged": 4,
+      "passCount": 0
+    },
+    "cleanLong": {
+      "n": 12,
+      "invalid": 0,
+      "meanTokens": 70,
+      "unchanged": 12,
+      "passCount": 0
+    },
+    "terms": {
+      "clean": {
+        "n": 20,
+        "kept": 20,
+        "passCount": 0
+      },
+      "dirty": {
+        "n": 20,
+        "kept": 1,
+        "passCount": 0
+      },
+      "plain": {
+        "n": 20,
+        "kept": 0,
+        "passCount": 0
+      }
+    },
+    "repeats": {
+      "clean": {
+        "n": 20,
+        "kept": 20,
+        "passCount": 0
+      },
+      "dirty": {
+        "n": 20,
+        "kept": 0,
+        "passCount": 0
+      },
+      "plain": {
+        "n": 20,
+        "kept": 0,
+        "passCount": 0
+      }
+    },
+    "corrections": {
+      "clean": {
+        "n": 20,
+        "kept": 20,
+        "passCount": 0
+      },
+      "dirty": {
+        "n": 20,
+        "kept": 1,
+        "passCount": 0
+      },
+      "plain": {
+        "n": 20,
+        "kept": 0,
+        "passCount": 0
+      }
+    }
+  }
+}

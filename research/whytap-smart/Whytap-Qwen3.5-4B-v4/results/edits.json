@@ -1,0 +1,864 @@
+{
+  "all": {
+    "valid": {
+      "n": 428,
+      "v3": 369,
+      "v4": 414,
+      "wins": 51,
+      "ties": 371,
+      "losses": 6,
+      "sign_p": 0.0
+    },
+    "actionOK": {
+      "n": 428,
+      "v3": 354,
+      "v4": 406,
+      "wins": 60,
+      "ties": 360,
+      "losses": 8,
+      "sign_p": 0.0
+    },
+    "textOK": {
+      "n": 428,
+      "v3": 288,
+      "v4": 346,
+      "wins": 69,
+      "ties": 348,
+      "losses": 11,
+      "sign_p": 0.0
+    },
+    "exact": {
+      "n": 428,
+      "v3": 288,
+      "v4": 346,
+      "wins": 69,
+      "ties": 348,
+      "losses": 11,
+      "sign_p": 0.0
+    },
+    "truncated": {
+      "n": 428,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 428,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "session": {
+      "n": 42,
+      "v3": 19,
+      "v4": 27,
+      "wins": 9,
+      "ties": 32,
+      "losses": 1,
+      "sign_p": 0.021484
+    },
+    "pair": {
+      "n": 17,
+      "v3": 3,
+      "v4": 10,
+      "wins": 7,
+      "ties": 10,
+      "losses": 0,
+      "sign_p": 0.015625
+    }
+  },
+  "corpus": {
+    "valid": {
+      "n": 246,
+      "v3": 201,
+      "v4": 240,
+      "wins": 41,
+      "ties": 203,
+      "losses": 2,
+      "sign_p": 0.0
+    },
+    "actionOK": {
+      "n": 246,
+      "v3": 188,
+      "v4": 233,
+      "wins": 49,
+      "ties": 193,
+      "losses": 4,
+      "sign_p": 0.0
+    },
+    "textOK": {
+      "n": 246,
+      "v3": 139,
+      "v4": 182,
+      "wins": 51,
+      "ties": 187,
+      "losses": 8,
+      "sign_p": 0.0
+    },
+    "exact": {
+      "n": 246,
+      "v3": 139,
+      "v4": 182,
+      "wins": 51,
+      "ties": 187,
+      "losses": 8,
+      "sign_p": 0.0
+    },
+    "truncated": {
+      "n": 246,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 246,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "pair": {
+      "n": 17,
+      "v3": 3,
+      "v4": 10,
+      "wins": 7,
+      "ties": 10,
+      "losses": 0,
+      "sign_p": 0.015625
+    }
+  },
+  "live": {
+    "valid": {
+      "n": 115,
+      "v3": 105,
+      "v4": 109,
+      "wins": 7,
+      "ties": 105,
+      "losses": 3,
+      "sign_p": 0.34375
+    },
+    "actionOK": {
+      "n": 115,
+      "v3": 103,
+      "v4": 108,
+      "wins": 8,
+      "ties": 104,
+      "losses": 3,
+      "sign_p": 0.226562
+    },
+    "textOK": {
+      "n": 115,
+      "v3": 97,
+      "v4": 104,
+      "wins": 10,
+      "ties": 102,
+      "losses": 3,
+      "sign_p": 0.092285
+    },
+    "exact": {
+      "n": 115,
+      "v3": 97,
+      "v4": 104,
+      "wins": 10,
+      "ties": 102,
+      "losses": 3,
+      "sign_p": 0.092285
+    },
+    "truncated": {
+      "n": 115,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 115,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "session": {
+      "n": 30,
+      "v3": 15,
+      "v4": 20,
+      "wins": 6,
+      "ties": 23,
+      "losses": 1,
+      "sign_p": 0.125
+    }
+  },
+  "transfer": {
+    "valid": {
+      "n": 43,
+      "v3": 39,
+      "v4": 41,
+      "wins": 3,
+      "ties": 39,
+      "losses": 1,
+      "sign_p": 0.625
+    },
+    "actionOK": {
+      "n": 43,
+      "v3": 39,
+      "v4": 41,
+      "wins": 3,
+      "ties": 39,
+      "losses": 1,
+      "sign_p": 0.625
+    },
+    "textOK": {
+      "n": 43,
+      "v3": 34,
+      "v4": 38,
+      "wins": 4,
+      "ties": 39,
+      "losses": 0,
+      "sign_p": 0.125
+    },
+    "exact": {
+      "n": 43,
+      "v3": 34,
+      "v4": 38,
+      "wins": 4,
+      "ties": 39,
+      "losses": 0,
+      "sign_p": 0.125
+    },
+    "truncated": {
+      "n": 43,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 43,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "session": {
+      "n": 12,
+      "v3": 4,
+      "v4": 7,
+      "wins": 3,
+      "ties": 9,
+      "losses": 0,
+      "sign_p": 0.25
+    }
+  },
+  "vocab": {
+    "valid": {
+      "n": 24,
+      "v3": 24,
+      "v4": 24,
+      "wins": 0,
+      "ties": 24,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "actionOK": {
+      "n": 24,
+      "v3": 24,
+      "v4": 24,
+      "wins": 0,
+      "ties": 24,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "textOK": {
+      "n": 24,
+      "v3": 18,
+      "v4": 22,
+      "wins": 4,
+      "ties": 20,
+      "losses": 0,
+      "sign_p": 0.125
+    },
+    "exact": {
+      "n": 24,
+      "v3": 18,
+      "v4": 22,
+      "wins": 4,
+      "ties": 20,
+      "losses": 0,
+      "sign_p": 0.125
+    },
+    "truncated": {
+      "n": 24,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 24,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "legacy": {
+    "valid": {
+      "n": 182,
+      "v3": 168,
+      "v4": 174,
+      "wins": 10,
+      "ties": 168,
+      "losses": 4,
+      "sign_p": 0.179565
+    },
+    "actionOK": {
+      "n": 182,
+      "v3": 166,
+      "v4": 173,
+      "wins": 11,
+      "ties": 167,
+      "losses": 4,
+      "sign_p": 0.118469
+    },
+    "textOK": {
+      "n": 182,
+      "v3": 149,
+      "v4": 164,
+      "wins": 18,
+      "ties": 161,
+      "losses": 3,
+      "sign_p": 0.00149
+    },
+    "exact": {
+      "n": 182,
+      "v3": 149,
+      "v4": 164,
+      "wins": 18,
+      "ties": 161,
+      "losses": 3,
+      "sign_p": 0.00149
+    },
+    "truncated": {
+      "n": 182,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 182,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "session": {
+      "n": 42,
+      "v3": 19,
+      "v4": 27,
+      "wins": 9,
+      "ties": 32,
+      "losses": 1,
+      "sign_p": 0.021484
+    }
+  },
+  "paired": {
+    "valid": {
+      "n": 34,
+      "v3": 10,
+      "v4": 32,
+      "wins": 22,
+      "ties": 12,
+      "losses": 0,
+      "sign_p": 0.0
+    },
+    "actionOK": {
+      "n": 34,
+      "v3": 10,
+      "v4": 32,
+      "wins": 22,
+      "ties": 12,
+      "losses": 0,
+      "sign_p": 0.0
+    },
+    "textOK": {
+      "n": 34,
+      "v3": 6,
+      "v4": 25,
+      "wins": 19,
+      "ties": 15,
+      "losses": 0,
+      "sign_p": 4e-06
+    },
+    "exact": {
+      "n": 34,
+      "v3": 6,
+      "v4": 25,
+      "wins": 19,
+      "ties": 15,
+      "losses": 0,
+      "sign_p": 4e-06
+    },
+    "truncated": {
+      "n": 34,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 34,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "pair": {
+      "n": 17,
+      "v3": 3,
+      "v4": 10,
+      "wins": 7,
+      "ties": 10,
+      "losses": 0,
+      "sign_p": 0.015625
+    }
+  },
+  "history": {
+    "valid": {
+      "n": 177,
+      "v3": 128,
+      "v4": 168,
+      "wins": 43,
+      "ties": 131,
+      "losses": 3,
+      "sign_p": 0.0
+    },
+    "actionOK": {
+      "n": 177,
+      "v3": 127,
+      "v4": 167,
+      "wins": 43,
+      "ties": 131,
+      "losses": 3,
+      "sign_p": 0.0
+    },
+    "textOK": {
+      "n": 177,
+      "v3": 115,
+      "v4": 154,
+      "wins": 43,
+      "ties": 130,
+      "losses": 4,
+      "sign_p": 0.0
+    },
+    "exact": {
+      "n": 177,
+      "v3": 115,
+      "v4": 154,
+      "wins": 43,
+      "ties": 130,
+      "losses": 4,
+      "sign_p": 0.0
+    },
+    "truncated": {
+      "n": 177,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 177,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "ru": {
+    "valid": {
+      "n": 242,
+      "v3": 198,
+      "v4": 234,
+      "wins": 38,
+      "ties": 202,
+      "losses": 2,
+      "sign_p": 0.0
+    },
+    "actionOK": {
+      "n": 242,
+      "v3": 191,
+      "v4": 232,
+      "wins": 43,
+      "ties": 197,
+      "losses": 2,
+      "sign_p": 0.0
+    },
+    "textOK": {
+      "n": 242,
+      "v3": 151,
+      "v4": 192,
+      "wins": 43,
+      "ties": 197,
+      "losses": 2,
+      "sign_p": 0.0
+    },
+    "exact": {
+      "n": 242,
+      "v3": 151,
+      "v4": 192,
+      "wins": 43,
+      "ties": 197,
+      "losses": 2,
+      "sign_p": 0.0
+    },
+    "truncated": {
+      "n": 242,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 242,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "corpus_ru": {
+    "valid": {
+      "n": 175,
+      "v3": 138,
+      "v4": 171,
+      "wins": 33,
+      "ties": 142,
+      "losses": 0,
+      "sign_p": 0.0
+    },
+    "actionOK": {
+      "n": 175,
+      "v3": 131,
+      "v4": 169,
+      "wins": 38,
+      "ties": 137,
+      "losses": 0,
+      "sign_p": 0.0
+    },
+    "textOK": {
+      "n": 175,
+      "v3": 97,
+      "v4": 133,
+      "wins": 37,
+      "ties": 137,
+      "losses": 1,
+      "sign_p": 0.0
+    },
+    "exact": {
+      "n": 175,
+      "v3": 97,
+      "v4": 133,
+      "wins": 37,
+      "ties": 137,
+      "losses": 1,
+      "sign_p": 0.0
+    },
+    "truncated": {
+      "n": 175,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 175,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "smart": {
+    "valid": {
+      "n": 221,
+      "v3": 191,
+      "v4": 215,
+      "wins": 27,
+      "ties": 191,
+      "losses": 3,
+      "sign_p": 8e-06
+    },
+    "actionOK": {
+      "n": 221,
+      "v3": 183,
+      "v4": 212,
+      "wins": 32,
+      "ties": 186,
+      "losses": 3,
+      "sign_p": 0.0
+    },
+    "textOK": {
+      "n": 221,
+      "v3": 128,
+      "v4": 164,
+      "wins": 42,
+      "ties": 173,
+      "losses": 6,
+      "sign_p": 0.0
+    },
+    "exact": {
+      "n": 221,
+      "v3": 128,
+      "v4": 164,
+      "wins": 42,
+      "ties": 173,
+      "losses": 6,
+      "sign_p": 0.0
+    },
+    "truncated": {
+      "n": 221,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 221,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "fast": {
+    "valid": {
+      "n": 207,
+      "v3": 178,
+      "v4": 199,
+      "wins": 24,
+      "ties": 180,
+      "losses": 3,
+      "sign_p": 4.9e-05
+    },
+    "actionOK": {
+      "n": 207,
+      "v3": 171,
+      "v4": 194,
+      "wins": 28,
+      "ties": 174,
+      "losses": 5,
+      "sign_p": 6.6e-05
+    },
+    "textOK": {
+      "n": 207,
+      "v3": 160,
+      "v4": 182,
+      "wins": 27,
+      "ties": 175,
+      "losses": 5,
+      "sign_p": 0.000113
+    },
+    "exact": {
+      "n": 207,
+      "v3": 160,
+      "v4": 182,
+      "wins": 27,
+      "ties": 175,
+      "losses": 5,
+      "sign_p": 0.000113
+    },
+    "truncated": {
+      "n": 207,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 207,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "append": {
+    "valid": {
+      "n": 76,
+      "v3": 76,
+      "v4": 76,
+      "wins": 0,
+      "ties": 76,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "actionOK": {
+      "n": 76,
+      "v3": 76,
+      "v4": 76,
+      "wins": 0,
+      "ties": 76,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "textOK": {
+      "n": 76,
+      "v3": 51,
+      "v4": 60,
+      "wins": 10,
+      "ties": 65,
+      "losses": 1,
+      "sign_p": 0.011719
+    },
+    "exact": {
+      "n": 76,
+      "v3": 51,
+      "v4": 60,
+      "wins": 10,
+      "ties": 65,
+      "losses": 1,
+      "sign_p": 0.011719
+    },
+    "truncated": {
+      "n": 76,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 76,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "both": {
+    "valid": {
+      "n": 45,
+      "v3": 42,
+      "v4": 45,
+      "wins": 3,
+      "ties": 42,
+      "losses": 0,
+      "sign_p": 0.25
+    },
+    "actionOK": {
+      "n": 45,
+      "v3": 36,
+      "v4": 42,
+      "wins": 6,
+      "ties": 39,
+      "losses": 0,
+      "sign_p": 0.03125
+    },
+    "textOK": {
+      "n": 45,
+      "v3": 27,
+      "v4": 30,
+      "wins": 6,
+      "ties": 36,
+      "losses": 3,
+      "sign_p": 0.507812
+    },
+    "exact": {
+      "n": 45,
+      "v3": 27,
+      "v4": 30,
+      "wins": 6,
+      "ties": 36,
+      "losses": 3,
+      "sign_p": 0.507812
+    },
+    "truncated": {
+      "n": 45,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 45,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "edit": {
+    "valid": {
+      "n": 221,
+      "v3": 165,
+      "v4": 207,
+      "wins": 48,
+      "ties": 167,
+      "losses": 6,
+      "sign_p": 0.0
+    },
+    "actionOK": {
+      "n": 221,
+      "v3": 159,
+      "v4": 203,
+      "wins": 52,
+      "ties": 161,
+      "losses": 8,
+      "sign_p": 0.0
+    },
+    "textOK": {
+      "n": 221,
+      "v3": 127,
+      "v4": 171,
+      "wins": 51,
+      "ties": 163,
+      "losses": 7,
+      "sign_p": 0.0
+    },
+    "exact": {
+      "n": 221,
+      "v3": 127,
+      "v4": 171,
+      "wins": 51,
+      "ties": 163,
+      "losses": 7,
+      "sign_p": 0.0
+    },
+    "truncated": {
+      "n": 221,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 221,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "wait": {
+    "valid": {
+      "n": 58,
+      "v3": 58,
+      "v4": 58,
+      "wins": 0,
+      "ties": 58,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "actionOK": {
+      "n": 58,
+      "v3": 55,
+      "v4": 57,
+      "wins": 2,
+      "ties": 56,
+      "losses": 0,
+      "sign_p": 0.5
+    },
+    "textOK": {
+      "n": 58,
+      "v3": 55,
+      "v4": 57,
+      "wins": 2,
+      "ties": 56,
+      "losses": 0,
+      "sign_p": 0.5
+    },
+    "exact": {
+      "n": 58,
+      "v3": 55,
+      "v4": 57,
+      "wins": 2,
+      "ties": 56,
+      "losses": 0,
+      "sign_p": 0.5
+    },
+    "truncated": {
+      "n": 58,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 58,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  },
+  "none": {
+    "valid": {
+      "n": 28,
+      "v3": 28,
+      "v4": 28,
+      "wins": 0,
+      "ties": 28,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "actionOK": {
+      "n": 28,
+      "v3": 28,
+      "v4": 28,
+      "wins": 0,
+      "ties": 28,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "textOK": {
+      "n": 28,
+      "v3": 28,
+      "v4": 28,
+      "wins": 0,
+      "ties": 28,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "exact": {
+      "n": 28,
+      "v3": 28,
+      "v4": 28,
+      "wins": 0,
+      "ties": 28,
+      "losses": 0,
+      "sign_p": 1.0
+    },
+    "truncated": {
+      "n": 28,
+      "v3": 0,
+      "v4": 0,
+      "wins": 0,
+      "ties": 28,
+      "losses": 0,
+      "sign_p": 1.0
+    }
+  }
+}

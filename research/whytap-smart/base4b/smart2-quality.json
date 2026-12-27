@@ -1,0 +1,422 @@
+{
+  "all_real": {
+    "assisted": {
+      "n": 59,
+      "ready": 18,
+      "minor_or_ready": 35,
+      "changed_ready": 7,
+      "any_severe": 7,
+      "both_severe": 7,
+      "mean": 2.856,
+      "agreement": 50,
+      "per_rater_ready": [
+        20,
+        18
+      ],
+      "wins": 12,
+      "ties": 36,
+      "losses": 11
+    },
+    "base": {
+      "n": 59,
+      "ready": 19,
+      "minor_or_ready": 36,
+      "changed_ready": 8,
+      "any_severe": 13,
+      "both_severe": 12,
+      "mean": 2.788,
+      "agreement": 51,
+      "per_rater_ready": [
+        21,
+        20
+      ],
+      "wins": 0,
+      "ties": 59,
+      "losses": 0
+    },
+    "review": {
+      "n": 59,
+      "ready": 19,
+      "minor_or_ready": 37,
+      "changed_ready": 8,
+      "any_severe": 13,
+      "both_severe": 12,
+      "mean": 2.797,
+      "agreement": 52,
+      "per_rater_ready": [
+        21,
+        20
+      ],
+      "wins": 2,
+      "ties": 56,
+      "losses": 1
+    },
+    "selective": {
+      "n": 59,
+      "ready": 19,
+      "minor_or_ready": 36,
+      "changed_ready": 8,
+      "any_severe": 13,
+      "both_severe": 12,
+      "mean": 2.788,
+      "agreement": 51,
+      "per_rater_ready": [
+        21,
+        20
+      ],
+      "wins": 1,
+      "ties": 57,
+      "losses": 1
+    }
+  },
+  "edit_required": {
+    "assisted": {
+      "n": 42,
+      "ready": 7,
+      "minor_or_ready": 19,
+      "changed_ready": 6,
+      "any_severe": 7,
+      "both_severe": 7,
+      "mean": 2.524,
+      "agreement": 36,
+      "per_rater_ready": [
+        7,
+        7
+      ],
+      "wins": 12,
+      "ties": 20,
+      "losses": 10
+    },
+    "base": {
+      "n": 42,
+      "ready": 7,
+      "minor_or_ready": 20,
+      "changed_ready": 6,
+      "any_severe": 13,
+      "both_severe": 12,
+      "mean": 2.405,
+      "agreement": 37,
+      "per_rater_ready": [
+        7,
+        8
+      ],
+      "wins": 0,
+      "ties": 42,
+      "losses": 0
+    },
+    "review": {
+      "n": 42,
+      "ready": 7,
+      "minor_or_ready": 21,
+      "changed_ready": 6,
+      "any_severe": 13,
+      "both_severe": 12,
+      "mean": 2.417,
+      "agreement": 38,
+      "per_rater_ready": [
+        7,
+        8
+      ],
+      "wins": 2,
+      "ties": 39,
+      "losses": 1
+    },
+    "selective": {
+      "n": 42,
+      "ready": 7,
+      "minor_or_ready": 20,
+      "changed_ready": 6,
+      "any_severe": 13,
+      "both_severe": 12,
+      "mean": 2.405,
+      "agreement": 37,
+      "per_rater_ready": [
+        7,
+        8
+      ],
+      "wins": 1,
+      "ties": 40,
+      "losses": 1
+    }
+  },
+  "clean_real": {
+    "assisted": {
+      "n": 17,
+      "ready": 11,
+      "minor_or_ready": 16,
+      "changed_ready": 1,
+      "any_severe": 0,
+      "both_severe": 0,
+      "mean": 3.676,
+      "agreement": 14,
+      "per_rater_ready": [
+        13,
+        11
+      ],
+      "wins": 0,
+      "ties": 16,
+      "losses": 1
+    },
+    "base": {
+      "n": 17,
+      "ready": 12,
+      "minor_or_ready": 16,
+      "changed_ready": 2,
+      "any_severe": 0,
+      "both_severe": 0,
+      "mean": 3.735,
+      "agreement": 14,
+      "per_rater_ready": [
+        14,
+        12
+      ],
+      "wins": 0,
+      "ties": 17,
+      "losses": 0
+    },
+    "review": {
+      "n": 17,
+      "ready": 12,
+      "minor_or_ready": 16,
+      "changed_ready": 2,
+      "any_severe": 0,
+      "both_severe": 0,
+      "mean": 3.735,
+      "agreement": 14,
+      "per_rater_ready": [
+        14,
+        12
+      ],
+      "wins": 0,
+      "ties": 17,
+      "losses": 0
+    },
+    "selective": {
+      "n": 17,
+      "ready": 12,
+      "minor_or_ready": 16,
+      "changed_ready": 2,
+      "any_severe": 0,
+      "both_severe": 0,
+      "mean": 3.735,
+      "agreement": 14,
+      "per_rater_ready": [
+        14,
+        12
+      ],
+      "wins": 0,
+      "ties": 17,
+      "losses": 0
+    }
+  },
+  "long_real": {
+    "assisted": {
+      "n": 17,
+      "ready": 4,
+      "minor_or_ready": 6,
+      "changed_ready": 4,
+      "any_severe": 4,
+      "both_severe": 4,
+      "mean": 2.382,
+      "agreement": 16,
+      "per_rater_ready": [
+        4,
+        4
+      ],
+      "wins": 5,
+      "ties": 7,
+      "losses": 5
+    },
+    "base": {
+      "n": 17,
+      "ready": 3,
+      "minor_or_ready": 7,
+      "changed_ready": 3,
+      "any_severe": 5,
+      "both_severe": 5,
+      "mean": 2.353,
+      "agreement": 15,
+      "per_rater_ready": [
+        3,
+        3
+      ],
+      "wins": 0,
+      "ties": 17,
+      "losses": 0
+    },
+    "review": {
+      "n": 17,
+      "ready": 3,
+      "minor_or_ready": 7,
+      "changed_ready": 3,
+      "any_severe": 5,
+      "both_severe": 4,
+      "mean": 2.412,
+      "agreement": 14,
+      "per_rater_ready": [
+        3,
+        3
+      ],
+      "wins": 1,
+      "ties": 16,
+      "losses": 0
+    },
+    "selective": {
+      "n": 17,
+      "ready": 3,
+      "minor_or_ready": 7,
+      "changed_ready": 3,
+      "any_severe": 5,
+      "both_severe": 4,
+      "mean": 2.412,
+      "agreement": 14,
+      "per_rater_ready": [
+        3,
+        3
+      ],
+      "wins": 1,
+      "ties": 16,
+      "losses": 0
+    }
+  },
+  "structure": {
+    "assisted": {
+      "n": 24,
+      "ready": 12,
+      "minor_or_ready": 17,
+      "changed_ready": 8,
+      "any_severe": 5,
+      "both_severe": 5,
+      "mean": 3.021,
+      "agreement": 23,
+      "per_rater_ready": [
+        12,
+        12
+      ],
+      "wins": 7,
+      "ties": 10,
+      "losses": 7
+    },
+    "base": {
+      "n": 24,
+      "ready": 9,
+      "minor_or_ready": 19,
+      "changed_ready": 6,
+      "any_severe": 4,
+      "both_severe": 3,
+      "mean": 3.062,
+      "agreement": 22,
+      "per_rater_ready": [
+        9,
+        10
+      ],
+      "wins": 0,
+      "ties": 24,
+      "losses": 0
+    },
+    "review": {
+      "n": 24,
+      "ready": 13,
+      "minor_or_ready": 20,
+      "changed_ready": 10,
+      "any_severe": 3,
+      "both_severe": 2,
+      "mean": 3.292,
+      "agreement": 22,
+      "per_rater_ready": [
+        13,
+        14
+      ],
+      "wins": 5,
+      "ties": 18,
+      "losses": 1
+    },
+    "selective": {
+      "n": 24,
+      "ready": 13,
+      "minor_or_ready": 20,
+      "changed_ready": 10,
+      "any_severe": 3,
+      "both_severe": 2,
+      "mean": 3.292,
+      "agreement": 22,
+      "per_rater_ready": [
+        13,
+        14
+      ],
+      "wins": 5,
+      "ties": 18,
+      "losses": 1
+    }
+  },
+  "lists": {
+    "assisted": {
+      "n": 4,
+      "ready": 2,
+      "minor_or_ready": 4,
+      "changed_ready": 2,
+      "any_severe": 0,
+      "both_severe": 0,
+      "mean": 3.5,
+      "agreement": 4,
+      "per_rater_ready": [
+        2,
+        2
+      ],
+      "wins": 2,
+      "ties": 1,
+      "losses": 1
+    },
+    "base": {
+      "n": 4,
+      "ready": 1,
+      "minor_or_ready": 4,
+      "changed_ready": 1,
+      "any_severe": 0,
+      "both_severe": 0,
+      "mean": 3.25,
+      "agreement": 4,
+      "per_rater_ready": [
+        1,
+        1
+      ],
+      "wins": 0,
+      "ties": 4,
+      "losses": 0
+    },
+    "review": {
+      "n": 4,
+      "ready": 4,
+      "minor_or_ready": 4,
+      "changed_ready": 4,
+      "any_severe": 0,
+      "both_severe": 0,
+      "mean": 4,
+      "agreement": 4,
+      "per_rater_ready": [
+        4,
+        4
+      ],
+      "wins": 3,
+      "ties": 1,
+      "losses": 0
+    },
+    "selective": {
+      "n": 4,
+      "ready": 4,
+      "minor_or_ready": 4,
+      "changed_ready": 4,
+      "any_severe": 0,
+      "both_severe": 0,
+      "mean": 4,
+      "agreement": 4,
+      "per_rater_ready": [
+        4,
+        4
+      ],
+      "wins": 3,
+      "ties": 1,
+      "losses": 0
+    }
+  }
+}

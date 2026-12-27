@@ -1,0 +1,22 @@
+{"id": "edit-test-148", "answer": "[\"edit\",[[\"Ребята спасибо!\",\"Ребята, спасибо!\"]],\"\"]", "truncated": false}
+{"id": "edit-test-149", "answer": "[\"edit\",[],\"\"]", "truncated": false}
+{"id": "edit-test-150", "answer": "[\"edit\",[[\"думаю что\",\"думаю, что\"]],\"\"]", "truncated": false}
+{"id": "edit-test-145", "answer": "[\"append\",[],\"\"]", "truncated": false}
+{"id": "edit-test-136", "answer": "[\"edit\",[],\"\"]", "truncated": false}
+{"id": "edit-test-137", "answer": "[\"rewrite\",\"I will forward the email.\"]", "truncated": false}
+{"id": "edit-test-142", "answer": "[\"append\",[],\"\"]", "truncated": false}
+{"id": "edit-test-140", "answer": "[\"both\",[[\"май\",\"июнь\"]],\"Я выслал копию.\"]", "truncated": false}
+{"id": "edit-test-132", "answer": "[\"edit\",[[\"копии db-01\",\"копии db-02\"]],\"\"]", "truncated": false}
+{"id": "edit-test-130", "answer": "[\"edit\",[[\"1500\",\"1750\"]],\"\"]", "truncated": false}
+{"id": "edit-test-138", "answer": "[\"both\",[[\"19:00\",\"20:00\"]],\"Билеты у меня.\"]", "truncated": false}
+{"id": "edit-test-133", "answer": "[\"edit\",[[\"10:30\",\"11:00\"],[\"14:15\",\"14:45\"]],\"\"]", "truncated": false}
+{"id": "edit-test-146", "answer": "[\"append\",[],\"Куда положить договор?\"]", "truncated": false}
+{"id": "edit-test-143", "answer": "[\"append\",[],\"<WHYTAP_PASS>\"]", "truncated": false}
+{"id": "edit-test-144", "answer": "[\"append\",[],\"<WHYTAP_PASS>\"]", "truncated": false}
+{"id": "edit-test-147", "answer": "[\"append\",[],\"<WHYTAP_PASS>\"]", "truncated": false}
+{"id": "edit-test-129", "answer": "[\"edit\",[[\"вторник\",\"среду\"]],\"\"]", "truncated": false}
+{"id": "edit-test-141", "answer": "[\"both\",[[\"завтра\",\"сегодня\"]],\"Тесты прошли.\"]", "truncated": false}
+{"id": "edit-test-134", "answer": "[\"edit\",[[\"Не для публикации.\\n\\n\"]],\"\"]", "truncated": false}
+{"id": "edit-test-135", "answer": "[\"edit\",[[\"Беру отпуск.\",\"Работаю как обычно.\"]],\"\"]", "truncated": false}
+{"id": "edit-test-139", "answer": "[\"both\",[[\"8\",\"9\"]],\"Две повреждены.\"]", "truncated": false}
+{"id": "edit-test-131", "answer": "[\"edit\",[[\"Qwen3\",\"Qwen3.5\"]],\"\"]", "truncated": false}

@@ -1,0 +1,28 @@
+{
+  "train": {
+    "rows": 72,
+    "pairs": 36,
+    "use": 45,
+    "no_use": 27,
+    "pass_clean": 8,
+    "at_least_20_words": 46,
+    "lists": 11,
+    "multiple_paragraphs": 8,
+    "multiline": 17,
+    "min_vocab": 4,
+    "max_vocab": 29
+  },
+  "test": {
+    "rows": 28,
+    "pairs": 14,
+    "use": 19,
+    "no_use": 9,
+    "pass_clean": 2,
+    "at_least_20_words": 23,
+    "lists": 4,
+    "multiple_paragraphs": 4,
+    "multiline": 5,
+    "min_vocab": 4,
+    "max_vocab": 16
+  }
+}

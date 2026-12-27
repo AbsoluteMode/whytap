@@ -1,0 +1,258 @@
+{
+  "parsed": 6538,
+  "new": 5830,
+  "staticOk": 6477,
+  "manual": 737,
+  "votes": {
+    "True_True": 5353,
+    "False_False": 411,
+    "False_True": 231,
+    "True_False": 482
+  },
+  "accepted": {
+    "count": 5145,
+    "replay": 590,
+    "languages": {
+      "ru": 3567,
+      "en": 480,
+      "de": 265,
+      "fr": 270,
+      "es": 272,
+      "pt": 291
+    },
+    "origins": {
+      "sol": 2485,
+      "sonnet": 1983,
+      "ru_vocab_pilot": 56,
+      "structure": 32,
+      "neon": 21,
+      "reformatted": 48,
+      "base": 124,
+      "supplement": 32,
+      "vocab": 82,
+      "continuous": 248,
+      "v4_synthetic": 34
+    },
+    "smart": {
+      "count": 2234,
+      "long40": 548,
+      "long80": 60,
+      "vocab": 1156,
+      "longVocab": 172,
+      "passCount": 448,
+      "bullets": 175,
+      "numbered": 74,
+      "paragraphs": 221,
+      "compact": 1316,
+      "pairs": 162
+    },
+    "edit": {
+      "count": 2911,
+      "modes": {
+        "smart": 1447,
+        "fast": 1464
+      },
+      "actions": {
+        "none": 257,
+        "both": 365,
+        "edit": 1476,
+        "append": 526,
+        "wait": 287
+      },
+      "history": 925,
+      "vocab": 558,
+      "pairs": 165
+    }
+  },
+  "train": {
+    "count": 4678,
+    "replay": 590,
+    "languages": {
+      "ru": 3238,
+      "en": 434,
+      "de": 247,
+      "es": 255,
+      "pt": 264,
+      "fr": 240
+    },
+    "origins": {
+      "sol": 2217,
+      "sonnet": 1784,
+      "ru_vocab_pilot": 56,
+      "structure": 32,
+      "neon": 21,
+      "reformatted": 48,
+      "base": 124,
+      "supplement": 32,
+      "vocab": 82,
+      "continuous": 248,
+      "v4_synthetic": 34
+    },
+    "smart": {
+      "count": 2013,
+      "long40": 487,
+      "long80": 56,
+      "vocab": 1043,
+      "longVocab": 156,
+      "passCount": 408,
+      "bullets": 167,
+      "numbered": 63,
+      "paragraphs": 195,
+      "compact": 1180,
+      "pairs": 137
+    },
+    "edit": {
+      "count": 2665,
+      "modes": {
+        "smart": 1320,
+        "fast": 1345
+      },
+      "actions": {
+        "none": 239,
+        "both": 334,
+        "edit": 1345,
+        "append": 485,
+        "wait": 262
+      },
+      "history": 849,
+      "vocab": 523,
+      "pairs": 148
+    }
+  },
+  "test": {
+    "count": 467,
+    "replay": 0,
+    "languages": {
+      "ru": 329,
+      "en": 46,
+      "fr": 30,
+      "pt": 27,
+      "de": 18,
+      "es": 17
+    },
+    "origins": {
+      "sol": 268,
+      "sonnet": 199
+    },
+    "smart": {
+      "count": 221,
+      "long40": 61,
+      "long80": 4,
+      "vocab": 113,
+      "longVocab": 16,
+      "passCount": 40,
+      "bullets": 8,
+      "numbered": 11,
+      "paragraphs": 26,
+      "compact": 136,
+      "pairs": 25
+    },
+    "edit": {
+      "count": 246,
+      "modes": {
+        "fast": 119,
+        "smart": 127
+      },
+      "actions": {
+        "both": 31,
+        "append": 41,
+        "edit": 131,
+        "wait": 25,
+        "none": 18
+      },
+      "history": 76,
+      "vocab": 35,
+      "pairs": 17
+    }
+  },
+  "holdoutScenes": [
+    4,
+    5,
+    17,
+    27,
+    30,
+    45,
+    49,
+    54,
+    56,
+    73,
+    80,
+    86,
+    132,
+    134,
+    143,
+    151,
+    178,
+    179,
+    181,
+    193,
+    208,
+    222,
+    235,
+    237
+  ],
+  "exclusions": {
+    "review": 1007,
+    "independent": 227,
+    "swift": 36,
+    "whitespace": 4,
+    "quote": 7,
+    "missing_context": 2,
+    "overlap": 7,
+    "pass_required": 1,
+    "blind_review": 4,
+    "edit": 1,
+    "reserved": 5,
+    "duplicate_vocab": 1,
+    "unit": 1,
+    "partner": 85,
+    "paired_technical": 5
+  },
+  "usage": {
+    "sonnet": {
+      "model": {
+        "claude-sonnet-5-6": 653
+      },
+      "estimateUSD": 25.018,
+      "status": {
+        "OK": 653
+      }
+    },
+    "sol": {
+      "model": {
+        "gpt-6.2-sol": 773
+      },
+      "estimateUSD": 10.482,
+      "status": {
+        "OK": 773
+      }
+    }
+  },
+  "generators": {
+    "sol": 3340,
+    "sonnet": 2382,
+    "ru_vocab_pilot": 72,
+    "structure": 48,
+    "neon": 24,
+    "reformatted": 66,
+    "base": 163,
+    "supplement": 53,
+    "vocab": 85,
+    "continuous": 269,
+    "v4_synthetic": 36
+  },
+  "primary": 4614,
+  "extraPairs": 526,
+  "lengths": {
+    "smart": {
+      "maxPrompt": 3375,
+      "maxTarget": 175,
+      "overInferenceCap": 0
+    },
+    "edit": {
+      "maxPrompt": 2561,
+      "maxTarget": 71,
+      "overInferenceCap": 0
+    }
+  }
+}

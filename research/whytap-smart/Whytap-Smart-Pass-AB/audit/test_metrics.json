@@ -1,0 +1,271 @@
+{
+  "stats": {
+    "A": {
+      "n": 60,
+      "complete": 43,
+      "exact": 38,
+      "unwanted": 0,
+      "clean": {
+        "ok": 60,
+        "kept": 60,
+        "exact": 60,
+        "term": 20,
+        "unwanted": 0
+      },
+      "dirty": {
+        "ok": 45,
+        "kept": 14,
+        "exact": 45,
+        "term": 12,
+        "unwanted": 0
+      },
+      "plain": {
+        "ok": 53,
+        "kept": 0,
+        "exact": 48,
+        "term": 18,
+        "unwanted": 0
+      },
+      "byKind": {
+        "repeats": {
+          "n": 20,
+          "complete": 17,
+          "exact": 16,
+          "unwanted": 0,
+          "clean": {
+            "ok": 20,
+            "kept": 20,
+            "exact": 20,
+            "term": 0,
+            "unwanted": 0
+          },
+          "dirty": {
+            "ok": 17,
+            "kept": 3,
+            "exact": 17,
+            "term": 0,
+            "unwanted": 0
+          },
+          "plain": {
+            "ok": 20,
+            "kept": 0,
+            "exact": 19,
+            "term": 0,
+            "unwanted": 0
+          }
+        },
+        "corrections": {
+          "n": 20,
+          "complete": 14,
+          "exact": 13,
+          "unwanted": 0,
+          "clean": {
+            "ok": 20,
+            "kept": 20,
+            "exact": 20,
+            "term": 0,
+            "unwanted": 0
+          },
+          "dirty": {
+            "ok": 16,
+            "kept": 3,
+            "exact": 16,
+            "term": 0,
+            "unwanted": 0
+          },
+          "plain": {
+            "ok": 15,
+            "kept": 0,
+            "exact": 14,
+            "term": 0,
+            "unwanted": 0
+          }
+        },
+        "terms": {
+          "n": 20,
+          "complete": 12,
+          "exact": 9,
+          "unwanted": 0,
+          "clean": {
+            "ok": 20,
+            "kept": 20,
+            "exact": 20,
+            "term": 20,
+            "unwanted": 0
+          },
+          "dirty": {
+            "ok": 12,
+            "kept": 8,
+            "exact": 12,
+            "term": 12,
+            "unwanted": 0
+          },
+          "plain": {
+            "ok": 18,
+            "kept": 0,
+            "exact": 15,
+            "term": 18,
+            "unwanted": 0
+          }
+        }
+      }
+    },
+    "B": {
+      "n": 60,
+      "complete": 53,
+      "exact": 49,
+      "unwanted": 0,
+      "clean": {
+        "ok": 60,
+        "kept": 60,
+        "exact": 60,
+        "term": 20,
+        "unwanted": 0
+      },
+      "dirty": {
+        "ok": 57,
+        "kept": 2,
+        "exact": 57,
+        "term": 18,
+        "unwanted": 0
+      },
+      "plain": {
+        "ok": 53,
+        "kept": 0,
+        "exact": 49,
+        "term": 18,
+        "unwanted": 0
+      },
+      "byKind": {
+        "repeats": {
+          "n": 20,
+          "complete": 19,
+          "exact": 18,
+          "unwanted": 0,
+          "clean": {
+            "ok": 20,
+            "kept": 20,
+            "exact": 20,
+            "term": 0,
+            "unwanted": 0
+          },
+          "dirty": {
+            "ok": 20,
+            "kept": 0,
+            "exact": 20,
+            "term": 0,
+            "unwanted": 0
+          },
+          "plain": {
+            "ok": 19,
+            "kept": 0,
+            "exact": 18,
+            "term": 0,
+            "unwanted": 0
+          }
+        },
+        "corrections": {
+          "n": 20,
+          "complete": 16,
+          "exact": 16,
+          "unwanted": 0,
+          "clean": {
+            "ok": 20,
+            "kept": 20,
+            "exact": 20,
+            "term": 0,
+            "unwanted": 0
+          },
+          "dirty": {
+            "ok": 19,
+            "kept": 1,
+            "exact": 19,
+            "term": 0,
+            "unwanted": 0
+          },
+          "plain": {
+            "ok": 16,
+            "kept": 0,
+            "exact": 16,
+            "term": 0,
+            "unwanted": 0
+          }
+        },
+        "terms": {
+          "n": 20,
+          "complete": 18,
+          "exact": 15,
+          "unwanted": 0,
+          "clean": {
+            "ok": 20,
+            "kept": 20,
+            "exact": 20,
+            "term": 20,
+            "unwanted": 0
+          },
+          "dirty": {
+            "ok": 18,
+            "kept": 1,
+            "exact": 18,
+            "term": 18,
+            "unwanted": 0
+          },
+          "plain": {
+            "ok": 18,
+            "kept": 0,
+            "exact": 15,
+            "term": 18,
+            "unwanted": 0
+          }
+        }
+      }
+    }
+  },
+  "comparison": {
+    "complete": {
+      "n": 60,
+      "a": 43,
+      "b": 53,
+      "gained": 10,
+      "lost": 0,
+      "same": 50,
+      "signP": 0.001953
+    },
+    "exact": {
+      "n": 60,
+      "a": 38,
+      "b": 49,
+      "gained": 11,
+      "lost": 0,
+      "same": 49,
+      "signP": 0.000977
+    },
+    "clean": {
+      "n": 60,
+      "a": 60,
+      "b": 60,
+      "gained": 0,
+      "lost": 0,
+      "same": 60,
+      "signP": 1.0
+    },
+    "dirty": {
+      "n": 60,
+      "a": 45,
+      "b": 57,
+      "gained": 12,
+      "lost": 0,
+      "same": 48,
+      "signP": 0.000488
+    },
+    "plain": {
+      "n": 60,
+      "a": 53,
+      "b": 53,
+      "gained": 1,
+      "lost": 1,
+      "same": 58,
+      "signP": 1.0
+    }
+  }
+}

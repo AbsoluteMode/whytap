@@ -1,0 +1,387 @@
+[
+  {
+    "group": "live",
+    "method": "base_speech",
+    "n": 115,
+    "exact": 27,
+    "wins": 9,
+    "losses": 26,
+    "valid": 51,
+    "truncated": 0,
+    "median_input": 2279,
+    "sessions": 30,
+    "perfect": 1,
+    "wait": [
+      3,
+      26
+    ],
+    "edit": [
+      16,
+      59
+    ],
+    "none": [
+      5,
+      6
+    ],
+    "both": [
+      0,
+      11
+    ],
+    "append": [
+      3,
+      13
+    ]
+  },
+  {
+    "group": "live",
+    "method": "base_previous",
+    "n": 115,
+    "exact": 44,
+    "wins": 0,
+    "losses": 0,
+    "valid": 68,
+    "truncated": 0,
+    "median_input": 2279,
+    "sessions": 30,
+    "perfect": 2,
+    "wait": [
+      13,
+      26
+    ],
+    "edit": [
+      17,
+      59
+    ],
+    "none": [
+      6,
+      6
+    ],
+    "both": [
+      3,
+      11
+    ],
+    "append": [
+      5,
+      13
+    ]
+  },
+  {
+    "group": "live",
+    "method": "prompt_speech",
+    "n": 115,
+    "exact": 50,
+    "wins": 28,
+    "losses": 22,
+    "valid": 96,
+    "truncated": 0,
+    "median_input": 607,
+    "sessions": 30,
+    "perfect": 1,
+    "wait": [
+      2,
+      26
+    ],
+    "edit": [
+      36,
+      59
+    ],
+    "none": [
+      5,
+      6
+    ],
+    "both": [
+      0,
+      11
+    ],
+    "append": [
+      7,
+      13
+    ]
+  },
+  {
+    "group": "live",
+    "method": "prompt_previous",
+    "n": 115,
+    "exact": 66,
+    "wins": 31,
+    "losses": 9,
+    "valid": 96,
+    "truncated": 1,
+    "median_input": 607,
+    "sessions": 30,
+    "perfect": 3,
+    "wait": [
+      14,
+      26
+    ],
+    "edit": [
+      35,
+      59
+    ],
+    "none": [
+      6,
+      6
+    ],
+    "both": [
+      0,
+      11
+    ],
+    "append": [
+      11,
+      13
+    ]
+  },
+  {
+    "group": "live",
+    "method": "examples",
+    "n": 115,
+    "exact": 71,
+    "wins": 35,
+    "losses": 8,
+    "valid": 99,
+    "truncated": 0,
+    "median_input": 837,
+    "sessions": 30,
+    "perfect": 4,
+    "wait": [
+      23,
+      26
+    ],
+    "edit": [
+      33,
+      59
+    ],
+    "none": [
+      5,
+      6
+    ],
+    "both": [
+      2,
+      11
+    ],
+    "append": [
+      8,
+      13
+    ]
+  },
+  {
+    "group": "transfer",
+    "method": "base_speech",
+    "n": 43,
+    "exact": 7,
+    "wins": 0,
+    "losses": 9,
+    "valid": 21,
+    "truncated": 0,
+    "median_input": 894,
+    "sessions": 12,
+    "perfect": 0,
+    "wait": [
+      2,
+      7
+    ],
+    "edit": [
+      0,
+      19
+    ],
+    "none": [
+      3,
+      4
+    ],
+    "both": [
+      1,
+      3
+    ],
+    "append": [
+      1,
+      10
+    ]
+  },
+  {
+    "group": "transfer",
+    "method": "base_previous",
+    "n": 43,
+    "exact": 16,
+    "wins": 0,
+    "losses": 0,
+    "valid": 20,
+    "truncated": 0,
+    "median_input": 893,
+    "sessions": 12,
+    "perfect": 0,
+    "wait": [
+      5,
+      7
+    ],
+    "edit": [
+      0,
+      19
+    ],
+    "none": [
+      4,
+      4
+    ],
+    "both": [
+      1,
+      3
+    ],
+    "append": [
+      6,
+      10
+    ]
+  },
+  {
+    "group": "transfer",
+    "method": "prompt_speech",
+    "n": 43,
+    "exact": 18,
+    "wins": 10,
+    "losses": 8,
+    "valid": 35,
+    "truncated": 0,
+    "median_input": 568,
+    "sessions": 12,
+    "perfect": 1,
+    "wait": [
+      2,
+      7
+    ],
+    "edit": [
+      9,
+      19
+    ],
+    "none": [
+      3,
+      4
+    ],
+    "both": [
+      0,
+      3
+    ],
+    "append": [
+      4,
+      10
+    ]
+  },
+  {
+    "group": "transfer",
+    "method": "prompt_previous",
+    "n": 43,
+    "exact": 27,
+    "wins": 14,
+    "losses": 3,
+    "valid": 41,
+    "truncated": 0,
+    "median_input": 567,
+    "sessions": 12,
+    "perfect": 3,
+    "wait": [
+      7,
+      7
+    ],
+    "edit": [
+      11,
+      19
+    ],
+    "none": [
+      3,
+      4
+    ],
+    "both": [
+      0,
+      3
+    ],
+    "append": [
+      6,
+      10
+    ]
+  },
+  {
+    "group": "transfer",
+    "method": "examples",
+    "n": 43,
+    "exact": 27,
+    "wins": 15,
+    "losses": 4,
+    "valid": 38,
+    "truncated": 0,
+    "median_input": 797,
+    "sessions": 12,
+    "perfect": 2,
+    "wait": [
+      7,
+      7
+    ],
+    "edit": [
+      11,
+      19
+    ],
+    "none": [
+      3,
+      4
+    ],
+    "both": [
+      0,
+      3
+    ],
+    "append": [
+      6,
+      10
+    ]
+  },
+  {
+    "group": "vocab",
+    "method": "base_speech",
+    "n": 24,
+    "exact": 5,
+    "wins": 2,
+    "losses": 5,
+    "valid": 14,
+    "truncated": 0,
+    "median_input": 2389.5
+  },
+  {
+    "group": "vocab",
+    "method": "base_previous",
+    "n": 24,
+    "exact": 8,
+    "wins": 0,
+    "losses": 0,
+    "valid": 15,
+    "truncated": 0,
+    "median_input": 2389.5
+  },
+  {
+    "group": "vocab",
+    "method": "prompt_speech",
+    "n": 24,
+    "exact": 10,
+    "wins": 5,
+    "losses": 3,
+    "valid": 23,
+    "truncated": 0,
+    "median_input": 630.5
+  },
+  {
+    "group": "vocab",
+    "method": "prompt_previous",
+    "n": 24,
+    "exact": 9,
+    "wins": 5,
+    "losses": 4,
+    "valid": 21,
+    "truncated": 0,
+    "median_input": 630.5
+  },
+  {
+    "group": "vocab",
+    "method": "examples",
+    "n": 24,
+    "exact": 7,
+    "wins": 2,
+    "losses": 3,
+    "valid": 18,
+    "truncated": 0,
+    "median_input": 864.5
+  }
+]

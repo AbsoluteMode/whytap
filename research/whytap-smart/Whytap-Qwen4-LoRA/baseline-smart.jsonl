@@ -1,0 +1,20 @@
+{"id": "smart-test-001", "kind": "correction", "answer": "Сдаём к девятому. Пятое — это репетиция.", "passed": false, "ms": 430, "generation": null, "finish": "stop"}
+{"id": "smart-test-002", "kind": "correction", "answer": "Забери маленький конверт. Большой пусть останется у охраны.", "passed": true, "ms": 156, "generation": null, "finish": "stop"}
+{"id": "smart-test-003", "kind": "correction", "answer": "По памяти у неё 24… Нет, секунду, 24. У старой у неё 32 гигабайта.", "passed": false, "ms": 191, "generation": null, "finish": "stop"}
+{"id": "smart-test-004", "kind": "correction", "answer": "Добавь ещё один ноль к 150… ой, я оговорился. Оставь 150, как было.", "passed": false, "ms": 174, "generation": null, "finish": "stop"}
+{"id": "smart-test-005", "kind": "exact", "answer": "А сборку Qwen4-35B-A3B-NVFP4 ты проверял на 5080?", "passed": true, "ms": 168, "generation": null, "finish": "stop"}
+{"id": "smart-test-006", "kind": "literal", "answer": "В редакторе замени строку «Whytap» на «Why Tap» именно с пробелом.", "passed": false, "ms": 159, "generation": null, "finish": "stop"}
+{"id": "smart-test-007", "kind": "ordinary", "answer": "Хватит ли нам двух плит из базальта для ступеньки?", "passed": true, "ms": 166, "generation": null, "finish": "stop"}
+{"id": "smart-test-008", "kind": "ordinary", "answer": "К вечеру Cursor опять пропадает.", "passed": false, "ms": 121, "generation": null, "finish": "stop"}
+{"id": "smart-test-009", "kind": "mixed", "answer": "Почему в Basalt не виден адаптер для Qwen4?", "passed": true, "ms": 142, "generation": null, "finish": "stop"}
+{"id": "smart-test-010", "kind": "nested", "answer": "Напомните, пожалуйста, завхозу, чтобы он не выключал свет, пока все не уйдут.", "passed": true, "ms": 163, "generation": null, "finish": "stop"}
+{"id": "smart-test-011", "kind": "uncertain", "answer": "Не факт, что это баг. Я бы сначала уточнил у ребят.", "passed": true, "ms": 128, "generation": null, "finish": "stop"}
+{"id": "smart-test-012", "kind": "question", "answer": "Кто был первым космонавтом?", "passed": true, "ms": 121, "generation": null, "finish": "stop"}
+{"id": "smart-test-013", "kind": "command", "answer": "<WHYTAP_PASS>", "passed": false, "ms": 113, "generation": null, "finish": "stop"}
+{"id": "smart-test-014", "kind": "literal", "answer": "Скачай ещё раз с https://example.org/a_b?v=7 и сравни суммы.", "passed": true, "ms": 169, "generation": null, "finish": "stop"}
+{"id": "smart-test-015", "kind": "limits", "answer": "Переносить можно всех, кроме гостей, и только после согласования.", "passed": true, "ms": 134, "generation": null, "finish": "stop"}
+{"id": "smart-test-016", "kind": "tone", "answer": "<WHYTAP_PASS>", "passed": false, "ms": 106, "generation": null, "finish": "stop"}
+{"id": "smart-test-017", "kind": "pass", "answer": "Ты уверен, что это именно Qwen3?", "passed": false, "ms": 110, "generation": null, "finish": "stop"}
+{"id": "smart-test-018", "kind": "pass", "answer": "<WHYTAP_PASS>", "passed": true, "ms": 110, "generation": null, "finish": "stop"}
+{"id": "smart-test-019", "kind": "pass", "answer": "<WHYTAP_PASS>", "passed": true, "ms": 93, "generation": null, "finish": "stop"}
+{"id": "smart-test-020", "kind": "pass", "answer": "<WHYTAP_PASS>", "passed": true, "ms": 115, "generation": null, "finish": "stop"}

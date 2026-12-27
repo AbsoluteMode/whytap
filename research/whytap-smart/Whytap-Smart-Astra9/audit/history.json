@@ -1,0 +1,78 @@
+{
+  "earlier": {},
+  "duplicates": {},
+  "overlap": {},
+  "prior": {
+    "smart_v3": {
+      "records": 3908,
+      "checked": {
+        "Whytap-Qwen3.5-4B-v3/smart/train.jsonl": "89e0038c2ce5225409d23562d58cce0df79e8d459a1b15a5217fb99fe3ce3d71",
+        "Whytap-Qwen3.5-4B-v3/smart/test.jsonl": "47580d9caae9358451afb77af904e84e7d742e3750b83e1429fe453f7ec37e11",
+        "Whytap-Qwen3.5-4B-v3/smart/frozen_test.jsonl": "0d1b1fbda669768b730506526b75390b3c8281b24b874b3f547506bafafbb132",
+        "Whytap-Qwen3.5-4B-v3/smart/frozen_intent.jsonl": "ef1e2a0d45480c9f10610677238104293bebcb9bb772974191b9411bd97ee7d8",
+        "Whytap-Qwen3.5-4B-v3/smart/frozen_control.jsonl": "cecf793a889c579bee48ee3ce9582500e597cae59a04e26c4ffd341593b12b2e",
+        "Whytap-Qwen3.5-4B-v3/smart/continuation.jsonl": "df7571c78b45dcdac8faad48cecf50883b96492a16f406afa558f97e38984eba"
+      }
+    },
+    "qwen4_hold": {
+      "records": 42,
+      "checked": {
+        "Whytap-Qwen4-LoRA/holdout-v1/test.jsonl": "331b4ed9a6a2ced3d5c4665ef0c4b3b4509434f4f4d392ee8645ebcf18f321ae"
+      }
+    },
+    "base": {
+      "records": 24,
+      "checked": {
+        "../base4b/hold_smart.jsonl": "46a36a382c308953ff1d265c57cf2da44f4efc79830bc49435d569fdb687d54b"
+      }
+    },
+    "smart_v4": {
+      "records": 2234,
+      "checked": {
+        "data/smart/train.jsonl": "1a73cf03d7bfd8c2f569183d6acecd720edfd2b76169d026d982b93ea1bfa485",
+        "data/smart/test.jsonl": "db64ae889c96b1c1dedb78773715526e414dcf5e1681de8bdb2603de92d7ab18"
+      }
+    },
+    "ru100": {
+      "records": 172,
+      "checked": {
+        "smart-realistic-ru/smart/train.jsonl": "77aa2b7d6c6131e58737dfdab21bc72266e0c24d79f54d61c93b0696a89e83ca",
+        "smart-realistic-ru/smart/test.jsonl": "af14603a211ed96b7f965e1fd4ef1d4bf1147efca2fbe967a75eaa910ba006a5",
+        "smart-realistic-ru/smart/continuation.jsonl": "d25358481838f026e1264bec660a07974ee51fc6a5c24b169f3329023ef8f682"
+      }
+    },
+    "ab5": {
+      "records": 112,
+      "checked": {
+        "Whytap-Smart-AB5/audit/cases.jsonl": "c75ac4903ccd4da4f8c7b799264a1492a7a8f3b12b0cbe6943eea2a4e537ebb2"
+      }
+    },
+    "pass6": {
+      "records": 76,
+      "checked": {
+        "Whytap-Smart-RU7/audit/cases.jsonl": "20a5239c16ec6282b88f6f9f5ad71d5ba3c831d3cb18a0671802b23e4a0c685d"
+      }
+    },
+    "ru7": {
+      "records": 711,
+      "checked": {
+        "Whytap-Smart-RU7/audit/train-C.jsonl": "426cf16e285a9e876ef99dc802badf4231e859ea92a9b67db1478a12b8f319a8",
+        "Whytap-Smart-RU7/audit/train-T.jsonl": "d504e0e03516213b19cc47b9e3aed897677bcd3d3281eb45dabb242bf115a900",
+        "Whytap-Smart-RU7/audit/heldout.jsonl": "79f99285374ac68b34b0ced55a8dbf4e735135e365c6523fb71026af5118ce64",
+        "Whytap-Smart-RU7/audit/reserve.jsonl": "c34768ea4f02fed8e2b01f8f5f9cf2f134026b3f79770aef5a4a3eb7092e855e",
+        "Whytap-Smart-RU7/next/next.jsonl": "2ae0d46f7e1202794773ffa7703becc60031d0a7497a8c986ec692637b60cf96"
+      }
+    },
+    "astra8": {
+      "records": 4671,
+      "checked": {
+        "data/smart/train.jsonl": "3938dabc6a0ac89c98a9847bc41b87cedcd6bbf828d794d49c54327bfa8a9066",
+        "data/smart/test.jsonl": "767572fa9ba8682ced4ac1e6fc17d5bc221da800a10f1ea30337168dc8652976",
+        "Whytap-Astra8/diagnostics/train.plain.jsonl": "c6aae4abadb9bc69c6b9d8ca979a67d531d49b4afebec9b0486c493e05f6cb1a",
+        "Whytap-Astra8/diagnostics/test.plain.jsonl": "9515be341567fd264a5725474b0317a155a2be773d6dc39cd0c602e803631246"
+      }
+    }
+  },
+  "distinct_prior_texts": 14136,
+  "prior_8grams": 152130
+}

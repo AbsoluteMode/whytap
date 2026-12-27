@@ -1,0 +1,13 @@
+# Keep the review focused on the reports, source and checks. Raw records remain browsable.
+*.jsonl linguist-generated=true
+*.psv linguist-generated=true
+*.tsv linguist-generated=true
+*.evaluated linguist-generated=true
+*.done linguist-generated=true
+*.gz binary linguist-generated=true
+*.html linguist-generated=true
+**/audit/*.json linguist-generated=true
+**/results/*.json linguist-generated=true
+**/data/**/*.json linguist-generated=true
+**/manifest.json linguist-generated=true
+inventory.json linguist-generated=true

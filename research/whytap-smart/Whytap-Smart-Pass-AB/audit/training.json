@@ -1,0 +1,55 @@
+{
+  "base": "Qwen/Qwen3.5-4B",
+  "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+  "init": "be900c2140880f1fb9c5825d8e60cc7069ddab92c0bfb81ea41ba7f033c951af",
+  "results": {
+    "A": {
+      "checkpoint": {
+        "arm": "ab5r1A",
+        "step": 252,
+        "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+        "sha": "bceee6101d973c641296f659f325b7c5bbabeccd10e7e9ce8f3d209e778ac9b6",
+        "elapsed": 406.589350617
+      },
+      "selected": {
+        "tool": "smart",
+        "deltaCheckMaxError": 0.0,
+        "peftSHA256": "bceee6101d973c641296f659f325b7c5bbabeccd10e7e9ce8f3d209e778ac9b6",
+        "steps": 252,
+        "changed": 64,
+        "peakGradient": 6.125370979309082,
+        "earlyLoss": 0.2956299939410292,
+        "lateLoss": 0.23369350796885555,
+        "rank": 16,
+        "scale": 2.0,
+        "trainable": 3145728,
+        "bytes": 12590856,
+        "sha256": "b36bd61e9f73438b3c55be0884952c1003d0df80165fbe0f73c9586e4b5ca022"
+      }
+    },
+    "B": {
+      "checkpoint": {
+        "arm": "pass6r1",
+        "step": 252,
+        "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+        "sha": "3b17f39f3354b1acad9227da4658e90610701ac4b33c924efdce7d04a8b16e34",
+        "elapsed": 395.04579957
+      },
+      "selected": {
+        "tool": "smart",
+        "deltaCheckMaxError": 0.0,
+        "peftSHA256": "3b17f39f3354b1acad9227da4658e90610701ac4b33c924efdce7d04a8b16e34",
+        "steps": 252,
+        "changed": 64,
+        "peakGradient": 5.724416255950928,
+        "earlyLoss": 0.2657421643752605,
+        "lateLoss": 0.2098017165553756,
+        "rank": 16,
+        "scale": 2.0,
+        "trainable": 3145728,
+        "bytes": 12590856,
+        "sha256": "43315bebaae9d3addd849db49db77e6a802a892f93113f54aeb017e53c308606"
+      }
+    }
+  }
+}

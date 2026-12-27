@@ -1056,7 +1056,7 @@ final class AgentController: ObservableObject {
     func displayLiveInput(_ phase: AgentLiveSession.Phase) {
         guard liveTurn == nil, !textInputActive, let liveSession else { return }
         if case .problem(let message) = phase {
-            islandAgentFlow?.sttFailed(message: message)
+            islandAgentFlow?.sttFailed(message: message, keepingAnswer: responseStore.streamCompleted)
             return
         }
         if liveSession.pushToTalk, liveSession.job == nil {
@@ -1098,6 +1098,12 @@ final class AgentController: ObservableObject {
         }
     }
 
+    /// Progress and problems that must not end the running task.
+    func liveNotice(_ text: String) {
+        guard liveTurn != nil else { return }
+        responseStore.showActivity(text)
+    }
+
     func appendLiveInstruction(_ id: UUID, text: String) {
         guard liveTurn == id else { return }
         if pendingLiveQuery != nil {
@@ -1116,7 +1122,8 @@ final class AgentController: ObservableObject {
     func submitLive(_ text: String, id: UUID, interrupted: String?) throws {
         guard let token = AgentLiveTurn(liveSession, job: id), agentEnabled(),
               let provider = resolveProvider(), provider.id == .native else { throw LiveFailure.agent }
-        guard AppState.shared.phase != .recording, !textInputActive, liveTurn == nil,
+        // A Drop take may be recording: this phrase was finished before it.
+        guard !textInputActive, liveTurn == nil,
               AppState.shared.agentPhase == .idle else { throw LiveFailure.busy }
         // Do not inject a new selection, or synthesize Copy on every new sentence.
         guard let app = FocusSnapshot.applicationProvider.frontmostApplication() else { throw LiveFailure.focus }

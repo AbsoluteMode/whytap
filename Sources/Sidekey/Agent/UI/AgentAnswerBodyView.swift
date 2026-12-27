@@ -77,7 +77,7 @@ struct AgentAnswerBodyView: View {
     }
 
     private var hasHeader: Bool {
-        store.displayedPermission != nil || shouldShowChatTitlePill
+        store.displayedPermission != nil || shouldShowChatTitlePill || !store.taskSteps.isEmpty
     }
 
     // WHY: .project-docs/decisions/2026-11-21-structured-agent-answers.md
@@ -118,6 +118,10 @@ struct AgentAnswerBodyView: View {
                     listening: store.liveTranscript != nil,
                     contentMaxWidth: contentMaxWidth
                 )
+            }
+            // An approval card needs the room and the user's attention.
+            if store.displayedPermission == nil, !store.taskSteps.isEmpty {
+                AgentTaskStepsView(steps: store.taskSteps, isCompleted: store.streamCompleted)
             }
         }
     }

@@ -99,9 +99,15 @@ in the background.
 
 Turn on **Allow file edits and commands** and **Computer Use** in
 **Settings → Features → Agent**. Computer Use starts off on a new Mac.
-Choose a model that supports tools and images. Allow Whytap to use
-Accessibility and Screen Recording in macOS. If macOS asks for access
-during a request, grant it and try the request again.
+Pick a model in **Computer Use model** below the switch. The list shows only
+models that can see the screen and use tools, from providers whose key you
+added. It also shows the models you added on your own server: Whytap can't
+check whether they see images. The Agent uses the same model for its answers.
+If the current model can't see the screen, the row says so and Computer Use
+won't start.
+
+Allow Whytap to use Accessibility and Screen Recording in macOS. If macOS
+asks for access during a request, grant it and try the request again.
 
 **The Agent can click Send, Save or Publish without another prompt.**
 Stay at your Mac. Close private windows on the display where Whytap
@@ -119,9 +125,25 @@ appears. A speech recognition error or misleading page can affect a step.
 4. The automatic share ends with the task and the ring resumes its usual
    appearance. Follow up in the same conversation.
 
+A request with several actions shows a short plan under its title. The
+current step is highlighted, and finished steps get a check mark. A plan
+that stopped halfway stays open and shows where.
+
+Without Bypass mode, clicking or typing in a terminal or script editor asks
+first. The Agent never reads password managers.
+
 Saying “stop” or “стоп” alone ends the conversation once recognized.
-A failed transcription ends the session. Holding the shortcut again starts
-a new take. Drop, switching providers, lock and sleep also stop the session.
+Saying “no” stops running work. If nothing is running, it is your answer to
+the Agent's question.
+If a follow-up isn't recognized, the answer in progress continues and Whytap
+asks you to say it again. During Computer Use an unrecognized phrase stops
+the task, because it could have been “stop”. Holding the shortcut again starts
+a new take. Switching providers, lock and sleep also stop the session.
+
+You can dictate into a text field with Drop while the Agent works. Its answer
+keeps coming, and the dictated words are not sent to it. Drop takes over the
+microphone, so finish your phrase to the Agent first. Computer Use pauses
+until the dictated text is in the field, then checks the screen again.
 See [privacy](privacy.md#live-conversations-and-editable-results) for
 details about what goes to a provider.
 

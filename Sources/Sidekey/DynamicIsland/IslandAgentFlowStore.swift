@@ -359,7 +359,10 @@ final class IslandAgentFlowStore: ObservableObject {
 
     /// STT failed or produced no speech: show a short notice in the wing,
     /// then auto-collapse. `autoDismissDelay` is injectable for tests.
-    func sttFailed(message: String, autoDismissDelay: Duration = .seconds(2)) {
+    /// `keepingAnswer`: a failed follow-up hides the previous answer only
+    /// while the notice is up.
+    func sttFailed(message: String, keepingAnswer: Bool = false, autoDismissDelay: Duration = .seconds(2)) {
+        let answer = keepingAnswer && answerPanelVisible
         phase = .idle
         answerPanelVisible = false
         recordingProviderBrand = nil
@@ -369,14 +372,16 @@ final class IslandAgentFlowStore: ObservableObject {
             guard let self, case .failed = self.wing else { return }
             self.activeSourceIsGoogle = false
             self.wing = .hidden
+            if answer, self.phase == .idle { self.refreshFromResponseStore() }
         }
     }
 
     /// True when the response store carries something the answer panel should
-    /// render: streamed text, blocks, or a terminal error message.
+    /// render: streamed text, blocks, a task's plan, or a terminal error message.
     private var hasAnswerContent: Bool {
         !responseStore.streamingText.isEmpty
             || !responseStore.blocks.isEmpty
+            || !responseStore.taskSteps.isEmpty
             || responseStore.errorMessage != nil
             || !responseStore.liveCards.isEmpty
     }

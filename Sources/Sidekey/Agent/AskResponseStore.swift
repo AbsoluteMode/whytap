@@ -12,6 +12,8 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var blocks: [UIBlock] = []
     @Published private(set) var sources: [Source] = []
     @Published private(set) var currentToolLabel: String?
+    /// The running request's plan, kept beside its answer.
+    @Published private(set) var taskSteps: [AgentTaskStep] = []
     private(set) var answerTurnID: String?
     @Published private(set) var liveCards: [LiveAnswerCard] = []
     @Published private(set) var liveTranscript: String?
@@ -161,6 +163,11 @@ final class AskResponseStore: ObservableObject {
                 toolLabelTypewriter.replace(label)
                 status = .thinking
                 onToolEvent(tool)
+            case .taskSteps(let steps):
+                pendingAction = false
+                clearPreview()
+                status = .thinking
+                if taskSteps != steps { taskSteps = steps }
             case .summaryDelta(let text):
                 status = .thinking
                 summary += text
@@ -263,6 +270,8 @@ final class AskResponseStore: ObservableObject {
                 if code == "native_agent" { denyAllPending() }
                 didFireError = true
                 toolLabelTypewriter.clear()
+                // The plan stays and shows where the work stopped.
+                taskSteps = taskSteps.map { $0.state == .active ? .init(title: $0.title, state: .failed) : $0 }
                 errorCode = code
                 errorMessage = message
                 isErrorRetryable = retryable
@@ -385,6 +394,12 @@ final class AskResponseStore: ObservableObject {
         return currentLiveCard == nil ? liveCards.last : liveCards.dropLast().last
     }
 
+    /// What the running task is doing right now. Never over its answer.
+    func showActivity(_ text: String) {
+        guard !streamCompleted, status != .ready, status != .failed, streamingText.isEmpty else { return }
+        toolLabelTypewriter.replace(text)
+    }
+
     func showLiveTranscript(_ text: String) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let next = words.isEmpty ? nil : String(words.suffix(80))
@@ -399,6 +414,7 @@ final class AskResponseStore: ObservableObject {
         streamingText = source.streamingText
         blocks = source.blocks
         sources = source.sources
+        taskSteps = source.taskSteps
         chatTitle = source.chatTitle
         streamCompleted = true
     }
@@ -454,6 +470,7 @@ final class AskResponseStore: ObservableObject {
         pendingFinalAnswer = ""
         blocks = []
         sources = []
+        if !taskSteps.isEmpty { taskSteps = [] }
         toolLabelTypewriter.clear()
         chatTitleTypewriter.clear()
         chatTitle = nil

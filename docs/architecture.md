@@ -3025,10 +3025,23 @@ checks a proposed point against that image and the current shared display
 before a system-wide hit test. Scroll sends a wheel event at the selected
 point and checks the next frame for a visible change. Positive dy moves
 down the document and negative dy moves up.
+LiveMacPointer addresses the event to the window under the point. An event
+without a window number is dropped by AppKit, WebKit and Chromium.
 Revoking the share clears the context and
 cancels the attached job. Connector permissions are independent.
+
+ModelVision answers whether the Agent model accepts images: the provider's
+catalog, the same model in OpenRouter's catalog, then documented families.
+AgentRunOptions.imageSupport carries it. When it is false, Computer Use
+does not start and NativeAgentModel drops captured pictures. The
+Computer Use model row lists suitable models for the ordinary Agent route.
+
+LiveTaskPlan takes task_steps out of a response before the rules about
+single calls and receipts. AskResponseStore.taskSteps shows the plan. It is
+presentation only.
 See the [Live decision](../.project-docs/decisions/2026-12-26-agent-live.md)
 and [Computer Use decision](../.project-docs/decisions/2026-12-26-live-mac.md).
+[Reliability, models and the plan](../.project-docs/decisions/2026-12-27-live-computer-use-reliability.md)
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets every operation of the
 plugin (AppControlMCPServer.pluginTools) through ONE strict tool, whytap, with two

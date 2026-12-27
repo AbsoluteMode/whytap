@@ -200,14 +200,41 @@ final class LiveMacTests: XCTestCase {
         let bounds = CGRect(x: -1440, y: 320, width: 1440, height: 900)
         let input = try LiveMacPointer(kind: .rightClick,
                                        args: ["action": .string("right_click"), "x": .int(500), "y": .int(250)], bounds: bounds)
-        let events = try input.events()
+        let events = try input.events(in: .init(number: 4_242, frame: CGRect(x: -900, y: 500, width: 600, height: 400)))
         XCTAssertEqual(events.map(\.type), [.rightMouseDown, .rightMouseUp])
         for event in events {
-            XCTAssertEqual(event.location, CGPoint(x: -720, y: 545))
+            // Without a window the receiving app drops the event, and the
+            // point has to be measured from that window's top left corner.
+            XCTAssertEqual(event.location, CGPoint(x: 180, y: 45))
+            XCTAssertEqual(NSEvent(cgEvent: event)?.windowNumber, 4_242)
             XCTAssertEqual(event.getIntegerValueField(.mouseEventButtonNumber), 1)
             XCTAssertEqual(event.getIntegerValueField(.mouseEventClickState), 1)
             XCTAssertTrue(event.flags.isEmpty)
         }
+    }
+
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    func testClickIgnoresABlinkingCaretButNotAMovedTarget() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 160, height: 94)
+        let pointer = try LiveMacPointer(kind: .click, args: ["action": .string("click"), "x": .int(500), "y": .int(500)],
+                                         bounds: bounds)
+        func view(_ mark: CGRect?) throws -> LiveScreenFrame {
+            let bitmap = try XCTUnwrap(AgentShotRenderer.bitmap(160, 94))
+            bitmap.setFillColor(gray: 0.9, alpha: 1)
+            bitmap.fill(bounds)
+            bitmap.setFillColor(gray: 0, alpha: 1)
+            if let mark { bitmap.fill(mark) }
+            return .init(source: .init(image: try XCTUnwrap(bitmap.makeImage()), display: 1, scale: 1))
+        }
+        let blank = try view(nil)
+        for (mark, same) in [(CGRect(x: 84, y: 40, width: 2, height: 16), true), (CGRect(x: 84, y: 40, width: 6, height: 3), false),
+                             (CGRect(x: 10, y: 40, width: 20, height: 16), true)] {
+            XCTAssertEqual(pointer.matches(shown: blank, latest: try view(mark), bounds: bounds), same, "\(mark)")
+            XCTAssertEqual(pointer.matches(shown: try view(mark), latest: blank, bounds: bounds), same, "\(mark)")
+        }
+        // Two thin changes apart from each other are a shift, not a caret.
+        XCTAssertFalse(pointer.matches(shown: try view(CGRect(x: 70, y: 40, width: 1, height: 10)),
+                                       latest: try view(CGRect(x: 90, y: 40, width: 1, height: 10)), bounds: bounds))
     }
 
     func testComputerClicksAndReturnHaveNoCommandFlagAndDoNotCancelThePhysicalHold() throws {
@@ -215,7 +242,7 @@ final class LiveMacTests: XCTestCase {
         for kind in [LiveMacPointer.Kind.click, .rightClick] {
             let pointer = try LiveMacPointer(kind: kind, args: ["action": .string(kind.rawValue),
                 "x": .int(100), "y": .int(200)], bounds: rect)
-            for event in try pointer.events() {
+            for event in try pointer.events(in: .init(number: 7, frame: rect)) {
                 XCTAssertTrue(RightCmdGestureMonitor.isSyntheticInput(event))
                 XCTAssertTrue(event.flags.isEmpty)
             }
@@ -347,9 +374,11 @@ final class LiveMacTests: XCTestCase {
         let bounds = CGRect(x: -1920, y: -180, width: 1920, height: 1080)
         var args = click("view")
         let click = try LiveMacPointer(kind: .click, args: args, bounds: bounds)
-        let events = try click.events()
+        let target = LiveMacPointer.Target(number: 31, frame: CGRect(x: -1000, y: 40, width: 300, height: 200))
+        let events = try click.events(in: target)
         XCTAssertEqual(events.map(\.type), [.leftMouseDown, .leftMouseUp])
-        XCTAssertEqual(events.map(\.location), [click.point, click.point])
+        XCTAssertEqual(events.map(\.location), [CGPoint(x: 40, y: 50), CGPoint(x: 40, y: 50)])
+        XCTAssertEqual(events.map { NSEvent(cgEvent: $0)?.windowNumber }, [31, 31])
         for key in ["x", "y"] {
             for bad: AppControlValue in [.int(-1), .int(1000), .string("1"), .bool(true)] {
                 var copy = args
@@ -367,8 +396,10 @@ final class LiveMacTests: XCTestCase {
         let scroll = try LiveMacPointer(kind: .scroll, args: args, bounds: bounds)
         XCTAssertEqual(scroll.delta, -450)
         XCTAssertEqual(scroll.point, CGPoint(x: -960, y: 90))
-        let wheel = try XCTUnwrap(scroll.events().first)
-        XCTAssertEqual(wheel.location, scroll.point)
+        let wheel = try XCTUnwrap(scroll.events(in: target).first)
+        XCTAssertEqual(wheel.location, CGPoint(x: 40, y: 50))
+        XCTAssertEqual(NSEvent(cgEvent: wheel)?.windowNumber, 31)
+        XCTAssertEqual(NSEvent(cgEvent: wheel)?.scrollingDeltaY, -450)
         XCTAssertEqual(wheel.type, .scrollWheel)
         XCTAssertEqual(wheel.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), -450)
         XCTAssertEqual(wheel.getIntegerValueField(.scrollWheelEventPointDeltaAxis2), 0)
@@ -376,9 +407,9 @@ final class LiveMacTests: XCTestCase {
         XCTAssertEqual(wheel.getIntegerValueField(.eventSourceUserData), SpaceHoldMonitor.syntheticEventTag)
         args["dy"] = .int(-275)
         let up = try LiveMacPointer(kind: .scroll, args: args, bounds: bounds)
-        let upward = try XCTUnwrap(up.events().first)
+        let upward = try XCTUnwrap(up.events(in: target).first)
         XCTAssertEqual(upward.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), 275)
-        XCTAssertEqual(upward.location, scroll.point)
+        XCTAssertEqual(NSEvent(cgEvent: upward)?.scrollingDeltaY, 275)
     }
 
     func testScrollAtBoundaryReportsNoChangeAndCannotReuseTheView() async throws {
@@ -537,6 +568,36 @@ final class LiveMacTests: XCTestCase {
         XCTAssertEqual(work.liveTurn?.takeAddition(), mic.next)
         XCTAssertEqual(page.events, ["focus"])
         XCTAssertEqual(page.field, "")
+    }
+
+    func testDropPausesMacActionsUntilItsTextIsPastedAndTheAppIsRechecked() async throws {
+        let saved = AppState.shared.phase
+        AppState.shared.phase = .idle
+        defer { AppState.shared.phase = saved }
+        for switched in [false, true] {
+            let page = LiveMacPage()
+            page.destination = true
+            let (live, work) = try await open(page)
+            defer { live.stop() }
+            try await inspect(page, work)
+            AppState.shared.phase = .recording
+            let attempt = Task {
+                await self.act(page, work, ["id": .string("field"), "action": .string("set_text"), "text": .string("700")])
+            }
+            for phase in [AppPhase.recording, .transcribing, .verifying, .inserting] {
+                AppState.shared.phase = phase
+                try await Task.sleep(for: .milliseconds(50))
+                XCTAssertTrue(page.events.isEmpty, "\(phase) still owns the user's focus")
+                XCTAssertEqual(work.liveTurn?.waitingForDictation, true)
+            }
+            if switched { page.front = .init(pid: 900, bundle: "fixture.editor", name: "Editor") }
+            AppState.shared.phase = .idle
+            let result = await attempt.value
+            XCTAssertEqual(result.actionSucceeded, !switched, result.text)
+            XCTAssertEqual(page.field, switched ? "" : "700")
+            XCTAssertEqual(work.liveTurn?.waitingForDictation, false)
+            XCTAssertTrue(live.active)
+        }
     }
 
     func testSwitchWhileRecognitionIsFinishingCannotChangeTheSource() async throws {

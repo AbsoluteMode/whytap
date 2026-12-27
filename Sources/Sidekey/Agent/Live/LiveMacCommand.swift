@@ -17,7 +17,7 @@ enum LiveMacCommand: String, CaseIterable {
         case .rightClick:
             return "Right click once to open the requested target's context menu. x,y are thousandths from top left (0...999). Look at the new view before choosing an item."
         case .scroll:
-            return "Scroll vertically inside the requested pane at x,y (0...999 from top left of the latest full display). dy is a nonzero distance in points, +down or -up, up to 900. Use one step and inspect the new view."
+            return "Scroll vertically inside the requested pane at x,y (0...999 from top left of the latest full display). dy is a nonzero distance in points, +down or -up, up to \(LiveMacPointer.maxScroll). Use one step and inspect the new view."
         case .textPC:
             return "Insert this exact text at the current caret or replace the selection in the focused Mac field. No Return or submit. Focus the field first. Never use for a reply."
         case .textUser:
@@ -29,12 +29,11 @@ enum LiveMacCommand: String, CaseIterable {
         let properties: [String: Any]
         switch self {
         case .leftClick, .rightClick, .scroll:
-            let axis: [String: Any] = ["type": "integer", "minimum": 0, "maximum": 999]
-            var coords: [String: Any] = ["x": axis, "y": axis]
-            if self == .scroll {
-                coords["dy"] = ["type": "integer", "minimum": -LiveMacPointer.maxScroll, "maximum": LiveMacPointer.maxScroll]
-            }
-            properties = coords
+            // Anthropic answers 400 to numeric limits in a strict schema. The
+            // descriptions state them and LiveMacPointer checks them.
+            // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+            let axis = ["type": "integer"]
+            properties = self == .scroll ? ["x": axis, "y": axis, "dy": axis] : ["x": axis, "y": axis]
         case .textPC, .textUser:
             properties = ["text": ["type": "string"]]
         }

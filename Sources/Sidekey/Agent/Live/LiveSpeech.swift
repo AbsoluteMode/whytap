@@ -13,6 +13,9 @@ struct LiveSpeech {
 
     private var fragment: (text: String, context: Context)?
 
+    /// The start of a request is still waiting for its other half.
+    var waiting: Bool { fragment != nil }
+
     mutating func clear() { fragment = nil }
 
     mutating func remember(_ words: String, in context: Context) {

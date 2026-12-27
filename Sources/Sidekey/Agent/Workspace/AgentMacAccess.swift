@@ -286,10 +286,26 @@ struct AgentMacAccess {
         }
     }
 
+    /// Never read or operate these, whatever the user's action settings are.
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
     nonisolated static func sensitive(_ bundle: String) -> Bool {
         let name = bundle.lowercased()
         return ["com.apple.securityagent", "com.apple.loginwindow", "com.apple.passwords",
                 "com.apple.keychainaccess", "com.apple.localauthentication.uiagent",
                 "com.apple.coreauthui"].contains(name)
+            || ["com.1password.", "com.agilebits.onepassword", "com.bitwarden.", "com.dashlane.", "com.lastpass.",
+                "org.keepassxc.", "in.sinew.enpass", "com.nordpass.", "com.nordsec.nordpass", "me.proton.pass.",
+                "com.callpod.", "com.keepersecurity.", "com.markmcguill.strongbox",
+                "com.outercorner.secrets"].contains { name.hasPrefix($0) }
+    }
+
+    /// Text and clicks here run commands. While actions still need a review,
+    /// a shared screen must not become a way around the command card.
+    nonisolated static func runsCommands(_ bundle: String) -> Bool {
+        let name = bundle.lowercased()
+        return ["com.apple.terminal", "com.apple.scripteditor2", "com.apple.automator", "com.googlecode.iterm2",
+                "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty",
+                "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby"].contains(name)
+            || name.hasPrefix("dev.warp.")
     }
 }

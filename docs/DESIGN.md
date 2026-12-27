@@ -249,6 +249,10 @@ motion and hit area. Keep the standard Agent colors while listening, during
 an ordinary reply and after control ends. The composer stays text-only.
 Use the existing Agent surface for progress, answers, errors and approvals.
 
+A task's plan sits between its title and the current action, on the same
+material. Each state has its own symbol, not only a color. The running step
+is bold. A finished plan folds into one line so the answer keeps the room.
+
 A Shot preview fits the answer width. Enlarge opens a popover. Undo and
 Redo sit on the left, Copy and Save on the right. Narrow cards retain
 symbols, accessible names and help. All controls show hover, press,

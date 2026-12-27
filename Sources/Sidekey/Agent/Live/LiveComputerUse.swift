@@ -44,6 +44,7 @@ extension AgentWorkTurn {
             computerStartFailure = reason
             return reason
         }
+        guard options.imageSupport != false else { return unavailable(ModelVision.unavailable) }
         guard !live.hasAddition else { return "Follow the new instruction before requesting the display." }
         guard let app = macSubject, app == mac.front(), app.pid != getpid(),
               !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences"
@@ -56,7 +57,12 @@ extension AgentWorkTurn {
             try await live.waitForScreen()
             try validate()
             try live.checkDelivery(route: .init(options))
-            guard app == mac.front(), live.computer?.closed == false else { throw CancellationError() }
+            guard live.computer?.closed == false else { throw CancellationError() }
+            // The user can switch apps while the first frame or a dictation
+            // is pending. That is an answer for the model, not a dead turn.
+            guard app == mac.front() else {
+                return "Computer Use is active, but the user brought another app to the front. Nothing was attempted. Open only an app the user asked for, or ask them to return to it."
+            }
             return "Computer Use is active. Use the latest attached image. No click or typing has happened yet."
         } catch is CancellationError { throw CancellationError() }
         catch LiveFailure.accessibility {

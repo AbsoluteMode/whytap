@@ -10,6 +10,7 @@ enum LiveScreenRequest {
                      continuation: Bool) async throws -> [Message] {
         guard let token = options.liveTurn, await token.share != nil else { return messages }
         try Task.checkCancellation()
+        guard options.imageSupport != false else { throw NativeAgentError.message(ModelVision.unavailable) }
         try await token.waitForScreen()
         let provider = options.openCodeProvider
         guard let batch = try await token.screenForRequest(route: .init(options)),

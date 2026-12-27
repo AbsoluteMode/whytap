@@ -376,6 +376,11 @@ provider receives that audio. Local recognition runs on the Mac.
 The Agent receives final requests and replies in text. Whytap saves no
 continuous Live recording.
 
+Dictating with Drop closes the Agent microphone. The dictated words go to the
+Drop speech route, not to the Agent. During Computer Use the Agent sends no new
+screen while you dictate. Text you insert on the shared display can appear in
+its next view.
+
 A confirmed phrase can reach the Agent model even if the Agent decides to
 stay quiet. Whytap skips common hesitation sounds before this request.
 It keeps an unfinished thought in memory within the same hold and context.
@@ -415,6 +420,11 @@ values for exact transfers in memory during this share. This does not
 require the general clipboard. Page content and speech recognition can
 mislead a model. Use this mode only while you can watch the result.
 Separate permissions for service connectors continue to apply.
+
+Whytap does not send the screen to a model known to lack image input. The
+Agent never reads password managers during Computer Use. Without Bypass mode,
+clicking or typing in a terminal or script editor asks first. The names of a
+task's steps come from the Agent model and are not saved in history.
 
 Turning off Computer Use in Agent settings stops automatic control.
 A display or model change ends the share.

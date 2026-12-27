@@ -211,9 +211,12 @@ actor AgentMacWindow {
         return true
     }
 
-    private func point(_ input: LiveMacPointer) throws {
+    private func point(_ input: LiveMacPointer) async throws {
+        // Suspend before the checks, so nothing can change between them and
+        // the click.
+        let target = await LiveMacPointer.target(at: input.point, pid: app.pid)
         try Task.checkCancellation()
-        guard !issued, let display, let window, display.contains(input.point), windowFrame?.contains(input.point) == true,
+        guard !issued, let target, let display, let window, display.contains(input.point),
               app.bundle != "com.apple.systempreferences",
               let current = focusedWindow(), CFEqual(current, window), unchanged(current) else { throw AgentMacAccess.changed }
         // A different app, overlay or modal may now cover the requested
@@ -223,10 +226,10 @@ actor AgentMacWindow {
         AXUIElementSetMessagingTimeout(system, 0.18)
         guard AXUIElementCopyElementAtPosition(system, Float(input.point.x), Float(input.point.y), &hit) == .success,
               let hit, owned(hit), !protected(hit),
-              let owner = element(hit, kAXWindowAttribute), CFEqual(owner, current),
+              belongs(hit, to: current, at: input.point),
               read(hit, kAXEnabledAttribute) as? Bool != false else { throw AgentMacAccess.changed }
         let press = input.kind == .click && available(hit, role: string(hit, kAXRoleAttribute)).contains(.press)
-        let events = press ? [] : try input.events()
+        let events = press ? [] : try input.events(in: target)
         guard let last = focusedWindow(), CFEqual(last, current), unchanged(last) else { throw AgentMacAccess.changed }
         try Task.checkCancellation()
         issued = true
@@ -235,6 +238,24 @@ actor AgentMacWindow {
         } else {
             try LiveMacPointer.post(events, to: app.pid)
         }
+    }
+
+    /// An open menu can reach past its window and names no window at all.
+    /// Accept an item only when the menu hangs from the window on view. The
+    /// menu bar stays out: it is not part of that window.
+    private func belongs(_ hit: AXUIElement, to window: AXUIElement, at point: CGPoint) -> Bool {
+        // A drawn area without its own elements is hit as the window itself.
+        if let owner = CFEqual(hit, window) ? window : element(hit, kAXWindowAttribute) {
+            return CFEqual(owner, window) && windowFrame?.contains(point) == true
+        }
+        var node = hit, menu = false
+        for _ in 0..<16 {
+            if CFEqual(node, window) { return menu }
+            if string(node, kAXRoleAttribute) == kAXMenuRole { menu = true }
+            guard let parent = element(node, kAXParentAttribute), owned(parent) else { return false }
+            node = parent
+        }
+        return false
     }
 
     private func checked(_ id: String, _ action: Op) throws -> Target {

@@ -63,8 +63,10 @@ final class NativeAgentProvider: CLIProvider {
                   let work = tools.work, work.liveTurn == live, live.computer != nil else { return false }
             try live.checkDelivery(route: .init(options))
             try work.validate()
-            if command != .macOpen { work.pendingMac = work.store.ports.mac?.front() }
-            return true
+            let front = work.store.ports.mac?.front()
+            if command != .macOpen { work.pendingMac = front }
+            let shell = command == .macAction && front.map { AgentMacAccess.runsCommands($0.bundle) } == true
+            if !shell || !options.asksBeforeActions { return true }
         }
         let tool: String
         var input = call.arguments
@@ -82,6 +84,8 @@ final class NativeAgentProvider: CLIProvider {
             tool = "mcp__whytap__" + operation.name
             if let raw = input["arguments"] as? String,
                let args = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] {
+                input = args
+            } else if let args = input["arguments"] as? [String: Any] {
                 input = args
             }
         }
@@ -147,14 +151,20 @@ final class NativeAgentProvider: CLIProvider {
                 do {
                     try await withThrowingTaskGroup(of: Void.self) { group in
                         group.addTask { try await self.runTurn(prompt: prompt, resumeSessionID: resumeSessionID, options: options, continuation: continuation) }
-                        group.addTask {
-                            try await Task.sleep(for: .seconds(180))
-                            throw NativeAgentError.message("The agent reached its time limit. Try a smaller task.")
-                        }
+                        group.addTask { try await Self.timeLimit { options.liveTurn?.waitingForDictation == true } }
                         defer { group.cancelAll() }
                         _ = try await group.next()
                     }
-                } catch is CancellationError { return }
+                } catch is CancellationError {
+                    // A revoked window or share also throws CancellationError.
+                    // A user who ended the turn needs no error. Otherwise the
+                    // session still waits, so the stream has to say so.
+                    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+                    let ended = await options.liveTurn?.ended ?? false
+                    if !ended, !Task.isCancelled {
+                        continuation.yield(.error(code: "native_agent", message: "The request stopped before it finished. Check the result, then ask again.", retryable: true))
+                    }
+                }
                 catch {
                     guard !Task.isCancelled else { return }
                     let message = (error as? NativeAgentError)?.localizedDescription
@@ -269,6 +279,7 @@ final class NativeAgentProvider: CLIProvider {
                 tools.insert(LiveSilence.definition, at: max(0, tools.count - 1))
                 LiveCardContext.configure(&tools)
             }
+            if options.liveTurn != nil, options.allowActions, !tainted { LiveTaskPlan.configure(&tools) }
             return tools
         }
         var definitions = catalogNow()
@@ -302,6 +313,12 @@ final class NativeAgentProvider: CLIProvider {
             if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
         }
         var requestedView = false
+        var plan = LiveTaskPlan()
+        func showFinalPlan(verified: Bool) {
+            guard !plan.steps.isEmpty else { return }
+            plan.finish(verified: verified)
+            continuation.yield(.taskSteps(plan.steps))
+        }
         let stepLimit = options.liveTurn?.canOperate == true ? 32 : 12
         for _ in 0..<stepLimit {
             try Task.checkCancellation()
@@ -350,6 +367,19 @@ final class NativeAgentProvider: CLIProvider {
                 searchCount += model.searchesInLastResponse
                 continuation.yield(.toolExecuting(tool: "web_search", label: Self.label("web_search")))
             }
+            // The plan leaves the response first: a call that has to come
+            // alone stays alone beside it, and it is neither work nor proof.
+            let planning = !plan.steps.isEmpty
+            let shown = options.liveTurn == nil ? [] : plan.take(from: &calls)
+            func append(_ results: [(NativeAgentToolCall, NativeAgentToolResult)]) { model.append(results: shown + results) }
+            if !shown.isEmpty, !plan.steps.isEmpty {
+                try options.checkLiveTurn()
+                continuation.yield(.taskSteps(plan.steps))
+            }
+            if calls.isEmpty, !shown.isEmpty {
+                append([])
+                continue
+            }
             let dismissals = options.liveTurn?.typed == false ? cards?.extract(from: &calls) ?? [] : []
             // Only a single silent decision before any work can end a
             // spoken turn. A later phrase is queued separately by Live.
@@ -357,7 +387,7 @@ final class NativeAgentProvider: CLIProvider {
             if calls.contains(where: { $0.name == LiveSilence.name }) {
                 guard options.liveTurn?.typed == false, calls.count == 1, let call = calls.first, call.arguments.count == 1,
                       let reason = call.arguments["reason"] as? String, let silence = LiveSilence(rawValue: reason),
-                      !actionsAttempted, !requestedView, toolCount == 0, searchCount == 0,
+                      !actionsAttempted, !requestedView, !planning, toolCount == 0, searchCount == 0,
                       !model.awaitingContinuation, !model.pendingSearch else {
                     let warning = actionsAttempted ? NativeAgentFinalAnswer.actionWarning : ""
                     throw NativeAgentError.message("The agent returned an invalid listening decision." + warning)
@@ -380,7 +410,7 @@ final class NativeAgentProvider: CLIProvider {
             if options.liveTurn?.hasAddition == true, !answering, !model.awaitingContinuation, !model.pendingSearch,
                calls.isEmpty || !calls.allSatisfy({ NativeAgentAppControl.operation(of: $0)?.name == AgentWorkCommand.macInspect.name }) {
                 if !calls.isEmpty {
-                    model.append(results: calls.map { ($0, .init(text: "Not executed. The user continued speaking. Use their latest instruction.")) })
+                    append(calls.map { ($0, .init(text: "Not executed. The user continued speaking. Use their latest instruction.")) })
                 }
                 continue
             }
@@ -394,7 +424,7 @@ final class NativeAgentProvider: CLIProvider {
                 _ = try await work.enterComputer(options: options)
                 if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
                 if live.hasAddition {
-                    model.append(results: [(first, .init(text: "Apply the user's updated request first."))])
+                    append([(first, .init(text: "Apply the user's updated request first."))])
                     continue
                 }
             }
@@ -410,7 +440,7 @@ final class NativeAgentProvider: CLIProvider {
                 } else {
                     message = "Request use_computer alone, without arguments. Nothing was attempted."
                 }
-                model.append(results: calls.map { ($0, .init(text: message)) })
+                append(calls.map { ($0, .init(text: message)) })
                 continue
             }
             // The provider paused after its search: continue the same turn.
@@ -435,7 +465,7 @@ final class NativeAgentProvider: CLIProvider {
                 // Anthropic runs a search requested beside a function call only
                 // in the next request; an answer written now has not seen it,
                 // however many finish_answer calls came with it.
-                model.append(results: calls.map { ($0, .init(text: "Your web search has not returned yet. Call finish_answer again after its results.")) })
+                append(calls.map { ($0, .init(text: "Your web search has not returned yet. Call finish_answer again after its results.")) })
                 continue
             } else if calls.contains(where: { $0.name == NativeAgentFinalAnswer.toolName }) {
                 // Reject a mixed batch before executing it: a final response
@@ -467,9 +497,10 @@ final class NativeAgentProvider: CLIProvider {
                     if !work.macReminded, !calls.isEmpty {
                         work.macReminded = true
                         let hint = "Inspect the visible result with whytap_mac_inspect before finishing. Do not repeat the action."
-                        model.append(results: calls.map { ($0, .init(text: hint)) })
+                        append(calls.map { ($0, .init(text: hint)) })
                         continue
                     }
+                    showFinalPlan(verified: false)
                     let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
                     let note = russian ? "Нажатие выполнено. Результат на странице не подтверждён."
                         : "The control was pressed. The result on the page is unconfirmed."
@@ -483,6 +514,7 @@ final class NativeAgentProvider: CLIProvider {
                     guard calls.count == 1, receipt.confirmed, !tainted else {
                         throw NativeAgentError.message(AgentActionReceipt.unconfirmedMessage)
                     }
+                    showFinalPlan(verified: true)
                     options.liveTurn?.closeOnCompletion(dismissals)
                     try? conversation.append(user: prompt, assistant: "✓", directory: directory)
                     lock.withLock { sessionID = conversation.id }
@@ -501,6 +533,7 @@ final class NativeAgentProvider: CLIProvider {
                     continuation.yield(.done(sources: []))
                     return
                 }
+                showFinalPlan(verified: false)
                 // App-owned lines are literal text inside the Markdown answer.
                 let text = (changes.map(NativeAgentAppControl.markdownLiteral) + [final.visibleText]).joined(separator: "\n\n")
                 // Built-in search cited pages but the model listed no sources:
@@ -613,7 +646,7 @@ final class NativeAgentProvider: CLIProvider {
                     receipt.record(success: result.actionSucceeded, action: true)
                 }
             }
-            model.append(results: results)
+            append(results)
             if tainted { definitions = catalogNow() }
         }
         throw NativeAgentError.message("The agent reached its step limit. Try a smaller task.")

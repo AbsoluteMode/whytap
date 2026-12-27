@@ -541,6 +541,14 @@ struct NativeAgentModel {
     }
 
     mutating func append(results: [(NativeAgentToolCall, NativeAgentToolResult)]) {
+        // A text-only model rejects the whole request over one picture.
+        let results = options.imageSupport != false ? results : results.map { call, result in
+            guard result.image != nil else { return (call, result) }
+            var plain = result
+            plain.image = nil
+            plain.text += "\n[The picture is not attached: this model can’t see images. " + ModelVision.unavailable + "]"
+            return (call, plain)
+        }
         func modelText(_ result: NativeAgentToolResult) -> String {
             if result.text.isEmpty { return "[Empty tool result]" }
             if result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

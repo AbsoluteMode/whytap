@@ -25,6 +25,9 @@ struct LiveAnswerStack: View {
         let older = store.previousLiveCard
         let current = store.currentLiveCard
         let height = older == nil ? contentMaxHeight : room(beside: topHeight)
+        // A typed answer has the same Shot and action buttons below its text.
+        let whole = older != nil || current != nil
+            || (store.displayedPermission == nil && store.streamCompleted && store.status != .failed)
         VStack(alignment: .leading, spacing: Self.gap) {
             ForEach([older, current].compactMap { $0 }) { card in
                 let latest = card === current
@@ -51,9 +54,9 @@ struct LiveAnswerStack: View {
         }
         // The native bridge stores one region per surface. A second text
         // viewport must not unregister the first card's Shot controls.
-        .environment(\.hasLiveAnswerRegion, older != nil || current != nil)
+        .environment(\.hasLiveAnswerRegion, whole)
         .background {
-            if let bridge, older != nil || current != nil {
+            if let bridge, whole {
                 Color.clear.islandHoverHitRegion(bridge: bridge, surface: .agentAnswer)
             }
         }

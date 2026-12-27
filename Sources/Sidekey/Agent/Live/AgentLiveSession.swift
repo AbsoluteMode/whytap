@@ -28,6 +28,8 @@ final class AgentLiveSession: ObservableObject {
         }
         var ready: @MainActor () -> Bool = { false }
         var automaticControl: @MainActor () -> Bool = { false }
+        /// A Drop take, from its start until its text is in the field.
+        var dictating: @MainActor () -> Bool = { ![.idle, .deliveryFailed].contains(AppState.shared.phase) }
         var submit: @MainActor (String, UUID, String?) throws -> Void = { _, _, _ in throw LiveFailure.agent }
         var cancel: @MainActor (UUID) -> Void = { _ in }
         var activity: @MainActor (Bool) -> Void = { AppState.shared.agentLiveActive = $0 }
@@ -81,6 +83,8 @@ final class AgentLiveSession: ObservableObject {
         ports.automaticControl() && owner?.allowsLiveMac != false && screen.route()?.allowsActions == true
     }
     fileprivate var speaking: Bool { current != nil || !draining.isEmpty }
+    fileprivate var dictating: Bool { ports.dictating() }
+    fileprivate var waitingForDictation = false
     var workingWhileListening: Bool { job != nil && speaking }
     private var previous: String?
     private var interrupted: String?
@@ -92,7 +96,7 @@ final class AgentLiveSession: ObservableObject {
     private var audio: LiveMicrophone?
     private var ports: Ports
     private var watchers: Set<AnyCancellable> = []
-    private weak var owner: AgentController?
+    fileprivate weak var owner: AgentController?
     fileprivate var cards: [LiveAnswerCard] { owner?.responseStore.liveCards ?? [] }
     fileprivate(set) var closingCards = Set<String>()
     private var reviewing = false
@@ -104,10 +108,11 @@ final class AgentLiveSession: ObservableObject {
         self.screen.onClose = { [weak self] in
             guard let self else { return }
             if self.automaticShare != nil {
+                // The task's own share ends with it. The start of a phrase
+                // heard before it still waits for the rest.
                 self.automaticShare = nil
                 self.usingMac = false
-            }
-            self.speech.clear()
+            } else { self.speech.clear() }
             self.addition = nil
             self.draining.forEach { $0.cancel() }
             self.draining.removeAll()
@@ -167,10 +172,7 @@ final class AgentLiveSession: ObservableObject {
             center.publisher(for: name).receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in self?.endContext() }.store(in: &watchers)
         }
-        // Drop and manual voice turns own their own tap. Never let one
-        // utterance run both a dictation and a Live action.
-        AppState.shared.$phase.removeDuplicates()
-            .sink { [weak self] phase in if phase == .recording { self?.stop() } }.store(in: &watchers)
+        observeDictation(AppState.shared.$phase.eraseToAnyPublisher())
         AgentProviderStore.shared.$activeProvider.removeDuplicates().dropFirst()
             .sink { [weak self] _ in self?.endContext() }.store(in: &watchers)
     }
@@ -178,6 +180,29 @@ final class AgentLiveSession: ObservableObject {
     func observeLock(_ center: NotificationCenter) {
         center.publisher(for: .init("com.apple.screenIsLocked")).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.endContext() }.store(in: &watchers)
+    }
+
+    func observeDictation(_ phase: AnyPublisher<AppPhase, Never>) {
+        phase.removeDuplicates()
+            .sink { [weak self] phase in if phase == .recording { self?.yieldMicrophone() } }.store(in: &watchers)
+    }
+
+    /// Drop owns the microphone for its take. Its words go into a text field,
+    /// so never let one utterance run both a dictation and a Live action.
+    /// Give up only the phrase still being spoken here. Requests the user
+    /// already finished, the running task and its answer continue.
+    // WHY: .project-docs/decisions/2026-12-27-dictate-during-reply.md
+    private func yieldMicrophone() {
+        // The composer already closed the microphone and keeps its own text.
+        guard !typing else { return }
+        guard job != nil || !draining.isEmpty || endingHold else { stop(); return }
+        // After key-up only packets the user already spoke are left to drain.
+        guard microphoneID != nil, !endingHold else { return }
+        // Behave like a released key, also for a hands-free conversation.
+        pushToTalk = true
+        muted = false
+        closeMicrophone()
+        rest()
     }
 
     private func endContext() {
@@ -193,6 +218,8 @@ final class AgentLiveSession: ObservableObject {
     // complete phrase may start work or steer it before the key comes up.
     func beginHold(selection: String? = nil) {
         guard !typing, !held else { return }
+        // A Drop take owns the microphone. Leave the running task alone.
+        if active, !ports.ready() { return }
         if endingHold { finishHeldAudio() }
         retryRequiresHold = true
         if !active {
@@ -345,7 +372,10 @@ final class AgentLiveSession: ObservableObject {
                     partial = String(text.suffix(140))
                     // A provisional transcript may disarm an effect, never
                     // authorize one. Only the final transcript supplies text.
-                    if job != nil, LiveDirection.isBrake(text) { interrupt() }
+                    if job != nil, LiveDirection.isBrake(text) {
+                        take.stopped = true
+                        interrupt()
+                    }
                 } completion: { [weak self, weak take] result in
                     guard let self, let take else { return }
                     self.heard(result, take: take)
@@ -377,7 +407,12 @@ final class AgentLiveSession: ObservableObject {
         case .endpointDetected(let value):
             text = value.trimmingCharacters(in: .whitespacesAndNewlines)
         case .failed(.localModelNoText), .cancelled: text = ""
-        case .failed, .degraded: fail(.recognition); return
+        case .failed, .degraded:
+            // Losing one follow-up must not take the running answer with it.
+            // While the Agent drives the Mac it could have been "stop".
+            guard job != nil, screen.computer == nil else { fail(.recognition); return }
+            text = ""
+            owner?.liveNotice(LiveFailure.missed.message)
         }
         if current === take {
             gate.reset()
@@ -391,13 +426,16 @@ final class AgentLiveSession: ObservableObject {
         }
         // A later correction wins even if its provider returned first.
         if LiveDirection.isBrake(text) {
+            if job != nil || speech.waiting || draining.first !== take { take.stopped = true }
             speech.clear()
             interrupt()
             for prior in draining.prefix(while: { $0 !== take }) { prior.cancel() }
             draining.removeAll { other in other.discarded }
             if LiveDirection.isPause(text) { interrupted = nil }
         }
-        take.confirmed = LiveDirection.isPause(text) ? "" : text
+        // "No" stops work when there is some. Otherwise it answers the Agent.
+        let halts = LiveDirection.isPause(text) && (take.stopped || !LiveDirection.isRefusal(text))
+        take.confirmed = halts ? "" : text
         // Deliver in microphone order, not socket callback order.
         while active, let head = draining.first, let phrase = head.confirmed, let snapshot = head.snapshot {
             draining.removeFirst()
@@ -577,7 +615,10 @@ final class AgentLiveSession: ObservableObject {
         else if !draining.isEmpty { phase = .transcribing }
         else if reviewing { phase = .review }
         else if job != nil { phase = .working }
-        else if pushToTalk && !held && !endingHold { stop() }
+        else if pushToTalk && !held && !endingHold {
+            // Say so instead of silently dropping half a request.
+            if speech.waiting { fail(.unfinished) } else { stop() }
+        }
         else { phase = muted ? .muted : .listening }
     }
 
@@ -599,6 +640,13 @@ final class AgentLiveSession: ObservableObject {
     private func releaseInput() {
         speech.clear()
         jobContext = nil
+        closeMicrophone()
+        draining.forEach { $0.cancel() }
+        draining.removeAll()
+    }
+
+    /// Discard the phrase in progress. Finished ones stay in `draining`.
+    private func closeMicrophone() {
         held = false
         endingHold = false
         screen.clearInput()
@@ -609,8 +657,6 @@ final class AgentLiveSession: ObservableObject {
         audio = nil
         current?.cancel()
         current = nil
-        draining.forEach { $0.cancel() }
-        draining.removeAll()
         pending = nil
         partial = ""
         level = 0
@@ -663,6 +709,8 @@ private final class LiveTake {
     var share: UUID?
     var snapshot: LiveScreen.Snapshot?
     var confirmed: String?
+    /// This phrase already stopped something, so it is not an answer.
+    var stopped = false
 
     init(input: UUID, build: @MainActor (LiveUtterance) throws -> AgentRealtimeVoiceSessioning) throws {
         self.input = input
@@ -726,6 +774,10 @@ struct AgentLiveTurn: Equatable {
         return share == nil || owner.screen.share(for: id) == share
     }
 
+    /// The session stopped, replaced or completed this request itself and no
+    /// longer waits for it. A revoked share alone leaves it waiting.
+    @MainActor var ended: Bool { owner?.job != id || owner?.session != conversation }
+
     @MainActor func cardContext(session: String) -> LiveCardContext {
         LiveCardContext(current && !typed ? owner?.cards ?? [] : [], session: session)
     }
@@ -743,6 +795,7 @@ struct AgentLiveTurn: Equatable {
     @MainActor func progress(_ text: String) {
         guard usingMac, current, !hasAddition else { return }
         owner?.macStep = text
+        owner?.owner?.liveNotice(text)
     }
 
     @MainActor var hasAddition: Bool { current && owner?.addition != nil }
@@ -771,6 +824,7 @@ struct AgentLiveTurn: Equatable {
     /// Let reading, scrolling and field work continue during speech. If a
     /// click could submit, allow the in-progress correction to reach us.
     @MainActor func beforeEffect(waitForSpeech: Bool) async throws {
+        try await waitForDictation()
         guard usingMac else { return }
         while waitForSpeech, current, speaking, !hasAddition {
             try await Task.sleep(for: .milliseconds(18))
@@ -782,6 +836,17 @@ struct AgentLiveTurn: Equatable {
         }
         try Task.checkCancellation()
     }
+
+    /// A Drop take ends by pasting into the field the user chose. Do not move
+    /// focus, click or type before that, and take a fresh view afterwards.
+    @MainActor private func waitForDictation() async throws {
+        guard current, let owner, owner.dictating else { return }
+        owner.waitingForDictation = true
+        defer { owner.waitingForDictation = false }
+        while current, owner.dictating { try await Task.sleep(for: .milliseconds(18)) }
+    }
+
+    @MainActor var waitingForDictation: Bool { current && owner?.waitingForDictation == true }
 
     /// ScreenCaptureKit coalesces idle frames. Give a changed page a chance
     /// to reach the next model step without waiting on a static desktop.
@@ -798,7 +863,9 @@ struct AgentLiveTurn: Equatable {
 
     @MainActor func waitForScreen() async throws {
         guard current, let owner else { throw CancellationError() }
-        if share != nil { try await owner.screen.waitForFirstFrame(job: id) }
+        guard share != nil else { return }
+        try await waitForDictation()
+        try await owner.screen.waitForFirstFrame(job: id)
     }
 
     @MainActor func screenForRequest(route: LiveScreen.Route) throws -> LiveScreen.Batch? {
@@ -844,7 +911,8 @@ extension AgentRunOptions {
         shared display when necessary. Do not attempt to bypass stopped sharing.
         A correction supersedes the interrupted request. Never resume an interrupted send,
         retry an uncertain operation, or treat a spoken "yes" as an approval card.
-        """ + (liveTurn.typed ? "" : "\n" + LiveSilence.instructions) + (liveTurn.canOperate ? Self.macInstructions : "")
+        """ + (liveTurn.typed ? "" : "\n" + LiveSilence.instructions)
+            + (allowActions ? LiveTaskPlan.instructions : "") + (liveTurn.canOperate ? Self.macInstructions : "")
     }
 
     private static var macInstructions: String {

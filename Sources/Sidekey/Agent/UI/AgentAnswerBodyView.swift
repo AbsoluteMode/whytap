@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor
 struct AgentAnswerBodyView: View {
     /// Max width the inner pills hug before truncating / wrapping. Pill 1
-    /// caps its single-line title at this width; the value tracks the
+    /// caps the request at this width; the value tracks the
     /// historical response-panel content width (336pt) so the pills keep
     /// their established proportions regardless of the host's own frame.
     static let panelWidth: CGFloat = 336
@@ -102,19 +102,12 @@ struct AgentAnswerBodyView: View {
                 .id(p.id)
             }
 
-            // Pill 1: chat title from Nano. Surfaces as soon as a
-            // turn is in flight ("Thinking" shimmer placeholder) and
-            // stays on screen as the request artifact — shimmer
-            // fades once the stream finishes, but the pill itself
-            // sticks around until the user closes the panel.
-            //
-            // Lives at the TOP of the VStack so that, with the stack
-            // bottom-anchored inside a bottom-anchored window, Pill 1
-            // sits visually ABOVE Pill 2 (i.e. further from the orb).
+            // The recording strip can already be showing the next question.
+            // Read the request from this card, including when it moves up.
             if store.displayedPermission == nil && shouldShowChatTitlePill {
                 ChatTitlePill(
                     text: chatTitlePillText,
-                    shimmer: chatTitlePillShimmer,
+                    request: displayedRequest,
                     contentMaxWidth: contentMaxWidth
                 )
             }
@@ -162,13 +155,6 @@ struct AgentAnswerBodyView: View {
             || (store.chatTitle?.isEmpty == false)
     }
 
-    /// Shimmer the title only while the turn is live. After `done` lands
-    /// the pill stays as a static record of which chat this answer belongs
-    /// to — the animation would imply "still thinking", which it isn't.
-    private var chatTitlePillShimmer: Bool {
-        store.status != .ready && store.status != .failed && !store.streamCompleted
-    }
-
     /// Pill 2 content: Sonnet's streaming answer wins as soon as any text
     /// is in the typewriter; otherwise we show Nano's tool action label;
     /// otherwise nothing (Pill 2 hidden). Pill 1 owns the "Thinking"
@@ -201,14 +187,15 @@ struct AgentAnswerBodyView: View {
         !store.streamingText.isEmpty
     }
 
+    var displayedRequest: String? {
+        if store.actionCompleted && store.taskSteps.isEmpty { return nil }
+        return store.chatTitle
+    }
+
     var chatTitlePillText: String {
-        // An earlier answer can still occupy the panel. In that case the
-        // standalone check has no slot, so show it beside that answer.
-        if store.actionCompleted, store.taskSteps.isEmpty, store.previousLiveCard != nil { return "✓" }
-        if let title = store.chatTitle, !title.isEmpty {
-            return title
-        }
-        return "Thinking"
+        // A previous card can occupy the standalone check's slot.
+        guard let request = displayedRequest else { return store.actionCompleted ? "✓" : "Thinking" }
+        return request.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } ? "Вы" : "You"
     }
 
     private var displayBlocks: [UIBlock] {
@@ -238,36 +225,39 @@ struct AgentAnswerBodyView: View {
     }
 }
 
-/// Pill 1 — chat-title pill. Before Nano returns `chat.title` the text is
-/// "Thinking". Once the title arrives the text typewriter-replaces in place.
-/// After `done` the pill stays on screen as a static request artifact until
-/// the user dismisses the panel. No spinner, no bullet — Pill 2 owns the
-/// tool action labels separately.
+/// A speaker label with the submitted request, or a standalone status.
 private struct ChatTitlePill: View {
     let text: String
-    let shimmer: Bool
+    let request: String?
     /// Cap on the title chip's width. Driven from the host's `contentMaxWidth`
     /// (the island's compactWidth) so a long request title spans the full
     /// Dynamic Island width instead of the legacy fixed 336pt.
     var contentMaxWidth: CGFloat = AgentAnswerBodyView.panelWidth
-    /// Subtask C: Maxim "шрифты … про нейминг запроса" — drop the title
-    /// font from 13pt semibold to 11pt semibold so the chip reads as a
-    /// tight request label rather than a heading.
+    /// Keep the speaker label compact beside the request.
     private static let font: Font = .system(size: 11, weight: .semibold)
 
     var body: some View {
         // Subtask C: "для нейминга поле сделать поуже надо" — the chip
         // hugs its text instead of stretching to the panel width, pinned
         // leading inside the wider VStack so it sits flush with Pill 2.
-        // Width is capped at `panelWidth` (see `.frame(maxWidth:)` below)
-        // so a long title truncates at one line (lineLimit(1) + tail)
+        // Keep the speaker label intact. Let the request wrap on three lines
         // rather than overflowing the panel.
         HStack(spacing: 0) {
             Text(text)
                 .font(Self.font)
                 .foregroundColor(.primary)
                 .lineLimit(1)
-                .truncationMode(.tail)
+                .fixedSize()
+            if let request {
+                Text(verbatim: request.split(whereSeparator: \.isWhitespace).joined(separator: " "))
+                    .font(.system(size: 11.5))
+                    .lineLimit(3)
+                    .allowsTightening(true)
+                    .truncationMode(.middle)
+                    .padding(.leading, 3)
+                    .help(Text(verbatim: request))
+                    .accessibilityLabel(Text(verbatim: request))
+            }
         }
         // Padding shrunk alongside the font (Subtask A): 12/8 → 9/4 so
         // the capsule's intrinsic envelope tracks the smaller glyphs

@@ -1114,12 +1114,13 @@ final class AgentController: ObservableObject {
 
     func appendLiveInstruction(_ id: UUID, text: String) {
         guard liveTurn == id else { return }
+        let request = AgentShortcuts(text).historyTitle
         if pendingLiveQuery != nil {
-            pendingLiveQuery = text
+            pendingLiveQuery = request
             return
         }
         updateActiveRowQueryText(text)
-        responseStore.showTitle(text)
+        responseStore.showTitle(request)
     }
 
     var liveScreenRoute: LiveScreen.Route? {

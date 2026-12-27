@@ -92,6 +92,8 @@ It can answer, show a plan or ask for details while you speak. Release
 the key to use answer shortcuts or review a pending approval. For both
 spoken and typed requests, a check mark confirms a verified action that
 has no other result. Details and warnings still appear in the answer.
+Each text reply shows the words you spoke or typed above it. A long
+request takes up to three lines. Hover over it to read the full text.
 Two results can stay on screen together. Try “Why 700?”
 to keep the amount and see the calculation, then “Hide the first answer”.
 The Agent can also dismiss a result you acknowledged or replaced. Closing

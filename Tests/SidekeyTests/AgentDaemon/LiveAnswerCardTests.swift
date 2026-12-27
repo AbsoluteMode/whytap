@@ -7,10 +7,11 @@ import XCTest
 final class LiveAnswerCardTests: XCTestCase {
     @discardableResult
     private func answer(_ text: String, in store: AskResponseStore, session: String = "a",
-                        closing: Set<String> = [], local: Bool = false) async throws -> LiveAnswerCard {
+                        closing: Set<String> = [], local: Bool = false,
+                        request: String? = nil) async throws -> LiveAnswerCard {
         let id = UUID().uuidString
         store.reset(keepingLiveCards: true)
-        store.showTitle("Question \(id)")
+        store.showTitle(request ?? "Question \(id)")
         await store.consume(AsyncStream { stream in
             stream.yield(.started(turnId: id, requestId: id, sessionId: session))
             stream.yield(.finalAnswer(text: text))
@@ -18,6 +19,30 @@ final class LiveAnswerCardTests: XCTestCase {
             stream.finish()
         })
         return try XCTUnwrap(store.saveLiveAnswer(session: session, closing: closing, local: local))
+    }
+
+    func testEachAnswerKeepsItsOwnRequestAcrossFollowUpsAndDismissal() async throws {
+        let store = AskResponseStore()
+        let question = "Сравни две версии отчёта и скажи, сколько заявок осталось после проверки за ноябрь." +
+            "\nИсправление, за декабрь."
+        let first = try await answer("Семь.", in: store, request: question)
+        let second = try await answer("Two were duplicates.", in: store, request: "Why seven?")
+        func view(_ content: AskResponseStore) -> AgentAnswerBodyView {
+            AgentAnswerBodyView(store: content, usefulLinksSelectionState: .init(), contentMaxHeight: 220)
+        }
+        let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
+        flow.liveHoldChanged(true)
+        flow.liveTranscriptUpdated("Следующий вопрос")
+        XCTAssertTrue(store.previousLiveCard === first)
+        XCTAssertEqual(view(first.content).chatTitlePillText, "Вы")
+        XCTAssertEqual(view(first.content).displayedRequest, question)
+        XCTAssertEqual(view(store).chatTitlePillText, "You")
+        XCTAssertEqual(view(store).displayedRequest, "Why seven?")
+        store.dismissLiveCards([second.id])
+        XCTAssertEqual(view(store).displayedRequest, question)
+        XCTAssertEqual(store.streamingText, "Семь.")
+        store.reset()
+        XCTAssertNil(view(store).displayedRequest)
     }
 
     func testVerifiedActionBesideAPreviousAnswerHasOneCheckAndKeepsTheAnswer() async throws {
@@ -34,6 +59,7 @@ final class LiveAnswerCardTests: XCTestCase {
         let view = AgentAnswerBodyView(store: store, usefulLinksSelectionState: UsefulLinksSelectionState(),
                                        contentMaxHeight: 240)
         XCTAssertEqual(view.chatTitlePillText, "✓")
+        XCTAssertNil(view.displayedRequest)
         XCTAssertTrue(store.previousLiveCard === first)
         XCTAssertEqual(first.content.streamingText, "Да, я тут.")
         XCTAssertEqual(store.chatTitle, "Открой настройки")
@@ -131,8 +157,9 @@ final class LiveAnswerCardTests: XCTestCase {
     func testTwoLongAnswersScrollIndependentlyWithoutTakingMoreSpaceOrReportingVisibilityOffscreen() async throws {
         let store = AskResponseStore()
         let text = String(repeating: "Расчёт для длинного ответа. Подробности.\n\n", count: 40)
-        let first = try await answer(text, in: store)
-        try await answer(text, in: store)
+        let question = String(repeating: "Длинная строка запроса ", count: 10)
+        let first = try await answer(text, in: store, request: question + "за апрель?")
+        try await answer(text, in: store, request: question + "за май?")
         let width: CGFloat = 292
         let bridge = IslandHoverHitBridge()
         let view = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: width)

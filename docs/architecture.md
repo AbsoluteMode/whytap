@@ -2996,6 +2996,9 @@ end spoken input with keep_listening before any tool or search. A silent
 turn neither starts a local history row nor appends a conversation pair.
 AskResponseStore defers replacing a result until the first material event.
 LiveAnswerStack reuses the existing renderer for two cards during and after speech.
+Each card keeps its submitted display text in AskResponseStore.chatTitle.
+The three-line request header and its full-text tooltip use that snapshot.
+The rolling transcript, selected text and model instructions stay out of it.
 LiveCardContext samples visibility in AppKit
 and passes temporary references after the stable prompt. Only IDs offered
 for this conversation can be dismissed on a valid terminal reply.

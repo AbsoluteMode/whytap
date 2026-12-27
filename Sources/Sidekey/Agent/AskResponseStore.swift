@@ -16,7 +16,7 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var taskSteps: [AgentTaskStep] = []
     private(set) var answerTurnID: String?
     @Published private(set) var liveCards: [LiveAnswerCard] = []
-    // Dormant seam: the chat.title namer was removed (pivot); a future change repopulates this with the user's prompt.
+    /// The submitted request for this answer, copied with the card when a later turn starts.
     @Published private(set) var chatTitle: String?
     @Published private(set) var errorCode: String?
     @Published private(set) var errorMessage: String?
@@ -70,26 +70,15 @@ final class AskResponseStore: ObservableObject {
     // cuts the MarkdownBlockParser re-parse rate from 80-160/sec down to the
     // CLI's own delta rate, which is the dominant perf cost during a streaming
     // answer with a long markdown body.
-    //
-    // Both typewriters are created lazily so unit tests that drive the store
-    // via the `markLocalStatus` / `consume` API don't need to wire timers
-    // manually, and so the real Task-based drain never starts in a
-    // non-MainActor test runner.
     private lazy var toolLabelTypewriter = TypewriterStream { [weak self] text in
         self?.currentToolLabel = text.isEmpty ? nil : text
     }
-    private lazy var chatTitleTypewriter = TypewriterStream { [weak self] text in
-        self?.chatTitle = text.isEmpty ? nil : text
-    }
 
-    /// Populates Pill 1 (the title pill) with the user's prompt for the
-    /// in-flight turn — the provider-agnostic replacement for the removed
-    /// chat.title namer. Set DIRECTLY (not via the typewriter) so it shows on
-    /// the very first frame; truncated to keep the pill compact (the user's
-    /// own query, not a generated title).
+    /// Keep the user's complete display text. The view bounds the header, so
+    /// a correction near the end of a long request is still available.
     func showTitle(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        chatTitle = trimmed.isEmpty ? nil : String(trimmed.prefix(80))
+        chatTitle = trimmed.isEmpty ? nil : trimmed
     }
 
     func consume(
@@ -464,7 +453,6 @@ final class AskResponseStore: ObservableObject {
         sources = []
         if !taskSteps.isEmpty { taskSteps = [] }
         toolLabelTypewriter.clear()
-        chatTitleTypewriter.clear()
         chatTitle = nil
         errorCode = nil
         errorMessage = nil
@@ -522,14 +510,9 @@ final class AskResponseStore: ObservableObject {
         streamCompleted = true
     }
 
-    /// Synchronously snap the Nano-driven typewriters to their target so
-    /// unit tests can assert `currentToolLabel` / `chatTitle` immediately
-    /// after `consume(_:)` returns without waiting for the drain ticks.
-    /// `streamingText` no longer needs flushing — it mutates directly from
-    /// `summary.delta` events at the CLI's own pace.
+    /// Finish the animated tool label without waiting for the drain ticks.
     func flushTypewritersForTesting() {
         toolLabelTypewriter.flush()
-        chatTitleTypewriter.flush()
     }
 
     /// Strips a trailing fenced JSON code block (`​```json …`​) from `text`,

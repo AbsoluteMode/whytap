@@ -6,8 +6,14 @@ summary: A request for an action alone can finish without opening the answer pan
 status: confirmed
 tags: [agent, island, actions]
 canonical_for: [agent-action-completion]
-verified_at: 2026-12-21
+verified_at: 2026-12-27
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-27 the user asked to restore the check mark after an action instead of a generic completion message.
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/AgentDaemon/NativeAgentProvider.swift
+    confirmed_at: 2026-12-27
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/NativeAgentFileCreation.swift
     confirmed_at: 2026-12-21
@@ -39,6 +45,12 @@ as “Done”, a copy card, an approval or a missing reply proves nothing.
 The check confirms tool completion. It cannot verify another app’s later
 state or the accuracy of a conversion. Keep failures and requested details
 visible and never retry actions just to obtain a completion signal.
+
+Voice and text share the same completion event. When a verified action
+has no other result, the native Agent also treats a bare English or Russian
+“Done” reply as an acknowledgement. Keep any extra text, source, card,
+draft, screenshot or change description. An answer without an action
+still displays the original text.
 
 After [action approval](2026-12-13-agent-accept.md), the native shell can
 check an empty file directly. A guard may skip a write and exit successfully.

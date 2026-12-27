@@ -528,7 +528,14 @@ final class NativeAgentProvider: CLIProvider {
                     continuation.yield(.done(sources: []))
                     return
                 }
-                if final.status == .done {
+                // A bare acknowledgement sometimes arrives as ordinary text.
+                // Only a verified operation can earn a check. Keep all actual
+                // results (including sources and app change descriptions).
+                let acknowledgement = final.status == .answered && receipt.confirmed && !tainted
+                    && calls.count == 1 && final.actions.items.isEmpty && final.insert == nil
+                    && changes.isEmpty && model.searchSources.isEmpty
+                    && ["готово", "готово.", "готово!", "done", "done.", "done!"].contains(final.answer.lowercased())
+                if final.status == .done || acknowledgement {
                     guard calls.count == 1, receipt.confirmed, !tainted else {
                         throw NativeAgentError.message(AgentActionReceipt.unconfirmedMessage)
                     }
@@ -541,10 +548,6 @@ final class NativeAgentProvider: CLIProvider {
                     } else if let draft = work?.preparedText {
                         continuation.yield(.finalAnswer(text: draft))
                         continuation.yield(.blockComplete(.usefulActions(.init(items: [.copy(text: draft, description: nil)]))))
-                    } else if let live = options.liveTurn, !live.isVoiceHold {
-                        // Only after the same verified receipt as a normal ✓.
-                        let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
-                        continuation.yield(.finalAnswer(text: russian ? "Готово." : "Done."))
                     } else {
                         continuation.yield(.actionCompleted)
                     }

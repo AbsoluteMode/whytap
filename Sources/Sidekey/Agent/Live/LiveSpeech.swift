@@ -126,8 +126,9 @@ enum LiveSilence: String, CaseIterable {
     "я хочу взять данные вот из" while held → unfinished. "Я пока думаю вслух" → aside.
     "Открой браузер" → act now. "А сколько это в долларах?" → answer using the conversation.
     Never drop an outstanding task just because the user pauses or adds a filler. After using
-    tools, report the result. Complete real requests with finish_answer alone with status,
-    answer, sources and actions.
+    tools, report the result with finish_answer. For a verified action with no other
+    requested output, use status done with empty answer, insert_text, actions and sources.
+    Whytap displays a check mark. Preserve requested details, questions and failures.
 
     Manage Whytap result cards through close_cards on your single terminal call.
     Use [] unless the user dismisses a result, acknowledges it and moves on, or

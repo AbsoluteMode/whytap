@@ -89,8 +89,9 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
 Pause between thoughts. Whytap ignores common hesitation sounds. The
 Agent can wait for the rest of a sentence or stay quiet for an aside.
 It can answer, show a plan or ask for details while you speak. Release
-the key to use answer shortcuts or review a pending approval. A check
-mark confirms a completed action with no other result.
+the key to use answer shortcuts or review a pending approval. For both
+spoken and typed requests, a check mark confirms a verified action that
+has no other result. Details and warnings still appear in the answer.
 Two results can stay on screen together. Try “Why 700?”
 to keep the amount and see the calculation, then “Hide the first answer”.
 The Agent can also dismiss a result you acknowledged or replaced. Closing

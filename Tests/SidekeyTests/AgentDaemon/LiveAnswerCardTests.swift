@@ -20,6 +20,27 @@ final class LiveAnswerCardTests: XCTestCase {
         return try XCTUnwrap(store.saveLiveAnswer(session: session, closing: closing, local: local))
     }
 
+    func testVerifiedActionBesideAPreviousAnswerHasOneCheckAndKeepsTheAnswer() async throws {
+        let store = AskResponseStore()
+        let first = try await answer("Да, я тут.", in: store)
+        store.reset(keepingLiveCards: true)
+        store.showTitle("Открой настройки")
+        await store.consume(AsyncStream { stream in
+            stream.yield(.started(turnId: "next", requestId: "q", sessionId: "a"))
+            stream.yield(.actionCompleted)
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        let view = AgentAnswerBodyView(store: store, usefulLinksSelectionState: UsefulLinksSelectionState(),
+                                       contentMaxHeight: 240)
+        XCTAssertEqual(view.chatTitlePillText, "✓")
+        XCTAssertTrue(store.previousLiveCard === first)
+        XCTAssertEqual(first.content.streamingText, "Да, я тут.")
+        XCTAssertEqual(store.chatTitle, "Открой настройки")
+        XCTAssertTrue(store.streamingText.isEmpty)
+        XCTAssertNil(store.saveLiveAnswer(session: "a", closing: []))
+    }
+
     func testLocalShortcutsDoNotShiftTheModelHistory() async throws {
         let store = AskResponseStore()
         let first = try await answer("A reply", in: store)

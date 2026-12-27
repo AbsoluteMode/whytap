@@ -891,7 +891,6 @@ struct AgentLiveTurn: Equatable {
     }
 
     @MainActor var hasAddition: Bool { current && owner?.addition != nil }
-    @MainActor var isVoiceHold: Bool { !typed && current && owner?.pushToTalk == true }
     @MainActor var waitingForVisibleApproval: Bool { current && owner?.held == true && owner?.reviewing == true }
     /// The user is still holding the key that recorded this request.
     @MainActor var keyHeld: Bool { !typed && current && owner?.jobIsHeld == true }

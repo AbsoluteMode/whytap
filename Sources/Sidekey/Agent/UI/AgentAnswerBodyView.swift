@@ -201,7 +201,10 @@ struct AgentAnswerBodyView: View {
         !store.streamingText.isEmpty
     }
 
-    private var chatTitlePillText: String {
+    var chatTitlePillText: String {
+        // An earlier answer can still occupy the panel. In that case the
+        // standalone check has no slot, so show it beside that answer.
+        if store.actionCompleted, store.taskSteps.isEmpty, store.previousLiveCard != nil { return "✓" }
         if let title = store.chatTitle, !title.isEmpty {
             return title
         }

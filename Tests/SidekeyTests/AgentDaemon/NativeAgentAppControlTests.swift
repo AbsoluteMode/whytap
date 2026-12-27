@@ -1448,7 +1448,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    func testLiveConfirmedActionProducesVisibleTextAndAnUnconfirmedOneCannotSayDone() async throws {
+    func testLiveOnlyAVerifiedActionGetsACheckWithoutAReply() async throws {
         for confirmed in [true, false] {
             var attempts = 0
             let objects = AgentWorkspace(ports: .init(feature: { _, command, _ in
@@ -1460,15 +1460,60 @@ final class NativeAgentAppControlTests: XCTestCase {
                 app("whytap_show", ["feature": "settings"], id: "show"),
                 call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok")
             ]
-            try await withLiveConversation("Покажи настройки", objects: objects, script: script) { _, live, controller in
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+            try await withLiveConversation("Покажи настройки", objects: objects, script: script, flow: flow) { _, live, controller in
                 let store = controller.responseStore
                 await waitFor { attempts > 0 && live.phase == .listening }
                 XCTAssertEqual(attempts, 1)
-                XCTAssertFalse(store.actionCompleted)
-                XCTAssertEqual(store.streamingText == "Готово.", confirmed)
-                if !confirmed { XCTAssertTrue(store.errorMessage != nil || !store.streamingText.isEmpty) }
+                XCTAssertEqual(store.actionCompleted, confirmed)
+                XCTAssertEqual(flow.wing == .actionCompleted, confirmed)
+                if confirmed {
+                    XCTAssertTrue(store.streamingText.isEmpty)
+                    XCTAssertTrue(store.liveCards.isEmpty)
+                    XCTAssertFalse(flow.answerPanelVisible)
+                } else {
+                    XCTAssertTrue(store.errorMessage != nil || !store.streamingText.isEmpty)
+                }
             }
         }
+    }
+
+    func testTypedLiveActionReturnsACheckButPreservesRequestedText() async throws {
+        let done = call("finish_answer", ["status": "done", "answer": "", "insert_text": "",
+                                          "actions": [], "sources": []], id: "ok")
+        for (reply, check) in [(done, true), (final("Готово."), true), (final("Done!"), true),
+                               (final("Готово. Настройки открыты."), false)] {
+            var actions = 0
+            let objects = AgentWorkspace(ports: .init(feature: { _, command, _ in
+                XCTAssertEqual(command, .show)
+                actions += 1
+                return .init(data: ["visible": .bool(true)], performed: true)
+            }))
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+            let script = [call("keep_listening", ["reason": "aside"], id: "quiet"),
+                          app("whytap_show", ["feature": "settings"], id: "show"), reply]
+            try await withLiveConversation("Это я сам с собой", objects: objects, script: script,
+                                           flow: flow) { _, live, controller in
+                await waitFor { StubURLProtocol.capturedBodies.count == 1 && live.job == nil }
+                live.openKeyboard()
+                XCTAssertTrue(live.typing)
+                controller.submitIslandText("Покажи настройки")
+                await waitFor { actions == 1 && live.phase == .listening && live.job == nil }
+                let store = controller.responseStore
+                XCTAssertEqual(store.actionCompleted, check)
+                XCTAssertEqual(store.streamingText, check ? "" : "Готово. Настройки открыты.")
+                XCTAssertEqual(flow.wing == .actionCompleted, check)
+                XCTAssertNil(store.errorMessage)
+                XCTAssertEqual(actions, 1)
+            }
+        }
+    }
+
+    func testBareDoneWithoutAnActionIsStillAnAnswer() async throws {
+        let e = try env()
+        let answer = try await turn(e, "Скажи только Готово", [final("Готово.")])
+        XCTAssertEqual(answer.finalText, "Готово.")
+        XCTAssertFalse(answer.events.contains { if case .actionCompleted = $0 { return true }; return false })
     }
 
     func testLiveSpokenShotTypedCorrectionThenSpeechStayInOneConversation() async throws {
@@ -1762,7 +1807,8 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertNil(live.macStep)
             XCTAssertNil(controller.responseStore.pendingPermission)
             XCTAssertEqual(page.pointers.count, 1)
-            XCTAssertEqual(controller.responseStore.streamingText, "Готово.")
+            XCTAssertTrue(controller.responseStore.actionCompleted)
+            XCTAssertTrue(controller.responseStore.streamingText.isEmpty)
         }
     }
 

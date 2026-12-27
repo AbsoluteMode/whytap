@@ -378,7 +378,9 @@ struct IslandCaseVaultPanel: View {
             }
             .environment(\.islandCasePinID, pin.id)
             .onPreferenceChange(PinnedHeight.self) { height in
-                guard height > 0, !showingAccess, casePin?.id == pin.id else { return }
+                // During the initial handoff this is still the project row.
+                // Its smaller height would leave Add Key below the mouse area.
+                guard pin.pending == nil, height > 0, !showingAccess, casePin?.id == pin.id else { return }
                 let gaps = (section.secrets.isEmpty ? 0 : 1) + (showsAccess ? 1 : 0)
                 let insets = 2 * IslandCaseVaultStyle.topPadding + CGFloat(gaps) * 7
                 let updated: CGFloat = min((height + insets).rounded(.up), IslandCaseVaultStyle.panelHeight)

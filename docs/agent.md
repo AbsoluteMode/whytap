@@ -14,6 +14,14 @@ These local answers stay out of the tool’s conversation. Whytap’s custom
 skill commands are unavailable in 2.3.0. Whytap discards their arguments
 locally before sending a request or naming a history entry.
 
+Whytap can also handle short standalone requests in English or Russian
+without a model call. Try “Show my Whytap tasks”, “What's the hotkey for
+Shot?”, “Show keys in project General” or “Add a key to project Demo”.
+Case lists visible names only. The usual setup and access checks apply.
+Selections, attached tasks and more complex requests use your model.
+These app commands stay in the conversation and a later model request
+can include them. Voice still uses your selected speech model.
+
 ## Connect
 
 1. In **Settings → Keys & models → API keys**, add your OpenAI, Anthropic or
@@ -241,7 +249,10 @@ request. Ask to see the result as well and the Agent shows the answer.
 Questions, requests for permission and errors still appear beside Edge.
 
 When you ask to add a Case key, the form itself is the result. Enter the
-value and choose **Add Key** in Case to save it.
+name and value in Case and choose **Add Key**. For several keys, the project
+stays open. Click **+ Key in General** (or your project's name) for the next
+key. Each key needs its own **Add Key**. Case stores credentials you already
+have. It cannot issue a new provider credential.
 
 Links and returned file or folder paths appear as action cards with keyboard
 shortcuts to select, insert and open them, even when the model returns them as

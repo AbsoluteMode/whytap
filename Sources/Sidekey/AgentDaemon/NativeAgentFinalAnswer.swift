@@ -18,12 +18,8 @@ struct NativeAgentFinalAnswer {
     let insert: ActionItem?
     let actions: UsefulActionsBlock
 
-    var visibleText: String {
-        switch status {
-        case .answered, .unverified, .done: return answer
-        case .needs_clarification: return "Clarification needed\n\n" + answer
-        }
-    }
+    // Status is protocol metadata. The question itself is the entire answer.
+    var visibleText: String { answer }
 
     static var definition: [String: Any] {
         let string: [String: Any] = ["type": "string"]

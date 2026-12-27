@@ -3,341 +3,132 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// Behavioural tests for `IslandUpdateAvailablePill` covering three stages:
-///
-///   - `.available` — compact pill showing «Update» + hover-expanded
-///     [Update ↓] [✕ Skip this version]. No restart affordance — install is
-///     automatic after a user-initiated download (one-button update).
-///   - `.downloading` — compact-only, ICON-ONLY (no "Updating" text — it breaks
-///     ugly in the ~70pt right band). No hover-expanded actions because the
-///     user has nothing to act on while Sparkle is fetching the bits. The same
-///     visual covers the brief auto-install phase.
-///   - `.readyToInstall` — explicit Restart / Later after a deferred download.
-///
-/// Rendering correctness (icons, monospaced label, etc.) is verified in the
-/// manual smoke checklist; tests target wiring and label/affordance contracts.
+@MainActor
 final class IslandUpdateAvailablePillTests: XCTestCase {
-    @MainActor
-    func test_pendingPressCannotTurnIntoRestartAfterStageChange() {
+    typealias Action = IslandHoverHitTargetID.UpdateAction
+
+    func testCornerOnlyOwnsDiscAndVisibleFaceOwnsRest() {
+        let face = CGRect(x: 12, y: 5, width: 88, height: 38)
+        for mirrored in [false, true] {
+            for stage in [IslandUpdateAvailablePillStage.available, .readyToInstall, .downloading] {
+                let layout = IslandUpdateGeometry(stage: stage, mirrored: mirrored)
+                let primary: Action? = stage == .available ? .download : stage == .readyToInstall ? .install : nil
+                XCTAssertEqual(layout.action(at: CGPoint(x: face.midX, y: face.midY), in: face), primary)
+                XCTAssertNil(layout.action(at: face.origin, in: face))
+                let disc = layout.close(in: face)
+                if stage == .downloading {
+                    XCTAssertTrue(disc.isNull)
+                    continue
+                }
+                XCTAssertEqual(disc.midX - face.midX, mirrored ? -39 : 39)
+                XCTAssertEqual(disc.midY - face.midY, 13)
+                XCTAssertEqual(disc.width, 22)
+                let labelWidth = (stage.primaryLabel as NSString).size(withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+                ]).width
+                XCTAssertLessThan(labelWidth / 2, abs(disc.midX - face.midX) - disc.width / 2)
+                let overlap = CGPoint(x: disc.midX + (mirrored ? 5 : -5), y: disc.midY - 3)
+                XCTAssertTrue(IslandUpdateGeometry.contains(overlap, in: face))
+                XCTAssertEqual(layout.action(at: overlap, in: face), stage == .available ? .skip : .later)
+                XCTAssertNil(layout.action(at: .init(x: disc.midX, y: disc.maxY + 1), in: face))
+            }
+        }
+    }
+
+    func testCloseAndStopFitTogetherAtEveryEdge() throws {
+        for width in [320, 640, 1024, 1280, 1440] {
+            let area = CGRect(x: -width, y: 40, width: width, height: width > 700 ? 640 : 300)
+            for side in [IslandPosition.left, .right, .top, .bottom] {
+                for fraction in [0.02, 0.2, 0.5, 0.85, 0.98] {
+                    let anchor = EdgeAnchor(side: side, fraction: fraction)
+                    let update = IslandUpdateGeometry(stage: .readyToInstall, mirrored: side == .left)
+                    let light = EdgeFanStatus(permitsHover: false, recording: true, dimmed: false, indicatorOnly: true)
+                    let presentation = EdgePresentation(fan: nil, showsIsland: true, wide: false,
+                        leading: anchor.opensRight, indicator: light, update: update)
+                    let placement = EdgeCommandLayout(anchor: anchor, in: area, compact: anchor.compactFrame(in: area),
+                        presentation: presentation, bandHeight: 0, wingWidth: 0, answerSize: .zero)
+                    let face = placement.row
+                    let close = update.close(in: face)
+                    var stack = EdgePopupLayout(anchor: anchor)
+                    stack.occupied = [face, close]
+                    let timer = try XCTUnwrap(EdgeReadoutPlacement(.init(elapsed: "12:48"), layout: stack, area: area).meeting)
+                    XCTAssertEqual(presentation.row(in: placement.compact), face)
+                    XCTAssertTrue(area.contains(face.union(close)) && area.contains(timer))
+                    XCTAssertFalse(face.intersects(timer) || close.intersects(timer))
+                }
+            }
+        }
+    }
+
+    func testStageAndActivityChangesCancelHeldPressAndKeepLater() throws {
         let bridge = IslandHoverHitBridge()
-        bridge.setEnabled(true); bridge.setContext("fixture")
-        var downloads = 0, installs = 0
-        func content(_ stage: IslandUpdateAvailablePillStage) -> some View {
-            IslandUpdateAvailablePill(displayVersion: "1.0", stage: stage, hoverExpanded: true,
-                onDownload: { downloads += 1 }, onSkip: {}, onInstall: { installs += 1 }, hitBridge: bridge)
-                .frame(width: 70, height: 40)
+        bridge.setEnabled(false)
+        bridge.setContext("fixture")
+        var calls = [Action]()
+        func content(_ stage: IslandUpdateAvailablePillStage, blocked: Bool = false) -> some View {
+            IslandUpdateAvailablePill(displayVersion: "3.0.0", geometry: .init(stage: stage, mirrored: false),
+                onDownload: { calls.append(.download) }, onSkip: { calls.append(.skip) },
+                onInstall: { calls.append(.install) }, onLater: { calls.append(.later) },
+                restartDeferralReason: blocked ? "Finish recording." : nil, hitBridge: bridge)
+                .frame(width: 88, height: 38, alignment: .top)
+                .frame(width: 154, height: 80, alignment: .top)
         }
         let host = NSHostingView(rootView: content(.available))
-        let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: 70, height: 40),
+        let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: 154, height: 80),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = host
+        window.isReleasedWhenClosed = false
+        host.sizingOptions = []
+        window.contentView = host
         defer { window.close() }
-        host.frame = NSRect(x: 0, y: 0, width: 70, height: 40)
-        func settle() { for _ in 0..<3 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
+        host.frame = NSRect(x: 0, y: 0, width: 154, height: 80)
+        func settle() {
+            for _ in 0..<3 {
+                host.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+        }
+        func down(_ p: CGPoint) -> Bool { bridge.mouseDown(at: p, in: window, allowed: false, compact: .update) }
+        func up(_ p: CGPoint) { bridge.mouseUp(at: p, in: window, allowed: false, compact: .update) }
         settle()
-        let point = host.convert(NSPoint(x: 20, y: 20), to: nil)
-        XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+        let face = CGPoint(x: 77, y: 56)
+        let corner = CGPoint(x: 112, y: 66)
+        XCTAssertTrue(down(face))
         host.rootView = content(.readyToInstall)
         settle()
-        bridge.mouseUp(at: point, in: window, allowed: true)
-        XCTAssertEqual(downloads, 0); XCTAssertEqual(installs, 0)
-        XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
-        bridge.mouseUp(at: point, in: window, allowed: true)
-        XCTAssertEqual(installs, 1)
+        up(face)
+        XCTAssertTrue(calls.isEmpty)
+        XCTAssertTrue(down(face))
+        host.rootView = content(.readyToInstall, blocked: true)
+        settle()
+        up(face)
+        XCTAssertFalse(down(face))
+        XCTAssertTrue(down(corner))
+        up(corner)
+        XCTAssertEqual(calls, [.later])
+        host.rootView = content(.readyToInstall)
+        settle()
+        XCTAssertTrue(down(face))
+        up(face)
+        XCTAssertEqual(calls, [.later, .install])
+
+        XCTAssertTrue(down(face))
+        host.rootView = content(.readyToInstall, blocked: true)
+        settle()
+        host.rootView = content(.readyToInstall)
+        settle()
+        up(face)
+        XCTAssertEqual(calls, [.later, .install], "A brief deferral must cancel a held Restart")
+
+        XCTAssertTrue(down(corner))
+        host.rootView = content(.readyToInstall, blocked: true)
+        settle()
+        up(corner)
+        XCTAssertEqual(calls, [.later, .install, .later], "The separate Later action stays available")
+
         host.rootView = content(.downloading)
         settle()
-        XCTAssertFalse(bridge.mouseDown(at: point, in: window, allowed: true))
-    }
-
-    @MainActor
-    func test_render_update_click_states() throws {
-        guard let output = ProcessInfo.processInfo.environment["EXODIA_UPDATE_RENDER_DIR"] else {
-            throw XCTSkip("set EXODIA_UPDATE_RENDER_DIR for offscreen images")
-        }
-        let directory = URL(fileURLWithPath: output)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for stage in [IslandUpdateAvailablePillStage.available, .readyToInstall, .downloading] {
-            for disabled in [false, true] {
-                let bridge = IslandHoverHitBridge()
-                bridge.setEnabled(true); bridge.setContext("fixture")
-                let host = NSHostingView(rootView: IslandUpdateAvailablePill(displayVersion: "1.0", stage: stage,
-                    hoverExpanded: true, onDownload: {}, onSkip: {}, onInstall: {}, onLater: {}, hitBridge: bridge)
-                    .disabled(disabled).frame(width: 70, height: 40).background(Color.black))
-                let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: 70, height: 40),
-                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false; window.contentView = host
-                defer { window.close() }
-                host.frame = NSRect(x: 0, y: 0, width: 70, height: 40)
-                for _ in 0..<3 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-                for pressed in [false, true] {
-                    let point = host.convert(NSPoint(x: 20, y: 20), to: nil)
-                    if pressed {
-                        let captured = bridge.mouseDown(at: point, in: window, allowed: true)
-                        XCTAssertEqual(captured, stage != .downloading && !disabled)
-                        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-                    }
-                    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-                    host.cacheDisplay(in: host.bounds, to: bitmap)
-                    try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                        .write(to: directory.appendingPathComponent("update-\(stage)-\(disabled ? "disabled" : "enabled")-\(pressed ? "pressed" : "rest").png"))
-                }
-                XCTAssertFalse(window.isVisible); XCTAssertFalse(window.isKeyWindow)
-            }
-        }
-    }
-
-    @MainActor
-    func test_updateActionsReceiveFirstMouseWithoutActivatingTheApp() throws {
-        for stage in [IslandUpdateAvailablePillStage.available, .readyToInstall] {
-            for toolsEnabled in [false, true] {
-                let bridge = IslandHoverHitBridge()
-                bridge.setEnabled(toolsEnabled); bridge.setSurface(.result); bridge.setContext("fixture")
-                var primary = 0, secondary = 0
-                let pill = IslandUpdateAvailablePill(displayVersion: "1.0", stage: stage, hoverExpanded: true,
-                    onDownload: { primary += 1 }, onSkip: { secondary += 1 },
-                    onInstall: { primary += 1 }, onLater: { secondary += 1 }, hitBridge: bridge)
-                let host = NSHostingView(rootView: pill.frame(width: 70, height: 40))
-                let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: 70, height: 40),
-                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false; window.contentView = host
-                defer { window.close() }
-                host.frame = NSRect(x: 0, y: 0, width: 70, height: 40)
-                for _ in 0..<3 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-                let first = host.convert(NSPoint(x: 20, y: 20), to: nil)
-                let second = host.convert(NSPoint(x: 50, y: 20), to: nil)
-                let gap = host.convert(NSPoint(x: 35, y: 20), to: nil)
-                XCTAssertFalse(bridge.mouseDown(at: gap, in: window, allowed: true))
-                XCTAssertTrue(bridge.mouseDown(at: first, in: window, allowed: true))
-                bridge.mouseUp(at: first, in: window, allowed: true)
-                bridge.mouseUp(at: first, in: window, allowed: true)
-                XCTAssertEqual(primary, 1)
-                XCTAssertTrue(bridge.mouseDown(at: second, in: window, allowed: true))
-                bridge.mouseUp(at: second, in: window, allowed: true)
-                XCTAssertEqual(secondary, 1)
-                XCTAssertTrue(bridge.mouseDown(at: first, in: window, allowed: true))
-                bridge.mouseDragged(at: second, in: window, allowed: true)
-                bridge.mouseUp(at: second, in: window, allowed: true)
-                XCTAssertEqual(primary, 1); XCTAssertEqual(secondary, 1)
-                XCTAssertFalse(window.isVisible); XCTAssertFalse(window.isKeyWindow)
-            }
-        }
-    }
-
-    // MARK: - .available stage label and affordances
-
-    func test_available_stage_primaryLabel_is_Update_not_version() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .available,
-            hoverExpanded: true,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertEqual(pill.primaryLabel, "Update")
-    }
-
-    func test_available_stage_showsDownloadAffordance_when_hoverExpanded() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .available,
-            hoverExpanded: true,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertTrue(pill.showsDownloadAffordance)
-    }
-
-    func test_available_stage_doesNotShowDownloadAffordance_when_collapsed() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .available,
-            hoverExpanded: false,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertFalse(pill.showsDownloadAffordance)
-    }
-
-    func test_available_stage_doesNotShowRestartAffordance() {
-        // One-button update: there is no user-actionable restart step anymore.
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .available,
-            hoverExpanded: true,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertFalse(pill.showsRestartAffordance)
-    }
-
-    func test_available_stage_onDownload_fires() {
-        var fired = false
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .available,
-            hoverExpanded: true,
-            onDownload: { fired = true },
-            onSkip: { XCTFail("onSkip must not fire") }
-        )
-        pill.onDownload()
-        XCTAssertTrue(fired)
-    }
-
-    func test_available_stage_onSkip_fires() {
-        var fired = false
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .available,
-            hoverExpanded: true,
-            onDownload: { XCTFail("onDownload must not fire") },
-            onSkip: { fired = true }
-        )
-        pill.onSkip()
-        XCTAssertTrue(fired)
-    }
-
-    // MARK: - .downloading stage label and affordances
-
-    func test_downloading_stage_primaryLabel_is_empty() {
-        // The narrow ~70pt right band can't fit "Updating" — it breaks as
-        // "U"/"pdating". Downloading is icon-only.
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .downloading,
-            hoverExpanded: false,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertEqual(pill.primaryLabel, "", "downloading must render no text label, just the icon")
-    }
-
-    func test_downloading_stage_doesNotShowDownloadAffordance() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .downloading,
-            hoverExpanded: true,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertFalse(pill.showsDownloadAffordance)
-    }
-
-    func test_downloading_stage_doesNotShowRestartAffordance() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .downloading,
-            hoverExpanded: true,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertFalse(pill.showsRestartAffordance)
-    }
-
-    // MARK: - .readyToInstall stage label and affordances
-
-    func test_readyToInstall_primaryLabel_is_Ready() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .readyToInstall,
-            hoverExpanded: false,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertEqual(pill.primaryLabel, "Ready")
-    }
-
-    func test_readyToInstall_showsRestartAffordance_whenHoverExpanded() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .readyToInstall,
-            hoverExpanded: true,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertTrue(pill.showsRestartAffordance)
-    }
-
-    func test_readyToInstall_doesNotShowDownloadAffordance() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "1.9.3",
-            stage: .readyToInstall,
-            hoverExpanded: true,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertFalse(pill.showsDownloadAffordance)
-    }
-
-    func test_readyToInstall_restartAndLaterHaveDistinctCallbacks() {
-        var installs = 0
-        var laters = 0
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "2.2.0", stage: .readyToInstall, hoverExpanded: true,
-            onDownload: { XCTFail("Do not download again") }, onSkip: { XCTFail("Later is not Skip") },
-            onInstall: { installs += 1 }, onLater: { laters += 1 },
-            restartDeferralReason: "Finish recording before restarting."
-        )
-        pill.onInstall()
-        pill.onLater()
-        XCTAssertEqual(installs, 1)
-        XCTAssertEqual(laters, 1)
-        XCTAssertEqual(pill.restartDeferralReason, "Finish recording before restarting.")
-    }
-
-    // MARK: - Init sanity
-
-    func test_init_downloadingStageDefault() {
-        let pill = IslandUpdateAvailablePill(
-            displayVersion: "0.0.1",
-            stage: .downloading,
-            hoverExpanded: false,
-            onDownload: {},
-            onSkip: {}
-        )
-        XCTAssertEqual(pill.displayVersion, "0.0.1")
-        XCTAssertEqual(pill.stage, .downloading)
-        XCTAssertFalse(pill.hoverExpanded)
-    }
-
-    // MARK: - Visual contract
-
-    func test_downloadingIconUsesProgressGlyph() {
-        XCTAssertEqual(
-            IslandUpdateAvailablePillStyle.downloadingSystemImage,
-            "arrow.down.circle"
-        )
-    }
-
-    func test_readyToInstallIconUsesCheckmarkGlyph() {
-        XCTAssertEqual(
-            IslandUpdateAvailablePillStyle.readyToInstallSystemImage,
-            "checkmark.circle.fill"
-        )
-    }
-
-    func test_downloadAndSkipActionsUseMatchedCircularIconFrames() {
-        XCTAssertEqual(
-            IslandUpdateAvailablePillStyle.downloadActionSystemImage,
-            "arrow.down.circle.fill"
-        )
-        XCTAssertEqual(
-            IslandUpdateAvailablePillStyle.skipActionSystemImage,
-            "xmark"
-        )
-        XCTAssertEqual(
-            IslandUpdateAvailablePillStyle.actionButtonSize,
-            24,
-            accuracy: 0.001
-        )
-        XCTAssertEqual(
-            IslandUpdateAvailablePillStyle.actionIconFrameSize,
-            12,
-            accuracy: 0.001
-        )
-        XCTAssertGreaterThan(
-            IslandUpdateAvailablePillStyle.secondaryActionIconFontSize,
-            IslandUpdateAvailablePillStyle.primaryActionIconFontSize,
-            "The xmark needs a small optical compensation so Skip does not look smaller than Update."
-        )
+        XCTAssertFalse(down(face))
+        XCTAssertFalse(down(corner))
     }
 }

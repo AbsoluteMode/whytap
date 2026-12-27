@@ -224,7 +224,7 @@ final class AgentWorkTurn {
 
     /// Only identifiers from a successful native operation, never the
     /// title, transcript or text supplied by a provider.
-    func remember(_ operation: String, response: AppControlResponse) {
+    func remember(_ operation: String, response: AppControlResponse, preservingWorkingCopy: Bool = false) {
         guard response.ok, (try? validate()) != nil, let data = response.data.object else { return }
         let candidate: String?
         let kind: String
@@ -242,6 +242,10 @@ final class AgentWorkTurn {
         }
         guard let id = candidate, UUID(uuidString: id) != nil else { return }
         store.references[kind] = id
+        // A standalone list is a lookup between edits. Keep the image or text
+        // the user was editing as the target of their next correction.
+        if preservingWorkingCopy, let current = store.current,
+           store.shots.contains(where: { $0.id == current }) || store.drafts.contains(where: { $0.id == current }) { return }
         store.current = id
     }
 

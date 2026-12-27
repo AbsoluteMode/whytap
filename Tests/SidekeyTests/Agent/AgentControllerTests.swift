@@ -1591,6 +1591,27 @@ final class AgentControllerTests: XCTestCase {
 
     // MARK: - Cmd+C selection fallback wiring (v3)
 
+    func testNativeWhytapRequestSkipsSyntheticCopyButPreservesExplicitSelection() async {
+        for selection in [nil, "selected fixture"] {
+            let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
+                                         selectionText: selection, isEditable: false, capturedAt: Date())
+            let client = MockCLIProvider(events: [.finalAnswer(text: "ok"), .done(sources: [])])
+            client.id = .native
+            let store = AskResponseStore()
+            let controller = AgentController(
+                gestureMonitor: MockRightCmdGestureMonitor(), snapshotProvider: { snapshot },
+                resolveProvider: { client }, resolveRunOptions: { _ in .init(model: "example") }, responseStore: store,
+                selectionFallbackInvoker: SelectionFallbackInvoker(invoke: { _, _ in XCTFail("Unexpected copy") }),
+                agentEnabled: { true })
+            let command = "Ты можешь в проекте General создать мне несколько ключей?"
+            controller.submitTextQuery(command, snapshot: snapshot)
+            await waitUntil { store.streamCompleted }
+            let prompt = client.calls.first?.prompt ?? ""
+            XCTAssertTrue(prompt.hasSuffix("User request:\n" + command))
+            XCTAssertEqual(NativeAgentQuickRequest(prompt: prompt) != nil, selection == nil)
+        }
+    }
+
     func testNativeScreenCommandUsesInProcessToolWithoutCLIPreamble() async {
         let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
                                      selectionText: nil, isEditable: false, capturedAt: Date())

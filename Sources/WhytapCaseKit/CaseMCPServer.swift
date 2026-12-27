@@ -453,6 +453,8 @@ public final class CaseMCPServer {
     public static func callFromAgent(_ input: AppControlRequest,
                                      send: @MainActor (CaseBrokerRequest) async -> CaseBrokerResponse) async -> AppControlResponse {
         let result: [String: Any]
+        var names: [String]?
+        var denial: CaseDenyReason?
         if input.operation == "case_request_allowlist" {
             if let keys = allowlistSelection(input.arguments) {
                 result = allowlistResult(await send(.requestAllowlist(keys)))
@@ -471,7 +473,18 @@ public final class CaseMCPServer {
             }
             switch prepare(name: input.operation, arguments: arguments) {
             case .invalid(let error): result = error
-            case .valid(let request): result = format(request, await send(request), arguments: arguments)
+            case .valid(let request):
+                let reply = await send(request)
+                // Only the in-process Agent gets typed metadata. A query is
+                // filtered by format(), so never attach the unfiltered keys.
+                switch (request, reply) {
+                case (.listKeys(.some), .keys(let keys)) where arguments["query"] == nil:
+                    names = keys.map(\.name)
+                case (.listProjects, .projects(let projects)): names = projects.map(\.name)
+                case (_, .denied(let reason)): denial = reason
+                default: break
+                }
+                result = format(request, reply, arguments: arguments)
             }
         }
         let response = AppControlMCPServer.value(jsonObject: result).object
@@ -480,8 +493,9 @@ public final class CaseMCPServer {
         }
         var data = response?["structuredContent"]?.object ?? [:]
         guard response?["isError"] == .bool(false) else {
-            return .failure(data["code"]?.string ?? "case_error", text)
+            return .failure(data["code"]?.string ?? denial?.rawValue ?? "case_error", text)
         }
+        if let names { data["names"] = .array(names.map(AppControlValue.string)) }
         data["message"] = .string(text)
         return .success(.object(data))
     }

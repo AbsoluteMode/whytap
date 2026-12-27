@@ -161,6 +161,32 @@ final class ScreenRecordingRemovalTests: XCTestCase {
         XCTAssertFalse(source.contains("SCStreamOutput"))
     }
 
+    func testWorkspaceShotRequiresPermissionBeforeFetchingOneRequestedFrame() async throws {
+        let source = try AgentFixture.screen()
+        let requested = expectation(description: "Injected permission request")
+        var granted = false
+        var displays: [CGDirectDisplayID?] = []
+        let access = ScreenRecordingAccess(isGranted: { granted }, request: { requested.fulfill() })
+        let camera = AgentShotCapture(permission: ScreenshotPermissionGate(access: access), fetch: { display in
+            displays.append(display)
+            return source
+        })
+        XCTAssertFalse(access.requested)
+        XCTAssertTrue(displays.isEmpty)
+        do {
+            _ = try await camera.take(source.display)
+            XCTFail("A denied request cannot return a frame")
+        } catch AgentWorkError.issue(let code, _) {
+            XCTAssertEqual(code, "screen_permission")
+        }
+        await fulfillment(of: [requested], timeout: 2)
+        XCTAssertTrue(displays.isEmpty)
+        granted = true
+        let frame = try await camera.take(source.display)
+        XCTAssertEqual(displays, [source.display])
+        XCTAssertTrue(frame.image === source.image)
+    }
+
     private func loadSource(named filename: String) throws -> String {
         let candidates = candidateSourceURLs(for: filename)
         for url in candidates {

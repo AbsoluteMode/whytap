@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/DynamicIsland/IslandAgentFlowStoreTests.swift
     confirmed_at: 2026-12-19
-related: [2026-10-22-native-agent.md, 2026-12-15-interactive-harness.md]
+related: [2026-10-22-native-agent.md, 2026-12-15-interactive-harness.md, 2026-12-26-agent-local-requests.md, 2026-12-26-agent-live.md]
 ---
 
 # A compact check for completed Agent actions

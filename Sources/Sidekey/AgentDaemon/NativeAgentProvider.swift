@@ -1,4 +1,5 @@
 import Foundation
+import WhytapCaseKit
 
 // WHY: .project-docs/decisions/2026-10-22-native-agent.md
 /// Native HTTP/tool loop; retains the existing controller/voice/island contract.
@@ -205,18 +206,42 @@ final class NativeAgentProvider: CLIProvider {
         }
     }
 
+    /// Use the installed plugin, its live catalog, ordinary authorization
+    /// and broker checks. A refusal ends this turn. Never replay via a model.
+    @MainActor
+    private func quickAnswer(_ request: NativeAgentQuickRequest, tools: NativeAgentTools,
+                             options: AgentRunOptions, events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> String {
+        guard options.onlyTools == nil, options.codexReadOnly == nil else { return request.declined }
+        guard let handler = tools.appControl,
+              let operation = NativeAgentAppControl.tool(named: request.operation) else { return request.unavailable }
+        if case .addKey = request.intent, !operation.writes { return request.declined }
+        if request.intent == .whichProject && !options.allowActions { return request.declined }
+        let arguments = request.arguments
+        if operation.writes {
+            let json = String(decoding: try JSONEncoder().encode(arguments), as: UTF8.self)
+            let call = NativeAgentToolCall(id: UUID().uuidString, name: NativeAgentAppControl.toolName,
+                                          arguments: ["operation": operation.name, "arguments": json])
+            guard try await authorize(call, operation: operation, tools: tools, options: options, events: events)
+            else { return request.declined }
+        }
+        try Task.checkCancellation()
+        try options.checkLiveTurn()
+        events.yield(.toolExecuting(tool: NativeAgentAppControl.toolName, label: NativeAgentAppControl.label(operation.name)))
+        let result = await handler(AppControlRequest(operation.operation, arguments: arguments))
+        try Task.checkCancellation()
+        try options.checkLiveTurn()
+        tools.work?.remember(operation.operation, response: result, preservingWorkingCopy: true)
+        return request.answer(result)
+    }
+
     @MainActor
     private func runTurn(prompt: String, resumeSessionID: String?, options: AgentRunOptions,
                          continuation: AsyncStream<AgentSSEEvent>.Continuation) async throws {
         try Task.checkCancellation()
+        try options.checkLiveTurn()
         guard let modelID = options.model, !modelID.isEmpty else {
             throw NativeAgentError.message("Choose a model in Settings → Features → Agent.")
         }
-        let key: String?
-        do { key = try options.nativeAPIKey(keys: keys, routing: routing) }
-        catch FeatureRouteError.missingKey {
-            throw NativeAgentError.message("Check the selected model provider’s API key in Settings → Keys & models.")
-        } catch { throw NativeAgentError.message("Choose a model in Settings → Features → Agent.") }
         guard options.openCodeModelSpec?.toolCall != false else { throw NativeAgentError.message("This model does not support tools. Choose a tool-capable model in Settings → Features → Agent.") }
         let directory = try options.workingDirectory ?? workspace()
         let route = options.conversationRoute(model: modelID)
@@ -231,6 +256,13 @@ final class NativeAgentProvider: CLIProvider {
         let appControl = self.appControl()
         var tools = NativeAgentTools(directory: directory, allowActions: options.allowActions, keys: keys,
                                      tavily: TavilySearch(http: http), appControl: appControl)
+        // A Live correction needs its interrupted context on the ordinary route.
+        let request = options.interruptedUtterance == nil ? NativeAgentQuickRequest(prompt: prompt) : nil
+        let key: String?
+        do { key = request == nil ? try options.nativeAPIKey(keys: keys, routing: routing) : nil }
+        catch FeatureRouteError.missingKey {
+            throw NativeAgentError.message("Check the selected model provider’s API key in Settings → Keys & models.")
+        } catch { throw NativeAgentError.message("Choose a model in Settings → Features → Agent.") }
         // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
         try options.checkLiveTurn()
         let work = appControl == nil ? nil : AgentWorkspace.installed?.begin(
@@ -238,6 +270,18 @@ final class NativeAgentProvider: CLIProvider {
         tools.work = work
         tools.liveTurn = options.liveTurn
         defer { work?.finish() }
+        let turn = work?.turnID ?? UUID().uuidString
+        continuation.yield(.started(turnId: turn, requestId: turn, sessionId: conversation.id))
+        if let request {
+            let answer = try await quickAnswer(request, tools: tools, options: options, events: continuation)
+            try Task.checkCancellation()
+            try options.checkLiveTurn()
+            try? conversation.append(user: prompt, assistant: answer, directory: directory)
+            lock.withLock { sessionID = conversation.id }
+            continuation.yield(.finalAnswer(text: answer))
+            continuation.yield(.done(sources: []))
+            return
+        }
         let memoryURL = directory.appendingPathComponent(AgentDaemonWorkingDirectory.memoryFileName)
         let handle = try? FileHandle(forReadingFrom: memoryURL)
         let memory = (try? handle?.read(upToCount: 16_000)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) } ?? ""
@@ -270,8 +314,6 @@ final class NativeAgentProvider: CLIProvider {
         model.objectReferences = work?.referencePrompt ?? ""
         model.builtInSearch = search.isBuiltIn
         model.reasoningRefusals = reasoningRefusals
-        let turn = work?.turnID ?? UUID().uuidString
-        continuation.yield(.started(turnId: turn, requestId: turn, sessionId: conversation.id))
         // Completion is one validated tool object, never free text beside cards.
         // The terminal tool also works on endpoints without response_format.
         // WHY: .project-docs/decisions/2026-10-22-native-agent.md (Structured completion)
@@ -690,7 +732,7 @@ final class NativeAgentProvider: CLIProvider {
     Its answer must directly address the question, including uncertainty or a necessary question;
     never return only source headings or ask the user to read links for the answer.
     Use unverified when available evidence cannot confirm the fact; explain what is missing.
-    Use needs_clarification only when essential information must come from the user.
+    Use needs_clarification only when essential information must come from the user. Ask just the question without a status heading.
     Finish after all tools have completed. Free text outside finish_answer is not a final answer.
     Simple timeless questions need no evidence tools; finish directly. Search the web for current external facts,
     normally one search and at most two; cite the supporting URLs. Without web search, say so

@@ -1,328 +1,172 @@
 import SwiftUI
 
-enum IslandUpdateAvailablePillStyle {
-    /// SF Symbol shown in the compact pill when the update is available
-    /// but not yet downloaded. Matches the downloading icon family.
-    static let availableSystemImage = "arrow.down.circle"
-    /// SF Symbol shown in the compact pill while Sparkle is still
-    /// downloading the update. Hollow circle keeps it visibly distinct
-    /// from the readyToInstall checkmark.
-    static let downloadingSystemImage = "arrow.down.circle"
-    /// SF Symbol shown in the compact pill once the update has been
-    /// downloaded and Sparkle is waiting for the user to install.
-    static let readyToInstallSystemImage = "checkmark.circle.fill"
-    /// Hover-expanded primary action — Download (for .available stage).
-    static let downloadActionSystemImage = "arrow.down.circle.fill"
-    /// Hover-expanded secondary action — ✕ Not now (for .available stage).
-    /// Hides the pill until the next launch; Settings keeps an Update button.
-    /// Nothing is skipped in Sparkle.
-    static let skipActionSystemImage = "xmark"
-    static let restartActionSystemImage = "arrow.clockwise"
-    static let actionSpacing: CGFloat = 5
-    static let actionButtonSize: CGFloat = 24
-    static let actionIconFrameSize: CGFloat = 12
-    static let primaryActionIconFontSize: CGFloat = 11.5
-    static let secondaryActionIconFontSize: CGFloat = 12.6
-    static let actionStrokeLineWidth: CGFloat = 0.85
-}
-
-/// Stage-tag used by the SwiftUI layer to switch rendering without
-/// importing the `PendingUpdate.Stage` enum (whose `available` and
-/// `readyToInstall` cases carry closures, which is awkward for view
-/// equality and previews).
-///
-/// `IslandView` derives this from `PendingUpdate.stage`; tests construct
-/// it directly.
 enum IslandUpdateAvailablePillStage: Equatable {
-    /// Update discovered; download not yet started. Pill shows «Update»
-    /// with [Update ↓] [✕ Not now] in hover-expanded layout.
-    case available
-    /// Download (and the brief auto-install that follows) in progress.
-    /// Compact-only, ICON-ONLY (no text); no hover actions.
-    case downloading
-    /// Download complete; restart was deferred or restored from an earlier session.
-    case readyToInstall
-}
+    case available, downloading, readyToInstall
 
-/// Right-band slot rendered in the Dynamic Island when
-/// `AppState.updateAvailable` is set and no meeting layer is active.
-///
-/// Visual stages, driven by `stage`:
-///   - `.available` — compact download icon + «Update» label. Hover-
-///     expanded layout shows [Update ↓] [✕ Not now].
-///   - `.downloading` — compact-only, ICON-ONLY (no text — "Updating" breaks
-///     ugly in the ~70pt right band). Covers the download AND the brief
-///     auto-install that follows. Hover-expanded layout shows the same
-///     compact body because the user has nothing to act on.
-///   - `.readyToInstall` — Ready label, with Restart / Later on hover.
-///
-/// Callbacks are stored as plain closures so they can be invoked
-/// directly from `IslandUpdateAvailablePillTests` without ViewInspector.
-/// Wiring lives in `IslandView` — see the `IslandWrapRow` ZStack layer
-/// that pipes `PendingUpdate.startDownload` / `.hide` into
-/// `onDownload` / `onSkip`.
-struct IslandUpdateAvailablePill: View {
-    /// `SUAppcastItem.displayVersionString` (e.g. "1.2.3") forwarded
-    /// from `PendingUpdate.displayVersion`.
-    let displayVersion: String
-
-    let stage: IslandUpdateAvailablePillStage
-
-    /// Driven from the Dynamic Island's hover-expanded state. Honoured
-    /// for `.available` and `.readyToInstall`. Downloads have no actions.
-    let hoverExpanded: Bool
-
-    /// Invoked when the user taps the download affordance in
-    /// `.available` stage. Wiring should call `PendingUpdate.startDownload()`.
-    /// A single tap also installs and relaunches if the app stays idle.
-    let onDownload: () -> Void
-
-    /// Invoked when the user taps ✕ ("Not now") in `.available` stage.
-    /// Wiring should call `PendingUpdate.hide()`: the pill hides until the
-    /// next launch and Settings keeps offering the update.
-    let onSkip: () -> Void
-
-    var onInstall: () -> Void = {}
-    var onLater: () -> Void = {}
-    var restartDeferralReason: String? = nil
-    var hitBridge: IslandHoverHitBridge? = nil
-
-    // MARK: - Testable computed properties
-
-    /// Primary text label for the compact pill. `.downloading` is empty:
-    /// the word "Updating" breaks ugly in the ~70pt right band ("U"/"pdating"),
-    /// so the download/auto-install phase is icon-only.
-    var primaryLabel: String {
+    init(_ stage: PendingUpdate.Stage) {
         switch stage {
+        case .available: self = .available
+        case .downloading: self = .downloading
+        case .readyToInstall: self = .readyToInstall
+        }
+    }
+
+    var primaryLabel: String {
+        switch self {
         case .available: "Update"
         case .downloading: ""
-        case .readyToInstall: "Ready"
+        case .readyToInstall: "Restart"
         }
     }
+}
 
-    /// Whether the hover-expanded layout should show a download affordance.
-    var showsDownloadAffordance: Bool {
-        hoverExpanded && stage == .available
+/// All rectangles are in bottom-left coordinates. The host reserves five
+/// points above the face so the close button can straddle the top arc.
+// WHY: docs/DESIGN.md — Update actions and first mouse.
+struct IslandUpdateGeometry: Equatable {
+    let stage: IslandUpdateAvailablePillStage
+    let mirrored: Bool
+    static let width: CGFloat = 88
+    static let height: CGFloat = 38
+    static let closeSize: CGFloat = 22
+    static let canvas = CGSize(width: 100, height: 43)
+
+    func close(in face: CGRect) -> CGRect {
+        guard stage != .downloading else { return .null }
+        return CGRect(x: face.midX + (mirrored ? -39 : 39) - Self.closeSize / 2,
+                      y: face.midY + 13 - Self.closeSize / 2,
+                      width: Self.closeSize, height: Self.closeSize)
     }
 
-    /// Whether the hover-expanded layout should show a restart affordance.
-    var showsRestartAffordance: Bool {
-        hoverExpanded && stage == .readyToInstall
+    /// The same visible shapes are used for window routing, rollover and
+    /// captured presses. The disc owns every point where the two overlap.
+    static func contains(_ point: CGPoint, in rect: CGRect) -> Bool {
+        guard rect.contains(point) else { return false }
+        let radius = rect.height / 2
+        let dx = max(0, abs(point.x - rect.midX) - (rect.width / 2 - radius))
+        return hypot(dx, point.y - rect.midY) <= radius
     }
+
+    func action(at point: CGPoint, in face: CGRect) -> IslandHoverHitTargetID.UpdateAction? {
+        guard stage != .downloading else { return nil }
+        if Self.contains(point, in: close(in: face)) { return stage == .available ? .skip : .later }
+        if Self.contains(point, in: face) { return stage == .available ? .download : .install }
+        return nil
+    }
+}
+
+struct IslandUpdateAvailablePill: View {
+    let displayVersion: String
+    let geometry: IslandUpdateGeometry
+    let onDownload: () -> Void
+    let onSkip: () -> Void
+    let onInstall: () -> Void
+    let onLater: () -> Void
+    let restartDeferralReason: String?
+    let hitBridge: IslandHoverHitBridge
+    @State private var hovered: IslandHoverHitTargetID.UpdateAction?
+
+    private var ready: Bool { geometry.stage == .readyToInstall }
 
     var body: some View {
-        Group {
-            if let hitBridge {
-                content.islandHoverHitRegion(bridge: hitBridge, surface: .update)
-            } else { content }
-        }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if showsDownloadAffordance {
-            expandedDownloadBody
-        } else if showsRestartAffordance {
-            expandedRestartBody
-        } else {
-            compactBody
-        }
-    }
-
-    private var compactBody: some View {
-        HStack(spacing: 4) {
-            // `.downloading` shows a continuously-spinning loader (a render-
-            // server rotation that survives the download-time main-thread
-            // stalls — see `IslandUpdateSpinner`); the other stages show a
-            // static SF Symbol. Both occupy the same 16pt icon slot so the
-            // pill width does not jump between stages.
-            if stage == .downloading {
+        let size = IslandUpdateGeometry.canvas
+        let face = CGRect(x: (size.width - IslandUpdateGeometry.width) / 2, y: 0,
+                          width: IslandUpdateGeometry.width, height: IslandUpdateGeometry.height)
+        let close = geometry.close(in: face)
+        ZStack(alignment: .bottom) {
+            if geometry.stage == .downloading {
+                // Retain the render-server animation during Sparkle's main-thread work.
                 IslandUpdateSpinner()
                     .frame(width: 16, height: 16)
+                    .frame(width: face.width, height: face.height)
+                    .background(EdgePanelSurface(capsule: true))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Downloading update, version \(displayVersion)")
+                    .allowsHitTesting(false)
             } else {
-                Image(systemName: compactIcon)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            // Render the label only when non-empty: `.downloading` is
-            // icon-only, and laying out an empty Text would add stray padding
-            // and an empty a11y node in the narrow band.
-            if !primaryLabel.isEmpty {
-                Text(primaryLabel)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(compactAccessibilityLabel)
-        .accessibilityActions {
-            switch stage {
-            case .available:
-                Button("Update", action: onDownload)
-                Button("Not now", action: onSkip)
-            case .readyToInstall:
-                Button("Restart to update", action: onInstall)
-                Button("Later", action: onLater)
-            case .downloading:
-                EmptyView()
+                let primary: IslandHoverHitTargetID.UpdateAction = ready ? .install : .download
+                let secondary: IslandHoverHitTargetID.UpdateAction = ready ? .later : .skip
+                let reason = ready ? restartDeferralReason : nil
+                IslandUpdatePillAction(title: geometry.stage.primaryLabel, isClose: false,
+                    hovered: hovered == primary, hitBridge: hitBridge, target: primary,
+                    action: ready ? onInstall : onDownload)
+                    .accessibilityLabel(ready ? "Restart to update" : "Update")
+                    .accessibilityValue("Version \(displayVersion)")
+                    .accessibilityHint(reason ?? "")
+                    .help(reason ?? (ready ? "Restart to apply the downloaded update" : "Download version \(displayVersion)"))
+                    .disabled(reason != nil)
+                    // A temporary deferral invalidates a held Restart even if
+                    // the activity ends before mouse-up. Leave Later in place.
+                    .id(reason != nil)
+
+                IslandUpdatePillAction(title: ready ? "Later" : "Not now", isClose: true,
+                    hovered: hovered == secondary, hitBridge: hitBridge, target: secondary,
+                    action: ready ? onLater : onSkip)
+                    .help(ready ? "Later" : "Not now")
+                    .accessibilityHint(ready ? "Cancel this installation." : "Hide until the next launch.")
+                    .offset(x: close.midX - face.midX, y: -close.minY)
             }
         }
-        .accessibilityHint(restartDeferralReason ?? "")
-        .help(restartDeferralReason ?? compactAccessibilityLabel)
-    }
-
-    private var compactIcon: String {
-        switch stage {
-        case .available:
-            IslandUpdateAvailablePillStyle.availableSystemImage
-        case .downloading:
-            IslandUpdateAvailablePillStyle.downloadingSystemImage
-        case .readyToInstall:
-            IslandUpdateAvailablePillStyle.readyToInstallSystemImage
-        }
-    }
-
-    private var compactAccessibilityLabel: String {
-        switch stage {
-        case .available:
-            "Update available, version \(displayVersion)"
-        case .downloading:
-            "Downloading update, version \(displayVersion)"
-        case .readyToInstall:
-            "Update ready, version \(displayVersion)"
-        }
-    }
-
-    /// The close action hides this reminder for the current launch only.
-    private var expandedDownloadBody: some View {
-        HStack(spacing: IslandUpdateAvailablePillStyle.actionSpacing) {
-            IslandUpdatePillAction(
-                label: "Update",
-                systemImage: IslandUpdateAvailablePillStyle.downloadActionSystemImage,
-                role: .primary,
-                hitBridge: hitBridge, hitAction: .download,
-                action: {
-                    onDownload()
-                }
-            )
-            IslandUpdatePillAction(
-                label: "Not now",
-                systemImage: IslandUpdateAvailablePillStyle.skipActionSystemImage,
-                role: .secondary,
-                hitBridge: hitBridge, hitAction: .skip,
-                action: {
-                    onSkip()
-                }
-            )
-        }
+        .frame(width: size.width, height: size.height, alignment: .bottom)
+        .islandHoverHitRegion(bridge: hitBridge, surface: .update)
+        .onReceive(hitBridge.updateHover) { hovered = $0 }
         .accessibilityElement(children: .contain)
-    }
-
-    private var expandedRestartBody: some View {
-        HStack(spacing: IslandUpdateAvailablePillStyle.actionSpacing) {
-            IslandUpdatePillAction(
-                label: "Restart to update",
-                systemImage: IslandUpdateAvailablePillStyle.restartActionSystemImage,
-                role: .primary,
-                hitBridge: hitBridge, hitAction: .install,
-                action: onInstall
-            )
-            .help(restartDeferralReason ?? "Restart to apply the downloaded update")
-            IslandUpdatePillAction(
-                label: "Later",
-                systemImage: IslandUpdateAvailablePillStyle.skipActionSystemImage,
-                role: .secondary,
-                hitBridge: hitBridge, hitAction: .later,
-                action: onLater
-            )
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityHint(restartDeferralReason ?? "")
     }
 }
 
-/// Internal icon action button used by `IslandUpdateAvailablePill`'s
-/// hover-expanded layout. Sized to fit two side-by-side actions inside the
-/// 70pt right band.
-///
-/// Native window dispatch receives first mouse while the app is inactive.
-/// Button retains keyboard and accessibility activation; one owned mouse
-/// sequence bypasses the unreliable inactive SwiftUI gesture bridge.
-// WHY: docs/DESIGN.md — Update actions and first mouse.
 private struct IslandUpdatePillAction: View {
-    enum Role { case primary, secondary }
-
-    let label: String
-    let systemImage: String
-    let role: Role
-    let hitBridge: IslandHoverHitBridge?
-    let hitAction: IslandHoverHitTargetID.UpdateAction
+    let title: String
+    let isClose: Bool
+    let hovered: Bool
+    let hitBridge: IslandHoverHitBridge
+    let target: IslandHoverHitTargetID.UpdateAction
     let action: () -> Void
     @FocusState private var focused: Bool
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        Group {
-            if let hitBridge, enabled {
-                button.islandHoverHitTarget(bridge: hitBridge, id: .init(update: hitAction),
-                    context: hitBridge.context, action: action)
-            } else { button }
-        }
-    }
-
-    private var button: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-            .font(.system(
-                size: iconFontSize,
-                weight: .bold,
-                design: .rounded
-            ))
-            .foregroundStyle(.white.opacity(role == .primary ? 0.96 : 0.82))
-            .frame(
-                width: IslandUpdateAvailablePillStyle.actionIconFrameSize,
-                height: IslandUpdateAvailablePillStyle.actionIconFrameSize
-            )
-            .frame(
-                width: IslandUpdateAvailablePillStyle.actionButtonSize,
-                height: IslandUpdateAvailablePillStyle.actionButtonSize
-            )
+            if isClose {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .frame(width: IslandUpdateGeometry.closeSize, height: IslandUpdateGeometry.closeSize)
+                    .contentShape(Circle())
+            } else {
+                Text(title).font(.system(size: 13.5, weight: .semibold))
+                    .frame(width: IslandUpdateGeometry.width, height: IslandUpdateGeometry.height)
+                    .contentShape(Capsule())
+            }
         }
-        .buttonStyle(IslandUpdatePillActionStyle(primary: role == .primary, focused: focused))
+        .buttonStyle(IslandUpdatePillActionStyle(isClose: isClose, hovered: hovered, focused: focused))
         .focused($focused)
         .focusEffectDisabled()
-        .accessibilityLabel(label)
+        .accessibilityLabel(title)
+        .islandHoverHitTarget(bridge: hitBridge, id: .init(update: target), context: hitBridge.context, action: action)
     }
-
-    private var iconFontSize: CGFloat {
-        switch role {
-        case .primary:
-            IslandUpdateAvailablePillStyle.primaryActionIconFontSize
-        case .secondary:
-            IslandUpdateAvailablePillStyle.secondaryActionIconFontSize
-        }
-    }
-
 }
 
-private struct IslandUpdatePillActionStyle: ButtonStyle {
-    let primary: Bool
+struct IslandUpdatePillActionStyle: ButtonStyle {
+    let isClose: Bool
+    let hovered: Bool
     let focused: Bool
-    @State private var hovered = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.islandHoverNativePressed) private var nativePressed
 
     func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed || nativePressed
-        let fill = hovered ? (focused ? 0.32 : 0.26) : focused ? 0.29 : primary ? 0.18 : 0.08
-        let opacity = enabled ? (pressed ? 0.36 : fill) : 0.04
-        return configuration.label
-            .background(Circle().fill(.white.opacity(opacity)))
-            .overlay(Circle().strokeBorder(.white.opacity(primary ? 0.28 : 0.18),
-                lineWidth: IslandUpdateAvailablePillStyle.actionStrokeLineWidth))
-            .contentShape(Rectangle())
-            .opacity(enabled ? 1 : 0.4)
-            .onHover { hovered = enabled && $0 }
-            .onChange(of: enabled) { _, value in if !value { hovered = false } }
+        let pressed = enabled && (configuration.isPressed || nativePressed)
+        let lit = enabled && (hovered || pressed)
+        let highlight = Color.white.opacity(pressed ? 0.68 : 0.96)
+        configuration.label
+            .foregroundStyle(lit ? Color.black.opacity(0.92) : Color.white.opacity(enabled ? 0.98 : 0.42))
+            .background {
+                if isClose {
+                    Circle().fill(Color(white: lit ? (pressed ? 0.72 : 0.96) : 0.075))
+                        .overlay(Circle().strokeBorder(focused && lit ? .black : .white.opacity(focused ? 1 : 0.32),
+                                                   lineWidth: focused ? 1.7 : 0.7))
+                } else {
+                    EdgePanelSurface(capsule: true)
+                    Capsule().fill(lit ? highlight : .white.opacity(focused ? 0.1 : 0))
+                    if focused { Capsule().inset(by: 2).stroke(lit ? .black : .white, lineWidth: 1.6) }
+                }
+            }
     }
 }

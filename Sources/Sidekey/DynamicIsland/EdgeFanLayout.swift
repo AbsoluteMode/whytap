@@ -475,6 +475,7 @@ struct EdgePresentation: Equatable {
     // A pinned editor and other auxiliary rows keep their own controls.
     // Their boundary indicator only reports state and never handles a click.
     var indicator: EdgeFanStatus?
+    var update: IslandUpdateGeometry?
     var displayedFan: EdgeFanStatus? { fan ?? indicator }
     // Reserve the voice frame even while the resting light is showing.
     // Starting a recording must not move the key editor under the pointer.
@@ -490,6 +491,7 @@ struct EdgePresentation: Equatable {
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }
 
     func rowWidth(in width: CGFloat) -> CGFloat {
+        if update != nil { return IslandUpdateGeometry.width }
         if wide { return width }
         return IslandFrameLayout.rightSideWidth
     }
@@ -497,7 +499,8 @@ struct EdgePresentation: Equatable {
     func row(in frame: CGRect) -> CGRect {
         let width = rowWidth(in: frame.width)
         return CGRect(x: leading ? frame.minX : frame.maxX - width,
-                      y: frame.minY, width: width, height: frame.height)
+                      y: update == nil ? frame.minY : frame.maxY - IslandUpdateGeometry.canvas.height,
+                      width: width, height: update == nil ? frame.height : IslandUpdateGeometry.height)
     }
 }
 

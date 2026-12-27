@@ -543,6 +543,10 @@ struct IslandView: View {
         let tools = isHoverExpanded && !isCasePinned && (visibleWing == .hidden || canShareAnswer || canShareProgress)
             && appState.meetingImportStatus == nil && appState.updateAvailable == nil && visibleCaseDecision == nil
         let canOpen = !isHoverExpanded && (!active || standaloneAnswer || inputMode != nil)
+        let update = appState.updateAvailable.flatMap { pending -> IslandUpdateGeometry? in
+            guard !agentSurfaceActive, !isCasePinned, appState.meetingImportStatus == nil else { return nil }
+            return IslandUpdateGeometry(stage: .init(pending.stage), mirrored: edge.side == .left)
+        }
         let timer = appState.meetingRecordingActive
         let indicator = canOpen || tools ? nil : EdgeFanStatus(
             permitsHover: false, recording: timer, dimmed: false, voice: orbMode.isActive ? orbMode : nil,
@@ -561,7 +565,7 @@ struct IslandView: View {
             showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
-            indicator: indicator,
+            indicator: indicator, update: update,
             markOnly: agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? appState.meetingMeter.elapsed : nil,
@@ -969,7 +973,9 @@ struct IslandView: View {
                 IslandCompactRow(
                     compactHeight: compactHeight,
                     showsRow: presentation.showsRow,
-                    showsTriggerOrbs: pillHovering,
+                    updateGeometry: presentation.update,
+                    restartDeferralReason: presentation.update?.stage == .readyToInstall
+                        ? UpdateController.restartDeferralReason(appState) : nil,
                     meetingImport: appState.meetingImportStatus,
                     updateAvailable: appState.updateAvailable,
                     updateHitBridge: hoverHitBridge,
@@ -985,13 +991,15 @@ struct IslandView: View {
                 )
                 .frame(width: rowWidth, height: compactHeight, alignment: .top)
                 .background(alignment: .leading) {
-                    EdgePanelSurface(capsule: true)
-                        .frame(width: rowWidth + activeWingExtension, height: compactHeight)
+                    if presentation.update == nil {
+                        EdgePanelSurface(capsule: true)
+                            .frame(width: rowWidth + activeWingExtension, height: compactHeight)
+                    }
                 }
                 .frame(width: rowWidth, alignment: .leading)
                 .contentShape(Rectangle())
                 .onHover { hovering in
-                    let next = hovering && edgePresentation.showsIsland
+                    let next = hovering && presentation.update == nil && presentation.showsIsland
                         && !hoverHitBridge.blocksPillAfterTodoDrag && IslandHoverPolicy.allowsExpansion(
                         meetingSuggestionActive: appState.meetingSuggestionActive,
                         meetingRecordingActive: appState.meetingRecordingActive,
@@ -1769,24 +1777,6 @@ enum IslandRightBandPriority {
             && !showsDropModeStatus
     }
 
-    /// `true` iff the update pill should render its two actionable icons.
-    /// The reveal follows the island's hover-expanded state, not a tiny
-    /// tracking area on the update pill itself, so hovering anywhere on the
-    /// Dynamic Island opens the same actionable update surface.
-    ///
-    /// Actions are gated additionally on `isActionable`: while Sparkle
-    /// is still downloading there is nothing to act on, so the pill stays
-    /// compact even with the island hover panel open. Actionable stages
-    /// are `.available` (download affordance) and `.readyToInstall`
-    /// (restart affordance).
-    static func showsUpdateActions(
-        hoverExpanded: Bool,
-        showsUpdateAvailable: Bool,
-        isReadyToInstall: Bool,
-        isAvailableToDownload: Bool = false
-    ) -> Bool {
-        hoverExpanded && showsUpdateAvailable && (isReadyToInstall || isAvailableToDownload)
-    }
 }
 
 // MARK: - Compact Edge status
@@ -1798,7 +1788,8 @@ private struct IslandCompactRow: View {
 
     let compactHeight: CGFloat
     let showsRow: Bool
-    let showsTriggerOrbs: Bool
+    let updateGeometry: IslandUpdateGeometry?
+    let restartDeferralReason: String?
     let meetingImport: MeetingImportIslandStatus?
     let updateAvailable: PendingUpdate?
     let updateHitBridge: IslandHoverHitBridge
@@ -1875,40 +1866,6 @@ private struct IslandCompactRow: View {
         hasPriorityOverCase || caseDecision != nil
     }
 
-    private var showsUpdateActions: Bool {
-        IslandRightBandPriority.showsUpdateActions(
-            hoverExpanded: showsTriggerOrbs,
-            showsUpdateAvailable: showsUpdateAvailable,
-            isReadyToInstall: isUpdateReadyToInstall,
-            isAvailableToDownload: isUpdateAvailableToDownload
-        )
-    }
-
-    private var isUpdateReadyToInstall: Bool {
-        guard let stage = updateAvailable?.stage else { return false }
-        if case .readyToInstall = stage { return true }
-        return false
-    }
-
-    private var isUpdateAvailableToDownload: Bool {
-        guard let stage = updateAvailable?.stage else { return false }
-        if case .available = stage { return true }
-        return false
-    }
-
-    /// Stage tag forwarded to the pill. The full `PendingUpdate.Stage`
-    /// carries closures on `.available` and `.readyToInstall`, which is
-    /// awkward for view equality; the pill consumes a closure-free enum
-    /// instead.
-    private var pillStage: IslandUpdateAvailablePillStage {
-        guard let stage = updateAvailable?.stage else { return .downloading }
-        switch stage {
-        case .available: return .available
-        case .downloading: return .downloading
-        case .readyToInstall: return .readyToInstall
-        }
-    }
-
     var body: some View {
         if markOnly && agentResultOnly {
             // The agent wing draws the result over this slot.
@@ -1937,16 +1894,15 @@ private struct IslandCompactRow: View {
                 .contentShape(Capsule())
             }
 
-            if showsUpdateAvailable, let updateAvailable {
+            if showsUpdateAvailable, let updateAvailable, let updateGeometry {
                 IslandUpdateAvailablePill(
                     displayVersion: updateAvailable.displayVersion,
-                    stage: pillStage,
-                    hoverExpanded: showsUpdateActions,
+                    geometry: updateGeometry,
                     onDownload: { updateAvailable.startDownload() },
                     onSkip: { updateAvailable.hide() },
                     onInstall: { updateAvailable.install() },
                     onLater: { updateAvailable.dismiss() },
-                    restartDeferralReason: updateAvailable.restartDeferralReason,
+                    restartDeferralReason: restartDeferralReason,
                     hitBridge: updateHitBridge
                 )
                 .id(updateAvailable.buildVersion)
@@ -1965,7 +1921,8 @@ private struct IslandCompactRow: View {
                 CaseDecisionMark(decision: decision, compactHeight: compactHeight)
             }
         }
-        .frame(width: IslandFrameLayout.rightSideWidth, alignment: .center)
+        .frame(width: showsUpdateAvailable ? IslandUpdateGeometry.width : IslandFrameLayout.rightSideWidth,
+               alignment: .center)
     }
 }
 

@@ -54,7 +54,7 @@ own access even if you are signed in elsewhere. **Back** returns one level.
 | Gmail | Click **Connect**, choose your Google Desktop client JSON and sign in as the project owner | Search threads, read mail and send plain-text email with explicit recipients |
 | Google Calendar | Click **Connect**, choose your Google Desktop client JSON and sign in separately | Read events and check availability |
 | Slack | Copy the manifest, create an internal app from it in your workspace, paste its public Client ID and sign in | Search, read threads and send a message to an existing conversation |
-| Telegram | Import a trusted server, use **Copy prompt** with Claude Code or Codex, or choose **Set up manually** | Read chats and send messages or files if the server supports them |
+| Telegram | Use **Copy prompt** with Claude Code or Codex, or choose **Set up manually** | Read chats and send messages or files if the server supports them |
 | Notion | Click **Connect** and choose your workspace in the browser | Search, read and create a single page in a parent page or data source |
 | Linear | Click **Connect** and authorize Linear in your browser | Find issues, projects and teams, or create an issue |
 | Jira Cloud | Sign in with Atlassian | Search and create issues. The separate API-token option remains read-only |
@@ -71,11 +71,9 @@ label. Before sending, Whytap shows the Slack destination name and ID.
 For Notion or Linear, right-click the service and choose **Connect with
 account label** to name the connection. The Agent can see these labels.
 
-**Import from this Mac** lists detected MCP servers. Check the command or
-address before importing. A local command runs with your Mac permissions.
-If Whytap cannot import a rule, the entry stays unavailable. **Details**
-shows the server preview when available. **Custom MCP server** opens the
-manual form. Your organization can restrict access to any service.
+Choose **Custom MCP server** to enter a command or server address.
+Local commands run with your Mac permissions. Check the command before
+connecting. Existing connections keep their settings.
 Review the [data sent to your model](privacy.md) before connecting.
 
 Your browser may request permission to send or create items. Whytap starts

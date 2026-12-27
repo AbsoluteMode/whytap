@@ -19,7 +19,7 @@ struct ConnectorFieldFeedback: ViewModifier {
 /// The catalog is the only place that dismisses the sheet. A detail page
 /// returns to its immediate parent, including when the user presses Escape.
 enum ConnectorPage: Hashable {
-    case catalog, imports, custom, telegramServer, jiraToken, githubToken
+    case catalog, custom, telegramServer, jiraToken, githubToken
     case service(ConnectorService)
 
     var parent: ConnectorPage? {
@@ -36,7 +36,6 @@ enum ConnectorPage: Hashable {
         switch self {
         case .catalog: return "Add a connector"
         case .service(let service): return service.title
-        case .imports: return "Import from this Mac"
         case .custom: return "Custom MCP server"
         case .telegramServer: return "Telegram server"
         case .jiraToken: return "Jira API token"
@@ -53,7 +52,6 @@ struct AddSourceSheet: View {
     @ObservedObject var controller: SourcesController
     let close: () -> Void
 
-    @State private var scan: SourceImportScan?
     @State private var ghAvailable: Bool?
     @State private var pending: Task<Void, Never>?
     @State private var connecting: ConnectorService?
@@ -69,17 +67,15 @@ struct AddSourceSheet: View {
     @State private var presetProblem: String?
     @State private var input: ServerInput
     @FocusState private var valuesFocused: Bool
-    @State private var expanded: Set<String> = []
 
     init(controller: SourcesController, page: ConnectorPage = .catalog,
-         scan: SourceImportScan? = nil, ghAvailable: Bool = false, remote: Bool = false,
+         ghAvailable: Bool = false, remote: Bool = false,
          close: @escaping () -> Void) {
         self.controller = controller
         self.close = close
         _page = State(initialValue: page)
         _input = State(initialValue: ServerInput(remote: remote, name: page == .telegramServer ? "Telegram" : ""))
         _ghAvailable = State(initialValue: controller.isEnabled ? nil : ghAvailable)
-        _scan = State(initialValue: scan ?? (controller.isEnabled ? nil : SourceImportScan()))
     }
 
     var body: some View {
@@ -111,12 +107,8 @@ struct AddSourceSheet: View {
         .frame(width: 600)
         .background(MacSettingsTheme.bgContent)
         .onDisappear { stopSignIn() }
-        .task {
-            guard controller.isEnabled else { return }
-            scan = await Task.detached(priority: .userInitiated) { MCPConfigImporter().scan() }.value
-        }
-        .task {
-            guard controller.isEnabled else { return }
+        .task(id: page) {
+            guard controller.isEnabled, page == .service(.github), ghAvailable == nil else { return }
             ghAvailable = await Task.detached(priority: .utility) { LoginShellWhich.resolve("gh") != nil }.value
         }
     }
@@ -129,7 +121,6 @@ struct AddSourceSheet: View {
     @ViewBuilder private var content: some View {
         switch page {
         case .catalog: catalog
-        case .imports: foundOnThisMac
         case .custom, .telegramServer: custom
         case .jiraToken: MacCard { presetForm(.jira) }
         case .githubToken: MacCard { presetForm(.github) }
@@ -169,8 +160,6 @@ struct AddSourceSheet: View {
             ConnectorServicePicker(returnFocus: returnFocus, connecting: connecting,
                                    withLabel: { open(.service($0)) }, select: selectService)
             MacCard {
-                link(.imports, title: "Import from this Mac", icon: "square.and.arrow.down")
-                MacRowSeparator()
                 link(.custom, title: "Custom MCP server", icon: "server.rack")
             }
             Text("Read only by default. Your model provider receives results.")
@@ -217,76 +206,6 @@ struct AddSourceSheet: View {
         }
         Task { await controller.add(draft) }
         close()
-    }
-
-    private var importedSummaries: Set<String> { Set(controller.sources.map(\.summary)) }
-
-    // MARK: Found on this Mac
-
-    private var foundOnThisMac: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            MacCard {
-                if let scan {
-                    if scan.candidates.isEmpty {
-                        MacRow(title: "No MCP servers found") { EmptyView() }
-                    }
-                    ForEach(Array(scan.candidates.enumerated()), id: \.element.id) { index, candidate in
-                        if index > 0 { MacRowSeparator() }
-                        candidateRow(candidate)
-                    }
-                } else {
-                    MacRow(title: "Looking for MCP servers…") { ProgressView().controlSize(.small) }
-                }
-            }
-            if let problems = scan?.problems, !problems.isEmpty {
-                Text(problems.joined(separator: "\n"))
-                    .font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.orange)
-                    .padding(.horizontal, 6)
-            }
-        }
-    }
-
-    private func candidateRow(_ candidate: SourceImportCandidate) -> some View {
-        let done = candidate.draft.map { importedSummaries.contains(draftSummary($0)) } ?? false
-        let canImport = candidate.draft != nil && !done
-        let showDetails = expanded.contains(candidate.id)
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                Text(candidate.name).font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text)
-                    .lineLimit(2)
-                Text(candidate.app).font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text2)
-                Spacer()
-                if let draft = candidate.draft {
-                    MacButton(title: done ? "Added" : "Import", style: .tinted, isEnabled: !done) { add(draft) }
-                        .fixedSize()
-                        .accessibilityLabel(done ? "Already added" : "Import \(candidate.name) from \(candidate.app)")
-                } else if !candidate.summary.isEmpty {
-                    MacButton(title: showDetails ? "Hide details" : "Details", style: .ghost) {
-                        if showDetails { expanded.remove(candidate.id) } else { expanded.insert(candidate.id) }
-                    }.fixedSize()
-                }
-            }
-            if (canImport || showDetails) && !candidate.summary.isEmpty {
-                Text(candidate.summary)
-                    .font(.system(size: 11, design: .monospaced)).foregroundStyle(MacSettingsTheme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                if canImport, case .stdio = candidate.draft?.transport {
-                    Text("Runs with your Mac permissions.")
-                        .font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text2)
-                }
-            }
-            if let note = candidate.note, !done {
-                Text(note).font(.system(size: 11.5))
-                    .foregroundStyle(candidate.draft == nil ? MacSettingsTheme.text2 : MacSettingsTheme.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-    }
-
-    private func draftSummary(_ draft: SourceDraft) -> String {
-        SourceRecord(id: "", name: "", kind: draft.kind, transport: draft.transport).summary
     }
 
     // MARK: Services
@@ -339,7 +258,6 @@ struct AddSourceSheet: View {
         fields = [:]
         presetProblem = nil
         ghFailed = false
-        expanded.removeAll()
         input = ServerInput()
         if case .service(let item) = origin { returnFocus = item } else { returnFocus = nil }
         page = parent
@@ -367,16 +285,6 @@ struct AddSourceSheet: View {
 
     private var telegramSetup: some View {
         MacCard {
-            if let scan {
-                let matches = scan.candidates.filter { $0.name.localizedCaseInsensitiveContains("telegram") }
-                ForEach(matches) { candidate in
-                    candidateRow(candidate)
-                    MacRowSeparator()
-                }
-            } else {
-                MacRow(title: "Looking for Telegram servers…") { ProgressView().controlSize(.small) }
-                MacRowSeparator()
-            }
             MacRow(title: "Claude Code or Codex") {
                 MacButton(title: copier.copied ? "Copied" : "Copy prompt", style: .tinted) {
                     copier.copy("Connect Telegram for reading and sending with confirmation.\n\n" + AgentSourcesSection.setupPrompt)

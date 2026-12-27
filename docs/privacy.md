@@ -133,16 +133,16 @@ The entry includes no keystrokes, text or audio.
   Planner content, calendar settings and saved account credentials are included
   inside encrypted backups; external events are fetched again after recovery.
 
-The old Projects catalog, index and workspaces stay unused. To search a
-folder now, add it explicitly in [Agent connectors](agent.md#connectors).
+The old Projects catalog, index and workspaces stay unused. Previously
+connected folders keep their access settings in [Agent connectors](agent.md#connectors).
 
 Whytap keeps each connector's access mode, settings and tool definitions in
 `Application Support/whytap/assistant/sources.json`. Credentials stay in
 Keychain and go to the connector's process environment or its HTTPS headers.
 For custom servers and older presets the Agent model may receive tool descriptions to
 classify tools and suggest a read check. This can incur an API charge.
-The import screen reads local MCP configuration files. A proposal from a
-coding client stays in memory until you review it or quit. Approved Claude
+Opening the connector catalog does not scan other apps’ MCP settings. A
+proposal from a coding client stays in memory until you review it or quit. Approved Claude
 Code and Codex clients can see connector names and status. The setup tools
 provide no access to connector content or credentials. Review each local
 command carefully because it runs with your account's permissions.

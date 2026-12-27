@@ -999,16 +999,15 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
 
 Show each service once. The whole row highlights and takes keyboard focus.
 Connect starts Google client selection or browser sign-in for Linear and
-Notion. A chevron opens a setup page. Local imports and manual MCP
-entry stay below the eight services so a long scan cannot push them away.
+Notion. A chevron opens a setup page. Only manual MCP entry appears below the
+eight services. Telegram offers a setup prompt and manual server entry.
 
 Cancel closes the catalog. On a detail page Back returns one level and
 cancels pending sign-in. Escape always does the same as the visible control.
 Manual Telegram setup and token alternatives for Jira and GitHub have
-their own pages to keep credentials out of the initial view. Slack scopes and unavailable server
-previews expand on request. Commands and addresses stay visible before
-import. Keep access on the connected row and confirm each outgoing action
-separately, including its destination and content.
+their own pages to keep credentials out of the initial view. Slack scopes
+expand on request. Keep access on the connected row and confirm each
+outgoing action separately, including its destination and content.
 
 ### Agent confirmation in the island — 2026-12-13
 

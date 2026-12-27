@@ -34,7 +34,7 @@ extension ConnectorService {
     var supportsDirectLabel: Bool { self == .linear || self == .notion }
 }
 
-/// Keep all eight choices visible above the list of detected MCP servers.
+/// Keep all eight choices visible above manual MCP setup.
 @MainActor
 struct ConnectorServicePicker: View {
     var returnFocus: ConnectorService? = nil

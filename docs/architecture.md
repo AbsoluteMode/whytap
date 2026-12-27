@@ -631,8 +631,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   AddSourceSheet offers browser authorization for Gmail, Google Calendar,
   Slack, Linear, Notion and Jira Cloud. ConnectorPage defines each setup
   page and its parent. Linear and Notion can start directly from the catalog.
-  Imported commands are visible before approval. Rejected entries remain
-  unavailable and can show a redacted preview. ConnectorOAuth uses a short-lived
+  ConnectorOAuth uses a short-lived
   loopback listener, state and PKCE. GoogleConnectorLogin opens the file picker
   directly from Connect and passes the selected Desktop client to sign-in.
   Slack uses a workspace app and the other three register public clients.
@@ -644,12 +643,10 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   uses stateless discovery and a per-call continuation. A Google approval
   card can grant one specific pending call. The opaque state stays local to
   the client and Google. See .project-docs/decisions/2026-12-27-personal-connectors.md.
-  AddSourceSheet also adds MCP
-  servers imported from Claude Code, Claude Desktop, Cursor, Codex and VS Code
-  (MCPConfigImporter, MiniTOML; read only on opening the sheet, nothing written
-  back), GitHub (GitHub's remote MCP server, pasted fine-grained token or the gh
+  AddSourceSheet also offers GitHub (GitHub's remote MCP server, pasted fine-grained token or the gh
   CLI sign-in, always X-MCP-Readonly) and Jira (uvx mcp-atlassian with
-  READ_ONLY_MODE) tiles, and custom stdio/HTTPS servers.
+  READ_ONLY_MODE), plus custom stdio/HTTPS servers. Opening the catalog does
+  not scan other apps’ MCP configurations.
   Existing and approved folder connections still use FolderSource for bounded
   name and text search through one openat/O_NOFOLLOW opener. It accepts only
   regular files and excludes hidden, symlinked, build and credential-like files.

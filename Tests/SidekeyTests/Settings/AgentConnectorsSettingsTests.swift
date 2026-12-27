@@ -132,13 +132,12 @@ final class AgentConnectorsSettingsTests: XCTestCase {
             XCTAssertEqual(ConnectorPage.service(service).navigationLabel, "Back")
             XCTAssertEqual(ConnectorPage.service(service).parent, .catalog)
         }
-        for page in [ConnectorPage.imports, .custom, .telegramServer, .jiraToken] {
+        for page in [ConnectorPage.custom, .telegramServer, .jiraToken] {
             XCTAssertEqual(page.navigationLabel, "Back")
         }
         XCTAssertEqual(ConnectorPage.telegramServer.parent, .service(.telegram))
         XCTAssertEqual(ConnectorPage.jiraToken.parent, .service(.jira))
         XCTAssertEqual(ConnectorPage.githubToken.parent, .service(.github))
-        XCTAssertEqual(ConnectorPage.imports.parent, .catalog)
         XCTAssertEqual(ConnectorPage.custom.parent, .catalog)
     }
 
@@ -146,34 +145,23 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         // Disabled also prevents launching local tools or reading user configs.
         let controller = SourcesController(enabled: false, classifier: nil)
         for dark in [false, true] {
-            let refused = SourceImportCandidate(app: "Codex", name: "telegram", scope: nil, draft: nil,
-                                                 note: "Can’t import Codex approval rules.",
-                                                 preview: .stdio(command: "fixture", arguments: [], directory: nil))
-            let ready = SourceImportCandidate(app: "Claude Code", name: "Telegram Work", scope: nil,
-                                              draft: SourceDraft(name: "Telegram Work", kind: .custom, transport: .stdio(command: "fixture", arguments: [], directory: nil)),
-                                              note: nil, preview: .stdio(command: "fixture", arguments: [], directory: nil))
-            let fixtures: [(String, ConnectorPage, [SourceImportCandidate])] = [
-                ("catalog", .catalog, [refused, ready]),
-                ("telegram", .service(.telegram), [refused]),
-                ("telegram-empty", .service(.telegram), []),
-                ("telegram-import", .service(.telegram), [ready]),
-                ("telegram-manual", .telegramServer, []),
-                ("telegram-remote", .telegramServer, []),
-                ("github", .service(.github), []),
-                ("github-token", .githubToken, []),
-                ("github-no-cli", .service(.github), []),
-                ("jira", .service(.jira), []),
-                ("jira-token", .jiraToken, []),
-                ("slack", .service(.slack), []),
-                ("notion-label", .service(.notion), []),
-                ("linear-label", .service(.linear), []),
-                ("custom", .custom, []),
-                ("imports", .imports, [refused, ready]),
-                ("no-imports", .imports, [])
+            let fixtures: [(String, ConnectorPage)] = [
+                ("catalog", .catalog),
+                ("telegram", .service(.telegram)),
+                ("telegram-manual", .telegramServer),
+                ("telegram-remote", .telegramServer),
+                ("github", .service(.github)),
+                ("github-token", .githubToken),
+                ("github-no-cli", .service(.github)),
+                ("jira", .service(.jira)),
+                ("jira-token", .jiraToken),
+                ("slack", .service(.slack)),
+                ("notion-label", .service(.notion)),
+                ("linear-label", .service(.linear)),
+                ("custom", .custom)
             ]
-            for (name, page, candidates) in fixtures {
+            for (name, page) in fixtures {
                 let sheet = AddSourceSheet(controller: controller, page: page,
-                                           scan: SourceImportScan(candidates: candidates),
                                            ghAvailable: name != "github-no-cli", remote: name == "telegram-remote") {
                     XCTFail("A preview must never dismiss itself")
                 }

@@ -3021,8 +3021,12 @@ Agents get a resolved setup-guide path on every turn.
 Guide: docs/customization/notifications.md. WHY:
 .project-docs/decisions/2026-10-19-script-notifications.md
 
-Tasks opens a compact inline hover list with Return-to-add, click-to-complete/reopen
-and a History mode with completion date/time. TodoHoverModel saves immediately.
+To Do keeps the stable tool ID tasks. Return adds a title, the circle toggles
+completion and History shows completion time. TodoHoverModel saves immediately.
+WindowServer can pick the window behind Edge before its mouse monitor runs.
+EdgeTasksPointerPanel covers just the visible To Do drawer beneath the host
+and forwards missed presses directly to IslandPanel in window coordinates.
+The gaps and the space reserved for previews stay available to other apps.
 Edge and the floating panel each keep a stable scroll binding. They transfer
 the visible task ID on detachment and return. Offscreen status updates preserve
 the offset within a row. Edge caps the height reported by Tasks at the drawer
@@ -3161,28 +3165,18 @@ WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
 Tasks is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
 those and reopens closed ancestors. The island and detached panel share
-a monochrome list. Each row shows the task title above the status and project.
-The folder button opens project selection. Plain titles can use both lines.
-TodoCompactStatus maps recognized labels
-to English in the list, editor, previews and notifications. The saved status
-retains the original text when the user leaves the editor unchanged. TodoTaskPreview.reviewCaption
-keeps the check available in hover previews. The full instruction appears on expansion. Only the existing completion action
-changes task state. Clicking a title opens the
-task in place (TodoHoverModel.opened, one at a time, closed again on every
-opening) with the full instruction, indented steps and actions below them.
-Hover previews are read-only. Add Subtask, Status and Rename work inline.
+a monochrome list. TodoHoverModel.listRows presents only top-level titles.
+The title opens an inline rename field. Hover shows the full title if truncated.
+Projects, steps, status and connector data stay in the archive and are
+accessible to existing integrations.
 `todo set/done/reopen`, `add --parent/
 --status/--json` and whytap_todo_update edit every field. WhytapCaseKit's
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
 WHY: .project-docs/decisions/2026-11-03-todo-tree.md
-Tasks project names live in optional `projects` in the same v1 archive.
-An optional task `project` scopes both lists in TodoHoverModel. TodoFilterButton
-uses a native NSMenu for project and active status. The status predicate
-uses TodoCompactStatus on roots only, leaving their steps attached.
-The compact snapshot covers every active status in the selected project.
-A counter clears the status filter and prioritizes its group, while the
-chevron restores the filter. Filtering does not write to the archive.
+Project names live in optional `projects` in the same v1 archive.
+The separate compact strip uses status groups. Selecting one prioritizes
+its items without changing saved task order.
 TodoTree keeps one project per branch, including completed steps. Title matching is
 local to a project and parent. Source references still match across projects
 so a connector refresh finds a task after a move. Empty projects survive
@@ -3193,17 +3187,11 @@ for plain tasks): source, from, link (https only), ref, summary and a history of
 at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
 first history line); the same source and ref is never added twice, also after
 the task was closed. `todo log` / whytap_todo_log append a history line; a full
-history refuses it (a longer thread is another task). The closed row shows the
-completion control, title and short status. The island previews additional
-details after a short dwell. The detached list uses a native tooltip.
-Both keep the row geometry and the open task unchanged. The project,
-source and sender appear as text in the preview and in the open task.
-The opened task shows summary, history, a plus for adding a step
-and an optional source link. The row and its context menu omit Ask agent in all
-builds. TodoAgentContext.shared rejects attachments and leaves the Agent
+history refuses it (a longer thread is another task). The list omits these details.
+TodoAgentContext.shared rejects attachments and leaves the Agent
 composer closed. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
-Checking services in Tasks (Settings → Features → Tasks → Connectors,
+Checking services in To Do (Settings → Features → To Do → Connectors,
 TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
 the interval (5/15/30/60 minutes), the Claude Code model and the chosen
 integrations with a plain-words rule each (UserDefaults `todo.connectors.*`).

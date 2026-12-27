@@ -103,23 +103,25 @@ final class TasksKeyboardTests: XCTestCase {
         try await settle(panel)
         model.showingHistory = false
         try await settle(panel)
-        XCTAssertFalse(panel.canBecomeKey, "Leaving History must not focus New task")
-        model.showProjects(.move(task.id))
+        XCTAssertFalse(panel.canBecomeKey, "Leaving History must not focus Add a task")
+        model.draft = "Keep this draft"
+        model.beginEditing(.title(task.id))
         try await settle(panel)
-        XCTAssertFalse(panel.canBecomeKey, "A list of project destinations is passive")
-        model.showProjects(nil)
+        XCTAssertTrue(panel.canBecomeKey)
+        model.editor?.text = "Discard this title"
+        model.editor = nil
         try await settle(panel)
-        model.showProjects(.filter)
-        try await settle(panel)
-        XCTAssertTrue(panel.canBecomeKey, "New project is an explicit editing request")
-        model.chooseProject(.unassigned)
-        try await settle(panel)
-        XCTAssertFalse(panel.canBecomeKey, "Picking a project must leave New task inactive")
+        XCTAssertFalse(panel.canBecomeKey, "Cancelling a rename must release the keyboard")
+        XCTAssertEqual(model.tasks.first?.title, "Changed")
+        XCTAssertEqual(model.draft, "Keep this draft")
+        XCTAssertNil(model.opened)
         controller.collapse()
         XCTAssertTrue(panel.contentView is TodoCompactBar)
         XCTAssertFalse(panel.canBecomeKey, "Pointer collapse must not retain keyboard focus")
         controller.expand(first: nil)
         try await settle(panel)
         XCTAssertFalse(panel.canBecomeKey, "Restoring the list must not request the keyboard")
+        XCTAssertEqual(model.draft, "Keep this draft")
+        XCTAssertEqual(model.tasks.first?.title, "Changed")
     }
 }

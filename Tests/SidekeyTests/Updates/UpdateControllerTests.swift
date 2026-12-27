@@ -395,7 +395,7 @@ final class UpdateControllerTests: XCTestCase {
         AppState.shared.updateAvailable?.install()
         XCTAssertEqual(installs, 0)
         XCTAssertFalse(controller.updaterShouldRelaunchApplication(controller.updater))
-        XCTAssertTrue(AppState.shared.updateAvailable?.restartDeferralReason?.contains("Tasks") == true)
+        XCTAssertTrue(AppState.shared.updateAvailable?.restartDeferralReason?.contains("To Do") == true)
         AppState.shared.todoActive = false
         XCTAssertEqual(installs, 0)
         AppState.shared.updateAvailable?.install()

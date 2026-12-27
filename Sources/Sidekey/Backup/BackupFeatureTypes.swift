@@ -13,7 +13,7 @@ enum ArtifactBackupSection: String, Codable, CaseIterable, Identifiable {
         case .meetings: return "Meeting notes"
         case .history: return "Costs"
         case .workspace: return "Dashboards & agent instructions"
-        case .planner: return "Tasks & Calendar"
+        case .planner: return "To Do & Calendar"
         }
     }
 }

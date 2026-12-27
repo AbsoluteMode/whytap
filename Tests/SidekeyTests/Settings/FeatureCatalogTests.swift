@@ -490,7 +490,7 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertEqual(FeatureCatalog.all.map(\.feature), AppFeature.allCases)
         XCTAssertEqual(FeatureCatalog.all.map(\.name),
                        ["Drop", "Agent", "Meeting Notes", "Google search", "Type Helper", "Translate & Subtitles", "Screenshots",
-                        "History", "Display", "Tasks", "Calendar", "Case", "Hover", "Notify", "Dash"])
+                        "History", "Display", "To Do", "Calendar", "Case", "Hover", "Notify", "Dash"])
     }
 
     func testClipsAreTheOnesThatExist() {

@@ -183,8 +183,8 @@ struct FeatureScreens: View {
         case .todo:
             FeatureScreenView(feature: feature, context: context) {
                 IslandToolActions(rows: [
-                    .init(title: "Your tasks", subtitle: "Opens Tasks in the island.",
-                          button: "Open Tasks") { context.environment.openHoverPanel(.tasks) },
+                    .init(title: "Your tasks", subtitle: "Opens To Do in the island.",
+                          button: "Open To Do") { context.environment.openHoverPanel(.tasks) },
                 ])
                 TodoConnectorsSection(model: context.environment.todoConnectors,
                                       copyText: context.environment.copyText)

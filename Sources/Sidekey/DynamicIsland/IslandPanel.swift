@@ -408,6 +408,7 @@ final class IslandPanel: NSPanel {
     private var caseHistoryObservation: AnyCancellable?
     private var pendingCaseAlert: Task<Void, Never>?
     private var caseAlert: CaseHistoryAlertPanel?
+    private var tasksPointerPanel: EdgeTasksPointerPanel?
     private var casePinObservation: AnyCancellable?
     private var casePinID: UUID?
     private var caseClosePress: UUID?
@@ -459,6 +460,7 @@ final class IslandPanel: NSPanel {
 
     private func syncCompanions() {
         guard isShown else { return }
+        syncTasksPointerPanel()
         guard let presentation = edgePresentation else {
             EdgePopupCoordinator.shared.follow(nil)
             return
@@ -481,6 +483,20 @@ final class IslandPanel: NSPanel {
         if let hint = fan?.editHintBounds { cluster.occupied.append(hint) }
         EdgePopupCoordinator.shared.follow(cluster, feedback: presentation.feedback)
     }
+
+    private func syncTasksPointerPanel() {
+        guard isShown, isVisible, !idleHidden, host?.acceptsExpandedHitTesting == true,
+              EdgeTasksPointerPanel.covers(edgePresentation) else {
+            tasksPointerPanel?.dismiss()
+            tasksPointerPanel = nil
+            return
+        }
+        let drawer = hoverPanelHitZone(layout: appliedLayout ?? currentLayout()).drawerFrame
+        let panel = tasksPointerPanel ?? EdgeTasksPointerPanel(frame: drawer)
+        tasksPointerPanel = panel
+        panel.follow(self, drawer: drawer)
+    }
+
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
 
@@ -1277,6 +1293,7 @@ final class IslandPanel: NSPanel {
         ignoresMouseEvents = true
         orderOut(nil)
         isShown = false
+        syncTasksPointerPanel()
     }
 
     func toggle() {
@@ -1510,6 +1527,7 @@ final class IslandPanel: NSPanel {
         guard idleHidden != hidden else { return }
         idleHidden = hidden
         host?.idleHidden = hidden
+        syncTasksPointerPanel()
         refreshMouseEventRouting()
     }
 

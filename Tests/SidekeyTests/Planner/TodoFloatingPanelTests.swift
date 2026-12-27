@@ -81,7 +81,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         }
     }
 
-    func testProjectsInBothHostsWithNativeReturnAndLongNames() async throws {
+    func testNativeReturnAddsAndRenamesTasksWithoutExpandingRowsInBothHosts() async throws {
         _ = NSApplication.shared
         let store = PlannerStore(url: directory.appendingPathComponent("planner.json"))
         let model = TodoHoverModel(store: store)
@@ -99,8 +99,10 @@ final class TodoFloatingPanelTests: XCTestCase {
         func fields(_ view: NSView) -> [NSTextField] {
             (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
         }
-        func submit(_ value: String, in window: NSWindow) async throws {
-            let field = try XCTUnwrap(fields(try XCTUnwrap(window.contentView)).first { $0.isEditable })
+        func submit(_ value: String, in window: NSWindow, prompt: String = "Add a task") async throws {
+            let inputs = fields(try XCTUnwrap(window.contentView)).filter(\.isEditable)
+            let field = try XCTUnwrap(inputs.first { $0.placeholderString == prompt })
+            XCTAssertEqual(inputs.count, prompt == "Add a task" ? 1 : 2)
             XCTAssertTrue(window.makeFirstResponder(field))
             field.stringValue = value
             field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
@@ -108,60 +110,93 @@ final class TodoFloatingPanelTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
             window.makeFirstResponder(nil)
         }
-        model.showProjects(.filter)
-        try await render(source, "projects-first")
-        try await submit("Whytap", in: source)
-        XCTAssertEqual(model.filter, .named("Whytap"))
-        try await render(source, "projects-empty")
-        try await submit("Проверить новый экран", in: source)
-        let id = try XCTUnwrap(model.tasks.first?.id)
-        XCTAssertEqual(model.tasks.first?.project, "Whytap")
-        model.showProjects(.filter)
-        model.projectDraft = "Подготовка материалов для декабрьской встречи"
-        model.createProject()
-        for title in ["Согласовать текст", "Проверить правки в макете", "Подготовить отчёт", "Разослать участникам"] {
-            model.draft = title
-            XCTAssertTrue(model.submit())
-        }
-        let long = model.filter
-        try await render(source, "projects-long")
-        model.showProjects(.filter)
-        try await render(source, "projects-chooser")
-        model.chooseProject(.all)
-        try await render(source, "projects-all")
-        model.chooseProject(.named("Whytap"))
+        try await render(source, "todo-empty")
+        try await submit("Prepare draft", in: source)
+        let id = try XCTUnwrap(model.listRows.first?.id)
+        model.beginEditing(.title(id))
+        try await render(source, "todo-rename")
+        try await submit("Prepare release notes", in: source, prompt: "Task title")
+        XCTAssertEqual(model.tasks.map(\.title), ["Prepare release notes"])
+        XCTAssertNil(model.opened)
+        XCTAssertNil(model.editor)
         controller.detach(from: source.frame, moving: false, leaveIsland: { model.end() })
         source.contentView = nil
         let panel = try XCTUnwrap(controller.panel)
-        XCTAssertEqual(panel.title, "Tasks")
-        try await render(panel, "projects-detached-one")
+        XCTAssertEqual(panel.title, "To Do")
+        try await render(panel, "todo-detached-one")
         let one = panel.frame
-        model.showProjects(.filter)
-        try await render(panel, "projects-detached-chooser")
-        model.chooseProject(long)
-        try await render(panel, "projects-detached-long")
+        XCTAssertEqual(one.height, 98 + 32, accuracy: 1)
+        let long = "Compare the two versions and record the differences in the test report."
+        try await submit(long, in: panel)
+        try await render(panel, "todo-detached-wrapped")
         XCTAssertEqual(panel.frame.maxY, one.maxY)
-        XCTAssertGreaterThanOrEqual(panel.frame.height, one.height)
-        model.chooseProject(.named("Whytap"))
-        try await render(panel, "projects-detached-back")
-        XCTAssertEqual(panel.frame.height, one.height, accuracy: 1)
-        model.toggleOpened(id)
-        try await render(panel, "projects-expanded")
-        model.showProjects(.move(id))
-        try await render(panel, "projects-move")
-        try await submit("Обзор", in: panel)
-        XCTAssertTrue(model.tasks.isEmpty)
-        model.chooseProject(.named("Обзор"))
-        XCTAssertEqual(model.tasks.map(\.id), [id])
-        try await render(panel, "projects-after-move")
+        XCTAssertEqual(panel.frame.height, one.height + 3 + 44, accuracy: 1)
+        let added = try XCTUnwrap(model.tasks.first { $0.title == long })
+        XCTAssertNil(added.project)
+        XCTAssertNil(added.parentID)
+        model.beginEditing(.title(added.id))
+        try await render(panel, "todo-detached-rename")
+        try await submit("Compare versions", in: panel, prompt: "Task title")
+        try await render(panel, "todo-detached-renamed")
+        XCTAssertNil(model.opened)
+        XCTAssertNil(model.editor)
+        XCTAssertEqual(model.tasks.first { $0.id == added.id }?.title, "Compare versions")
+        XCTAssertEqual(panel.frame.height, one.height + 3 + 32, accuracy: 1)
         model.toggle(id)
-        try await render(panel, "projects-after-complete")
         model.showingHistory = true
-        try await render(panel, "projects-history")
+        try await render(panel, "todo-history")
+        XCTAssertEqual(model.listRows.map(\.id), [id])
         XCTAssertLessThanOrEqual(panel.frame.height, one.height)
         model.showingHistory = false
-        try await render(panel, "projects-after-history")
-        XCTAssertEqual(panel.frame.height, one.height, accuracy: 1)
+        try await render(panel, "todo-after-history")
+        XCTAssertEqual(panel.frame.height, one.height + 3 + 32, accuracy: 1)
+        XCTAssertEqual(panel.frame.maxY, one.maxY)
+    }
+
+    func testHistoryIconSwitchesTheListInBothHostsWithoutChangingTasksOrDraft() async throws {
+        _ = NSApplication.shared
+        let url = directory.appendingPathComponent("planner.json")
+        let model = TodoHoverModel(store: PlannerStore(url: url))
+        model.begin()
+        let active = try XCTUnwrap(model.store.addTasks(["Keep open"]).first)
+        let done = try XCTUnwrap(model.store.addTasks(["Archive this"]).first)
+        _ = try model.store.addTasks(["Existing step"], under: done.id)
+        model.toggle(done.id)
+        model.draft = "Unsent draft"
+        let bytes = try Data(contentsOf: url)
+        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
+                                                present: { _ in XCTFail("Unexpected window") })
+        for detached in [false, true] {
+            if detached { model.detach() }
+            let host = NSHostingView(rootView: TodoHoverView(model: model, controller: detached ? nil : controller,
+                                                             floating: detached ? controller : nil, onBack: {}))
+            let window = NSWindow(contentRect: CGRect(x: -21800, y: -21400, width: 310, height: 290),
+                                  styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
+            try await Task.sleep(for: .milliseconds(90))
+            host.layoutSubtreeIfNeeded()
+            for history in [true, false] {
+                // Centre of the 28 pt control at the right of the 26 pt header.
+                let point = host.convert(CGPoint(x: host.bounds.width - 12 - 14, y: 12 + 13), to: nil)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                    window.sendEvent(event)
+                }
+                try await Task.sleep(for: .milliseconds(80))
+                XCTAssertEqual(model.showingHistory, history)
+                XCTAssertEqual(model.listRows.map(\.id), history ? [done.id] : [active.id, done.id])
+                XCTAssertEqual(model.draft, "Unsent draft")
+                XCTAssertNil(model.picker)
+                XCTAssertNil(model.opened)
+                XCTAssertNil(model.editor)
+                XCTAssertEqual(try Data(contentsOf: url), bytes)
+            }
+        }
     }
 
     func testOneDragMovesTheLiveListAndReturnsTheEditorWithoutActivation() async throws {
@@ -180,12 +215,13 @@ final class TodoFloatingPanelTests: XCTestCase {
                                                 present: { _ in presentations += 1 })
         model.begin()
         let parent = try XCTUnwrap(store.addTasks(["Prepare the release notes", "Check screenshots on a small display",
-                                                    "Send the draft for feedback"]).first?.id)
+                                                    "Send the draft for feedback", "Read the comments",
+                                                    "Check the version", "Test the installer"]).first?.id)
         _ = try store.addTasks(["Compare English and Russian copy", "Confirm the version"], under: parent)
-        model.beginEditing(.status(parent))
-        model.editor?.text = "Waiting for screenshots"
-        XCTAssertTrue(model.commitEditor())
-        model.toggleOpened(parent)
+        var existing = try XCTUnwrap(store.archive.tasks.first { $0.id == parent })
+        existing.status = "Waiting for screenshots"
+        XCTAssertTrue(store.saveTask(existing))
+        XCTAssertEqual(model.listRows.count, 6)
         model.draft = "Check the final build"
         var dismissals = 0
         let observation = bridge.dismissals.sink {
@@ -217,8 +253,10 @@ final class TodoFloatingPanelTests: XCTestCase {
         XCTAssertTrue(bridge.todoDrag.begin(CGPoint(x: 125, y: 208), in: source), "Gap below entry")
         bridge.todoDrag.finish()
         XCTAssertGreaterThan(rect.width, 100)
+        XCTAssertTrue(rect.contains(CGPoint(x: source.frame.width / 2, y: 265)))
         XCTAssertEqual(rect.minX, 52, accuracy: 1)
-        let historyHit = bridge.mouseDown(at: CGPoint(x: 251, y: 265), in: source, allowed: true)
+        XCTAssertEqual(rect.maxX, source.frame.width - 12 - 28 - 8, accuracy: 1)
+        let historyHit = bridge.mouseDown(at: CGPoint(x: 284, y: 265), in: source, allowed: true)
         XCTAssertFalse(historyHit, "title drag active: \(bridge.todoDrag.active), rect: \(rect)")
         let origin = CGPoint(x: rect.midX, y: rect.midY)
         XCTAssertTrue(bridge.mouseDown(at: origin, in: source, allowed: true))
@@ -240,7 +278,9 @@ final class TodoFloatingPanelTests: XCTestCase {
         XCTAssertTrue(bridge.consumesPointerSequence)
         let panel = try XCTUnwrap(controller.panel)
         XCTAssertTrue(model.visible && model.detached)
-        XCTAssertEqual(model.opened, parent)
+        XCTAssertNil(model.opened)
+        XCTAssertEqual(model.listRows.count, 6)
+        XCTAssertEqual(model.listRows.first { $0.id == parent }?.task.status, "Waiting for screenshots")
         XCTAssertEqual(model.draft, "Check the final build")
         XCTAssertFalse(activity.contains(false))
         XCTAssertEqual(panel.level, .floating)
@@ -266,7 +306,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         XCTAssertTrue(controller.panel === panel)
         try await render(panel, "floating-310")
         XCTAssertFalse(panel.drag.begin(CGPoint(x: 24, y: 265), in: panel))
-        XCTAssertFalse(panel.drag.begin(CGPoint(x: 255, y: 265), in: panel))
+        XCTAssertFalse(panel.drag.begin(CGPoint(x: 284, y: 265), in: panel))
         XCTAssertFalse(panel.drag.begin(CGPoint(x: 180, y: 220), in: panel))
         XCTAssertTrue(panel.drag.begin(CGPoint(x: 248, y: panel.frame.height - 42), in: panel),
                       "Free space below the header")
@@ -281,6 +321,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         let frame = title.convert(title.bounds, to: nil)
         let grab = CGPoint(x: frame.midX, y: frame.midY)
         XCTAssertEqual(frame.minX, 68, accuracy: 1)
+        XCTAssertEqual(frame.maxX, panel.frame.width - 12 - 28 - 4, accuracy: 1)
         try send(.leftMouseDown, grab)
         XCTAssertTrue(panel.drag.active)
         try await render(panel, "pressed-310")
@@ -308,7 +349,9 @@ final class TodoFloatingPanelTests: XCTestCase {
         XCTAssertEqual(activity.last, true)
         model.begin()
         XCTAssertEqual(model.editor?.text, "Keep this unfinished edit")
-        XCTAssertEqual(model.opened, parent)
+        XCTAssertNil(model.opened)
+        XCTAssertEqual(model.listRows.count, 6)
+        XCTAssertEqual(model.listRows.first { $0.id == parent }?.task.status, "Waiting for screenshots")
         XCTAssertEqual(model.draft, "Check the final build")
         model.editor = nil
         model.showingHistory = true
@@ -388,10 +431,15 @@ final class TodoFloatingPanelTests: XCTestCase {
         try await render(panel, "floating-one-validation")
         XCTAssertGreaterThan(panel.frame.height, 160)
         model.draft = ""
-        model.toggleOpened(rows[0].id)
-        try await render(panel, "floating-one-expanded")
-        XCTAssertGreaterThan(panel.frame.height, 130)
-        model.toggleOpened(rows[0].id)
+        let child = try XCTUnwrap(store.addTasks(["Existing step"], under: rows[0].id).first)
+        model.beginEditing(.title(rows[0].id))
+        try await render(panel, "floating-one-renaming")
+        XCTAssertEqual(panel.frame.height, 130, accuracy: 1)
+        XCTAssertNil(model.opened)
+        XCTAssertEqual(model.listRows.map(\.id), [rows[0].id])
+        model.editor?.text = "Updated title"
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertEqual(store.archive.tasks.first { $0.id == child.id }?.parentID, rows[0].id)
         model.showingHistory = true
         try await render(panel, "floating-empty-history")
         XCTAssertLessThan(panel.frame.height, 150)
@@ -512,7 +560,9 @@ final class TodoFloatingPanelTests: XCTestCase {
         XCTAssertLessThan(panel.frame.height, 180)
         XCTAssertEqual(panel.frame.height, panel.maxSize.height)
         let field = try panel.taskEntryField()
-        XCTAssertGreaterThanOrEqual(field.bounds.width, panel.frame.width - 48)
+        // The editable area excludes the outer insets and the plus. AppKit
+        // can extend the field a couple of points on either side for its bezel.
+        XCTAssertGreaterThanOrEqual(field.bounds.width, panel.frame.width - 2 * 12 - 30 - 10)
         XCTAssertTrue(panel.makeFirstResponder(field))
         field.stringValue = "Capture notes"
         field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
@@ -649,7 +699,7 @@ extension TodoFloatingPanel {
         let inputs = fields(try XCTUnwrap(contentView, file: file, line: line)).filter(\.isEditable)
         XCTAssertEqual(inputs.count, 1, file: file, line: line)
         let input = try XCTUnwrap(inputs.first, file: file, line: line)
-        let prompt = "Type a task and press Return"
+        let prompt = "Add a task"
         XCTAssertEqual(input.placeholderString, prompt, file: file, line: line)
         return input
     }

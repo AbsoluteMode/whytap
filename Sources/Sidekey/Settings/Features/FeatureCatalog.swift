@@ -126,7 +126,7 @@ enum FeatureHotkey: Hashable {
         case .tool(.screenshot): return "Capture an area or press twice for the full screen"
         case .tool(.notifs): return "Open Notify"
         case .tool(.monitor): return "Open Dash"
-        case .tool(.tasks): return "Open Tasks"
+        case .tool(.tasks): return "Open To Do"
         case .tool(.caseVault): return "Open Case"
         case .tool(.clipboard): return "Open History"
         case .tool(.brightness): return "Open Display"
@@ -473,7 +473,7 @@ enum FeatureCatalog {
                     "Convert the PNG on my desktop to JPG",
                     "What’s on my screen? Sum it up",
                     "Search the web for today’s euro to dollar rate",
-                    "Add “call the bank” to Tasks",
+                    "Add “call the bank” to To Do",
                     "Switch Drop to Smart mode",
                 ],
                 examplesTitle: "Things to ask")
@@ -555,14 +555,14 @@ enum FeatureCatalog {
         case .todo:
             return FeatureInfo(
                 feature: feature, name: HoverToolRegistry.info(for: .tasks).title, kind: "Island tool",
-                line: "Quick tasks in the island. The Agent and your coding tools can add to it.",
+                line: "A simple checklist with completed items in History.",
                 video: .todo, hotkeys: [.tool(.tasks)],
                 activation: .islandTools([.tasks]), place: .screen,
-                about: "A short task list in the island. Type a task and press Return; click one to finish it. "
+                about: "Type a task and press Return. Click a circle to finish a task or a title to rename it. "
                     + "The Agent, and coding tools connected to Whytap, can add tasks for you. The list stays on this Mac.",
-                clipCaption: "Add a subtask, see its status, then finish the whole branch.",
+                clipCaption: "Add a task and mark it complete.",
                 examples: [
-                    "Ask the Agent: “Add ‘renew the passport’ to Tasks”",
+                    "Ask the Agent: “Add ‘renew the passport’ to To Do”",
                     "Ask Claude Code or Codex: “Turn my last call into tasks”",
                 ],
                 examplesTitle: "Ways to add tasks")

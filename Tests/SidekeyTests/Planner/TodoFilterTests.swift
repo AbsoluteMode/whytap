@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import WhytapCaseKit
 import XCTest
 @testable import Sidekey
@@ -35,74 +34,68 @@ final class TodoFilterTests: XCTestCase {
         return model
     }
 
-    private func select(_ title: String, on model: TodoHoverModel) throws {
-        let menu = TodoFilterButton.menu(for: model)
-        let item = try XCTUnwrap(menu.item(withTitle: title))
-        XCTAssertTrue(item.isEnabled)
-        menu.performActionForItem(at: menu.index(of: item))
-    }
-
-    func testNativeMenuCombinesSelectionsAndResetsWithoutWrites() throws {
+    func testModelCombinesAndResetsFiltersWithoutWrites() throws {
         let model = try sample()
         let bytes = try Data(contentsOf: url)
         let initial = model.tasks
-        let original = TodoFilterButton.menu(for: model)
         XCTAssertFalse(model.filtersActive)
-        XCTAssertEqual(original.items.filter { $0.state == .on }.map(\.title), ["All projects", "All statuses"])
-        XCTAssertEqual(original.item(withTitle: "Reset filters")?.isEnabled, false)
-        XCTAssertFalse(original.items.contains { $0.title == "All tasks" })
+        XCTAssertEqual(model.filter, .all)
+        XCTAssertNil(model.statusFilter)
         model.draft = "Existing draft"
-        try select("Ready for review", on: model)
+        model.applyFilters(project: model.filter, status: .review)
         XCTAssertTrue(model.filtersActive)
         XCTAssertEqual(model.tasks.map(\.title), ["Edit", "Ship"])
-        try select("Whytap", on: model)
+        model.applyFilters(project: .named("Whytap"), status: model.statusFilter)
         XCTAssertEqual(model.tasks.map(\.title), ["Edit"])
         XCTAssertEqual(model.filterDescription, "Whytap · Ready for review")
-        XCTAssertEqual(TodoFilterButton.menu(for: model).items.filter { $0.state == .on }.map(\.title),
-                       ["Whytap", "Ready for review"])
+        XCTAssertEqual(model.filter, .named("Whytap"))
+        XCTAssertEqual(model.statusFilter, .review)
         let edit = try XCTUnwrap(model.rows.first)
         XCTAssertEqual(edit.childCount, 1)
         model.toggleOpened(edit.id)
         XCTAssertEqual(model.tasks.map(\.title), ["Edit", "Wrap"])
-        try select("In progress", on: model)
+        XCTAssertEqual(model.listRows.map(\.id), [edit.id])
+        model.applyFilters(project: model.filter, status: .work)
         XCTAssertEqual(model.tasks.map(\.title), ["Search"])
-        try select("Needs your action", on: model)
+        model.applyFilters(project: model.filter, status: .action)
         XCTAssertEqual(model.tasks.map(\.title), ["Agent"])
-        try select("Design", on: model)
+        model.applyFilters(project: .named("Design"), status: model.statusFilter)
         XCTAssertTrue(model.tasks.isEmpty)
-        try select("All statuses", on: model)
+        model.applyFilters(project: model.filter, status: nil)
         XCTAssertEqual(model.tasks.map(\.title), ["Ship"])
-        try select("No project", on: model)
+        model.applyFilters(project: .unassigned, status: model.statusFilter)
         XCTAssertEqual(model.tasks.map(\.title), ["Inbox"])
-        try select("Reset filters", on: model)
+        model.applyFilters(project: .all, status: nil)
         XCTAssertEqual(model.tasks, initial)
         XCTAssertFalse(model.filtersActive)
         XCTAssertEqual(model.draft, "Existing draft")
         XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 
-    func testHistoryKeepsProjectAndIgnoresActiveStatusAndStaleMenuCannotMove() throws {
+    func testHistoryIgnoresStatusAndFilterChangesCannotMoveTasks() throws {
         let model = try sample()
         let edit = try XCTUnwrap(model.tasks.first?.id)
         model.toggle(edit)
-        let oldMenu = TodoFilterButton.menu(for: model)
         let bytes = try Data(contentsOf: url)
         model.showProjects(.move(edit))
-        oldMenu.performActionForItem(at: oldMenu.indexOfItem(withTitle: "Design"))
+        model.applyFilters(project: .named("Design"), status: nil)
+        XCTAssertEqual(model.filter, .all)
         XCTAssertEqual(model.picker, .move(edit))
         model.showProjects(nil)
-        try select("Whytap", on: model)
-        try select("In progress", on: model)
+        model.applyFilters(project: .named("Whytap"), status: model.statusFilter)
+        model.applyFilters(project: model.filter, status: .work)
         model.showingHistory = true
         XCTAssertEqual(Set(model.tasks.map(\.title)), ["Edit", "Wrap"])
-        XCTAssertNil(TodoFilterButton.menu(for: model).item(withTitle: "In progress"))
-        try select("Design", on: model)
+        XCTAssertEqual(model.listRows.map(\.id), [edit])
+        XCTAssertEqual(model.statusFilter, .work)
+        XCTAssertEqual(model.filterDescription, "Whytap")
+        model.applyFilters(project: .named("Design"), status: model.statusFilter)
         XCTAssertTrue(model.tasks.isEmpty)
-        try select("Whytap", on: model)
+        model.applyFilters(project: .named("Whytap"), status: model.statusFilter)
         model.showingHistory = false
         XCTAssertEqual(model.tasks.map(\.title), ["Search"])
         XCTAssertEqual(try Data(contentsOf: url), bytes)
-        try select("New project…", on: model)
+        model.showProjects(.filter)
         XCTAssertEqual(model.picker, .filter)
         model.projectDraft = "Testing"
         model.createProject()
@@ -115,7 +108,7 @@ final class TodoFilterTests: XCTestCase {
     func testEachCompactButtonOverridesStatusOnlyAndChevronRestoresFilter() async throws {
         let model = try sample()
         let bytes = try Data(contentsOf: url)
-        try select("Whytap", on: model)
+        model.applyFilters(project: .named("Whytap"), status: model.statusFilter)
         let project = model.tasks
         let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
             screens: { [CGRect(x: -22000, y: -22000, width: 1400, height: 1000)] }, present: { _ in })
@@ -125,7 +118,7 @@ final class TodoFilterTests: XCTestCase {
         let panel = try XCTUnwrap(controller.panel)
         for group: TodoCompactStatus? in [.review, .work, .action, nil] {
             let other: TodoCompactStatus = group == .review ? .work : .review
-            try select(other.title, on: model)
+            model.applyFilters(project: model.filter, status: other)
             XCTAssertEqual(model.tasks.count, 1)
             controller.collapse()
             let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
@@ -146,47 +139,23 @@ final class TodoFilterTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 
-    func testHeaderClickPresentsMenuAndKeepsTheListInBothHosts() async throws {
+    func testRenamingVisibleRootKeepsHiddenStepsAndProjectStatusOnDisk() throws {
         let model = try sample()
-        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
-            screens: { [CGRect(x: -22000, y: -22000, width: 1400, height: 1000)] }, present: { _ in })
-        let frame = CGRect(x: -21800, y: -21400, width: 310, height: 290)
-        defer { controller.dock() }
-        func anchor(in view: NSView) -> TodoFilterAnchor? {
-            if let anchor = view as? TodoFilterAnchor { return anchor }
-            for child in view.subviews { if let found = anchor(in: child) { return found } }
-            return nil
-        }
-        for detached in [false, true] {
-            if detached {
-                controller.detach(from: frame, moving: false, leaveIsland: { model.end() })
-            }
-            let host = NSHostingView(rootView: TodoHoverView(model: model, controller: detached ? nil : controller,
-                                                             floating: detached ? controller : nil, onBack: {}))
-            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-            window.isReleasedWhenClosed = false
-            window.contentView = host
-            defer { window.contentView = nil; window.close() }
-            guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
-            try await Task.sleep(for: .milliseconds(90))
-            host.layoutSubtreeIfNeeded()
-            let trigger = try XCTUnwrap(anchor(in: host))
-            let rect = trigger.convert(trigger.bounds, to: nil)
-            XCTAssertGreaterThanOrEqual(rect.width, 24)
-            var seen: NSMenu?
-            trigger.showMenu = { menu, _, _ in seen = menu }
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: rect.midX, y: rect.midY),
-                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-                window.sendEvent(event)
-            }
-            try await Task.sleep(for: .milliseconds(80))
-            let menu = try XCTUnwrap(seen)
-            menu.performActionForItem(at: menu.indexOfItem(withTitle: detached ? "Ready for review" : "Whytap"))
-            XCTAssertNil(model.picker)
-            XCTAssertEqual(model.filter, .named("Whytap"))
-            XCTAssertEqual(model.rows.count, detached ? 1 : 4)
-        }
+        let root = try XCTUnwrap(model.listRows.first?.task)
+        let before = PlannerStore(url: url).archive.tasks
+        let step = try XCTUnwrap(before.first { $0.parentID == root.id })
+        XCTAssertFalse(model.listRows.contains { $0.id == step.id })
+        model.beginEditing(.title(root.id))
+        model.editor?.text = "Revise the draft"
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertNil(model.opened)
+        let after = PlannerStore(url: url).archive.tasks
+        XCTAssertEqual(after.map(\.id), before.map(\.id))
+        XCTAssertEqual(after.filter { $0.id != root.id }, before.filter { $0.id != root.id })
+        let renamed = try XCTUnwrap(after.first { $0.id == root.id })
+        XCTAssertEqual(renamed.title, "Revise the draft")
+        XCTAssertEqual(renamed.project, root.project)
+        XCTAssertEqual(renamed.status, root.status)
+        XCTAssertFalse(renamed.completed)
     }
 }

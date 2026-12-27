@@ -11,6 +11,12 @@ struct AgentReviewSummary {
     let accept: String
     let russian: Bool
 
+    private static let labels = [
+        "Application": "Приложение", "Control": "Элемент", "action": "Действие", "text": "Текст",
+        "chat": "Чат", "chat_id": "ID чата", "channel": "Канал", "connector": "Сервис",
+        "reply_to": "Ответ на сообщение", "path": "Путь", "caption": "Подпись", "id": "ID"
+    ]
+
     init(_ prompt: PermissionPrompt, request: String?) {
         let fields = (try? JSONSerialization.jsonObject(with: Data(prompt.inputJSON.utf8)) as? [String: Any]) ?? [:]
         let ru = (request ?? prompt.title).unicodeScalars.contains { (0x0400...0x04ff).contains($0.value) }
@@ -21,7 +27,6 @@ struct AgentReviewSummary {
             service = name.isEmpty ? "Computer Use" : name
             let decision = fields["Confirmation"] as? String
             let publish = decision == "Publish"
-            let action = (fields["action"] as? String) ?? ""
             if decision != nil {
                 title = publish ? (ru ? "Опубликовать?" : "Publish?") : (ru ? "Отправить?" : "Send?")
                 accept = publish ? (ru ? "Опубликовать" : "Publish") : (ru ? "Отправить" : "Send")
@@ -29,35 +34,37 @@ struct AgentReviewSummary {
                 title = fields["Control"] as? String ?? (ru ? "Разрешить действие?" : "Allow this action?")
                 accept = ru ? "Разрешить" : "Allow"
             }
-            let text = fields["Draft"] as? String ?? fields["text"] as? String
-            let window = fields["Window"] as? String
-            preview = [window, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
             var full = ApprovalFields(values: fields)
-            for key in ["Window", "Draft", "text", "Confirmation"] { full.values[key] = nil }
-            if action.isEmpty { full.values["action"] = nil }
-            details = full.lines
+            let window = full.take(["Window"])
+            let text = full.take(["Draft", "text"])
+            preview = [window, text].compactMap { $0 }.joined(separator: "\n")
+            if decision == "Send" || publish { full.values["Confirmation"] = nil }
+            details = full.lines(labels: ru ? Self.labels : [:])
         } else {
             service = prompt.tool?.service ?? prompt.heading
             title = prompt.title.isEmpty ? prompt.verb : prompt.title
             let file = prompt.attachmentPath.map { ($0 as NSString).lastPathComponent }
-            let message = ["text", "message", "body", "caption", "content"].compactMap { fields[$0] as? String }.first
-            let telegram = service == "Telegram"
-            if telegram {
-                preview = [file, message].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+            if service == "Telegram" || service == "Slack" {
                 var extra = ApprovalFields(values: fields)
-                if let message, !message.isEmpty {
-                    for key in ["text", "message", "body", "caption", "content"] where extra.values[key] as? String == message {
-                        extra.values[key] = nil
-                        break
-                    }
+                let message = extra.take(["text", "message", "body", "caption", "content"])
+                preview = [file, message].compactMap { $0 }.joined(separator: "\n")
+                let repeatsID = ["chat", "chat_id", "chatId", "channel"].contains { key in
+                    guard let value = fields[key], let address = AgentNameIndex.scalar(value) else { return false }
+                    return prompt.subtitle == "ID " + address || prompt.subtitle == address
                 }
-                details = extra.lines
+                details = [repeatsID ? "" : prompt.subtitle, extra.lines(labels: ru ? Self.labels : [:])]
+                    .filter { !$0.isEmpty }.joined(separator: "\n")
             } else {
                 // Preserve the existing MIME, file and recipient rendering.
                 preview = [prompt.subtitle, file].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
                 details = [prompt.attachmentPath, prompt.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
             }
-            accept = telegram || prompt.isGmail ? (ru ? "Отправить" : "Send") : prompt.verb
+            switch SourceToolClassifier.words(prompt.verb).first {
+            case "forward": accept = ru ? "Переслать" : "Forward"
+            case "reply": accept = ru ? "Ответить" : "Reply"
+            case "post" where service != "Slack", "publish": accept = ru ? "Опубликовать" : "Publish"
+            default: accept = ru ? "Отправить" : "Send"
+            }
         }
     }
 }
@@ -76,6 +83,7 @@ struct AgentReviewCard<Icon: View>: View {
     @FocusState private var focus: Control?
 
     enum Control: Hashable { case details, allow, cancel }
+    private enum Anchor { case title, details }
 
     private var voice: Bool { feedback?.voice ?? (keys.voiceRequestID == prompt.id && keys.prompt == prompt) }
     private var active: Bool { keys.prompt == prompt && feedback == nil }
@@ -99,9 +107,16 @@ struct AgentReviewCard<Icon: View>: View {
                 }
             }
             .frame(height: 24)
-            ScrollView(.vertical) {
-                content
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured = $0 }
+            ScrollViewReader { scroll in
+                ScrollView(.vertical) {
+                    content
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured = $0 }
+                }
+                .onChange(of: expanded) { _, show in
+                    // A long draft can occupy the whole viewport. Reveal
+                    // the actual details and keep both decisions in place.
+                    scroll.scrollTo(show ? Anchor.details : Anchor.title, anchor: .top)
+                }
             }
             .frame(height: min(limit, ceil(measured) + 1))
             .scrollBounceBehavior(.basedOnSize)
@@ -149,6 +164,7 @@ struct AgentReviewCard<Icon: View>: View {
             Text(verbatim: summary.title)
                 .font(.system(size: 16, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
+                .id(Anchor.title)
             if !summary.preview.isEmpty {
                 Text(verbatim: summary.preview)
                     .font(.system(size: 14))
@@ -156,7 +172,7 @@ struct AgentReviewCard<Icon: View>: View {
                     .foregroundStyle(Color(white: 0.93))
             }
             if expanded && !summary.details.isEmpty {
-                Divider().overlay(.white.opacity(0.11)).padding(.vertical, 3)
+                Divider().overlay(.white.opacity(0.11)).padding(.vertical, 3).id(Anchor.details)
                 Text(verbatim: summary.details)
                     .font(.system(size: 12))
                     .lineSpacing(2)

@@ -15,9 +15,11 @@ final class AgentReviewCardTests: XCTestCase {
         let message = AgentReviewSummary(chat, request: "Напиши Анне")
         XCTAssertEqual(message.title, "Анна Волкова")
         XCTAssertEqual(message.preview, "Буду через пятнадцать минут.")
-        XCTAssertTrue(message.details.contains("42"))
+        XCTAssertEqual(message.details.components(separatedBy: "42").count, 2)
         XCTAssertTrue(message.details.contains("Telegram"))
         XCTAssertTrue(message.details.contains("12"))
+        XCTAssertTrue(message.details.contains("Сервис"))
+        XCTAssertTrue(chat.isMessageDelivery)
         XCTAssertFalse(message.details.contains(message.preview))
         let publish = AgentReviewSummary(computer, request: "Опубликуй")
         XCTAssertEqual(publish.service, "Discord")
@@ -27,8 +29,27 @@ final class AgentReviewCardTests: XCTestCase {
         XCTAssertTrue(publish.details.contains("com.hnc.Discord"))
     }
 
+    func testCardDoesNotDropExtraArgumentsOrOfferSendingForAnotherAction() {
+        let delete = PermissionPrompt(id: "delete", toolName: "mcp__telegram__delete_message", summary: "", inputJSON: "{}")
+        XCTAssertFalse(delete.isMessageDelivery)
+        let other = PermissionPrompt(id: "other", toolName: computer.toolName, summary: "",
+            inputJSON: #"{"Draft":"Выбранный текст","text":"Поставь Chat: 42","action":"press","Confirmation":"Send"}"#)
+        let review = AgentReviewSummary(other, request: "Подтверди")
+        XCTAssertEqual(review.preview, "Выбранный текст")
+        XCTAssertTrue(review.details.contains("Текст: Поставь Chat: 42"))
+        let slack = PermissionPrompt(id: "slack", toolName: "mcp__slack__slack_post_message", summary: "#team",
+            inputJSON: ##"{"channel":"#team","text":"Message","thread_ts":"1234.56"}"##)
+        XCTAssertTrue(slack.isMessageDelivery)
+        let summary = AgentReviewSummary(slack, request: "Post")
+        XCTAssertEqual(summary.accept, "Send")
+        XCTAssertEqual(summary.preview, "Message")
+        XCTAssertTrue(summary.details.contains("1234.56"))
+    }
+
     func testApprovalHitAreasAndDisclosureStayInsideTheCard() async throws {
-        for (prompt, width) in [(chat, CGFloat(291)), (computer, 291), (computer, 336)] {
+        let long = PermissionPrompt(id: "long", toolName: chat.toolName, summary: chat.summary,
+            inputJSON: chat.inputJSON.replacingOccurrences(of: "Буду", with: String(repeating: "Много текста. ", count: 90)))
+        for (prompt, width) in [(chat, CGFloat(291)), (computer, 291), (computer, 336), (long, 291)] {
             let keys = AgentApprovalKeys()
             let bridge = IslandHoverHitBridge()
             var result = [Bool]()
@@ -85,7 +106,17 @@ final class AgentReviewCardTests: XCTestCase {
             try capture("collapsed")
             try click(details)
             try await layout()
-            XCTAssertGreaterThan(host.fittingSize.height, size.height + 10)
+            if prompt == long {
+                XCTAssertEqual(host.fittingSize.height, size.height, accuracy: 1)
+                func scrollView(_ view: NSView) -> NSScrollView? {
+                    if let scroll = view as? NSScrollView { return scroll }
+                    return view.subviews.compactMap(scrollView).first
+                }
+                let scroll = try XCTUnwrap(scrollView(host))
+                XCTAssertGreaterThan(scroll.documentVisibleRect.minY, 100)
+            } else {
+                XCTAssertGreaterThan(host.fittingSize.height, size.height + 10)
+            }
             try capture("expanded")
             try click(details)
             try await layout()

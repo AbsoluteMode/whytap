@@ -258,9 +258,7 @@ final class AgentLiveSession: ObservableObject {
         if job == nil { heldSelection = selection }
         // The request may have arrived just after key-up. Reopening the
         // microphone is not a decision. A new instruction still revokes it.
-        if reviewing, isTypedTurn || !usingMac || owner?.responseStore.actionablePermission?.isComputerAction != true {
-            interrupt()
-        }
+        if reviewing && computerReview == nil { interrupt() }
         pushToTalk = true
         muted = false
         held = true
@@ -375,6 +373,15 @@ final class AgentLiveSession: ObservableObject {
         }
     }
 
+    /// Only a voice-capable Computer Use prompt can be waiting for an
+    /// answer on the microphone. Other proposals lose their ticket as
+    /// soon as speech begins, before a correction has been transcribed.
+    private var computerReview: PermissionPrompt? {
+        guard reviewing, !isTypedTurn, usingMac,
+              let review = owner?.responseStore.actionablePermission, review.isComputerAction else { return nil }
+        return review
+    }
+
     private func consume(_ chunk: Data) throws {
         // Slow recognition must not create an unlimited number of sockets
         // and retained screen images. Keep receiving into the current take
@@ -387,7 +394,7 @@ final class AgentLiveSession: ObservableObject {
             case .began:
                 // Snapshot the visible card at *onset*. Silence or a word
                 // already being spoken when the card opens cannot approve it.
-                let review = reviewing ? owner?.responseStore.actionablePermission : nil
+                let review = computerReview
                 if reviewing && review == nil { interrupt() }
                 screen.beginInput()
                 let take: LiveTake

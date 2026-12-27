@@ -25,6 +25,12 @@ struct PermissionPrompt: Equatable, Identifiable {
     let tool: ApprovalTool?
     var isGmail: Bool { tool?.service == "Gmail" }
     var isComputerAction: Bool { toolName == "mcp__whytap__" + AgentWorkCommand.macAction.name }
+    // A tool such as delete_message also has kind .message. Preserve
+    // its explicit verb and full card, never relabel it "Send".
+    var isMessageDelivery: Bool {
+        guard kind == .message, let action = SourceToolClassifier.words(verb).first else { return false }
+        return ["send", "forward", "reply", "publish", "post"].contains(action)
+    }
     var detailIsProse: Bool { kind == .message }
 
     init(id: String, toolName: String, summary: String, inputJSON: String) {

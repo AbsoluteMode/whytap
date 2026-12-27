@@ -139,6 +139,7 @@ actor AgentMacWindow {
             if display != nil {
                 var fields = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute,
                               kAXEnabledAttribute, kAXIdentifierAttribute, kAXTitleUIElementAttribute]
+                if role == kAXButtonRole || role == kAXMenuItemRole { fields.append(kAXHelpAttribute) }
                 if editable || includeValue { fields.append(kAXValueAttribute) }
                 preload(node, fields)
             }
@@ -272,8 +273,19 @@ actor AgentMacWindow {
                 child = parent
             }
         }
-        let label = name(node)
-        return .init(role: string(node, kAXRoleAttribute), label: label.isEmpty && !CFEqual(node, hit) ? name(hit) : label,
+        let container = string(node, kAXRoleAttribute)
+        var label = name(node)
+        if !CFEqual(node, hit) && LiveMacIntent.label(label) == nil {
+            // Web buttons can expose the actual verb on an image or a
+            // static child. Inspect that hit only, never the page body.
+            var child = name(hit)
+            if child.isEmpty, role == "AXStaticText", ["AXButton", "AXMenuItem", "AXLink"].contains(container) {
+                let verb = string(hit, kAXValueAttribute)
+                if LiveMacIntent.label(verb) != nil { child = verb }
+            }
+            if label.isEmpty || LiveMacIntent.label(child) != nil { label = child }
+        }
+        return .init(role: container, label: label,
                      identifier: string(node, kAXIdentifierAttribute), draft: focusedValue)
     }
 
@@ -583,7 +595,12 @@ actor AgentMacWindow {
             if !label.isEmpty { return label }
         }
         if display != nil, let label = element(node, kAXTitleUIElementAttribute), owned(label), !protected(label) {
-            return string(label, kAXValueAttribute)
+            let value = string(label, kAXValueAttribute)
+            if !value.isEmpty { return value }
+        }
+        if display != nil, [kAXButtonRole, kAXMenuItemRole].contains(string(node, kAXRoleAttribute)) {
+            let help = string(node, kAXHelpAttribute)
+            if LiveMacIntent.label(help) != nil { return help }
         }
         return ""
     }

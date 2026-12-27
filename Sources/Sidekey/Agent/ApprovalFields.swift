@@ -31,9 +31,13 @@ struct ApprovalFields {
         return nil
     }
 
-    var lines: String { Self.lines(values, depth: 0) }
+    var lines: String { lines(labels: [:]) }
 
-    private static func lines(_ fields: Object, depth: Int) -> String {
+    /// Localize the names of known top-level arguments only. Quoted text
+    /// and arbitrary keys in a payload must be shown verbatim.
+    func lines(labels: [String: String]) -> String { Self.lines(values, depth: 0, custom: labels) }
+
+    private static func lines(_ fields: Object, depth: Int, custom: [String: String] = [:]) -> String {
         if fields.isEmpty { return depth == 0 ? "" : "{}" }
         let format = (fields["mime_type"] ?? fields["contentFormat"] ?? fields["content_type"]) as? String
         let html = ["text/html", "html"].contains(format?.lowercased() ?? "")
@@ -41,7 +45,7 @@ struct ApprovalFields {
             let words = SourceToolClassifier.words(key).joined(separator: " ")
             let prose = ["body", "description", "content", "message", "text", "payload", "body ru", "body en"]
             let rank = order.firstIndex(of: words) ?? (order.count + (prose.contains(words) ? 1 : 0))
-            let label = labels[words] ?? PermissionPrompt.sentence(key)
+            let label = custom[key] ?? labels[words] ?? PermissionPrompt.sentence(key)
             return (key, label.isEmpty ? key : label, rank)
         }.sorted { ($0.rank, $0.key) < ($1.rank, $1.key) }
         let counts = Dictionary(grouping: rows, by: \.label)

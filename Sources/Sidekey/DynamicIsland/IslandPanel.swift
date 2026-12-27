@@ -1016,7 +1016,9 @@ final class IslandPanel: NSPanel {
             .publisher(for: NSWorkspace.didActivateApplicationNotification)
             .merge(with: NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification, object: self))
             .sink { [weak self] _ in self?.approvalKeys.clearModifier() }
-        if !listening { setKeyboardFocusRequested(true) }
+        // A shortcut conflict must not move focus away from a live
+        // editor. The card's own buttons remain available without Carbon.
+        if !listening, store.liveReviewID != prompt.id { setKeyboardFocusRequested(true) }
     }
 
     private func stopApproval() {

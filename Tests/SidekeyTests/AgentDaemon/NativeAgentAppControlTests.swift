@@ -2916,9 +2916,15 @@ final class NativeAgentAppControlTests: XCTestCase {
         let plan = [call("left_click", ["x": 500, "y": 300, "intent": "navigate"], id: "visit"),
                     call("text_user", ["text": "Нашёл несколько чатов."], id: "answer")]
         try await withLiveConversation("А открой мне в Telegram чат RND.", objects: page.workspace(), script: plan,
-            screen: page.display.screen(), automatic: true, input: .hold) { _, live, _ in
+            screen: page.display.screen(), automatic: true, input: .hold) { mic, live, _ in
             await waitFor { page.display.sink != nil }
+            mic.next = ""
+            mic.begin()
+            await waitFor { live.phase == .hearing }
             try await page.display.send(page.display.frame(0.3))
+            await waitFor { !page.pointers.isEmpty }
+            XCTAssertEqual(page.pointers.map(\.kind), [.click], "Navigation must not wait for a pause")
+            mic.end()
             await waitFor { live.job == nil }
             XCTAssertEqual(page.pointers.map(\.kind), [.click])
             let first = try XCTUnwrap(StubURLProtocol.capturedBodies.first)

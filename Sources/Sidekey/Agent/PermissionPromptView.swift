@@ -18,7 +18,7 @@ struct PermissionPromptView: View {
             armed: keys.armed, request: ticket.uuidString, optionHeld: keys.optionHeld, selected: feedback?.allow
         ) { allow in keys.choose(allow, for: ticket) }
         Group {
-            if prompt.kind == .message || prompt.isComputerAction {
+            if prompt.isMessageDelivery || prompt.isComputerAction {
                 AgentReviewCard(prompt: prompt, summary: .init(prompt, request: request), keys: keys,
                                 feedback: feedback, maxHeight: maxHeight) {
                     serviceIcon

@@ -53,7 +53,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentMacTests.swift
     confirmed_at: 2026-12-26
-related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md]
+related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md]
 ---
 
 # Let the user interrupt an open native Agent conversation
@@ -141,8 +141,8 @@ A different app, route or share discards that continuation. Key-up
 to the Agent. An aside contributes no text. Delay the answer reset and history row until
 a material event arrives. Never suppress a tool failure or a permission.
 
-Reuse the existing question line for partial speech. Keep completed
-answers in two separate cards. The app owns their IDs, conversation
+During a hold the recording ticker owns partial speech. Keep completed
+answers in two separate cards for key-up. The app owns their IDs, conversation
 scope, ordering and presentation. The model can retire a result on a
 valid terminal call, including a silent acknowledgement. A view on
 screen is evidence of presentation only. Never infer reading from time.

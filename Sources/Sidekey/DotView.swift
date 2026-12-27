@@ -62,6 +62,7 @@ struct DotView: View {
     }
 
     private var orbMode: VoiceOrbMode {
+        if state.agentLiveListening, state.phase == .idle { return .agentVoice }
         if state.agentPhase != .idle {
             switch state.agentPhase {
             case .idle:

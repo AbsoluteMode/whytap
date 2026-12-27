@@ -1087,11 +1087,17 @@ final class AgentController: ObservableObject {
             setAgentPhase(.idle)
             state = .idle
         }
-        if responseStore.streamCompleted, phase == .off { islandAgentFlow?.refreshFromResponseStore() }
+        if responseStore.streamCompleted, phase == .off {
+            islandAgentFlow?.refreshFromResponseStore()
+            if responseStore.actionCompleted { islandAgentFlow?.showActionCompletion() }
+        }
     }
 
-    /// The key came up or the Agent took the Mac. Until then an undecided
-    /// request looks like the recording it is.
+    func displayLiveHold(_ held: Bool) {
+        islandAgentFlow?.liveHoldChanged(held)
+    }
+
+    /// Expose the actual work phase without changing an active recording surface.
     func displayLiveWork() {
         guard liveTurn != nil, pendingLiveQuery != nil, state == .voiceRecording else { return }
         if !responseStore.streamCompleted { responseStore.markLocalStatus(.thinking) }
@@ -1100,14 +1106,7 @@ final class AgentController: ObservableObject {
     }
 
     func displayLiveTranscript(_ text: String) {
-        // Live words share the existing query line. The actual title and
-        // response stay intact, including when a reply lands during speech.
-        let partial = liveSession?.held == true ? text : ""
-        if responseStore.currentLiveCard != nil || (liveTurn != nil && pendingLiveQuery == nil) {
-            responseStore.showLiveTranscript(partial)
-        } else if state == .voiceRecording, !partial.isEmpty {
-            islandAgentFlow?.transcriptUpdated(partial)
-        }
+        islandAgentFlow?.liveTranscriptUpdated(text)
     }
 
     /// Progress and problems that must not end the running task.
@@ -1182,7 +1181,6 @@ final class AgentController: ObservableObject {
                     self.handleActionOpen(item)
                 }
             }
-            displayLiveTranscript(liveSession.partial)
             islandAgentFlow?.refreshFromResponseStore()
         }
         liveTurn = nil
@@ -1214,9 +1212,6 @@ final class AgentController: ObservableObject {
         }
         responseStore.reset(keepingLiveCards: pendingLiveQuery != nil)
         pendingLiveQuery = nil
-        if mode == .voice, let liveSession, liveSession.held {
-            responseStore.showLiveTranscript(liveSession.partial)
-        }
         startActiveRow(queryText: visibleQuery, mode: mode)
         responseStore.markLocalStatus(.thinking)
         // Pill 1 shows the user's own query (their "drop") for this turn rather

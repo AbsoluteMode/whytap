@@ -243,6 +243,10 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 
 ## Live and editable screenshots — 2026-12-26
 
+During a hold, keep the Orb and the scrolling transcript visible across
+pauses, work, approvals and replies. Use the Live microphone level for
+movement. After release, show the result or pending approval.
+
 Computer Use changes one thing on screen. The existing Agent ring turns
 blue while the Agent has control of the Mac. It keeps its size, position,
 motion and hit area. Keep the standard Agent colors while listening, during

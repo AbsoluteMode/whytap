@@ -696,10 +696,18 @@ final class NativeAgentAppControlTests: XCTestCase {
 
     private enum VoiceInput { case handsFree, hold, releaseAfterPhrase }
 
+    @MainActor
+    private final class LiveShortcut: AgentResponseCloseHotkeyControlling, UsefulLinksHotkeyControlling {
+        func setOnHotkey(_ handler: @escaping () -> Void) {}
+        func start() throws {}
+        func stop() {}
+    }
+
     private func withLiveConversation(_ first: String, objects: AgentWorkspace, script: [[String: Any]],
                                       screen: LiveScreen? = nil, usingMac: Bool = false,
                                       automatic: Bool = false, input: VoiceInput = .handsFree,
                                       gesture: LiveGestureFixture = .init(), history: ChatStackStore? = nil,
+                                      flow: IslandAgentFlowStore? = nil,
                                       holdFirstResponse: DispatchSemaphore? = nil,
                                       imageSupport: Bool? = nil,
                                       beforeSpeech: (AgentLiveSession) async throws -> Void = { _ in },
@@ -759,7 +767,9 @@ final class NativeAgentAppControlTests: XCTestCase {
         let controller = AgentController(gestureMonitor: gesture, snapshotProvider: { XCTFail("Live cannot inject a selection"); return nil },
             resolveProvider: { provider }, resolveRunOptions: { _ in .init(model: "vendor/agent-model", imageSupport: imageSupport) },
             agentSessionStore: AgentSessionStore(fileURL: e.directory.appendingPathComponent("sessions.json")),
-            chatStackStore: history, agentEnabled: { true })
+            responseStore: flow?.responseStoreForViews, chatStackStore: history, agentEnabled: { true },
+            islandAgentFlow: flow, closeHotkeyFactory: { LiveShortcut() }, escapeCloseHotkeyFactory: { LiveShortcut() },
+            usefulLinksHotkeyFactory: { UsefulLinksHotkeyController(monitorFactory: { _, _ in LiveShortcut() }) })
         let fixture = LiveFixtures()
         fixture.next = first
         fixture.automatic = automatic
@@ -789,7 +799,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTFail("Live did not reach the expected state", file: file, line: line)
     }
 
-    func testLiveCardsStayVisibleDuringSpeechAndCloseIndividuallyWithoutLosingHistory() async throws {
+    func testLiveCardsWaitForReleaseAndCloseIndividuallyWithoutLosingHistory() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -803,29 +813,34 @@ final class NativeAgentAppControlTests: XCTestCase {
                                    "close_cards": ["__first__"]], id: "replace"),
             call("keep_listening", ["reason": "aside", "close_cards": ["__first__"]], id: "last")
         ]
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+        var panels = [Bool]()
+        let watch = flow.$answerPanelVisible.sink { panels.append($0) }
+        defer { watch.cancel() }
         try await withLiveConversation("Сколько осталось?", objects: page.workspace(), script: plan,
-            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture, history: history) { mic, live, controller in
+            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture, history: history,
+            flow: flow) { mic, live, controller in
             let store = controller.responseStore
-            let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
             await waitFor { store.streamingText == "Остаток 700 ₽." && live.job == nil }
             flow.refreshFromResponseStore()
+            XCTAssertEqual(flow.wing, .recording(transcript: "Сколько осталось?"))
             let first = try XCTUnwrap(store.currentLiveCard)
             first.isVisible = { true }
             mic.next = "А почему 700?"
             mic.begin()
             await waitFor { live.phase == .hearing && mic.turns.last?.onTranscriptUpdate != nil }
             mic.turns.last?.onTranscriptUpdate?("А почему")
-            await waitFor { store.liveTranscript == "А почему" && flow.answerPanelVisible }
+            XCTAssertEqual(flow.wing, .recording(transcript: "Сколько осталось? А почему"))
             XCTAssertEqual(store.chatTitle, "Сколько осталось?")
             XCTAssertEqual(store.streamingText, "Остаток 700 ₽.")
             XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
             flow.agentPhaseChanged(.voiceRecording)
-            XCTAssertTrue(flow.answerPanelVisible)
-            XCTAssertEqual(flow.wing, .answerControls)
+            XCTAssertFalse(flow.answerPanelVisible)
+            XCTAssertEqual(flow.wing, .recording(transcript: "Сколько осталось? А почему"))
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
             mic.end()
             await waitFor { store.streamingText == "1 000 минус 300." && live.job == nil }
-            XCTAssertNil(store.liveTranscript)
+            XCTAssertEqual(flow.wing, .recording(transcript: "Сколько осталось? А почему 700?"))
             XCTAssertTrue(store.previousLiveCard === first)
             XCTAssertEqual(first.content.streamingText, "Остаток 700 ₽.")
             XCTAssertEqual(first.content.chatTitle, "Сколько осталось?")
@@ -848,7 +863,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(history.rows, rows)
             XCTAssertTrue(live.held)
             XCTAssertNotNil(mic.output)
-            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertFalse(flow.answerPanelVisible)
             mic.next = "Замени результат на 900"
             mic.begin()
             mic.end()
@@ -857,12 +872,17 @@ final class NativeAgentAppControlTests: XCTestCase {
             let third = try XCTUnwrap(store.currentLiveCard)
             third.isVisible = { true }
             XCTAssertEqual(history.rows.count, 3)
+            XCTAssertFalse(panels.contains(true), "Even a transient panel would register shortcuts")
             gesture.up?()
             await waitFor { !live.active }
+            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertEqual(flow.wing, .answerControls)
             mic.next = "Увидел, убери"
             gesture.snapshot()
             gesture.down?()
             await waitFor { live.held && live.phase == .listening }
+            XCTAssertEqual(flow.wing, .recording(transcript: ""))
+            XCTAssertFalse(flow.answerPanelVisible)
             XCTAssertTrue(store.currentLiveCard === third)
             mic.begin()
             mic.end()
@@ -935,7 +955,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 }
                 gate.signal()
                 if !queued {
-                    await waitFor { store.streamingText == "Семьсот." && store.liveTranscript == "А после" }
+                    await waitFor { store.streamingText == "Семьсот." && live.partial == "Чему равна сумма? А после" }
                     XCTAssertEqual(live.phase, .hearing)
                     XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
                     XCTAssertNotNil(mic.output)
@@ -943,7 +963,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                     mic.end()
                 }
                 await waitFor { store.streamingText == "После комиссии шестьсот." && live.phase == .listening }
-                XCTAssertNil(store.liveTranscript)
+                XCTAssertEqual(live.partial, "Чему равна сумма? А после комиссии?")
                 XCTAssertEqual(store.liveCards.map { $0.content.streamingText }, ["Семьсот.", "После комиссии шестьсот."])
                 XCTAssertEqual(store.liveCards.map { $0.content.chatTitle }, ["Чему равна сумма?", "А после комиссии?"])
                 XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
@@ -979,7 +999,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             center.post(name: .init("com.apple.screenIsLocked"), object: nil)
             await waitFor { !live.active }
             XCTAssertTrue(store.liveCards.isEmpty)
-            XCTAssertNil(store.liveTranscript)
+            XCTAssertTrue(live.partial.isEmpty)
             XCTAssertTrue(store.streamingText.isEmpty)
             XCTAssertNil(mic.output)
         }
@@ -1204,6 +1224,78 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testHeldActionFinishesInBackgroundAndOnlyChecksRemainingWorkOnRelease() async throws {
+        for early in [true, false] {
+            var actions = 0
+            let objects = AgentWorkspace(ports: .init(feature: { _, command, _ in
+                XCTAssertEqual(command, .show)
+                actions += 1
+                return .init(data: ["visible": .bool(true)], performed: true)
+            }))
+            let gesture = LiveGestureFixture()
+            let gate = DispatchSemaphore(value: early ? 0 : 1)
+            defer { gate.signal() }
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+            let plan = [app("whytap_show", ["feature": "settings"], id: "show"),
+                        call("finish_answer", ["status": "done", "answer": "", "insert_text": "",
+                                               "actions": [], "sources": []], id: "ok")]
+            try await withLiveConversation("Покажи настройки", objects: objects, script: plan, input: .hold,
+                gesture: gesture, flow: flow, holdFirstResponse: gate) { mic, live, controller in
+                await waitFor { !StubURLProtocol.capturedBodies.isEmpty }
+                if early {
+                    gesture.up?()
+                    await waitFor { !live.held && mic.output == nil }
+                    gate.signal()
+                } else {
+                    await waitFor { actions == 1 && live.job == nil }
+                    XCTAssertTrue(live.held && live.active)
+                    XCTAssertNotNil(mic.output)
+                    XCTAssertEqual(flow.wing, .recording(transcript: "Покажи настройки"))
+                    XCTAssertFalse(flow.answerPanelVisible)
+                    gesture.up?()
+                }
+                await waitFor { !live.active }
+                XCTAssertEqual(actions, 1)
+                XCTAssertEqual(mic.micOpens, 1)
+                XCTAssertNil(mic.output)
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+                let last = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+                XCTAssertTrue(last.contains(early ? "[Voice key: released]" : "[Voice key: held]"))
+                XCTAssertEqual(last.components(separatedBy: "Покажи настройки").count, 2)
+                XCTAssertTrue(controller.responseStore.actionCompleted)
+                XCTAssertFalse(flow.answerPanelVisible)
+                XCTAssertEqual(flow.wing, .actionCompleted)
+            }
+        }
+    }
+
+    func testHeldApprovalWaitsForReleaseAndNeverAcceptsTheVoiceKeyAsConsent() async throws {
+        let page = LiveMacPage(), gesture = LiveGestureFixture()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+        let plan = [app("whytap_mac_inspect", ["text": true], id: "read"), final("Остановился.")]
+        try await withLiveConversation("Посмотри сумму", objects: page.workspace(), script: plan, input: .hold,
+            gesture: gesture, flow: flow) { mic, live, controller in
+            let store = controller.responseStore
+            await waitFor { live.phase == .review }
+            let token = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+            let prompt = try XCTUnwrap(store.pendingPermission)
+            flow.refreshFromResponseStore()
+            XCTAssertTrue(token.waitingForVisibleApproval)
+            XCTAssertFalse(flow.answerPanelVisible)
+            XCTAssertEqual(flow.wing, .recording(transcript: "Посмотри сумму"))
+            XCTAssertNotNil(mic.output)
+            gesture.up?()
+            await waitFor { !live.held && flow.answerPanelVisible }
+            XCTAssertFalse(token.waitingForVisibleApproval)
+            XCTAssertEqual(store.pendingPermission, prompt)
+            XCTAssertEqual(page.reads, 0)
+            store.respond(to: prompt, allow: false)
+            await waitFor { !live.active }
+            XCTAssertEqual(page.reads, 0)
+            XCTAssertEqual(page.legacyReads, 0)
+        }
+    }
+
     func testLiveHoldStillWorksAndAnswersWhileTheUserGoesOnTalking() async throws {
         let page = LiveMacPage(), gesture = LiveGestureFixture()
         try await withLiveConversation("Сколько будет пятью пять?", objects: page.workspace(),
@@ -1256,9 +1348,9 @@ final class NativeAgentAppControlTests: XCTestCase {
             script: [call("keep_listening", ["reason": "unfinished"], id: "more"), call("text_user", ["text": "Понял."], id: "ok")],
             screen: page.display.screen(), automatic: true, input: .hold) { mic, live, controller in
             await waitFor { page.display.sink != nil }
-            // Mac control has its own ring, also under a held key.
+            // The Mac control tint follows the grant. The Orb still follows speech.
             XCTAssertEqual(AppState.shared.agentPhase, .executing)
-            XCTAssertFalse(AppState.shared.agentLiveListening)
+            XCTAssertTrue(AppState.shared.agentLiveListening)
             try await page.display.send(page.display.frame(0.2))
             await waitFor { live.job == nil && live.phase == .listening }
             XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)

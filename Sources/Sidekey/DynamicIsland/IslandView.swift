@@ -21,7 +21,7 @@ enum IslandState: Equatable {
     /// somehow active simultaneously (shouldn't happen — the hotkey
     /// monitors suppress each other — but defensively we prefer the
     /// drop flow because it owns the primary user-facing surface).
-    static func from(phase: AppPhase, agentPhase: AgentPhase) -> IslandState {
+    static func from(phase: AppPhase, agentPhase: AgentPhase, listening: Bool = false) -> IslandState {
         // Drop flow first — wins on contention.
         switch phase {
         case .recording:
@@ -38,6 +38,8 @@ enum IslandState: Equatable {
             break
         }
 
+        // Agent execution and completion can both occur during one hold.
+        if listening { return .listening }
         switch agentPhase {
         case .idle:
             return .idle
@@ -595,7 +597,8 @@ struct IslandView: View {
     /// observed `AppState`. Recomputation is cheap (a `switch` over two
     /// enums) and avoids holding a stale snapshot.
     private var islandState: IslandState {
-        IslandState.from(phase: appState.phase, agentPhase: appState.agentPhase)
+        IslandState.from(phase: appState.phase, agentPhase: appState.agentPhase,
+                         listening: appState.agentLiveListening)
     }
 
     private var orbMode: VoiceOrbMode {

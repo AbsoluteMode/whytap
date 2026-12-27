@@ -16,7 +16,6 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var taskSteps: [AgentTaskStep] = []
     private(set) var answerTurnID: String?
     @Published private(set) var liveCards: [LiveAnswerCard] = []
-    @Published private(set) var liveTranscript: String?
     // Dormant seam: the chat.title namer was removed (pivot); a future change repopulates this with the user's prompt.
     @Published private(set) var chatTitle: String?
     @Published private(set) var errorCode: String?
@@ -400,12 +399,6 @@ final class AskResponseStore: ObservableObject {
         toolLabelTypewriter.replace(text)
     }
 
-    func showLiveTranscript(_ text: String) {
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let next = words.isEmpty ? nil : String(words.suffix(80))
-        if next != liveTranscript { liveTranscript = next }
-    }
-
     /// Only completed presentation data moves between slots. Never copy
     /// action authority, permission queues, typewriters or a nested registry.
     private func showAnswer(from source: AskResponseStore) {
@@ -452,7 +445,6 @@ final class AskResponseStore: ObservableObject {
 
     func reset(keepingLiveCards: Bool = false) {
         if !keepingLiveCards && !liveCards.isEmpty { liveCards = [] }
-        showLiveTranscript("")
         answerTurnID = nil
         clearApprovalFeedback()
         clearPreview()

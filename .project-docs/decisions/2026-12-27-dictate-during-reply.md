@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveDictationTests.swift
     confirmed_at: 2026-12-27
-related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md]
+related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-27-live-computer-use-reliability.md]
 ---
 
 # Keep the Agent working while the user dictates into a field

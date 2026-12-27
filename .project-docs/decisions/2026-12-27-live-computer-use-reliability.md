@@ -35,7 +35,7 @@ sources:
   - type: url
     reference: https://openrouter.ai/api/v1/models
     confirmed_at: 2026-12-27
-related: [2026-12-26-live-mac.md, 2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md]
+related: [2026-12-26-live-mac.md, 2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-hold-until-release.md]
 ---
 
 # Make Computer Use finish what it starts and say what it is doing

@@ -173,6 +173,28 @@ final class IslandAgentFlowStore: ObservableObject {
     private var phase: AgentPhase = .idle
     private var transcript: String = ""
 
+    // The shortcut owns the visible input independently of the running job.
+    // A nil value means key-up. An empty string means the mic is listening.
+    // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+    private var heldTranscript: String?
+
+    func liveHoldChanged(_ held: Bool) {
+        guard held != (heldTranscript != nil) else { return }
+        heldTranscript = held ? "" : nil
+        if held {
+            activeSourceIsGoogle = false
+            answerPanelVisible = false
+            recordingTextWidth = 0
+        }
+        refreshFromResponseStore()
+    }
+
+    func liveTranscriptUpdated(_ text: String) {
+        guard let previous = heldTranscript, previous != text else { return }
+        heldTranscript = text
+        recompute()
+    }
+
     /// Drop flow (hold-Space dictation) phase + live transcript. The island
     /// wing mirrors the agent's recording→thinking arc for drop too, but only
     /// while the agent flow itself is idle — agent surfaces take priority.
@@ -388,7 +410,11 @@ final class IslandAgentFlowStore: ObservableObject {
 
     /// Re-reads the response store (also wired to objectWillChange).
     func refreshFromResponseStore() {
-        if responseStore.displayedPermission != nil || hasAnswerContent {
+        if heldTranscript != nil {
+            // Do not publish even a transient true. It arms answer shortcuts
+            // and can give keyboard focus to an otherwise hidden permission.
+            if answerPanelVisible { answerPanelVisible = false }
+        } else if responseStore.displayedPermission != nil || hasAnswerContent {
             // A terminal event (`done` / `error`) drives the controller
             // to `.idle` synchronously, so the deferred refresh that carries
             // the final content runs with `phase == .idle`; still open the
@@ -427,6 +453,13 @@ final class IslandAgentFlowStore: ObservableObject {
         if completionTask != nil, phase != .idle || dropPhase != .idle || answerPanelVisible || !responseStore.actionCompleted {
             completionTask?.cancel()
             completionTask = nil
+        }
+        if let heldTranscript {
+            if agentActing { agentActing = false }
+            recordingProviderBrand = agentProviderBrand()
+            let input = Wing.recording(transcript: heldTranscript)
+            if wing != input { wing = input }
+            return
         }
         if case .failed = wing {
             // The transient failure notice is cleared only by its own

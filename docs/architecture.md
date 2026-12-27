@@ -2976,17 +2976,24 @@ drains queued audio and seals only a remaining phrase. The gesture monitor
 ignores tagged clicks and keystrokes from the Agent. A held key alone
 does not block actions. The text shortcut uses the same native turn machinery. TranscriptionSessionFactory.makeLive uses the selected
 Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
-AgentController routes held input and partial text to the usual Agent
-surface. VoiceOrbView observes LiveScreen and tints the processing ring
-blue only while the screen has a computer control grant.
+IslandAgentFlowStore keeps a separate recording surface for the whole
+hold. Its ticker follows the last 140 characters of the ordered transcript.
+The response store continues to consume events and save history. The panel
+and its shortcuts stay closed until release, even for a pending approval.
+VoiceOrbView reads the Live microphone level on animation ticks and tints
+the Orb blue only while the screen has a computer control grant.
+After the final speech drains, NativeAgentModel updates the key state in
+the latest spoken message at the next ordinary step. Completed commands
+are never submitted again on key-up.
+WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
 
 LiveSpeech skips common hesitations and carries short unfinished phrases
 only within the same input, route, share and app. NativeAgentProvider can
 end spoken input with keep_listening before any tool or search. A silent
 turn neither starts a local history row nor appends a conversation pair.
 AskResponseStore defers replacing a result until the first material event.
-LiveAnswerStack reuses the existing renderer for two cards. Partial speech
-uses the newest question line. LiveCardContext samples visibility in AppKit
+LiveAnswerStack reuses the existing renderer for two cards after release.
+LiveCardContext samples visibility in AppKit
 and passes temporary references after the stable prompt. Only IDs offered
 for this conversation can be dismissed on a valid terminal reply.
 

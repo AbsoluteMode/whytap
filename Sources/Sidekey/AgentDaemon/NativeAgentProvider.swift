@@ -151,7 +151,11 @@ final class NativeAgentProvider: CLIProvider {
                 do {
                     try await withThrowingTaskGroup(of: Void.self) { group in
                         group.addTask { try await self.runTurn(prompt: prompt, resumeSessionID: resumeSessionID, options: options, continuation: continuation) }
-                        group.addTask { try await Self.timeLimit { options.liveTurn?.waitingForDictation == true } }
+                        group.addTask {
+                            try await Self.timeLimit {
+                                options.liveTurn?.waitingForDictation == true || options.liveTurn?.waitingForVisibleApproval == true
+                            }
+                        }
                         defer { group.cancelAll() }
                         _ = try await group.next()
                     }
@@ -229,7 +233,7 @@ final class NativeAgentProvider: CLIProvider {
             + (work?.promptInstructions ?? "") + options.liveInstructions
             + (catalog.map { "\n" + NativeAgentSources.prompt($0) } ?? "")
         var model = NativeAgentModel(options: options, key: key, system: baseSystem + "\n" + search.promptLine,
-                                     history: history, prompt: prompt + (options.liveTurn?.keyLine ?? ""), http: http, usageSink: usageSink,
+                                     history: history, prompt: prompt, http: http, usageSink: usageSink,
                                      diagnosticsSink: diagnosticsSink)
         model.promptCacheSession = UUID(uuidString: conversation.id) ?? UUID()
         let cards = options.liveTurn?.cardContext(session: conversation.id)
@@ -323,10 +327,13 @@ final class NativeAgentProvider: CLIProvider {
         let stepLimit = options.liveTurn?.canOperate == true ? 32 : 12
         for _ in 0..<stepLimit {
             try Task.checkCancellation()
-            if !model.awaitingContinuation, !model.pendingSearch,
-               let words = options.liveTurn?.takeAddition() {
-                work?.followUser()
-                model.appendDirection(words + (options.liveTurn?.keyLine ?? ""))
+            if !model.awaitingContinuation, !model.pendingSearch, let live = options.liveTurn {
+                if let words = live.takeAddition() {
+                    toldReleased = false
+                    work?.followUser()
+                    model.appendDirection(words)
+                }
+                model.updateVoiceKey(live.keyLine)
             }
             var calls: [NativeAgentToolCall]
             var text = ""
@@ -396,7 +403,8 @@ final class NativeAgentProvider: CLIProvider {
                 try options.checkLiveTurn()
                 // The key can come up while the model decides to wait.
                 // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
-                if silence == .unfinished, !toldReleased, options.liveTurn?.keyReleased == true {
+                if silence == .unfinished, options.liveTurn?.keyReleased == true {
+                    guard !toldReleased else { throw NativeAgentError.message(LiveFailure.unfinished.message) }
                     toldReleased = true
                     append([(call, .init(text: LiveSilence.finished))])
                     continue
@@ -538,7 +546,7 @@ final class NativeAgentProvider: CLIProvider {
                     } else if let draft = work?.preparedText {
                         continuation.yield(.finalAnswer(text: draft))
                         continuation.yield(.blockComplete(.usefulActions(.init(items: [.copy(text: draft, description: nil)]))))
-                    } else if options.liveTurn != nil {
+                    } else if let live = options.liveTurn, !live.isVoiceHold {
                         // Only after the same verified receipt as a normal ✓.
                         let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
                         continuation.yield(.finalAnswer(text: russian ? "Готово." : "Done."))

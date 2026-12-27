@@ -122,9 +122,12 @@ enum LiveSilence: String, CaseIterable {
     will join the original words to the next phrase. For an aside, thinking aloud, a simple
     acknowledgement or speech addressed elsewhere use aside. Stay silent in both cases.
     The last line of a spoken message tells you the state of the voice key.
-    Held: the user has not finished, however long they pause. Work on what is already clear.
+    Held: the user has not finished, however long they pause. The microphone and transcript
+    stay on screen while you work in the background. Work on what is already clear.
     Never greet, acknowledge, comment or ask for a missing detail. Use unfinished instead.
-    Released: the user has said everything. Do it, answer, or ask one short question.
+    Released: the user has said everything. Check what remains against the work already done.
+    Never repeat completed actions. Finish any outstanding request, answer, or ask one short
+    question if necessary. With no request left and no work this turn, use aside.
     Never use unfinished then. A greeting alone gets a short greeting.
     Examples: "я хочу взять данные вот из" → unfinished. "Ага, я пока думаю вслух" → aside.
     "Привет, у меня к тебе дело", held → unfinished. "Напиши Саше", held → unfinished,

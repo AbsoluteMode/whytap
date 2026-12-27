@@ -9,7 +9,16 @@ canonical_for: [agent-hold-turn-taking]
 verified_at: 2026-12-27
 sources:
   - type: user-confirmed
-    reference: On 2026-12-27 the user reported that a plain “привет” in a hold got an immediate “Привет!” and knocked the Agent out of the hold. They want it to work as a full agent under the held key and to treat key-up as the end of the command, after which it may ask or keep working. They may also go on talking for a long time.
+    reference: On 2026-12-27 the user clarified that the Orb must keep moving with speech and show transcription throughout a hold. The Agent works from arriving context without taking the interface. At release it finishes outstanding work and ends the session.
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/DynamicIsland/IslandAgentFlowStore.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/VoiceOrbView.swift
+    confirmed_at: 2026-12-27
+  - type: user-confirmed
+    reference: On 2026-12-27 the user reported that a greeting during a hold got an immediate reply and knocked the Agent out of the hold. They want it to work as a full agent under the held key and to treat key-up as the end of the command, after which it may ask or keep working. They may also go on talking for a long time.
     confirmed_at: 2026-12-27
   - type: repository
     reference: Sources/Sidekey/Agent/Live/AgentLiveSession.swift
@@ -35,31 +44,37 @@ related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-
 
 A pause of 420 ms ends a phrase, so an early command can start while the
 user keeps talking. The app also took that pause for the end of a turn. A
-lone “привет” became a finished request and was answered at once. Each
+lone “hello” became a finished request and was answered at once. Each
 pause also switched the ring from recording to thinking. Releasing the key
 after half a request showed an error instead of a question.
 
-The model could not know better: nothing told it whether the key was down.
+Even with key state in the request, the first response or plan opened
+the answer panel. The Orb also read the ordinary dictation meter while
+Live used its own microphone. The user reported losing the interface
+as soon as the Agent replied.
 
 ## Decision
 
 While the key is held:
 
-- Start clear tasks and answer complete questions, as before. The answer
-  appears beside the recording, which goes on.
+- Start clear tasks and process complete questions in the background.
+  Keep the recording surface through partial results, plans and replies.
+  An unanswered permission stays pending and cannot receive a shortcut.
 - Keep a greeting or a call for attention that opens the hold. Send it with
   the next phrase. Later in the same hold the word can be an answer or a
   text to type, so it is delivered at once.
 - Do not show a question back before any work was done. Remember the words
   and ask after release. This can cost one more model request.
-- Leave the ring in recording until there is something to show. Under a
-  held key it keeps listening while a task runs. Mac control keeps its blue
-  ring.
+- Drive the Orb from the Live mic. Computer Use keeps its blue tint.
+  The visible transcript joins the end of confirmed speech and the latest
+  hypotheses in microphone order. It never serves as an instruction.
 
 Key-up means that the user has said everything. Deliver whatever still
 waited for more words. The Agent acts on it, answers or asks one short
 question. If the key comes up while the model decides to wait, tell it so
-in the same turn. If it still finds no request, say so once and stop.
+in the same turn. No additional request is needed for completed work.
+Show answers, errors and pending approvals after release. A verified
+action with no other result gets the usual completion check.
 
 A greeting that opens a new hold leaves a running task alone until the
 request or key-up follows.
@@ -67,8 +82,9 @@ request or key-up follows.
 ## How the model knows
 
 The last line of a spoken message is `[Voice key: held]` or `[Voice key:
-released]`. It is written into that message only. The system prompt, the
-tools and the saved history stay the same, so the prompt cache survives.
+released]`. After the last phrase drains, the next ordinary model step
+updates this line in place. Provider continuations stay intact. The state
+never enters saved history or the visible query.
 A conversation without a key has no such line and keeps the earlier rules.
 
 ## Alternatives

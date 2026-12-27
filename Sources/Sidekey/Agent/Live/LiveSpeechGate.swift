@@ -36,7 +36,8 @@ struct LiveSpeechGate {
                 }
                 return sqrt(square / Double(bytes.count / 2))
             }
-            level = min(1, energy * 16)
+            // Use the Orb's dB scale without writing into the Drop meter.
+            level = Double(AudioMeter.normalize(dB: 20 * log10(Float(energy))))
             if !inSpeech {
                 preRoll.append((frame, energy >= max(0.003, floor * 1.5)))
                 let capacity = 32

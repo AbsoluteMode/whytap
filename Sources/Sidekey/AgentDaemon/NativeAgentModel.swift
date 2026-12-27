@@ -89,10 +89,23 @@ struct NativeAgentModel {
         messages.append(["role": "user", "content": prompt])
     }
 
+    private var voiceKeyLine = ""
+
     mutating func appendDirection(_ words: String) {
         promptIndex = messages.count
+        voiceKeyLine = ""
         messages.append(["role": "user", "content": "User continued while you were working:\n" + words])
         providerTurnBase = searchesUsed
+    }
+
+    /// Key-up updates the latest spoken message on the next ordinary model
+    /// step. Preserve the prompt index used for screen evidence, the tool
+    /// results and the user's actual words, even if they end in a key label.
+    mutating func updateVoiceKey(_ line: String) {
+        guard !line.isEmpty, line != voiceKeyLine,
+              let text = messages[promptIndex]["content"] as? String else { return }
+        messages[promptIndex]["content"] = String(text.dropLast(voiceKeyLine.count)) + line
+        voiceKeyLine = line
     }
 
     mutating func next(tools: [[String: Any]], structuredCompletion: Bool = false) async throws -> (String, [NativeAgentToolCall]) {

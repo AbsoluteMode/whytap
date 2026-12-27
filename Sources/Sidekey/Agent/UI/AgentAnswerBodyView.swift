@@ -114,8 +114,7 @@ struct AgentAnswerBodyView: View {
             if store.displayedPermission == nil && shouldShowChatTitlePill {
                 ChatTitlePill(
                     text: chatTitlePillText,
-                    shimmer: store.liveTranscript == nil && chatTitlePillShimmer,
-                    listening: store.liveTranscript != nil,
+                    shimmer: chatTitlePillShimmer,
                     contentMaxWidth: contentMaxWidth
                 )
             }
@@ -203,7 +202,6 @@ struct AgentAnswerBodyView: View {
     }
 
     private var chatTitlePillText: String {
-        if let live = store.liveTranscript { return live }
         if let title = store.chatTitle, !title.isEmpty {
             return title
         }
@@ -245,7 +243,6 @@ struct AgentAnswerBodyView: View {
 private struct ChatTitlePill: View {
     let text: String
     let shimmer: Bool
-    let listening: Bool
     /// Cap on the title chip's width. Driven from the host's `contentMaxWidth`
     /// (the island's compactWidth) so a long request title spans the full
     /// Dynamic Island width instead of the legacy fixed 336pt.
@@ -267,7 +264,7 @@ private struct ChatTitlePill: View {
                 .font(Self.font)
                 .foregroundColor(.primary)
                 .lineLimit(1)
-                .truncationMode(listening ? .head : .tail)
+                .truncationMode(.tail)
         }
         // Padding shrunk alongside the font (Subtask A): 12/8 → 9/4 so
         // the capsule's intrinsic envelope tracks the smaller glyphs

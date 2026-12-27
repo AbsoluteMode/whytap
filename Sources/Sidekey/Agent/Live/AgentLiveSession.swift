@@ -38,6 +38,8 @@ final class AgentLiveSession: ObservableObject {
 
     @Published private(set) var phase: Phase = .off
     @Published private(set) var partial = ""
+    /// Display only. Only the ordered, confirmed phrases below reach the agent.
+    private var heldPrefix = ""
     @Published private(set) var level = 0.0
     @Published private(set) var muted = false
     @Published private(set) var active = false
@@ -56,16 +58,14 @@ final class AgentLiveSession: ObservableObject {
     private(set) var held = false {
         didSet {
             guard held != oldValue else { return }
-            showKey()
+            heldPrefix = ""
+            partial = ""
+            ports.listening(held)
+            owner?.displayLiveHold(held)
             if !held, active, let owner {
                 if job == nil { owner.displayLiveInput(phase) } else { owner.displayLiveWork() }
             }
         }
-    }
-    /// The ring keeps listening under a held key. Mac control has its own color.
-    private func showKey() {
-        ports.listening(held && !usingMac)
-        if usingMac, active { owner?.displayLiveWork() }
     }
     private var endingHold = false
     private var heldSelection: String?
@@ -89,7 +89,9 @@ final class AgentLiveSession: ObservableObject {
     }
     fileprivate var addition: Addition?
     fileprivate var consumed = ""
-    @Published private(set) var usingMac = false { didSet { showKey() } }
+    @Published private(set) var usingMac = false {
+        didSet { if usingMac, active { owner?.displayLiveWork() } }
+    }
     private var retryMac = false
     private(set) var retryRequiresHold = false
     fileprivate var automaticShare: UUID?
@@ -119,7 +121,7 @@ final class AgentLiveSession: ObservableObject {
     fileprivate weak var owner: AgentController?
     fileprivate var cards: [LiveAnswerCard] { owner?.responseStore.liveCards ?? [] }
     fileprivate(set) var closingCards = Set<String>()
-    private var reviewing = false
+    fileprivate var reviewing = false
     var canLaunch: Bool { !active && ports.ready() }
 
     init(ports: Ports = .init(), screen: LiveScreen? = nil) {
@@ -388,10 +390,19 @@ final class AgentLiveSession: ObservableObject {
                 current = take
                 take.share = screen.identity
                 phase = .hearing
-                partial = ""
+                if !held { partial = "" }
                 take.run { [weak self, weak take] text in
-                    guard let self, let take, current === take else { return }
-                    partial = String(text.suffix(140))
+                    guard let self, let take else { return }
+                    if holds(take.input), current === take || draining.contains(where: { $0 === take }) {
+                        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !words.isEmpty {
+                            take.preview = String(words.suffix(140))
+                            refreshHeldTranscript()
+                        }
+                    } else if current === take, !pushToTalk {
+                        partial = String(text.suffix(140))
+                    }
+                    guard current === take else { return }
                     // A provisional transcript may disarm an effect, never
                     // authorize one. Only the final transcript supplies text.
                     if job != nil, LiveDirection.isBrake(text) {
@@ -419,6 +430,19 @@ final class AgentLiveSession: ObservableObject {
         phase = .transcribing
     }
 
+    /// Keep the ticker in microphone order when final transcripts arrive
+    /// out of order, including a final that revises the end of a phrase.
+    private func refreshHeldTranscript() {
+        guard held else { return }
+        var parts = [heldPrefix]
+        for take in draining where holds(take.input) {
+            parts.append(take.recognized ?? take.preview)
+        }
+        if let current, holds(current.input) { parts.append(current.preview) }
+        let tail = String(parts.filter { !$0.isEmpty }.joined(separator: " ").suffix(140))
+        if partial != tail { partial = tail }
+    }
+
     private func heard(_ result: StreamingSessionResult, take: LiveTake) {
         guard active, !muted, current === take || draining.contains(where: { $0 === take }) else { return }
         let text: String
@@ -440,6 +464,7 @@ final class AgentLiveSession: ObservableObject {
             gate.reset()
             seal(take)
         }
+        take.recognized = text
         if Self.isStop(text) { stop(); return }
         guard take.share == screen.identity else {
             draining.removeAll { $0 === take }
@@ -461,6 +486,9 @@ final class AgentLiveSession: ObservableObject {
         // Deliver in microphone order, not socket callback order.
         while active, let head = draining.first, let phrase = head.confirmed, let snapshot = head.snapshot {
             draining.removeFirst()
+            if holds(head.input), let words = head.recognized, !words.isEmpty {
+                heldPrefix = String((heldPrefix.isEmpty ? words : heldPrefix + " " + words).suffix(140))
+            }
             guard !phrase.isEmpty, snapshot.share == screen.identity, !LiveSpeech.isHesitation(phrase) else { continue }
             if reviewing { interrupt() }
             let context = LiveSpeech.Context(input: head.input, route: screen.route(), share: snapshot.share, app: snapshot.app)
@@ -478,7 +506,8 @@ final class AgentLiveSession: ObservableObject {
                 submitSpeech(phrase, snapshot: snapshot, context: context)
             }
         }
-        if current == nil { partial = "" }
+        if held { refreshHeldTranscript() }
+        else if current == nil { partial = "" }
         rest()
     }
 
@@ -779,6 +808,8 @@ private final class LiveTake {
     private(set) var discarded = false
     var share: UUID?
     var snapshot: LiveScreen.Snapshot?
+    var preview = ""
+    var recognized: String?
     var confirmed: String?
     /// This phrase already stopped something, so it is not an answer.
     var stopped = false
@@ -870,6 +901,8 @@ struct AgentLiveTurn: Equatable {
     }
 
     @MainActor var hasAddition: Bool { current && owner?.addition != nil }
+    @MainActor var isVoiceHold: Bool { !typed && current && owner?.pushToTalk == true }
+    @MainActor var waitingForVisibleApproval: Bool { current && owner?.held == true && owner?.reviewing == true }
     /// The user is still holding the key that recorded this request.
     @MainActor var keyHeld: Bool { !typed && current && owner?.jobIsHeld == true }
     /// The key is up and nothing more is coming with this request.

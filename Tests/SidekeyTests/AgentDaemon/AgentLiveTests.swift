@@ -110,9 +110,18 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
         mic.begin()
         await wait("listening") { live.phase == .hearing && mic.turns.first?.onTranscriptUpdate != nil }
+        let orb = VoiceOrbView(mode: .agentVoice, levels: [0.05])
+        let drop = VoiceOrbView(mode: .dropVoice, levels: [0.05])
+        let loud = try XCTUnwrap(orb.levels(for: live).last)
+        XCTAssertGreaterThan(loud, 0.5)
+        mic.output?.yield(LiveFixtures.frames(4, amplitude: 500))
+        await wait("quieter voice") { (orb.levels(for: live).last ?? 1) < loud }
+        XCTAssertGreaterThan(try XCTUnwrap(orb.levels(for: live).last), 0)
+        XCTAssertEqual(drop.levels(for: live), [0.05])
         mic.turns.first?.onTranscriptUpdate?("Открой вкладку")
         await wait("Agent transcript") { flow.wing == .recording(transcript: "Открой вкладку") }
         controller.cancelAgentFlowFromIsland()
+        XCTAssertEqual(orb.levels(for: live), [0.05])
         XCTAssertNil(mic.output)
         XCTAssertEqual(live.phase, .off)
         XCTAssertEqual(flow.wing, .hidden)

@@ -49,8 +49,9 @@ final class AgentSurfaceTests: XCTestCase {
         screen.toggle(usingMac: true)
         let blue = try XCTUnwrap(tint())
         XCTAssertEqual(blue, Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1))
+        XCTAssertEqual(tint(.agentVoice), blue)
         for mode in [VoiceOrbMode.idle, .dropVoice, .dropProcessing, .googleVoice,
-                     .googleTextInputActive, .agentTextInputActive, .agentVoice] {
+                     .googleTextInputActive, .agentTextInputActive] {
             XCTAssertNil(tint(mode))
         }
         for _ in 0..<200 where display.sink == nil { await Task.yield() }

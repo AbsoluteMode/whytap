@@ -32,7 +32,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Streaming/BYOK/ProviderBatchTranscriberTests.swift
     confirmed_at: 2026-10-18
-related: [../project.md, 2026-10-18-remove-local-models.md, 2026-10-18-no-default-realtime-host.md, 2026-09-10-byok-and-local-builds.md, 2026-10-18-silent-meetings.md, 2026-11-19-on-device-dictation.md, 2026-11-19-provider-failure-reasons.md, 2026-11-20-elevenlabs-scribe-v3.md, 2026-11-21-recorded-meeting-models.md]
+related: [../project.md, 2026-11-23-vocabulary-route-budget.md, 2026-10-18-remove-local-models.md, 2026-10-18-no-default-realtime-host.md, 2026-09-10-byok-and-local-builds.md, 2026-10-18-silent-meetings.md, 2026-11-19-on-device-dictation.md, 2026-11-19-provider-failure-reasons.md, 2026-11-20-elevenlabs-scribe-v3.md, 2026-11-21-recorded-meeting-models.md]
 ---
 
 # Batch transcription with the user's own provider
@@ -187,9 +187,9 @@ has already chosen one of them and stored its key.
   ended by the deadline would skip it.
 - Deepgram `detect_language` for Auto: the realtime request does not detect a
   language either, and the two paths should agree.
-- Vocabulary terms in batch requests: realtime sends them (Deepgram `keyterm`,
-  ElevenLabs `keyterms`, Soniox context terms), but batch v1 does not; left
-  as a follow-up.
+- Vocabulary terms in batch requests: left out of batch v1 as a follow-up;
+  sent since 2026-12-27
+  ([Vocab budget](2026-11-23-vocabulary-route-budget.md)).
 - A local fallback model: it was removed with the on-device models.
 
 ## Supersedes / superseded by

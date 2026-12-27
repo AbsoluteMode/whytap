@@ -335,7 +335,8 @@ Voice flow (Drop / dictation):
             recorded model from the built-in registry (Soniox file API, Deepgram
             pre-recorded, ElevenLabs speech-to-text, self-hosted
             /v1/audio/transcriptions over https), with the realtime
-            request's language choices. No route for the feature, no key for its
+            request's language choices and the Vocab list as it is at the
+            call. No route for the feature, no key for its
             provider, no recorded model for it, or a server URL without a
             host = unavailable, never another provider. Soniox polling stops after
             30s; its file, then its job, are deleted after every outcome.
@@ -1679,9 +1680,12 @@ Input language offer:
 
 Vocab budget: Vocab is one list of up to 1,000 terms x 50 chars;
   VocabularyBudget trims it per request in list order: Deepgram ~450 est.
-  tokens, ElevenLabs Scribe Live 50 x 20, Soniox ~7,000 tokens, OpenAI
-  Realtime prompt ~800 tokens, ElevenLabs recorded keyterms unchanged, query
-  terms within 8 KB encoded. VocabularyCache posts a change notification and
+  tokens, ElevenLabs Scribe Live 100 terms and 1,000 characters in total,
+  Soniox ~7,000 tokens, OpenAI prompt or keywords ~800 tokens, ElevenLabs
+  recorded keyterms unchanged, query terms within 8 KB encoded with `+` as
+  %2B (URLComponents.setProviderQuery). Live, recorded, batch recovery and
+  Retry requests all carry it; On this Mac speech recognition does not.
+  VocabularyCache posts a change notification and
   an open Vocab editor reloads. WHY:
   .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
 

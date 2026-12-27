@@ -60,6 +60,14 @@ Each `send_message` or `send_file` requires one decision on the recipient
 and text or file, even in Bypass mode. Turning off **Allow file edits and
 commands** limits enabled connectors to reads.
 
+For a spoken name, use the same connector’s available list_chats read.
+Compare the full name after folding case, Cyrillic yo, spaces and dashes.
+A unique match supplies the actual title and chat ID for review. Pin that
+ID to the reviewed send. Keep previews out of the model context. Missing,
+ambiguous or truncated results stop before delivery. Explicit IDs and
+handles already identify the destination. A connector without chat lookup
+keeps its ordinary send contract.
+
 Whytap Agent uses its selected provider directly. It plans independent reads
 before receiving any connector content. After one connector returns content,
 further reads may use only that connector. If that connector is Telegram,

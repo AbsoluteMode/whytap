@@ -198,12 +198,14 @@ struct AgentAnswerBodyView: View {
 
         if store.status == .failed {
             let issue = store.errorCode.flatMap(AgentActionIssue.init(rawValue:))
-            let code = issue == nil ? store.errorCode : nil
+            let code = issue == nil && store.errorCode != "native_agent" ? store.errorCode : nil
+            let russian = store.chatTitle?.unicodeScalars.contains { (0x0400...0x04ff).contains($0.value) } == true
+            let localized = russian ? issue?.russianTelegramNotice : nil
             return [
                 .stateError(StateErrorBlock(
-                    title: issue?.title ?? "Agent error",
+                    title: localized?.title ?? issue?.title ?? "Agent error",
                     subtitle: code,
-                    message: store.errorMessage ?? "Request failed.",
+                    message: localized?.message ?? store.errorMessage ?? "Request failed.",
                     code: code,
                     retryable: store.isErrorRetryable
                 ))
@@ -211,6 +213,22 @@ struct AgentAnswerBodyView: View {
         }
 
         return []
+    }
+}
+
+private extension AgentActionIssue {
+    var russianTelegramNotice: (title: String, message: String)? {
+        switch self {
+        case .chatMissing:
+            return ("Чат в Telegram не найден", "Ничего не отправлено. Назови полное имя чата или @username.")
+        case .chatAmbiguous:
+            return ("В Telegram несколько совпадений", "Ничего не отправлено. Уточни @username или ID чата.")
+        case .chatUnavailable:
+            return ("Не удалось проверить получателя", "Ничего не отправлено. Проверь подключение к Telegram.")
+        case .connectorError, .deliveryUnconfirmed:
+            return ("Telegram не подтвердил отправку", "Проверь чат. Whytap не повторит отправку автоматически.")
+        default: return nil
+        }
     }
 }
 

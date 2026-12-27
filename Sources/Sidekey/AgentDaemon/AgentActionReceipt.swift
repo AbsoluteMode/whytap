@@ -2,7 +2,10 @@ import Foundation
 
 /// These are terminal outcomes. Missing evidence is neither a success nor
 /// proof that it is safe to run the operation again.
-enum AgentActionIssue: String {
+enum AgentActionIssue: String, Error {
+    case chatMissing = "telegram_chat_missing"
+    case chatAmbiguous = "telegram_chat_ambiguous"
+    case chatUnavailable = "telegram_chat_unavailable"
     case deliveryUnconfirmed = "delivery_unconfirmed"
     case connectorError = "telegram_connector_error"
     case actionUnconfirmed = "action_unconfirmed"
@@ -10,8 +13,11 @@ enum AgentActionIssue: String {
 
     var title: String {
         switch self {
+        case .chatMissing: return "Telegram chat not found"
+        case .chatAmbiguous: return "Which Telegram chat?"
+        case .chatUnavailable: return "Couldn’t check the Telegram chat"
         case .deliveryUnconfirmed: return "Delivery unconfirmed"
-        case .connectorError: return "Telegram connector error"
+        case .connectorError: return "Telegram couldn’t confirm delivery"
         case .actionUnconfirmed: return "Action unconfirmed"
         case .actionFailed: return "Action failed"
         }
@@ -20,8 +26,11 @@ enum AgentActionIssue: String {
     var event: AgentSSEEvent {
         let message: String
         switch self {
+        case .chatMissing: message = "Nothing sent. Use the full chat name or @username."
+        case .chatAmbiguous: message = "More than one chat could match. Nothing sent. Use the @username or chat ID."
+        case .chatUnavailable: message = "Nothing sent. Check the Telegram connection and try again."
         case .deliveryUnconfirmed: message = "The message or file may have been sent. Check Telegram before sending again."
-        case .connectorError: message = "The connector reported an error. Check Telegram before sending again."
+        case .connectorError: message = "Check the chat before sending again. Whytap won’t retry automatically."
         case .actionUnconfirmed: message = AgentActionReceipt.unconfirmedMessage
         case .actionFailed: message = "A tool failed. Check the result before trying again."
         }

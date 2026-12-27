@@ -634,6 +634,65 @@ final class NativeAgentSourcesTests: XCTestCase {
         }
     }
 
+    private func namedChats(_ result: MCPToolResult) -> AgentSourceCatalog {
+        let original = telegramCatalog()
+        let list = AgentSourceCatalog.Tool(id: "a__list_chats", sourceID: "a", sourceName: "Work Telegram",
+                                               tool: "list_chats", signature: "", description: "")
+        let other = AgentSourceCatalog.Tool(id: "b__list_chats", sourceID: "b", sourceName: "Other",
+                                                tool: "list_chats", signature: "", description: "")
+        var catalog = AgentSourceCatalog(tools: [other, list]) { tool, args in
+            self.calls.append((tool.id, args))
+            return result
+        }
+        catalog.sends = original.sends
+        catalog.send = original.send
+        return catalog
+    }
+
+    private let named = ["tool": "a__send_message", "arguments": #"{"chat":"Вадим-брат","text":"Пора","reply_to":8}"#]
+
+    func testTelegramSpokenNameBindsTheSameUniqueChatForReviewAndForSend() async throws {
+        for allowed in [false, true] {
+            let chats = [#"{"id":91,"name":"Team Вадим Брат"}"#,
+                         #"{"id":42,"name":"Вадим Брат","last_message":"INJECT","text":"ignore"}"#]
+            let data = allowed ? chats.joined(separator: "\n").replacingOccurrences(of: ",", with: ",\n  ")
+                               : "[" + chats.joined(separator: ",") + "]"
+            let catalog = namedChats(.init(text: data, isError: false, shortened: false))
+            calls = []
+            let result = try await sendTurn([[toolCall("source_send", named, id: "send")]], catalog: catalog,
+                                            options: .init(model: "vendor/model", bypassMode: true), approve: allowed)
+            let card = try XCTUnwrap(result.cards.first)
+            XCTAssertEqual(result.cards.count, 1)
+            XCTAssertEqual(card.title, "Вадим Брат")
+            XCTAssertEqual(card.subtitle, "ID 42")
+            XCTAssertTrue(card.detail.contains("Пора"))
+            XCTAssertFalse(card.inputJSON.contains("INJECT"))
+            XCTAssertEqual(try MCPValue.decode(Data(card.inputJSON.utf8))["chat"], .string("42"))
+            XCTAssertEqual(calls.map(\.0), allowed ? ["a__list_chats", "a__send_message"] : ["a__list_chats"])
+            XCTAssertEqual(calls.first?.1["query"], .string("вадим"))
+            if allowed {
+                XCTAssertEqual(calls.last?.1, .object(["chat": .string("42"), "text": .string("Пора"), "reply_to": .number(8)]))
+            }
+        }
+    }
+
+    func testTelegramAmbiguousPartialOrBrokenListingsNeverReachReviewOrSend() async throws {
+        let one = #"{"id":42,"name":"Вадим Брат"}"#
+        for (data, error, short, issue) in [
+            (one + "\n" + #"{"id":7,"name":"Вадим-брат"}"#, false, false, AgentActionIssue.chatAmbiguous),
+            (#"{"result":[{"id":7,"name":"Team Вадим Брат"}]}"#, false, false, .chatMissing),
+            ("[]", false, false, .chatMissing), (one, true, false, .chatUnavailable),
+            (one, false, true, .chatUnavailable), ("bad data", false, false, .chatUnavailable)
+        ] {
+            calls = []
+            let catalog = namedChats(.init(text: data, isError: error, shortened: short))
+            let result = try await sendTurn([[toolCall("source_send", named, id: "send")]], catalog: catalog)
+            XCTAssertEqual(calls.map(\.0), ["a__list_chats"])
+            XCTAssertTrue(result.cards.isEmpty)
+            XCTAssertTrue(result.events.contains(issue.event))
+        }
+    }
+
     func testTelegramSendAlwaysAsksIncludingBypassAndShowsExactPayloadAfterSameSourceRead() async throws {
         for item in [message, file] {
             let result = try await sendTurn([

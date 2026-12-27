@@ -549,21 +549,24 @@ struct APIAndModelsView: View {
                 let shared = viewModel.sharedRow(.llm)
                 let route = viewModel.currentRoute(for: row.feature)
                 let busy = row.isChecking || (isLLM && shared?.isChecking == true)
-                pickers(for: row, paired: paired, hasLLM: hasLLM)
-                    .disabled(busy)
-                if isLLM {
-                    if let route {
-                        LLMControls(settings: viewModel.llmSettings, catalogs: viewModel.llmCatalogs, route: route,
-                                    feature: row.feature, usesSharedModel: route.account == shared?.choice?.account
-                                        && route.model == shared?.choice?.model)
-                            .disabled(busy)
-                    }
-                    if let choice = shared?.choice, choice != route {
-                        APIModelAction(title: "Use shared model and settings", style: .ghost, isEnabled: !busy) {
+                HStack(spacing: 12) {
+                    pickers(for: row, paired: paired, hasLLM: hasLLM)
+                        .disabled(busy)
+                    if isLLM, let choice = shared?.choice, choice != route {
+                        let hint = "Use \(choice.model) and its shared settings for \(row.feature.title)."
+                        APIModelAction(title: "Default model", isEnabled: !busy) {
                             Task { await viewModel.useSharedLLM(for: row.feature) }
                         }
-                        .help("Use \(choice.model) and its shared settings for \(row.feature.title).")
+                        .fixedSize()
+                        .help(hint)
+                        .accessibilityHint(hint)
                     }
+                }
+                if isLLM, let route {
+                    LLMControls(settings: viewModel.llmSettings, catalogs: viewModel.llmCatalogs, route: route,
+                                feature: row.feature, usesSharedModel: route.account == shared?.choice?.account
+                                    && route.model == shared?.choice?.model)
+                        .disabled(busy)
                 }
             }
             if group.title == "Drop Smart" {

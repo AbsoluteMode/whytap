@@ -178,8 +178,9 @@ model in the same menu. Below it, set the options your model supports.
 Open **Advanced** and expand a feature to override its provider, model or
 individual options. For example, set Priority to Off for Drop Smart while
 keeping the shared setting for meeting notes. Choose **Shared** in either
-menu to follow the common value again. For a different model, use
-**Use shared model and settings** to restore both together.
+menu to follow the common value again. If a feature uses a different model,
+click **Default model** beside its model picker to restore the shared model
+and its Reasoning and Priority settings.
 
 This Mac remembers your choices for each provider and model. The Agent
 has separate settings in **Features → Agent**.

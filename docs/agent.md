@@ -119,30 +119,50 @@ take images.
 
 ## Live conversation
 
-Choose the built-in **Whytap Agent** and a Speech model in **Keys & models**.
-You can also choose a separate **Agent voice** model under **Advanced**. Tap **Right Command**, leave the field empty and click
-**Live**. Check for **Listening** at the bottom of the selected screen.
-Ask a question or request an action. Pause to finish your turn. A short
-spoken reply uses a system voice. The complete answer stays in the island.
-If a connection drops before the last part of a spoken request is confirmed,
-Live stops without passing the incomplete text to the agent. Click **Try again**
-and repeat the request.
+Choose **Whytap Agent**. Set up speech recognition in **Keys & models**.
+The **Agent voice** choice under **Advanced** controls speech recognition.
 
-- Speak again to interrupt a reply, correct a request in progress or
-  withdraw a pending approval. Already completed actions stay in effect.
-- The microphone button releases the input device and discards unfinished
-  speech. Work already submitted can still finish. Use **Stop** to end Live
-  and cancel pending work. Saying “stop” or “стоп” alone also ends Live once
-  recognized. Use the button if recognition or the connection is unreliable.
-- Opening Drop, switching Agent providers, sleeping or locking the Mac ends
-  Live. Use **Try again** after resolving an audio or recognition error.
-- Tap and hold gestures for text and a single voice request still work.
-  Live starts only from the empty Agent field.
+- Hold **Right Command**, speak and release to send. Pauses while holding
+  the key keep the words together. The microphone closes on release.
+- Hold again to add a detail while the Agent works or continue after its
+  reply. The Agent keeps the conversation and the current Shot or draft.
+  Replies appear as text.
+- Tap **Right Command** to type. Return submits and Escape cancels.
+  Opening the field during a task interrupts pending work.
 
-Live uses the same voice and Agent providers as a single request. It keeps
-the microphone open during the conversation, including while speaking.
-People nearby or background sound can trigger a turn. There is no continuous
-screen stream. See [Privacy](privacy.md#live-conversations-and-editable-results).
+With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
+open the default browser locally. Ask for Safari by name to open Safari.
+The reply distinguishes an app that came to the front from one that opened
+in the background.
+
+### Computer Use
+
+Turn on **Allow file edits and commands** and **Computer Use** in
+**Settings → Features → Agent**. Computer Use starts off on a new Mac.
+Choose a model that supports tools and images. Allow Whytap to use
+Accessibility and Screen Recording in macOS. If macOS asks for access
+during a request, grant it and try the request again.
+
+**The Agent can click Send, Save or Publish without another prompt.**
+Stay at your Mac. Close private windows on the display where Whytap
+appears. A speech recognition error or misleading page can affect a step.
+
+1. Open a page on that display. Hold **Right Command**, say “Take the
+   total from the last invoice and put it in Amount on the form” and release.
+2. The Agent ring turns blue when the Agent takes control of the Mac.
+   The Agent can click either mouse button, scroll, read visible controls
+   and type into a focused field. The reply stays in Whytap.
+3. Hold again to add “Use the December invoice” or ask to submit the form.
+   Say “Wait” to interrupt pending work. An action already performed cannot
+   be undone this way.
+4. The automatic share ends with the task and the ring resumes its usual
+   appearance. Follow up in the same conversation.
+
+Saying “stop” or “стоп” alone ends the conversation once recognized.
+A failed transcription ends the session. Holding the shortcut again starts
+a new take. Drop, switching providers, lock and sleep also stop the session.
+See [privacy](privacy.md#live-conversations-and-editable-results) for
+details about what goes to a provider.
 
 ## Keep working on a result
 
@@ -171,14 +191,15 @@ The Agent can open an installed app by name. For other steps, it can inspect
 the front window using macOS Accessibility. It can press or focus supported
 controls, change a value or replace the text of an editable field. Check
 the app, window, control and any replacement text on the approval card.
-Each control action requires review, even with Bypass enabled. A spoken
-answer does not approve a card.
+Outside **Computer Use**, each control action requires review, even with Bypass
+enabled. The direct mode covers only its Mac tools. Connector and other
+tool approvals keep their own rules.
 
 If the app or its controls changed, ask the Agent to check again. A control
 may be unavailable to Accessibility. Password entry and changing macOS
 permissions are outside these actions. The Agent can find an embedded app
-and open a privacy pane so you can grant access yourself. Use a connected
-service for sending when available. A button press alone cannot establish
+and open a privacy pane so you can grant access yourself. After a submission,
+the Agent checks the visible result. A button press alone cannot establish
 that a message reached its destination.
 
 ## The Agent asks before it acts

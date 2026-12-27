@@ -437,22 +437,62 @@ Cancel and sleep stop capture and cancel requests. See [translation](translation
 
 ## Live conversations and editable results
 
-Live starts from a click on **Live** in the built-in Agent. While listening,
-Whytap checks microphone levels on the Mac. Detected speech, including a short
-lead-in and the trailing pause, uses the selected Agent voice route. With
-your own key the voice provider receives those segments. Local recognition
-runs on the Mac. The configured Agent provider receives the finished request.
-Nearby speech can also be detected. The microphone stays on during replies.
-System speech reads a short reply aloud. Mute releases the microphone and
-Stop ends the session. Whytap does not save a continuous Live recording.
-Ordinary Agent history, provider retention and charges still apply.
+Hold the built-in Agent voice shortcut to speak. Releasing it closes the
+microphone and finishes the request. Tapping the text shortcut opens the
+field without starting the microphone.
+Whytap detects speech on the Mac. The selected speech route processes the
+detected segments, including a short lead-in. With your key the speech
+provider receives that audio. Local recognition runs on the Mac.
+The Agent receives final requests and replies in text. Whytap saves no
+continuous Live recording.
 
-Screen capture is on demand. Asked to work with a screenshot, the Agent
-may send recognized text, selected image previews or both to its model.
+**Computer Use** is off on a new installation. If enabled with Agent actions,
+a spoken or typed task can start screen sharing and immediate control.
+The existing Agent ring turns blue while the Agent has control. Sharing
+ends with the task or when you stop it.
+
+ScreenCaptureKit captures one display locally with the pointer at up to
+10 frames per second during control. The filter excludes this Whytap
+process. Other apps, notifications and private content can appear. The
+stream includes no camera or audio. The model gets the current view at
+each step. A requested Shot or other tool can supply an additional image.
+There are no model requests just to watch an idle screen.
+
+The built-in Agent can handle a simple Live request to open an app
+locally without sending an Agent model request. The selected speech
+recognizer still processes spoken input. The command and reply can appear
+in history and in model context on later turns.
+
+**Computer Use** grants direct control of the front window on that display for
+this share. Requested clicks, including Send, Save or Publish, run without
+a second confirmation. The Agent provider can receive the window title,
+visible control labels, requested values and the results of actions.
+A request to read a page can include nearby fields. Whytap keeps full
+values for exact transfers in memory during this share. This does not
+require the general clipboard. Page content and speech recognition can
+mislead a model. Use this mode only while you can watch the result.
+Separate permissions for service connectors continue to apply.
+
+Turning off Computer Use in Agent settings stops automatic control.
+A display or model change ends the share.
+Screen contents already sent cannot be recalled. Stream frames are held in
+memory and omitted from the saved conversation and logs. A requested Shot
+becomes an editable working copy. Descriptions of what the Agent saw may
+remain in replies and history. Provider retention and charges apply.
+
+For prompt caching Whytap can send a random conversation ID to OpenAI or
+OpenRouter and mark reusable instructions for compatible routes. The ID
+contains no key, file path or prompt. A cache can still contain provider
+input under that provider's terms. Automatic caching, duration and charges
+depend on the model and service. Whytap does not request extended retention.
+Local diagnostics can record provider-reported cache counts.
+
+Outside Live, screen capture is on demand. A screenshot request can send
+recognized text, selected image previews or both to the model.
 Vision runs on the Mac. Reading clipboard or History items, a meeting,
 a window's labels or a field can put that content into the model request.
 Check the requested source on the approval card. Bypass can skip prompts
-for reads. An Accessibility control action always gets a review card.
+for reads. Outside **Computer Use**, an Accessibility action gets a review card.
 Protect private content before requesting a capture, including before
 asking for redaction. A later edit cannot retract an earlier model request.
 

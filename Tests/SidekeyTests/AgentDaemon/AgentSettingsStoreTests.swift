@@ -18,6 +18,18 @@ final class AgentSettingsStoreTests: XCTestCase {
         return s
     }
 
+    func testComputerUseIsOffUntilEnabledForThisInstallation() {
+        let defaults = freshDefaults(#function)
+        defer { defaults.removePersistentDomain(forName: #function) }
+        let original = AgentSettingsStore(defaults: defaults, codexConfig: .init())
+        XCTAssertFalse(original.computerUse)
+        original.computerUse = true
+        let restored = AgentSettingsStore(defaults: defaults, codexConfig: .init())
+        XCTAssertTrue(restored.computerUse)
+        restored.computerUse = false
+        XCTAssertFalse(AgentSettingsStore(defaults: defaults, codexConfig: .init()).computerUse)
+    }
+
     func testModelAndControlsRoundTripWithoutPinning() {
         let d = freshDefaults(#function)
         let s = AgentSettingsStore(defaults: d, codexConfig: .init())

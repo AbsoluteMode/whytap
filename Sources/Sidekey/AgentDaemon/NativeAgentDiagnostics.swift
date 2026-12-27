@@ -245,7 +245,7 @@ enum NativeAgentDiagnostics {
                       output: count(usage["output_tokens"] ?? usage["completion_tokens"]),
                       thinking: count(outputDetails?["thinking_tokens"] ?? outputDetails?["reasoning_tokens"]),
                       cacheRead: count(usage["cache_read_input_tokens"] ?? inputDetails?["cached_tokens"]),
-                      cacheWrite: count(usage["cache_creation_input_tokens"]))
+                      cacheWrite: count(usage["cache_creation_input_tokens"] ?? inputDetails?["cache_write_tokens"]))
         }
     }
     struct Event: Encodable {

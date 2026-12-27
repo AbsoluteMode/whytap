@@ -17,83 +17,70 @@ final class AgentSurfaceTests: XCTestCase {
     }
 
     #if DEBUG
-    func testLiveLaunchIsReachableInEmptyAgentOnly() async throws {
+    func testAgentComposerKeepsTheOriginalTextFieldWithoutModeButtons() throws {
         let panel = IslandAgentComposerPanel()
         defer { panel.close() }
-        let width = IslandAgentWingView.composingFaceWidth(text: "")
-        panel.layoutForTesting(width: width, height: 34)
-        let prompt = IslandAgentWingView.composerPlaceholder
-        panel.configureLiveButton(placeholder: prompt, available: true)
+        panel.layoutForTesting(width: IslandAgentWingView.composingFaceWidth(text: ""), height: 34)
         let root = try XCTUnwrap(panel.contentView)
         root.layoutSubtreeIfNeeded()
-        let button = try XCTUnwrap(root.subviews.compactMap { $0 as? FirstClickHostingView<LiveComposerButton> }.first)
-        let label = try XCTUnwrap(root.subviews.compactMap { $0 as? NSTextField }.first)
-        XCTAssertFalse(button.isHidden)
-        XCTAssertTrue(root.bounds.contains(button.frame))
-        XCTAssertLessThanOrEqual(label.frame.minX + label.intrinsicContentSize.width + 3, button.frame.minX)
-        let center = CGPoint(x: button.frame.midX, y: button.frame.midY)
-        let target = try XCTUnwrap(root.hitTest(center))
-        XCTAssertTrue(target === button || target.isDescendant(of: button))
-        let text = panel.composerTextViewForTesting
-        text.string = "Query"
-        text.didChangeText()
-        XCTAssertTrue(button.isHidden)
-        text.string = ""
-        text.didChangeText()
-        XCTAssertFalse(button.isHidden)
-        panel.configureLiveButton(placeholder: IslandAgentWingView.googleComposerPlaceholder, available: true)
-        XCTAssertTrue(button.isHidden)
-        panel.configureLiveButton(placeholder: prompt, available: false)
-        XCTAssertTrue(button.isHidden)
+        XCTAssertTrue(panel.composerTextViewForTesting.isDescendant(of: root))
+        XCTAssertTrue(root.subviews.compactMap { $0 as? NSTextField }.contains { !$0.isHidden })
+        XCTAssertFalse(root.subviews.contains { $0 is NSButton || String(describing: type(of: $0)).contains("Live") })
         XCTAssertFalse(panel.isVisible)
     }
     #endif
 
-    func testLiveStripHandlesFirstClickAndRejectsDragOffWhileInactive() async throws {
-        let fixture = LiveFixtures()
-        let live = fixture.session()
-        let panel = AgentLivePanel(session: live)
-        defer { live.stop(); panel.orderOut(nil) }
-        live.start()
-        for _ in 0..<100 where live.phase != .listening { await Task.yield() }
-        XCTAssertEqual(live.phase, .listening)
-        let root = try XCTUnwrap(panel.contentView)
-        root.layoutSubtreeIfNeeded()
-        XCTAssertFalse(panel.isVisible)
-        XCTAssertFalse(panel.isKeyWindow)
-        func pointer(_ type: NSEvent.EventType, x: CGFloat) throws {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 31),
-                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
-                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-            panel.sendEvent(event)
+    func testOnlyComputerControlTurnsTheAgentRingBlue() async throws {
+        let display = LocalLiveDisplay()
+        let screen = display.screen()
+        defer { screen.stop() }
+        func tint(_ mode: VoiceOrbMode = .agentProcessing) -> Color? {
+            VoiceOrbView.controlTint(for: mode, screen: screen)
         }
-        try pointer(.leftMouseDown, x: 320)
-        try pointer(.leftMouseDragged, x: 140)
-        try pointer(.leftMouseUp, x: 140)
-        XCTAssertTrue(live.active)
-        try pointer(.leftMouseDown, x: 31)
-        try pointer(.leftMouseUp, x: 31)
-        XCTAssertTrue(live.muted)
-        XCTAssertNil(fixture.output)
-        try pointer(.leftMouseDown, x: 320)
-        try pointer(.leftMouseUp, x: 320)
-        XCTAssertFalse(live.active)
-        XCTAssertEqual(fixture.activity, [true, false])
+        XCTAssertNil(tint())
+        screen.toggle()
+        XCTAssertTrue(screen.state.engaged)
+        XCTAssertNil(tint())
+        screen.stop()
+        display.controlGranted = false
+        screen.toggle(usingMac: true)
+        XCTAssertNil(tint())
+        display.controlGranted = true
+        screen.toggle(usingMac: true)
+        let blue = try XCTUnwrap(tint())
+        XCTAssertEqual(blue, Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1))
+        for mode in [VoiceOrbMode.idle, .dropVoice, .dropProcessing, .googleVoice,
+                     .googleTextInputActive, .agentTextInputActive, .agentVoice] {
+            XCTAssertNil(tint(mode))
+        }
+        for _ in 0..<200 where display.sink == nil { await Task.yield() }
+        await display.send(try display.frame(0.55))
+        for _ in 0..<200 where screen.state != .sharing { await Task.yield() }
+        XCTAssertEqual(screen.state, .sharing)
+        XCTAssertEqual(tint(), blue)
+        display.controlGranted = false
+        screen.recheck()
+        XCTAssertEqual(screen.state, .accessibility)
+        XCTAssertNil(tint())
     }
 
-    func testLiveConversationSurfacesAndSelectedDisplayPlacement() async throws {
-        let screen = CGRect(x: -1512, y: 72, width: 1512, height: 880)
-        let frame = AgentLivePanel.placement(in: screen)
-        XCTAssertEqual(frame.midX, screen.midX)
-        XCTAssertTrue(screen.contains(frame))
-        let states: [AgentLiveSession.Phase] = [.listening, .hearing, .review, .muted, .problem(LiveFailure.recognition.message)]
-        for (i, state) in states.enumerated() {
-            let partial = i == 1 ? "Нет, выдели последнюю фразу на первом снимке" : ""
-            let body = LiveStrip(phase: state, partial: partial, level: i == 1 ? 0.9 : 0, muted: state == .muted,
-                                 onMute: {}, onStop: {}, onRetry: {})
-            try render(body, "live-\(i)", width: frame.width, height: frame.height)
+    func testComputerUseSettingWithActionsAvailableOrDisabled() throws {
+        let name = "LiveComputerUseRow-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init())
+        let provider = AgentProviderStore(defaults: defaults)
+        provider.markConnected(.native)
+        for (state, actions, enabled) in [("off", true, false), ("on", true, true), ("disabled", false, false)] {
+            settings.allowActions = actions
+            settings.computerUse = enabled
+            let row = MacCard {
+                AgentComputerUseRow(settings: settings, provider: provider)
+            }
+            .frame(width: 442, height: 132)
+            .environment(\.colorScheme, .dark)
+            try render(row, "mac-setting-" + state, width: 442, height: 132)
         }
-        try render(LiveComposerButton(action: {}).background(Color.black), "live-trigger", width: 54, height: 22)
     }
 
     func testInteractiveShotPreviewFitsNarrowAnswer() async throws {

@@ -147,6 +147,17 @@ Modifier glyphs and their VoiceOver pronunciations live on
   descriptions never name a remappable key in plain text (it would go stale
   after a rebind); they point to Hotkeys instead.
 
+## Agent input
+
+Hold the voice shortcut to speak. Releasing it stops the microphone and
+sends the finished phrase. Hold again to add to the current task or
+continue the conversation. Tap the text shortcut to type without opening
+a microphone. Both default to Right Command. Return submits. Escape cancels.
+
+With Computer Use enabled, the built-in Agent can use the Mac during a
+task. The existing Agent ring is blue while control is active. The same
+shortcuts and text field work throughout.
+
 ## Conflict model
 
 Conflicts are detected at the level of the **physical key**, not the raw

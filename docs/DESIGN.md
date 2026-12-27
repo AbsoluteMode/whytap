@@ -390,12 +390,11 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 
 ## Live and editable screenshots — 2026-12-26
 
-The empty built-in Agent composer offers a mint **Live** button beside
-the placeholder. Typing restores the full text width. The nonactivating
-364 × 62 pt panel sits 20 pt above the bottom of the selected visible frame.
-Keep microphone state, a short transcript or status and Stop visible.
-A recoverable error replaces these controls with Retry and Close.
-The island owns the full answer and all approvals.
+Computer Use changes one thing on screen. The existing Agent ring turns
+blue while the Agent has control of the Mac. It keeps its size, position,
+motion and hit area. Keep the standard Agent colors while listening, during
+an ordinary reply and after control ends. The composer stays text-only.
+Use the existing Agent surface for progress, answers, errors and approvals.
 
 A Shot preview fits the answer width. Enlarge opens a popover. Undo and
 Redo sit on the left, Copy and Save on the right. Narrow cards retain

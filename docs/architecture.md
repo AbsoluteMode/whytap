@@ -3376,16 +3376,52 @@ tracks the original pixels and a revisioned list of edits. AgentDraft retains
 text revisions. The card uses the current turn and flattened preview. The
 whytap-shot-ocr helper can repeat local recognition in a fresh process.
 
-AgentLiveSession owns the open conversation. A click in the empty Agent
-composer starts LiveMicrophoneInput. LiveSpeechGate splits 16 kHz mono
-PCM into utterances. TranscriptionSessionFactory.makeLive uses the current
-Agent voice route. Only completed utterances reach AgentController.submitLive.
-Speech onset stops system speech and revokes the preceding job. A Voice
-turn uses the same native provider, history and approval path as text.
-AgentMacAccess resolves installed apps and inspects front-window controls
-using AgentMacWindow. Each control action requires review, fresh state
-and a one-use control reference. WHY:
-.project-docs/decisions/2026-12-26-agent-live.md
+AgentLiveSession owns microphone and conversation lifetimes separately.
+AgentController connects the held voice shortcut to beginHold and endHold.
+The release closes hardware, drains buffered audio, seals the utterance
+and sends the final transcript. The text shortcut uses the same native
+turn machinery. TranscriptionSessionFactory.makeLive uses the selected
+Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
+AgentController routes held input and partial text to the usual Agent
+surface. VoiceOrbView observes LiveScreen and tints the processing ring
+blue only while the screen has a computer control grant.
+
+AgentLiveTurn binds one job to the conversation and its optional share.
+With Computer Use allowed, a direct UI instruction or the use_computer
+tool can attach the display during this same job. AgentLiveSession verifies
+the setting, route, target app and permissions. NativeAgentProvider keeps
+the conversation ID, object scope, tool results and additional utterances.
+A correction disarms stale tool proposals. An automatic share expires at
+completion. Further gestures can resume the same text conversation and
+editable objects without reusing the previous display grant.
+
+LiveDisplayStream owns the video-only SCStream. LiveScreenRequest builds
+a transient request with the current Computer Use view or the manual
+share's bounded command views and one later update. NativeAgentPromptCache
+keeps the instructions and tools stable ahead of object references and
+images. A conversation UUID scopes cache routing where supported. Diagnostic
+events count provider-reported reads and writes separately.
+
+LiveMacLaunch recognizes a single app-opening command in a current Live
+request. NativeAgentProvider checks the action policy before taking this
+local path. It records the reply in the same conversation. Both this path
+and the model's app tool use AgentMacAccess to resolve a browser through
+Launch Services and check the running application's identity.
+
+AgentMacAccess and AgentMacWindow revalidate the front app, window and
+one-use controls. Computer Use focuses a web input, checks the live
+request and the field again, then writes once. Only the readback can
+repeat. Outside Computer Use, acting on a control requires review.
+LiveMacContext retains exact field values and the frame shown to the
+model during this share. For left_click, right_click and text_pc,
+Whytap prepares a one-use window reference while the model processes
+the image. text_user ends the turn in Whytap. A click goes through the same
+authorization and result checks as an inspected control. LiveMacPointer
+checks a proposed point against that image and the current shared display
+before a system-wide hit test. Revoking the share clears the context and
+cancels the attached job. Connector permissions are independent.
+See the [Live decision](../.project-docs/decisions/2026-12-26-agent-live.md)
+and [Computer Use decision](../.project-docs/decisions/2026-12-26-live-mac.md).
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets the shared plugin
 operations (AppControlMCPServer.nativeTools) through ONE strict tool, whytap, with two

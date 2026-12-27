@@ -64,7 +64,30 @@ final class ScreenRecordingRemovalTests: XCTestCase {
         )
     }
 
+    func testLiveShareUsesOneFilteredDisplayAndOnlyVideo() throws {
+        let files = try appSourceFiles()
+        let stream = try XCTUnwrap(files.first { $0.path.hasSuffix("/Agent/Live/LiveDisplayStream.swift") })
+        let source = try String(contentsOf: stream, encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: ".startCapture(").count - 1, 1)
+        XCTAssertEqual(source.components(separatedBy: ".addStreamOutput(").count - 1, 1)
+        XCTAssertTrue(source.contains("type: .screen"))
+        XCTAssertTrue(source.contains("config.capturesAudio = false"))
+        XCTAssertTrue(source.contains("config.captureMicrophone = false"))
+        XCTAssertTrue(source.contains("processID == getpid()"))
+        XCTAssertTrue(source.contains("excludingApplications: [own], exceptingWindows: []"))
+        XCTAssertFalse(source.contains("SCScreenshotManager"))
+        XCTAssertFalse(source.contains("SCRecordingOutput"))
+        XCTAssertFalse(source.contains("type: .audio"))
+        XCTAssertFalse(source.contains("type: .microphone"))
+        XCTAssertTrue(source.contains(".stopCapture"))
+    }
+
     func testOnlyExplicitCaptureAndSettingsPermissionEntriesMayUseScreenCaptureKit() throws {
+        // WHY: .project-docs/decisions/2026-12-26-agent-live.md
+        // Only the explicitly opened Live share may stream a display.
+        let displayPaths = Set(candidateSourceRoots().map {
+            $0.appendingPathComponent("Sources/Sidekey/Agent/Live/LiveDisplayStream.swift").standardizedFileURL.path
+        })
         let forbidden = [
             "import ScreenCaptureKit",
             "SCStream",
@@ -72,12 +95,32 @@ final class ScreenRecordingRemovalTests: XCTestCase {
             "SCStreamOutput",
             "SCStreamConfiguration"
         ]
-        let offenders = try appSourceFiles().compactMap { url -> String? in
+        // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+        // The Shot workspace can take one explicit still. It must never start a stream.
+        let files = try appSourceFiles()
+        let paths = Set(candidateSourceRoots().map {
+            $0.appendingPathComponent("Sources/Sidekey/Agent/Workspace/AgentShotCapture.swift").standardizedFileURL.path
+        })
+        let shot = try XCTUnwrap(files.first { paths.contains($0.standardizedFileURL.path) })
+        let capture = try String(contentsOf: shot, encoding: .utf8)
+        XCTAssertEqual(capture.components(separatedBy: "SCScreenshotManager.captureImage(").count - 1, 1)
+        XCTAssertTrue(capture.contains("ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: windows)"))
+        XCTAssertTrue(capture.contains("let ids = excluded(in: NSApp.windows)"))
+        XCTAssertTrue(capture.contains("excludingWindows: content.windows.filter { ids.contains($0.windowID) }"))
+        XCTAssertFalse(capture.contains(".startCapture("))
+
+        let offenders = files.compactMap { url -> String? in
             if url.path.hasSuffix("/Screenshots/ScreenshotCoordinator.swift") { return nil }
             if url.path.hasSuffix("/Agent/AgentScreenCapture.swift") { return nil }
+            if displayPaths.contains(url.standardizedFileURL.path) { return nil }
             if url.lastPathComponent == "PermissionsHelper.swift" { return nil }
             guard let source = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-            let hits = forbidden.filter { source.contains($0) }
+            let hits = forbidden.filter { token in
+                if url == shot && (token == "import ScreenCaptureKit" || token == "SCShareableContent") {
+                    return false
+                }
+                return source.contains(token)
+            }
             guard !hits.isEmpty else { return nil }
             return "\(url.lastPathComponent): \(hits.joined(separator: ", "))"
         }

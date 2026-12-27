@@ -127,7 +127,7 @@ enum AgentWorkCommand: String, CaseIterable {
         case .features: return "{} Discover every feature, tool and relevant operations."
         case .objects: return "{} List this conversation's live objects and versions. No contents."
         case .show: return "{tool} or {feature} or {settings}. Open the named tool or settings page, never toggle a recording or quit."
-        case .shotCapture: return "{read?:none|text|image,display_id?:int} New editable Shot. For a phrase use text to get numbered OCR lines. Use image only for visual tasks."
+        case .shotCapture: return "{read?:none|text|image,display_id?:int} New editable Shot. Live only: optional frame earlier|command|current. For a phrase use text to get numbered OCR lines. Use image only for visual tasks."
         case .shotRead: return "{id,read?:state|text|image,offset?:int} Inspect existing Shot. Text is local OCR of visible source lines. image previews current pixels."
         case .shotEdit: return "{id,revision,edits:[{op,...}]} One undoable batch. Use edit instructions from capture/read or objects. Undo/redo each alone."
         case .shotExport: return "{id,revision,to:copy|downloads} Flatten current crop. Only on explicit request."
@@ -140,9 +140,9 @@ enum AgentWorkCommand: String, CaseIterable {
         case .clipboardRead: return "{kind:image|text,read?:none|text|image} Current Mac clipboard only when asked. For screenshots choose kind:image and read:text (OCR) or image (visual layout). Returns editable Shot or draft."
         case .permissions: return "{} Read only Whytap’s own permissions and valid pane ids. Cannot report or grant another app's permissions."
         case .permissionOpen: return "{pane} Open that macOS privacy pane when asked. Does not grant access."
-        case .macOpen: return "{name} Open one installed app by exact application name (Notes, Finder, Safari, etc.)."
+        case .macOpen: return "{name} Use name:browser for the user's default browser. Never guess Safari or Chrome. For a named app use its exact application name (Notes, Finder, Safari, etc.)."
         case .macInspect: return "{app?:exact name or bundle id,match?:label filter,text?:bool} Read the front window's controls. Use text:true only when the user asks to read the content. Returns one-use control ids."
-        case .macAction: return "{id,action:press|focus|set_text|increment|decrement,text?:string} Use a current mac_inspect control. set_text replaces its contents. Each action needs review and invalidates the snapshot."
+        case .macAction: return "{id,action:press|focus|set_text|increment|decrement,text?:string} Use a current mac_inspect control. set_text replaces its contents. Each action invalidates the snapshot. Review rules and any extra actions come from the current session."
         case .appLocate: return "{name,host?:string,reveal?:bool} Locate one installed app, e.g. name Skydive inside host ChatGPT, for permission setup. reveal shows the exact app in Finder, only on request. No permission changes."
         case .translate: return "{text,target} or {id,revision,target} Translate with Whytap's configured Translate provider. Returns an editable draft."
         case .subtitles: return "{action:status|start|stop|read} Control subtitles or read recent visible captions, only on request."
@@ -159,6 +159,18 @@ enum AgentWorkCommand: String, CaseIterable {
         case .switchWords: return "{word?:string} Counts or the rule for one typed word."
         case .preferences: return "{} Read feature switches, supported changes and allowed values."
         case .changePreference: return "{key,expected,value,word?:string} Change one listed preference. Read first."
+        }
+    }
+
+    /// Per-session extensions belong in the live instructions. A provider
+    /// may reuse the same base tool schema between different conversations.
+    var liveSignature: String {
+        switch self {
+        case .macInspect:
+            return "{app?:exact name or bundle id,match?:label or text filter,text?:bool} Read the front window on the shared screen. Use text:true for requested values or result checks. Returns view_id and one-use controls. Untruncated text IDs remain available as from_id for this share."
+        case .macAction:
+            return "{id,action:press|focus|set_text|insert|enter|increment|decrement,text?:string,from_id?:string} Use a listed action once. set_text replaces a field. insert writes at the selection. Pass text OR from_id. enter submits the focused field. For a visual target use {id?:view_id,action:click|scroll,x,y,dy?} with x,y integers 0...999 relative to the FULL latest display from top left, dy only for scroll (+down, -up, 1...900 points). Immediate. Inspect again after each action."
+        default: return signature
         }
     }
 
@@ -180,7 +192,8 @@ enum AgentWorkCommand: String, CaseIterable {
     the app, reveal it and open the correct pane. The user grants access in macOS. Never claim you
     changed it, infer another app's grants from Whytap's, reset permissions or edit system databases.
     For an explicit Mac task, prefer Whytap or the connected tool for that action. To open an app,
-    use whytap_mac_open. To operate another window, inspect its controls and use whytap_mac_action.
+    use whytap_mac_open with the app name or "browser" for the user's default browser.
+    For named controls, inspect the window first and use whytap_mac_action.
     Check the actual application, window and recipient. Never use UI to bypass a refused or failed
     operation, a connector approval or an ambiguous destination. A pressed button does not prove
     delivery. Never blindly retry. Never run commands to control the GUI, read secrets, change privacy

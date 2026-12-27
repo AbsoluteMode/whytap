@@ -158,6 +158,14 @@ final class AgentWorkTurn {
     let liveTurn: AgentLiveTurn?
     var pendingClipboard: AgentClipboardAccess?
     var pendingMac: AgentMacAccess.App?
+    var pointerBinding: Task<AgentMacAccess.Window, Error>?
+    var macSubject: AgentMacAccess.App?
+    var computerStartFailure: String?
+    var followsDisplay = false
+    var visualClickAt: ContinuousClock.Instant?
+    var macNeedsObservation = false
+    var macReminded = false
+    var providedReferences = false
     var window: AgentMacAccess.Window?
     var editedDraft: String?
     var turnID: String { generation.uuidString }
@@ -167,11 +175,39 @@ final class AgentWorkTurn {
         self.generation = generation
         self.allowActions = allowActions
         self.liveTurn = liveTurn
+        if liveTurn?.canOperate == true {
+            macSubject = liveTurn?.commandApp ?? store.ports.mac?.front()
+            if allowActions { liveTurn?.computer?.work = self }
+        }
     }
 
-    var prompt: String {
+    /// A user follow-up may refer to a newly selected app. A model request
+    /// alone cannot retarget a running action after an app switch.
+    func followUser() {
+        guard liveTurn?.canOperate == true else { return }
+        let app = liveTurn?.commandApp ?? store.ports.mac?.front()
+        followsDisplay = false
+        visualClickAt = nil
+        if macSubject != app { window = nil }
+        macSubject = app
+    }
+
+    // The full workspace context still includes the active IDs. The native
+    // wire format can place them after the cacheable instructions.
+    var prompt: String { promptInstructions + referencePrompt }
+
+    var promptInstructions: String {
+        let review = liveTurn?.canOperate == true ? "" : "\nEach Mac control action needs review in the app."
+        return "\n" + AgentWorkCommand.instructions + review
+    }
+
+    var referencePrompt: String {
         let summary = NativeAgentAppControl.encode(.success(.object(store.metadata)))
-        return "\n" + AgentWorkCommand.instructions + "\nLive object references (metadata only): \(summary)"
+        return "\nLive object references (metadata only): \(summary)"
+    }
+
+    var offersMacCommands: Bool {
+        allowActions && liveTurn?.canOperate == true && store.ports.mac?.bindPointer != nil
     }
 
     var hasPreview: Bool { store.preview?.turn == turnID && store.generation == generation }
@@ -181,6 +217,8 @@ final class AgentWorkTurn {
     }
 
     func finish() {
+        pointerBinding?.cancel()
+        pointerBinding = nil
         if store.generation == generation { store.refresh() }
     }
 
@@ -244,6 +282,27 @@ final class AgentWorkTurn {
             return result.modelResult
         } catch {
             let failure = (error as? AgentWorkError) ?? (Task.isCancelled ? .cancelled : .unavailable)
+            if command == .macAction || command == .macInspect || command == .macOpen,
+               case .issue(let code, _) = failure {
+                let message: String
+                switch code {
+                case "no_window": message = "No accessible window"
+                case "default_browser": message = "No default browser"
+                case "app_match": message = "App not found"
+                case "ambiguous_app": message = "Several matching apps"
+                case "protected": message = "Protected field"
+                case "no_focus": message = "Select a text field"
+                case "post_access": message = "Check Accessibility"
+                case "accessibility": message = "Check Accessibility"
+                case "wrong_display": message = "Window on another display"
+                case "app_changed": message = "App changed · skipped"
+                case "window_changed": message = "Target changed · skipped"
+                case "unconfirmed": message = "Result not confirmed"
+                case "updated_instruction", "cancelled": message = "Interrupted"
+                default: message = "Couldn’t complete step"
+                }
+                liveTurn?.progress(message)
+            }
             return .init(text: NativeAgentAppControl.encode(failure.response))
         }
     }

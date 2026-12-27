@@ -15,6 +15,8 @@ enum AgentWebSearchChoice: String, Sendable {
 final class AgentSettingsStore: ObservableObject {
     static let shared = AgentSettingsStore()
     static let webSearchChoiceKey = "agent.native.webSearch"
+    static let computerUseKey = "agent.native.computerUse"
+    @Published var computerUse: Bool { didSet { defaults.set(computerUse, forKey: Self.computerUseKey) } }
     // A paid tier is an explicit choice on this Mac, scoped to one provider and model.
     private static let nativeOptionsKey = "agent.native.modelOptions"
     @Published private var nativeOptions: [String: String] {
@@ -88,6 +90,7 @@ final class AgentSettingsStore: ObservableObject {
         self.injectedRouting = routing
         self.injectedCatalogs = catalogs
         self.whytapMCPCommand = whytapMCPCommand
+        self.computerUse = defaults.bool(forKey: Self.computerUseKey)
         self.bypassMode = defaults.bool(forKey: Keys.bypassMode)
         self.allowActions = defaults.object(forKey: Keys.allowActions) as? Bool ?? true
         self.claudeDisabledIntegrations = defaults.stringArray(forKey: Keys.claudeDisabledIntegrations) ?? []

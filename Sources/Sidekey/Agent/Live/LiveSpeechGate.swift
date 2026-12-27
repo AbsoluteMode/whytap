@@ -11,8 +11,7 @@ struct LiveSpeechGate {
     private static let bytesPerFrame = 640 // 20 ms
     private var buffer = Data()
     // A soft first syllable can be separated from the next one by a
-    // short gap. Do not send a longer interval of silence just because
-    // playback uses a stricter threshold to suppress speaker echo.
+    // short gap. Keep a little extra lead only if it contains signal.
     private var preRoll: [(frame: Data, signal: Bool)] = []
     private var floor: Double = 0.0016
     private var above = 0
@@ -20,7 +19,10 @@ struct LiveSpeechGate {
     private(set) var inSpeech = false
     private(set) var level: Double = 0
 
-    mutating func accept(_ chunk: Data, playing: Bool) -> [Event] {
+    /// Use shorter natural pauses for hands-free Mac work. The provider
+    /// must still acknowledge each segment before it can request an action.
+    mutating func accept(_ chunk: Data, conversational: Bool = false, endBudget: Int = .max) -> [Event] {
+        var allowedEnds = endBudget
         buffer.append(chunk)
         var events: [Event] = []
         while buffer.count >= Self.bytesPerFrame {
@@ -37,16 +39,16 @@ struct LiveSpeechGate {
             level = min(1, energy * 16)
             if !inSpeech {
                 preRoll.append((frame, energy >= max(0.003, floor * 1.5)))
-                let capacity = playing ? 32 : 14
+                let capacity = 32
                 if preRoll.count > capacity { preRoll.removeFirst(preRoll.count - capacity) }
-                let threshold = max(playing ? 0.014 : 0.007, min(0.06, floor * (playing ? 4.5 : 3.0)))
+                let threshold = max(0.007, min(0.06, floor * 3.0))
                 if energy >= threshold {
                     above += 1
                 } else {
                     floor = floor * 0.96 + min(energy, 0.025) * 0.04
                     above = max(0, above - 2)
                 }
-                guard above >= (playing ? 5 : 3) else { continue }
+                guard above >= 3 else { continue }
                 inSpeech = true
                 events.append(.began)
                 var start = max(0, preRoll.count - 14)
@@ -62,7 +64,8 @@ struct LiveSpeechGate {
             } else {
                 events.append(.audio(frame))
                 silent = energy < max(0.004, floor * 1.8) ? silent + 1 : 0
-                if silent >= 36 {
+                if allowedEnds > 0, silent >= (conversational ? 21 : 36) {
+                    allowedEnds -= 1
                     events.append(.end)
                     inSpeech = false
                     silent = 0
@@ -70,6 +73,13 @@ struct LiveSpeechGate {
             }
         }
         return events
+    }
+
+    /// Releasing a held key ends the utterance immediately. Include the
+    /// last incomplete 20 ms packet, without adding synthetic silence.
+    mutating func finishHeld() -> Data {
+        defer { reset() }
+        return inSpeech ? Data(buffer.prefix(buffer.count - buffer.count % 2)) : Data()
     }
 
     mutating func reset() { self = LiveSpeechGate() }

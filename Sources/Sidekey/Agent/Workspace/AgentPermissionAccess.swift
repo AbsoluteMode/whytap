@@ -28,6 +28,25 @@ struct AgentPermissionAccess {
     var reveal: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     var running: () -> [URL] = { NSWorkspace.shared.runningApplications.compactMap(\.bundleURL) }
     var roots: [URL] = FileManager.default.urls(for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
+    var browser: () -> URL? = {
+        // Ask Launch Services for the HTTPS handler. No URL is opened.
+        guard let probe = URL(string: "https://example.invalid/") else { return nil }
+        return NSWorkspace.shared.urlForApplication(toOpen: probe)
+    }
+
+    /// macOS publishes Safari as a symlink into its system volume. Resolve
+    /// only this OS-managed alias, and only when the registered bundle
+    /// agrees. Other app paths, including user-created symlinks, still fail.
+    // WHY: .project-docs/decisions/2026-12-26-live-mac.md
+    private static func systemSafari() -> URL? {
+        let path = URL(fileURLWithPath: "/Applications/Safari.app", isDirectory: true)
+            .resolvingSymlinksInPath()
+        guard path.path.hasPrefix("/System/"), path.lastPathComponent == "Safari.app",
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari"),
+              path.path == url.resolvingSymlinksInPath().path,
+              Bundle(url: path)?.bundleIdentifier == "com.apple.Safari" else { return nil }
+        return path
+    }
 
     func perform(_ turn: AgentWorkTurn, _ command: AgentWorkCommand, _ args: AgentFields) async throws -> AgentWorkResult {
         try turn.validate()
@@ -90,6 +109,11 @@ struct AgentPermissionAccess {
         let base = roots.map { $0.appendingPathComponent(target, isDirectory: true) }
             + running.filter { matches($0, target) }
         var potential = base
+        if host == nil, name.caseInsensitiveCompare("Safari.app") == .orderedSame,
+           roots.contains(where: { $0.standardizedFileURL.path == "/Applications" }),
+           let safari = await systemSafari() {
+            potential.append(safari)
+        }
         if host != nil {
             potential = base.flatMap { parent in
                 ["Resources", "Helpers", "SharedSupport", "Library/LoginItems", "MacOS"].map {

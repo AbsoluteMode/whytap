@@ -1,16 +1,17 @@
 import AppKit
 import AVFoundation
-import NaturalLanguage
 import WhytapAudioTap
 
 enum LiveFailure: Error, Equatable {
-    case microphone, route, recognition, audio, agent, focus, busy, interrupted
+    case microphone, route, recognition, audio, agent, focus, busy, interrupted, actionsOff, accessibility
     var message: String {
         switch self {
         case .microphone: return "Allow Microphone in Settings"
         case .route: return "Set up Agent voice in Keys & models"
         case .recognition: return "Couldn’t transcribe. Check Agent voice"
-        case .audio: return "Check the microphone and audio output"
+        case .audio: return "Check the microphone"
+        case .actionsOff: return "Turn on actions in Agent settings"
+        case .accessibility: return "Allow Whytap in Accessibility, then retry"
         case .agent: return "Connect Whytap Agent first"
         case .focus: return "Select an app and try again"
         case .busy: return "Finish the current recording first"
@@ -39,10 +40,6 @@ final class LiveMicrophoneInput: LiveMicrophone {
     func start() throws -> AsyncThrowingStream<Data, Error> {
         guard !tap, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { throw LiveFailure.microphone }
         let input = engine.inputNode
-        // Use Apple's duplex processing so speaker playback is subtracted
-        // from the input before speech detection. Never enable a raw loopback.
-        try input.setVoiceProcessingEnabled(true)
-        guard input.isVoiceProcessingEnabled else { throw LiveFailure.audio }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0,
               let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
@@ -113,46 +110,5 @@ final class LiveAudioConversion: @unchecked Sendable {
             // A broken sentence must never become a different command.
             sink.finish(throwing: LiveFailure.interrupted)
         }
-    }
-}
-
-@MainActor
-protocol LiveSpeechOutput: AnyObject {
-    var speaking: Bool { get }
-    func say(_ text: String, language: String?)
-    func stop()
-}
-
-@MainActor
-final class LiveSystemSpeech: LiveSpeechOutput {
-    private let synthesizer = AVSpeechSynthesizer()
-    var speaking: Bool { synthesizer.isSpeaking }
-
-    func say(_ text: String, language: String?) {
-        stop()
-        guard let response = Self.spokenPart(text) else { return }
-        let value = AVSpeechUtterance(string: response)
-        let preferred = language ?? NLLanguageRecognizer.dominantLanguage(for: response)?.rawValue
-        if let preferred {
-            value.voice = AVSpeechSynthesisVoice(language: preferred) ??
-                AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix(preferred + "-") }
-        }
-        synthesizer.speak(value)
-    }
-
-    func stop() { synthesizer.stopSpeaking(at: .immediate) }
-
-    /// The complete answer stays in the island. Don't read Markdown syntax,
-    /// source URLs, code blocks, or an entire long report aloud.
-    static func spokenPart(_ text: String) -> String? {
-        let speech = text.components(separatedBy: "```").first?
-            .replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)
-            .replacingOccurrences(of: #"https?://\S+|[`*_#>|]"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !speech.isEmpty else { return nil }
-        if speech.count <= 360 { return speech }
-        let head = speech.prefix(360)
-        if let end = head.lastIndex(where: { ".!?…".contains($0) }) { return String(head[...end]) }
-        return String(head.prefix(while: { $0 != "\n" }).prefix(340)) + "…"
     }
 }

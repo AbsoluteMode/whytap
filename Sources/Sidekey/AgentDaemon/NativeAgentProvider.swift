@@ -57,6 +57,18 @@ final class NativeAgentProvider: CLIProvider {
     private func authorize(_ call: NativeAgentToolCall, operation: NativeAgentAppControl.Tool?,
                            tools: NativeAgentTools, options: AgentRunOptions,
                            events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
+        // Only this job's active Computer Use share authorizes direct
+        // actions. Model output alone never supplies that authorization.
+        if let live = options.liveTurn, live.usingMac,
+           let operation, let command = AgentWorkCommand.named(operation.name),
+           command == .macInspect || command == .macAction || command == .macOpen {
+            guard options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
+                  let work = tools.work, work.liveTurn == live, live.computer != nil else { return false }
+            try live.checkDelivery(route: .init(options))
+            try work.validate()
+            if command != .macOpen { work.pendingMac = work.store.ports.mac?.front() }
+            return true
+        }
         let tool: String
         var input = call.arguments
         switch call.name {
@@ -224,6 +236,7 @@ final class NativeAgentProvider: CLIProvider {
         let work = appControl == nil ? nil : AgentWorkspace.installed?.begin(
             conversation: conversation, directory: directory, options: options)
         tools.work = work
+        tools.liveTurn = options.liveTurn
         defer { work?.finish() }
         let memoryURL = directory.appendingPathComponent(AgentDaemonWorkingDirectory.memoryFileName)
         let handle = try? FileHandle(forReadingFrom: memoryURL)
@@ -248,11 +261,13 @@ final class NativeAgentProvider: CLIProvider {
             + WhytapCustomizationContext.promptInstructions + "\n"
             + WhytapCustomizationContext.notificationInstructions
             + (appControl == nil ? "" : "\n" + NativeAgentAppControl.instructions)
-            + (work?.prompt ?? "") + options.liveInstructions
+            + (work?.promptInstructions ?? "") + options.liveInstructions
             + (catalog.map { "\n" + NativeAgentSources.prompt($0) } ?? "")
         var model = NativeAgentModel(options: options, key: key, system: baseSystem + "\n" + search.promptLine,
                                      history: history, prompt: prompt, http: http, usageSink: usageSink,
                                      diagnosticsSink: diagnosticsSink)
+        model.promptCacheSession = UUID(uuidString: conversation.id) ?? UUID()
+        model.objectReferences = work?.referencePrompt ?? ""
         model.builtInSearch = search.isBuiltIn
         model.reasoningRefusals = reasoningRefusals
         let turn = work?.turnID ?? UUID().uuidString
@@ -283,6 +298,10 @@ final class NativeAgentProvider: CLIProvider {
                 var definition = NativeAgentAppControl.definition(work: work)
                 definition["strict"] = true
                 tools[index] = definition
+                if work.offersMacCommands {
+                    tools.insert(contentsOf: LiveMacCommand.allCases.map(\.definition), at: index)
+                    if work.liveTurn?.automatic == true { tools.insert(LiveComputerUse.definition, at: index) }
+                }
             }
             return tools
         }
@@ -296,9 +315,38 @@ final class NativeAgentProvider: CLIProvider {
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
         let receipt = AgentActionReceipt()
+        // Resolve a standalone launch before the first visual model request.
+        // Keep the same answer, history and follow-up lifecycle.
+        // WHY: .project-docs/decisions/2026-12-26-live-mac.md
+        if !tainted, let work, let mac = work.store.ports.mac, let live = options.liveTurn,
+           let launch = LiveMacLaunch(prompt), live.usingMac || launch.permitted(in: directory) {
+            let answer = try await mac.openLocally(launch, turn: work, options: options) { label in
+                continuation.yield(.toolExecuting(tool: NativeAgentAppControl.toolName, label: label))
+            }
+            if let answer {
+                try work.validate()
+                try? conversation.append(user: prompt, assistant: answer, directory: directory)
+                lock.withLock { sessionID = conversation.id }
+                continuation.yield(.finalAnswer(text: NativeAgentAppControl.markdownLiteral(answer)))
+                continuation.yield(.done(sources: []))
+                return
+            }
+        }
         var toolCount = 0, searchCount = 0, screenCount = 0
-        for _ in 0..<12 {
+        // Reading the page again after a click takes a step too.
+        if !tainted, let work, work.offersMacCommands, work.liveTurn?.automatic == true,
+           LiveComputerUse.direct(prompt) {
+            _ = try await work.enterComputer(options: options)
+            if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
+        }
+        let stepLimit = options.liveTurn?.canOperate == true ? 32 : 12
+        for _ in 0..<stepLimit {
             try Task.checkCancellation()
+            if !model.awaitingContinuation, !model.pendingSearch,
+               let words = options.liveTurn?.takeAddition() {
+                work?.followUser()
+                model.appendDirection(words)
+            }
             var calls: [NativeAgentToolCall]
             var text = ""
             do {
@@ -338,6 +386,48 @@ final class NativeAgentProvider: CLIProvider {
             if model.searchesInLastResponse > 0 {
                 searchCount += model.searchesInLastResponse
                 continuation.yield(.toolExecuting(tool: "web_search", label: Self.label("web_search")))
+            }
+            // Keep the provider call ID while normalizing the visual shortcut
+            // before policy, source isolation, execution and action receipts.
+            if !tainted, work?.offersMacCommands == true {
+                calls = calls.map(LiveMacCommand.normalize)
+            }
+            // If the user continued while inference was running, close all
+            // outstanding tool IDs without firing any stale proposals. Keep
+            // completed tool results and resume the same conversation.
+            if options.liveTurn?.hasAddition == true, !model.awaitingContinuation, !model.pendingSearch,
+               calls.isEmpty || !calls.allSatisfy({ NativeAgentAppControl.operation(of: $0)?.name == AgentWorkCommand.macInspect.name }) {
+                if !calls.isEmpty {
+                    model.append(results: calls.map { ($0, .init(text: "Not executed. The user continued speaking. Use their latest instruction.")) })
+                }
+                continue
+            }
+            // A requested Shot or screen read can use the first frame in
+            // this same tool call. It cannot act on the page. Don't make the
+            // user repeat the request to create the editable object.
+            if !tainted, let work, work.offersMacCommands, let live = work.liveTurn,
+               live.automatic, !live.usingMac, calls.count == 1, let first = calls.first,
+               first.name == "capture_screen" || NativeAgentAppControl.operation(of: first)?.name == AgentWorkCommand.shotCapture.name {
+                _ = try await work.enterComputer(options: options)
+                if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
+                if live.hasAddition {
+                    model.append(results: [(first, .init(text: "Apply the user's updated request first."))])
+                    continue
+                }
+            }
+            // A request for a display is a separate step. A model that
+            // guessed a point without a frame must see the actual target
+            // before it can act. Never execute siblings of that request.
+            if !tainted, let work, work.offersMacCommands, let live = work.liveTurn, live.automatic,
+               calls.contains(where: { $0.name == LiveComputerUse.name || (!live.usingMac && LiveComputerUse.needsView($0)) }) {
+                let message: String
+                if calls.count == 1, let first = calls.first, LiveComputerUse.needsView(first) {
+                    message = try await work.enterComputer(options: options)
+                } else {
+                    message = "Request use_computer alone, without arguments. Nothing was attempted."
+                }
+                model.append(results: calls.map { ($0, .init(text: message)) })
+                continue
             }
             // The provider paused after its search: continue the same turn.
             if calls.isEmpty, model.awaitingContinuation { continue }
@@ -406,6 +496,25 @@ final class NativeAgentProvider: CLIProvider {
                 completion = nil
             }
             if let final = completion {
+                let prompt = prompt + (options.liveTurn?.consumed ?? "")
+                // A click is never a delivery receipt. Allow one verification
+                // step even if the model tried to finish immediately.
+                if let work, work.macNeedsObservation {
+                    if !work.macReminded, !calls.isEmpty {
+                        work.macReminded = true
+                        let hint = "Inspect the visible result with whytap_mac_inspect before finishing. Do not repeat the action."
+                        model.append(results: calls.map { ($0, .init(text: hint)) })
+                        continue
+                    }
+                    let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+                    let note = russian ? "Нажатие выполнено. Результат на странице не подтверждён."
+                        : "The control was pressed. The result on the page is unconfirmed."
+                    try? conversation.append(user: prompt, assistant: note, directory: directory)
+                    lock.withLock { sessionID = conversation.id }
+                    continuation.yield(.finalAnswer(text: note))
+                    continuation.yield(.done(sources: []))
+                    return
+                }
                 if final.status == .done {
                     guard calls.count == 1, receipt.confirmed, !tainted else {
                         continuation.yield(receipt.issue.event)
@@ -418,6 +527,10 @@ final class NativeAgentProvider: CLIProvider {
                     } else if let draft = work?.preparedText {
                         continuation.yield(.finalAnswer(text: draft))
                         continuation.yield(.blockComplete(.usefulActions(.init(items: [.copy(text: draft, description: nil)]))))
+                    } else if options.liveTurn != nil {
+                        // Only after the same verified receipt as a normal ✓.
+                        let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+                        continuation.yield(.finalAnswer(text: russian ? "Готово." : "Done."))
                     } else {
                         continuation.yield(.actionCompleted)
                     }

@@ -47,10 +47,10 @@ final class AgentLiveDeliveryTests: XCTestCase {
         let stub = StubWebSocketTransport()
         let factory = try make(transport: stub)
         let mic = LiveFixtures()
-        let live = AgentLiveSession(ports: .init(microphone: { mic }, speaker: { mic.speaker },
+        let live = AgentLiveSession(ports: .init(microphone: { mic },
             permission: { true }, build: { try factory.makeLive(audio: $0, language: "ru") },
             ready: { true }, submit: { mic.heard.append(($0, $1, $2)) },
-            visibility: { _ in }, activity: { _ in }))
+            activity: { _ in }))
         defer { live.stop() }
         live.start()
         await wait { mic.output != nil }

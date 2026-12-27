@@ -141,10 +141,11 @@ struct AgentFeatureSettings: View {
             }
             MacGroupTitle(title: "Settings")
             MacCard {
-                MacRow(title: AgentOtherSection.actionsTitle,
-                       subtitle: settings.bypassMode ? AgentOtherSection.actionsBypassedSubtitle : AgentOtherSection.actionsSubtitle) {
+                let hint = settings.bypassMode ? AgentOtherSection.actionsBypassedSubtitle : AgentOtherSection.actionsSubtitle
+                MacRow(title: AgentOtherSection.actionsTitle, subtitle: hint) {
                     MacSwitch(isOn: $settings.allowActions, label: AgentOtherSection.actionsTitle)
                 }
+                AgentComputerUseRow(settings: settings, provider: .shared)
                 // Without actions there is nothing to bypass.
                 // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
                 if settings.allowActions {

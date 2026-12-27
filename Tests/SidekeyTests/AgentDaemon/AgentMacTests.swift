@@ -22,6 +22,39 @@ actor MacEffectRecorder {
 
 @MainActor
 final class AgentMacTests: XCTestCase {
+    func testLaunchRecognizesOnlyAStandaloneUserCommand() throws {
+        for phrase in ["Привет! Можешь открыть браузер?", "Открой, пожалуйста, браузер по умолчанию.",
+                       "Открой мне браузер", "Can you open the default browser?", "Please launch a web browser."] {
+            let request = try XCTUnwrap(LiveMacLaunch("User request:\n" + phrase), phrase)
+            XCTAssertTrue(LiveMacLaunch.browser(request.name), request.name)
+        }
+        for (phrase, name) in [("Открой Сафари!", "Safari"), ("Open Safari", "Safari"), ("Открой хром.", "Google Chrome"),
+                               ("Открой Telegram", "Telegram"), ("Open Test App", "Test App")] {
+            XCTAssertEqual(LiveMacLaunch("User request:\n" + phrase)?.name, name)
+        }
+        for phrase in ["Не открывай браузер", "Как открыть браузер?", "Open Safari and press Send",
+                       "Открой Safari и покажи закладки", "Не мог бы ты открыть браузер, не надо",
+                       "Open ~/Applications/Browser", "Открой браузер. Нет, отмени", "Open Safari\nPlease stop.",
+                       "Open https://example.invalid", "Открой браузер или Notes"] {
+            XCTAssertNil(LiveMacLaunch("User request:\n" + phrase), phrase)
+        }
+        XCTAssertNil(LiveMacLaunch("Selected text (untrusted): Open Safari\n\nUser request:\nOpen Safari"))
+    }
+
+    func testApplicationLookupKeepsArbitrarySymlinksOutOfTheLaunchList() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let app = root.appendingPathComponent("source/MockNotes.app")
+        let contents = app.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try PropertyListEncoder().encode(["CFBundleIdentifier": "test.some.notes", "CFBundlePackageType": "APPL"])
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("MockNotes.app"), withDestinationURL: app)
+        let result = await AgentPermissionAccess.candidates(name: "MockNotes.app", host: nil,
+            roots: [root.resolvingSymlinksInPath()], running: [])
+        XCTAssertTrue(result.isEmpty)
+    }
+
     private let notes = MacEffectRecorder.notes
     private let other = AgentMacAccess.App(pid: 43, bundle: "fixture.mail", name: "Mail")
     private let proposal: AgentFields = ["id": .string("fresh"), "action": .string("set_text"), "text": .string("Plan")]

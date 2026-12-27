@@ -32,8 +32,8 @@ final class VocabularyCache {
     /// (`VocabularyBudget`). These caps only bound the stored list.
     // WHY: .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
     static let maxTermCount = 1_000
-    /// ElevenLabs recorded keyterms allow 50 characters; realtime routes skip
-    /// longer terms per request.
+    /// The longest term every route can take: ElevenLabs recorded keyterms
+    /// allow 50 characters.
     static let maxTermLength = 50
 
     /// Posted after every write so an open editor reloads a list changed

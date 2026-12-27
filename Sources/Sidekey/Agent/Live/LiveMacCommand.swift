@@ -1,11 +1,12 @@
 import Foundation
 
 // WHY: .project-docs/decisions/2026-12-26-live-mac.md
-/// Four short calls for Computer Use. Reuse the normal validation, answer and
+/// Short calls for Computer Use. Reuse the normal validation, answer and
 /// receipt paths and leave the provider's original call IDs untouched.
 enum LiveMacCommand: String, CaseIterable {
     case leftClick = "left_click"
     case rightClick = "right_click"
+    case scroll
     case textPC = "text_pc"
     case textUser = "text_user"
 
@@ -15,6 +16,8 @@ enum LiveMacCommand: String, CaseIterable {
             return "Left click a requested target once. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
         case .rightClick:
             return "Right click once to open the requested target's context menu. x,y are thousandths from top left (0...999). Look at the new view before choosing an item."
+        case .scroll:
+            return "Scroll vertically inside the requested pane at x,y (0...999 from top left of the latest full display). dy is a nonzero distance in points, +down or -up, up to 900. Use one step and inspect the new view."
         case .textPC:
             return "Insert this exact text at the current caret or replace the selection in the focused Mac field. No Return or submit. Focus the field first. Never use for a reply."
         case .textUser:
@@ -25,9 +28,13 @@ enum LiveMacCommand: String, CaseIterable {
     var definition: [String: Any] {
         let properties: [String: Any]
         switch self {
-        case .leftClick, .rightClick:
+        case .leftClick, .rightClick, .scroll:
             let axis: [String: Any] = ["type": "integer", "minimum": 0, "maximum": 999]
-            properties = ["x": axis, "y": axis]
+            var coords: [String: Any] = ["x": axis, "y": axis]
+            if self == .scroll {
+                coords["dy"] = ["type": "integer", "minimum": -LiveMacPointer.maxScroll, "maximum": LiveMacPointer.maxScroll]
+            }
+            properties = coords
         case .textPC, .textUser:
             properties = ["text": ["type": "string"]]
         }
@@ -43,6 +50,9 @@ enum LiveMacCommand: String, CaseIterable {
         case .leftClick, .rightClick:
             guard Set(input.keys) == ["x", "y"] else { return call }
             input["action"] = command == .leftClick ? LiveMacPointer.Kind.click.rawValue : LiveMacPointer.Kind.rightClick.rawValue
+        case .scroll:
+            guard Set(input.keys) == ["x", "y", "dy"] else { return call }
+            input["action"] = command.rawValue
         case .textPC:
             guard input.count == 1, input["text"] is String else { return call }
             input["action"] = command.rawValue

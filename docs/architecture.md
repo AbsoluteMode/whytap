@@ -2964,7 +2964,8 @@ model route and working directory. NativeAgentAppControl adds the interactive
 catalog to the existing operation selector. AgentWorkTurn checks its generation,
 cancellation and optional AgentLiveTurn before applying results. AgentShot
 tracks the original pixels and a revisioned list of edits. AgentDraft retains
-text revisions. The card uses the current turn and flattened preview. The
+text revisions. Each visible card resolves its own Shot from the session's
+bounded workspace and verifies the revision and job before editing. The
 whytap-shot-ocr helper can repeat local recognition in a fresh process.
 
 AgentLiveSession owns microphone and conversation lifetimes separately.
@@ -2978,6 +2979,16 @@ Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
 AgentController routes held input and partial text to the usual Agent
 surface. VoiceOrbView observes LiveScreen and tints the processing ring
 blue only while the screen has a computer control grant.
+
+LiveSpeech skips common hesitations and carries short unfinished phrases
+only within the same input, route, share and app. NativeAgentProvider can
+end spoken input with keep_listening before any tool or search. A silent
+turn neither starts a local history row nor appends a conversation pair.
+AskResponseStore defers replacing a result until the first material event.
+LiveAnswerStack reuses the existing renderer for two cards. Partial speech
+uses the newest question line. LiveCardContext samples visibility in AppKit
+and passes temporary references after the stable prompt. Only IDs offered
+for this conversation can be dismissed on a valid terminal reply.
 
 AgentLiveTurn binds one job to the conversation and its optional share.
 With Computer Use allowed, a direct UI instruction or the use_computer
@@ -3006,12 +3017,15 @@ one-use controls. Computer Use focuses a web input, checks the live
 request and the field again, then writes once. Only the readback can
 repeat. Outside Computer Use, acting on a control requires review.
 LiveMacContext retains exact field values and the frame shown to the
-model during this share. For left_click, right_click and text_pc,
+model during this share. For left_click, right_click, scroll and text_pc,
 Whytap prepares a one-use window reference while the model processes
 the image. text_user ends the turn in Whytap. A click goes through the same
 authorization and result checks as an inspected control. LiveMacPointer
 checks a proposed point against that image and the current shared display
-before a system-wide hit test. Revoking the share clears the context and
+before a system-wide hit test. Scroll sends a wheel event at the selected
+point and checks the next frame for a visible change. Positive dy moves
+down the document and negative dy moves up.
+Revoking the share clears the context and
 cancels the attached job. Connector permissions are independent.
 See the [Live decision](../.project-docs/decisions/2026-12-26-agent-live.md)
 and [Computer Use decision](../.project-docs/decisions/2026-12-26-live-mac.md).

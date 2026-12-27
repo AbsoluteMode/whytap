@@ -17,6 +17,8 @@ enum AgentSSEEvent: Decodable, Equatable {
     case finalAnswer(text: String)
     /// Local providers only. The store still waits for the terminal done event.
     case actionCompleted
+    /// Local native Live only. Ends this speech segment without an answer.
+    case keepListening(LiveSilence)
     case blockComplete(UIBlock)
     case done(sources: [Source])
     case error(code: String, message: String, retryable: Bool)

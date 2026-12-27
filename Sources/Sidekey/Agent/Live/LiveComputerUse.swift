@@ -19,7 +19,7 @@ enum LiveComputerUse {
         guard prompt.hasPrefix(prefix) else { return false }
         let user = String(prompt.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         guard user.rangeOfCharacter(from: .newlines) == nil else { return false }
-        let start = #"^(?:(?:please|пожалуйста)[, ]+)?(?:сделай(?:те)? (?:скриншот|снимок экрана)|take (?:a )?screenshot|нажми(?:те)?|кликни(?:те)?|щ[её]лкни(?:те)?|прокрути(?:те)?|введи(?:те)? в поле|заполни(?:те)? (?:эту )?форму|посмотри на (?:мой )?экран|(?:left[- ]|right[- ])?click|scroll|look at (?:my |the )?screen)\b"#
+        let start = #"^(?:(?:please|пожалуйста)[, ]+)?(?:сделай(?:те)? (?:скриншот|снимок экрана)|take (?:a )?screenshot|нажми(?:те)?|кликни(?:те)?|щ[её]лкни(?:те)?|(?:прокрути|пролистай|листай|листани|(?:про)?скролл?(?:ь|и|ьни))(?:те)?|введи(?:те)? в поле|заполни(?:те)? (?:эту )?форму|посмотри на (?:мой )?экран|(?:left[- ]|right[- ])?click|scroll|look at (?:my |the )?screen)\b"#
         return user.range(of: start, options: [.regularExpression, .caseInsensitive]) != nil
     }
 

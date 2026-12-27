@@ -82,6 +82,14 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
 
+Pause between thoughts. Whytap ignores common hesitation sounds. The
+Agent can wait for the rest of a sentence or stay quiet for an aside.
+When you speak again, the words appear in the question line while you
+read the answer. Two results can stay on screen together. Try “Why 700?”
+to keep the amount and see the calculation, then “Hide the first answer”.
+The Agent can also dismiss a result you acknowledged or replaced. Closing
+a card leaves its saved answer in local Agent history.
+
 With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
 open the default browser locally. Ask for Safari by name to open Safari.
 The reply distinguishes an app that came to the front from one that opened
@@ -103,7 +111,8 @@ appears. A speech recognition error or misleading page can affect a step.
    total from the last invoice and put it in Amount on the form”, then pause.
 2. The Agent ring turns blue when the Agent takes control of the Mac.
    The Agent can click either mouse button, scroll, read visible controls
-   and type into a focused field. The reply stays in Whytap.
+   and type into a focused field. Try “Scroll down in the chat on the
+   right” or “Scroll up in the invoice”. The reply stays in Whytap.
 3. Keep holding to add “Use the December invoice” or ask to submit the form.
    Say “Wait” to interrupt pending work. An action already performed cannot
    be undone this way.

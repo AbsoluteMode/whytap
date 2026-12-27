@@ -2,12 +2,27 @@
 id: agent-live
 type: decision
 title: Let the user interrupt an open native Agent conversation
-summary: Keep speech and typed requests in one conversation, write every answer and attach screen context for a manual share or an enabled Computer Use task.
+summary: Let the Agent work, answer in text or keep listening. Keep useful cards visible while the user continues speaking.
 status: observed
 tags: [agent, speech, screen, accessibility, approvals, macos]
 canonical_for: [native-agent-live]
-verified_at: 2026-12-26
+verified_at: 2026-12-27
 sources:
+  - type: repository
+    reference: Sources/Sidekey/Agent/Live/LiveSpeech.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/Agent/Live/LiveAnswerCard.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/Agent/UI/LiveAnswerStack.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/Agent/AskResponseStore.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
+    confirmed_at: 2026-12-27
   - type: repository
     reference: Sources/Sidekey/Agent/Live/AgentLiveSession.swift
     confirmed_at: 2026-12-26
@@ -113,6 +128,28 @@ window, element and relevant state again at execution. Outside Computer Use,
 show a card for a control action, including any replacement value. Discard
 the snapshot after use. Avoid secret fields and changing privacy settings.
 A successful press only establishes that the control accepted the action.
+
+## Listening while answering
+
+A pause separates audio segments. It cannot tell us whether the user
+finished a thought. Skip common fillers locally and hold an unmistakable
+sentence start. For ambiguous speech use the same model call that can
+answer or start work. Accept keep_listening alone before any work.
+Remember only confirmed words for an unfinished thought, up to 16 KiB.
+A different hold, app, route or share discards that continuation. An
+aside contributes no text. Delay the answer reset and history row until
+a material event arrives. Never suppress a tool failure or a permission.
+
+Reuse the existing question line for partial speech. Keep completed
+answers in two separate cards. The app owns their IDs, conversation
+scope, ordering and presentation. The model can retire a result on a
+valid terminal call, including a silent acknowledgement. A view on
+screen is evidence of presentation only. Never infer reading from time.
+A third answer uses the slot freed by the model, falling back to the
+oldest slot. A new version of one Shot replaces that Shot. Card dismissal
+does not delete local history, release a permission or operate the Mac.
+Preserve only the rendered answer and a reference to the expiring Shot.
+Do not copy the screenshot, microphone buffer or action authority.
 
 ## Checks
 

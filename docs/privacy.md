@@ -376,6 +376,19 @@ provider receives that audio. Local recognition runs on the Mac.
 The Agent receives final requests and replies in text. Whytap saves no
 continuous Live recording.
 
+A confirmed phrase can reach the Agent model even if the Agent decides to
+stay quiet. Whytap skips common hesitation sounds before this request.
+It keeps an unfinished thought in memory within the same hold and context.
+Silent decisions create no Agent history entry. Completed answers use the
+existing local history, including after a card closes.
+
+Whytap keeps up to two result cards in memory. Spoken requests can include
+their temporary IDs, order, type, distance from the latest reply, whether
+each card is on screen and whether you clicked, scrolled within it or used
+a result shortcut. Whytap checks its own panel. It sends no pointer position
+for this purpose and cannot tell whether you read the answer. No camera,
+eye tracking or additional screen capture is involved.
+
 **Computer Use** is off on a new installation. If enabled with Agent actions,
 a spoken or typed task can start screen sharing and immediate control.
 The existing Agent ring turns blue while the Agent has control. Sharing

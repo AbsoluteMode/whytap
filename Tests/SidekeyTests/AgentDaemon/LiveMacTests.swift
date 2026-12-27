@@ -370,6 +370,41 @@ final class LiveMacTests: XCTestCase {
         let wheel = try XCTUnwrap(scroll.events().first)
         XCTAssertEqual(wheel.location, scroll.point)
         XCTAssertEqual(wheel.type, .scrollWheel)
+        XCTAssertEqual(wheel.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), -450)
+        XCTAssertEqual(wheel.getIntegerValueField(.scrollWheelEventPointDeltaAxis2), 0)
+        XCTAssertFalse(wheel.flags.contains(.maskCommand))
+        XCTAssertEqual(wheel.getIntegerValueField(.eventSourceUserData), SpaceHoldMonitor.syntheticEventTag)
+        args["dy"] = .int(-275)
+        let up = try LiveMacPointer(kind: .scroll, args: args, bounds: bounds)
+        let upward = try XCTUnwrap(up.events().first)
+        XCTAssertEqual(upward.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), 275)
+        XCTAssertEqual(upward.location, scroll.point)
+    }
+
+    func testScrollAtBoundaryReportsNoChangeAndCannotReuseTheView() async throws {
+        let page = LiveMacPage()
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        var args = click(try await inspect(page, work))
+        args["action"] = .string("scroll")
+        args["dy"] = .int(500)
+        let result = await act(page, work, args)
+        XCTAssertFalse(result.actionSucceeded)
+        XCTAssertEqual(try AgentFixture.decode(result).data.object?["viewChanged"]?.bool, false)
+        let repeated = await act(page, work, args)
+        XCTAssertFalse(repeated.actionSucceeded)
+        XCTAssertEqual(page.pointers.map(\.kind), [.scroll])
+        XCTAssertEqual(page.pointers.first?.delta, -500)
+        XCTAssertTrue(page.submissions.isEmpty)
+    }
+
+    func testScrollRequestsUseTheDisplayOnlyForDirectCommands() {
+        for text in ["Прокрути чат вниз", "Пролистай выше", "Скролль наверх", "Проскроль до цены", "Scroll down"] {
+            XCTAssertTrue(LiveComputerUse.direct("User request:\n" + text), text)
+        }
+        for text in ["Как скроллить?", "Не прокручивай", "Там написано «пролистай ниже»", "What does scroll mean?"] {
+            XCTAssertFalse(LiveComputerUse.direct("User request:\n" + text), text)
+        }
     }
 
     func testTextIsExactScopedNotInSystemPromptAndTruncatedValuesAreRejected() async throws {

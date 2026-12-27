@@ -43,6 +43,8 @@ final class AgentWorkspace: ObservableObject {
     var events: [UUID: AgentDayView.Snapshot] = [:]
     var current: String?
     @Published private(set) var preview: AgentShotPreview?
+    // References only. Pixels stay in the bounded, expiring Shot workspace.
+    private var previewTurns: [String: String] = [:]
 
     init(ports: Ports, lifetime: Duration = .seconds(AgentSessionStore.resumeWindow)) {
         self.ports = ports
@@ -81,6 +83,7 @@ final class AgentWorkspace: ObservableObject {
         references = [:]
         events = [:]
         current = nil
+        previewTurns.removeAll()
         preview = nil
     }
 
@@ -100,7 +103,12 @@ final class AgentWorkspace: ObservableObject {
         liveConversation = liveID
         let generation = UUID()
         self.generation = generation
-        preview = nil
+        // A spoken aside can end silently. The card and hasPreview both
+        // check the exact turn ID before showing or reporting a Shot.
+        if options.liveTurn?.typed != false {
+            previewTurns.removeAll()
+            preview = nil
+        }
         refresh()
         return AgentWorkTurn(store: self, generation: generation, allowActions: options.allowActions, liveTurn: options.liveTurn)
     }
@@ -117,7 +125,20 @@ final class AgentWorkspace: ObservableObject {
     }
 
     func present(_ shot: AgentShot, turn: String) {
+        previewTurns = previewTurns.filter { id, _ in shots.contains { $0.id == id } }
+        previewTurns[shot.id] = turn
         preview = .init(turn: turn, id: shot.id, revision: shot.revision, image: shot.rendered)
+    }
+
+    func preview(for turn: String) -> AgentShotPreview? {
+        guard !expired, let shot = shots.last(where: { previewTurns[$0.id] == turn }) else { return nil }
+        return .init(turn: turn, id: shot.id, revision: shot.revision, image: shot.rendered)
+    }
+
+    func currentGeneration(for item: AgentShotPreview) -> UUID? {
+        guard let visible = preview(for: item.turn), visible.id == item.id,
+              visible.revision == item.revision else { return nil }
+        return generation
     }
 
     var metadata: AgentFields {

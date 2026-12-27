@@ -187,6 +187,7 @@ struct AgentMacAccess {
             guard app.bundle != "com.apple.systempreferences" else { throw Self.protected }
             let label: String
             let issuedAt: ContinuousClock.Instant
+            var scrollOrigin: LiveScreenFrame?
             if typing {
                 try args.check(["action", "text"])
                 let value = try args.string("text", max: 8192)
@@ -214,7 +215,9 @@ struct AgentMacAccess {
                 switch kind {
                 case .click: live.progress("Clicked · \(x), \(y) pt")
                 case .rightClick: live.progress("Right click · \(x), \(y) pt")
-                case .scroll: live.progress("Scrolled \(app.name)")
+                case .scroll:
+                    scrollOrigin = shown
+                    live.progress("Scrolling \(app.name)…")
                 }
                 label = window.title
             } else {
@@ -258,7 +261,19 @@ struct AgentMacAccess {
                     turn.macReminded = false
                     turn.visualClickAt = ["click", "right_click"].contains(name) && args["id"] == nil ? issuedAt : nil
                 }
-                try await live.settle(after: issuedAt)
+                try await live.settle(after: issuedAt, changedFrom: scrollOrigin)
+                if let scrollOrigin {
+                    try turn.validate()
+                    let frame = try live.latestFrame()
+                    let changed = frame.time > issuedAt && frame.differs(from: scrollOrigin)
+                    // A wheel event can reach a boundary or a static pane.
+                    // Let the model verify movement against the latest frame.
+                    return .init(data: ["application": .string(app.name), "performed": .string(name),
+                                        "viewChanged": .bool(changed),
+                                        "next": .string(changed ? "Check the new view for the requested target before scrolling further."
+                                            : "No visible change yet. Check the pane or boundary. Do not repeat the same scroll blindly.")],
+                                 performed: changed)
+                }
             }
             try turn.validate()
             // This is a receipt for the UI action only. Network delivery can

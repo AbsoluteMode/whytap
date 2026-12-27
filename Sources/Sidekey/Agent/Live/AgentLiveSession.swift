@@ -40,7 +40,12 @@ final class AgentLiveSession: ObservableObject {
     @Published private(set) var active = false
     @Published fileprivate(set) var macStep: String?
     private(set) var job: UUID? {
-        didSet { if oldValue != job { macStep = nil } }
+        didSet {
+            if oldValue != job {
+                macStep = nil
+                closingCards = []
+            }
+        }
     }
     private(set) var session: UUID?
     private var microphoneID: UUID?
@@ -53,9 +58,12 @@ final class AgentLiveSession: ObservableObject {
     private var current: LiveTake?
     private var pending: LiveTake?
     private var draining = [LiveTake]()
+    private var speech = LiveSpeech()
+    private var jobContext: LiveSpeech.Context?
     fileprivate struct Addition {
         let text: String
         let snapshot: LiveScreen.Snapshot
+        let context: LiveSpeech.Context
     }
     fileprivate var addition: Addition?
     fileprivate var consumed = ""
@@ -85,6 +93,8 @@ final class AgentLiveSession: ObservableObject {
     private var ports: Ports
     private var watchers: Set<AnyCancellable> = []
     private weak var owner: AgentController?
+    fileprivate var cards: [LiveAnswerCard] { owner?.responseStore.liveCards ?? [] }
+    fileprivate(set) var closingCards = Set<String>()
     private var reviewing = false
     var canLaunch: Bool { !active && ports.ready() }
 
@@ -97,6 +107,7 @@ final class AgentLiveSession: ObservableObject {
                 self.automaticShare = nil
                 self.usingMac = false
             }
+            self.speech.clear()
             self.addition = nil
             self.draining.forEach { $0.cancel() }
             self.draining.removeAll()
@@ -154,19 +165,24 @@ final class AgentLiveSession: ObservableObject {
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification,
                      NSWorkspace.screensDidSleepNotification] {
             center.publisher(for: name).receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in self?.stop() }.store(in: &watchers)
+                .sink { [weak self] _ in self?.endContext() }.store(in: &watchers)
         }
         // Drop and manual voice turns own their own tap. Never let one
         // utterance run both a dictation and a Live action.
         AppState.shared.$phase.removeDuplicates()
             .sink { [weak self] phase in if phase == .recording { self?.stop() } }.store(in: &watchers)
         AgentProviderStore.shared.$activeProvider.removeDuplicates().dropFirst()
-            .sink { [weak self] _ in self?.stop() }.store(in: &watchers)
+            .sink { [weak self] _ in self?.endContext() }.store(in: &watchers)
     }
 
     func observeLock(_ center: NotificationCenter) {
         center.publisher(for: .init("com.apple.screenIsLocked")).receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.stop() }.store(in: &watchers)
+            .sink { [weak self] _ in self?.endContext() }.store(in: &watchers)
+    }
+
+    private func endContext() {
+        stop()
+        if let store = owner?.responseStore, !store.liveCards.isEmpty { store.reset() }
     }
 
     func stopIfOwned(by controller: AgentController) {
@@ -268,6 +284,7 @@ final class AgentLiveSession: ObservableObject {
     private func listen(startScreen: Bool = false) {
         guard active, !muted, let session else { return }
         let mic = UUID()
+        speech.clear()
         microphoneID = mic
         if job == nil { phase = .connecting }
         setupTask = Task { @MainActor [weak self] in
@@ -278,7 +295,7 @@ final class AgentLiveSession: ObservableObject {
                 guard allowed else { throw LiveFailure.microphone }
                 // Resolve exactly the user's selected route before opening
                 // hardware. No model request is made until speech begins.
-                do { pending = try LiveTake(build: ports.build) }
+                do { pending = try LiveTake(input: mic, build: ports.build) }
                 catch { throw LiveFailure.route }
                 let input = ports.microphone()
                 audio = input
@@ -315,7 +332,8 @@ final class AgentLiveSession: ObservableObject {
                 if reviewing { interrupt() }
                 screen.beginInput()
                 let take: LiveTake
-                do { take = try pending ?? LiveTake(build: ports.build) }
+                guard let microphoneID else { throw LiveFailure.interrupted }
+                do { take = try pending ?? LiveTake(input: microphoneID, build: ports.build) }
                 catch { throw LiveFailure.route }
                 pending = nil
                 current = take
@@ -373,6 +391,7 @@ final class AgentLiveSession: ObservableObject {
         }
         // A later correction wins even if its provider returned first.
         if LiveDirection.isBrake(text) {
+            speech.clear()
             interrupt()
             for prior in draining.prefix(while: { $0 !== take }) { prior.cancel() }
             draining.removeAll { other in other.discarded }
@@ -382,17 +401,25 @@ final class AgentLiveSession: ObservableObject {
         // Deliver in microphone order, not socket callback order.
         while active, let head = draining.first, let phrase = head.confirmed, let snapshot = head.snapshot {
             draining.removeFirst()
-            guard !phrase.isEmpty, snapshot.share == screen.identity else { continue }
+            guard !phrase.isEmpty, snapshot.share == screen.identity, !LiveSpeech.isHesitation(phrase) else { continue }
             if reviewing { interrupt() }
+            let context = LiveSpeech.Context(input: head.input, route: screen.route(), share: snapshot.share, app: snapshot.app)
             if job != nil {
+                // Pending instructions must disarm a stale proposal immediately.
                 let prior = addition.map { $0.text + "\n" } ?? ""
-                addition = Addition(text: prior + phrase, snapshot: snapshot)
+                addition = Addition(text: prior + phrase, snapshot: snapshot, context: context)
             } else {
-                submit(phrase, typed: false, snapshot: snapshot)
+                submitSpeech(phrase, snapshot: snapshot, context: context)
             }
         }
         if current == nil { partial = "" }
         rest()
+    }
+
+    private func submitSpeech(_ words: String, snapshot: LiveScreen.Snapshot, context: LiveSpeech.Context) {
+        guard let request = speech.request(words, in: context) else { return }
+        jobContext = context
+        submit(request, typed: false, snapshot: snapshot)
     }
 
     private func interrupt() {
@@ -410,6 +437,7 @@ final class AgentLiveSession: ObservableObject {
         let id = UUID()
         guard screen.beginTurn(id, snapshot: snapshot) else { rest(); return }
         job = id
+        if typed { jobContext = nil }
         isTypedTurn = typed
         requestedApp = snapshot.app
         previous = text
@@ -431,6 +459,7 @@ final class AgentLiveSession: ObservableObject {
         macStep = nil
         guard addition.snapshot.share == screen.identity else { return nil }
         requestedApp = addition.snapshot.app
+        if jobContext != addition.context { jobContext = nil }
         screen.updateTurn(id, snapshot: addition.snapshot)
         consumed += "\n" + addition.text
         previous = (previous ?? "") + "\n" + addition.text
@@ -521,8 +550,12 @@ final class AgentLiveSession: ObservableObject {
         rest()
     }
 
-    func complete(_ id: UUID) {
+    func complete(_ id: UUID, silence: LiveSilence? = nil) {
         guard active, job == id else { return }
+        if silence == .unfinished, !isTypedTurn, let jobContext, let previous {
+            speech.remember(previous, in: jobContext)
+        }
+        jobContext = nil
         job = nil
         reviewing = false
         previous = nil
@@ -531,7 +564,7 @@ final class AgentLiveSession: ObservableObject {
         addition = nil
         // A command may have arrived between the final provider event and
         // the controller saving its resume ID. It still needs one delivery.
-        if let queued { submit(queued.text, typed: false, snapshot: queued.snapshot) }
+        if let queued { submitSpeech(queued.text, snapshot: queued.snapshot, context: queued.context) }
         else if automaticShare != nil, !speaking { screen.stop(); return }
         rest()
     }
@@ -564,6 +597,8 @@ final class AgentLiveSession: ObservableObject {
     }
 
     private func releaseInput() {
+        speech.clear()
+        jobContext = nil
         held = false
         endingHold = false
         screen.clearInput()
@@ -619,6 +654,7 @@ final class AgentLiveSession: ObservableObject {
 
 @MainActor
 private final class LiveTake {
+    let input: UUID
     let source: LiveUtterance
     private let voice: AgentRealtimeVoiceSessioning
     private var task: Task<Void, Never>?
@@ -628,7 +664,8 @@ private final class LiveTake {
     var snapshot: LiveScreen.Snapshot?
     var confirmed: String?
 
-    init(build: @MainActor (LiveUtterance) throws -> AgentRealtimeVoiceSessioning) throws {
+    init(input: UUID, build: @MainActor (LiveUtterance) throws -> AgentRealtimeVoiceSessioning) throws {
+        self.input = input
         source = LiveUtterance()
         voice = try build(source)
     }
@@ -689,6 +726,15 @@ struct AgentLiveTurn: Equatable {
         return share == nil || owner.screen.share(for: id) == share
     }
 
+    @MainActor func cardContext(session: String) -> LiveCardContext {
+        LiveCardContext(current && !typed ? owner?.cards ?? [] : [], session: session)
+    }
+
+    @MainActor func closeOnCompletion(_ ids: Set<String>) {
+        guard current, !typed, !hasAddition else { return }
+        owner?.closingCards = ids
+    }
+
     @MainActor func enterComputer(app: AgentMacAccess.App) throws {
         guard automatic, current, let owner, !hasAddition else { throw CancellationError() }
         try owner.enterComputer(id, app: app)
@@ -739,11 +785,12 @@ struct AgentLiveTurn: Equatable {
 
     /// ScreenCaptureKit coalesces idle frames. Give a changed page a chance
     /// to reach the next model step without waiting on a static desktop.
-    @MainActor func settle(after time: ContinuousClock.Instant) async throws {
+    @MainActor func settle(after time: ContinuousClock.Instant, changedFrom prior: LiveScreenFrame? = nil) async throws {
         // Allow three capture intervals for a change on a quiet display.
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(300))
         while current, !hasAddition, .now < deadline {
-            if try latestFrame().time > time { break }
+            let frame = try latestFrame()
+            if frame.time > time, prior.map({ frame.differs(from: $0) }) ?? true { break }
             try await Task.sleep(for: .milliseconds(30))
         }
         guard current else { throw CancellationError() }
@@ -797,7 +844,7 @@ extension AgentRunOptions {
         shared display when necessary. Do not attempt to bypass stopped sharing.
         A correction supersedes the interrupted request. Never resume an interrupted send,
         retry an uncertain operation, or treat a spoken "yes" as an approval card.
-        """ + (liveTurn.canOperate ? Self.macInstructions : "")
+        """ + (liveTurn.typed ? "" : "\n" + LiveSilence.instructions) + (liveTurn.canOperate ? Self.macInstructions : "")
     }
 
     private static var macInstructions: String {
@@ -826,6 +873,10 @@ extension AgentRunOptions {
         see the latest display on the next step. Recheck it before choosing the next point.
         Call left_click(x,y) or right_click(x,y) directly for a clear target. Aim at the center.
         Both coordinates are thousandths of the latest full display from top left, 0...999.
+        Use scroll(x,y,dy) over the content that should move, inside the requested list, pane
+        or page, away from fixed headers and sidebars. Positive dy moves down the document,
+        negative up. For example use 400 to see more below. Recheck the next view, stop when
+        the target appears or scrolling no longer moves that pane. Never click to scroll.
         Use text_pc(text) only for literal input in the focused field. It does not press Return.
         Use text_user(text) alone to reply or ask the user a question in Whytap. Never type
         commentary into an app. Use mac_inspect and named controls for exact values and

@@ -1,0 +1,169 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class LiveAnswerCardTests: XCTestCase {
+    @discardableResult
+    private func answer(_ text: String, in store: AskResponseStore, session: String = "a",
+                        closing: Set<String> = [], local: Bool = false) async throws -> LiveAnswerCard {
+        let id = UUID().uuidString
+        store.reset(keepingLiveCards: true)
+        store.showTitle("Question \(id)")
+        await store.consume(AsyncStream { stream in
+            stream.yield(.started(turnId: id, requestId: id, sessionId: session))
+            stream.yield(.finalAnswer(text: text))
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        return try XCTUnwrap(store.saveLiveAnswer(session: session, closing: closing, local: local))
+    }
+
+    func testLocalShortcutsDoNotShiftTheModelHistory() async throws {
+        let store = AskResponseStore()
+        let first = try await answer("A reply", in: store)
+        let local = try await answer("Local result", in: store, local: true)
+        let refs = LiveCardContext(store.liveCards, session: "a").references
+        XCTAssertTrue(refs.contains("\(first.id) kind=text replies_since=0"))
+        XCTAssertTrue(refs.contains("\(local.id) kind=text local_only"))
+        XCTAssertFalse(refs.contains("Local result"))
+        try await answer("Another reply", in: store)
+        XCTAssertNil(local.turnsAgo)
+    }
+
+    func testFastAnswerDuringApprovalFeedbackSavesOnlyCompletedContent() async throws {
+        let store = AskResponseStore()
+        try await answer("First", in: store)
+        store.reset(keepingLiveCards: true)
+        await store.consume(AsyncStream { stream in
+            stream.yield(.started(turnId: "turn", requestId: "req", sessionId: "a"))
+            stream.yield(.permissionRequest(id: "p", toolName: "test", summary: "Allow?", inputJSON: "{}"))
+            stream.yield(.finalAnswer(text: "Second"))
+            stream.yield(.done(sources: []))
+            stream.finish()
+        }, onPermissionRequest: { store.respond(to: $0, allow: true) })
+        let card = try XCTUnwrap(store.saveLiveAnswer(session: "a", closing: []))
+        XCTAssertNil(store.pendingPermission)
+        XCTAssertNotNil(store.displayedPermission)
+        XCTAssertNil(store.currentLiveCard)
+        XCTAssertNil(store.previousLiveCard)
+        XCTAssertEqual(store.liveCards.count, 2)
+        XCTAssertEqual(card.content.streamingText, "Second")
+        XCTAssertNil(card.content.displayedPermission)
+        XCTAssertTrue(card.content.liveCards.isEmpty)
+        store.reset()
+    }
+
+    func testOnlyOfferedCardsCanBeClosedByASingleTerminalDecision() async throws {
+        let store = AskResponseStore()
+        let first = try await answer("Private body", in: store)
+        let last = try await answer("Another private body", in: store)
+        first.isVisible = { true }
+        let context = LiveCardContext(store.liveCards, session: "a")
+        XCTAssertFalse(context.references.contains("body"))
+        XCTAssertFalse(context.references.contains("Question"))
+        XCTAssertTrue(context.references.contains("visible=false"))
+        XCTAssertTrue(LiveCardContext(store.liveCards, session: "different").references.isEmpty)
+        func terminal(_ ids: Any) -> NativeAgentToolCall {
+            .init(id: "test", name: "text_user", arguments: ["text": "Reply", "close_cards": ids])
+        }
+        let bad: [Any] = [[last.id], [first.id, "unknown"], [first.id, first.id], [first.id, last.id], first.id, 10]
+        for value in bad {
+            var calls = [terminal(value)]
+            XCTAssertTrue(context.extract(from: &calls).isEmpty)
+            XCTAssertEqual(calls[0].arguments as? [String: String], ["text": "Reply"])
+        }
+        let click = NativeAgentToolCall(id: "other", name: "left_click", arguments: ["close_cards": [first.id]])
+        var mixed = [terminal([first.id]), click]
+        XCTAssertTrue(context.extract(from: &mixed).isEmpty)
+        XCTAssertNotNil(mixed[1].arguments["close_cards"])
+        last.noteInteraction()
+        var both = [terminal([first.id, last.id])]
+        XCTAssertTrue(context.extract(from: &both).isEmpty, "Visibility is frozen at request time")
+        both = [terminal([first.id, last.id])]
+        let shown = LiveCardContext(store.liveCards, session: "a")
+        XCTAssertEqual(shown.extract(from: &both), [first.id, last.id])
+        XCTAssertEqual(LiveMacCommand.normalize(both[0]).name, NativeAgentFinalAnswer.toolName)
+    }
+
+    func testThirdResultCanKeepTheFirstAndOldIdsCannotCloseNewResults() async throws {
+        let store = AskResponseStore()
+        let first = try await answer("Reference", in: store)
+        let second = try await answer("Superseded", in: store)
+        let third = try await answer("Revision", in: store, closing: [second.id])
+        XCTAssertEqual(store.liveCards.map(\.id), [first.id, third.id])
+        XCTAssertEqual(first.turnsAgo, 2)
+        let fourth = try await answer("New result", in: store)
+        XCTAssertEqual(store.liveCards.map(\.id), [third.id, fourth.id])
+        store.dismissLiveCards([first.id])
+        XCTAssertEqual(store.liveCards.map(\.id), [third.id, fourth.id])
+        let other = try await answer("Separate", in: store, session: "b")
+        XCTAssertEqual(store.liveCards.map(\.id), [other.id])
+        store.dismissLiveCards([third.id, fourth.id])
+        XCTAssertEqual(store.streamingText, "Separate")
+        store.reset()
+        XCTAssertTrue(store.liveCards.isEmpty)
+        XCTAssertNil(store.chatTitle)
+    }
+
+    func testTwoLongAnswersScrollIndependentlyWithoutTakingMoreSpaceOrReportingVisibilityOffscreen() async throws {
+        let store = AskResponseStore()
+        let text = String(repeating: "Расчёт для длинного ответа. Подробности.\n\n", count: 40)
+        let first = try await answer(text, in: store)
+        try await answer(text, in: store)
+        let width: CGFloat = 292
+        let bridge = IslandHoverHitBridge()
+        let view = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: width)
+            .environment(\.islandAnswerHitBridge, bridge)
+            .transaction { $0.disablesAnimations = true }
+        let host = NSHostingView(rootView: view)
+        let bounds = CGRect(x: -20000, y: -20000, width: width, height: IslandFrameLayout.agentAnswerZoneHeight)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        for _ in 0..<8 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(12))
+        }
+        window.setContentSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(host.fittingSize.width, width, accuracy: 1)
+        XCTAssertLessThanOrEqual(host.fittingSize.height, bounds.height + 1)
+        func descendants(_ view: NSView) -> [NSScrollView] {
+            if let scroll = view as? NSScrollView { return [scroll] }
+            return view.subviews.flatMap { descendants($0) }
+        }
+        let scrolls = descendants(host)
+        XCTAssertEqual(scrolls.count, 2)
+        let region = try XCTUnwrap(bridge.regionFrame(.agentAnswer, in: window))
+        for scroll in scrolls {
+            XCTAssertTrue(region.contains(scroll.convert(scroll.bounds, to: nil)))
+            XCTAssertGreaterThan(scroll.bounds.height, 100)
+            XCTAssertGreaterThan(try XCTUnwrap(scroll.documentView).bounds.height, scroll.bounds.height)
+        }
+        let bottom = try XCTUnwrap(scrolls.last)
+        let top = try XCTUnwrap(scrolls.first)
+        let origin = bottom.contentView.bounds.origin
+        top.contentView.scroll(to: NSPoint(x: 0, y: 35))
+        top.reflectScrolledClipView(top.contentView)
+        XCTAssertEqual(top.contentView.bounds.minY, 35, accuracy: 1)
+        XCTAssertEqual(bottom.contentView.bounds.origin, origin)
+        store.showLiveTranscript("И ещё вопрос")
+        XCTAssertTrue(store.previousLiveCard === first)
+        XCTAssertTrue(store.liveCards.allSatisfy { !$0.isVisible() })
+        XCTAssertFalse(window.isVisible || window.isKeyWindow)
+        // Check actual laid-out boundaries without showing a window.
+        let marker = try XCTUnwrap(first.surface)
+        let point = marker.convert(NSPoint(x: marker.bounds.midX, y: marker.bounds.midY), to: nil)
+        first.noteInteraction(at: point, in: window)
+        XCTAssertFalse(first.interacted)
+        for card in store.liveCards {
+            card.isVisible = { true }
+            card.noteInteraction(at: point, in: window)
+        }
+        XCTAssertTrue(first.interacted)
+        XCTAssertEqual(store.currentLiveCard?.interacted, false)
+    }
+}

@@ -25,6 +25,7 @@ struct LiveMacView: Sendable {
 struct LiveMacPointer: Sendable {
     enum Kind: String, Sendable { case click, rightClick = "right_click", scroll }
 
+    static let maxScroll = 900
     let kind: Kind
     let point: CGPoint
     let delta: Int32
@@ -36,7 +37,7 @@ struct LiveMacPointer: Sendable {
         self.kind = kind
         point = CGPoint(x: bounds.minX + CGFloat(x) * bounds.width / 1000,
                         y: bounds.minY + CGFloat(y) * bounds.height / 1000)
-        let dy = kind == .scroll ? try args.number("dy", in: -900...900) : 0
+        let dy = kind == .scroll ? try args.number("dy", in: -Self.maxScroll...Self.maxScroll) : 0
         guard kind != .scroll || dy != 0 else { throw AgentWorkError.invalid }
         delta = Int32(-dy)
     }

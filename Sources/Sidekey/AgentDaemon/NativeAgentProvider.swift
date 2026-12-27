@@ -183,6 +183,11 @@ final class NativeAgentProvider: CLIProvider {
                                      tavily: TavilySearch(http: http), appControl: appControl)
         // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
         try options.checkLiveTurn()
+        // A silent first phrase creates no conversation file. Reuse the
+        // live session's random cache key until the first saved reply.
+        if resumeSessionID == nil, let live = options.liveTurn, !live.typed {
+            conversation.id = live.conversation.uuidString
+        }
         let work = appControl == nil ? nil : AgentWorkspace.installed?.begin(
             conversation: conversation, directory: directory, options: options)
         tools.work = work
@@ -217,7 +222,8 @@ final class NativeAgentProvider: CLIProvider {
                                      history: history, prompt: prompt, http: http, usageSink: usageSink,
                                      diagnosticsSink: diagnosticsSink)
         model.promptCacheSession = UUID(uuidString: conversation.id) ?? UUID()
-        model.objectReferences = work?.referencePrompt ?? ""
+        let cards = options.liveTurn?.cardContext(session: conversation.id)
+        model.objectReferences = (work?.referencePrompt ?? "") + (cards?.references ?? "")
         model.builtInSearch = search.isBuiltIn
         model.reasoningRefusals = reasoningRefusals
         let turn = work?.turnID ?? UUID().uuidString
@@ -257,6 +263,12 @@ final class NativeAgentProvider: CLIProvider {
                     if work.liveTurn?.automatic == true { tools.insert(LiveComputerUse.definition, at: index) }
                 }
             }
+            // Keep a stable catalog for the provider cache. The terminal
+            // validator below closes this choice as soon as work has begun.
+            if options.liveTurn?.typed == false {
+                tools.insert(LiveSilence.definition, at: max(0, tools.count - 1))
+                LiveCardContext.configure(&tools)
+            }
             return tools
         }
         var definitions = catalogNow()
@@ -289,6 +301,7 @@ final class NativeAgentProvider: CLIProvider {
             _ = try await work.enterComputer(options: options)
             if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
         }
+        var requestedView = false
         let stepLimit = options.liveTurn?.canOperate == true ? 32 : 12
         for _ in 0..<stepLimit {
             try Task.checkCancellation()
@@ -337,15 +350,34 @@ final class NativeAgentProvider: CLIProvider {
                 searchCount += model.searchesInLastResponse
                 continuation.yield(.toolExecuting(tool: "web_search", label: Self.label("web_search")))
             }
+            let dismissals = options.liveTurn?.typed == false ? cards?.extract(from: &calls) ?? [] : []
+            // Only a single silent decision before any work can end a
+            // spoken turn. A later phrase is queued separately by Live.
+            // Never run a sibling tool or hide an action, refusal or search.
+            if calls.contains(where: { $0.name == LiveSilence.name }) {
+                guard options.liveTurn?.typed == false, calls.count == 1, let call = calls.first, call.arguments.count == 1,
+                      let reason = call.arguments["reason"] as? String, let silence = LiveSilence(rawValue: reason),
+                      !actionsAttempted, !requestedView, toolCount == 0, searchCount == 0,
+                      !model.awaitingContinuation, !model.pendingSearch else {
+                    let warning = actionsAttempted ? NativeAgentFinalAnswer.actionWarning : ""
+                    throw NativeAgentError.message("The agent returned an invalid listening decision." + warning)
+                }
+                try options.checkLiveTurn()
+                if silence == .aside, !tainted { options.liveTurn?.closeOnCompletion(dismissals) }
+                continuation.yield(.keepListening(silence))
+                return
+            }
             // Keep the provider call ID while normalizing the visual shortcut
             // before policy, source isolation, execution and action receipts.
             if !tainted, work?.offersMacCommands == true {
                 calls = calls.map(LiveMacCommand.normalize)
             }
-            // If the user continued while inference was running, close all
-            // outstanding tool IDs without firing any stale proposals. Keep
-            // completed tool results and resume the same conversation.
-            if options.liveTurn?.hasAddition == true, !model.awaitingContinuation, !model.pendingSearch,
+            // A ready text answer can land while the next question is
+            // already queued. It performs no action. Live delivers the next
+            // phrase after saving this reply. Never execute a stale proposal.
+            let answering = calls.isEmpty ? (options.openCodeProvider == .anthropic && model.plainTextReply)
+                : calls.allSatisfy { $0.name == NativeAgentFinalAnswer.toolName }
+            if options.liveTurn?.hasAddition == true, !answering, !model.awaitingContinuation, !model.pendingSearch,
                calls.isEmpty || !calls.allSatisfy({ NativeAgentAppControl.operation(of: $0)?.name == AgentWorkCommand.macInspect.name }) {
                 if !calls.isEmpty {
                     model.append(results: calls.map { ($0, .init(text: "Not executed. The user continued speaking. Use their latest instruction.")) })
@@ -358,6 +390,7 @@ final class NativeAgentProvider: CLIProvider {
             if !tainted, let work, work.offersMacCommands, let live = work.liveTurn,
                live.automatic, !live.usingMac, calls.count == 1, let first = calls.first,
                first.name == "capture_screen" || NativeAgentAppControl.operation(of: first)?.name == AgentWorkCommand.shotCapture.name {
+                requestedView = true
                 _ = try await work.enterComputer(options: options)
                 if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
                 if live.hasAddition {
@@ -372,6 +405,7 @@ final class NativeAgentProvider: CLIProvider {
                calls.contains(where: { $0.name == LiveComputerUse.name || (!live.usingMac && LiveComputerUse.needsView($0)) }) {
                 let message: String
                 if calls.count == 1, let first = calls.first, LiveComputerUse.needsView(first) {
+                    requestedView = true
                     message = try await work.enterComputer(options: options)
                 } else {
                     message = "Request use_computer alone, without arguments. Nothing was attempted."
@@ -449,6 +483,7 @@ final class NativeAgentProvider: CLIProvider {
                     guard calls.count == 1, receipt.confirmed, !tainted else {
                         throw NativeAgentError.message(AgentActionReceipt.unconfirmedMessage)
                     }
+                    options.liveTurn?.closeOnCompletion(dismissals)
                     try? conversation.append(user: prompt, assistant: "✓", directory: directory)
                     lock.withLock { sessionID = conversation.id }
                     if work?.hasPreview == true {
@@ -493,7 +528,10 @@ final class NativeAgentProvider: CLIProvider {
                     return "- " + (item.description.map { $0 + ": " } ?? "") + item.insertText
                 }.joined(separator: "\n")
                 let historyAnswer = [text, returnedItems].filter { !$0.isEmpty }.joined(separator: "\n\n")
-                if !tainted { work?.rememberInsert(final.insert) }
+                if !tainted {
+                    work?.rememberInsert(final.insert)
+                    options.liveTurn?.closeOnCompletion(dismissals)
+                }
                 if tainted { conversation.sourceReads = readSources.sorted() }
                 try? conversation.append(user: prompt, assistant: historyAnswer, directory: directory)
                 lock.withLock { sessionID = conversation.id }
@@ -593,7 +631,7 @@ final class NativeAgentProvider: CLIProvider {
     Resolve follow-up references using the recent conversation and returned items. For a
     conversion or comparison, use the earlier values and answer the new question directly.
     Links and cards supplement an explanation or calculation; they do not replace its answer.
-    Complete every turn by calling finish_answer alone with status, answer, sources and actions.
+    For a reply call finish_answer alone with status, answer, sources and actions.
     \(AgentActionReceipt.instructions)
     For a new empty file use a single touch command with the destination directory in the path
     argument. Protect existing files. If the file already exists, say so instead of reporting done.

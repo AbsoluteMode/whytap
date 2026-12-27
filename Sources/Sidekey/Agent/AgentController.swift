@@ -130,6 +130,7 @@ final class AgentController: ObservableObject {
     private var consumeTask: Task<Void, Never>?
     private var consumeGeneration = UUID()
     private var liveTurn: UUID?
+    private var pendingLiveQuery: String?
     weak var liveSession: AgentLiveSession?
     private var voiceSession: (any AgentVoiceSessioning)?
     /// The in-flight realtime voice session, set once the session factory
@@ -796,6 +797,7 @@ final class AgentController: ObservableObject {
     /// the paste — canonical dismissal is ✕ / ⌥Q / next turn.
     private func handleUsefulLinksInsert() {
         guard let item = islandLinksSelection?.selectedItem else { return }
+        responseStore.currentLiveCard?.noteInteraction()
         handleActionInsert(item)
     }
 
@@ -805,6 +807,7 @@ final class AgentController: ObservableObject {
     /// answer panel open for sequential opens.
     private func handleUsefulLinksOpen() {
         guard let item = islandLinksSelection?.selectedItem else { return }
+        responseStore.currentLiveCard?.noteInteraction()
         handleActionOpen(item)
     }
 
@@ -1059,12 +1062,10 @@ final class AgentController: ObservableObject {
         if liveSession.pushToTalk, liveSession.job == nil {
             switch phase {
             case .connecting, .listening, .hearing:
-                // Listening between commands must leave the last answer
-                // visible. Only actual speech starts the next recording UI.
-                if phase == .listening, responseStore.streamCompleted { return }
+                // The ring follows the live mic. The answer's own status
+                // stays ready, so the renderer keeps both results in place.
                 if state != .voiceRecording || AppState.shared.agentPhase == .transcribing {
-                    if responseStore.streamCompleted { responseStore.reset() }
-                    responseStore.markLocalStatus(.recording)
+                    if !responseStore.streamCompleted { responseStore.markLocalStatus(.recording) }
                     setAgentPhase(.voiceRecording)
                     state = .voiceRecording
                 }
@@ -1073,7 +1074,7 @@ final class AgentController: ObservableObject {
                 // A reply may have arrived midway through this follow-up.
                 // Only switch an existing recording UI to transcription.
                 guard state == .voiceRecording else { return }
-                responseStore.markLocalStatus(.transcribing)
+                if !responseStore.streamCompleted { responseStore.markLocalStatus(.transcribing) }
                 setAgentPhase(.transcribing)
                 return
             default: break
@@ -1083,15 +1084,26 @@ final class AgentController: ObservableObject {
             setAgentPhase(.idle)
             state = .idle
         }
+        if responseStore.streamCompleted, phase == .off { islandAgentFlow?.refreshFromResponseStore() }
     }
 
     func displayLiveTranscript(_ text: String) {
-        guard state == .voiceRecording, liveSession?.held == true else { return }
-        islandAgentFlow?.transcriptUpdated(text)
+        // Live words share the existing query line. The actual title and
+        // response stay intact, including when a reply lands during speech.
+        let partial = liveSession?.held == true ? text : ""
+        if responseStore.currentLiveCard != nil || (liveTurn != nil && pendingLiveQuery == nil) {
+            responseStore.showLiveTranscript(partial)
+        } else if state == .voiceRecording, !partial.isEmpty {
+            islandAgentFlow?.transcriptUpdated(partial)
+        }
     }
 
     func appendLiveInstruction(_ id: UUID, text: String) {
         guard liveTurn == id else { return }
+        if pendingLiveQuery != nil {
+            pendingLiveQuery = text
+            return
+        }
         updateActiveRowQueryText(text)
         responseStore.showTitle(text)
     }
@@ -1118,15 +1130,71 @@ final class AgentController: ObservableObject {
     func interruptLive(_ id: UUID) {
         guard liveTurn == id else { return }
         liveTurn = nil
+        pendingLiveQuery = nil
         markActiveRowError(message: "Interrupted")
         invalidateCurrentStream()
         finishCancellation(keepLiveInput: true)
     }
 
-    private func completeLive() {
+    private func completeLive(silence: LiveSilence? = nil) {
         guard let id = liveTurn else { return }
+        if let liveSession, liveSession.job == id, !liveSession.isTypedTurn {
+            let closing = liveSession.closingCards
+            if silence == .aside {
+                responseStore.dismissLiveCards(closing)
+                if !closing.isEmpty { islandAgentFlow?.querySubmitted(responseStore.chatTitle ?? "") }
+            } else if silence == nil,
+                      let session = activeTurnProvider?.lastSessionID ?? agentSessionStore.sessionID(for: .native)
+                          ?? liveSession.session?.uuidString,
+                      let card = responseStore.saveLiveAnswer(session: session, closing: closing,
+                                                              local: activeTurnProvider == nil) {
+                // The older card keeps its own items. Keyboard shortcuts
+                // belong to the newest card, just like a single answer.
+                card.selection.onInsertItem = { [weak self, weak card] item in
+                    guard let self, let card, self.responseStore.previousLiveCard === card else { return }
+                    card.noteInteraction()
+                    self.handleActionInsert(item)
+                }
+                card.selection.onOpenItem = { [weak self, weak card] item in
+                    guard let self, let card, self.responseStore.previousLiveCard === card else { return }
+                    card.noteInteraction()
+                    self.handleActionOpen(item)
+                }
+            }
+            displayLiveTranscript(liveSession.partial)
+            islandAgentFlow?.refreshFromResponseStore()
+        }
         liveTurn = nil
-        liveSession?.complete(id)
+        pendingLiveQuery = nil
+        liveSession?.complete(id, silence: silence)
+        // The mic may still be hearing the same follow-up. Its phase
+        // publisher de-duplicates that transition across a reply.
+        if let liveSession, liveSession.held, liveSession.job == nil { displayLiveInput(liveSession.phase) }
+    }
+
+    private func keepListening(_ silence: LiveSilence) {
+        guard pendingLiveQuery != nil, liveTurn != nil else { return }
+        activeTurnProvider = nil
+        resetTurnTelemetryState()
+        if !responseStore.streamCompleted { responseStore.reset() }
+        setAgentPhase(.idle)
+        state = .idle
+        completeLive(silence: silence)
+    }
+
+    private func presentQuery(_ visibleQuery: String, mode: HistoryQueryMode) {
+        responseStore.reset(keepingLiveCards: pendingLiveQuery != nil)
+        pendingLiveQuery = nil
+        if mode == .voice, let liveSession, liveSession.held {
+            responseStore.showLiveTranscript(liveSession.partial)
+        }
+        startActiveRow(queryText: visibleQuery, mode: mode)
+        responseStore.markLocalStatus(.thinking)
+        // Pill 1 shows the user's own query (their "drop") for this turn rather
+        // than a generic "Thinking" — provider-agnostic, works for both claude
+        // and codex (which name sessions differently / not at all locally).
+        responseStore.showTitle(visibleQuery)
+        islandAgentFlow?.querySubmitted(visibleQuery)
     }
 
     private func continueSubmit(_ query: AgentShortcuts, snapshot: FocusSnapshot, mode: HistoryQueryMode,
@@ -1136,30 +1204,24 @@ final class AgentController: ObservableObject {
             ? liveSession?.attachText(visibleQuery) : nil)
         beginSubmit(snapshot: snapshot)
         liveTurn = live?.id
-        startActiveRow(queryText: visibleQuery, mode: mode)
-        // Stage 0b: emit `voice_turn_started` EAGERLY (before the CLI spawn)
-        // with `turn_id="pending"`. The real `turn_id` is captured from the
-        // `started` SSE event and used for the matching `_completed` / `_failed`
-        // emission. `startTurnTelemetry` is idempotent: voice flows call it
-        // earlier in `handleHoldStart`, so the post-transcribe `submitQuery`
-        // call does NOT double-emit. Text flows arrive here with no prior emit.
         startTurnTelemetry(mode: mode, flow: .agent)
-        responseStore.markLocalStatus(.thinking)
-        // Pill 1 shows the user's own query (their "drop") for this turn rather
-        // than a generic "Thinking" — provider-agnostic, works for both claude
-        // and codex (which name sessions differently / not at all locally).
-        responseStore.showTitle(visibleQuery)
-        // Island routing: echo the dispatched query into the flow store so the
-        // answer panel's query row shows it. The answer panel itself opens off
-        // store content / permission via `IslandAgentFlowStore`; the controller
-        // no longer drives a panel show here.
-        islandAgentFlow?.querySubmitted(visibleQuery)
+        if live?.typed == false {
+            pendingLiveQuery = visibleQuery
+            activeRowId = nil
+            didFinalizeActiveRow = true
+        } else {
+            presentQuery(visibleQuery, mode: mode)
+        }
 
         let request: String
         switch query.route(selection: snapshot.selectionText) {
         case .local(let answer):
             activeTurnProvider = nil
             consume(AsyncStream { output in
+                if let live, !live.typed {
+                    output.yield(.started(turnId: live.id.uuidString, requestId: live.id.uuidString,
+                                          sessionId: live.conversation.uuidString))
+                }
                 output.yield(.finalAnswer(text: answer))
                 output.yield(.done(sources: []))
                 output.finish()
@@ -1311,7 +1373,10 @@ final class AgentController: ObservableObject {
         if keyHeld, triggerGesture == "hold", let liveSession, canUseLive, !textInputActive {
             if !liveSession.active {
                 invalidateCurrentStream()
-                responseStore.reset()
+                if responseStore.currentLiveCard?.session != agentSessionStore.sessionID(for: .native)
+                    || responseStore.currentLiveCard == nil {
+                    responseStore.reset()
+                }
             }
             liveSession.beginHold(selection: snapshotStore.snapshot?.selectionText)
             return
@@ -1576,6 +1641,7 @@ final class AgentController: ObservableObject {
     }
 
     private func finishCancellation(keepLiveInput: Bool) {
+        pendingLiveQuery = nil
         if !keepLiveInput, liveTurn != nil || liveSession?.held == true || (liveSession?.pushToTalk == true && liveSession?.typing == false) {
             liveTurn = nil
             liveSession?.stopIfOwned(by: self)
@@ -1597,7 +1663,11 @@ final class AgentController: ObservableObject {
         // is a SEPARATE path (AutoPasteEngine) and is unaffected.
         currentSnapshot = nil
         snapshotStore.snapshot = nil
-        responseStore.reset()
+        if keepLiveInput, liveSession?.active == true {
+            responseStore.restoreLiveAnswers()
+        } else {
+            responseStore.reset()
+        }
         setAgentPhase(.idle)
         state = .idle
         liveSession?.endTyping()
@@ -1635,7 +1705,6 @@ final class AgentController: ObservableObject {
         invalidateCurrentStream()
         currentSnapshot = snapshot
         snapshotStore.snapshot = snapshot
-        responseStore.reset()
         setAgentPhase(.executing)
         state = .executing
     }
@@ -1647,6 +1716,9 @@ final class AgentController: ObservableObject {
         let sessionStore = agentSessionStore
         consumeTask = Task { @MainActor [weak self] in
             guard let self, self.consumeGeneration == generation, !Task.isCancelled else { return }
+            let present: (() -> Void)? = pendingLiveQuery == nil ? nil : {
+                if let query = self.pendingLiveQuery { self.presentQuery(query, mode: .voice) }
+            }
             await responseStore.consume(
                 stream,
                 onFirstBlock: {
@@ -1695,6 +1767,8 @@ final class AgentController: ObservableObject {
                     // eager start).
                     self.activeTurnId = turnId
                 },
+                onFirstResponse: present,
+                onKeepListening: { self.keepListening($0) },
                 isCurrentStream: { [weak self] in
                     self?.consumeGeneration == generation
                 }

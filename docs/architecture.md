@@ -649,9 +649,10 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   (MCPConfigImporter, MiniTOML; read only on opening the sheet, nothing written
   back), GitHub (GitHub's remote MCP server, pasted fine-grained token or the gh
   CLI sign-in, always X-MCP-Readonly) and Jira (uvx mcp-atlassian with
-  READ_ONLY_MODE) tiles, folders (FolderSource: bounded name/text search inside
-  the folder through one openat/O_NOFOLLOW opener, regular files only, no hidden,
-  symlinked, build or credential-like files) and custom stdio/HTTPS servers.
+  READ_ONLY_MODE) tiles, and custom stdio/HTTPS servers.
+  Existing and approved folder connections still use FolderSource for bounded
+  name and text search through one openat/O_NOFOLLOW opener. It accepts only
+  regular files and excludes hidden, symlinked, build and credential-like files.
   SourceCredentialPolicy is the one credential rule for import, tiles, the custom
   form, previews and launch (problem / display over redacted): argv or address
   credentials are refused and masked by the same word-based test, credentials

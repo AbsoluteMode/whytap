@@ -171,14 +171,6 @@ struct AddSourceSheet: View {
             MacCard {
                 link(.imports, title: "Import from this Mac", icon: "square.and.arrow.down")
                 MacRowSeparator()
-                MacRow(title: "Local folder") {
-                    Image(systemName: "folder").frame(width: 22).foregroundStyle(MacSettingsTheme.text2)
-                } trailing: {
-                    MacButton(title: "Choose…", style: .tinted) { chooseFolder() }
-                        .fixedSize().accessibilityLabel("Choose folder")
-                        .help("Search file names and text. Hidden files, builds and credentials are skipped.")
-                }
-                MacRowSeparator()
                 link(.custom, title: "Custom MCP server", icon: "server.rack")
             }
             Text("Read only by default. Your model provider receives results.")
@@ -425,19 +417,6 @@ struct AddSourceSheet: View {
             }
         }
         .padding(14)
-    }
-
-    // MARK: Folder
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Add"
-        panel.message = "The Agent can search this folder and share matches with your model."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        add(SourceDraft(name: url.lastPathComponent, kind: .folder, transport: .folder(path: url.path)))
     }
 
     // MARK: Custom

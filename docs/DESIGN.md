@@ -999,7 +999,7 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
 
 Show each service once. The whole row highlights and takes keyboard focus.
 Connect starts Google client selection or browser sign-in for Linear and
-Notion. A chevron opens a setup page. Local imports, folders and manual MCP
+Notion. A chevron opens a setup page. Local imports and manual MCP
 entry stay below the eight services so a long scan cannot push them away.
 
 Cancel closes the catalog. On a detail page Back returns one level and

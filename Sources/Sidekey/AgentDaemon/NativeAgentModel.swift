@@ -3,8 +3,8 @@ import Foundation
 struct NativeAgentToolCall {
     let id: String
     let name: String
-    let arguments: [String: Any]
     var macIntent: LiveMacIntent? = nil
+    let arguments: [String: Any]
 }
 
 struct NativeAgentToolResult {

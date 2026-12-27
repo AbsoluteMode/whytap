@@ -70,7 +70,7 @@ enum LiveMacCommand: String, CaseIterable {
             return .init(id: call.id, name: NativeAgentFinalAnswer.toolName,
                          arguments: ["status": "answered", "answer": text, "sources": [], "actions": []])
         }
-        return .init(id: call.id, name: NativeAgentAppControl.toolName,
-                     arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": input], macIntent: intent)
+        return .init(id: call.id, name: NativeAgentAppControl.toolName, macIntent: intent,
+                     arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": input])
     }
 }

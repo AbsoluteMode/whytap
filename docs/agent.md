@@ -128,7 +128,9 @@ asks for access during a request, grant it and try the request again.
 Computer Use card is ready, say “Confirm” or “Cancel” as a separate phrase.
 In Russian, say “Подтверждаю” or “Отмена”. You can also use the buttons or
 **⌥Y** and **⌥N**. Ordinary clicks and text entry proceed immediately.
-Buttons without a label can be misidentified.
+Buttons without a label can be misidentified. Live highlights your choice
+in the card. For service sends, open **Details** to check the full payload
+and decide with the buttons or keys.
 Stay at your Mac. Close private windows on the display where Whytap
 appears. A speech recognition error or misleading page can affect a step.
 
@@ -211,19 +213,18 @@ Whytap normally lets the Agent read files, web pages and messages without
 asking. For an action that needs your approval, the island shows a card.
 Check the details before you decide.
 
-- **A message or a file to someone** — check the recipient and open
-  **Details** for the full payload. Service sends use manual confirmation.
+- **A message or a file to someone** — who gets it and the whole text.
 - **Another action in a service** — the service and action, with the supplied
   recipients, permissions, schedule or other options. New tools show their
   argument names and values. Scroll to inspect long or unfamiliar fields.
 - **A file** — its path and change, including individual deletions in a batch.
 - **A command** — the command, arguments and working directory when supplied.
 
-Press **⌥Y** to allow once or **⌥N** to refuse. Both work from any
+Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
 app, and the card does not take your keyboard. Clicking the keycaps does the
 same. Hold Option to see both Option keys light up. Your decision goes through
-immediately. Live highlights your choice in place and clears the card.
-Outside Live the right side of the island shows a short decision indicator.
+immediately. The card fades away. The right side of the island shows a check
+for allow or a cross for decline for 3.25 seconds. You can still press Escape.
 This confirms your choice. The Agent reports the outcome separately.
 Gmail cards show the recipients, subject, body, link destinations and attachments.
 A refusal applies to that action. Closing

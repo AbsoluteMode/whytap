@@ -587,9 +587,12 @@ final class LiveMacTests: XCTestCase {
         XCTAssertEqual(LiveMacIntent.decision(action: "enter", intent: .navigate, target: nil), .send)
         XCTAssertNil(LiveMacIntent.decision(action: "click", intent: .navigate, target: .init(role: "AXTextArea", label: "Send a message")))
         XCTAssertNil(LiveMacIntent.decision(action: "set_text", intent: nil, target: .init(role: "AXTextField", label: "Send")))
-        for phrase in ["Да", "Подтверждаю?", "Скажи подтверждаю", "Подтверждаю, но подожди", "«Подтверждаю»", "confirm it"] {
+        for phrase in ["Да", "Подтверждаю?", "Скажи подтверждаю", "Подтверждаю, но подожди", "«Подтверждаю»", "confirm it",
+                       "Allow?", "Please allow", "Allow it", "Don't allow", "Deny?"] {
             XCTAssertNil(LiveReviewVoice.choice(phrase))
         }
+        XCTAssertEqual(LiveReviewVoice.choice("Allow."), true)
+        XCTAssertEqual(LiveReviewVoice.choice("Deny!"), false)
         XCTAssertEqual(LiveReviewVoice.choice("Подтверждаю!"), true)
         XCTAssertEqual(LiveReviewVoice.choice("Отмена."), false)
     }

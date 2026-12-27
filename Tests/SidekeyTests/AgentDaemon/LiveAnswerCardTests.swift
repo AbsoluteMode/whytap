@@ -34,7 +34,7 @@ final class LiveAnswerCardTests: XCTestCase {
         flow.liveHoldChanged(true)
         flow.liveTranscriptUpdated("Следующий вопрос")
         XCTAssertTrue(store.previousLiveCard === first)
-        XCTAssertEqual(view(first.content).chatTitlePillText, "Вы")
+        XCTAssertEqual(view(first.content).chatTitlePillText, "You")
         XCTAssertEqual(view(first.content).displayedRequest, question)
         XCTAssertEqual(view(store).chatTitlePillText, "You")
         XCTAssertEqual(view(store).displayedRequest, "Why seven?")

@@ -248,10 +248,10 @@ pauses, work, approvals and replies. Use the Live microphone level for
 movement. Show answers and plans alongside the input as they arrive.
 Keep answer shortcuts off until release. Present approval controls beside
 the transcript. The decision stays in the card and clears promptly.
-Use a dark surface, a cool rim and labeled actions with keycaps. Keep
-Details at the top and the decision row fixed while longer content
-scrolls. Show a moving highlight once voice confirmation is ready.
-Reduce Motion keeps a static rim and the same text.
+Keep one row with the app icon when available, a short English label,
+Deny and Allow. Clicking the name reveals the original details below.
+Keep the buttons in place. Animate the rim when voice confirmation is
+ready. Reduce Motion keeps the rim still.
 
 Computer Use changes one thing on screen. The existing Agent ring turns
 blue while the Agent has control of the Mac. It keeps its size, position,

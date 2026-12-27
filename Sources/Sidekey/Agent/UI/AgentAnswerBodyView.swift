@@ -96,7 +96,7 @@ struct AgentAnswerBodyView: View {
             if let p = store.displayedPermission, store.approvalFeedback?.showingCard != false {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: store.approvalFeedback == nil)) { _ in
                     PermissionPromptView(prompt: p, keys: store.approvalKeys, feedback: store.approvalFeedback?.frame(),
-                                         request: store.chatTitle, maxHeight: contentMaxHeight - Self.topPadding - Self.bottomPadding)
+                                         maxHeight: contentMaxHeight - Self.topPadding - Self.bottomPadding)
                 }
                 .id(p.id)
             }
@@ -153,8 +153,7 @@ struct AgentAnswerBodyView: View {
     }
 
     var chatTitlePillText: String {
-        guard let request = displayedRequest else { return "" }
-        return request.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } ? "Вы" : "You"
+        displayedRequest == nil ? "" : "You"
     }
 
     private var displayBlocks: [UIBlock] {

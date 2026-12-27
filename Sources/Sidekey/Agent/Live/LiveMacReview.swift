@@ -114,8 +114,8 @@ enum LiveReviewVoice {
         guard !text.hasSuffix("?") else { return nil }
         let command = text.last == "." || text.last == "!" ? String(text.dropLast()) : text
         switch command {
-        case "подтверждаю", "confirm", "i confirm": return true
-        case "отмена", "отмени", "не отправляй", "нет", "cancel", "no", "don't send": return false
+        case "подтверждаю", "allow", "confirm", "i confirm": return true
+        case "отмена", "отмени", "не отправляй", "нет", "deny", "cancel", "no", "don't send": return false
         default: return nil
         }
     }

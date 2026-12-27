@@ -2984,7 +2984,11 @@ Confirmed greetings and questions go to the Agent while the mic is open.
 The response store presents text, plans and clarification questions as
 they arrive. The answer panel can be visible while answerControlsActive
 is false. Close and link shortcuts wait for release. An approval uses
-its own buttons and keys. LiveReviewVoice checks a complete decision
+its own buttons and keys. AgentReviewCard keeps Deny and Allow visible
+while the user opens or scrolls the details. The name comes from the
+Mac target or the registered tool. AgentReviewIcon uses the app icon
+or a bundled service mark and leaves unknown apps unillustrated.
+LiveReviewVoice checks a complete decision
 against the presentation captured at speech onset. LiveMacIntent combines
 the model's click intent with the local target before a submission.
 See the [review rules](../.project-docs/decisions/2026-12-27-live-mac-review.md).

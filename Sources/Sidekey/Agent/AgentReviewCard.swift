@@ -1,188 +1,149 @@
 import SwiftUI
 
 // WHY: .project-docs/decisions/2026-12-27-live-mac-review.md
-/// Presentation only. The decision still addresses the original prompt and
-/// its single-use ticket, never a value parsed from the display text.
+/// Display only. A decision always addresses the original prompt and
+/// its single-use ticket. Never derive an action from the visible text.
 struct AgentReviewSummary {
-    let service: String
-    let title: String
-    let preview: String
+    let label: String
+    let appName: String?
+    let bundleID: String?
     let details: String
-    let accept: String
-    let russian: Bool
 
-    private static let labels = [
-        "Application": "Приложение", "Control": "Элемент", "action": "Действие", "text": "Текст",
-        "chat": "Чат", "chat_id": "ID чата", "channel": "Канал", "connector": "Сервис",
-        "reply_to": "Ответ на сообщение", "path": "Путь", "caption": "Подпись", "id": "ID"
-    ]
-
-    init(_ prompt: PermissionPrompt, request: String?) {
-        let fields = (try? JSONSerialization.jsonObject(with: Data(prompt.inputJSON.utf8)) as? [String: Any]) ?? [:]
-        let ru = (request ?? prompt.title).unicodeScalars.contains { (0x0400...0x04ff).contains($0.value) }
-        russian = ru
-        if prompt.isComputerAction {
-            let app = fields["Application"] as? String ?? ""
-            let name = app.components(separatedBy: " (").first ?? ""
-            service = name.isEmpty ? "Computer Use" : name
-            let decision = fields["Confirmation"] as? String
-            let publish = decision == "Publish"
-            if decision != nil {
-                title = publish ? (ru ? "Опубликовать?" : "Publish?") : (ru ? "Отправить?" : "Send?")
-                accept = publish ? (ru ? "Опубликовать" : "Publish") : (ru ? "Отправить" : "Send")
+    init(_ prompt: PermissionPrompt) {
+        // Only a native Mac tool supplies this field. Do not let arguments
+        // on a connector choose a different application's name or icon.
+        if prompt.isComputerAction || prompt.toolName == "mcp__whytap__" + AgentWorkCommand.macInspect.name {
+            let fields = (try? JSONSerialization.jsonObject(with: Data(prompt.inputJSON.utf8)) as? [String: Any]) ?? [:]
+            let identity = fields["Application"] as? String ?? ""
+            if let split = identity.range(of: " (", options: .backwards), identity.hasSuffix(")"),
+               split.lowerBound != identity.startIndex, split.upperBound < identity.endIndex {
+                appName = String(identity[..<split.lowerBound])
+                bundleID = String(identity[split.upperBound...].dropLast())
             } else {
-                title = fields["Control"] as? String ?? (ru ? "Разрешить действие?" : "Allow this action?")
-                accept = ru ? "Разрешить" : "Allow"
+                appName = identity.isEmpty ? nil : identity
+                bundleID = nil
             }
-            var full = ApprovalFields(values: fields)
-            let window = full.take(["Window"])
-            let text = full.take(["Draft", "text"])
-            preview = [window, text].compactMap { $0 }.joined(separator: "\n")
-            if decision == "Send" || publish { full.values["Confirmation"] = nil }
-            details = full.lines(labels: ru ? Self.labels : [:])
+            label = appName.map { "Action in " + $0 } ?? "Computer Use"
+            var args = ApprovalFields(values: fields)
+            if let operation = args.take(["Confirmation"]), ["Send", "Publish"].contains(operation) {
+                if args.values["Control"] as? String == operation { args.values["Control"] = nil }
+                let destination = [operation, args.take(["Window"])].compactMap { $0 }.joined(separator: " · ")
+                let draft = args.take(["Draft"]) ?? ""
+                details = ApprovalFields.sections(destination, draft, args.lines)
+            } else {
+                details = ApprovalFields.sections(prompt.title, prompt.subtitle, prompt.detail)
+            }
         } else {
-            service = prompt.tool?.service ?? prompt.heading
-            title = prompt.title.isEmpty ? prompt.verb : prompt.title
-            let file = prompt.attachmentPath.map { ($0 as NSString).lastPathComponent }
-            if service == "Telegram" || service == "Slack" {
-                var extra = ApprovalFields(values: fields)
-                let message = extra.take(["text", "message", "body", "caption", "content"])
-                preview = [file, message].compactMap { $0 }.joined(separator: "\n")
-                let repeatsID = ["chat", "chat_id", "chatId", "channel"].contains { key in
-                    guard let value = fields[key], let address = AgentNameIndex.scalar(value) else { return false }
-                    return prompt.subtitle == "ID " + address || prompt.subtitle == address
-                }
-                details = [repeatsID ? "" : prompt.subtitle, extra.lines(labels: ru ? Self.labels : [:])]
-                    .filter { !$0.isEmpty }.joined(separator: "\n")
+            let service = prompt.tool?.service
+            appName = service
+            bundleID = nil
+            if let service, !service.isEmpty, prompt.isMessageDelivery {
+                label = "Action in " + service
             } else {
-                // Preserve the existing MIME, file and recipient rendering.
-                preview = [prompt.subtitle, file].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-                details = [prompt.attachmentPath, prompt.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+                // Keep explicit operations such as Delete file or Run command.
+                label = prompt.heading
             }
-            switch SourceToolClassifier.words(prompt.verb).first {
-            case "forward": accept = ru ? "Переслать" : "Forward"
-            case "reply": accept = ru ? "Ответить" : "Reply"
-            case "post" where service != "Slack", "publish": accept = ru ? "Опубликовать" : "Publish"
-            default: accept = ru ? "Отправить" : "Send"
-            }
+            let verb = prompt.isMessageDelivery ? prompt.verb : ""
+            let target = [verb, prompt.title, prompt.subtitle, prompt.attachmentPath ?? ""]
+                .filter { !$0.isEmpty }.joined(separator: "\n")
+            details = ApprovalFields.sections(target, prompt.detail)
         }
     }
 }
 
-struct AgentReviewCard<Icon: View>: View {
+/// Only local app icons and known, bundled product marks. No guessing
+/// from the front app, the draft, a URL or the name of an arbitrary tool.
+@MainActor
+enum AgentReviewIcon {
+    static func image(for summary: AgentReviewSummary, prompt: PermissionPrompt) -> NSImage? {
+        if let id = summary.bundleID {
+            guard !id.isEmpty, id.utf8.count < 256, id.utf8.allSatisfy({
+                (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 46
+            }) else { return nil }
+            if let icon = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.icon { return icon }
+            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
+                  app.isFileURL, app.pathExtension == "app", Bundle(url: app)?.bundleIdentifier == id else { return nil }
+            return NSWorkspace.shared.icon(forFile: app.path)
+        }
+        guard let tool = prompt.tool, tool.service == summary.appName else { return nil }
+        switch tool.service {
+        case "Google Calendar": return CalendarSourceLogo.image(for: .provider(.google))
+        case "Whytap": return CalendarSourceLogo.image(for: .whytap)
+        case "Gmail": return ProviderBrandIconAsset.image(named: "gmail")
+        default: break
+        }
+        let assets = ["Telegram": "telegram", "Slack": "slack-app", "GitHub": "github",
+                      "Linear": "linear", "Asana": "asana", "Outlook": "outlook", "Zoom": "zoom"]
+        if let name = assets[tool.service],
+           let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "UsefulLinkIcons")
+                    ?? Bundle.main.url(forResource: name, withExtension: "png"),
+           let image = NSImage(contentsOf: url) { return image }
+        let installed = ["Telegram": "ru.keepcoder.Telegram", "Slack": "com.tinyspeck.slackmacgap",
+                         "Discord": "com.hnc.Discord"]
+        if let id = installed[tool.service], let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            return NSWorkspace.shared.icon(forFile: url.path)
+        }
+        return tool.asset.flatMap { ProviderBrandIconAsset.image(named: $0) }
+    }
+}
+
+struct AgentReviewCard: View {
     let prompt: PermissionPrompt
-    let summary: AgentReviewSummary
     @ObservedObject var keys: AgentApprovalKeys
     let feedback: ApprovalFeedback.Frame?
     let maxHeight: CGFloat
-    @ViewBuilder let icon: Icon
     @Environment(\.islandAnswerHitBridge) private var bridge
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
-    @State private var measured: CGFloat = 54
+    @State private var measured: CGFloat = 40
+    @State private var icon: NSImage?
     @FocusState private var focus: Control?
 
-    enum Control: Hashable { case details, allow, cancel }
-    private enum Anchor { case title, details }
+    private enum Control: Hashable { case details, allow, deny }
 
     private var voice: Bool { feedback?.voice ?? (keys.voiceRequestID == prompt.id && keys.prompt == prompt) }
     private var active: Bool { keys.prompt == prompt && feedback == nil }
-    private var ru: Bool { summary.russian }
-    private var accent: Color { voice ? Color(red: 0.76, green: 0.69, blue: 1) : Color(red: 0.48, green: 0.84, blue: 1) }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 18, style: .continuous) }
-    private var limit: CGFloat { max(42, min(252, maxHeight - (voice ? 146 : 117))) }
+    private var limit: CGFloat { max(40, min(300, maxHeight - 80)) }
 
     var body: some View {
         let ticket = keys.presentation
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                if prompt.isComputerAction {
-                    Image(systemName: "display").font(.system(size: 13, weight: .semibold)).foregroundStyle(accent)
-                } else { icon }
-                Text(verbatim: summary.service)
-                    .font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: 0)
-                if !summary.details.isEmpty {
-                    detailToggle.fixedSize()
-                }
-            }
-            .frame(height: 24)
-            ScrollViewReader { scroll in
-                ScrollView(.vertical) {
-                    content
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured = $0 }
-                }
-                .onChange(of: expanded) { _, show in
-                    // A long draft can occupy the whole viewport. Reveal
-                    // the actual details and keep both decisions in place.
-                    scroll.scrollTo(show ? Anchor.details : Anchor.title, anchor: .top)
-                }
-            }
-            .frame(height: min(limit, ceil(measured) + 1))
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(measured > limit ? .visible : .hidden)
-            if voice {
-                HStack(spacing: 6) {
-                    Image(systemName: "waveform").accessibilityHidden(true)
-                    Text(voiceLabel)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(accent)
-                .opacity(keys.armed || feedback != nil ? 1 : 0.62)
-            }
-            HStack(spacing: 7) {
+        let summary = AgentReviewSummary(prompt)
+        let shape = RoundedRectangle(cornerRadius: expanded ? 18 : 24, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                heading(summary, ticket)
                 decision(false, ticket)
                 decision(true, ticket)
             }
+            .padding(.vertical, 9)
+            .padding(.horizontal, 8)
+            .onAppear { icon = AgentReviewIcon.image(for: summary, prompt: prompt) }
+            if expanded && !summary.details.isEmpty {
+                ScrollView(.vertical) {
+                    // Neither links nor Markdown from a tool are interactive.
+                    Text(verbatim: summary.details)
+                        .font(.system(size: 13, design: prompt.kind == .command || prompt.kind == .files ? .monospaced : .default))
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured = $0 }
+                }
+                .frame(height: min(limit, ceil(measured) + 1))
+                .scrollBounceBehavior(.basedOnSize)
+                .padding(.horizontal, 15)
+                .padding(.bottom, 14)
+                .foregroundStyle(Color(white: 0.85))
+                .transition(.opacity)
+            }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
         .foregroundStyle(.white)
-        .background {
-            shape.fill(Color(red: 0.081, green: 0.086, blue: 0.11).opacity(0.98))
-            shape.fill(LinearGradient(colors: [accent.opacity(0.09), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
+        .background(shape.fill(Color(red: 0.085, green: 0.086, blue: 0.105)))
         .overlay {
-            AgentReviewRim(voice: voice, armed: keys.armed, choice: feedback?.allow)
+            ReviewRim(shape: shape, voice: voice && keys.armed, choice: feedback?.allow)
                 .allowsHitTesting(false)
         }
         .environment(\.colorScheme, .dark)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: expanded)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: measured)
-    }
-
-    private var voiceLabel: String {
-        if let feedback {
-            return feedback.allow ? (ru ? "Подтверждено" : "Confirmed") : (ru ? "Отменено" : "Cancelled")
-        }
-        return ru ? "«Подтверждаю» или «Отмена»" : "Say “Confirm” or “Cancel”"
-    }
-
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(verbatim: summary.title)
-                .font(.system(size: 16, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-                .id(Anchor.title)
-            if !summary.preview.isEmpty {
-                Text(verbatim: summary.preview)
-                    .font(.system(size: 14))
-                    .lineSpacing(2)
-                    .foregroundStyle(Color(white: 0.93))
-            }
-            if expanded && !summary.details.isEmpty {
-                Divider().overlay(.white.opacity(0.11)).padding(.vertical, 3).id(Anchor.details)
-                Text(verbatim: summary.details)
-                    .font(.system(size: 12))
-                    .lineSpacing(2)
-                    .foregroundStyle(Color(white: 0.8))
-                    .transition(.opacity)
-            }
-        }
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: expanded)
     }
 
     @ViewBuilder private func target<V: View>(_ button: V, id: IslandHoverHitTargetID,
@@ -192,60 +153,69 @@ struct AgentReviewCard<Icon: View>: View {
         } else { button }
     }
 
-    private var detailToggle: some View {
-        let toggle = { if active { expanded.toggle() } }
-        let title = expanded ? (ru ? "Скрыть" : "Hide") : (ru ? "Детали" : "Details")
-        let button = Button(action: toggle) {
-            HStack(spacing: 5) {
-                Text(title)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                    .rotationEffect(.degrees(expanded ? 180 : 0))
+    @ViewBuilder private func heading(_ summary: AgentReviewSummary, _ ticket: UUID) -> some View {
+        let label = HStack(spacing: 5) {
+            if let icon {
+                Image(nsImage: icon).resizable().scaledToFit()
+                    .frame(width: 27, height: 27)
+                    .accessibilityHidden(true)
             }
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Color(white: 0.86))
-            .padding(.horizontal, 7).frame(height: 24)
-            .contentShape(Rectangle())
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: summary.label)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .fixedSize()
+                Text(verbatim: summary.label)
+                    .font(.system(size: 11, weight: .medium))
+                    .allowsTightening(true)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
         }
-        .buttonStyle(ReviewButtonStyle(tint: .white, fill: 0.04, focus: focus == .details))
-        .focused($focus, equals: .details)
-        .accessibilityValue(expanded ? (ru ? "Развёрнуто" : "Expanded") : (ru ? "Свёрнуто" : "Collapsed"))
-        .disabled(!active)
-        return target(button, id: .init(agentControl: keys.presentation), enabled: active, action: toggle)
+        .padding(.horizontal, 3)
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .contentShape(Rectangle())
+        if summary.details.isEmpty {
+            label
+        } else {
+            let toggle = {
+                guard active, ticket == keys.presentation else { return }
+                expanded.toggle()
+            }
+            let button = Button(action: toggle) { label }
+                .buttonStyle(ReviewButtonStyle(kind: .heading, focused: focus == .details))
+                .focused($focus, equals: .details)
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                .accessibilityHint(expanded ? "Hide details" : "Show details")
+                .disabled(!active)
+            target(button, id: .init(agentControl: ticket), enabled: active, action: toggle)
+        }
     }
 
     private func decision(_ allow: Bool, _ ticket: UUID) -> some View {
         let action = { keys.choose(allow, for: ticket) }
         let enabled = active && (!allow || keys.armed)
-        let label = allow ? summary.accept : (ru ? "Отмена" : "Cancel")
-        let caps = allow ? HotkeyConfiguration.agentAccept.contents : HotkeyConfiguration.agentDecline.contents
-        let chosen = feedback?.allow == allow
+        let title = allow ? "Allow" : "Deny"
+        let shortcut = allow ? HotkeyConfiguration.agentAccept.contents : HotkeyConfiguration.agentDecline.contents
         let button = Button(action: action) {
-            HStack(spacing: 4) {
-                Text(verbatim: label)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1).minimumScaleFactor(0.82)
-                ViewThatFits(in: .horizontal) {
-                    HotkeyHintView.approval(caps, optionHeld: keys.optionHeld).fixedSize()
-                    EmptyView()
-                }
-            }
-            .padding(.horizontal, 5)
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 32)
-            .contentShape(Rectangle())
+            Text(verbatim: title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .frame(width: allow ? 52 : 46, height: 32)
+                .contentShape(Capsule())
         }
-        .buttonStyle(ReviewButtonStyle(tint: allow ? accent : .white, fill: allow ? 0.2 : 0.075,
-                                       focus: focus == (allow ? .allow : .cancel), chosen: chosen))
-        .focused($focus, equals: allow ? .allow : .cancel)
-        .accessibilityLabel(label + ", " + caps.map(\.spokenName).joined(separator: " "))
+        .buttonStyle(ReviewButtonStyle(kind: allow ? .allow : .deny, focused: focus == (allow ? .allow : .deny),
+                                       chosen: feedback?.allow == allow))
+        .focused($focus, equals: allow ? .allow : .deny)
+        .accessibilityLabel(title)
+        .accessibilityHint(shortcut.map(\.spokenName).joined(separator: " "))
         .disabled(!enabled)
         return target(button, id: .init(approval: ticket.uuidString, affirmative: allow), enabled: enabled, action: action)
     }
 }
 
 private struct ReviewButtonStyle: ButtonStyle {
-    let tint: Color
-    let fill: Double
-    let focus: Bool
+    enum Kind { case heading, allow, deny }
+    let kind: Kind
+    let focused: Bool
     var chosen = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.islandHoverNativePressed) private var nativePressed
@@ -253,39 +223,42 @@ private struct ReviewButtonStyle: ButtonStyle {
     @State private var hover = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         let pressed = enabled && (nativePressed || configuration.isPressed)
         let active = enabled && hover
+        let primary = kind == .allow
+        let fill = primary ? Color(white: pressed ? 0.72 : active ? 1 : 0.92)
+            : Color.white.opacity(pressed ? 0.24 : active ? 0.17 : kind == .heading ? 0 : 0.095)
+        let shape = RoundedRectangle(cornerRadius: kind == .heading ? 10 : 16, style: .continuous)
         configuration.label
-            .background(tint.opacity(fill + (chosen || pressed ? 0.23 : active ? 0.11 : 0)), in: shape)
-            .overlay(shape.strokeBorder(tint.opacity(enabled && focus ? 1 : active || chosen ? 0.62 : 0.21), lineWidth: focus ? 2 : 1))
-            .opacity(enabled || chosen ? 1 : 0.46)
+            .foregroundStyle(primary ? Color(white: 0.07) : .white)
+            .background(fill, in: shape)
+            .overlay(shape.strokeBorder(enabled && focused ? .cyan : Color.white.opacity(active ? 0.25 : 0),
+                                        lineWidth: enabled && focused ? 2 : 1))
+            .opacity(enabled || chosen ? 1 : 0.45)
             .focusEffectDisabled()
             .onHover { hover = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: active)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: active)
     }
 }
 
-private struct AgentReviewRim: View {
+private struct ReviewRim: View {
+    let shape: RoundedRectangle
     let voice: Bool
-    let armed: Bool
     let choice: Bool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let moving = voice && armed && choice == nil && !reduceMotion
+        let moving = voice && choice == nil && !reduceMotion
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { tick in
-            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-            let angle = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) * 90 : 210
-            let blue = Color(red: 0.3, green: 0.74, blue: 1)
-            let iris = Color(red: 0.68, green: 0.53, blue: 1)
-            let colors = [blue.opacity(0.45), iris, .white.opacity(0.93), iris, blue.opacity(0.42), blue.opacity(0.45)]
             if let choice {
-                shape.strokeBorder(choice ? Color.mint : Color.orange, lineWidth: 1.6)
+                shape.strokeBorder(choice ? Color.mint : Color.orange, lineWidth: 1.5)
+            } else if voice {
+                let angle = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) * 90 : 210
+                let colors = [Color.white.opacity(0.17), Color(red: 0.62, green: 0.54, blue: 1),
+                              Color(red: 0.60, green: 0.81, blue: 1), Color.white.opacity(0.17)]
+                shape.strokeBorder(AngularGradient(colors: colors, center: .center, angle: .degrees(angle)), lineWidth: 1)
             } else {
-                shape.strokeBorder(AngularGradient(colors: colors, center: .center, angle: .degrees(angle)),
-                                   lineWidth: voice ? 1.6 : 1)
-                    .opacity(voice ? 0.96 : 0.66)
+                shape.strokeBorder(.white.opacity(0.18), lineWidth: 1)
             }
         }
         .accessibilityHidden(true)

@@ -125,12 +125,11 @@ Allow Whytap to use Accessibility and Screen Recording in macOS. If macOS
 asks for access during a request, grant it and try the request again.
 
 **Review each send or publication.** When the microphone is open and the
-Computer Use card is ready, say “Confirm” or “Cancel” as a separate phrase.
-In Russian, say “Подтверждаю” or “Отмена”. You can also use the buttons or
-**⌥Y** and **⌥N**. Ordinary clicks and text entry proceed immediately.
-Buttons without a label can be misidentified. Live highlights your choice
-in the card. For service sends, open **Details** to check the full payload
-and decide with the buttons or keys.
+Computer Use card is ready, say “Allow” or “Deny” as a separate phrase.
+“Confirm”, “Cancel”, “Подтверждаю” and “Отмена” also work. Click the
+app name to check the details. Service sends use the buttons or **⌥Y**
+and **⌥N**. Ordinary clicks and text entry proceed immediately.
+Buttons without a label can be misidentified.
 Stay at your Mac. Close private windows on the display where Whytap
 appears. A speech recognition error or misleading page can affect a step.
 

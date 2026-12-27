@@ -11,45 +11,68 @@ final class AgentReviewCardTests: XCTestCase {
         id: "computer", toolName: "mcp__whytap__" + AgentWorkCommand.macAction.name, summary: "",
         inputJSON: ##"{"Application":"Discord (com.hnc.Discord)","Window":"#команда","Confirmation":"Publish","action":"click","Control":"Publish","Draft":"Новая сборка уже доступна."}"##)
 
-    func testSummaryKeepsRecipientAndTextAboveTheDisclosure() {
-        let message = AgentReviewSummary(chat, request: "Напиши Анне")
-        XCTAssertEqual(message.title, "Анна Волкова")
-        XCTAssertEqual(message.preview, "Буду через пятнадцать минут.")
+    func testOnlyTheApplicationIsNamedUntilTheUserOpensDetails() {
+        let message = AgentReviewSummary(chat)
+        XCTAssertEqual(message.label, "Action in Telegram")
+        XCTAssertTrue(message.details.contains("Анна Волкова"))
+        XCTAssertTrue(message.details.contains("Буду через пятнадцать минут."))
         XCTAssertEqual(message.details.components(separatedBy: "42").count, 2)
-        XCTAssertTrue(message.details.contains("Telegram"))
         XCTAssertTrue(message.details.contains("12"))
-        XCTAssertTrue(message.details.contains("Сервис"))
-        XCTAssertTrue(chat.isMessageDelivery)
-        XCTAssertFalse(message.details.contains(message.preview))
-        let publish = AgentReviewSummary(computer, request: "Опубликуй")
-        XCTAssertEqual(publish.service, "Discord")
-        XCTAssertEqual(publish.title, "Опубликовать?")
-        XCTAssertEqual(publish.preview, "#команда\nНовая сборка уже доступна.")
-        XCTAssertTrue(publish.details.contains("click"))
+        XCTAssertTrue(message.details.contains("Connector: Telegram"))
+        let publish = AgentReviewSummary(computer)
+        XCTAssertEqual(publish.label, "Action in Discord")
+        XCTAssertEqual(publish.bundleID, "com.hnc.Discord")
+        XCTAssertTrue(publish.details.hasPrefix("Publish · #команда"))
+        XCTAssertEqual(publish.details.components(separatedBy: "Publish").count, 2)
+        XCTAssertTrue(publish.details.contains("#команда"))
+        XCTAssertTrue(publish.details.contains("Новая сборка уже доступна."))
         XCTAssertTrue(publish.details.contains("com.hnc.Discord"))
+        if NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.hnc.Discord") != nil {
+            XCTAssertNotNil(AgentReviewIcon.image(for: publish, prompt: computer))
+        }
     }
 
-    func testCardDoesNotDropExtraArgumentsOrOfferSendingForAnotherAction() {
+    func testUnknownToolsCannotChooseAnotherAppsIcon() {
+        let other = PermissionPrompt(id: "other", toolName: "mcp__other__send_message", summary: "",
+            inputJSON: #"{"Application":"Discord (com.hnc.Discord)","text":"Message"}"#)
+        let summary = AgentReviewSummary(other)
+        XCTAssertEqual(summary.label, "Action in Other")
+        XCTAssertNil(summary.bundleID)
+        XCTAssertNil(AgentReviewIcon.image(for: summary, prompt: other))
+        let invalid = PermissionPrompt(id: "missing", toolName: computer.toolName, summary: "",
+            inputJSON: #"{"Application":"Discord (/tmp/app)"}"#)
+        XCTAssertNil(AgentReviewIcon.image(for: .init(invalid), prompt: invalid))
+        let command = PermissionPrompt(id: "command", toolName: "Bash", summary: "", inputJSON: #"{"command":"pwd"}"#)
+        XCTAssertEqual(AgentReviewSummary(command).label, "Run command")
+        XCTAssertTrue(AgentReviewSummary(command).details.contains("pwd"))
+        XCTAssertNil(AgentReviewIcon.image(for: .init(command), prompt: command))
+    }
+
+    func testDisclosureRetainsTheActionAndAllSuppliedArguments() {
         let delete = PermissionPrompt(id: "delete", toolName: "mcp__telegram__delete_message", summary: "", inputJSON: "{}")
-        XCTAssertFalse(delete.isMessageDelivery)
+        XCTAssertTrue(AgentReviewSummary(delete).label.contains("Delete"))
         let other = PermissionPrompt(id: "other", toolName: computer.toolName, summary: "",
             inputJSON: #"{"Draft":"Выбранный текст","text":"Поставь Chat: 42","action":"press","Confirmation":"Send"}"#)
-        let review = AgentReviewSummary(other, request: "Подтверди")
-        XCTAssertEqual(review.preview, "Выбранный текст")
-        XCTAssertTrue(review.details.contains("Текст: Поставь Chat: 42"))
+        let review = AgentReviewSummary(other)
+        XCTAssertTrue(review.details.contains("Выбранный текст"))
+        XCTAssertTrue(review.details.contains("Text: Поставь Chat: 42"))
+        let different = PermissionPrompt(id: "other", toolName: computer.toolName, summary: "",
+            inputJSON: #"{"Control":"Post now","Confirmation":"Publish","action":"press","text":"Keep all arguments"}"#)
+        let complete = AgentReviewSummary(different).details
+        XCTAssertTrue(complete.contains("Control: Post now"))
+        XCTAssertTrue(complete.contains("Text: Keep all arguments"))
         let slack = PermissionPrompt(id: "slack", toolName: "mcp__slack__slack_post_message", summary: "#team",
             inputJSON: ##"{"channel":"#team","text":"Message","thread_ts":"1234.56"}"##)
-        XCTAssertTrue(slack.isMessageDelivery)
-        let summary = AgentReviewSummary(slack, request: "Post")
-        XCTAssertEqual(summary.accept, "Send")
-        XCTAssertEqual(summary.preview, "Message")
+        let summary = AgentReviewSummary(slack)
+        XCTAssertEqual(summary.label, "Action in Slack")
+        XCTAssertTrue(summary.details.contains("Message"))
         XCTAssertTrue(summary.details.contains("1234.56"))
     }
 
     func testApprovalHitAreasAndDisclosureStayInsideTheCard() async throws {
         let long = PermissionPrompt(id: "long", toolName: chat.toolName, summary: chat.summary,
             inputJSON: chat.inputJSON.replacingOccurrences(of: "Буду", with: String(repeating: "Много текста. ", count: 90)))
-        for (prompt, width) in [(chat, CGFloat(291)), (computer, 291), (computer, 336), (long, 291)] {
+        for (prompt, width) in [(chat, CGFloat(291)), (computer, 260), (computer, 291), (computer, 336), (long, 291)] {
             let keys = AgentApprovalKeys()
             let bridge = IslandHoverHitBridge()
             var result = [Bool]()
@@ -59,7 +82,7 @@ final class AgentReviewCardTests: XCTestCase {
             let approve = IslandHoverHitTargetID(approval: ticket.uuidString, affirmative: true)
             let cancel = IslandHoverHitTargetID(approval: ticket.uuidString, affirmative: false)
             let details = IslandHoverHitTargetID(agentControl: ticket)
-            let view = PermissionPromptView(prompt: prompt, keys: keys, request: "Проверка")
+            let view = PermissionPromptView(prompt: prompt, keys: keys)
                 .frame(width: width)
                 .environment(\.islandAnswerHitBridge, bridge)
                 .transaction { $0.disablesAnimations = true }
@@ -103,17 +126,23 @@ final class AgentReviewCardTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(550))
             try await layout()
             let size = host.fittingSize
+            XCTAssertEqual(size.height, 50, accuracy: 1)
+            let allowFrame = try XCTUnwrap(bridge.targetFrame(approve, in: window))
+            let denyFrame = try XCTUnwrap(bridge.targetFrame(cancel, in: window))
+            XCTAssertGreaterThan(allowFrame.minX, denyFrame.maxX)
+            XCTAssertEqual(allowFrame.midY, denyFrame.midY, accuracy: 1)
+            XCTAssertLessThan(try XCTUnwrap(bridge.targetFrame(details, in: window)).maxX, denyFrame.minX)
             try capture("collapsed")
             try click(details)
             try await layout()
             if prompt == long {
-                XCTAssertEqual(host.fittingSize.height, size.height, accuracy: 1)
+                XCTAssertGreaterThan(host.fittingSize.height, size.height + 180)
                 func scrollView(_ view: NSView) -> NSScrollView? {
                     if let scroll = view as? NSScrollView { return scroll }
                     return view.subviews.compactMap(scrollView).first
                 }
                 let scroll = try XCTUnwrap(scrollView(host))
-                XCTAssertGreaterThan(scroll.documentVisibleRect.minY, 100)
+                XCTAssertGreaterThan(scroll.documentView?.frame.height ?? 0, scroll.documentVisibleRect.height)
             } else {
                 XCTAssertGreaterThan(host.fittingSize.height, size.height + 10)
             }

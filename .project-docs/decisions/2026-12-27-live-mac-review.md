@@ -14,6 +14,9 @@ sources:
   - type: user-confirmed
     reference: On 2026-12-27 the user requested a visible animated confirmation and expandable details for service sends.
     confirmed_at: 2026-12-27
+  - type: user-confirmed
+    reference: On 2026-12-27 the user requested English controls, real app icons only, a short app label and Allow and Deny.
+    confirmed_at: 2026-12-27
   - type: repository
     reference: Sources/Sidekey/Agent/Live/LiveMacReview.swift
     confirmed_at: 2026-12-27
@@ -30,16 +33,17 @@ related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md]
 
 ## Decision
 
-Keep the recording surface live. When a Computer Use action can submit or
-publish, show the app, window and any available draft in the answer slot.
+Keep recording while a decision is pending. Show the app name, its icon
+when available, and Deny and Allow. The name opens the window, action
+and any available draft. Keep the original content in its own language.
 Use the model's click intent together with the local control label and
 identifier. A submission label overrides a navigation hint. Return also
 requires review. A custom control with no label still depends on the
 model identifying its purpose correctly.
 
 Wait until the visible card accepts input. The user can press a button,
-use the displayed shortcut, or start a separate phrase and say “Confirm”
-or “Cancel” in English or the displayed Russian equivalent. Use only
+use a shortcut, or start a separate phrase and say “Allow” or “Deny”.
+“Confirm”, “Cancel” and the Russian commands still work. Use only
 the final transcription of that phrase in the same session, job, share
 and presentation. A partial transcript, casual agreement, an earlier
 recording and a different request have no authority. Reopening voice

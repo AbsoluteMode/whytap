@@ -50,7 +50,11 @@ struct DropEditRequest {
 
     func messages(targetApp: String?, language: String?) throws -> [OpenRouterChatMessage] {
         guard Self.valid(previous), Self.valid(speech) else { throw Failure.invalid }
-        let payload = try JSONEncoder().encode(["previous": previous, "speech": speech])
+        // WHY: dictionary order is random. Sorted keys always show the model
+        // the existing text (previous) before the spoken command (speech).
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let payload = try encoder.encode(["previous": previous, "speech": speech])
         return PostProcessor.openRouterMessages(
             transcript: String(decoding: payload, as: UTF8.self),
             targetApp: targetApp, language: language, outputLanguage: outputLanguage,

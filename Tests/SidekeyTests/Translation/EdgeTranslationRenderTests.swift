@@ -206,3 +206,84 @@ final class EdgeTranslationRenderTests: XCTestCase {
         return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
+
+extension EdgeTranslationRenderTests {
+    func testOffscreenTranslateWithDrop() async throws {
+        guard let output = ProcessInfo.processInfo.environment["WHYTAP_TRANSLATE_DROP_RENDER_DIR"] else { return }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let text = TextTranslationModel(makeService: { Reply(answer: "Shall we meet tomorrow?") })
+        text.restore(languages: ["en", "ru"], chosen: "en")
+        text.input = "Давай встретимся"
+        let speech = FakeSpeechTranslation()
+        let subtitles = LiveSubtitleModel(flushInterval: .milliseconds(10), systemAudioHeard: { true },
+                                          makeAudio: { FixtureSubtitleAudio() }, openTranslator: { _, _ in speech })
+        subtitles.sourceCode = "en"
+        subtitles.targetCode = "ru"
+        subtitles.start()
+        defer { subtitles.cancel() }
+        speech.pair.continuation.yield(.update([
+            .source("I can meet you tomorrow.", elapsedMs: 2_000),
+            .translation("Я могу встретиться завтра.", elapsedMs: 2_600),
+            .source(" Would ten work for you?", elapsedMs: 4_000),
+            .translation(" Тебе удобно в десять?", elapsedMs: 4_600)
+        ]))
+        let paletteSize = try await editorSize(text, subtitles)
+        let samples: [(String, IslandPosition, AppPhase, Bool, Bool)] = [
+            ("right", .right, .recording, false, false),
+            ("left", .left, .recording, false, false),
+            ("top", .top, .recording, false, false),
+            ("bottom", .bottom, .recording, false, false),
+            ("narrow", .top, .recording, true, false),
+            ("subtitles", .right, .recording, true, false),
+            ("reverse", .right, .recording, true, true),
+            ("processing", .right, .verifying, false, false),
+            ("idle", .right, .idle, false, false)
+        ]
+        for (name, side, phase, both, reverse) in samples {
+            let narrow = name == "narrow"
+            let area = CGRect(x: 0, y: 0, width: narrow ? 540 : 1280, height: narrow ? 600 : 800)
+            let edge = EdgeAnchor(side: side, fraction: 0.47)
+            let input = edge.inputLayout(in: area)
+            let occupied = reverse ? [input.strip(width: input.maximumWidth)] : []
+            let palette = EdgeTranslationLayout.frame(for: .text, proposed: CGRect(origin: .zero, size: paletteSize),
+                in: area, anchor: edge, other: nil, occupied: occupied)
+            let captions = EdgeTranslationLayout.frame(for: .subtitles,
+                proposed: CGRect(origin: .zero, size: captionSize(subtitles)),
+                in: area, anchor: edge, other: palette, occupied: occupied)
+            let fan = EdgeFanModel()
+            fan.status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false,
+                voice: phase == .idle ? nil : (phase == .recording ? .dropVoice : .dropProcessing),
+                command: phase == .idle ? .translate : nil)
+            let margin = SubtitleOverlayFrame.margin
+            let panels = [palette] + (both ? [captions.insetBy(dx: margin, dy: margin)] : [])
+            fan.layout = EdgeFanLayout(anchor: edge, slots: [.translate, .subtitles], in: area,
+                                       dropAvoiding: fan.status.showsDropStrip ? panels : [])
+            let fanFrame = fan.layout.frame
+            if fan.status.showsDropStrip {
+                let strip = fan.layout.input.strip(width: EdgeInputLayout.limit)
+                    .offsetBy(dx: fanFrame.minX, dy: fanFrame.minY)
+                XCTAssertFalse(panels.contains(where: strip.intersects), name)
+                XCTAssertTrue(fanFrame.contains(strip), name)
+            }
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                            dropCleanupBrand: { nil }, agentProviderBrand: { nil })
+            try await Task.sleep(for: .milliseconds(50))
+            flow.dropPhaseChanged(phase)
+            if phase == .recording { flow.dropTranscriptUpdated("завтра в десять у входа в парк") }
+            let scene = ZStack(alignment: .topLeading) {
+                wallpaper(light: true)
+                if both {
+                    panel(.subtitles, text, subtitles, edge: edge, size: captions.size)
+                        .position(x: captions.midX, y: area.maxY - captions.midY)
+                }
+                panel(.text, text, subtitles, edge: edge, size: palette.size)
+                    .position(x: palette.midX, y: area.maxY - palette.midY)
+                EdgeFanView(model: fan, flow: flow, meeting: AppState())
+                    .position(x: fanFrame.midX, y: area.maxY - fanFrame.midY)
+            }.frame(width: area.width, height: area.height)
+            try await render(scene.environment(\._accessibilityReduceMotion, true), size: area.size,
+                             to: directory.appendingPathComponent(name + ".png"))
+        }
+    }
+}

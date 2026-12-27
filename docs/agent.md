@@ -46,32 +46,40 @@ answering. It can still see the screen when your question requires it.
 
 Open **Settings → Features → Agent → Connectors** to see what the Agent can
 search. Choose **Add connector** and select a service. Whytap needs its
-own access even if you are signed in elsewhere.
+own access even if you are signed in elsewhere. **Back** returns one level.
+**Cancel** closes the service list. Escape follows the visible button.
 
 | Service | How to connect | What you can ask for |
 | --- | --- | --- |
 | Gmail | Click **Connect**, choose your Google Desktop client JSON and sign in as the project owner | Search threads, read mail and send plain-text email with explicit recipients |
 | Google Calendar | Click **Connect**, choose your Google Desktop client JSON and sign in separately | Read events and check availability |
 | Slack | Copy the manifest, create an internal app from it in your workspace, paste its public Client ID and sign in | Search, read threads and send a message to an existing conversation |
-| Telegram | Choose a signed-in MCP server or enter its details | Read chats and send messages or files if the server supports them |
-| Notion | Sign in to the workspace in your browser | Search, read and create a single page in a parent page or data source |
-| Linear | Authorize Linear in your browser | Find issues, projects and teams, or create an issue |
+| Telegram | Import a trusted server, use **Copy prompt** with Claude Code or Codex, or choose **Set up manually** | Read chats and send messages or files if the server supports them |
+| Notion | Click **Connect** and choose your workspace in the browser | Search, read and create a single page in a parent page or data source |
+| Linear | Click **Connect** and authorize Linear in your browser | Find issues, projects and teams, or create an issue |
 | Jira Cloud | Sign in with Atlassian | Search and create issues. The separate API-token option remains read-only |
 | GitHub | Use your GitHub CLI login or a fine-grained token | Read issues, pull requests and code |
 
 If you need a Google client, click **Get JSON from Google** in the file
 picker. In [Personal mode](https://developers.google.com/workspace/guides/configure-mcp-servers),
 create a Desktop app for an AI-powered agent. Download the JSON and select
-it in the picker. Browser sign-in starts automatically. Keep the file private. Slack requires permission to install an internal app in your
-workspace. Your organization can restrict access to any of these services.
+it in the picker. Browser sign-in starts automatically. Keep the file private.
+
+Slack requires permission to install an internal app in your workspace.
+**Details** shows the redirect address, permissions and optional account
+label. Before sending, Whytap shows the Slack destination name and ID.
+For Notion or Linear, right-click the service and choose **Connect with
+account label** to name the connection. The Agent can see these labels.
+
+**Import from this Mac** lists detected MCP servers. Check the command or
+address before importing. A local command runs with your Mac permissions.
+If Whytap cannot import a rule, the entry stays unavailable. **Details**
+shows the server preview when available. **Custom MCP server** opens the
+manual form. Your organization can restrict access to any service.
 Review the [data sent to your model](privacy.md) before connecting.
 
-Whytap names Google connections automatically. Where an account label is
-available, you can enter Work or Personal. The Agent sees the label. Before a Slack send, Whytap
-looks up the channel or recipient and shows the name alongside the ID.
-
-The browser may ask for permission to send or create items. Whytap starts
-with read access even if the service granted more. To change accounts,
+Your browser may request permission to send or create items. Whytap starts
+with read access even when the service grants more. To change accounts,
 remove the connection and sign in again.
 
 For a custom connector, choose **Copy prompt** and paste it into Claude Code

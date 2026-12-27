@@ -13,7 +13,7 @@ struct AgentSourcesSection: View {
     @State private var adding = false
     @State private var review: AgentConnectorProposal?
 
-    static let footnote = "The Agent can search several connectors when you ask. Your model provider receives read results and may process tool descriptions during setup. API charges may apply."
+    static let footnote = "Your model may process results and tool descriptions. API charges may apply."
 
     static let setupPrompt = """
     Help me connect a service or folder to Whytap Agent on this Mac. If I haven’t specified the source and what the Agent should be able to do, ask me first.
@@ -31,10 +31,15 @@ struct AgentSourcesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Connectors")
+            HStack {
+                MacGroupTitle(title: "Connectors")
+                MacButton(title: "Add connector…", style: .primary) { adding = true }
+                    .fixedSize()
+                    .padding(.bottom, 7)
+            }
             MacCard {
                 ForEach(controller.proposals) { proposal in
-                    MacRow(title: proposal.name, subtitle: "Waiting for your review") {
+                    MacRow(title: proposal.name) {
                         MacButton(title: "Review…", style: .tinted) { review = proposal }
                             .fixedSize()
                             .accessibilityLabel("Review \(proposal.name)")
@@ -43,26 +48,31 @@ struct AgentSourcesSection: View {
                 }
                 ForEach(controller.sources) { record in
                     SourceRow(controller: controller, record: record,
-                              status: controller.statuses[record.id] ?? .off, allowActions: allowActions)
+                              status: controller.statuses[record.id] ?? .off)
                     MacRowSeparator()
                 }
-                MacRow(title: "Web", subtitle: "Read public pages by URL. Search depends on your Agent model.") {
+                MacRow(title: "Web", subtitle: "Public links. Search depends on your model.") {
                     Image(systemName: "globe").foregroundStyle(MacSettingsTheme.text2)
                         .frame(width: 22).accessibilityHidden(true)
                 } trailing: {
                     Text("Built in").font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
                 }
                 MacRowSeparator()
-                MacRow(title: "Add directly", subtitle: "Email, calendars, chats, project tools, folders and MCP servers.") {
-                    MacButton(title: "Add connector…", style: .primary) { adding = true }.fixedSize()
-                }
-                MacRowSeparator()
-                MacRow(title: "Set up with Claude Code or Codex",
-                       subtitle: "Paste the prompt into your coding agent and tell it what to connect.") {
+                MacRow(title: "Set up with Claude Code or Codex") {
                     MacButton(title: copier.copied ? "Copied" : "Copy prompt") {
                         copier.copy(Self.setupPrompt)
-                    }.fixedSize()
+                    }
+                    .fixedSize()
+                    .help("Paste into Claude Code or Codex and tell it what to connect.")
+                    .accessibilityLabel(copier.copied ? "Copied" : "Copy connector setup prompt")
                 }
+            }
+            if controller.sources.contains(where: { $0.access == .askBeforeSending }) {
+                Text(allowActions ? SourceRow.sendingNote : "Read only while “Allow file edits and commands” is off.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 6).padding(.top, 7)
             }
             Text(Self.footnote)
                 .font(.system(size: 11.5))
@@ -98,11 +108,11 @@ struct AgentConnectorReviewSheet: View {
     static func warning(for transport: SourceTransport) -> String {
         switch transport {
         case .stdio:
-            return "This command runs on your Mac with your account’s permissions. Read-only access in Whytap does not restrict the program itself. Only run code you trust."
+            return "Only run trusted commands. They use your account’s permissions even when the Agent has read-only access."
         case .http:
-            return "Check the server address before connecting. This server will receive the credentials you enter and the Agent’s search queries."
+            return "This server receives your credentials and search queries. Check its address."
         case .folder:
-            return "The Agent can search this folder and send matching text to your selected model’s provider. Check the full path before granting access."
+            return "The Agent can search this folder and share matches with your model’s provider."
         }
     }
 
@@ -125,7 +135,7 @@ struct AgentConnectorReviewSheet: View {
             .frame(minHeight: 120, maxHeight: 230)
             .background(MacSettingsTheme.bgCard, in: RoundedRectangle(cornerRadius: 9))
             MacBanner(tone: .warn, systemImage: "exclamationmark.triangle",
-                      title: "The Agent starts with read-only access.",
+                      title: "Read-only access by default",
                       text: Self.warning(for: proposal.draft.transport))
                 .fixedSize(horizontal: false, vertical: true)
             if !connecting, let error = controller.error {
@@ -142,10 +152,12 @@ struct AgentConnectorReviewSheet: View {
                         controller.dismissProposal(proposal.id)
                         close()
                     }
+                    .help("Remove this request without connecting.")
                 }
                 Spacer()
-                MacButton(title: connecting || !pending ? "Close" : "Cancel", action: close)
+                MacButton(title: connecting || !pending ? "Close" : "Later", action: close)
                     .keyboardShortcut(.cancelAction)
+                    .help(connecting || !pending ? "Close this window." : "Keep this request for later review.")
                 if !connecting && pending {
                     MacButton(title: "Connect", style: .primary) {
                         connecting = true
@@ -170,7 +182,6 @@ struct SourceRow: View {
     @ObservedObject var controller: SourcesController
     let record: SourceRecord
     let status: SourceStatus
-    var allowActions = true
     @State private var confirmRemove = false
     @State private var editCredentials = false
     @FocusState private var menuFocused: Bool
@@ -194,20 +205,7 @@ struct SourceRow: View {
         return options
     }
 
-    static let sendingNote = "The Agent can read and download without asking. You confirm each message or file before it’s sent, even in Bypass mode."
-
-    private var confirmationNote: String {
-        guard allowActions else { return "Read only while “Allow file edits and commands” is off." }
-        let item: String
-        switch record.service {
-        case .gmail: item = "outgoing email"
-        case .slack: item = "outgoing message"
-        case .linear, .jira: item = "new issue"
-        case .notion: item = "new page"
-        default: return Self.sendingNote
-        }
-        return "The Agent can read without asking. You confirm each \(item), even in Bypass mode."
-    }
+    static let sendingNote = "You approve each outgoing action, even in Bypass mode."
 
     private var needsValue: Bool {
         if case .needsValue = status { return true }
@@ -239,14 +237,6 @@ struct SourceRow: View {
                     actions
                 }
             }
-            if record.access == .askBeforeSending && record.supportsSending {
-                Text(confirmationNote)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 12)
-            }
             if record.service == nil && (needsValue || editCredentials) {
                 ConnectorCredentialFields(controller: controller, record: record, editing: $editCredentials)
                     .padding(.horizontal, 14)
@@ -257,10 +247,13 @@ struct SourceRow: View {
         .accessibilityLabel("\(record.name), \(status.text)")
     }
 
-    private var subtitle: String {
+    private var subtitle: String? {
+        if record.access == .off && status == .off {
+            return record.importedFrom.map { "From \($0)" }
+        }
         let origin = record.importedFrom.map { "From \($0) · " } ?? ""
         if record.service != nil && needsValue {
-            return "Sign-in required. Remove this connector and add it again."
+            return "Remove and re-add to sign in."
         }
         if needsValue { return origin + "Credentials required" }
         return origin + status.text
@@ -330,7 +323,7 @@ private struct ConnectorCredentialFields: View {
                 }
             }
             HStack {
-                Text("Credentials are stored in Keychain.").font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text3)
+                Text("Stored in Keychain.").font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text3)
                 Spacer()
                 if editing {
                     MacButton(title: "Done") {

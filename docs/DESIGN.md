@@ -997,14 +997,18 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
 
 ### Agent connector setup — 2026-12-27
 
-Eight services fit in two columns above detected servers. The full row
-highlights on hover. Gmail and Google Calendar have a single Connect action
-in the service list. It opens the system file picker with a link to Google
-Personal mode. Selecting a valid client starts sign-in. Cancelling the picker
-keeps the list open. Other services open a form with Back and Cancel.
-Back returns keyboard focus to that service. The connector row
-keeps its access menu. Outgoing actions get a separate one-time card with
-the exact destination and content.
+Show each service once. The whole row highlights and takes keyboard focus.
+Connect starts Google client selection or browser sign-in for Linear and
+Notion. A chevron opens a setup page. Local imports, folders and manual MCP
+entry stay below the eight services so a long scan cannot push them away.
+
+Cancel closes the catalog. On a detail page Back returns one level and
+cancels pending sign-in. Escape always does the same as the visible control.
+Manual Telegram setup and token alternatives for Jira and GitHub have
+their own pages to keep credentials out of the initial view. Slack scopes and unavailable server
+previews expand on request. Commands and addresses stay visible before
+import. Keep access on the connected row and confirm each outgoing action
+separately, including its destination and content.
 
 ### Agent confirmation in the island — 2026-12-13
 

@@ -101,27 +101,88 @@ final class AgentConnectorsSettingsTests: XCTestCase {
                 "required": .array([.string("chat"), .string("text")])
             ]), readOnlyHint: false)
         ]
+        telegram.environment = []
         telegram.neverConnected = false
         telegram.access = .askBeforeSending
         XCTAssertTrue(telegram.supportsSending)
         XCTAssertEqual(telegram.access, .askBeforeSending)
+        try JSONEncoder().encode([telegram]).write(to: directory.appendingPathComponent("sources.json"))
+        let restored = SourcesController(enabled: true, directory: directory, keys: keys, classifier: nil,
+                                         environment: .init(resolve: { _ in
+                                             XCTFail("Rendering the list must not run a server")
+                                             return nil
+                                         }, base: { [:] }))
+        restored.loadIfNeeded()
+        XCTAssertEqual(restored.record(id)?.access, .askBeforeSending)
         for dark in [false, true] {
+            try render(AgentSourcesSection(controller: restored), name: "connected", width: 420, dark: dark)
+            try render(AgentSourcesSection(controller: restored, allowActions: false),
+                       name: "disabled-actions", width: 420, dark: dark)
             try render(MacCard {
                 SourceRow(controller: controller, record: telegram, status: .ready("Connected"))
-            }, name: "sending", width: 420, dark: dark)
+            }, name: "sending", width: 420, dark: dark, minimumHeight: 64)
         }
+    }
+
+    func testOneExitPerConnectorPageAndDirectBrowserRoutes() {
+        XCTAssertEqual(ConnectorPage.catalog.navigationLabel, "Cancel")
+        XCTAssertNil(ConnectorPage.catalog.parent)
+        XCTAssertEqual(ConnectorService.allCases.filter(\.connectsDirectly), [.gmail, .googleCalendar, .notion, .linear])
+        for service in ConnectorService.allCases {
+            XCTAssertEqual(ConnectorPage.service(service).navigationLabel, "Back")
+            XCTAssertEqual(ConnectorPage.service(service).parent, .catalog)
+        }
+        for page in [ConnectorPage.imports, .custom, .telegramServer, .jiraToken] {
+            XCTAssertEqual(page.navigationLabel, "Back")
+        }
+        XCTAssertEqual(ConnectorPage.telegramServer.parent, .service(.telegram))
+        XCTAssertEqual(ConnectorPage.jiraToken.parent, .service(.jira))
+        XCTAssertEqual(ConnectorPage.githubToken.parent, .service(.github))
+        XCTAssertEqual(ConnectorPage.imports.parent, .catalog)
+        XCTAssertEqual(ConnectorPage.custom.parent, .catalog)
     }
 
     func testServicePickerAndPersonalSignInFormsInBothAppearances() throws {
         // Disabled also prevents launching local tools or reading user configs.
         let controller = SourcesController(enabled: false, classifier: nil)
         for dark in [false, true] {
-            for page in [nil] + ConnectorService.allCases.filter({ !$0.usesGoogleClient }).map(Optional.some) {
-                let sheet = AddSourceSheet(controller: controller, service: page) {
+            let refused = SourceImportCandidate(app: "Codex", name: "telegram", scope: nil, draft: nil,
+                                                 note: "Can’t import Codex approval rules.",
+                                                 preview: .stdio(command: "fixture", arguments: [], directory: nil))
+            let ready = SourceImportCandidate(app: "Claude Code", name: "Telegram Work", scope: nil,
+                                              draft: SourceDraft(name: "Telegram Work", kind: .custom, transport: .stdio(command: "fixture", arguments: [], directory: nil)),
+                                              note: nil, preview: .stdio(command: "fixture", arguments: [], directory: nil))
+            let fixtures: [(String, ConnectorPage, [SourceImportCandidate])] = [
+                ("catalog", .catalog, [refused, ready]),
+                ("telegram", .service(.telegram), [refused]),
+                ("telegram-empty", .service(.telegram), []),
+                ("telegram-import", .service(.telegram), [ready]),
+                ("telegram-manual", .telegramServer, []),
+                ("telegram-remote", .telegramServer, []),
+                ("github", .service(.github), []),
+                ("github-token", .githubToken, []),
+                ("github-no-cli", .service(.github), []),
+                ("jira", .service(.jira), []),
+                ("jira-token", .jiraToken, []),
+                ("slack", .service(.slack), []),
+                ("notion-label", .service(.notion), []),
+                ("linear-label", .service(.linear), []),
+                ("custom", .custom, []),
+                ("imports", .imports, [refused, ready]),
+                ("no-imports", .imports, [])
+            ]
+            for (name, page, candidates) in fixtures {
+                let sheet = AddSourceSheet(controller: controller, page: page,
+                                           scan: SourceImportScan(candidates: candidates),
+                                           ghAvailable: name != "github-no-cli", remote: name == "telegram-remote") {
                     XCTFail("A preview must never dismiss itself")
                 }
-                try render(sheet, name: "sheet-" + (page?.rawValue ?? "catalog"), width: 600, dark: dark)
+                try render(sheet, name: "sheet-" + name, width: 600, dark: dark)
             }
+            let slackDetails = ConnectorServiceLogin(service: .slack, pending: .constant(nil), details: true) { _, _ in
+                XCTFail("Preview must not authorize Slack")
+            } close: {}
+            try render(slackDetails, name: "slack-details", width: 560, dark: dark)
             try render(ConnectorServicePicker { _ in XCTFail("Selecting a service requires a click") },
                        name: "services", width: 560, dark: dark)
             try render(ConnectorServicePicker(connecting: .gmail) { _ in XCTFail("Busy") }.disabled(true),
@@ -137,7 +198,7 @@ final class AgentConnectorsSettingsTests: XCTestCase {
                 } close: {
                     XCTFail("A setup preview must never dismiss itself")
                 }
-                try render(form, name: "setup-\(service.rawValue)", width: 560, dark: dark)
+                try render(form, name: "setup-\(service.rawValue)", width: 560, dark: dark, minimumHeight: 60)
             }
         }
     }
@@ -210,6 +271,12 @@ final class AgentConnectorsSettingsTests: XCTestCase {
             .environment(\.colorScheme, dark ? .dark : .light)
         let host = NSHostingView(rootView: root)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        // The scroll view reports its measured height after the first layout.
+        // Render the settled sheet instead of the provisional frame.
+        for _ in 0..<3 {
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+        }
         let size = host.fittingSize
         XCTAssertEqual(size.width, width + 20, accuracy: 1)
         XCTAssertGreaterThan(size.height, minimumHeight)

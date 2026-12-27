@@ -629,7 +629,10 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   whytap_connectors_list to approved Claude Code and Codex clients.
   WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
   AddSourceSheet offers browser authorization for Gmail, Google Calendar,
-  Slack, Linear, Notion and Jira Cloud. ConnectorOAuth uses a short-lived
+  Slack, Linear, Notion and Jira Cloud. ConnectorPage defines each setup
+  page and its parent. Linear and Notion can start directly from the catalog.
+  Imported commands are visible before approval. Rejected entries remain
+  unavailable and can show a redacted preview. ConnectorOAuth uses a short-lived
   loopback listener, state and PKCE. GoogleConnectorLogin opens the file picker
   directly from Connect and passes the selected Desktop client to sign-in.
   Slack uses a workspace app and the other three register public clients.

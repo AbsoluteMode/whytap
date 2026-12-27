@@ -268,6 +268,10 @@ struct MCPConfigImporter {
             let nested = tables.keys.filter { $0.count >= 3 && $0[0] == "mcp_servers" && $0[1] == name
                 && ($0.count > 3 || !Self.codexSubtables.contains($0[2])) }.map { $0.dropFirst(2).joined(separator: ".") }
             let unknown = raw.keys.filter { !Self.codexKeys.contains($0) } + nested
+            if unknown == ["default_tools_approval_mode"] {
+                return Self.refused(app: app, name: name, scope: nil, preview: preview,
+                                    "Can’t import Codex approval rules.")
+            }
             if !unknown.isEmpty { return Self.refused(app: app, name: name, scope: nil, preview: preview, Self.unsupported(unknown).reason) }
             return Self.candidate(app: app, name: name, scope: nil, parsed: Self.codexEntry(raw, app: app), preview: preview)
         }

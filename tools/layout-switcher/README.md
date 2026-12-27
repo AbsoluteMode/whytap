@@ -38,10 +38,11 @@ switching. Field details are in the header of `build_sets.py`.
 
 ## Core (Swift)
 
-`Sources/LayoutSwitcherCore` is the decision core, Foundation only: key presses
-in, "replace the last N characters with this text and switch layout" out. No
-neural network: word frequencies plus a character 4-gram model per language.
-`Sources/lsw` builds models and replays the cases key by key.
+`Sources/LayoutSwitcherCore` uses Foundation to turn key presses into
+edits and layout changes. The layout scores use word frequencies and a
+character 4-gram model per language. The optional [spelling ranker](#spelling-ranker)
+uses a small neural network for English and Russian typos. `Sources/lsw`
+builds models and replays the cases key by key.
 
 The app also uses a local Russian spelling index. The checked-in
 `Resources/Switch/ru.forms` is a packed word graph with shared suffixes.

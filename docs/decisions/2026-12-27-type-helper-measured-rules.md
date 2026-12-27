@@ -20,6 +20,11 @@ sequences, keyboard distance, dictionary membership and neighboring words.
   an earlier word, require evidence for the new pair. A specific tie
   between an English article and a pronoun can wait for the following
   word, as in `by thi way` and `is thi true`.
+- Rare English typos such as `avaiable` can enter the frequency table.
+  At a space, allow one missing interior letter in a word absent from the
+  spelling dictionary. Require weak letter evidence, one alternative
+  at least 100 times as frequent, and a confident model score. Deletions
+  could change a technical term such as `ipython` to `python`.
 - Use the same uninterrupted history of at most three words, exceptions,
   suffix check, undo and feedback as the other spelling edits. A local
   repair can keep the current layout or follow an independently supported

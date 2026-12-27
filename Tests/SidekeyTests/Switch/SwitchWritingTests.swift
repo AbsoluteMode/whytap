@@ -1361,6 +1361,9 @@ final class SwitchWritingTests: XCTestCase {
             (1, "покажи рзницу", "покажи разницу", "рзницу"),
             (1, "давай обсдим?", "давай обсудим?", "обсдим"),
             (0, "please revlew!", "please review!", "revlew"),
+            (0, "are you avaiable", "are you available", "avaiable"),
+            (0, "project managment", "project management", "managment"),
+            (0, "my subcription", "my subscription", "subcription"),
             (0, "I want to understagd", "I want to understand", "understagd"),
             (1, "как идту дела", "как идут дела", "идту"),
             (0, "please review ghis change", "please review this change", "ghis")
@@ -1437,7 +1440,8 @@ final class SwitchWritingTests: XCTestCase {
             (1, "поставь курсор в конец предложения"), (1, "я иду в конец коридора"), (1, "встреча в чт утром"),
             (1, "дворфа"), (1, "итп"), (1, "мы скоро вернеся"), (1, "Психологиня"), (1, "тайпы"),
             (0, "I fund myself"), (0, "I fund myself through contract work"), (0, "we fine ourselves"),
-            (0, "Peter Noone"),
+            (0, "Peter Noone"), (0, "I use ipython"), (0, "I write jscript"),
+            (0, "my appbars"), (0, "what is qcircuit"), (0, "the meting"),
             (0, "our health card system"), (0, "okey dokey"), (0, "wetworks"), (0, "fecking"), (0, "vbucks"),
             (0, "subdevelopment"), (0, "realzies"), (0, "talkin"), (0, "frackin"), (0, "wheee")
         ] {

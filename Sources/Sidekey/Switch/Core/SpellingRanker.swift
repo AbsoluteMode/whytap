@@ -88,14 +88,22 @@ struct SpellingRanker: Sendable {
     func correction(_ typed: String, model: LayoutLanguageModel, earlier: String? = nil,
                     left: String?, right: String? = nil, ending: Bool, submitting: Bool) -> String? {
         let n = typed.count
+        // The corpus contains typos such as "avaiable". Reconsider a rare
+        // English entry at a space only if a letter sequence has little support.
+        let frequency = model.words[typed]
+        if let frequency {
+            guard model.script == .latin, n >= 6, frequency <= -5.5,
+                  right == nil, !submitting, model.rarestSequenceCount(in: typed) <= 5 else { return nil }
+        }
         guard (3...16).contains(n), typed.unicodeScalars.allSatisfy({ scalar in
             model.script == .latin ? (97...122).contains(scalar.value)
                 : (0x430...0x44f).contains(scalar.value) || scalar == "ё"
         }),
-              !model.acceptsSpelling(typed), !model.protectsInput(typed),
+              !model.protectsInput(typed),
               !LayoutSpelling.isCommonSlip(typed),
               n >= 5 || left != nil || right != nil,
               !submitting || n >= 5,
+              model.modernForms?.contains(typed) != true, model.russianForms?.contains(typed) != true,
               model.russianForms?.hasCompetingInfinitive(typed) != true else { return nil }
         let letters = Array(typed)
         guard !letters.indices.dropFirst(2).contains(where: {
@@ -105,6 +113,14 @@ struct SpellingRanker: Sendable {
         let choices = SpellingChoices.make(typed, model: model, earlier: earlier?.lowercased(),
                                             left: lowerLeft, right: right)
         guard let (best, confidence) = prediction(choices) else { return nil }
+        if let frequency {
+            // Require a single omission and a 100-fold frequency advantage.
+            // Deleting a letter could turn "ipython" or "jscript" into another tool.
+            guard choices.count == 2, confidence >= 0.9, best.count == n + 1,
+                  (model.words[best] ?? -.infinity) - frequency >= 2,
+                  best.first == typed.first, best.last == typed.last else { return nil }
+            return best
+        }
         func attested(_ a: String, _ b: String) -> Bool {
             model.pairCount(a, b) >= 4 || model.spellingContext?.pair(a, b).observed == true
         }

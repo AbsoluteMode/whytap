@@ -51,7 +51,14 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
         keys.start { $0 === panel }
         keys.update(mode: .clipboard, cards: rows)
         func send(_ code: UInt16, _ flags: NSEvent.ModifierFlags, repeatKey: Bool = false) throws {
-            let character = code == 76 ? "\u{3}" : "\r"
+            let character: String
+            switch code {
+            case 125: character = "\u{f701}"
+            case 126: character = "\u{f700}"
+            case 76: character = "\u{3}"
+            case 53: character = "\u{1b}"
+            default: character = "\r"
+            }
             app.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
                 windowNumber: panel.windowNumber, context: nil, characters: character,
@@ -84,9 +91,39 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
         XCTAssertTrue(marks.isEmpty)
         XCTAssertFalse(keys.handle(keyCode: 53))
         keys.update(mode: .clipboard, cards: rows)
+        // Keep Command held across every key until both marks are ready.
+        let arrows: NSEvent.ModifierFlags = [.command, .function, .numericPad]
+        pastes.removeAll()
+        try send(36, .command)
+        try send(125, arrows)
+        try send(125, arrows, repeatKey: true)
+        XCTAssertEqual(keys.activeCard, rows[2])
+        XCTAssertEqual(marks.cards, [rows[0]])
+        try send(76, [.command, .numericPad])
+        XCTAssertEqual(marks.cards, [rows[0], rows[2]])
+        try send(126, arrows)
+        try send(126, arrows, repeatKey: true)
+        XCTAssertEqual(keys.activeCard, rows[0])
+        try send(36, .command) // Remove and re-add the first mark at the end.
+        XCTAssertEqual(marks.cards, [rows[2]])
+        try send(36, .command)
+        try send(125, arrows)
+        XCTAssertEqual(keys.activeCard, rows[1])
+        XCTAssertEqual(marks.cards, [rows[2], rows[0]])
+        try send(36, [], repeatKey: true)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.04))
+        XCTAssertTrue(pastes.isEmpty)
+        try send(36, [])
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.04))
+        XCTAssertEqual(pastes, [[rows[2], rows[0]]])
+        try send(53, [])
+        XCTAssertTrue(marks.isEmpty)
+
         let editor = NSTextView(frame: panel.contentLayoutRect)
         panel.contentView = editor
         XCTAssertTrue(panel.makeFirstResponder(editor))
+        try send(125, arrows)
+        XCTAssertEqual(keys.activeCard, rows[1], "A text editor owns its navigation")
         try send(36, .command)
         XCTAssertTrue(marks.isEmpty, "A text editor owns its shortcuts")
         XCTAssertFalse(panel.isVisible || panel.isKeyWindow)
@@ -170,7 +207,13 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
                            .pass)
         }
         for code: UInt16 in [36, 76, 53, 123, 124, 125, 126] {
-            let expected: HistoryKeyAction = (code == 36 || code == 76) ? .toggleSelection : .pass
+            let expected: HistoryKeyAction
+            switch code {
+            case 36, 76: expected = .toggleSelection
+            case 125: expected = .move(1)
+            case 126: expected = .move(-1)
+            default: expected = .pass
+            }
             XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: marks,
                                                      modifiers: [.command, .capsLock, .numericPad]), expected)
             for modifier: NSEvent.ModifierFlags in [.control, .option, .shift, [.command, .control],

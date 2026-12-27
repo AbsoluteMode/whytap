@@ -277,10 +277,9 @@ enum HistoryKeyDecision {
     ) -> HistoryKeyAction {
         let effective = effectiveModifiers(modifiers, heldDropModifiers: heldDropModifiers)
         if HistoryHotkeyRouting.togglesSelection(keyCode, modifiers: effective) { return .toggleSelection }
+        if let step = HistoryHotkeyRouting.rowStep(keyCode, modifiers: effective) { return .move(step) }
         guard effective.isEmpty else { return .pass }
         switch keyCode {
-        case 125: return .move(1)
-        case 126: return .move(-1)
         case 123: return .switchSource(-1)
         case 124: return .switchSource(1)
         case returnKeyCode, keypadEnterKeyCode:

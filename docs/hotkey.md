@@ -190,7 +190,10 @@ the take and Escape discards it, including while the microphone session is
 starting. Changing the shortcut while holding it finishes the current take.
 
 The assigned History shortcut also works while dictating into another app.
-History takes the arrow keys while focused. Escape clears marked items or
+While History has focus, ↑ and ↓ move the preview even with ⌘ held.
+Keep ⌘ held and press Return or keypad Enter to mark or unmark an entry.
+Release ⌘ and press Return or keypad Enter to paste the marked entries
+in selection order. Escape clears marked items or
 closes History first. Releasing the Drop key still finishes the take and
 returns the keyboard to the original field before delivery. The modifiers
 of a held Drop combination still let History handle arrows, Enter and Escape.

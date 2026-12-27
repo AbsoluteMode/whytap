@@ -3608,6 +3608,9 @@ removes rows. History key monitors ignore keys while a modal alert is open. WHY:
 .project-docs/decisions/2026-11-21-clipboard-no-entry-delete.md
 HistoryHoverKeyMonitor selects the first available entry in a fresh feed.
 The feed is newest-first, except when opening a saved Drop by its explicit ID.
+HistoryHotkeyRouting.rowStep accepts Up and Down with or without Command,
+including repeats, in both the Hold Drop tap and the local key monitor.
+Moving the focus leaves marks intact and never requests a paste.
 Left and Right switch tabs, stopping at the ends of HistoryHoverView.modeOrder.
 Up and Down move within the current feed and scroll the preview into view.
 The pointer takes over after it moves. Return or keypad Enter requests one

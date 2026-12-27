@@ -30,10 +30,10 @@ final class HistoryNavigationHintsTests: XCTestCase {
         defer { keys.stop() }
         keys.update(mode: .drop, cards: rows)
         XCTAssertEqual(keys.activeCard, rows.first)
-        XCTAssertFalse(keys.handle(keyCode: 125, modifiers: .command))
+        XCTAssertFalse(keys.handle(keyCode: 125, modifiers: [.command, .shift]))
         XCTAssertTrue(keys.handle(keyCode: 126))
         XCTAssertNil(keys.pressedKey)
-        XCTAssertTrue(keys.handle(keyCode: 125))
+        XCTAssertTrue(keys.handle(keyCode: 125, modifiers: .command))
         XCTAssertEqual(keys.pressedKey, HistoryNavigationHints.down)
         XCTAssertTrue(keys.handle(keyCode: 125, isRepeat: true))
         XCTAssertEqual(keys.activeCard, rows.last)

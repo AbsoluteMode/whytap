@@ -35,12 +35,21 @@ final class HistoryDuringDropTests: XCTestCase {
         XCTAssertEqual(down(kVK_ANSI_X, .maskAlternate, repeating: true), .swallow)
         XCTAssertEqual(down(kVK_ANSI_X, [.maskAlternate, .maskCommand]), .swallow)
         XCTAssertEqual(down(kVK_DownArrow), .swallow)
+        XCTAssertEqual(down(kVK_DownArrow, .maskCommand), .swallow)
         HistoryHotkeyRouting.setKey(true)
         XCTAssertEqual(down(kVK_ANSI_X), .swallow)
         XCTAssertEqual(down(kVK_Space, repeating: true), .swallow)
         XCTAssertEqual(down(kVK_DownArrow, [.maskSecondaryFn, .maskNumericPad]), .passThrough)
         XCTAssertEqual(down(kVK_UpArrow, repeating: true), .passThrough)
+        for code in [kVK_UpArrow, kVK_DownArrow] {
+            XCTAssertEqual(down(code, [.maskCommand, .maskSecondaryFn, .maskNumericPad]), .passThrough)
+            XCTAssertEqual(down(code, .maskCommand, repeating: true), .passThrough)
+            for extra: CGEventFlags in [.maskShift, .maskAlternate, .maskControl] {
+                XCTAssertEqual(down(code, [.maskCommand, extra]), .swallow)
+            }
+        }
         XCTAssertEqual(down(kVK_LeftArrow, .maskCommand), .swallow)
+        XCTAssertEqual(down(kVK_RightArrow, .maskCommand), .swallow)
         XCTAssertEqual(down(kVK_Return), .passThrough)
         XCTAssertEqual(down(kVK_Return, repeating: true), .swallow)
         for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
@@ -176,6 +185,8 @@ extension HistoryDuringDropTests {
             XCTAssertEqual(down(code, .maskAlternate), .passThrough)
             XCTAssertEqual(down(code, []), .passThrough)
         }
+        XCTAssertEqual(down(kVK_DownArrow, [.maskAlternate, .maskCommand]), .passThrough)
+        XCTAssertEqual(down(kVK_UpArrow, [.maskAlternate, .maskCommand, .maskShift]), .swallow)
         XCTAssertEqual(down(kVK_Return, [.maskAlternate, .maskCommand]), .passThrough)
         XCTAssertEqual(down(kVK_ANSI_KeypadEnter, [.maskAlternate, .maskCommand, .maskNumericPad]), .passThrough)
         XCTAssertEqual(down(kVK_Return, [.maskAlternate, .maskCommand, .maskControl]), .swallow)
@@ -186,6 +197,8 @@ extension HistoryDuringDropTests {
                                       modifiers: flags, heldDropModifiers: .maskAlternate)
         }
         XCTAssertEqual(action(kVK_DownArrow, .option), .move(1))
+        XCTAssertEqual(action(kVK_DownArrow, [.option, .command]), .move(1))
+        XCTAssertEqual(action(kVK_UpArrow, [.option, .command, .shift]), .pass)
         XCTAssertEqual(action(kVK_LeftArrow, .option), .switchSource(-1))
         XCTAssertEqual(action(kVK_Escape, .option), .clearSelection)
         XCTAssertTrue(HistoryKeyDecision.unmodified(.option, heldDropModifiers: .maskAlternate))

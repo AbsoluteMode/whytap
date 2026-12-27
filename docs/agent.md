@@ -101,7 +101,9 @@ Choose access on each connector's row.
 - **Ask before sending** allows one outgoing action per request on
   supported connectors. Review the destination and exact content. Press
   **⌥Y** to approve it once or **⌥N** to decline. Google may ask again.
-  Telegram media downloads are also available in this mode.
+  Telegram media downloads are also available in this mode. When the
+  connector can list chats, Whytap checks a name before asking you to
+  send. If several chats match, give an @username or chat ID.
   Turning off **Allow file edits and commands** limits the Agent to reads.
 
 If an action is unconfirmed, check the service before repeating it.

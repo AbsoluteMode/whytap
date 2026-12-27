@@ -169,6 +169,10 @@ service to the data you want the Agent to use.
 
 On compatible Telegram connectors, **Ask before sending** lets the Agent
 look up chats, search, read messages and download media without a prompt.
+To resolve a Telegram name for review, Whytap can look up matching chats
+through that same connector. It keeps this lookup local to the send and
+uses the reviewed ID. Chat previews from this lookup stay out of the
+model request.
 To preview an outgoing Slack message, Whytap asks Slack for the
 conversation name or user handle before asking you for approval.
 Whytap requires one-time approval for each message, email, file, page

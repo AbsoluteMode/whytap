@@ -88,7 +88,7 @@ final class NativeAgentProvider: CLIProvider {
     }
 
     @MainActor
-    private func askOnce(tool: String, inputJSON: String,
+    private func askOnce(tool: String, inputJSON: String, summary: String = "",
                          events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
         let id = UUID().uuidString
         let (answers, reply) = AsyncStream<Bool>.makeStream()
@@ -98,7 +98,7 @@ final class NativeAgentProvider: CLIProvider {
             reply.finish()
         }
         try Task.checkCancellation()
-        events.yield(.permissionRequest(id: id, toolName: tool, summary: "", inputJSON: inputJSON))
+        events.yield(.permissionRequest(id: id, toolName: tool, summary: summary, inputJSON: inputJSON))
         var iterator = answers.makeAsyncIterator()
         let allowed = await iterator.next() == true
         try Task.checkCancellation()
@@ -107,7 +107,7 @@ final class NativeAgentProvider: CLIProvider {
 
     /// Unlike ordinary writes, a connector send always needs fresh approval,
     /// even in Bypass. No model continuation can retry it or route around a
-    /// rejection. Only the original arguments and pinned tool may run.
+    /// rejection. Only reviewed arguments and the pinned tool may run.
     @MainActor
     private func finishSend(_ calls: [NativeAgentToolCall], catalog: AgentSourceCatalog?,
                             events: AsyncStream<AgentSSEEvent>.Continuation) async throws {
@@ -116,7 +116,15 @@ final class NativeAgentProvider: CLIProvider {
             events.yield(.error(code: "native_agent", message: "Nothing submitted. Request one action at a time through an enabled connector.", retryable: false))
             return
         }
-        var preview = request.preview
+        let telegram = request.target.service == nil
+        let destination: NativeAgentSources.Send.Destination
+        do {
+            destination = try await request.destination(in: catalog)
+        } catch let issue as AgentActionIssue {
+            events.yield(issue.event)
+            return
+        }
+        var preview = destination.preview
         if request.target.service == .slack {
             do {
                 guard let resolve = catalog.slackDestination, let channel = request.arguments["channel"]?.string,
@@ -134,11 +142,11 @@ final class NativeAgentProvider: CLIProvider {
                 return
             }
         }
-        let telegram = request.target.service == nil
         let failure: AgentActionIssue = telegram ? .connectorError : .actionFailed
         let issue: AgentActionIssue?
         do {
-            guard try await askOnce(tool: request.target.approvalName, inputJSON: preview, events: events) else {
+            guard try await askOnce(tool: request.target.approvalName, inputJSON: preview,
+                                    summary: destination.summary, events: events) else {
                 throw ConnectorActionDeclined()
             }
             try Task.checkCancellation()
@@ -146,7 +154,7 @@ final class NativeAgentProvider: CLIProvider {
             let result = try await GmailApproval.$prompt.withValue({ [self] tool, json in
                 try await askOnce(tool: tool, inputJSON: json, events: events)
             }) {
-                try await send(request.target, request.arguments)
+                try await send(request.target, destination.arguments)
             }
             issue = result.isError ? failure : nil
         } catch is ConnectorActionDeclined {

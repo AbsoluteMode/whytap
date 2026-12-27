@@ -198,7 +198,7 @@ struct AgentAnswerBodyView: View {
 
         if store.status == .failed {
             let issue = store.errorCode.flatMap(AgentActionIssue.init(rawValue:))
-            let code = issue == nil ? store.errorCode : nil
+            let code = issue == nil && store.errorCode != "native_agent" ? store.errorCode : nil
             return [
                 .stateError(StateErrorBlock(
                     title: issue?.title ?? "Agent error",

@@ -216,22 +216,6 @@ struct AgentAnswerBodyView: View {
     }
 }
 
-private extension AgentActionIssue {
-    var russianTelegramNotice: (title: String, message: String)? {
-        switch self {
-        case .chatMissing:
-            return ("Чат в Telegram не найден", "Ничего не отправлено. Назови полное имя чата или @username.")
-        case .chatAmbiguous:
-            return ("В Telegram несколько совпадений", "Ничего не отправлено. Уточни @username или ID чата.")
-        case .chatUnavailable:
-            return ("Не удалось проверить получателя", "Ничего не отправлено. Проверь подключение к Telegram.")
-        case .connectorError, .deliveryUnconfirmed:
-            return ("Telegram не подтвердил отправку", "Проверь чат. Whytap не повторит отправку автоматически.")
-        default: return nil
-        }
-    }
-}
-
 /// Pill 1 — chat-title pill. Before Nano returns `chat.title` the text is
 /// "Thinking". Once the title arrives the text typewriter-replaces in place.
 /// After `done` the pill stays on screen as a static request artifact until

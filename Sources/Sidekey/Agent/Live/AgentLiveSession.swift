@@ -173,9 +173,8 @@ final class AgentLiveSession: ObservableObject {
         if owner === controller, active || phase != .off { stop() }
     }
 
-    // A held utterance shares the native conversation, but never a
-    // microphone lifetime with the next gesture. Keep an in-flight job
-    // alive while the user supplies a correction.
+    // The key owns the microphone, not the lifetime of a command. Each
+    // complete phrase may start work or steer it before the key comes up.
     func beginHold(selection: String? = nil) {
         guard !typing, !held else { return }
         if endingHold { finishHeldAudio() }
@@ -305,8 +304,8 @@ final class AgentLiveSession: ObservableObject {
         // Slow recognition must not create an unlimited number of sockets
         // and retained screen images. Keep receiving into the current take
         // while the preceding phrases finish, without dropping audio.
-        let events = gate.accept(chunk, conversational: screen.computer != nil,
-                                 endBudget: pushToTalk ? 0 : max(0, 3 - draining.count))
+        let events = gate.accept(chunk, conversational: pushToTalk || screen.computer != nil,
+                                 endBudget: max(0, 3 - draining.count))
         level = gate.level
         for event in events where active && !muted {
             switch event {
@@ -415,7 +414,9 @@ final class AgentLiveSession: ObservableObject {
         requestedApp = snapshot.app
         previous = text
         consumed = ""
-        rest()
+        // A second utterance may already be underway. Leave the first
+        // recording phase before the controller checks whether it can run.
+        phase = .working
         do {
             try ports.submit(text, id, interrupted)
             interrupted = nil
@@ -699,7 +700,9 @@ struct AgentLiveTurn: Equatable {
     }
 
     @MainActor var hasAddition: Bool { current && owner?.addition != nil }
-    @MainActor var speaking: Bool { current && (owner?.speaking == true || owner?.held == true) }
+    // Wait for actual speech (including a transcript still being finalized).
+    // Waiting for key-up would stall every click after the first phrase.
+    @MainActor var speaking: Bool { current && owner?.speaking == true }
     @MainActor var consumed: String { current ? (owner?.consumed ?? "") : "" }
     @MainActor func takeAddition() -> String? {
         guard current else { return nil }

@@ -366,9 +366,10 @@ Cancel and sleep stop capture and cancel requests. See [translation](translation
 
 ## Live conversations and editable results
 
-Hold the built-in Agent voice shortcut to speak. Releasing it closes the
-microphone and finishes the request. Tapping the text shortcut opens the
-field without starting the microphone.
+Hold the built-in Agent voice shortcut to speak. A pause can trigger
+a request and an action while the microphone is still open. Releasing
+the shortcut closes the microphone and finishes the last phrase.
+Tapping the text shortcut opens the field without starting the microphone.
 Whytap detects speech on the Mac. The selected speech route processes the
 detected segments, including a short lead-in. With your key the speech
 provider receives that audio. Local recognition runs on the Mac.

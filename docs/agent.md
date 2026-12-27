@@ -73,11 +73,12 @@ take images.
 Choose **Whytap Agent**. Set up speech recognition in **Keys & models**.
 The **Agent voice** choice under **Advanced** controls speech recognition.
 
-- Hold **Right Command**, speak and release to send. Pauses while holding
-  the key keep the words together. The microphone closes on release.
-- Hold again to add a detail while the Agent works or continue after its
-  reply. The Agent keeps the conversation and the current Shot or draft.
-  Replies appear as text.
+- Hold **Right Command** and speak. A short pause lets Whytap Agent
+  start a confirmed command while you keep holding the key. You can
+  give another command, correct the current task or ask about the result.
+  The Agent replies in text and keeps the conversation and working object.
+- Release to stop listening. Whytap finishes any last phrase and lets
+  work continue. Hold again to resume the conversation.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
 
@@ -99,11 +100,11 @@ Stay at your Mac. Close private windows on the display where Whytap
 appears. A speech recognition error or misleading page can affect a step.
 
 1. Open a page on that display. Hold **Right Command**, say “Take the
-   total from the last invoice and put it in Amount on the form” and release.
+   total from the last invoice and put it in Amount on the form”, then pause.
 2. The Agent ring turns blue when the Agent takes control of the Mac.
    The Agent can click either mouse button, scroll, read visible controls
    and type into a focused field. The reply stays in Whytap.
-3. Hold again to add “Use the December invoice” or ask to submit the form.
+3. Keep holding to add “Use the December invoice” or ask to submit the form.
    Say “Wait” to interrupt pending work. An action already performed cannot
    be undone this way.
 4. The automatic share ends with the task and the ring resumes its usual

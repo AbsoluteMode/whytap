@@ -385,8 +385,8 @@ actor AgentMacWindow {
             guard let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Return), keyDown: true),
                   let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Return), keyDown: false)
             else { throw AgentWorkError.unavailable }
-            down.flags = []
-            up.flags = []
+            LiveMacPointer.prepare(down)
+            LiveMacPointer.prepare(up)
             try LiveMacPointer.post([down, up], to: app.pid)
             return
         case .press, .increment, .decrement:

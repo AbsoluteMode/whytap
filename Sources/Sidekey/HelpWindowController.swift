@@ -45,7 +45,9 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Agent — voice",
-                detail: "\(configuration.agentVoiceShortcut.title) — \(configuration.agentVoiceGesture.voiceTitle.lowercased()) voice command.",
+                detail: configuration.agentVoiceGesture == .hold
+                    ? "\(configuration.agentVoiceShortcut.title) — hold to speak. Whytap Agent acts on pauses. Release to stop listening."
+                    : "\(configuration.agentVoiceShortcut.title) — \(configuration.agentVoiceGesture.voiceTitle.lowercased()) voice command.",
                 iconName: "waveform",
                 prefix: nil,
                 contents: configuration.agentVoiceShortcut.contents

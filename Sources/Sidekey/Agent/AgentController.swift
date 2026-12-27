@@ -1059,13 +1059,20 @@ final class AgentController: ObservableObject {
         if liveSession.pushToTalk, liveSession.job == nil {
             switch phase {
             case .connecting, .listening, .hearing:
-                if state != .voiceRecording {
+                // Listening between commands must leave the last answer
+                // visible. Only actual speech starts the next recording UI.
+                if phase == .listening, responseStore.streamCompleted { return }
+                if state != .voiceRecording || AppState.shared.agentPhase == .transcribing {
+                    if responseStore.streamCompleted { responseStore.reset() }
                     responseStore.markLocalStatus(.recording)
                     setAgentPhase(.voiceRecording)
                     state = .voiceRecording
                 }
                 return
             case .transcribing:
+                // A reply may have arrived midway through this follow-up.
+                // Only switch an existing recording UI to transcription.
+                guard state == .voiceRecording else { return }
                 responseStore.markLocalStatus(.transcribing)
                 setAgentPhase(.transcribing)
                 return

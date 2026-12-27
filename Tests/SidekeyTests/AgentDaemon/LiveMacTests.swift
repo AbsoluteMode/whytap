@@ -210,6 +210,28 @@ final class LiveMacTests: XCTestCase {
         }
     }
 
+    func testComputerClicksAndReturnHaveNoCommandFlagAndDoNotCancelThePhysicalHold() throws {
+        let rect = CGRect(x: 0, y: 0, width: 800, height: 600)
+        for kind in [LiveMacPointer.Kind.click, .rightClick] {
+            let pointer = try LiveMacPointer(kind: kind, args: ["action": .string(kind.rawValue),
+                "x": .int(100), "y": .int(200)], bounds: rect)
+            for event in try pointer.events() {
+                XCTAssertTrue(RightCmdGestureMonitor.isSyntheticInput(event))
+                XCTAssertTrue(event.flags.isEmpty)
+            }
+        }
+        let key = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: true))
+        key.flags = .maskCommand
+        XCTAssertFalse(RightCmdGestureMonitor.isSyntheticInput(key))
+        LiveMacPointer.prepare(key)
+        XCTAssertTrue(RightCmdGestureMonitor.isSyntheticInput(key))
+        XCTAssertTrue(key.flags.isEmpty)
+        let user = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
+                                        mouseCursorPosition: .zero, mouseButton: .left))
+        XCTAssertFalse(RightCmdGestureMonitor.isSyntheticInput(user))
+        XCTAssertFalse(RightCmdGestureMonitor.isSyntheticInput(nil))
+    }
+
     func testTypingPreservesWhitespaceAndReplacesTheUTF16SelectionOnly() throws {
         let value = "A🐳Б"
         let selected = NSRange(location: 1, length: 2)

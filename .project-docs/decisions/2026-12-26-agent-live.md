@@ -51,10 +51,13 @@ next request to stop the old one leaves time for the wrong effect.
 
 ## Decision
 
-Hold the native voice shortcut to speak and release to send. Releasing
-stops the microphone immediately and drains queued samples. The gate
-cannot end a held command on silence. A second hold can update the same
-job. Tapping opens the ordinary text field without starting audio.
+Holding the native voice shortcut owns the microphone. A pause of
+420 ms ends a phrase so an earlier command can run while the user keeps
+holding. Mark only a detected utterance or pending recognition as speech.
+Otherwise an action waiting for a possible correction would always wait for
+key release. Preserve the text reply while listening for the next phrase.
+Release closes the microphone and drains any remaining phrase once.
+Tapping opens the ordinary text field without starting audio.
 A failed hold can only restart by a fresh gesture.
 
 Keep the existing Agent composer and voice indicator. Detect speech

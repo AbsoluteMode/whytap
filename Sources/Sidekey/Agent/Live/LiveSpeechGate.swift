@@ -19,7 +19,7 @@ struct LiveSpeechGate {
     private(set) var inSpeech = false
     private(set) var level: Double = 0
 
-    /// Use shorter natural pauses for hands-free Mac work. The provider
+    /// Use shorter natural pauses for held speech and Mac work. The provider
     /// must still acknowledge each segment before it can request an action.
     mutating func accept(_ chunk: Data, conversational: Bool = false, endBudget: Int = .max) -> [Event] {
         var allowedEnds = endBudget

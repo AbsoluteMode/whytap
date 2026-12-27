@@ -685,9 +685,11 @@ final class NativeAgentAppControlTests: XCTestCase {
 
     // MARK: Interactive native turns
 
+    private enum VoiceInput { case handsFree, hold, releaseAfterPhrase }
+
     private func withLiveConversation(_ first: String, objects: AgentWorkspace, script: [[String: Any]],
                                       screen: LiveScreen? = nil, usingMac: Bool = false,
-                                      automatic: Bool = false, hold: Bool = false,
+                                      automatic: Bool = false, input: VoiceInput = .handsFree,
                                       gesture: LiveGestureFixture = .init(),
                                       beforeSpeech: (AgentLiveSession) async throws -> Void = { _ in },
                                       check: (LiveFixtures, AgentLiveSession, AgentController) async throws -> Void) async throws {
@@ -742,18 +744,18 @@ final class NativeAgentAppControlTests: XCTestCase {
         let live = fixture.session(screen: screen)
         live.install(controller)
         defer { live.stop() }
-        if hold {
+        if input != .handsFree {
             controller.start()
             gesture.snapshot()
             gesture.down?()
         } else { live.start(usingMac: usingMac) }
-        defer { if hold { controller.stop() } }
+        defer { if input != .handsFree { controller.stop() } }
         await waitFor { live.phase == .listening }
         XCTAssertEqual(live.phase, .listening)
         try await beforeSpeech(live)
         fixture.begin()
         fixture.end()
-        if hold { gesture.up?() }
+        if input == .releaseAfterPhrase { gesture.up?() }
         try await check(fixture, live, controller)
     }
 
@@ -1129,6 +1131,103 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveMacCompletesTwoComputerTasksAndAReplyWithoutReleasingTheKey() async throws {
+        let page = LiveMacPage(), gesture = LiveGestureFixture()
+        var change = 0
+        page.afterInput = { [weak page] in
+            guard let page else { return }
+            change += 1
+            try await page.display.send(page.display.frame(0.3 + CGFloat(change) / 6))
+        }
+        let plan = [
+            call("use_computer", [:], id: "view"),
+            call("right_click", ["x":500, "y":250], id:"right"),
+            call("left_click", ["x":520, "y":300], id:"left"),
+            call("text_user", ["text":"Форма открыта."], id:"result"),
+            call("text_pc", ["text":"700 ₽"], id:"type"),
+            call("text_user", ["text":"Сумма указана."], id:"edited"),
+            call("text_user", ["text":"700 ₽."], id:"answer")
+        ]
+        try await withLiveConversation("Открой меню и выбери форму", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture) { mic, live, controller in
+            await waitFor { page.display.starts == 1 }
+            XCTAssertTrue(live.held && live.usingMac)
+            XCTAssertNotNil(mic.output)
+            let session = try XCTUnwrap(live.session)
+            try await page.display.send(page.display.frame(0.2))
+            await waitFor { live.job == nil && !live.usingMac }
+            XCTAssertEqual(controller.responseStore.streamingText, "Форма открыта.")
+            XCTAssertEqual(page.pointers.map(\.kind), [.rightClick, .click])
+            XCTAssertEqual(page.display.stops, 1)
+            XCTAssertEqual(live.phase, .listening)
+            XCTAssertTrue(live.held)
+            XCTAssertNil(live.screen.computer)
+            XCTAssertNotNil(mic.output)
+
+            mic.next = "Введи в поле семьсот рублей"
+            mic.begin()
+            mic.end()
+            await waitFor { page.display.starts == 2 }
+            try await page.display.send(page.display.frame(0.1))
+            await waitFor { live.job == nil && !live.usingMac }
+            XCTAssertEqual(page.field, "700 ₽")
+            XCTAssertEqual(page.display.stops, 2)
+            XCTAssertEqual(controller.responseStore.streamingText, "Сумма указана.")
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertTrue(live.held && live.active)
+            XCTAssertNotNil(mic.output)
+
+            mic.next = "Что ты ввёл?"
+            mic.begin()
+            mic.end()
+            await waitFor { controller.responseStore.streamingText == "700 ₽." && live.job == nil }
+            XCTAssertEqual(try liveImageCounts(), [0, 1, 1, 1, 1, 1, 0])
+            XCTAssertEqual(live.session, session)
+            XCTAssertEqual(live.phase, .listening)
+            XCTAssertEqual(page.display.starts, 2)
+            let requests = StubURLProtocol.capturedBodies
+            let context = String(decoding: try XCTUnwrap(requests.last), as: UTF8.self)
+            XCTAssertTrue(context.contains("Форма открыта."))
+            XCTAssertTrue(context.contains("Сумма указана."))
+            XCTAssertEqual(mic.micOpens, 1)
+            gesture.up?()
+            await waitFor { !live.active }
+            XCTAssertNil(mic.output)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, requests.count)
+            XCTAssertTrue(page.submissions.isEmpty)
+            XCTAssertEqual(change, 3)
+        }
+    }
+
+    func testLiveMacReplyDuringTheNextHeldPhraseDoesNotBlockItsSubmission() async throws {
+        let page = LiveMacPage(), gesture = LiveGestureFixture()
+        let plan = [
+            call("text_user", ["text": "Вижу форму."], id: "visible"),
+            call("text_user", ["text": "Сумма."], id: "name")
+        ]
+        try await withLiveConversation("Нажми на вкладку формы", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture) { mic, live, controller in
+            await waitFor { page.display.sink != nil }
+            mic.next = "Как называется поле?"
+            mic.begin()
+            await waitFor { live.workingWhileListening }
+            try await page.display.send(page.display.frame(0.2))
+            await waitFor { live.job == nil && live.held }
+            XCTAssertEqual(live.phase, .hearing)
+            mic.end()
+            await waitFor { !live.active || (live.job == nil && live.phase == .listening) }
+            XCTAssertTrue(live.held)
+            XCTAssertEqual(controller.responseStore.streamingText, "Сумма.")
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+            XCTAssertEqual(mic.micOpens, 1)
+            gesture.up?()
+            await waitFor { !live.active }
+            XCTAssertNil(mic.output)
+            XCTAssertNil(live.screen.computer)
+            XCTAssertEqual(controller.responseStore.streamingText, "Сумма.")
+        }
+    }
+
     func testLiveMacHeldClickStartsWithAFrameAndFollowingHoldHasOnlyConversation() async throws {
         let page = LiveMacPage()
         page.afterInput = { [weak page] in
@@ -1143,7 +1242,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         ]
         let gesture = LiveGestureFixture()
         try await withLiveConversation("Нажми на вкладку формы", objects: page.workspace(), script: plan,
-            screen: page.display.screen(), automatic: true, hold: true, gesture: gesture) { mic, live, controller in
+            screen: page.display.screen(), automatic: true, input: .releaseAfterPhrase, gesture: gesture) { mic, live, controller in
             await waitFor { page.display.sink != nil }
             XCTAssertEqual(AppState.shared.agentPhase, .executing)
             XCTAssertNotNil(VoiceOrbView.controlTint(for: .agentProcessing, screen: live.screen))
@@ -1203,7 +1302,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("Выделил фразу.")
         ]
         try await withLiveConversation("Сохрани изображение страницы в Shot", objects: objects, script: plan,
-            screen: page.display.screen(), automatic: true, hold: true, gesture: gesture) { mic, live, controller in
+            screen: page.display.screen(), automatic: true, input: .releaseAfterPhrase, gesture: gesture) { mic, live, controller in
             await waitFor { page.display.sink != nil }
             let input = try AgentFixture.screen()
             let frame = LiveScreenFrame(source: .init(image: input.image, display: page.display.display, scale: input.scale))
@@ -1234,7 +1333,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         let page = LiveMacPage()
         page.permission = false
         try await withLiveConversation("Нажми на вкладку формы", objects: page.workspace(), script: [final("Unexpected")],
-            screen: page.display.screen(), automatic: true, hold: true) { mic, live, controller in
+            screen: page.display.screen(), automatic: true, input: .releaseAfterPhrase) { mic, live, controller in
             await waitFor { !live.active }
             XCTAssertNil(mic.output)
             XCTAssertEqual(page.display.starts, 0)
@@ -1247,7 +1346,7 @@ final class NativeAgentAppControlTests: XCTestCase {
     func testLiveMacHeldFrameTimeoutLeavesAnExplanationAndNoStreamOrMic() async throws {
         let page = LiveMacPage()
         try await withLiveConversation("Нажми на вкладку формы", objects: page.workspace(), script: [final("Unexpected")],
-            screen: page.display.screen(timeout: .milliseconds(85)), automatic: true, hold: true) { mic, live, _ in
+            screen: page.display.screen(timeout: .milliseconds(85)), automatic: true, input: .releaseAfterPhrase) { mic, live, _ in
             await waitFor { page.display.stops == 1 && !live.active }
             XCTAssertNil(mic.output)
             XCTAssertNil(live.screen.identity)
@@ -1261,7 +1360,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         let page = LiveMacPage()
         let plan = [call("use_computer", [:], id:"enter"), final("Нужен экран.")]
         try await withLiveConversation("Нажми на вкладку формы", objects: page.workspace(), script: plan,
-            screen: page.display.screen(), hold: true) { _, live, _ in
+            screen: page.display.screen(), input: .releaseAfterPhrase) { _, live, _ in
             await waitFor { !live.active }
             XCTAssertEqual(page.display.starts, 0)
             XCTAssertTrue(page.pointers.isEmpty)

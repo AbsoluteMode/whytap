@@ -76,17 +76,24 @@ struct LiveMacPointer: Sendable {
                                    mouseCursorPosition: point, mouseButton: button)
             else { throw AgentWorkError.unavailable }
             for event in [down, up] {
-                event.flags = []
+                Self.prepare(event)
                 event.setIntegerValueField(.mouseEventClickState, value: 1)
             }
             return [down, up]
         case .scroll:
             guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)
             else { throw AgentWorkError.unavailable }
-            wheel.flags = []
+            Self.prepare(wheel)
             wheel.location = point
             return [wheel]
         }
+    }
+
+    // A live action can run with Right Command physically down. Do not
+    // Command-click the target, or mistake our own input for a user override.
+    static func prepare(_ event: CGEvent) {
+        event.flags = []
+        event.setIntegerValueField(.eventSourceUserData, value: SpaceHoldMonitor.syntheticEventTag)
     }
 
     static func post(_ events: [CGEvent], to pid: pid_t) throws {

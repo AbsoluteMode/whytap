@@ -114,13 +114,16 @@ final class SwitchLocalEditor {
         let flags = event.modifierFlags
         let modifiers = SwitchSession.Modifiers(
             shift: flags.contains(.shift), capsLock: flags.contains(.capsLock),
-            command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option))
+            command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option),
+            function: flags.contains(.function), repeated: event.isARepeat)
         var outcome = SwitchKeyOutcome.pass
         tap.withSession { session in
             guard session.destination == .local else { return }
             session.syncSystemLayout(index)
             outcome = session.keyDown(keyCode: event.keyCode, modifiers: modifiers,
                                       now: ProcessInfo.processInfo.systemUptime, local: true)
+            // The input source was checked for this very key.
+            session.preserveTypedPrefixOnLayoutChange()
         }
 
         guard let edit = outcome.edit else {
@@ -150,10 +153,10 @@ final class SwitchLocalEditor {
             forget()
             return !untouched
         }
-        nextCaret = NSMaxRange(inserted)
-        select(edit.layout)
+        nextCaret = outcome.swallow ? NSMaxRange(inserted) : nil
+        if !outcome.keepsLayout { select(edit.layout) }
         applied(outcome)
-        return true
+        return outcome.swallow
     }
 
     private func matches(_ text: String, in view: NSTextView, at range: NSRange) -> Bool {

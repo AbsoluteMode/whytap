@@ -13,13 +13,20 @@ public struct LayoutReplacement: Equatable, Sendable {
     /// first undo then returns only the words that came along.
     public let anchorOriginal: String?
     public let anchorInsert: String?
-    /// The layout was not changed: only this token was retyped.
+    /// The edit changes text only and leaves the input source alone.
     public let staysInLayout: Bool
+    /// Report only changes that made it into the replacement, including
+    /// writing corrections made at the same time as a layout switch.
+    public let corrections: TypeHelperOptions
+    /// An in-place spelling edit that passed the stricter submission check.
+    fileprivate var confirmedByPhrase = false
     /// The layout that was on before this replacement.
     public var previousLayout: Int { staysInLayout ? layout : 1 - layout }
 
     public init(deleteCount: Int, insert: String, layout: Int, original: String = "",
-                anchorOriginal: String? = nil, anchorInsert: String? = nil, staysInLayout: Bool = false) {
+                anchorOriginal: String? = nil, anchorInsert: String? = nil, staysInLayout: Bool = false,
+                corrections: TypeHelperOptions = .layout) {
+        self.corrections = corrections
         self.staysInLayout = staysInLayout
         self.deleteCount = deleteCount
         self.insert = insert
@@ -109,7 +116,19 @@ public final class LayoutSwitcher {
 
     public let layouts: [KeyboardLayout]
     public let models: [LayoutLanguageModel]
+    private let russianPair: Bool
     public var config: Config
+    /// Manual flips stay available when automatic switching is off.
+    public var automaticLayout = true {
+        didSet { if automaticLayout != oldValue { reset() } }
+    }
+    /// The standalone layout scorer can run independently of writing help.
+    public var writing: LayoutWriting? { didSet { previous = nil } }
+    // The left neighbour of 'previous' is evidence only. It cannot enlarge
+    // the span deleted for a spelling edit and follows the same reset rules.
+    private var earlier: String?
+    private var previous: String? { didSet { joinedMark = false; earlier = nil } }
+    private var joinedMark = false
     public private(set) var active: Int
     private var current: [LayoutKeyPress] = []
     private var run: [Token] = []
@@ -141,10 +160,14 @@ public final class LayoutSwitcher {
     public var trace: ((String) -> Void)?
     public private(set) var undone: Set<String> = []
 
-    public init(layouts: [KeyboardLayout], models: [LayoutLanguageModel], active: Int, config: Config = Config()) {
+    public init(layouts: [KeyboardLayout], models: [LayoutLanguageModel], active: Int, config: Config = Config(),
+                nativeLanguage: String? = nil) {
         precondition(layouts.count == 2 && models.count == 2)
         self.layouts = layouts
         self.models = models
+        // The app supplies the input source's language. Exported research
+        // tables have language-prefixed names such as ru-PC and ru-Apple.
+        russianPair = (nativeLanguage ?? String(layouts[1].name.prefix(2))) == "ru"
         self.active = active
         self.config = config
     }
@@ -152,6 +175,7 @@ public final class LayoutSwitcher {
     /// The person changed the layout by hand: that is their decision, forget
     /// everything that could still be rewritten.
     public func layoutChanged(to layout: Int, keepingWord: Bool = false) {
+        previous = nil
         // Leaving a layout after a few words in it is most often a short
         // insert in the other language; forgetting to switch back is the
         // classic slip, so the way back gets the same help as after an
@@ -179,7 +203,13 @@ public final class LayoutSwitcher {
     /// The person took a replacement back: the layout it left is active
     /// again, and those words are not touched again until `forgetUndone()`.
     public func didUndo(_ replacement: LayoutReplacement) {
-        remember(undone: replacement.original)
+        previous = nil
+        if replacement.staysInLayout {
+            // Undoing one comma must not exempt both words from Switch.
+            if replacement.original.count > 1 { undone.insert(replacement.original.lowercased()) }
+        } else {
+            remember(undone: replacement.original)
+        }
         active = replacement.previousLayout
         label = 0
         lastWord = nil
@@ -205,6 +235,7 @@ public final class LayoutSwitcher {
     /// The first step of an undo: the words that only came along are back as
     /// typed, the last word stays replaced and typing goes on in its layout.
     public func didUndoDragged(_ words: String) {
+        previous = nil
         remember(undone: words)
         lastWord = nil
         current.removeAll()
@@ -215,6 +246,7 @@ public final class LayoutSwitcher {
     /// or the last finished one (then with the space after it), in the other
     /// layout. The switcher follows to that layout and does not argue.
     public func flipLast() -> LayoutReplacement? {
+        previous = nil
         defer { run.removeAll(); streak = 0; confirmed = 0; home = nil; grace = 0 }
         if !current.isEmpty {
             let shown = layouts[active].render(current)
@@ -241,9 +273,11 @@ public final class LayoutSwitcher {
     public func backspace() {
         lastWord = nil
         if current.isEmpty {
+            previous = nil
             run.removeAll()
         } else {
             current.removeLast()
+            if current.isEmpty && joinedMark { previous = nil }
         }
     }
 
@@ -255,6 +289,7 @@ public final class LayoutSwitcher {
 
     /// The cursor moved, focus changed or text was deleted: start from scratch.
     public func reset() {
+        previous = nil
         lastWord = nil
         current.removeAll()
         run.removeAll()
@@ -263,6 +298,8 @@ public final class LayoutSwitcher {
         home = nil
         label = 0
     }
+
+    var hasCurrentWord: Bool { !current.isEmpty }
 
     /// Call for every key press before its character reaches the field.
     public func feed(_ press: LayoutKeyPress) -> LayoutReplacement? {
@@ -273,34 +310,145 @@ public final class LayoutSwitcher {
         return endWord()
     }
 
+    /// Defer marks that can start a face, dotfile or a word typed on
+    /// Russian keys. Preserve the original space until we know which.
+    // WHY: docs/decisions/2026-12-26-switch-writing.md
+    func attachPunctuation(_ press: LayoutKeyPress) -> (word: String, mark: String)? {
+        guard writing?.punctuation == true, current.isEmpty, let previous,
+              russianPair || models[active].script == .latin else { return nil }
+        let mark = layouts[active].render([press])
+        guard mark.count == 1, let character = mark.first, LayoutWriting.marks.contains(character),
+              !LayoutWriting.deferredMarks.contains(mark) else { return nil }
+        current.append(press)
+        lastWord = nil
+        run.removeAll()
+        label = 0
+        joinedMark = true
+        trace?("w1:REPLACED spacing")
+        return (previous, mark)
+    }
+
     /// A word ends where the active layout prints a space. Shift+Space in the
     /// Persian layouts prints a zero-width non-joiner inside a word instead.
     public func isSeparator(_ press: LayoutKeyPress) -> Bool {
         press.key == LayoutKeyPress.spaceKey && layouts[active].render([press]) == " "
     }
 
-    /// End of input (Return, a pause): decide about the word being typed.
+    /// End of input for callers that can still inspect and undo a change.
     public func flush() -> LayoutReplacement? {
         let result = endWord()
+        previous = nil
         run.removeAll()
         return result
     }
 
-    private func endWord() -> LayoutReplacement? {
+    /// Return can send a message immediately. Do not take earlier words
+    /// along in a layout change. A spelling edit involving an earlier
+    /// token needs the stronger phrase check and an exact field match.
+    func finishForReturn() -> LayoutReplacement? {
+        guard !current.isEmpty, !joinedMark, current.count <= 32 else { return nil }
+        let from = active
+        let shown = layouts[from].render(current)
+        run.removeAll()
+        lastWord = nil
+        label = 0
+        let mark = LayoutWriting.deferredMarks.contains(shown)
+        let terminal = shown.last == "?" || shown.last == "!"
+        let particle = previous?.lowercased().hasSuffix("что то") == true
+        let reading = layouts[1 - from].render(current)
+        defer { previous = nil; run.removeAll() }
+        guard let change = endWord(submitting: true) else { return nil }
+        if change.staysInLayout && change.confirmedByPhrase { return change }
+        if mark, change.corrections == .punctuation, change.original.hasSuffix(" " + shown) { return change }
+        if shown.contains(","), change.corrections == .punctuation, change.insert.contains(", ") { return change }
+        if particle, change.staysInLayout, change.corrections.contains(.typos),
+           change.insert.lowercased().hasSuffix("что-то " + shown.lowercased()) { return change }
+        if terminal, change.staysInLayout, change.corrections.contains(.punctuation),
+           change.original.hasSuffix(" " + shown), change.insert.contains(", ") { return change }
+        if change.original == shown, confidentFinalWord(change, other: reading) { return change }
+        active = from
+        return nil
+    }
+
+    private func confidentFinalWord(_ change: LayoutReplacement, other: String) -> Bool {
+        let original = change.original.lowercased()
+        if !change.staysInLayout, forced.contains(original) { return true }
+        if change.staysInLayout, change.corrections == .typos,
+           LayoutSpelling.isCommonSlip(original) || change.insert.lowercased() == original { return true }
+        // One glued token, two real words and every letter accounted for.
+        // Do not split a speculative English compound on submission.
+        if change.corrections.contains(.typos), let forms = models[change.layout].russianForms,
+           change.insert.contains(" ") {
+            let words = change.insert.lowercased().split(whereSeparator: { !$0.isLetter })
+            let reading = change.staysInLayout ? original : other.lowercased()
+            guard words.count == 2, words.joined() == reading.trimmingCharacters(in: .punctuationCharacters)
+            else { return false }
+            return words.allSatisfy { word in
+                // The form index begins at four letters.
+                if word.count == 3 { return (models[change.layout].words[String(word)] ?? -.infinity) >= -4 }
+                return forms.canSuggest(String(word))
+            }
+        }
+        let target = change.insert.prefix(while: \.isLetter).lowercased()
+        let typed = original.trimmingCharacters(in: .punctuationCharacters)
+        let model = models[change.layout]
+        guard change.insert.dropFirst(target.count).allSatisfy(LayoutWriting.marks.contains),
+              target.count >= (change.staysInLayout ? 5 : 3),
+              !models[change.previousLayout].acceptsSpelling(typed)
+        else { return false }
+        if (model.words[target] ?? -.infinity) >= -5 {
+            return change.corrections.contains(.layout) || change.corrections == .typos
+        }
+        // A single adjacent final key or initial vowel can be clear even
+        // for a less frequent inflection. Both dictionaries must agree.
+        if change.staysInLayout, change.corrections == .typos, change.original == original,
+           target.count == typed.count, model.russianForms?.canSuggest(target) == true,
+           model.modernForms?.canSuggest(target) == true,
+           typed.dropFirst() == target.dropFirst() || typed.dropLast() == target.dropLast(),
+           ContextualSpelling.correction(typed, model: model) == target { return true }
+        return change.staysInLayout && change.corrections == .typos && change.original == original
+            && model.russianForms?.confirmsFinalWord(target, for: typed, model: model) == true
+    }
+
+    private func endWord(submitting: Bool = false) -> LayoutReplacement? {
         confirming = false
         let stage = label
         label = 0
         // One Latin letter typed in the Latin layout, nothing else in the token.
         let latinLetter = current.count == 1 && models[active].script == .latin
             && layouts[active].render(current).unicodeScalars.allSatisfy(LayoutScript.latin.isLetter)
-        let replacement = stage == 2 ? secondLabel() ?? decide() : decide()
+        let labelChange = automaticLayout && stage == 2 ? secondLabel() : nil
+        var replacement = labelChange ?? decide(submitting: submitting)
+        if joinedMark {
+            // The space before the first key is already gone. Restore it
+            // if the key turns out to be a letter in the other layout.
+            if let change = replacement, !change.staysInLayout, change.insert.first?.isLetter == true {
+                replacement = LayoutReplacement(deleteCount: change.deleteCount, insert: " " + change.insert,
+                                                layout: change.layout, original: change.original,
+                                                corrections: change.corrections)
+            }
+            run.removeAll()
+        }
         if replacement == nil, latinLetter {
             label = 1
         } else if stage == 1, let replacement, !replacement.staysInLayout, !replacement.original.contains(" "),
                   models[replacement.layout].script != .latin {
             label = 2
         }
-        lastWord = replacement == nil && !current.isEmpty ? (current, active) : nil
+        lastWord = replacement == nil && !current.isEmpty && !joinedMark ? (current, active) : nil
+        if let writing {
+            let text = replacement?.insert ?? layouts[active].render(current)
+            let words = text.split(separator: " ")
+            let tail = String(words.last ?? "")
+            let maybeE = russianPair && active == 0 && writing.typos && tail == "'"
+            let usable = tail.utf8.count <= 48 && (maybeE || tail.contains { $0.isLetter || $0.isNumber }) && !protected(tail)
+            let left = words.count > 1 ? String(words[words.count - 2])
+                : (replacement?.staysInLayout == false ? nil : previous)
+            previous = usable ? writing.context(tail, after: previous, replacement: replacement, model: models[active]) : nil
+            if writing.typos, previous == tail, let left, left.allSatisfy(\.isLetter), !protected(left) {
+                earlier = left
+            }
+        }
         if replacement == nil, !current.isEmpty || run.isEmpty {
             // The word stays as typed in the active layout.
             streak += 1
@@ -326,14 +474,89 @@ public final class LayoutSwitcher {
                                  staysInLayout: true)
     }
 
-    private func decide() -> LayoutReplacement? {
+    private func protected(_ word: String) -> Bool {
+        guard !exceptions.isEmpty || !undone.isEmpty else { return false }
+        let key = word.lowercased()
+        return exceptions.contains(key) || undone.contains(key)
+    }
+
+    /// Apply the same exceptions before and after a layout correction.
+    /// "Never replace" still applies inside a pair joined by a comma.
+    private func writingEdit(_ text: String, mirror: String, after previous: String?,
+                             model: LayoutLanguageModel, earlier: String? = nil,
+                             submitting: Bool = false, rankSpelling: Bool = false) -> LayoutWriting.Edit? {
+        guard russianPair || model.script == .latin,
+              let edit = writing?.correction(of: text, mirror: mirror, after: previous, model: model,
+                                             earlier: earlier, submitting: submitting, rankSpelling: rankSpelling),
+              !protected(edit.original) else { return nil }
+        if !exceptions.isEmpty || !undone.isEmpty {
+            for word in edit.original.split(whereSeparator: { !$0.isLetter }) where protected(String(word)) { return nil }
+        }
+        return edit
+    }
+
+    /// A spelling correction can supply the evidence needed at the first
+    /// space after a layout change. Never compete with an actual word.
+    // WHY: docs/decisions/2026-12-26-switch-writing.md
+    private func spellingEvidence(shown: String, here: Reading?, other: String, rawOther: String,
+                                  there: Reading, target: LayoutLanguageModel) -> LayoutWriting.Edit? {
+        guard russianPair, let writing, !there.known, !there.acronym,
+              other.utf8.count <= 64, there.letters >= config.minSoloLetters
+                || (there.letters == 3 && LayoutSpelling.isCommonSlip(other)),
+              here?.known != true, here?.acronym != true else { return nil }
+        if writing.punctuation, target.script == .native, other.contains(",") || other.contains("б"),
+           let phrase = writingEdit(other, mirror: shown, after: nil, model: target),
+           phrase.corrections.contains(.punctuation), phrase.insert.contains(", "),
+           phrase.insert.split(separator: ",").count == 2 {
+            return phrase
+        }
+        guard writing.typos else { return nil }
+        func repair(_ text: String) -> LayoutWriting.Edit? {
+            let clear = (here?.spelling ?? Self.noReading) < config.minSpelling || LayoutSpelling.isCommonSlip(text)
+            // A marginal Latin reading like "krxit" needs an unseen
+            // sequence on both keyboards. A final period can instead
+            // complete a Russian inflection, as in "lethm." → «дверью».
+            let inflected = there.letters >= 6 && text.hasSuffix("ью") && shown.last == "."
+                && shown.dropLast().allSatisfy(\.isLowercase)
+            if !clear {
+                guard target.russianForms != nil, there.letters >= 5, text.allSatisfy(\.isLetter),
+                      inflected || (shown.allSatisfy(\.isLowercase) && models[active].rarestSequenceCount(in: shown) == 0),
+                      target.rarestSequenceCount(in: text.lowercased()) == 0 else { return nil }
+            }
+            guard let edit = writingEdit(text, mirror: shown, after: nil, model: target),
+                  edit.rule == .spelling else { return nil }
+            if !clear {
+                let fixed = edit.insert.lowercased()
+                guard !inflected || fixed.hasSuffix("ью"),
+                      (target.words[fixed] ?? -.infinity) >= (inflected ? -5 : -4.5),
+                      target.russianForms?.canSuggest(fixed) == true,
+                      target.spelling(fixed) - target.spelling(text.lowercased()) >= 3 else { return nil }
+            }
+            return edit
+        }
+        if let edit = repair(other) { return edit }
+        // The ordinary edge rules can miss a period after a misspelling
+        // ("ghdtn." -> "прветю") or mistake a final Б for a comma.
+        guard target.script == .native else { return nil }
+        if other.hasSuffix(","), rawOther.hasSuffix("б") { return repair(rawOther) }
+        let periods = shown.reversed().prefix(while: { $0 == "." }).count
+        guard (1...3).contains(periods), other.hasSuffix(String(repeating: "ю", count: periods)) else { return nil }
+        guard let edit = repair(String(other.dropLast(periods)) + shown.suffix(periods)) else { return nil }
+        // A typo or a missing space must not turn the ending of
+        // «дверью» or «своей мудростью» into a full stop.
+        if periods == 1, let final = edit.insert.split(separator: " ").last,
+           target.acceptsSpelling(final.dropLast().lowercased() + "ю") { return nil }
+        return edit
+    }
+
+    private func decide(submitting: Bool = false) -> LayoutReplacement? {
         guard !current.isEmpty else {
             run.removeAll()  // two separators in a row: the run is over
             return nil
         }
         // The first word after a manual switch is the person's choice of
-        // layout: it is replaced only on the strongest evidence, a known word
-        // of the other language where this one reads as nothing. It still
+        // layout: it is replaced only on the strongest evidence, including
+        // a clear spelling repair where this layout reads as nothing. It still
         // counts towards a run, so a second wrong word takes it along.
         let chosen = grace > 0
         if chosen { grace -= 1 }
@@ -348,36 +571,95 @@ public final class LayoutSwitcher {
             run.removeAll()
             return nil
         }
-        let other = layouts[1 - active].render(presses)
-        if forced.contains(typed), shown != other {
+        let rawOther = layouts[1 - active].render(presses)
+        if automaticLayout, forced.contains(typed), shown != rawOther {
             trace?("w\(presses.count):REPLACED always")
             run.removeAll()
             home = streak >= 2 ? active : nil
             streak = 0
             confirmed = 0
             active = 1 - active
-            return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: other, layout: active, original: shown)
+            return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: rawOther, layout: active, original: shown)
+        }
+        // A semicolon inside "vj;tn" is a letter in the other layout.
+        // Apply an edit in place only once the layout rules let the word stay.
+        // A ranked correction can keep the active keyboard. It cannot
+        // supply the evidence that would switch to the opposite keyboard.
+        lazy var localEdit = self.writingEdit(shown, mirror: rawOther, after: self.previous,
+                                              model: self.models[self.active], earlier: self.earlier,
+                                              submitting: submitting, rankSpelling: true)
+        func keep(_ reason: String) -> LayoutReplacement? {
+            guard let edit = localEdit else {
+                trace?("w\(presses.count):" + reason)
+                return nil
+            }
+            let original = joinedMark && edit.original != shown ? (previous ?? "") + shown : edit.original
+            guard original != edit.insert else { return nil }
+            trace?("w\(presses.count):REPLACED \(edit.rule.rawValue)")
+            run.removeAll()
+            streak += 1
+            confirmed += 1
+            if streak > config.homeWindow { home = nil }
+            var replacement = LayoutReplacement(deleteCount: original.unicodeScalars.count, insert: edit.insert,
+                                                layout: active, original: original, staysInLayout: true, corrections: edit.corrections)
+            replacement.confirmedByPhrase = submitting && edit.confirmedByPhrase
+            return replacement
+        }
+        guard automaticLayout else { return keep("writingOnly") }
+        if russianPair, writing?.typos == true, models[active].keepsLayout(bareTyped) {
+            run.removeAll()
+            return keep("protectedWord")
         }
         // Kazakh letters sit on the digit row: "8i3y" is "үшін", so a
         // token counts as a number only if both layouts print a digit.
-        let numeric = Self.hasDigit(shown) && Self.hasDigit(other)
-        if shown == other || numeric {
+        let numeric = Self.hasDigit(shown) && Self.hasDigit(rawOther)
+        if shown == rawOther || numeric {
             // Digits and symbols say nothing about the language. They wait in
             // the run: if the words next to them are converted, their
             // punctuation is converted with them ("1& Ghbdtn" -> "1. Привет").
-            trace?("w\(presses.count):neutral")
-            run.append(Token(presses: presses, shown: shown, other: other, advantage: 0, neutral: true, solid: false))
+            run.append(Token(presses: presses, shown: shown, other: rawOther, advantage: 0, neutral: true, solid: false))
             if run.count > config.maxRun { run.removeFirst(run.count - config.maxRun) }
-            return nil
+            return keep("neutral")
         }
-        let here = Self.reading(of: shown, model: models[active], counterpart: other, counterpartScript: models[1 - active].script)
-        let there = Self.reading(of: other, model: models[1 - active], counterpart: shown, counterpartScript: models[active].script)
-        guard let there, !Self.looksTechnical(shown, numeric: numeric),
-              there.known || there.spelling >= config.minSpelling else {
+        // Decide on the spelling we would actually insert. Otherwise the
+        // Russian letter on a comma key makes a short word look unknown.
+        let target = models[1 - active]
+        var other = russianPair
+            ? Self.converted(shown, to: rawOther, script: target.script, model: target, russianPair: true)
+            : rawOther
+        let here = Self.reading(of: shown, model: models[active], counterpart: other, counterpartScript: target.script)
+        guard var there = Self.reading(of: other, model: target, counterpart: shown, counterpartScript: models[active].script),
+              !Self.looksTechnical(shown, numeric: numeric, russianPair: russianPair) else {
             confirming = here?.known == true
-            trace?("w\(presses.count):otherUnreadable")
             run.removeAll()
-            return nil
+            return keep("otherUnreadable")
+        }
+        let repair = spellingEvidence(shown: shown, here: here, other: other, rawOther: rawOther,
+                                      there: there, target: target)
+        // A phrase already in progress ("I really enjyed") beats an
+        // out-of-vocabulary guess on the opposite keys («утонув»).
+        if russianPair, !there.known || other.first?.isPunctuation == true, !there.acronym, previous != nil,
+           localEdit?.confirmedByPhrase == true, localEdit?.original == shown {
+            run.removeAll()
+            return keep("localPhrase")
+        }
+        // If both readings need a typo fix, prefer the keyboard already
+        // in use. "keeys" is much better explained by a doubled E.
+        if repair?.rule == .spelling, localEdit?.rule == .spelling {
+            run.removeAll()
+            return keep("localSpelling")
+        }
+        if let repair {
+            other = repair.original
+            // A curated slip can have a target outside the frequency table.
+            let words = repair.insert.lowercased().split(whereSeparator: { !$0.isLetter })
+            let score = words.reduce(Float.zero) { $0 + (target.words[String($1)] ?? config.solidFloor) }
+            there = Reading(score: score, letters: there.letters, acronym: false, known: true, spelling: 0)
+        }
+        guard there.known || there.spelling >= config.minSpelling else {
+            confirming = here?.known == true
+            run.removeAll()
+            return keep("otherUnreadable")
         }
         // One letter glued to a punctuation key ("[p") is no word on screen,
         // however frequent the letter is by itself, when the same keys are all
@@ -404,7 +686,12 @@ public final class LayoutSwitcher {
         // everyday Russian words.
         let plain = (shown.unicodeScalars.allSatisfy(screenScript.isLetter) || onlyRareMarks)
             && other.unicodeScalars.allSatisfy(models[1 - active].script.isLetter)
-        let open = confirmed == 0 && plain && !config.kept.contains(typed)
+        let punctuated = russianPair && there.letters >= 2 && there.letters < other.unicodeScalars.count && here?.letters == there.letters
+            && other.unicodeScalars.prefix(there.letters).allSatisfy(target.script.isLetter)
+            && other.unicodeScalars.dropFirst(there.letters).allSatisfy(Self.sentenceMarks.contains)
+            && shown.unicodeScalars.prefix(there.letters).allSatisfy(screenScript.isLetter)
+            && shown.unicodeScalars.count == other.unicodeScalars.count
+        let open = confirmed == 0 && (plain || punctuated) && !config.kept.contains(bareTyped)
         var advantage = raw
         if here == nil || there.letters < 2 { advantage = min(advantage, config.weakTokenCap) }
         let returning = home == 1 - active
@@ -413,17 +700,36 @@ public final class LayoutSwitcher {
         // Two capitals like these are next to never a native word.
         let solid = here.map { $0.known && $0.score >= config.solidFloor } ?? false
         let roman = models[1 - active].script == .latin && !solid && Self.isRomanNumeral(other)
-        guard roman || advantage >= config.joinThreshold else {
-            trace?("w\(presses.count):stays adv\(Int((advantage * 10).rounded()))" + (returning ? " home" : ""))
+        // A marginal, unknown three-letter Latin guess is poor evidence
+        // for taking a short native abbreviation along with the next word.
+        let weakLatin = russianPair && target.script == .latin && there.letters == 3 && !there.known && raw < 1.5
+        guard roman || (advantage >= config.joinThreshold && !weakLatin) else {
             run.removeAll()
-            return nil
+            return keep("stays adv\(Int((advantage * 10).rounded()))" + (returning ? " home" : ""))
+        }
+        // A spelling repair in this layout outweighs a guess that is
+        // not even a word in the other language ("лкчше" vs "krxit").
+        if russianPair, target.script == .latin, !there.known, !there.acronym, !roman,
+           writing?.typos == true, localEdit?.corrections.contains(.typos) == true
+            || models[active].russianForms?.plausibleShortTypo(shown, plain: plain, model: models[active]) == true {
+            run.removeAll()
+            return keep("localSpelling")
         }
         run.append(Token(presses: presses, shown: shown, other: other, advantage: advantage, neutral: false, solid: solid))
         if run.count > config.maxRun { run.removeFirst(run.count - config.maxRun) }
 
         // "No word on screen, a known word in the other layout" is strong enough
         // to act on short words and on abbreviations (ГКД -> URL).
-        let certain = there.known && here?.known != true
+        // Ignoring the punctuation keys in "k.,k." and "[kt," leaves
+        // dictionary fragments "kk" and "kt". The whole word in Russian
+        // is much stronger evidence. Ordinary trailing marks don't count.
+        let screenLetters = here?.letters ?? 0
+        let fragment = chosen && russianPair && target.script == .native && there.known
+            && !there.acronym && there.letters >= config.minSoloLetters && raw >= config.solidThreshold
+            && screenLetters * 2 <= there.letters
+            && shown.unicodeScalars.prefix(while: screenScript.isLetter).count < screenLetters
+            && target.knows(String(other.prefix(there.letters)).lowercased())
+        let certain = there.known && (here?.known != true || fragment)
         // Unknown capitals are almost always Latin (BKM, a ticker): never
         // turn them into the native script, only the other way round.
         let toLatin = models[1 - active].script == .latin && raw >= config.acronymThreshold
@@ -437,7 +743,13 @@ public final class LayoutSwitcher {
         // A favoured word counts right after a layout change too: macOS
         // switching the layout with the app is when a lone "ок" is typed.
         let favoured = unconfirmed && plain && !config.kept.contains(typed) && config.favoured.contains(typed)
-        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && (raw >= bar || favoured) && !single
+        // Initialisms such as VPS can lose to a plausible sequence of
+        // Cyrillic syllables despite only the Latin reading being a word.
+        let initialism = russianPair && certain && target.script == .latin && there.letters == 3 && (plain || punctuated)
+            && (!there.acronym || Self.technicalInitialisms.contains(String(other.prefix(3))))
+            && raw >= 2.2 && other.lowercased().allSatisfy { !"aeiouy".contains($0) }
+        let shortSolo = here != nil && there.known && !single
+            && (initialism || ((!there.acronym || toLatin) && (raw >= bar || favoured)))
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
         // Established words on screen are not outvoted as a group either:
@@ -462,22 +774,72 @@ public final class LayoutSwitcher {
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
         let decided = alone || (!chosen && paired) || (!chosen && words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
         guard decided else {
-            trace?("w\(presses.count):waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
+            return keep("waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
                 + (chosen ? " chosen" : "") + (certain ? " certain" : "") + (solid ? " solid" : "") + (open ? " open" : "") + (returning ? " home" : ""))
-            return nil
         }
         trace?("w\(presses.count):REPLACED run\(words.count)" + (chosen ? " chosen" : ""))
 
-        let target = models[1 - active].script
         var converted = run.map { token in
-            (shown: token.shown, text: token.neutral
-                ? Self.convertedSymbols(token.shown, to: token.other)
-                : Self.converted(token.shown, to: token.other, script: target, model: models[1 - active]))
+            let text: String
+            if token.neutral {
+                text = Self.convertedSymbols(token.shown, to: token.other)
+            } else if russianPair {
+                text = token.other
+            } else {
+                text = Self.converted(token.shown, to: token.other, script: target.script, model: target)
+            }
+            return (shown: token.shown, text: text)
         }
         while let first = converted.first, first.shown == first.text { converted.removeFirst() }
         run.removeAll()
         // Two Latin layouts can print the same text: nothing to replace.
         guard !converted.isEmpty else { return nil }
+        // A short abbreviation may have looked equally plausible in
+        // English. Only bring it along when a spelling rule needs the
+        // exact pair in Russian (e.g. "кк дела"). Respect both word lists.
+        if converted.count == 1, writing?.typos == true, russianPair, target.script == .native,
+           let previous, let lastWord, lastWord.layout == active, lastWord.presses.count == 2 || previous == "'",
+           previous == layouts[active].render(lastWord.presses) {
+            let short = layouts[1 - active].render(lastWord.presses)
+            if !protected(short),
+               let pair = writingEdit(converted[0].text, mirror: shown, after: short, model: target),
+               pair.rule == .spelling, pair.original == short + " " + converted[0].text {
+                converted.insert((shown: previous, text: short), at: 0)
+            }
+        }
+        // A layout change can be delayed until the next word. Correct the
+        // entire run from left to right, retaining the exact original keys.
+        var insert = ""
+        var corrections: TypeHelperOptions = .layout
+        var preceding: String?
+        var earlierWord: String?
+        var anchor: String?
+        for token in converted {
+            if !insert.isEmpty { insert += " " }
+            insert += token.text
+            guard writing != nil else { anchor = token.text; continue }
+            // Reuse the preview for a single word. A group may supply
+            // additional context, so evaluate that group in order.
+            let preview = converted.count == 1 ? repair : nil
+            let edit = preview ?? writingEdit(token.text, mirror: token.shown, after: preceding,
+                                              model: target, earlier: earlierWord, submitting: submitting,
+                                              rankSpelling: true)
+            if let edit, insert.hasSuffix(edit.original) {
+                corrections.formUnion(edit.corrections)
+                insert.removeLast(edit.original.count)
+                insert += edit.insert
+                anchor = edit.original == token.text ? edit.insert : edit.insert.split(separator: " ").last.map(String.init)
+            } else {
+                anchor = token.text
+            }
+            if let anchor, anchor.allSatisfy(\.isLetter), !protected(anchor) {
+                earlierWord = edit?.original.contains(" ") == true ? nil : preceding
+                preceding = writing?.context(anchor, after: edit == nil ? preceding : nil, replacement: nil, model: target)
+            } else {
+                earlierWord = nil
+                preceding = nil
+            }
+        }
         home = streak >= 2 ? active : nil
         streak = 0
         confirmed = 0
@@ -486,14 +848,14 @@ public final class LayoutSwitcher {
         // One Backspace removes one code point, not one visible character:
         // a letter with a combining mark is several presses and several Backspaces.
         let deleteCount = converted.reduce(0) { $0 + $1.shown.unicodeScalars.count } + converted.count - 1
-        let anchored = alone && converted.count >= 2
+        let anchored = alone && converted.count >= 2 && anchor.map { insert.hasSuffix(" " + $0) } == true
         return LayoutReplacement(
             deleteCount: deleteCount,
-            insert: converted.map(\.text).joined(separator: " "),
+            insert: insert,
             layout: active,
             original: converted.map(\.shown).joined(separator: " "),
             anchorOriginal: anchored ? converted.last?.shown : nil,
-            anchorInsert: anchored ? converted.last?.text : nil)
+            anchorInsert: anchored ? anchor : nil, corrections: corrections)
     }
 
     // MARK: Reading a token as a word of one language
@@ -570,6 +932,10 @@ public final class LayoutSwitcher {
     }
 
     static let edgePunctuation = Set(".,!?:;\"'()-…«»".unicodeScalars)
+    static let sentenceMarks = Set(".,!?…".unicodeScalars)
+    static let technicalInitialisms: Set<String> = [
+        "VPS", "RND", "RDP", "VPN", "SSH", "FTP", "TCP", "DNS", "SQL", "CLI", "SDK", "CSS", "MCP", "LLM", "GPT",
+    ]
 
     /// The text a token becomes: the other layout's reading, except that a
     /// character around the word keeps what was on screen when the other
@@ -581,16 +947,18 @@ public final class LayoutSwitcher {
     /// Russian, and the person meant "встречам," not "встречамб". A token that
     /// is punctuation only ("," before a word) is never turned into a letter.
     static func converted(_ shown: String, to other: String, script: LayoutScript,
-                          model: LayoutLanguageModel? = nil) -> String {
+                          model: LayoutLanguageModel? = nil, russianPair: Bool = false) -> String {
         let from = Array(shown.unicodeScalars)
         var result = Array(other.unicodeScalars)
         if from.allSatisfy(edgePunctuation.contains) { return shown }
-        if let model, from.count == result.count, result.count >= 2, let typed = from.last, typed == "," || typed == ".",
-           result.allSatisfy(script.isLetter) {
+        if russianPair, let model, from.count == result.count, (2...64).contains(result.count) {
+            preserveEdges(from, in: &result, model: model)
+        } else if let model, from.count == result.count, result.count >= 2, let typed = from.last, typed == "," || typed == ".",
+                  result.allSatisfy(script.isLetter) {
+            // Other keyboard pairs keep their single-mark rule. On
+            // Hebrew keyboards the comma key is a common word ending.
             let full = other.lowercased()
             let stripped = String(full.dropLast())
-            // Next to no Russian word the list does not know ends in "б", so a
-            // comma stays unless the word with the letter is the known one.
             let keeps = typed == ","
                 ? !model.knows(full) || (model.knows(stripped) && model.score(word: stripped) > model.score(word: full))
                 : model.knows(stripped) && !model.knows(full)
@@ -608,6 +976,42 @@ public final class LayoutSwitcher {
             }
         }
         return String(String.UnicodeScalarView(result))
+    }
+
+    /// Keep matched quotes and a whole punctuation run, including after
+    /// a word whose last letter is itself on a punctuation key. Stop at
+    /// the longest known reading so that "хлеб..." and "люблю." work too.
+    private static func preserveEdges(_ shown: [Unicode.Scalar], in target: inout [Unicode.Scalar],
+                                      model: LayoutLanguageModel) {
+        guard let end = shown.last, edgePunctuation.contains(end) else { return }
+        var start = 0, limit = shown.count
+        if let quote = shown.first, quote == "\"" || quote == "'",
+           let closing = shown.lastIndex(of: quote), closing > 1,
+           shown[(closing + 1)...].allSatisfy(sentenceMarks.contains) {
+            target[0] = quote
+            target[closing] = quote
+            start = 1
+            limit = closing
+        }
+        while start < limit && !model.script.isLetter(target[start]) { start += 1 }
+        while start < limit && !model.script.isLetter(target[limit - 1]) { limit -= 1 }
+        guard limit - start >= 2, shown[limit - 1] == "," || shown[limit - 1] == ".",
+              target[start..<limit].allSatisfy(model.script.isLetter) else { return }
+        var word = String(String.UnicodeScalarView(target[start..<limit])).lowercased()
+        // A comma immediately before ! or ? is far more likely the
+        // letter б ("Раб!") than a second mark.
+        if limit < shown.count, shown[limit - 1] == ",", shown[limit] == "!" || shown[limit] == "?" { return }
+        let endOfWord = limit
+        var keep = limit
+        while limit > start + 1, shown[limit - 1] == "," || shown[limit - 1] == "." {
+            let full = word
+            word.removeLast()
+            if model.knows(full) && (shown[limit - 1] != "," || !model.knows(word)
+                                      || model.score(word: full) >= model.score(word: word)) { break }
+            limit -= 1
+            if model.knows(word) || (shown[limit] == "," && endOfWord == shown.count) { keep = limit }
+        }
+        for index in keep..<endOfWord { target[index] = shown[index] }
     }
 
     /// A token of digits and symbols next to converted words: only a symbol
@@ -638,8 +1042,18 @@ public final class LayoutSwitcher {
     }
 
     /// Addresses and identifiers are never rewritten.
-    static func looksTechnical(_ shown: String, numeric: Bool) -> Bool {
+    static func looksTechnical(_ shown: String, numeric: Bool, russianPair: Bool) -> Bool {
         if shown.contains("://") || shown.hasPrefix("www.") || shown.hasPrefix("http") { return true }
+        if russianPair && shown.utf8.allSatisfy({ $0 < 128 }) {
+            if shown.contains("_") && !shown.hasPrefix("_") && !shown.hasSuffix("_") { return true }
+            // Shift-2 is also a Russian quote at either edge of a word.
+            if let at = shown.firstIndex(of: "@"), let before = shown[..<at].last,
+               before.isLetter || before.isNumber, let after = shown[at...].dropFirst().first,
+               after.isLetter || after.isNumber { return true }
+            if shown.hasPrefix("/") && !shown.hasPrefix("//") && shown.dropFirst().contains("/") { return true }
+            if let dot = shown.lastIndex(of: "."), shown[..<dot].count >= 2,
+               technicalSuffixes.contains(shown[dot...].dropFirst().lowercased()) { return true }
+        }
         var digits = false, latin = false
         for scalar in shown.unicodeScalars where scalar.isASCII {
             if scalar.value >= 48 && scalar.value <= 57 { digits = true }
@@ -647,4 +1061,9 @@ public final class LayoutSwitcher {
         }
         return digits && latin && numeric
     }
+
+    private static let technicalSuffixes: Set<String> = [
+        "ru", "com", "org", "net", "io", "dev", "ai", "app", "me", "co", "xyz", "edu", "gov",
+        "swift", "js", "ts", "py", "json", "md", "txt", "pdf", "jpg", "png", "html", "zip", "sh",
+    ]
 }

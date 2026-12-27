@@ -3,8 +3,10 @@ import LayoutSwitcherCore
 
 // lsw build-model --script latin|native --out FILE [--held FILE ...] TRAIN.txt ...
 // lsw eval --layouts layouts.json --english MODEL --native MODEL --cases FILE.jsonl
+//          [--writing no|typos|punctuation|all] [--russian-forms FILE] [--spelling-dir PATH]
 //          [--word-threshold X] [--run-threshold X] [--join-threshold X]
 //          [--limit N] [--show N] [--show-kind clean|wrong|mixed]
+// lsw typos --language ru|en --resources ../../Resources/Switch --layouts data/layouts.json --cases FILE.tsv [--ranker on|off]
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
@@ -80,10 +82,33 @@ struct Tally {
 func evaluate(_ args: Arguments) {
     let layouts: [String: KeyboardLayout]
     let models: [LayoutLanguageModel]
+    let writing: LayoutWriting?
+    switch args.one("writing") ?? "no" {
+    case "no": writing = nil
+    case "typos": writing = LayoutWriting(typos: true, punctuation: false)
+    case "punctuation": writing = LayoutWriting(typos: false, punctuation: true)
+    case "all": writing = LayoutWriting(typos: true, punctuation: true)
+    default: fail("Expected --writing no, typos, punctuation or all")
+    }
     do {
         layouts = try KeyboardLayout.loadAll(from: URL(fileURLWithPath: args.need("layouts")))
-        models = [try LayoutLanguageModel(contentsOf: URL(fileURLWithPath: args.need("english"))),
-                  try LayoutLanguageModel(contentsOf: URL(fileURLWithPath: args.need("native")))]
+        let forms = try args.one("russian-forms").map { try Data(contentsOf: URL(fileURLWithPath: $0)) }
+        func model(_ option: String, language: String?, russian: Data? = nil) throws -> LayoutLanguageModel {
+            let url = URL(fileURLWithPath: args.need(option))
+            guard let language, let path = args.one("spelling-dir") else {
+                return try LayoutLanguageModel(contentsOf: url, russianForms: russian)
+            }
+            let folder = URL(fileURLWithPath: path)
+            let modern = try Data(contentsOf: folder.appendingPathComponent(language + ".modern"))
+            let packed = try Data(contentsOf: folder.appendingPathComponent(language + ".pairs.deflate"))
+            let pairs = try (packed as NSData).decompressed(using: .zlib) as Data
+            let context = try? Data(contentsOf: folder.appendingPathComponent(language + ".context"))
+            let ranker = try? Data(contentsOf: folder.appendingPathComponent(language + ".ranker"))
+            return try LayoutLanguageModel(contentsOf: url, russianForms: russian, modernForms: modern,
+                                           pairs: String(decoding: pairs, as: UTF8.self), context: context, ranker: ranker)
+        }
+        models = [try model("english", language: "en"),
+                  try model("native", language: forms == nil ? nil : "ru", russian: forms)]
     } catch { fail("\(error)") }
     var config = LayoutSwitcher.Config()
     if let value = args.float("word-threshold") { config.wordThreshold = value }
@@ -130,6 +155,7 @@ func evaluate(_ args: Arguments) {
                 existing.layoutChanged(to: index)
             } else {
                 switcher = LayoutSwitcher(layouts: pairLayouts, models: models, active: index, config: config)
+                switcher?.writing = writing
             }
             for raw in run["keys"] as? [[Int]] ?? [] {
                 let press = LayoutKeyPress(key: UInt16(raw[0]), shift: raw[1] == 1)
@@ -194,10 +220,11 @@ func evaluate(_ args: Arguments) {
 }
 
 let raw = Array(CommandLine.arguments.dropFirst())
-guard let command = raw.first else { fail("usage: lsw build-model|eval ...") }
+guard let command = raw.first else { fail("usage: lsw build-model|eval|typos ...") }
 let arguments = Arguments(Array(raw.dropFirst()))
 switch command {
 case "build-model": buildModel(arguments)
 case "eval": evaluate(arguments)
+case "typos": evaluateTypos(arguments)
 default: fail("unknown command \(command)")
 }

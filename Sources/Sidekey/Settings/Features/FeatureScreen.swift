@@ -449,6 +449,10 @@ struct FeatureSwitchCard: View {
     }
 
     static func subtitle(_ info: FeatureInfo, isOn: Bool) -> String {
+        if info.feature == .layoutSwitch {
+            return isOn ? "Turn off to pause all corrections and keep your selection."
+                : "Turn on to use your saved selection, or choose a correction below."
+        }
         switch info.activation {
         case .alwaysOn: return "There is nothing to switch: it waits for its shortcut."
         case .islandTools(let tools):
@@ -537,6 +541,9 @@ struct FeatureScreenView<Settings: View>: View {
                                   openIslandTools: { context.selection.select(.toolbox) })
             }
             FeatureNeedsBanner(feature: feature, context: context)
+            if feature == .layoutSwitch {
+                TypeHelperCorrections(controller: context.environment.layoutSwitch)
+            }
             // One strip per clip: Translate & Subtitles shows both tools.
             ForEach(Array(info.clips.enumerated()), id: \.offset) { index, clip in
                 FeatureVideoStrip(clip: clip, shortcuts: index == 0 ? videoShortcuts : [])

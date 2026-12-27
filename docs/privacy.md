@@ -206,8 +206,8 @@ Data-use policies depend on the selected provider and its account settings.
 
 ## Permissions
 
-- Accessibility: Switch, only when it is switched on (reading the keys of the
-  word being typed and retyping it); global hotkeys (hold Space, Right Command), detecting an
+- Accessibility: Type Helper, only when enabled (reading the keys of the
+  word being typed and correcting it), global hotkeys (hold Space, Right Command), detecting an
   editable text field before recording, the focused field's role and
   document address for Smart formatting, verification of the dictated range
   and its position for Edit and, only
@@ -224,19 +224,36 @@ Data-use policies depend on the selected provider and its account settings.
   Whytap only reads events. Google, Outlook and other accounts come from System
   Settings -> Internet Accounts; Whytap no longer offers direct provider sign-in.
 
-Switch (Settings → Features → Switch, off by default) needs to know which
-keys you press to notice a word typed in the wrong keyboard layout. While it
-is on, it keeps the keys of the last few words in memory, compares them with
+Type Helper (Settings → Features → Type Helper, off by default) uses the
+keys you press to correct keyboard layouts, common typos and punctuation.
+Choose any combination. All three run on this Mac. Upgrading from Switch
+keeps layout switching as the only selected option until you choose more.
+For English and Russian spelling, Type Helper can consider the current
+word and the two preceding words in the same field. The app includes
+dictionaries, counts for pairs, triples and phrase endings, and two
+small spelling models. **Fix typos** compares possible spellings on
+your Mac. The models never learn from your typing. Type Helper can remove
+a space before punctuation and correct a word before Return.
+
+For a correction in another app, Type Helper uses Accessibility to check
+the selection and request just the expected text immediately before the
+caret. It skips the correction if the text has changed. When the field
+does not support this check, it skips changes to earlier words and all
+corrections on Return. It can still correct a single word at a space or
+remove the space you just typed. It never copies the field to the clipboard.
+
+While Type Helper is on, it keeps the keys of the last few words in memory, compares them with
 word lists inside the app, and forgets them when you click, use a shortcut or
 change app. A word you took back with Backspace is remembered, in memory only,
 until then too, so it is not changed again. Nothing you type is written to a
 file or a log or sent anywhere; only the words you add to "Always replace" and
-"Never replace" are saved, in Whytap's settings. The setting that turns Switch
-on stays on this Mac and is not part of settings sync.
-Switch stays out of password fields, terminals, code editors and password
+"Never replace" are saved, in Whytap's settings. The Type Helper switch and
+all three correction choices stay on this Mac and are excluded from settings sync.
+They are included in a settings backup.
+Type Helper stays out of password fields, terminals, code editors and password
 managers.
 Inside Whytap only specific ordinary editors such as Agent Text, Google,
-Translate and To-do participate. Switch checks the text immediately before
+Translate and Tasks participate. Type Helper checks the text immediately before
 the caret against the word it is about to replace. It skips Case, provider
 keys, shortcut recording and its own word lists.
 

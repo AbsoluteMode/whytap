@@ -10,8 +10,8 @@
   <path d="M7 16h10" />
   <path d="M8 12h.01" />
   <rect width="20" height="16" x="2" y="4" rx="2" /></g>
-  <text x="60" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" xml:space="preserve"><tspan font-size="16" font-weight="600" fill="#f0f6fc">Switch (beta)</tspan><tspan dx="14" font-size="12.5" font-weight="500" fill="#b8adff"><tspan>Type</tspan><tspan fill="#5b5490">  ·  </tspan><tspan>Space</tspan><tspan fill="#5b5490">  ·  </tspan><tspan>Backspace undoes</tspan></tspan></text>
-  <text x="60" y="42" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#9198a1">Retypes a word typed in the wrong keyboard layout and switches it. No network; off until you turn it on.</text>
+  <text x="60" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" xml:space="preserve"><tspan font-size="16" font-weight="600" fill="#f0f6fc">Type Helper (beta)</tspan><tspan dx="14" font-size="12.5" font-weight="500" fill="#b8adff"><tspan>Type</tspan><tspan fill="#5b5490">  ·  </tspan><tspan>Backspace undoes</tspan></tspan></text>
+  <text x="60" y="42" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#9198a1">Choose layout switching, common typo fixes and punctuation together or separately. Runs on your Mac.</text>
   <rect x="780" y="15.0" width="64" height="24" rx="12.0" fill="#6c5ce7"/>
   <text x="812.0" y="31.3" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#ffffff">Click</text>
 </svg>

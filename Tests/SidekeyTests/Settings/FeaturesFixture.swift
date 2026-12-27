@@ -64,7 +64,8 @@ struct FeaturesFixture {
 
     init(_ state: State, dropMode: TranscriptionMode = .fast,
          onDevice status: OnDeviceSpeechModelStatus? = nil,
-         keys injectedKeys: ProviderKeyStore? = nil) async throws {
+         keys injectedKeys: ProviderKeyStore? = nil,
+         layoutSwitch: LayoutSwitchController? = nil) async throws {
         suite = "Features-\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         catalogURL = FileManager.default.temporaryDirectory.appendingPathComponent(suite + ".json")
@@ -153,6 +154,11 @@ struct FeaturesFixture {
             notifyRoot: notifyRoot,
             copyText: { clipboard.texts.append($0) })
         environment.calendarConnections = calendars
+        if let layoutSwitch {
+            environment.layoutSwitch = layoutSwitch
+            environment.switchOn = { layoutSwitch.isEnabled }
+            environment.setSwitch = layoutSwitch.setEnabled
+        }
         self.environment = environment
     }
 

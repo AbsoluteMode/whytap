@@ -11,6 +11,16 @@ struct SwitchEdit: Equatable {
     let layout: Int
     /// Backspace takes this change back for a few seconds.
     let undoable: Bool
+
+    /// The full original is still needed for local validation and undo.
+    /// External editors need only the changed suffix, so adding a comma
+    /// never deletes and retypes the word before it.
+    var changedSuffix: SwitchEdit {
+        let common = zip(original, text).prefix { $0.utf8.elementsEqual($1.utf8) }.count
+        guard common > 0 else { return self }
+        return SwitchEdit(original: String(original.dropFirst(common)), text: String(text.dropFirst(common)),
+                          layout: layout, undoable: undoable)
+    }
 }
 
 /// A replacement the person keeps taking back: what they typed and what
@@ -49,10 +59,18 @@ struct SwitchShortcut: Equatable, Codable {
 
 /// What the key tap does with one press.
 struct SwitchKeyOutcome: Equatable {
+    enum Action: Equatable {
+        case correction(TypeHelperOptions)
+        case undoEarlier
+        case undo
+    }
+
     /// The press does not reach the app (it was Switch's own command, or the
     /// space that the typed `edit` already ends with).
     var swallow = false
     var edit: SwitchEdit?
+    var keepsLayout = false
+    var action: Action?
     /// The same replacement was taken back twice: worth offering an exception.
     var suggestion: SwitchSuggestion?
     /// The person answered the exception question with its keys.
@@ -76,10 +94,14 @@ final class SwitchSession {
         var command = false
         var control = false
         var option = false
+        var function = false
+        var repeated = false
     }
 
     static let backspaceKey: UInt16 = 51
     static let spaceKey: UInt16 = 49
+    static let returnKey: UInt16 = 36
+    static let keypadEnter: UInt16 = 76
     /// How long after a replacement Backspace still means "take it back".
     static let undoWindow: TimeInterval = 10
     static let undosBeforeAsking = 2
@@ -96,10 +118,18 @@ final class SwitchSession {
     private(set) var focusRevision = 0
     /// False while macOS uses a layout outside the pair.
     private var layoutInPair = true
+    private let hasSecondLayout: Bool
     var flipShortcut = SwitchShortcut.standard
     /// The exception question is on screen: its two keys are taken.
     var asking = false
-    private var lastChange: (replacement: LayoutReplacement, time: TimeInterval)?
+    /// The boundary key belongs to the user. Undo keeps it, whether it
+    /// was the space ending a word or the mark that removed that space.
+    private struct Change {
+        let replacement: LayoutReplacement
+        let time: TimeInterval
+        var boundary = " "
+    }
+    private var lastChange: Change?
     private var undoCounts: [String: Int] = [:]
     /// How many presses ended where, by step name. Counts only: no key and
     /// no text is kept. Shown on the Switch screen while it is being tried.
@@ -119,12 +149,24 @@ final class SwitchSession {
         if trace.count > 40 { trace.removeFirst(trace.count - 40) }
     }
 
-    init(switcher: LayoutSwitcher) {
+    init(switcher: LayoutSwitcher, hasSecondLayout: Bool = true) {
+        self.hasSecondLayout = hasSecondLayout
+        if !hasSecondLayout { switcher.automaticLayout = false }
         self.switcher = switcher
         switcher.trace = { [weak self] in self?.note($0) }
     }
 
     var activeLayout: Int { switcher.active }
+
+    var automaticLayout: Bool {
+        get { switcher.automaticLayout }
+        set { switcher.automaticLayout = hasSecondLayout && newValue }
+    }
+
+    var writing: LayoutWriting? {
+        get { switcher.writing }
+        set { switcher.writing = newValue }
+    }
 
     var forced: Set<String> {
         get { switcher.forced }
@@ -132,14 +174,16 @@ final class SwitchSession {
     }
 
     /// The layout macOS has now, read on the main thread a few times a second
-    /// as well as on its notification: the only source of truth. Does nothing
-    /// while it agrees with the core.
+    /// as well as on its notification: the only source of truth.
     func syncSystemLayout(_ index: Int?) {
         guard let index else {
             if layoutInPair { systemLayoutChanged(to: nil) }
             return
         }
-        guard !layoutInPair || index != switcher.active else { return }
+        guard !layoutInPair || index != switcher.active else {
+            preserveTypedPrefixOnLayoutChange()
+            return
+        }
         count("polled")
         systemLayoutChanged(to: index)
     }
@@ -173,6 +217,13 @@ final class SwitchSession {
         justArrived = true
     }
 
+    /// The decision advanced the core but the field no longer matches.
+    /// No layout or undo should survive a change we never delivered.
+    func rejectedEdit(restoring layout: Int) {
+        forget()
+        if switcher.active != layout { switcher.layoutChanged(to: layout) }
+    }
+
     /// macOS reports the layout now in use: an index of the pair, or nil for
     /// any other layout. A change Switch made itself arrives here too and
     /// matches what the core already has.
@@ -190,11 +241,18 @@ final class SwitchSession {
         // with the app, and the keys typed meanwhile belong to the word.
         // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
         switcher.layoutChanged(to: index, keepingWord: justArrived)
+        justArrived = false
         lastChange = nil
     }
 
-    /// Nothing but the first word has been typed since the last `forget()`.
+    /// The first word may still belong to a late layout notice after focus.
     private var justArrived = true
+
+    /// The keys already in the field predate a possible manual switch.
+    /// Keep following the word as usual unless macOS actually switches.
+    func preserveTypedPrefixOnLayoutChange() {
+        if switcher.hasCurrentWord { justArrived = false }
+    }
 
     /// `printed` is the character the key event carries; it is compared with
     /// the core's layout for diagnostics only.
@@ -230,11 +288,12 @@ final class SwitchSession {
         guard layoutInPair else { count("otherLayout"); return .pass }
         // The hand-flip shortcut turns the last word Switch left alone.
         // Taking a change back is Backspace's job only (the owner's choice).
-        if flipShortcut.matches(keyCode: keyCode, modifiers) {
+        if hasSecondLayout, flipShortcut.matches(keyCode: keyCode, modifiers) {
             lastChange = nil
             guard let flipped = switcher.flipLast() else { return SwitchKeyOutcome(swallow: true) }
             return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
-                original: flipped.original, text: flipped.insert, layout: flipped.layout, undoable: false))
+                original: flipped.original, text: flipped.insert, layout: flipped.layout, undoable: false),
+                action: .correction(.layout))
         }
         // A shortcut of the app in front, or an Option character the tables do not cover.
         if modifiers.command || modifiers.control || modifiers.option {
@@ -249,23 +308,41 @@ final class SwitchSession {
             switcher.backspace()
             return .pass
         }
+        if keyCode == Self.returnKey || keyCode == Self.keypadEnter {
+            // The physical Return stays in the original event stream.
+            // Undo must never reach back into a message already submitted.
+            defer { forget() }
+            guard modifiers == Modifiers(), let final = switcher.finishForReturn() else { return .pass }
+            count("retyped")
+            return SwitchKeyOutcome(edit: SwitchEdit(original: final.original, text: final.insert,
+                                                      layout: final.layout, undoable: false),
+                                    keepsLayout: final.staysInLayout, action: .correction(final.corrections))
+        }
         let press = LayoutKeyPress(key: keyCode, shift: modifiers.shift)
-        // Caps Lock, Return, Tab, arrows, the keypad: not text the core follows.
+        // Caps Lock, Tab, arrows, the keypad: not text the core follows.
         guard !modifiers.capsLock, switcher.layouts[switcher.active].prints(press) else {
             count(modifiers.capsLock ? "capsLock" : "notText")
             forget()
             return .pass
         }
         lastChange = nil
-        if switcher.isSeparator(press) { count("spaces"); justArrived = false }
-        guard let replacement = switcher.feed(press) else { return .pass }
+        let change: Change
+        if let (word, mark) = switcher.attachPunctuation(press) {
+            let removeSpace = LayoutReplacement(deleteCount: word.unicodeScalars.count + 1, insert: word,
+                                                layout: activeLayout, original: word + " ", staysInLayout: true,
+                                                corrections: .punctuation)
+            change = Change(replacement: removeSpace, time: now, boundary: mark)
+        } else {
+            if switcher.isSeparator(press) { count("spaces"); justArrived = false }
+            guard let replacement = switcher.feed(press) else { return .pass }
+            change = Change(replacement: replacement, time: now)
+        }
         count("retyped")
-        lastChange = (replacement, now)
-        // The replacement ends the word: the space is typed with it, so the
-        // person's own space is not let through a second time.
+        lastChange = change
+        let replacement = change.replacement
         return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
-            original: replacement.original, text: replacement.insert + " ", layout: replacement.layout,
-            undoable: true))
+            original: replacement.original, text: replacement.insert + change.boundary, layout: replacement.layout,
+            undoable: true), keepsLayout: replacement.staysInLayout, action: .correction(replacement.corrections))
     }
 
     /// One letter taken back says nothing about the next time: the same key
@@ -284,28 +361,36 @@ final class SwitchSession {
         if let last = whole.anchorOriginal, let kept = whole.anchorInsert, whole.original.hasSuffix(" " + last) {
             let dragged = String(whole.original.dropLast(last.count + 1))
             let mixed = dragged + " " + kept
+            let separator = whole.corrections.contains(.punctuation) && whole.insert.hasSuffix(", " + kept) ? 2 : 1
             switcher.didUndoDragged(dragged)
-            lastChange = (LayoutReplacement(deleteCount: 0, insert: mixed, layout: whole.layout, original: whole.original), now)
+            lastChange = Change(replacement: LayoutReplacement(deleteCount: 0, insert: mixed, layout: whole.layout,
+                                                               original: whole.original), time: now)
             let key = dragged.lowercased()
             if Self.remembers(dragged) { undoCounts[key, default: 0] += 1 }
             note("UNDO dragged")
             return SwitchKeyOutcome(
                 swallow: true,
                 edit: SwitchEdit(original: whole.insert + " ", text: mixed + " ", layout: whole.layout, undoable: true),
+                action: .undoEarlier,
                 suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                     && unanswered[key, default: 0] < Self.questionsWithoutAnswer
-                    ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + 1))) : nil)
+                    ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + separator))) : nil)
         }
         lastChange = nil
-        switcher.didUndo(change.replacement)
+        if change.boundary == " " { switcher.didUndo(whole) } else { switcher.reset() }
         let key = change.replacement.original.lowercased()
-        if Self.remembers(change.replacement.original) { undoCounts[key, default: 0] += 1 }
+        // A comma is a decision about a phrase. Adding both words to
+        // Never replace would disable unrelated layout corrections.
+        let phrase = whole.staysInLayout && whole.original.contains(" ")
+        if !phrase && Self.remembers(whole.original) { undoCounts[key, default: 0] += 1 }
         return SwitchKeyOutcome(
             swallow: true,
-            edit: SwitchEdit(original: change.replacement.insert + " ",
-                             text: change.replacement.original + " ",
+            edit: SwitchEdit(original: change.replacement.insert + change.boundary,
+                             text: change.replacement.original + change.boundary,
                              layout: change.replacement.previousLayout, undoable: false),
-            suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
+            keepsLayout: whole.staysInLayout,
+            action: .undo,
+            suggestion: !phrase && undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                 && unanswered[key, default: 0] < Self.questionsWithoutAnswer
                 ? SwitchSuggestion(typed: change.replacement.original, converted: change.replacement.insert) : nil)
     }

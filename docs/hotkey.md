@@ -376,6 +376,8 @@ note editor alone.
 
 Translate and Subtitles have independent shortcuts. Pressing one again closes
 only its own window. Opening Subtitles leaves capture off until you press Start.
+Opening Translate by shortcut puts the selected text from the active app in
+the input when available. Edit it or continue with Drop. Return submits it.
 The existing Meeting record row remains the primary record toggle; Record in
 the Tools section provides an optional additional shortcut for the same action.
 

@@ -350,6 +350,10 @@ other applications are not silently copied. [Coverage and recovery](backup.md).
 
 ## Translation and subtitles
 
+Opening Translate by shortcut reads only the selected text exposed through
+Accessibility in the focused app. Whytap skips protected fields, leaves the
+clipboard untouched and keeps the draft local until you submit it.
+
 Translate sends submitted text to the chosen Translation LLM route. Subtitles
 send system audio to the engine chosen in Keys & models -> Models -> Subtitles:
 Soniox (`stt-rt-v6` live translation) with the Soniox key, or OpenAI

@@ -1,9 +1,10 @@
 import AppKit
+import Carbon.HIToolbox
 import XCTest
 @testable import Sidekey
 
 /// The real panel with synthetic text, a fake service and a private pasteboard.
-/// No call to show(): the hosted views lay out off screen, without global monitors.
+/// The hosted views lay out off screen, without global monitors.
 @MainActor
 final class TranslationPaletteTests: XCTestCase {
     private let suite = "TranslationPalette-" + UUID().uuidString
@@ -92,6 +93,99 @@ final class TranslationPaletteTests: XCTestCase {
     private func resultScrollView(in view: NSView) -> NSScrollView? {
         if let scroll = view as? NSScrollView, scroll !== viewport { return scroll }
         return view.subviews.lazy.compactMap(resultScrollView).first
+    }
+
+    func testHotkeyPrefillsBeforeEditingAndDropThenWaitsForReturn() async throws {
+        try XCTSkipUnless(OnScreenWindowGuard.shared.isInstalled)
+        controller.monitorGlobalMouse = { _, _ in nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        defer { controller.dismiss(.text) }
+        board.clearContents()
+        board.setString("unrelated-file.pdf", forType: .string)
+        let changes = board.changeCount
+        await replace("old draft")
+        controller.dismiss(.text)
+        XCTAssertTrue(window.makeFirstResponder(nil))
+
+        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: UInt32(kVK_ANSI_A),
+                                                           modifiers: UInt32(optionKey), keyTitle: "A"))
+        let binding = try XCTUnwrap(ToolHotkeyBinding.resolve([.translate: shortcut]).first)
+        XCTAssertEqual(binding.shortcut, shortcut)
+        let mode = try XCTUnwrap(HoverSlotRouter.effect(for: binding.tool).hotkeyTranslationToggle)
+        let selected = "Встретимся у музея 🏛️"
+        // Use AppKit's accessibility provider on an unmounted read-only
+        // view. No window, system-wide AX lookup or permission is needed.
+        let source = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 80))
+        source.isEditable = false
+        source.isSelectable = true
+        source.string = "Начало. " + selected + " Конец."
+        source.setSelectedRange((source.string as NSString).range(of: selected))
+        controller.toggle(mode) {
+            XCTAssertFalse(self.window.isVisible)
+            XCTAssertFalse(self.controller.presentation.isTextPresented)
+            XCTAssertFalse(self.window.firstResponder === self.editor)
+            return TranslationSelection.selectedText(attribute: { key in
+                switch key {
+                case kAXRoleAttribute: return source.accessibilityRole()?.rawValue as CFString?
+                case kAXSubroleAttribute: return source.accessibilitySubrole()?.rawValue as CFString?
+                case NSAccessibility.Attribute.containsProtectedContent.rawValue:
+                    return NSNumber(value: source.isAccessibilityProtectedContent())
+                case kAXSelectedTextAttribute: return source.accessibilitySelectedText() as CFString?
+                default: XCTFail("Unexpected attribute: \(key)"); return nil
+                }
+            }, stringForRange: { _ in XCTFail("Native selection expected"); return nil })
+        }
+        XCTAssertTrue(window.firstResponder === editor)
+        XCTAssertEqual(controller.text.input, selected)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: selected.utf16.count, length: 0))
+        // No run loop turn between opening and the first keystroke.
+        editor.insertText(",", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let drop = try XCTUnwrap(DropLocalEditor(focusedIn: window, isPresented: { $0.isVisible }))
+        XCTAssertTrue(drop.insert(" у входа."))
+        await settle()
+        let draft = selected + ", у входа."
+        XCTAssertEqual(controller.text.input, draft)
+        XCTAssertEqual(editor.string, draft)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: draft.utf16.count, length: 0))
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertFalse(controller.text.isTranslating)
+        XCTAssertTrue(controller.text.result.isEmpty)
+        try snapshot("selection-and-drop")
+
+        try sendReturn()
+        await settle()
+        XCTAssertEqual(requests, [draft])
+        controller.toggle(mode) { XCTFail("Closing must not read a selection"); return "unexpected" }
+        XCTAssertFalse(window.isVisible)
+
+        controller.toggle(mode) { selected }
+        await settle()
+        XCTAssertEqual(editor.string, selected)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: selected.utf16.count, length: 0))
+        XCTAssertTrue(controller.text.result.isEmpty)
+        XCTAssertEqual(requests, [draft])
+        try snapshot("selection-only")
+        XCTAssertEqual(board.changeCount, changes)
+        XCTAssertEqual(board.string(forType: .string), "unrelated-file.pdf")
+    }
+
+    func testEmptySelectionClickAndSubtitlesPreserveTheDraft() async throws {
+        try XCTSkipUnless(OnScreenWindowGuard.shared.isInstalled)
+        controller.monitorGlobalMouse = { _, _ in nil }
+        defer { controller.dismiss(.text); controller.dismiss(.subtitles) }
+        await replace("draft")
+        for selection in [nil, "", " \n "] {
+            controller.toggle(.text) { selection }
+            XCTAssertTrue(window.firstResponder === editor)
+            XCTAssertEqual(controller.text.input, "draft")
+            controller.toggle(.text)
+        }
+        controller.toggle(.subtitles) { XCTFail("Subtitles must not read a selection"); return "unexpected" }
+        controller.show(.text) // Tool click, search and link
+        await settle()
+        XCTAssertEqual(editor.string, "draft")
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertTrue(controller.subtitleWindow.isVisible)
     }
 
     private func sendReturn(_ modifiers: NSEvent.ModifierFlags = []) throws {

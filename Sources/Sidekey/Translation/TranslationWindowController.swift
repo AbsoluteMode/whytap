@@ -205,9 +205,21 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     }
 
     /// The second press only closes the window owned by this shortcut.
-    func toggle(_ mode: Mode) {
-        if panel(for: mode).isVisible { dismiss(mode) }
-        else { show(mode) }
+    func toggle(_ mode: Mode, readSelection: () -> String? = { nil }) {
+        if panel(for: mode).isVisible {
+            dismiss(mode)
+            return
+        }
+        // Capture before focus changes. Use the native editor synchronously so
+        // the first keystroke or Drop continues at the end of the new draft.
+        let selection = mode == .text ? readSelection() : nil
+        show(mode)
+        guard let selection, !selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard let editor = presentation.inputEditor, editor.window === textPanel else {
+            text.input = selection
+            return
+        }
+        editor.insertText(selection, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
     }
 
     // WHY: .project-docs/decisions/2026-11-21-compact-subtitle-overlay.md

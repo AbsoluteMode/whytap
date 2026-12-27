@@ -315,6 +315,37 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
+    func testReviewKeepsThePassiveOrbOpaqueAndInTheInputRing() throws {
+        let work = CGRect(x: 0, y: 0, width: 260, height: 156)
+        let state = AppState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(),
+                                        dropProviderBrand: { nil }, agentProviderBrand: { nil })
+        for side in sides {
+            let model = EdgeFanModel()
+            model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5),
+                                         slots: [], recording: false, in: work)
+            model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                         voice: .agentVoice, hasRequest: true, indicatorOnly: true)
+            let view = EdgeFanView(model: model, flow: flow, meeting: state)
+            let name = "review-\(side.rawValue).png"
+            let image = try FeaturesFixture.render(view, size: work.size, dark: true,
+                to: FeaturesFixture.renderDirectory?.appendingPathComponent(name), settle: 0.08)
+            let scale = CGFloat(image.pixelsWide) / work.width
+            let ring = model.layout.input.ring
+            var bounds = CGRect.null
+            for y in 0..<image.pixelsHigh {
+                for x in 0..<image.pixelsWide where (image.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.85 {
+                    bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+                }
+            }
+            XCTAssertFalse(bounds.isNull, name)
+            XCTAssertEqual(bounds.midX / scale, ring.midX, accuracy: 1, name)
+            XCTAssertEqual(work.height - bounds.midY / scale, ring.midY, accuracy: 1, name)
+            XCTAssertEqual(bounds.width / scale, ring.width, accuracy: 2, name)
+            XCTAssertEqual(bounds.height / scale, ring.height, accuracy: 2, name)
+        }
+    }
+
     func testAllButtonsStaySeparateAndGapsAreTransparent() {
         for side in sides {
             let edge = EdgeAnchor(side: side, fraction: 0.47)

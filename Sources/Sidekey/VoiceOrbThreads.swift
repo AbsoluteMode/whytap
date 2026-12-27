@@ -92,23 +92,25 @@ extension EnvironmentValues {
 struct LiveAgentOrb: Equatable {
     let amplitude: Float
     let working: Bool
+    let reviewing: Bool
 
     @MainActor init?(mode: VoiceOrbMode, session: AgentLiveSession) {
-        guard mode == .agentVoice, session.held else { return nil }
-        self.init(raw: Float(session.level), working: session.job != nil)
+        guard mode == .agentVoice, session.active, !session.micPaused else { return nil }
+        self.init(raw: Float(session.level), working: session.job != nil, reviewing: session.phase == .review)
     }
 
-    @MainActor init(raw: Float, working: Bool) {
+    @MainActor init(raw: Float, working: Bool, reviewing: Bool = false) {
         // The live microphone never calibrates the separate Drop meter.
         // Open up soft speech between -50 dBFS and -16 dBFS.
         amplitude = powf(VoiceOrbThreads.amplitude(raw: raw, floor: AudioMeter.normalize(dB: -50),
                                                   peak: AudioMeter.normalize(dB: -16)), 0.65)
         self.working = working
+        self.reviewing = reviewing
     }
 
     func energy(voice: Float, elapsed: TimeInterval) -> Float {
         guard working else { return voice }
-        let pulse = Float(0.19 + 0.06 * sin(elapsed * 3.2))
+        let pulse = Float(reviewing ? 0.32 + 0.12 * sin(elapsed * 4.2) : 0.19 + 0.06 * sin(elapsed * 3.2))
         return voice + (1 - voice) * pulse
     }
 }

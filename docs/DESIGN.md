@@ -101,6 +101,11 @@ keyboard focus order and VoiceOver in the installed app remain acceptance.
 
 ## Edge commands — 2026-12-23
 
+During review, the Orb stays centered at full brightness in the input
+ring. It reports speech and the waiting state. The approval card owns
+the actions. Agent errors have a single dark surface with a fine neutral
+border, amber icon and readable recovery text. Long messages scroll.
+
 Edge can move to any side of the selected display. New profiles start
 on the right. If an older profile lacks a valid side, use its last
 valid edge, then the right edge. In General, group “Dim edge light when

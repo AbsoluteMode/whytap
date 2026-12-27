@@ -540,6 +540,7 @@ struct IslandView: View {
     private var edgePresentation: EdgePresentation {
         let request = appState.meetingSuggestionActive || appState.caseCardAttached
             || appState.caseApprovalActive || appState.layoutSwitchCardAttached
+            || agentFlow.responseStoreForViews.actionablePermission != nil
             || (answerOwnsWing && !canShareAnswer)
         let busy = agentSurfaceActive || islandState != .idle || appState.phase == .deliveryFailed
             || appState.meetingImportStatus != nil || appState.updateAvailable != nil

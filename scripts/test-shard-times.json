@@ -413,7 +413,6 @@
  "SidekeyTests.PermissionsSettingsViewModelTests": 0.098,
  "SidekeyTests.PlannerBackupTests": 0.15,
  "SidekeyTests.PlannerExternalChangesTests": 0.049,
- "SidekeyTests.PlannerRenderTests": 0.001,
  "SidekeyTests.PlannerStoreTests": 0.089,
  "SidekeyTests.PostProcessorOpenRouterTests": 0.147,
  "SidekeyTests.PostProcessorPromptTests": 0.012,

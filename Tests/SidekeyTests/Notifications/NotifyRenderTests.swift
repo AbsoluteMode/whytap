@@ -117,7 +117,7 @@ final class NotifyRenderTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let event = LocalNotificationEvent(id: "one", source: TaskStatusNotifications.sourceID,
-            sourceName: "Tasks", title: "На приёмке", body: String(repeating: "Подсветка Edit ", count: 10),
+            sourceName: "Tasks", title: "Ready for review", body: String(repeating: "Подсветка Edit ", count: 10),
             link: nil, timestamp: Date(), customDuration: 3, customTint: "#FF0000", customLogo: "star")
         let pill = IslandNotificationPill(event: event, deadline: Date().addingTimeInterval(3), isTask: true, duration: 3)
         for hover in [false, true] {

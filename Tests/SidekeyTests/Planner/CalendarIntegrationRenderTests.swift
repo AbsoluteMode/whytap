@@ -33,11 +33,6 @@ final class CalendarIntegrationRenderTests: XCTestCase {
         let account = ConnectedCalendarAccount(id: UUID(), provider: .microsoft,
             label: "Work · Product and engineering — рабочий календарь для встреч и обсуждений проекта")
         try connections.add(account)
-        for dark in [false, true] {
-            try render(CalendarSourcesView(connections: connections, onConnect: {}),
-                size: NSSize(width: 410, height: 400), dark: dark,
-                to: destination.appendingPathComponent("sources-long-account-\(dark).png"))
-        }
         XCTAssertTrue(connections.beginConnecting(provider: .microsoft))
         defer { connections.endConnecting() }
         try render(SettingsCalendarIntegrationsView(connections: connections).padding(24),

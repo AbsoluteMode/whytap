@@ -222,9 +222,9 @@ struct NotifyHoverPanel: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
         .accessibilityElement(children: .combine)
         .privacySensitive(event.source == TaskStatusNotifications.sourceID)
-        .accessibilityLabel("\(event.sourceName), \(event.title), \(event.body)")
+        .accessibilityLabel("\(event.sourceName), \(event.title), \(TaskStatusNotifications.historyBody(event))")
         .accessibilityHint(event.dropHistoryID == nil ? "" : "Open saved dictation in History, Drop")
-        .contextMenu { Button("Copy text") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(event.title + "\n" + event.body, forType: .string) } }
+        .contextMenu { Button("Copy text") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(event.title + "\n" + TaskStatusNotifications.historyBody(event), forType: .string) } }
     }
     private func historyRowLabel(_ event: LocalNotificationEvent) -> some View {
         HStack(spacing: 8) {
@@ -233,7 +233,7 @@ struct NotifyHoverPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                 if !event.body.isEmpty {
-                    Text(event.body).font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
+                    Text(TaskStatusNotifications.historyBody(event)).font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
             eventTime(event.timestamp)

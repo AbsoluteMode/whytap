@@ -44,6 +44,15 @@ final class TaskStatusNotifications: ObservableObject {
         }
     }
 
+    /// Older Tasks notifications stored the previous and current labels verbatim.
+    /// Translate the pair for display only, without rewriting notification history.
+    static func historyBody(_ event: LocalNotificationEvent) -> String {
+        guard event.source == sourceID else { return event.body }
+        let labels = event.body.components(separatedBy: " → ")
+        guard labels.count == 2 else { return event.body }
+        return labels.map(TodoCompactStatus.displayText).joined(separator: " → ")
+    }
+
     func reloadFromDefaults() {
         let saved = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
         if saved != enabled { enabled = saved }

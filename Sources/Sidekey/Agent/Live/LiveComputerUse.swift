@@ -1,0 +1,68 @@
+import Foundation
+
+// WHY: .project-docs/decisions/2026-12-26-live-mac.md
+/// A transition in the existing tool loop. No handoff prompt, new agent,
+/// new provider, or second copy of the conversation.
+enum LiveComputerUse {
+    static let name = "use_computer"
+    static var definition: [String: Any] {
+        ["name": name, "strict": true,
+         "description": "Get the current display to work on a visible Mac task. Call alone if no image is attached. Use only for the user's requested on-screen work. Ends automatically with the reply.",
+         "parameters": ["type":"object", "properties":[String: Any](), "required":[String](), "additionalProperties":false]]
+    }
+
+    /// Only short, direct screen commands skip the router model step.
+    /// Other phrasings remain the Agent's decision. Never examine a tool
+    /// result, selected text, previous message or screen to make this choice.
+    static func direct(_ prompt: String) -> Bool {
+        let prefix = "User request:\n"
+        guard prompt.hasPrefix(prefix) else { return false }
+        let user = String(prompt.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        guard user.rangeOfCharacter(from: .newlines) == nil else { return false }
+        let start = #"^(?:(?:please|пожалуйста)[, ]+)?(?:сделай(?:те)? (?:скриншот|снимок экрана)|take (?:a )?screenshot|нажми(?:те)?|кликни(?:те)?|щ[её]лкни(?:те)?|(?:прокрути|пролистай|листай|листани|(?:про)?скролл?(?:ь|и|ьни))(?:те)?|введи(?:те)? в поле|заполни(?:те)? (?:эту )?форму|посмотри на (?:мой )?экран|(?:left[- ]|right[- ])?click|scroll|look at (?:my |the )?screen)\b"#
+        return user.range(of: start, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    @MainActor static func needsView(_ call: NativeAgentToolCall) -> Bool {
+        if call.name == name { return call.arguments.isEmpty }
+        guard let operation = NativeAgentAppControl.operation(of: call) else { return false }
+        return operation.name == AgentWorkCommand.macAction.name || operation.name == AgentWorkCommand.macInspect.name
+    }
+}
+
+extension AgentWorkTurn {
+    /// The first frame can arrive asynchronously. Check the job, input,
+    /// front application and permissions again before exposing it.
+    func enterComputer(options: AgentRunOptions) async throws -> String {
+        try validate()
+        guard let live = liveTurn, live.automatic, live.canOperate, live == options.liveTurn,
+              allowActions, options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
+              let mac = store.ports.mac else { return "Computer Use is off. No action was performed." }
+        if live.usingMac { return "Computer Use is already active. Check the current view." }
+        if let computerStartFailure { throw NativeAgentError.message(computerStartFailure) }
+        func unavailable(_ reason: String) -> String {
+            computerStartFailure = reason
+            return reason
+        }
+        guard !live.hasAddition else { return "Follow the new instruction before requesting the display." }
+        guard let app = macSubject, app == mac.front(), app.pid != getpid(),
+              !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences"
+        else { return unavailable("The target app changed or is protected. Bring the requested window to the front and try again.") }
+        guard mac.available() else { return unavailable("Computer Use needs Accessibility. Check System Settings → Privacy & Security → Accessibility and exit secure input.") }
+        do {
+            try live.enterComputer(app: app)
+            live.computer?.work = self
+            followsDisplay = true
+            try await live.waitForScreen()
+            try validate()
+            try live.checkDelivery(route: .init(options))
+            guard app == mac.front(), live.computer?.closed == false else { throw CancellationError() }
+            return "Computer Use is active. Use the latest attached image. No click or typing has happened yet."
+        } catch is CancellationError { throw CancellationError() }
+        catch LiveFailure.accessibility {
+            return unavailable("Allow Whytap in System Settings → Privacy & Security → Accessibility.")
+        } catch {
+            return unavailable("Could not start Computer Use. Check Screen Recording and Accessibility for Whytap in System Settings → Privacy & Security.")
+        }
+    }
+}

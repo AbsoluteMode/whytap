@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum IslandAgentComposerOutsideClickPolicy {
     static func shouldCancel(composerVisible: Bool, clickInComposerPanel: Bool) -> Bool {

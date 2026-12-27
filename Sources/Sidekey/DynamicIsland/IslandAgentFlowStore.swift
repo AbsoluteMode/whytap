@@ -251,9 +251,13 @@ final class IslandAgentFlowStore: ObservableObject {
             // panel here; with the panel gone the flow store owns the reset.
             // (The normal lifecycle also clears this via the `.idle` tail, but
             // interrupting an in-flight turn with a new gesture never passes
-            // through idle.)
-            answerPanelVisible = false
-            queryText = ""
+            // through idle.) A Live voice follow-up is the same conversation.
+            // Leave the close control and the prior query attached while
+            // the existing ring indicates that the microphone is active.
+            if newPhase != .voiceRecording || responseStore.currentLiveCard == nil {
+                answerPanelVisible = false
+                queryText = ""
+            }
             // Agent-composer / agent-voice leak-guard: clear a prior Google
             // turn's source flag at the START of every new agent turn. The
             // Google gesture re-sets the flag AFTER this phase change (see
@@ -374,6 +378,7 @@ final class IslandAgentFlowStore: ObservableObject {
         !responseStore.streamingText.isEmpty
             || !responseStore.blocks.isEmpty
             || responseStore.errorMessage != nil
+            || !responseStore.liveCards.isEmpty
     }
 
     /// Re-reads the response store (also wired to objectWillChange).

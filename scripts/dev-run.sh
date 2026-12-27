@@ -102,6 +102,7 @@ echo "▶ Building dev debug binary (swift build)..."
 cd "${PROJECT_DIR}"
 swift build "${SWIFT_BUILD_ARGS[@]}"
 swift build "${HELPER_BUILD_ARGS[@]}"
+swift build --product whytap-shot-ocr -Xswiftc -DBETA
 
 if [ ! -f "${BUILD_DIR}/${APP_NAME}" ]; then
     echo "✗ Expected binary not found at ${BUILD_DIR}/${APP_NAME}" >&2
@@ -147,6 +148,8 @@ fi
 mkdir -p "${APP_BUNDLE}/Contents/Helpers"
 cp "${BUILD_DIR}/whytap" "${APP_BUNDLE}/Contents/Helpers/whytap"
 chmod 755 "${APP_BUNDLE}/Contents/Helpers/whytap"
+cp "${BUILD_DIR}/whytap-shot-ocr" "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
+chmod 755 "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
 
 # Mirror build-dmg.sh: SwiftPM does NOT embed @executable_path/../Frameworks
 # in the binary's rpath search list, so without this step dyld can't resolve
@@ -378,6 +381,8 @@ fi
 echo "▶ Signing whytap helper (${SIGN_LABEL})..."
 codesign --force --sign "${SIGN_IDENTITY}" --options runtime \
     "${APP_BUNDLE}/Contents/Helpers/whytap"
+codesign --force --sign "${SIGN_IDENTITY}" --options runtime \
+    "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
 
 # --- Dev entitlements (no team-id-prefixed keychain group) -----------------
 #

@@ -16,6 +16,8 @@ struct NativeAgentToolResult {
     /// Set from a write, UI handoff or process status, independently of output text.
     var actionSucceeded = false
     var createdFile: Bool?
+    /// True for a successful read too. A read alone never earns an action receipt.
+    var workspaceSucceeded: Bool?
 }
 
 extension NativeAgentToolResult {
@@ -31,6 +33,7 @@ struct NativeAgentModel {
     let key: String
     var system: String
     var messages: [[String: Any]]
+    private var promptIndex: Int
     /// Adds the route provider's server-side web search to tool requests.
     /// WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
     var builtInSearch = false
@@ -73,6 +76,8 @@ struct NativeAgentModel {
     /// The tools and system prompt of this turn's last accepted request:
     /// a later request with the same ones marks them for the prompt cache.
     private var cachedPrefix: String?
+    var promptCacheSession = UUID()
+    var objectReferences = ""
 
     init(options: AgentRunOptions, key: String, system: String, history: [NativeAgentConversation.Pair], prompt: String,
          http: NativeAgentHTTP = NativeAgentHTTP(), usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record,
@@ -80,7 +85,14 @@ struct NativeAgentModel {
         self.options = options; self.key = key; self.system = system; self.http = http; self.usageSink = usageSink
         self.diagnosticsSink = diagnosticsSink
         messages = history.flatMap { [["role": "user", "content": $0.user], ["role": "assistant", "content": $0.assistant]] }
+        promptIndex = messages.count
         messages.append(["role": "user", "content": prompt])
+    }
+
+    mutating func appendDirection(_ words: String) {
+        promptIndex = messages.count
+        messages.append(["role": "user", "content": "User continued while you were working:\n" + words])
+        providerTurnBase = searchesUsed
     }
 
     mutating func next(tools: [[String: Any]], structuredCompletion: Bool = false) async throws -> (String, [NativeAgentToolCall]) {
@@ -88,7 +100,7 @@ struct NativeAgentModel {
         guard let model = options.model, !model.isEmpty else { throw NativeAgentError.message("Choose an Agent model in Settings → Keys & models.") }
         // Bound accumulated text before a provider request; image data has its own cap.
         let textBudget = min(180_000, max(8000, ((options.openCodeModelSpec?.contextLimit ?? 32_768) - 4096) * 2))
-        var textSize = system.count
+        var textSize = system.count + objectReferences.count
         func count(_ value: Any) {
             if let string = value as? String { if !string.hasPrefix("data:image/") { textSize += string.count } }
             // Opaque search state is replayed verbatim but is not model text.
@@ -147,7 +159,14 @@ struct NativeAgentModel {
         // What a cache breakpoint after the system block would cover.
         let prefix = String(decoding: (try? JSONSerialization.data(withJSONObject: ["system": system, "tools": tools, "search": search ? searchTool : [:]],
                                                                     options: [.sortedKeys])) ?? Data(), as: UTF8.self)
+        let requestMessages = try await LiveScreenRequest.make(messages: messages, promptIndex: promptIndex,
+                                                               options: options, continuation: awaitingContinuation)
+        let visual = await options.liveTurn?.share != nil
+        let cache = NativeAgentPromptCache(provider: options.openCodeProvider, model: model, session: promptCacheSession,
+                                           reuse: options.liveTurn != nil || cachedPrefix == prefix, visual: visual,
+                                           instructions: system, references: objectReferences)
         func makeRequest(_ effort: [String: Any]?) throws -> URLRequest {
+            let messages = requestMessages
             var request: URLRequest
             switch options.openCodeProvider {
             case .openAI:
@@ -168,19 +187,11 @@ struct NativeAgentModel {
                 request = try NativeAgentHTTP.request(url: URL(string: "https://api.openai.com/v1/responses")!, key: key, body: body,
                                                       timeout: Self.directTimeout)
             case .anthropic:
-                // After an accepted request of this turn with the same tools
-                // and system prompt (about 15k tokens with Anthropic's search
-                // tool), they are repeated input: a cache breakpoint after them
-                // lets the next steps read them. The turn's first accepted
-                // request gets none (also when an earlier attempt was refused
-                // and changed them): a single question would pay the cache
-                // write (1.25x) and the 5-minute cache rarely meets the next
-                // question.
+                // Live is interactive from the first request. For standalone
+                // requests retain the accepted-prefix rule, including retries.
                 // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
-                var systemBlock: [String: Any] = ["type": "text", "text": system]
-                if cachedPrefix == prefix { systemBlock["cache_control"] = ["type": "ephemeral"] }
                 var body: [String: Any] = [
-                    "model": model, "system": [systemBlock],
+                    "model": model,
                     "messages": messages, "max_tokens": outputLimit,
                     "tools": tools.map { tool -> [String: Any] in
                         var result: [String: Any] = ["name": tool["name"]!, "description": tool["description"]!, "input_schema": tool["parameters"]!]
@@ -207,8 +218,7 @@ struct NativeAgentModel {
                 request = try NativeAgentHTTP.request(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!, key: key, body: body)
                 request.setValue("Whytap", forHTTPHeaderField: "X-Title")
             }
-            if (tools.isEmpty || structuredCompletion), let data = request.httpBody,
-               var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let data = request.httpBody, var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 if tools.isEmpty { body.removeValue(forKey: "tools") }
                 if structuredCompletion {
                     // Current Claude models reject forced any/tool choice, even
@@ -225,7 +235,8 @@ struct NativeAgentModel {
                         body["provider"] = provider
                     }
                 }
-                request.httpBody = try JSONSerialization.data(withJSONObject: body)
+                cache.apply(to: &body)
+                request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
             }
             return request
         }
@@ -280,6 +291,10 @@ struct NativeAgentModel {
         do {
             let response: [String: Any]
             do {
+                if let turn = options.liveTurn {
+                    try await turn.checkDelivery(route: .init(options))
+                    try Task.checkCancellation()
+                }
                 let result = try await http.response(request)
                 response = result.object; responseStatus = result.status; responseBytes = result.bytes
             } catch {

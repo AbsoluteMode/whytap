@@ -28,6 +28,7 @@ struct AgentAnswerBodyView: View {
     /// (compactWidth > 336). Defaults to the legacy 336 for any other host.
     var contentMaxWidth: CGFloat = AgentAnswerBodyView.panelWidth
     let contentMaxHeight: CGFloat
+    @State private var shotHeight: CGFloat = 0
     @State private var headerHeight: CGFloat = 0
     @State private var blocksHeight: CGFloat = 0
 
@@ -48,10 +49,27 @@ struct AgentAnswerBodyView: View {
                     maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty)
                 )
             }
+            if store.displayedPermission == nil, store.streamCompleted, store.status != .failed,
+               let id = store.answerTurnID, let workspace = AgentWorkspace.installed,
+               workspace.preview(for: id) != nil {
+                AgentShotCard(workspace: workspace, turn: id, width: contentMaxWidth,
+                              maxHeight: min(220, max(80, contentMaxHeight * (blocks.isEmpty ? 0.46 : 0.36))))
+                    .id(id)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shotHeight = $0 }
+                    .onDisappear { shotHeight = 0 }
+            }
             if store.displayedPermission == nil, !blocks.isEmpty {
-                renderedBlocks(blocks)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
+                // A Shot and several actions can otherwise leave one pixel
+                // of text in a shared slot. Keep the actions scrollable.
+                if shotHeight > 0, contentMaxHeight < 380 {
+                    ScrollView(.vertical) { renderedBlocks(blocks) }
+                        .frame(height: floor(contentMaxHeight * 0.23))
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
+                } else {
+                    renderedBlocks(blocks)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
+                }
             }
         }
         .padding(.top, Self.topPadding)
@@ -66,7 +84,8 @@ struct AgentAnswerBodyView: View {
     private func maxAnswerHeight(hasBlocks: Bool) -> CGFloat {
         let headerSpace = hasHeader ? headerHeight + Self.pillSpacing : 0
         let blockSpace = hasBlocks ? blocksHeight + Self.pillSpacing : 0
-        return max(1, contentMaxHeight - Self.topPadding - Self.bottomPadding
+        let shotSpace = shotHeight > 0 ? shotHeight + Self.pillSpacing : 0
+        return max(1, contentMaxHeight - Self.topPadding - Self.bottomPadding - shotSpace
                    - headerSpace - blockSpace - 2 * ToolLabelPill.verticalPadding)
     }
 
@@ -95,7 +114,8 @@ struct AgentAnswerBodyView: View {
             if store.displayedPermission == nil && shouldShowChatTitlePill {
                 ChatTitlePill(
                     text: chatTitlePillText,
-                    shimmer: chatTitlePillShimmer,
+                    shimmer: store.liveTranscript == nil && chatTitlePillShimmer,
+                    listening: store.liveTranscript != nil,
                     contentMaxWidth: contentMaxWidth
                 )
             }
@@ -179,6 +199,7 @@ struct AgentAnswerBodyView: View {
     }
 
     private var chatTitlePillText: String {
+        if let live = store.liveTranscript { return live }
         if let title = store.chatTitle, !title.isEmpty {
             return title
         }
@@ -220,6 +241,7 @@ struct AgentAnswerBodyView: View {
 private struct ChatTitlePill: View {
     let text: String
     let shimmer: Bool
+    let listening: Bool
     /// Cap on the title chip's width. Driven from the host's `contentMaxWidth`
     /// (the island's compactWidth) so a long request title spans the full
     /// Dynamic Island width instead of the legacy fixed 336pt.
@@ -241,7 +263,7 @@ private struct ChatTitlePill: View {
                 .font(Self.font)
                 .foregroundColor(.primary)
                 .lineLimit(1)
-                .truncationMode(.tail)
+                .truncationMode(listening ? .head : .tail)
         }
         // Padding shrunk alongside the font (Subtask A): 12/8 → 9/4 so
         // the capsule's intrinsic envelope tracks the smaller glyphs
@@ -289,12 +311,13 @@ private struct ToolLabelPill: View {
     /// answer until the cap kicks in.
     @State private var answerBodyHeight: CGFloat = 0
     @Environment(\.islandAnswerHitBridge) private var answerHitBridge
+    @Environment(\.hasLiveAnswerRegion) private var hasLiveAnswerRegion
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             Group {
                 if isAnswerMode {
-                    if let answerHitBridge {
+                    if let answerHitBridge, !hasLiveAnswerRegion {
                         answerViewport.islandHoverHitRegion(bridge: answerHitBridge, surface: .agentAnswer)
                     } else {
                         answerViewport

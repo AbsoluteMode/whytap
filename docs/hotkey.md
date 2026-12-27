@@ -127,6 +127,21 @@ Modifier glyphs and their VoiceOver pronunciations live on
   descriptions never name a remappable key in plain text (it would go stale
   after a rebind); they point to Hotkeys instead.
 
+## Agent input
+
+Hold the voice shortcut to talk to Whytap Agent. Pause briefly after
+each command. It can run while you keep holding the key. Speak again to
+steer the task or continue the conversation. You can read two answers
+while still talking. Say “Hide the first answer” to dismiss just that
+card. An aside can pass without a reply. Releasing closes the mic
+and finishes only the last unfinished phrase. Work can continue.
+Tap the text shortcut to type without opening a microphone. Both default
+to Right Command. Return submits. Escape cancels.
+
+With Computer Use enabled, the built-in Agent can use the Mac during a
+task. The existing Agent ring is blue while control is active. The same
+shortcuts and text field work throughout.
+
 ## Conflict model
 
 Conflicts are detected at the level of the **physical key**, not the raw

@@ -37,6 +37,8 @@ final class AppState: ObservableObject {
     /// Fixed, privacy-safe copy for a retained Smart-processing failure.
     @Published var dropDeliveryFailureMessage: String?
     @Published var agentPhase: AgentPhase = .idle
+    /// True between replies too, so updates cannot interrupt the microphone.
+    @Published var agentLiveActive = false
     /// Visible translation work (including unsent input) or an active session.
     @Published var translationActive = false
     /// A screenshot selection/editor, including in-flight local OCR and unsaved edits.

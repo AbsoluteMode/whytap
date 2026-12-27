@@ -1188,6 +1188,15 @@ final class IslandPanel: NSPanel {
             default: break
             }
         }
+        // Some first clicks go straight to the native control bridge.
+        // Observe only this panel's existing pointer events and let normal
+        // dispatch continue. A scroll in one answer says nothing about the other.
+        if event.type == .leftMouseDown || event.type == .rightMouseDown || event.type == .scrollWheel,
+           allowsAnswerPointerDispatch, agentFlow.answerPanelVisible {
+            for card in agentFlow.responseStoreForViews.liveCards {
+                card.noteInteraction(at: event.locationInWindow, in: self)
+            }
+        }
         switch event.type {
         // Right-click or Control-click on a tool: Remove from Hover / Add to Hover.
         // WHY: .project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md

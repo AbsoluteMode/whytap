@@ -241,6 +241,20 @@ Only first reveals at the advancing edge use particles. Earlier corrections
 appear legibly in place. In a full wing, any scroll adjustment tapers to zero
 at the current word. Reduce Motion fits each visible transcript update immediately.
 
+## Live and editable screenshots — 2026-12-26
+
+Computer Use changes one thing on screen. The existing Agent ring turns
+blue while the Agent has control of the Mac. It keeps its size, position,
+motion and hit area. Keep the standard Agent colors while listening, during
+an ordinary reply and after control ends. The composer stays text-only.
+Use the existing Agent surface for progress, answers, errors and approvals.
+
+A Shot preview fits the answer width. Enlarge opens a popover. Undo and
+Redo sit on the left, Copy and Save on the right. Narrow cards retain
+symbols, accessible names and help. All controls show hover, press,
+keyboard focus and disabled states. Both panels handle the first click
+while another app stays active.
+
 ## Agent voice model mark — 2026-10-22
 
 The user speaks to the agent and wants to recognize the selected model's author.

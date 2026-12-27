@@ -12,6 +12,9 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var blocks: [UIBlock] = []
     @Published private(set) var sources: [Source] = []
     @Published private(set) var currentToolLabel: String?
+    private(set) var answerTurnID: String?
+    @Published private(set) var liveCards: [LiveAnswerCard] = []
+    @Published private(set) var liveTranscript: String?
     // Dormant seam: the chat.title namer was removed (pivot); a future change repopulates this with the user's prompt.
     @Published private(set) var chatTitle: String?
     @Published private(set) var errorCode: String?
@@ -102,6 +105,8 @@ final class AskResponseStore: ObservableObject {
         /// the first event lands.
         onStartedEvent: @escaping (_ turnId: String) -> Void = { _ in },
         onPermissionRequest: ((PermissionPrompt) -> Void)? = nil,
+        onFirstResponse: (() -> Void)? = nil,
+        onKeepListening: ((LiveSilence) -> Void)? = nil,
         isCurrentStream: () -> Bool = { true }
     ) async {
         var didCallFirstBlock = false
@@ -111,11 +116,28 @@ final class AskResponseStore: ObservableObject {
         // disappear after a flicker of "thinking..." with no failure surfaced.
         var didFireError = false
         var pendingAction = false
+        var startResponse = onFirstResponse
+        var pendingTurnID: String?
         for await event in stream {
             // A CLI may deliver buffered events after dismissal or a project
             // switch. Reject them before touching the shared response/history.
             guard !Task.isCancelled, isCurrentStream() else { return }
+            // Live can still decide to stay silent after receiving a
+            // provider turn ID. Preserve the previous answer and its Shot
+            // until there is real work to show, including a genuine error.
+            if let start = startResponse {
+                switch event {
+                case .started, .keepListening: break
+                default:
+                    startResponse = nil
+                    start()
+                    answerTurnID = pendingTurnID
+                }
+            }
             switch event {
+            case .keepListening(let silence):
+                onKeepListening?(silence)
+                return
             case .answerPreview(let text):
                 let preview = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !preview.isEmpty && AgentActionReceipt.marker.hasPrefix(preview) {
@@ -258,8 +280,10 @@ final class AskResponseStore: ObservableObject {
                 )
                 onVoiceTranscript(text)
             case .started(let turnId, _, _):
-                // Stage 0b: metadata-only event. No store mutation — the
-                // controller owns `turn_id` for per-turn correlation. Logs
+                // Only the exact turn can display its transient Shot.
+                if startResponse == nil { answerTurnID = turnId }
+                else { pendingTurnID = turnId }
+                // The controller owns `turn_id` for per-turn correlation. Logs
                 // turn_id at info level (PII-free random hex) so log lines
                 // from the same turn can be matched up when the user
                 // forwards a diagnostic.
@@ -349,7 +373,71 @@ final class AskResponseStore: ObservableObject {
         approvalFeedback = nil
     }
 
-    func reset() {
+    // WHY: .project-docs/decisions/2026-12-26-agent-live.md
+    var currentLiveCard: LiveAnswerCard? {
+        guard displayedPermission == nil, streamCompleted, status == .ready,
+              let last = liveCards.last, last.turn == answerTurnID else { return nil }
+        return last
+    }
+
+    var previousLiveCard: LiveAnswerCard? {
+        guard displayedPermission == nil, status != .failed else { return nil }
+        return currentLiveCard == nil ? liveCards.last : liveCards.dropLast().last
+    }
+
+    func showLiveTranscript(_ text: String) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let next = words.isEmpty ? nil : String(words.suffix(80))
+        if next != liveTranscript { liveTranscript = next }
+    }
+
+    /// Only completed presentation data moves between slots. Never copy
+    /// action authority, permission queues, typewriters or a nested registry.
+    private func showAnswer(from source: AskResponseStore) {
+        answerTurnID = source.answerTurnID
+        summary = source.summary
+        streamingText = source.streamingText
+        blocks = source.blocks
+        sources = source.sources
+        chatTitle = source.chatTitle
+        streamCompleted = true
+    }
+
+    @discardableResult
+    func saveLiveAnswer(session: String, closing: Set<String>, local: Bool = false) -> LiveAnswerCard? {
+        guard streamCompleted, status == .ready, pendingPermission == nil, let turn = answerTurnID,
+              !streamingText.isEmpty || !blocks.isEmpty else { return nil }
+        let shot = AgentWorkspace.installed?.preview.flatMap { $0.turn == turn ? $0.id : nil }
+        let snapshot = AskResponseStore()
+        snapshot.showAnswer(from: self)
+        let next = LiveAnswerCard(session: session, turn: turn, shot: shot, content: snapshot, local: local)
+        // A new revision takes the place of the old Shot. With two existing
+        // answers the model can keep either one by retiring its sibling.
+        let previous = liveCards.last {
+            $0.session == session && !closing.contains($0.id) && $0.turn != turn
+                && (shot == nil || $0.shot != shot)
+        }
+        if !local, let previous, let age = previous.turnsAgo { previous.turnsAgo = age + 1 }
+        liveCards = [previous, next].compactMap { $0 }
+        return next
+    }
+
+    func dismissLiveCards(_ ids: Set<String>) {
+        guard !ids.isEmpty, let currentLiveCard, displayedPermission == nil else { return }
+        liveCards.removeAll { ids.contains($0.id) }
+        guard ids.contains(currentLiveCard.id) else { return }
+        restoreLiveAnswers()
+    }
+
+    func restoreLiveAnswers() {
+        reset(keepingLiveCards: true)
+        if let latest = liveCards.last { showAnswer(from: latest.content) }
+    }
+
+    func reset(keepingLiveCards: Bool = false) {
+        if !keepingLiveCards && !liveCards.isEmpty { liveCards = [] }
+        showLiveTranscript("")
+        answerTurnID = nil
         clearApprovalFeedback()
         clearPreview()
         // Deny any un-answered permission asks before tearing down so the CLI
@@ -368,6 +456,7 @@ final class AskResponseStore: ObservableObject {
         sources = []
         toolLabelTypewriter.clear()
         chatTitleTypewriter.clear()
+        chatTitle = nil
         errorCode = nil
         errorMessage = nil
         isErrorRetryable = false

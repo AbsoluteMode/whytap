@@ -204,7 +204,7 @@ final class TodoCheckRunner: ObservableObject {
         if let session = CGSessionCopyCurrentDictionary() as? [String: Any],
            session["CGSSessionScreenIsLocked"] as? Bool == true { return "screen locked" }
         if appState.meetingsCoordinator?.isRecording == true { return "meeting" }
-        if appState.agentPhase != .idle { return "Agent busy" }
+        if appState.agentLiveActive || appState.agentPhase != .idle { return "Agent busy" }
         if appState.phase == .recording { return "dictation" }
         return nil
     }

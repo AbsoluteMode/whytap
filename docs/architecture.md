@@ -2950,14 +2950,85 @@ paths, then sources.
 Without the field, a closed bash/sh/zsh/shell/fish/console/terminal fence with
 one command line (no script, continuation or heredoc; at most three) is the
 card. WHY: .project-docs/decisions/2026-11-22-agent-insert-card.md
-The native capture_screen tool calls AgentScreenCapture directly, independent
-of Case and the edit/command switch. It uses the app's Screen Recording grant,
-selects the island display, and returns JPEG (long edge <=1920, <=2 MB) within
-10 seconds, with cancellation and a busy guard. No file, clipboard or input tap
-is created. Pixels go to the selected model only within the current tool loop;
-the provider may retain them according to its policy. Never substitute a vision
-model. The separate screen MCP helper remains for compatibility; the settings
-MCP scope does not accept capture. WHY:
+The native capture_screen tool uses the app's Screen Recording grant
+and sends one JPEG from the island display to the selected model.
+For an interactive native turn with actions enabled, AgentWorkTurn keeps
+the original frame in memory so a later request can edit it. Other turns
+use AgentScreenCapture. Neither path creates a file or changes the clipboard.
+The separate screen MCP helper remains for compatibility. The settings MCP
+scope does not accept capture. WHY:
+.project-docs/decisions/2026-12-26-agent-objects.md
+
+AgentWorkspace lives in the app and binds working copies to the conversation,
+model route and working directory. NativeAgentAppControl adds the interactive
+catalog to the existing operation selector. AgentWorkTurn checks its generation,
+cancellation and optional AgentLiveTurn before applying results. AgentShot
+tracks the original pixels and a revisioned list of edits. AgentDraft retains
+text revisions. Each visible card resolves its own Shot from the session's
+bounded workspace and verifies the revision and job before editing. The
+whytap-shot-ocr helper can repeat local recognition in a fresh process.
+
+AgentLiveSession owns microphone and conversation lifetimes separately.
+AgentController connects the held voice shortcut to beginHold and endHold.
+During a hold, a pause of 21 quiet frames seals a phrase. Only confirmed
+speech can start work. The mic stays open across jobs until release, which
+drains queued audio and seals only a remaining phrase. The gesture monitor
+ignores tagged clicks and keystrokes from the Agent. A held key alone
+does not block actions. The text shortcut uses the same native turn machinery. TranscriptionSessionFactory.makeLive uses the selected
+Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
+AgentController routes held input and partial text to the usual Agent
+surface. VoiceOrbView observes LiveScreen and tints the processing ring
+blue only while the screen has a computer control grant.
+
+LiveSpeech skips common hesitations and carries short unfinished phrases
+only within the same input, route, share and app. NativeAgentProvider can
+end spoken input with keep_listening before any tool or search. A silent
+turn neither starts a local history row nor appends a conversation pair.
+AskResponseStore defers replacing a result until the first material event.
+LiveAnswerStack reuses the existing renderer for two cards. Partial speech
+uses the newest question line. LiveCardContext samples visibility in AppKit
+and passes temporary references after the stable prompt. Only IDs offered
+for this conversation can be dismissed on a valid terminal reply.
+
+AgentLiveTurn binds one job to the conversation and its optional share.
+With Computer Use allowed, a direct UI instruction or the use_computer
+tool can attach the display during this same job. AgentLiveSession verifies
+the setting, route, target app and permissions. NativeAgentProvider keeps
+the conversation ID, object scope, tool results and additional utterances.
+A correction disarms stale tool proposals. An automatic share expires at
+completion. Further gestures can resume the same text conversation and
+editable objects without reusing the previous display grant.
+
+LiveDisplayStream owns the video-only SCStream. LiveScreenRequest builds
+a transient request with the current Computer Use view or the manual
+share's bounded command views and one later update. NativeAgentPromptCache
+keeps the instructions and tools stable ahead of object references and
+images. A conversation UUID scopes cache routing where supported. Diagnostic
+events count provider-reported reads and writes separately.
+
+LiveMacLaunch recognizes a single app-opening command in a current Live
+request. NativeAgentProvider checks the action policy before taking this
+local path. It records the reply in the same conversation. Both this path
+and the model's app tool use AgentMacAccess to resolve a browser through
+Launch Services and check the running application's identity.
+
+AgentMacAccess and AgentMacWindow revalidate the front app, window and
+one-use controls. Computer Use focuses a web input, checks the live
+request and the field again, then writes once. Only the readback can
+repeat. Outside Computer Use, acting on a control requires review.
+LiveMacContext retains exact field values and the frame shown to the
+model during this share. For left_click, right_click, scroll and text_pc,
+Whytap prepares a one-use window reference while the model processes
+the image. text_user ends the turn in Whytap. A click goes through the same
+authorization and result checks as an inspected control. LiveMacPointer
+checks a proposed point against that image and the current shared display
+before a system-wide hit test. Scroll sends a wheel event at the selected
+point and checks the next frame for a visible change. Positive dy moves
+down the document and negative dy moves up.
+Revoking the share clears the context and
+cancels the attached job. Connector permissions are independent.
+See the [Live decision](../.project-docs/decisions/2026-12-26-agent-live.md)
+and [Computer Use decision](../.project-docs/decisions/2026-12-26-live-mac.md).
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets every operation of the
 plugin (AppControlMCPServer.pluginTools) through ONE strict tool, whytap, with two
@@ -2996,12 +3067,13 @@ is assigned with typesInTextFields (current layout, UCKeyTranslate). Both need
 the exact current value as expected; lines "Toolbox + Shot", "Toolbox −
 Monitor", "Hotkey: Shot — ⌥S", joined as "Toolbox + Shot · ⌥F (no longer
 types “<character>” in text fields)" in one turn; repeats are quiet. Descriptions call
-them hover tools / quick actions / Toolbox / menu. For a task a Whytap tool
-does, the Agent reads whytap_toolbox_get (HoverToolRegistry descriptions) and
-only suggests the tool with its current hotkey ("Press ⌥S — that's Shot"),
-or the hover/search and an offer to set one; never ⇧⌘3/⇧⌘4 or
-capture_screen for a screenshot; no operation opens or starts a tool. WHY:
+them hover tools / quick actions / Toolbox / menu. For how-to questions the Agent
+can read whytap_toolbox_get and give the current hotkey. For direct requests
+the interactive native Agent uses whytap_features to find the relevant
+operation, including whytap_shot_capture for editable screenshots.
+The external hotkey and Toolbox contracts stay unchanged. WHY:
 .project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md
+.project-docs/decisions/2026-12-26-agent-objects.md
 Every hotkey (Agent and `whytap mcp`, AppControlHotkeys): whytap_hotkeys_get
 lists each Settings → Hotkeys row (dropVoice, agentText, agentVoice,
 googleText, googleVoice, meetingRecord, linkInsert/Open/Next/Previous,

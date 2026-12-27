@@ -94,7 +94,7 @@ final class HelpWindowControllerTests: XCTestCase {
         )))
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Agent — voice",
-            detail: "Right Option — hold voice command.",
+            detail: "Right Option — hold to speak. Whytap Agent acts on pauses. Release to stop listening.",
             iconName: "waveform",
             prefix: nil,
             contents: [.prefixedGlyph(prefix: "right", glyph: HotkeyGlyph.option, accessibilityLabel: "Right Option key")]

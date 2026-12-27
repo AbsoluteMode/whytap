@@ -68,6 +68,101 @@ model, without a card. Whytap may ask for **Screen Recording** permission. Scree
 questions work with file edits and commands off. Background To-do checks cannot
 take images.
 
+## Live conversation
+
+Choose **Whytap Agent**. Set up speech recognition in **Keys & models**.
+The **Agent voice** choice under **Advanced** controls speech recognition.
+
+- Hold **Right Command** and speak. A short pause lets Whytap Agent
+  start a confirmed command while you keep holding the key. You can
+  give another command, correct the current task or ask about the result.
+  The Agent replies in text and keeps the conversation and working object.
+- Release to stop listening. Whytap finishes any last phrase and lets
+  work continue. Hold again to resume the conversation.
+- Tap **Right Command** to type. Return submits and Escape cancels.
+  Opening the field during a task interrupts pending work.
+
+Pause between thoughts. Whytap ignores common hesitation sounds. The
+Agent can wait for the rest of a sentence or stay quiet for an aside.
+When you speak again, the words appear in the question line while you
+read the answer. Two results can stay on screen together. Try “Why 700?”
+to keep the amount and see the calculation, then “Hide the first answer”.
+The Agent can also dismiss a result you acknowledged or replaced. Closing
+a card leaves its saved answer in local Agent history.
+
+With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
+open the default browser locally. Ask for Safari by name to open Safari.
+The reply distinguishes an app that came to the front from one that opened
+in the background.
+
+### Computer Use
+
+Turn on **Allow file edits and commands** and **Computer Use** in
+**Settings → Features → Agent**. Computer Use starts off on a new Mac.
+Choose a model that supports tools and images. Allow Whytap to use
+Accessibility and Screen Recording in macOS. If macOS asks for access
+during a request, grant it and try the request again.
+
+**The Agent can click Send, Save or Publish without another prompt.**
+Stay at your Mac. Close private windows on the display where Whytap
+appears. A speech recognition error or misleading page can affect a step.
+
+1. Open a page on that display. Hold **Right Command**, say “Take the
+   total from the last invoice and put it in Amount on the form”, then pause.
+2. The Agent ring turns blue when the Agent takes control of the Mac.
+   The Agent can click either mouse button, scroll, read visible controls
+   and type into a focused field. Try “Scroll down in the chat on the
+   right” or “Scroll up in the invoice”. The reply stays in Whytap.
+3. Keep holding to add “Use the December invoice” or ask to submit the form.
+   Say “Wait” to interrupt pending work. An action already performed cannot
+   be undone this way.
+4. The automatic share ends with the task and the ring resumes its usual
+   appearance. Follow up in the same conversation.
+
+Saying “stop” or “стоп” alone ends the conversation once recognized.
+A failed transcription ends the session. Holding the shortcut again starts
+a new take. Drop, switching providers, lock and sleep also stop the session.
+See [privacy](privacy.md#live-conversations-and-editable-results) for
+details about what goes to a provider.
+
+## Keep working on a result
+
+Use the built-in Agent with **Allow file edits and commands** enabled. Ask “Take a screenshot and
+circle the sentence about Opus”, then “Move that circle to the last line”
+and “Save it in Downloads”. The same screenshot stays in use. Click its
+preview to enlarge it. Undo, redo, copy and save are also available on the card.
+
+Ask for “the screenshot on my clipboard” to read what is there now, or “the
+last image in clipboard history” to find a saved image after copying something
+else. These requests have different sources. An image that was never saved
+and is no longer on the clipboard cannot be recovered from a closed window.
+
+You can also revise a draft, translate it, open a meeting note and save its
+revised text back to that meeting. Other actions include local calendar
+edits, inspecting dashboards and opening a Whytap tool or settings page.
+Connected calendar events are read-only here. A catalog entry may only open
+the relevant page. Privacy grants, credentials and quitting stay manual.
+Opening an app, taking a screenshot and working on the in-memory copy can
+happen without an approval card. Check a preview before exporting it.
+
+## Work in an app on the Mac
+
+Ask “Open Notes”, then “Find the New Note button in Notes and press it”.
+The Agent can open an installed app by name. For other steps, it can inspect
+the front window using macOS Accessibility. It can press or focus supported
+controls, change a value or replace the text of an editable field. Check
+the app, window, control and any replacement text on the approval card.
+Outside **Computer Use**, each control action requires review, even with Bypass
+enabled. The direct mode covers only its Mac tools. Connector and other
+tool approvals keep their own rules.
+
+If the app or its controls changed, ask the Agent to check again. A control
+may be unavailable to Accessibility. Password entry and changing macOS
+permissions are outside these actions. The Agent can find an embedded app
+and open a privacy pane so you can grant access yourself. After a submission,
+the Agent checks the visible result. A button press alone cannot establish
+that a message reached its destination.
+
 ## The Agent asks before it acts
 
 Whytap normally lets the Agent read files, web pages and messages without

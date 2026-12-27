@@ -403,8 +403,15 @@ final class AskResponseStore: ObservableObject {
 
     @discardableResult
     func saveLiveAnswer(session: String, closing: Set<String>, local: Bool = false) -> LiveAnswerCard? {
-        guard streamCompleted, status == .ready, pendingPermission == nil, let turn = answerTurnID,
-              !streamingText.isEmpty || !blocks.isEmpty else { return nil }
+        guard streamCompleted, status == .ready, pendingPermission == nil, let turn = answerTurnID else { return nil }
+        // A verified action adds a reply to the conversation without a
+        // new card. Existing cards must still refer to their own replies.
+        if actionCompleted, !local {
+            for card in liveCards where card.session == session {
+                if let age = card.turnsAgo { card.turnsAgo = age + 1 }
+            }
+        }
+        guard !streamingText.isEmpty || !blocks.isEmpty else { return nil }
         let shot = AgentWorkspace.installed?.preview.flatMap { $0.turn == turn ? $0.id : nil }
         let snapshot = AskResponseStore()
         snapshot.showAnswer(from: self)

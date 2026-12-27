@@ -124,8 +124,13 @@ extension AgentMacAccess {
         return (app, active)
     }
 
+    enum LaunchResult {
+        case foreground(String)
+        case notice(String)
+    }
+
     func openLocally(_ request: LiveMacLaunch, turn: AgentWorkTurn,
-                     options: AgentRunOptions, progress: (String) -> Void) async throws -> String? {
+                     options: AgentRunOptions, progress: (String) -> Void) async throws -> LaunchResult? {
         guard let live = turn.liveTurn, live == options.liveTurn, !live.usingMac || live.computer != nil,
               options.allowActions, turn.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
               options.interruptedUtterance == nil, !live.hasAddition else { return nil }
@@ -140,14 +145,14 @@ extension AgentMacAccess {
             // “Open the form” and other page instructions are not launch failures.
             if code == "app_match" && !browser && request.name != "Safari" { return nil }
             if browser {
-                return ru ? "Не нашёл браузер по умолчанию. Проверь выбор браузера в настройках macOS."
-                          : "No default browser found. Check your default browser in System Settings."
+                return .notice(ru ? "Не нашёл браузер по умолчанию. Проверь выбор браузера в настройках macOS."
+                          : "No default browser found. Check your default browser in System Settings.")
             }
             if code == "ambiguous_app" {
-                return ru ? "Нашёл несколько приложений с этим именем. Какое открыть?" : "Several apps have this name. Which one should I open?"
+                return .notice(ru ? "Нашёл несколько приложений с этим именем. Какое открыть?" : "Several apps have this name. Which one should I open?")
             }
             if code != "app_match" { return nil }
-            return ru ? "Не нашёл Safari в приложениях macOS." : "Safari was not found on this Mac."
+            return .notice(ru ? "Не нашёл Safari в приложениях macOS." : "Safari was not found on this Mac.")
         }
         try live.checkDelivery(route: .init(options))
         guard !live.hasAddition else { return nil }
@@ -155,13 +160,13 @@ extension AgentMacAccess {
         progress(ru ? "Открываю \(title)" : "Opening \(title)")
         do {
             let (app, active) = try await open(candidate, turn: turn, standalone: true)
-            if active { return ru ? "Открыл \(app.name)." : "Opened \(app.name)." }
-            return ru ? "\(app.name) запущен, но его окно не вышло на передний план."
-                      : "\(app.name) is running, but its window did not come to the front."
+            if active { return .foreground(ru ? "Открыл \(app.name)." : "Opened \(app.name).") }
+            return .notice(ru ? "\(app.name) запущен, но его окно не вышло на передний план."
+                      : "\(app.name) is running, but its window did not come to the front.")
         } catch is CancellationError { throw CancellationError() }
         catch {
             try turn.validate()
-            return ru ? "macOS не подтвердила открытие \(title)." : "macOS did not confirm opening \(title)."
+            return .notice(ru ? "macOS не подтвердила открытие \(title)." : "macOS did not confirm opening \(title).")
         }
     }
 }

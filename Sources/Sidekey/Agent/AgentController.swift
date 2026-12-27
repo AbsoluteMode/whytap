@@ -918,27 +918,11 @@ final class AgentController: ObservableObject {
         handleTap()
     }
 
-    /// External trigger for the voice flow normally driven by the
-    /// Right Cmd hold gesture. Routes through `handleHoldStart()` so
-    /// snapshot capture, voice-session start, telemetry and AppState
-    /// transitions run identically to a real hold. Since a click is
-    /// point-in-time (no key-up event to bracket the recording), the
-    /// turn closes via `AgentVoiceSession.onAutoStop` at max duration —
-    /// same path the Carbon hold uses when the user keeps the key
-    /// down past the cap. Wired by the Dynamic Island toolbar's
-    /// voice-agent slot.
+    /// An explicit start and stop bracket the same input as a shortcut.
     func triggerVoiceAgent() {
-        handleHoldStart(keyHeld: false)
+        handleHoldStart()
     }
 
-    /// External trigger for the voice-flow termination normally driven
-    /// by the Right Cmd hold release. Routes through `handleHoldEnd()`
-    /// so the stop -> transcribe -> agent path runs identically to
-    /// a real hold release. Lets the Dynamic Island agent mini-orb act
-    /// as a toggle: first click starts the session via
-    /// `triggerVoiceAgent()`, second click ends + submits via this
-    /// method (without waiting for `AgentVoiceSession.onAutoStop`'s
-    /// max-duration cap).
     func triggerVoiceAgentEnd() {
         Task { @MainActor in
             await handleHoldEnd()
@@ -1058,8 +1042,15 @@ final class AgentController: ObservableObject {
         }
         if liveSession.pushToTalk, liveSession.job == nil {
             switch phase {
-            // A pause under a held key is not the end of the recording.
-            case .connecting, .listening, .hearing, .transcribing where liveSession.held:
+            case .transcribing where !liveSession.held:
+                // A reply may have arrived midway through this follow-up.
+                // Only switch an existing recording UI to transcription.
+                guard state == .voiceRecording else { return }
+                if !responseStore.streamCompleted { responseStore.markLocalStatus(.transcribing) }
+                setAgentPhase(.transcribing)
+                return
+            // Keep the recording visible across pauses in either shortcut mode.
+            case .connecting, .listening, .hearing, .transcribing:
                 // The ring follows the live mic. The answer's own status
                 // stays ready, so the renderer keeps both results in place.
                 if state != .voiceRecording || AppState.shared.agentPhase == .transcribing {
@@ -1067,13 +1058,6 @@ final class AgentController: ObservableObject {
                     setAgentPhase(.voiceRecording)
                     state = .voiceRecording
                 }
-                return
-            case .transcribing:
-                // A reply may have arrived midway through this follow-up.
-                // Only switch an existing recording UI to transcription.
-                guard state == .voiceRecording else { return }
-                if !responseStore.streamCompleted { responseStore.markLocalStatus(.transcribing) }
-                setAgentPhase(.transcribing)
                 return
             default: break
             }
@@ -1388,11 +1372,12 @@ final class AgentController: ObservableObject {
         submitTextQuery(text, snapshot: snapshot)
     }
 
-    private func handleHoldStart(triggerGesture: String = "hold", keyHeld: Bool = true) {
-        // Only an actual hold has a matching hardware release. Orb and tap
-        // toggles keep their own stop gestures. Never reset a running job
-        // when the user holds the key to add a direction.
-        if keyHeld, triggerGesture == "hold", let liveSession, canUseLive, !textInputActive {
+    // A gesture decides when the microphone opens and closes. All native
+    // voice input delivers confirmed phrases while the mic is still open.
+    // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+    private func handleHoldStart() {
+        guard !textInputActive else { return }
+        if let liveSession, canUseLive {
             if !liveSession.active {
                 invalidateCurrentStream()
                 if responseStore.currentLiveCard?.session != agentSessionStore.sessionID(for: .native)
@@ -1542,7 +1527,13 @@ final class AgentController: ObservableObject {
         case noop
     }
 
-    static func agentVoiceTapRoute(state: AgentControllerState) -> AgentVoiceTapRoute {
+    static func agentVoiceTapRoute(state: AgentControllerState, liveInputOpen: Bool? = nil) -> AgentVoiceTapRoute {
+        // An answer, a tool or a pending approval can put the controller in
+        // .executing while the microphone is still listening. The next tap
+        // always closes that input, leaving the work to finish.
+        if state != .textInput, let liveInputOpen {
+            return liveInputOpen ? .stopVoiceCapture : .startVoiceCapture
+        }
         switch state {
         case .voiceRecording: return .stopVoiceCapture
         case .idle:           return .startVoiceCapture
@@ -1551,10 +1542,13 @@ final class AgentController: ObservableObject {
         }
     }
 
-    private func handleVoiceTap() async {
-        switch Self.agentVoiceTapRoute(state: state) {
+    func handleVoiceTap() async {
+        // A completed reply can leave .executing on the controller after
+        // the Live session ends. The next tap must still open the mic.
+        let inputOpen = liveSession.flatMap { $0.active || canUseLive ? $0.held : nil }
+        switch Self.agentVoiceTapRoute(state: state, liveInputOpen: inputOpen) {
         case .startVoiceCapture:
-            handleHoldStart(triggerGesture: "tap")
+            handleHoldStart()
         case .stopVoiceCapture:
             await handleHoldEnd()
         case .noop:

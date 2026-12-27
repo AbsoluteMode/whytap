@@ -55,6 +55,8 @@ final class AgentLiveSession: ObservableObject {
     private(set) var session: UUID?
     private var microphoneID: UUID?
     private(set) var pushToTalk = false
+    /// The voice input is open between start and stop, including two taps
+    /// in Toggle mode. It does not track the keyboard's physical flags.
     private(set) var held = false {
         didSet {
             guard held != oldValue else { return }
@@ -236,8 +238,7 @@ final class AgentLiveSession: ObservableObject {
         if owner === controller, active || phase != .off { stop() }
     }
 
-    // The key owns the microphone, not the lifetime of a command. Each
-    // complete phrase may start work or steer it before the key comes up.
+    // Each complete phrase may start or steer work until the user ends input.
     func beginHold(selection: String? = nil) {
         guard !typing, !held else { return }
         // A Drop take owns the microphone. Leave the running task alone.

@@ -65,6 +65,8 @@ final class LiveAnswerCardTests: XCTestCase {
         XCTAssertEqual(store.chatTitle, "Открой настройки")
         XCTAssertTrue(store.streamingText.isEmpty)
         XCTAssertNil(store.saveLiveAnswer(session: "a", closing: []))
+        XCTAssertEqual(first.turnsAgo, 1)
+        XCTAssertEqual(store.liveCards.map { $0.id }, [first.id])
     }
 
     func testLocalShortcutsDoNotShiftTheModelHistory() async throws {

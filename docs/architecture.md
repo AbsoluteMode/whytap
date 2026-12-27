@@ -2969,25 +2969,27 @@ bounded workspace and verifies the revision and job before editing. The
 whytap-shot-ocr helper can repeat local recognition in a fresh process.
 
 AgentLiveSession owns microphone and conversation lifetimes separately.
-AgentController connects the held voice shortcut to beginHold and endHold.
-During a hold, a pause of 21 quiet frames seals a phrase. Only confirmed
-speech can start work. The mic stays open across jobs until release, which
-drains queued audio and seals only a remaining phrase. The gesture monitor
+AgentController routes Hold, Toggle and explicit voice start and stop
+through beginHold and endHold. The held flag tracks open voice input.
+Toggle reads that flag even as the controller switches to executing.
+A pause of 21 quiet frames seals a phrase. Only confirmed speech can
+start work. The mic stays open across jobs until the user stops input.
+Stopping drains queued audio and seals only a remaining phrase. The gesture monitor
 ignores tagged clicks and keystrokes from the Agent. A held key alone
 does not block actions. The text shortcut uses the same native turn machinery. TranscriptionSessionFactory.makeLive uses the selected
 Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
-IslandAgentFlowStore keeps a separate recording surface for the whole
-hold. Its ticker follows the last 140 characters of the ordered transcript.
-Confirmed greetings and questions go to the Agent during the hold.
+IslandAgentFlowStore keeps a separate recording surface while listening.
+Its ticker follows the last 140 characters of the ordered transcript.
+Confirmed greetings and questions go to the Agent while the mic is open.
 The response store presents text, plans and clarification questions as
 they arrive. The answer panel can be visible while answerControlsActive
 is false. Close and link shortcuts, keyboard focus and pending approval
-controls stay with their usual owners until the voice key is released.
+controls stay with their usual owners until voice input ends.
 VoiceOrbView reads the Live microphone level on animation ticks and tints
 the Orb blue only while the screen has a computer control grant.
 After the final speech drains, NativeAgentModel updates the key state in
 the latest spoken message at the next ordinary step. Completed commands
-are never submitted again on key-up.
+are never submitted again when the microphone closes.
 WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
 
 LiveSpeech skips common hesitations and carries short unfinished phrases

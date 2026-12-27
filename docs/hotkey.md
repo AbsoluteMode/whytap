@@ -129,13 +129,14 @@ Modifier glyphs and their VoiceOver pronunciations live on
 
 ## Agent input
 
-Hold the voice shortcut to talk to Whytap Agent. Pause briefly after
-each command. It can run while you keep holding the key. Speak again to
-steer the task or continue the conversation. The Orb and transcript stay
-visible throughout the hold. As you speak you can read two answers
+Use the voice shortcut to talk to Whytap Agent. In Hold mode, press
+and hold to speak and release to stop listening. In Toggle mode, press
+once to start and again to stop. In both modes a short pause lets the
+Agent answer or act while you keep talking. Speak again to steer the
+task. The Orb and transcript stay visible. You can read two answers
 together. Say “Hide the first answer” to dismiss just that
-card. An aside can pass without a reply. Releasing closes the mic
-and finishes only the last unfinished phrase. Work can continue.
+card. An aside can pass without a reply. Stopping input closes the mic
+and sends any remaining words once. Work can continue.
 Tap the text shortcut to type without opening a microphone. Both default
 to Right Command. Return submits. Escape cancels.
 

@@ -302,9 +302,19 @@ final class NativeAgentProvider: CLIProvider {
             }
             if let answer {
                 try work.validate()
-                try? conversation.append(user: prompt, assistant: answer, directory: directory)
+                // Preserve the actual app name for follow-ups. Only a verified
+                // foreground transition can finish with a check.
+                let event: AgentSSEEvent
+                switch answer {
+                case .foreground(let text):
+                    try? conversation.append(user: prompt, assistant: text, directory: directory)
+                    event = .actionCompleted
+                case .notice(let text):
+                    try? conversation.append(user: prompt, assistant: text, directory: directory)
+                    event = .finalAnswer(text: NativeAgentAppControl.markdownLiteral(text))
+                }
                 lock.withLock { sessionID = conversation.id }
-                continuation.yield(.finalAnswer(text: NativeAgentAppControl.markdownLiteral(answer)))
+                continuation.yield(event)
                 continuation.yield(.done(sources: []))
                 return
             }

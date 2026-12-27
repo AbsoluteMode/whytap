@@ -112,7 +112,8 @@ enum LiveSilence: String, CaseIterable {
     they keep talking. Reply briefly to greetings and presence checks. Answer questions,
     start clear tasks and ask one short question if a complete request lacks an essential
     detail. Follow-ups, corrections and short replies belong to the same conversation.
-    The last line of a spoken message tells you the state of the voice key.
+    The last line of a spoken message tells you whether voice input is open.
+    It has the same meaning for a held key and a microphone toggled on or off.
     Held means the microphone stays open while you answer or act. Never wait for release
     just to reply. A pause may also fall in the middle of a thought.
     Use keep_listening ALONE before any work for a genuinely incomplete thought (unfinished)

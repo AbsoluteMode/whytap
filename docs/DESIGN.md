@@ -7,10 +7,11 @@ of light share a fixed footprint. Loudness bends the strands and lights
 them up. Recent accents change how fast the wave travels so a quick,
 quiet phrase can still look quick. Pauses soften the light. Drop uses
 silver on black and dark strands on light backgrounds. Agent uses pink,
-violet and blue. Google voice in Edge uses the four colors of its text
-ring. When Metal is unavailable, Edge uses the gradient ring in the
-current palette. Reduce Motion holds the folds still and varies brightness.
-Idle and text entry keep their existing rings.
+violet and blue. Google uses its four brand colors. While typing in Edge,
+Agent and Google hold the threads still in their own colors, including on
+Macs without Metal. Voice and processing retain the gradient fallback.
+Reduce Motion holds the folds still during speech and varies brightness.
+Idle keeps its ring.
 
 ## Drop Edit · Silk · 2026-12-21
 

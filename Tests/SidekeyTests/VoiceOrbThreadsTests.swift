@@ -40,21 +40,76 @@ final class VoiceOrbThreadsTests: XCTestCase {
         }
     }
 
-    func testIdleTextAndNonEdgeRenderersAreUnchanged() {
-        for edge in [true, false] {
-            for mode: VoiceOrbMode in [.idle, .agentTextInputActive, .googleTextInputActive] {
-                let result = VoiceOrbView.composition(for: mode, inEdge: edge, library: {
-                    XCTFail("Idle and text must not load Metal")
-                    return nil
-                }())
-                XCTAssertEqual(result, mode == .idle ? .ring : .gradientRing)
+    func testEdgeTextPausesWithAndWithoutMetalAndResumesForVoiceAndProcessing() {
+        for google in [false, true] {
+            let text: VoiceOrbMode = google ? .googleTextInputActive : .agentTextInputActive
+            let voice: VoiceOrbMode = google ? .googleVoice : .agentVoice
+            for library: ShaderLibrary? in [.default, nil] {
+                for phase: AgentPhase in [.voiceRecording, .textInputActive, .voiceRecording,
+                                          .transcribing, .textInputActive, .executing] {
+                    let mode = IslandState.from(phase: .idle, agentPhase: phase)
+                        .orbMode(phase: .idle, agentPhase: phase, activeSourceIsGoogle: google)
+                    let result = VoiceOrbView.composition(for: mode, inEdge: true, library: library)
+                    XCTAssertEqual(result.isStill, phase == .textInputActive)
+                    if phase == .textInputActive {
+                        XCTAssertEqual(mode, text)
+                        XCTAssertFalse(mode.isVoiceDriven)
+                        XCTAssertEqual(result, .edgeText(library))
+                        XCTAssertEqual(VoiceOrbView.paletteFlavor(for: mode, isDarkBackground: true),
+                                       google ? .google : .pinkViolet)
+                    } else {
+                        XCTAssertEqual(mode, phase == .voiceRecording ? voice : .agentProcessing)
+                        XCTAssertEqual(result, library.map(VoiceOrbView.Composition.threads) ?? .gradientRing)
+                    }
+                }
             }
+        }
+    }
+
+    func testIdleAndNonEdgeRenderersAreUnchanged() {
+        for (mode, edge) in [(VoiceOrbMode.idle, true), (.idle, false),
+                             (.agentTextInputActive, false), (.googleTextInputActive, false)] {
+            let result = VoiceOrbView.composition(for: mode, inEdge: edge, library: {
+                XCTFail("Idle and non-Edge text must not load Metal")
+                return nil
+            }())
+            XCTAssertEqual(result, mode == .idle ? .ring : .gradientRing)
+            XCTAssertEqual(result.isStill, mode == .idle)
         }
         for mode: VoiceOrbMode in [.agentVoice, .agentProcessing, .dropVoice, .dropProcessing] {
             XCTAssertEqual(VoiceOrbView.composition(for: mode, library: .default), .threads(.default))
             XCTAssertEqual(VoiceOrbView.composition(for: mode, library: nil), .activeOrb)
         }
         XCTAssertEqual(VoiceOrbView.composition(for: .googleVoice, library: .default), .activeOrb)
+    }
+
+    func testEdgeTextSnapshotsWithoutMetalHaveBothPalettesAndScales() throws {
+        let frames = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/VoiceOrbFrames")
+        for palette in ["agent", "google"] {
+            for scale in [1, 2] {
+                let suffix = scale == 1 ? "" : "@2x"
+                let path = frames.appendingPathComponent("edge-text-\(palette)\(suffix).png")
+                let image = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: path)))
+                XCTAssertEqual(image.pixelsWide, 68 * scale)
+                XCTAssertEqual(image.pixelsHigh, 68 * scale)
+                XCTAssertEqual(image.colorAt(x: 0, y: 0)?.alphaComponent, 0)
+                XCTAssertEqual(image.colorAt(x: 34 * scale, y: 34 * scale)?.alphaComponent, 1)
+                var hasGreen = false
+                var hasBlue = false
+                for y in 0..<image.pixelsHigh {
+                    for x in 0..<image.pixelsWide {
+                        guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                              color.alphaComponent > 0.75 else { continue }
+                        hasGreen = hasGreen || color.greenComponent > max(color.blueComponent, color.redComponent) + 0.1
+                        hasBlue = hasBlue || color.blueComponent > color.greenComponent + 0.2
+                    }
+                }
+                XCTAssertEqual(hasGreen, palette == "google")
+                XCTAssertTrue(hasBlue)
+            }
+        }
     }
 
     func testPackagedShaderDrawsAllPalettesWithClearCorners() throws {
@@ -74,6 +129,25 @@ final class VoiceOrbThreadsTests: XCTestCase {
         if !FileManager.default.fileExists(atPath: url.path) { throw XCTSkip("No Metal compiler") }
         let library = try device.makeLibrary(URL: url)
         XCTAssertTrue(library.functionNames.contains("voiceThreads"))
+
+        let shader = ShaderLibrary(url: url)
+        // Compare to the selected still directly. The animated renderer's
+        // initial frame can vary with the host's Reduce Motion setting.
+        for palette: VoiceOrbView.PaletteFlavor in [.pinkViolet, .google] {
+            let fixed = VoiceOrbThreads.textFrame(library: shader, palette: palette)
+            let initial = Rectangle().fill(shader.voiceThreads(
+                .boundingRect, .float4(0.21 * Float.pi, 0.32, 0, 0),
+                .float3(14, 2, palette == .google ? 3 : 0)
+            ))
+            func pixels(_ view: some View) throws -> Data {
+                let renderer = ImageRenderer(content: view.frame(width: 57, height: 57)
+                    .environment(\.displayScale, 2))
+                renderer.scale = 2
+                let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            }
+            XCTAssertEqual(try pixels(fixed), try pixels(initial))
+        }
 
         for palette: VoiceOrbView.PaletteFlavor in [.pinkViolet, .adaptiveWhite, .adaptiveBlack, .google] {
             let view = VoiceOrbThreads(

@@ -25,9 +25,7 @@ enum VoiceOrbMode: Equatable {
     case dropProcessing
     case agentVoice
     case agentProcessing
-    /// Agent text-input panel is on screen: render a gradient ring (not a
-    /// filled orb) so the user has a clear "I am here, I am listening for
-    /// text, no request in flight yet" affordance.
+    /// The composer is waiting for keyboard input. No request is in flight.
     case agentTextInputActive
     case googleVoice
     case googleTextInputActive
@@ -77,9 +75,10 @@ enum VoiceOrbMode: Equatable {
 /// - Edge uses woven light for all voice and processing modes, or the
 ///   gradient ring if Metal is unavailable. Other surfaces retain the
 ///   BlobShape stack for Google and for builds without the shader.
-/// - Text input keeps the gradient ring and idle keeps the adaptive outline.
+/// - Edge text entry holds the threads still, using the same bundled frame
+///   without Metal. Other text surfaces keep their rotating gradient.
 ///
-/// One TimelineView drives each surface and pauses at idle.
+/// One TimelineView drives each surface and pauses at idle and in Edge text entry.
 struct VoiceOrbView: View {
     /// Orb diameter in points. Maxim's 30% vertical-shrink directive
     /// («всю рамку правую + карточки уменьшить по вертикали») applied
@@ -117,6 +116,14 @@ struct VoiceOrbView: View {
         case gradientRing
         case activeOrb
         case threads(ShaderLibrary)
+        case edgeText(ShaderLibrary?)
+
+        var isStill: Bool {
+            switch self {
+            case .ring, .edgeText: true
+            case .gradientRing, .activeOrb, .threads: false
+            }
+        }
     }
 
     /// Which colour palette to apply. Independent from `Composition` so
@@ -145,7 +152,7 @@ struct VoiceOrbView: View {
         case .idle:
             return .ring
         case .agentTextInputActive, .googleTextInputActive:
-            return .gradientRing
+            return inEdge ? .edgeText(library()) : .gradientRing
         case .googleVoice where !inEdge:
             return .activeOrb
         case .dropVoice, .dropProcessing, .agentVoice, .agentProcessing, .googleVoice:
@@ -252,7 +259,7 @@ struct VoiceOrbView: View {
     @State private var timeReference: TimeInterval? = nil
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: mode == .idle || reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: composition.isStill || reduceMotion)) { context in
             // Reduced Motion: pin the timeline so the orb stops breathing
             // and rotating. The orb still appears, it just stops animating.
             //
@@ -276,6 +283,12 @@ struct VoiceOrbView: View {
                 case .ring:
                     idleRing(palette: palette)
                         .transition(.opacity)
+                case .edgeText(let library):
+                    if let library {
+                        VoiceOrbThreads.textFrame(library: library, palette: palette)
+                    } else {
+                        VoiceOrbThreads.TextSnapshot(palette: palette)
+                    }
                 case .gradientRing:
                     gradientRing(time: time, palette: palette)
                         .opacity(mode.isVoiceDriven ? 0.72 + 0.28 * Double(energy) : 1)
@@ -307,6 +320,12 @@ struct VoiceOrbView: View {
             .mask(softHaloMask)
             .animation(.easeInOut(duration: 0.22), value: mode)
             .animation(.easeInOut(duration: 0.30), value: palette)
+            .transaction { transaction in
+                if case .edgeText = composition {
+                    transaction.animation = nil
+                    transaction.disablesAnimations = true
+                }
+            }
             .allowsHitTesting(false)
         }
         .onAppear {

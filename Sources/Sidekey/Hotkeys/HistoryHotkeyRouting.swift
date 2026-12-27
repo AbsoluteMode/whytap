@@ -28,15 +28,35 @@ enum HistoryHotkeyRouting {
         return combo.cgEventFlags.intersection(SpaceHoldMonitor.functionalModifierMask)
     }
 
+    /// The Drop tap and History's local monitor must agree on the exact chord.
+    /// Ignore the held gesture only after matching any registered Carbon shortcut.
+    static func togglesSelection(_ code: CGKeyCode, modifiers: CGEventFlags) -> Bool {
+        modifiers == .maskCommand && (Int(code) == kVK_Return || Int(code) == kVK_ANSI_KeypadEnter)
+    }
+
+    /// Keep Command held between marks. Only vertical arrows accept it.
+    static func rowStep(_ code: CGKeyCode, modifiers: CGEventFlags) -> Int? {
+        guard modifiers.isEmpty || modifiers == .maskCommand else { return nil }
+        switch Int(code) {
+        case kVK_DownArrow: return 1
+        case kVK_UpArrow: return -1
+        default: return nil
+        }
+    }
+
     static func ownsPress(_ code: CGKeyCode, flags: CGEventFlags, isRepeat: Bool,
                           heldDropModifiers: CGEventFlags = []) -> Bool {
         let modifiers = flags.intersection(SpaceHoldMonitor.functionalModifierMask)
         if let combo = registered.withLock({ $0 }), combo.keyCode == code, combo.cgEventFlags == modifiers {
             return !isRepeat
         }
-        guard modifiers.subtracting(heldDropModifiers).isEmpty, isKey else { return false }
+        guard isKey else { return false }
+        let effective = modifiers.subtracting(heldDropModifiers)
+        if togglesSelection(code, modifiers: effective) { return !isRepeat }
+        if rowStep(code, modifiers: effective) != nil { return true }
+        guard effective.isEmpty else { return false }
         switch Int(code) {
-        case kVK_LeftArrow, kVK_RightArrow, kVK_DownArrow, kVK_UpArrow: return true
+        case kVK_LeftArrow, kVK_RightArrow: return true
         case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Escape: return !isRepeat
         default: return false
         }

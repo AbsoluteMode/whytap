@@ -30,10 +30,10 @@ final class HistoryNavigationHintsTests: XCTestCase {
         defer { keys.stop() }
         keys.update(mode: .drop, cards: rows)
         XCTAssertEqual(keys.activeCard, rows.first)
-        XCTAssertFalse(keys.handle(keyCode: 125, modifiers: .command))
+        XCTAssertFalse(keys.handle(keyCode: 125, modifiers: [.command, .shift]))
         XCTAssertTrue(keys.handle(keyCode: 126))
         XCTAssertNil(keys.pressedKey)
-        XCTAssertTrue(keys.handle(keyCode: 125))
+        XCTAssertTrue(keys.handle(keyCode: 125, modifiers: .command))
         XCTAssertEqual(keys.pressedKey, HistoryNavigationHints.down)
         XCTAssertTrue(keys.handle(keyCode: 125, isRepeat: true))
         XCTAssertEqual(keys.activeCard, rows.last)
@@ -118,12 +118,14 @@ final class HistoryNavigationHintsTests: XCTestCase {
     func testPulseExpiresAndOnlyTheOwningWindowClearsItEarly() {
         let panel = NSPanel(contentRect: .zero, styleMask: .nonactivatingPanel, backing: .buffered, defer: true)
         panel.isReleasedWhenClosed = false
+        let otherWindow = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        otherWindow.isReleasedWhenClosed = false
         let keys = HistoryHoverKeyMonitor()
         keys.start { $0 === panel }
-        defer { keys.stop(); panel.close() }
+        defer { keys.stop(); panel.close(); otherWindow.close() }
         keys.update(mode: .drop, cards: rows)
         XCTAssertTrue(keys.handle(keyCode: 125))
-        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: otherWindow)
         XCTAssertEqual(keys.pressedKey, HistoryNavigationHints.down)
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: panel)
         XCTAssertNil(keys.pressedKey)
@@ -231,7 +233,7 @@ extension HistoryNavigationHintsTests {
                 let scale = CGFloat(image.pixelsWide) / host.bounds.width
                 var tinted = 0
                 for y in Int(20 * scale)..<Int(253 * scale) {
-                    let right = y < Int(55 * scale) ? 315 : 132
+                    let right = y < Int(55 * scale) || name.hasPrefix("marked-") ? 315 : 132
                     for x in Int(18 * scale)..<Int(CGFloat(right) * scale) {
                         guard let pixel = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                         if pixel.blueComponent - pixel.redComponent > 0.10 { tinted += 1 }
@@ -305,5 +307,36 @@ extension HistoryNavigationHintsTests {
         try click(272, expect: clipboard[0])  // Clipboard title
         try click(102, expect: agents[0])     // Agent title
         XCTAssertEqual(pastes, [[agents[0]]])
+
+        // Mark out of display order. The focus bar stays independent of the
+        // numbered badges, even as the first badge is removed and restored.
+        for _ in 0..<2 { XCTAssertTrue(keys.handle(keyCode: 125)) }
+        XCTAssertTrue(keys.handle(keyCode: 36, modifiers: .command))
+        for _ in 0..<2 { XCTAssertTrue(keys.handle(keyCode: 126)) }
+        XCTAssertTrue(keys.handle(keyCode: 76, modifiers: [.command, .numericPad]))
+        XCTAssertTrue(keys.handle(keyCode: 125))
+        settle(0.21)
+        XCTAssertEqual(keys.selectedCards(), [agents[2], agents[0]])
+        XCTAssertEqual(keys.keyboardFocus, agents[1])
+        try snapshot("marked-two", duringPress: true)
+        XCTAssertTrue(keys.handle(keyCode: 125))
+        XCTAssertTrue(keys.handle(keyCode: 36, modifiers: .command))
+        settle(0.21)
+        XCTAssertEqual(keys.selectedCards(), [agents[0]])
+        XCTAssertEqual(keys.keyboardFocus, agents[2])
+        try snapshot("marked-one", duringPress: true)
+        XCTAssertTrue(keys.handle(keyCode: 36, modifiers: .command))
+        XCTAssertTrue(keys.handle(keyCode: 124))
+        settle()
+        XCTAssertTrue(keys.handle(keyCode: 76, modifiers: [.command, .numericPad]))
+        XCTAssertTrue(keys.handle(keyCode: 124))
+        settle()
+        XCTAssertTrue(keys.handle(keyCode: 36, modifiers: .command))
+        let marked = [agents[0], agents[2], drops[0], clipboard[0]]
+        XCTAssertEqual(keys.selectedCards(), marked)
+        XCTAssertEqual(pastes, [[agents[0]]])
+        XCTAssertTrue(keys.handle(keyCode: 36))
+        settle()
+        XCTAssertEqual(pastes, [[agents[0]], marked])
     }
 }

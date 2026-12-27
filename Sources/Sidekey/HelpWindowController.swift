@@ -200,11 +200,17 @@ enum HelpWindowContent {
                 iconName: "arrow.right", prefix: nil, contents: [.text("→")]
             ),
             HelpHotkeyRowSpec(
+                title: "History — select",
+                detail: "Hold Command and press Return or keypad Enter to mark or unmark an entry. Command-click works too.",
+                iconName: "checkmark.circle", prefix: nil,
+                contents: [.text(HotkeyGlyph.command), HistoryNavigationHints.enter]
+            ),
+            HelpHotkeyRowSpec(
                 title: "History — paste",
-                detail: "Press Return or keypad Enter to paste into the previous app. ⌘-click entries to paste them in order.",
+                detail: "Paste marked entries in order into the previous app, or paste the current entry if none are marked.",
                 iconName: "return",
                 prefix: nil,
-                contents: [.text("\u{21A9}")]
+                contents: [HistoryNavigationHints.enter]
             ),
             HelpHotkeyRowSpec(
                 title: "Help",

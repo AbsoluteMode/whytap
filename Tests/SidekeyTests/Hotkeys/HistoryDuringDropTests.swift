@@ -35,18 +35,33 @@ final class HistoryDuringDropTests: XCTestCase {
         XCTAssertEqual(down(kVK_ANSI_X, .maskAlternate, repeating: true), .swallow)
         XCTAssertEqual(down(kVK_ANSI_X, [.maskAlternate, .maskCommand]), .swallow)
         XCTAssertEqual(down(kVK_DownArrow), .swallow)
+        XCTAssertEqual(down(kVK_DownArrow, .maskCommand), .swallow)
         HistoryHotkeyRouting.setKey(true)
         XCTAssertEqual(down(kVK_ANSI_X), .swallow)
         XCTAssertEqual(down(kVK_Space, repeating: true), .swallow)
         XCTAssertEqual(down(kVK_DownArrow, [.maskSecondaryFn, .maskNumericPad]), .passThrough)
         XCTAssertEqual(down(kVK_UpArrow, repeating: true), .passThrough)
+        for code in [kVK_UpArrow, kVK_DownArrow] {
+            XCTAssertEqual(down(code, [.maskCommand, .maskSecondaryFn, .maskNumericPad]), .passThrough)
+            XCTAssertEqual(down(code, .maskCommand, repeating: true), .passThrough)
+            for extra: CGEventFlags in [.maskShift, .maskAlternate, .maskControl] {
+                XCTAssertEqual(down(code, [.maskCommand, extra]), .swallow)
+            }
+        }
         XCTAssertEqual(down(kVK_LeftArrow, .maskCommand), .swallow)
+        XCTAssertEqual(down(kVK_RightArrow, .maskCommand), .swallow)
         XCTAssertEqual(down(kVK_Return), .passThrough)
         XCTAssertEqual(down(kVK_Return, repeating: true), .swallow)
+        for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
+            XCTAssertEqual(down(code, [.maskCommand, .maskNumericPad]), .passThrough)
+            XCTAssertEqual(down(code, .maskCommand, repeating: true), .swallow)
+            XCTAssertEqual(down(code, [.maskCommand, .maskShift]), .swallow)
+        }
         XCTAssertEqual(down(kVK_Escape), .passThrough)
         HistoryHotkeyRouting.setKey(false)
         XCTAssertEqual(down(kVK_Escape, repeating: true), .swallow)
         XCTAssertEqual(down(kVK_Return), .swallow)
+        XCTAssertEqual(down(kVK_Return, .maskCommand), .swallow)
         HistoryHotkeyRouting.setShortcut(.init(keyCode: UInt32(kVK_ANSI_B), modifiers: UInt32(controlKey), keyTitle: "B"))
         XCTAssertEqual(down(kVK_ANSI_X, .maskAlternate), .swallow)
         XCTAssertEqual(down(kVK_ANSI_B, .maskControl), .passThrough)
@@ -170,7 +185,11 @@ extension HistoryDuringDropTests {
             XCTAssertEqual(down(code, .maskAlternate), .passThrough)
             XCTAssertEqual(down(code, []), .passThrough)
         }
-        XCTAssertEqual(down(kVK_Return, [.maskAlternate, .maskCommand]), .swallow)
+        XCTAssertEqual(down(kVK_DownArrow, [.maskAlternate, .maskCommand]), .passThrough)
+        XCTAssertEqual(down(kVK_UpArrow, [.maskAlternate, .maskCommand, .maskShift]), .swallow)
+        XCTAssertEqual(down(kVK_Return, [.maskAlternate, .maskCommand]), .passThrough)
+        XCTAssertEqual(down(kVK_ANSI_KeypadEnter, [.maskAlternate, .maskCommand, .maskNumericPad]), .passThrough)
+        XCTAssertEqual(down(kVK_Return, [.maskAlternate, .maskCommand, .maskControl]), .swallow)
         XCTAssertEqual(cancelled, 0)
         let row = HistoryStripCard.clipboard(.init(id: 1, createdAt: Date(), payload: .text("fixture")))
         func action(_ code: Int, _ flags: NSEvent.ModifierFlags) -> HistoryKeyAction {
@@ -178,11 +197,19 @@ extension HistoryDuringDropTests {
                                       modifiers: flags, heldDropModifiers: .maskAlternate)
         }
         XCTAssertEqual(action(kVK_DownArrow, .option), .move(1))
+        XCTAssertEqual(action(kVK_DownArrow, [.option, .command]), .move(1))
+        XCTAssertEqual(action(kVK_UpArrow, [.option, .command, .shift]), .pass)
         XCTAssertEqual(action(kVK_LeftArrow, .option), .switchSource(-1))
         XCTAssertEqual(action(kVK_Escape, .option), .clearSelection)
         XCTAssertTrue(HistoryKeyDecision.unmodified(.option, heldDropModifiers: .maskAlternate))
         XCTAssertFalse(HistoryKeyDecision.unmodified([.option, .shift], heldDropModifiers: .maskAlternate))
         XCTAssertEqual(action(kVK_Return, .option), .paste([row]))
+        XCTAssertEqual(action(kVK_Return, [.option, .command]), .toggleSelection)
+        XCTAssertEqual(action(kVK_ANSI_KeypadEnter, [.option, .command, .numericPad]), .toggleSelection)
+        XCTAssertEqual(action(kVK_Return, [.option, .command, .control]), .pass)
+        // A Command already held for Drop is not an extra selection gesture.
+        XCTAssertEqual(HistoryKeyDecision.action(keyCode: UInt16(kVK_Return), hovered: row, selection: [],
+                                                 modifiers: .command, heldDropModifiers: .maskCommand), .paste([row]))
         XCTAssertEqual(action(kVK_Return, [.option, .shift]), .pass)
         HistoryHotkeyRouting.setKey(false)
         XCTAssertEqual(down(kVK_ANSI_V, .maskCommand), .swallow)

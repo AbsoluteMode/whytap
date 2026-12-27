@@ -47,7 +47,9 @@ final class HelpWindowControllerTests: XCTestCase {
     func testHelpDoesNotAdvertiseOptionVForHistory() {
         let rows = HelpWindowContent.hotkeyRows
         XCTAssertFalse(rows.contains { $0.contents == [.text(HotkeyGlyph.option), .text("V")] })
-        XCTAssertTrue(rows.contains { $0.title == "History — paste" })
+        XCTAssertEqual(rows.first { $0.title == "History — select" }?.contents,
+                       [.text(HotkeyGlyph.command), HistoryNavigationHints.enter])
+        XCTAssertEqual(rows.first { $0.title == "History — paste" }?.contents, [HistoryNavigationHints.enter])
     }
 
     func testHelpWindowDocumentsEscapeCloseHotkey() {

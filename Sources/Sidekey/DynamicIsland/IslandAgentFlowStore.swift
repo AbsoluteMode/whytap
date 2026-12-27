@@ -409,9 +409,9 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Re-reads the response store (also wired to objectWillChange).
     func refreshFromResponseStore() {
         if heldTranscript != nil {
-            // Keep the output beside the transcript. An approval still needs
-            // its own controls and cannot accept the held shortcut as consent.
-            let show = hasAnswerContent && responseStore.displayedPermission == nil
+            // Review occupies the answer slot. The voice shortcut continues
+            // to own the Orb and can never count as permission.
+            let show = hasAnswerContent || responseStore.displayedPermission != nil
             if answerPanelVisible != show { answerPanelVisible = show }
         } else if responseStore.displayedPermission != nil || hasAnswerContent {
             // A terminal event (`done` / `error`) drives the controller

@@ -969,7 +969,7 @@ final class IslandPanel: NSPanel {
     /// the panel is on screen.
     private func subscribeToAgentAnswerEditingMonitor() {
         permissionObservation = agentFlow.responseStoreForViews.$pendingPermission
-            .combineLatest(agentFlow.responseStoreForViews.$approvalFeedback, agentFlow.$answerControlsActive)
+            .combineLatest(agentFlow.responseStoreForViews.$approvalFeedback, agentFlow.$answerPanelVisible)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncApproval() }
         agentAnswerVisibleCancellable = agentFlow.$answerControlsActive
@@ -986,7 +986,7 @@ final class IslandPanel: NSPanel {
 
     private func syncApproval() {
         let store = agentFlow.responseStoreForViews
-        let prompt = isShown && casePinID == nil && agentFlow.answerControlsActive ? store.actionablePermission : nil
+        let prompt = isShown && casePinID == nil && agentFlow.answerPanelVisible ? store.actionablePermission : nil
         guard approvalKeys.prompt != prompt || (prompt == nil && approvalFocusObservation != nil) else { return }
         if approvalFocusObservation != nil { stopApproval() }
         guard let prompt else { return }

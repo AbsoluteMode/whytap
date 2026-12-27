@@ -341,8 +341,9 @@ final class AgentApprovalFeedbackTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(130))
                 XCTAssertTrue(keys.handle(keyCode: HotkeyConfiguration.agentAccept.keyCode, flags: .option, repeating: false))
             } else {
-                let frame = try XCTUnwrap(bridge.regionFrame(.agentAnswer, in: window))
-                let point = CGPoint(x: frame.maxX - 38, y: frame.maxY - 30)
+                let id = IslandHoverHitTargetID(approval: keys.presentation.uuidString, affirmative: false)
+                let frame = try XCTUnwrap(bridge.targetFrame(id, in: window))
+                let point = CGPoint(x: frame.midX, y: frame.midY)
                 XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: false, allowsAnswer: true))
                 try await Task.sleep(for: .milliseconds(45))
                 try capture("pressed")

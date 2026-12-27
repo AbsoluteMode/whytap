@@ -10,16 +10,19 @@ import Foundation
 struct LiveMacView: Sendable {
     let id: String
     let bounds: CGRect
+    let target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
     let insert: (@Sendable (String) async throws -> Void)?
     let controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)?
     let perform: @Sendable (LiveMacPointer) async throws -> Void
 
     init(bounds: CGRect, id: String = UUID().uuidString,
+         target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
          insert: (@Sendable (String) async throws -> Void)? = nil,
          controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
          perform: @escaping @Sendable (LiveMacPointer) async throws -> Void) {
         self.id = id
         self.bounds = bounds
+        self.target = target
         self.insert = insert
         self.controlsAfterMiss = controlsAfterMiss
         self.perform = perform

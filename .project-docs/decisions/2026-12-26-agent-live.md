@@ -113,7 +113,7 @@ boundary. A failed audio write invalidates that utterance. The usage meter
 forwards the same evidence. On failure Live closes the microphone and offers
 a new attempt. This cannot detect words misheard by a speech model.
 
-Speech during a permission card, a correction such as “wait” or opening the
+A new instruction during review, a correction such as “wait” or opening the
 text field interrupts a job. Other speech extends the task as described in
 [Computer Use](2026-12-26-live-mac.md). Bind authorization to a session and job.
 Treat an interrupted request as quoted context for the next correction.

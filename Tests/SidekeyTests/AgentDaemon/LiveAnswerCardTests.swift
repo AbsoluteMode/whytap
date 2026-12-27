@@ -45,6 +45,37 @@ final class LiveAnswerCardTests: XCTestCase {
         XCTAssertNil(view(store).displayedRequest)
     }
 
+    func testCorrectionRetiresOnlyTheSupersededPlainAnswerWhenTheReplacementIsReady() async throws {
+        let store = AskResponseStore()
+        let reference = try await answer("Цена за месяц.", in: store, request: "Сколько это стоит?")
+        let question = "А у тебя есть доступ к моему гиту?"
+        let first = try await answer("Доступ не проверял.", in: store, request: question)
+        let correction = "Так а я же у тебя спрашиваю: есть у тебя доступ к моему гиту? А ты говоришь: «Я не проверял»."
+        store.reset(keepingLiveCards: true)
+        store.showTitle(correction)
+        XCTAssertEqual(store.visibleLiveCards.map(\.id), [reference.id, first.id])
+        let replacement = try await answer("Проверил доступ.", in: store, request: correction)
+        XCTAssertEqual(store.liveCards.map(\.id), [reference.id, replacement.id])
+        XCTAssertEqual(reference.turnsAgo, 2)
+        XCTAssertEqual(store.chatTitle, correction)
+        let latest = try await answer("Перепроверил.", in: store, request: correction)
+        XCTAssertEqual(store.liveCards.map(\.id), [reference.id, latest.id])
+        let comparison = try await answer("Обе версии.", in: store, request: "Сравни эти ответы. " + correction)
+        XCTAssertEqual(store.liveCards.map(\.id), [latest.id, comparison.id])
+    }
+
+    func testVoiceDismissalNamesRepliesAndDoesNotGuessAnAppTarget() {
+        let ids = ["top", "bottom"]
+        XCTAssertEqual(LiveCardDismissal("Скрой оба ответа.")?.ids(in: ids), Set(ids))
+        XCTAssertEqual(LiveCardDismissal("Закрой верхнюю карточку.")?.ids(in: ids), ["top"])
+        XCTAssertEqual(LiveCardDismissal("Убери второй ответ.")?.ids(in: ["single"]), [])
+        XCTAssertEqual(LiveCardDismissal("Dismiss the last card")?.ids(in: ids), ["bottom"])
+        for phrase in ["Закрой первое окно", "Убери первый ответ и закрой чат",
+                       "Напиши: закрой оба ответа", "Не закрывай карточки", "Close the first tab"] {
+            XCTAssertNil(LiveCardDismissal(phrase))
+        }
+    }
+
     func testVerifiedActionLeavesThePreviousAnswerWithoutAddingACard() async throws {
         let store = AskResponseStore()
         let first = try await answer("Да, я тут.", in: store)

@@ -42,6 +42,9 @@ struct AgentMacAccess {
         let text: String?
         let actions: [Operation]
         var truncated = false
+        // For the local approval only. Omit identifiers and focused draft
+        // from the model's control list unless explicitly read.
+        var reviewTarget: LiveMacIntent.Target?
         // Web editors can apply AXValue to the current editor. Focus the exact
         // input first, then recheck the user's live request before writing.
         var prepareEdit: (@Sendable () async throws -> Void)? = nil
@@ -109,6 +112,11 @@ struct AgentMacAccess {
         let binding = turn.pointerBinding
         if command != .macInspect { turn.pointerBinding = nil }
         defer { if command != .macInspect { binding?.cancel() } }
+        let navigation = turn.macNavigation
+        let reviewFailure = turn.macClickFailure
+        turn.macClickFailure = nil
+        turn.macNavigation = false
+        turn.macReview = nil
         let expected = turn.pendingMac
         turn.pendingMac = nil
         if command == .macOpen {
@@ -169,6 +177,7 @@ struct AgentMacAccess {
             return .init(data: result)
         case .macAction:
             let name = try args.string("action")
+            if name != "click", let reviewFailure { throw reviewFailure }
             let live = turn.liveTurn
             let window: Window
             let id: String
@@ -210,7 +219,13 @@ struct AgentMacAccess {
                 guard let live, let computer = live.computer, let view = window.view, view.id == id,
                       view.bounds == displayBounds(computer.display), let shown = computer.shown else { throw Self.changed }
                 let pointer = try LiveMacPointer(kind: kind, args: args, bounds: view.bounds)
-                try await live.beforeEffect(waitForSpeech: kind != .scroll)
+                if let reviewFailure {
+                    if case .issue("target_unavailable", _) = reviewFailure {
+                        try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
+                    }
+                    throw reviewFailure
+                }
+                try await live.beforeEffect(waitForSpeech: kind != .scroll && !navigation)
                 try turn.validate()
                 guard app == front(), available(), pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds)
                 else { throw Self.changed }
@@ -245,7 +260,7 @@ struct AgentMacAccess {
                 guard (action == .setText || action == .insert) == (text != nil),
                       (action != .enter && action != .insert) || live?.computer != nil else { throw AgentWorkError.invalid }
                 let navigate = ["AXLink", "AXTabButton", "AXPopUpButton", "AXRadioButton"].contains(target.role)
-                try await live?.beforeEffect(waitForSpeech: action == .enter || (action == .press && !navigate))
+                try await live?.beforeEffect(waitForSpeech: action == .enter || (action == .press && !navigate && !navigation))
                 try turn.validate()
                 guard app == front(), available() else { throw Self.changed }
                 if action == .setText, live?.usingMac == true, let prepare = target.prepareEdit {

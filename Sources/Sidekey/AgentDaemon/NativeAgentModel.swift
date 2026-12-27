@@ -4,6 +4,7 @@ struct NativeAgentToolCall {
     let id: String
     let name: String
     let arguments: [String: Any]
+    var macIntent: LiveMacIntent? = nil
 }
 
 struct NativeAgentToolResult {

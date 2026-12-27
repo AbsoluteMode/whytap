@@ -32,6 +32,30 @@ enum LiveComputerUse {
         return user.range(of: scroll, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    /// A spoken navigation command in the already-frontmost chat app.
+    /// An address in another app, a send, a search or an informational
+    /// question still goes through the ordinary tool selection.
+    static func opensChat(_ prompt: String, in app: AgentMacAccess.App?) -> Bool {
+        guard let app, prompt.hasPrefix("User request:\n"), prompt.utf8.count <= 384 else { return false }
+        let service: String
+        switch app.bundle.lowercased() {
+        case "ru.keepcoder.telegram", "org.telegram.desktop": service = #"(?:telegram|телеграм(?:м)?(?:е)?)"#
+        case "com.hnc.discord": service = #"(?:discord|дискорд(?:е)?)"#
+        default: return false
+        }
+        let words = String(prompt.dropFirst("User request:\n".count)).trimmingCharacters(in: .whitespaces)
+        guard !words.contains(where: \.isNewline),
+              !words.lowercased().split(whereSeparator: { !$0.isLetter }).contains(where: {
+                  ["не","или","если","но","и","потом","затем","отправь","напиши","нет","стоп","кроме","пришли"].contains($0)
+              }) else { return false }
+        let start = #"^(?:(?:да|а|так|теперь|давай|ну)[, ]+)?(?:открой(?:те)?|(?:ты )?можешь открыть) (?:мне )?"#
+        let chat = #"(?:личный )?чат(?: с)?"#
+        let name = #"[\p{L}\p{N}@_&\-]+(?: [\p{L}\p{N}@_&\-]+){0,3}"#
+        let pattern = start + "(?:в " + service + " " + chat + " " + name + "|" +
+            chat + " " + name + " в " + service + "|" + chat + " с ним|" + chat + " с ней)[ .!?]*$"
+        return words.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     @MainActor static func needsView(_ call: NativeAgentToolCall) -> Bool {
         if call.name == name { return call.arguments.isEmpty }
         guard let operation = NativeAgentAppControl.operation(of: call) else { return false }

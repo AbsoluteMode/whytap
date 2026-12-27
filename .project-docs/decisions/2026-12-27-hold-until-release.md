@@ -44,7 +44,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-27
-related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md]
+related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md]
 ---
 
 # Voice input and text replies run together
@@ -76,8 +76,9 @@ even a direct presence check look unanswered.
   Work already attempted, a failed grant, a plan or a search still needs
   a visible outcome or a verified completion.
 - Keep the recording strip and Orb visible beside the reply. Only the
-  recording owns the shortcut during a hold. Approval controls and answer
-  shortcuts wait for release. Releasing cannot approve anything.
+  recording owns the shortcut during a hold. The [approval card](2026-12-27-live-mac-review.md)
+  accepts a decision while answer shortcuts wait for release. Releasing
+  cannot approve anything.
 - Drive the Orb from the Live mic. Computer Use keeps its blue tint.
   The visible transcript joins the end of confirmed speech and the latest
   hypotheses in microphone order. It never serves as an instruction.

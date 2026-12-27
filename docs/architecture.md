@@ -2983,8 +2983,11 @@ Its ticker follows the last 140 characters of the ordered transcript.
 Confirmed greetings and questions go to the Agent while the mic is open.
 The response store presents text, plans and clarification questions as
 they arrive. The answer panel can be visible while answerControlsActive
-is false. Close and link shortcuts, keyboard focus and pending approval
-controls stay with their usual owners until voice input ends.
+is false. Close and link shortcuts wait for release. An approval uses
+its own buttons and keys. LiveReviewVoice checks a complete decision
+against the presentation captured at speech onset. LiveMacIntent combines
+the model's click intent with the local target before a submission.
+See the [review rules](../.project-docs/decisions/2026-12-27-live-mac-review.md).
 VoiceOrbView reads the Live microphone level on animation ticks and tints
 the Orb blue only while the screen has a computer control grant.
 After the final speech drains, NativeAgentModel updates the key state in
@@ -3006,6 +3009,9 @@ The rolling transcript, selected text and model instructions stay out of it.
 LiveCardContext samples visibility in AppKit
 and passes temporary references after the stable prompt. Only IDs offered
 for this conversation can be dismissed on a valid terminal reply.
+LiveCardDismissal resolves explicit reply ordinals against the cards seen
+at speech onset. Recheck those IDs on delivery. A repeated question or a
+clear restatement can replace its earlier text once the correction arrives.
 
 AgentLiveTurn binds one job to the conversation and its optional share.
 With Computer Use allowed, a direct UI instruction or the use_computer

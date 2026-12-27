@@ -66,7 +66,10 @@ final class NativeAgentProvider: CLIProvider {
             let front = work.store.ports.mac?.front()
             if command != .macOpen { work.pendingMac = front }
             let shell = command == .macAction && front.map { AgentMacAccess.runsCommands($0.bundle) } == true
-            if !shell || !options.asksBeforeActions { return true }
+            // A user-visible submission always needs a fresh decision,
+            // including in Bypass. Routine navigation stays immediate.
+            let submit = command == .macAction ? try await work.prepareMacReview(call) : false
+            if !submit && (!shell || !options.asksBeforeActions) { return true }
         }
         let tool: String
         var input = call.arguments
@@ -322,7 +325,8 @@ final class NativeAgentProvider: CLIProvider {
         var toolCount = 0, searchCount = 0, screenCount = 0
         // Reading the page again after a click takes a step too.
         if !tainted, let work, work.offersMacCommands, work.liveTurn?.automatic == true,
-           LiveComputerUse.direct(prompt) {
+           LiveComputerUse.direct(prompt) || (work.liveTurn?.typed == false &&
+               LiveComputerUse.opensChat(prompt, in: work.macSubject)) {
             _ = try await work.enterComputer(options: options)
             if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
         }
@@ -634,6 +638,12 @@ final class NativeAgentProvider: CLIProvider {
                 if !refused, appWrite || call.name == "write_file" || call.name == "run_command" {
                     guard try await authorize(call, operation: appOperation, tools: tools, options: options,
                                               events: continuation) else {
+                        if work?.macReview != nil {
+                            // Refusal is terminal for this submission. Never
+                            // let a sibling, retry or connector work around it.
+                            continuation.yield(.done(sources: []))
+                            return
+                        }
                         results.append((call, .init(text: "Action declined or disabled. Do not retry it.")))
                         continue
                     }

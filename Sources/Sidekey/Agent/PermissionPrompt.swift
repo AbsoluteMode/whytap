@@ -24,6 +24,7 @@ struct PermissionPrompt: Equatable, Identifiable {
     let attachmentPath: String?
     let tool: ApprovalTool?
     var isGmail: Bool { tool?.service == "Gmail" }
+    var isComputerAction: Bool { toolName == "mcp__whytap__" + AgentWorkCommand.macAction.name }
     var detailIsProse: Bool { kind == .message }
 
     init(id: String, toolName: String, summary: String, inputJSON: String) {
@@ -179,6 +180,7 @@ struct PermissionPrompt: Equatable, Identifiable {
 /// One synchronous choice shared by Carbon, keyboard fallback and first-mouse clicks.
 @MainActor
 final class AgentApprovalKeys: ObservableObject {
+    @Published var voiceRequestID: String?
     @Published private(set) var optionHeld = false
     @Published private(set) var armed = false
     private var commit: ((Bool) -> Void)?

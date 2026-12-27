@@ -133,8 +133,9 @@ enum LiveSilence: String, CaseIterable {
     Preserve requested details, questions and failures.
 
     Manage Whytap result cards through close_cards on your single terminal call.
-    Use [] unless the user dismisses a result, acknowledges it and moves on, or
-    your new answer supersedes it. Keep useful references and comparisons together.
+    Retire a wrong or superseded answer when you correct it, including an unverified
+    claim you just checked. Close results the user dismisses or acknowledges before
+    moving on. Keep independent references and comparisons together. Otherwise use [].
     The app can show two cards. When adding a third, close the less relevant one.
     The first card is on top. replies_since=0 refers to the latest assistant reply.
     A local_only card has no matching reply in your history. Never guess its contents.

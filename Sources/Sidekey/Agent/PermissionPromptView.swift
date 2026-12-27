@@ -6,6 +6,8 @@ struct PermissionPromptView: View {
     let prompt: PermissionPrompt
     @ObservedObject var keys: AgentApprovalKeys
     var feedback: ApprovalFeedback.Frame? = nil
+    var request: String?
+    var maxHeight: CGFloat = 380
     @Environment(\.islandAnswerHitBridge) private var bridge
 
     var body: some View {
@@ -15,12 +17,21 @@ struct PermissionPromptView: View {
             allowTitle: prompt.verb, denyTitle: "Cancel", enabled: keys.prompt == prompt && feedback == nil,
             armed: keys.armed, request: ticket.uuidString, optionHeld: keys.optionHeld, selected: feedback?.allow
         ) { allow in keys.choose(allow, for: ticket) }
-        ApprovalCard(heading: prompt.heading, title: prompt.title, subtitle: prompt.subtitle,
-                     detail: prompt.detail, attachmentPath: prompt.attachmentPath, detailIsProse: prompt.detailIsProse,
-                     monospaced: prompt.kind == .command || prompt.kind == .files, choices: choices) {
-            serviceIcon
-        } footer: {
-            EmptyView()
+        Group {
+            if prompt.kind == .message || prompt.isComputerAction {
+                AgentReviewCard(prompt: prompt, summary: .init(prompt, request: request), keys: keys,
+                                feedback: feedback, maxHeight: maxHeight) {
+                    serviceIcon
+                }
+            } else {
+                ApprovalCard(heading: prompt.heading, title: prompt.title, subtitle: prompt.subtitle,
+                             detail: prompt.detail, attachmentPath: prompt.attachmentPath, detailIsProse: prompt.detailIsProse,
+                             monospaced: prompt.kind == .command || prompt.kind == .files, choices: choices) {
+                    serviceIcon
+                } footer: {
+                    EmptyView()
+                }
+            }
         }
         .accessibilityHidden(feedback != nil)
         .opacity(feedback?.card ?? 1)

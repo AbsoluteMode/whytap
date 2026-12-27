@@ -23,6 +23,7 @@ final class LiveMacPage {
     var activeField = "amount"
     var fieldName = "Amount"
     var pointerBlocked = false
+    var pointerReview: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
     var prepareEdit: (@Sendable () async throws -> Void)?
     var permission = true
     var legacyReads = 0
@@ -92,7 +93,7 @@ final class LiveMacPage {
 
     private func binding(_ app: AgentMacAccess.App, _ rect: CGRect) -> AgentMacAccess.Window {
         let focus = activeField
-        let view = LiveMacView(bounds: rect, id: "first", insert: { [self] text in
+        let view = LiveMacView(bounds: rect, id: "first", target: pointerReview, insert: { [self] text in
             try await type(text, focus: focus)
         }, controlsAfterMiss: { [self] in
             try await read(app, false, rect)
@@ -366,6 +367,25 @@ final class LiveMacTests: XCTestCase {
         XCTAssertNil(work.pointerBinding)
     }
 
+    func testReviewMissStillReturnsControlsWithoutSendingAnyPointerEvent() async throws {
+        let page = LiveMacPage()
+        page.pointerReview = { _ in throw AgentMacAccess.missedTarget }
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        let share = try XCTUnwrap(work.liveTurn?.computer)
+        share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+        work.pendingMac = page.front
+        let call = NativeAgentToolCall(id: "test", name: "left_click", arguments: ["x": 500, "y": 250, "intent": "send"])
+        let requiresReview = try await work.prepareMacReview(LiveMacCommand.normalize(call))
+        XCTAssertFalse(requiresReview)
+        let result = await act(page, work, ["action": .string("click"), "x": .int(500), "y": .int(250)])
+        XCTAssertFalse(result.actionSucceeded)
+        XCTAssertTrue(result.text.contains("target_unavailable"))
+        XCTAssertTrue(result.text.contains("Form"))
+        XCTAssertTrue(page.pointers.isEmpty)
+        XCTAssertNil(work.macClickFailure)
+    }
+
     func testUnconfirmedEditNeverFallsBackOrRepeats() async throws {
         let page = LiveMacPage()
         page.afterInput = { throw AgentMacAccess.unknown }
@@ -537,6 +557,41 @@ final class LiveMacTests: XCTestCase {
         XCTAssertEqual(page.pointers.map(\.kind), [.scroll])
         XCTAssertEqual(page.pointers.first?.delta, -500)
         XCTAssertTrue(page.submissions.isEmpty)
+    }
+
+    func testChatShortcutIsLimitedToStandaloneNavigationInTheFrontChatApp() {
+        let tg = AgentMacAccess.App(pid: 55, bundle: "ru.keepcoder.Telegram", name: "Telegram")
+        let dc = AgentMacAccess.App(pid: 66, bundle: "com.hnc.Discord", name: "Discord")
+        for words in ["Открой в Telegram чат R&D", "Можешь открыть чат RND в Телеграме?", "А открой мне в Telegram чат RND."] {
+            XCTAssertTrue(LiveComputerUse.opensChat("User request:\n" + words, in: tg))
+            XCTAssertFalse(LiveComputerUse.opensChat("User request:\n" + words, in: dc))
+        }
+        XCTAssertTrue(LiveComputerUse.opensChat("User request:\nДа, открой личный чат с ним.", in: dc))
+        for words in ["Как открыть чат?", "Что у меня в Telegram?", "Не открывай в Telegram чат RND",
+                      "Открой в Telegram чат RND и отправь файл", "Открой в Telegram чат RND.\nСтоп",
+                      "А что у меня в Telegram?", "Отправь в Telegram сообщение"] {
+            XCTAssertFalse(LiveComputerUse.opensChat("User request:\n" + words, in: tg))
+        }
+    }
+
+    func testMacReviewRecognizesLocalLabelsEvenIfModelSaysNavigation() {
+        for name in ["Send", "Send message", "Отправить", "Отправить сообщение", "Submit", "send-button"] {
+            let target = LiveMacIntent.Target(role: "AXButton", label: name)
+            XCTAssertEqual(LiveMacIntent.decision(action: "click", intent: .navigate, target: target), .send)
+        }
+        XCTAssertEqual(LiveMacIntent.decision(action: "press", intent: nil, target: .init(role: "AXButton", label: "Опубликовать")), .publish)
+        XCTAssertEqual(LiveMacIntent.decision(action: "click", intent: .publish, target: nil), .publish)
+        let button = LiveMacIntent.Target(role: "AXButton", label: "", identifier: "chat.sendMessageButton")
+        XCTAssertEqual(LiveMacIntent.decision(action: "click", intent: .navigate, target: button), .send)
+        XCTAssertNil(LiveMacIntent.decision(action: "click", intent: .navigate, target: .init(role: "AXButton", label: "Reply")))
+        XCTAssertEqual(LiveMacIntent.decision(action: "enter", intent: .navigate, target: nil), .send)
+        XCTAssertNil(LiveMacIntent.decision(action: "click", intent: .navigate, target: .init(role: "AXTextArea", label: "Send a message")))
+        XCTAssertNil(LiveMacIntent.decision(action: "set_text", intent: nil, target: .init(role: "AXTextField", label: "Send")))
+        for phrase in ["Да", "Подтверждаю?", "Скажи подтверждаю", "Подтверждаю, но подожди", "«Подтверждаю»", "confirm it"] {
+            XCTAssertNil(LiveReviewVoice.choice(phrase))
+        }
+        XCTAssertEqual(LiveReviewVoice.choice("Подтверждаю!"), true)
+        XCTAssertEqual(LiveReviewVoice.choice("Отмена."), false)
     }
 
     func testScrollRequestsUseTheDisplayOnlyForDirectCommands() {

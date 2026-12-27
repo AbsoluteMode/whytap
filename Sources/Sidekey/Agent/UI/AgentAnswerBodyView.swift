@@ -95,7 +95,8 @@ struct AgentAnswerBodyView: View {
             // pending ask via AskResponseStore.decide(_:).
             if let p = store.displayedPermission, store.approvalFeedback?.showingCard != false {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: store.approvalFeedback == nil)) { _ in
-                    PermissionPromptView(prompt: p, keys: store.approvalKeys, feedback: store.approvalFeedback?.frame())
+                    PermissionPromptView(prompt: p, keys: store.approvalKeys, feedback: store.approvalFeedback?.frame(),
+                                         request: store.chatTitle, maxHeight: contentMaxHeight - Self.topPadding - Self.bottomPadding)
                 }
                 .id(p.id)
             }

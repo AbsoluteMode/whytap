@@ -91,8 +91,8 @@ Pause between thoughts. Whytap ignores common hesitation sounds. The
 Agent can wait for the rest of a sentence or stay quiet for an aside.
 If you pause while the Agent opens the screen for a task, you can finish
 the sentence in the same app. The Agent considers both parts together.
-It can answer, show a plan or ask for details while you speak. Stop
-listening to use answer shortcuts or review a pending approval. Verified
+It can answer, show a plan or ask for details while you speak. Review an action
+while speaking. Answer shortcuts become available when voice input ends. Verified
 actions with no further result finish quietly. You still see questions,
 details and warnings.
 Each text reply shows the words you spoke or typed above it. A long
@@ -100,7 +100,8 @@ request takes up to three lines. Hover over it to read the full text.
 Two results can stay on screen together. The next reply appears below the
 most recent one, even while you keep talking. Try “Why 700?”
 to keep the amount and see the calculation, then “Hide the first answer”.
-The Agent can also dismiss a result you acknowledged or replaced. Closing
+Say “Hide both cards” to clear them. Whytap handles these explicit card
+requests locally. A corrected answer can replace an earlier one. Closing
 a card leaves its saved answer in local Agent history.
 
 With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
@@ -123,7 +124,11 @@ won't start.
 Allow Whytap to use Accessibility and Screen Recording in macOS. If macOS
 asks for access during a request, grant it and try the request again.
 
-**The Agent can click Send, Save or Publish without another prompt.**
+**Review each send or publication.** When the microphone is open and the
+Computer Use card is ready, say “Confirm” or “Cancel” as a separate phrase.
+In Russian, say “Подтверждаю” or “Отмена”. You can also use the buttons or
+**⌥Y** and **⌥N**. Ordinary clicks and text entry proceed immediately.
+Buttons without a label can be misidentified.
 Stay at your Mac. Close private windows on the display where Whytap
 appears. A speech recognition error or misleading page can affect a step.
 
@@ -206,18 +211,19 @@ Whytap normally lets the Agent read files, web pages and messages without
 asking. For an action that needs your approval, the island shows a card.
 Check the details before you decide.
 
-- **A message or a file to someone** — who gets it and the whole text.
+- **A message or a file to someone** — check the recipient and open
+  **Details** for the full payload. Service sends use manual confirmation.
 - **Another action in a service** — the service and action, with the supplied
   recipients, permissions, schedule or other options. New tools show their
   argument names and values. Scroll to inspect long or unfamiliar fields.
 - **A file** — its path and change, including individual deletions in a batch.
 - **A command** — the command, arguments and working directory when supplied.
 
-Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
+Press **⌥Y** to allow once or **⌥N** to refuse. Both work from any
 app, and the card does not take your keyboard. Clicking the keycaps does the
 same. Hold Option to see both Option keys light up. Your decision goes through
-immediately. The card fades away. The right side of the island shows a check
-for allow or a cross for decline for 3.25 seconds. You can still press Escape.
+immediately. Live highlights your choice in place and clears the card.
+Outside Live the right side of the island shows a short decision indicator.
 This confirms your choice. The Agent reports the outcome separately.
 Gmail cards show the recipients, subject, body, link destinations and attachments.
 A refusal applies to that action. Closing

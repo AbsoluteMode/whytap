@@ -1,4 +1,5 @@
 import AppKit
+import Security
 import WhytapCaseKit
 
 // WHY: .project-docs/decisions/2026-12-26-live-mac.md
@@ -21,6 +22,8 @@ struct LiveMacLaunch {
         case "сафари", "safari", "сафари браузер", "браузер сафари", "браузер safari": "Safari"
         case "хром", "гугл хром", "chrome", "google chrome", "браузер хром": "Google Chrome"
         case "фаерфокс", "файрфокс", "firefox": "Firefox"
+        case "дискорд", "discord": "Discord"
+        case "телеграм", "телеграмм", "telegram": "Telegram"
         default: name
         }
     }
@@ -47,7 +50,7 @@ struct LiveMacLaunch {
             #"^(?:(?:привет|здравствуй|здравствуйте|ага|а|давай|hi|hello|hey)[,.!? ]+)?"#,
             #"(?:(?:пожалуйста|please)[, ]+)?"#,
             #"(?:(?:(?:ты )?(?:можешь|можете|мог бы ты)|(?:can|could|would) you)(?:,? (?:пожалуйста|please))?[, ]+)?"#,
-            #"(?:открой(?:те)?|открыть|запусти(?:те)?|запустить|open|launch|start)"#,
+            #"(?:открой(?:те)?|открыть|запусти(?:те)?|запустить|включи(?:те)?(?= (?:discord|дискорд|telegram|телеграмм?)[!.? ]*$)|open|launch|start)"#,
             #"(?:[, ]+(?:мне|пожалуйста|please|the|my|a)){0,2}[, ]+"#,
             #"([\p{L}\p{N}][\p{L}\p{N} -]{0,100}?)(?:[, ]+(?:пожалуйста|please|for me|теперь))?[!.? ]*$"#
         ].joined()
@@ -91,6 +94,8 @@ extension AgentMacAccess {
             if namedBrowser {
                 let registered = Set(locations.browsers().map { $0.standardizedFileURL.path })
                 apps = matches.filter { registered.contains($0.url.path) }
+            } else if app == "Discord", let current = await Self.runningDiscord(in: matches) {
+                apps = [current]
             } else {
                 apps = matches
             }
@@ -105,6 +110,27 @@ extension AgentMacAccess {
             throw AgentWorkError.issue("whytap", "Use whytap_show to open Whytap.")
         }
         return candidate
+    }
+
+    // Discord's /Applications launcher and its versioned, already running
+    // client can have identical names. Only collapse this one signed pair.
+    // Other duplicates, unsigned copies and ambiguous matches still ask.
+    nonisolated private static func runningDiscord(in apps: [AgentPermissionAccess.Candidate]) async -> AgentPermissionAccess.Candidate? {
+        guard apps.count == 2, apps.allSatisfy({ $0.identifier == "com.hnc.Discord" }),
+              let current = apps.first(where: { $0.running }),
+              apps.contains(where: { !$0.running && $0.url.path == "/Applications/Discord.app" }) else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            let rule = #"anchor apple generic and identifier "com.hnc.Discord" and certificate leaf[subject.OU] = "53Q6R32WPB""#
+            var requirement: SecRequirement?
+            guard SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+                  let requirement else { return nil }
+            for candidate in apps {
+                var code: SecStaticCode?
+                guard SecStaticCodeCreateWithPath(candidate.url as CFURL, [], &code) == errSecSuccess,
+                      let code, SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess else { return nil }
+            }
+            return current
+        }.value
     }
 
     func open(_ candidate: AgentPermissionAccess.Candidate, turn: AgentWorkTurn, standalone: Bool) async throws -> (App, Bool) {

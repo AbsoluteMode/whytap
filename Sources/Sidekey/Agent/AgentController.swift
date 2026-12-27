@@ -1089,6 +1089,17 @@ final class AgentController: ObservableObject {
         islandAgentFlow?.liveTranscriptUpdated(text)
     }
 
+    /// Ordinals refer to the cards visible when this phrase started.
+    /// A late transcript cannot hide a newer reply, or dismiss a review.
+    func dismissSpokenCards(_ ids: Set<String>) {
+        guard responseStore.displayedPermission == nil else { return }
+        let visible = responseStore.visibleLiveCards.filter { ids.contains($0.id) && $0.isVisible() }
+        guard !visible.isEmpty else { return }
+        responseStore.dismissLiveCards(Set(visible.map(\.id)))
+        islandAgentFlow?.querySubmitted(responseStore.chatTitle ?? "")
+        islandAgentFlow?.refreshFromResponseStore()
+    }
+
     /// Progress and problems that must not end the running task.
     func liveNotice(_ text: String) {
         guard liveTurn != nil else { return }

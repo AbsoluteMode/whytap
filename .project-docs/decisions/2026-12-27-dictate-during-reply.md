@@ -55,7 +55,8 @@ waiting for a take does not count towards its limit. Work that needs no
 screen keeps running and stays under the ordinary limit.
 
 Locking, sleep, changing the provider and saying “stop” still end the
-session. Speech inside the Agent hold still withdraws an open approval.
+session. An instruction inside the Agent hold withdraws an open approval.
+A standalone decision can answer a Computer Use card.
 
 ## Checks
 

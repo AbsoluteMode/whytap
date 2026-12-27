@@ -30,10 +30,12 @@ final class AgentMacTests: XCTestCase {
         }
         for (phrase, name) in [("Открой Сафари!", "Safari"), ("Open Safari", "Safari"), ("Открой хром.", "Google Chrome"),
                                ("Ага, можешь открыть Spotify?", "Spotify"), ("Привет! Можешь открыть Spotify?", "Spotify"),
-                               ("Открой Telegram", "Telegram"), ("Open Test App", "Test App")] {
+                               ("А включи Discord.", "Discord"), ("Открой Дискорд", "Discord"),
+                               ("Включи Телеграм", "Telegram"), ("Открой Telegram", "Telegram"), ("Open Test App", "Test App")] {
             XCTAssertEqual(LiveMacLaunch("User request:\n" + phrase)?.name, name)
         }
-        for phrase in ["Не открывай браузер", "Как открыть браузер?", "Open Safari and press Send",
+        for phrase in ["Включи музыку", "Включи Discord и позвони", "Включи микрофон в Telegram",
+                       "Не открывай браузер", "Как открыть браузер?", "Open Safari and press Send",
                        "Открой Safari и покажи закладки", "Не мог бы ты открыть браузер, не надо",
                        "Open ~/Applications/Browser", "Открой браузер. Нет, отмени", "Open Safari\nPlease stop.",
                        "Open https://example.invalid", "Открой браузер или Notes",

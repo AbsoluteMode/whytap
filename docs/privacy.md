@@ -412,8 +412,11 @@ recognizer still processes spoken input. The command and reply can appear
 in history and in model context on later turns.
 
 **Computer Use** grants direct control of the front window on that display for
-this share. Requested clicks, including Send, Save or Publish, run without
-a second confirmation. The Agent provider can receive the window title,
+this share. Ordinary clicks and typing can run immediately. Recognized
+send and publish actions require confirmation. Unlabeled controls rely on
+the Agent identifying their purpose. Voice decisions use the configured
+speech provider. Whytap checks the final phrase locally. The Agent
+provider can receive the window title,
 visible control labels, requested values and the results of actions.
 If a field lacks focus or a click cannot reach the window, the Agent can
 receive fresh button and field labels from that window to find the target.

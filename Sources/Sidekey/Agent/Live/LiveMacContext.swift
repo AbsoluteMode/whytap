@@ -15,6 +15,7 @@ final class LiveMacContext {
     private(set) var shown: LiveScreenFrame?
     private var recent = [AgentFields]()
     weak var work: AgentWorkTurn?
+    private let editorShare = UUID()
 
     /// Once the UI has changed, the next decision needs the current view.
     /// Keep original command frames locally for explicit Shot requests.
@@ -48,7 +49,12 @@ final class LiveMacContext {
             work.macNeedsObservation = false
             work.macReminded = false
         }
-        work.pointerBinding = Task {
+        work.pointerBinding = Task { [editorShare] in
+            try Task.checkCancellation()
+            if await LiveEditorAccess.shared.begin(editorShare, app: app) {
+                // Allow the renderer to publish its tree during model inference.
+                try await Task.sleep(for: .milliseconds(120))
+            }
             try Task.checkCancellation()
             return try await bind(app, bounds)
         }
@@ -86,6 +92,7 @@ final class LiveMacContext {
         work?.pointerBinding?.cancel()
         work?.pointerBinding = nil
         work = nil
+        Task { [editorShare] in await LiveEditorAccess.shared.end(editorShare) }
         shown = nil
         recent.removeAll()
         values.removeAll()

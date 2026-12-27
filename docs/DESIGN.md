@@ -246,7 +246,12 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 During a hold, keep the Orb and the scrolling transcript visible across
 pauses, work, approvals and replies. Use the Live microphone level for
 movement. Show answers and plans alongside the input as they arrive.
-Keep answer shortcuts and pending approval controls off until release.
+Keep answer shortcuts off until release. Present approval controls beside
+the transcript. The decision stays in the card and clears promptly.
+Use a dark surface, a cool rim and labeled actions with keycaps. Keep
+Details at the top and the decision row fixed while longer content
+scrolls. Show a moving highlight once voice confirmation is ready.
+Reduce Motion keeps a static rim and the same text.
 
 Computer Use changes one thing on screen. The existing Agent ring turns
 blue while the Agent has control of the Mac. It keeps its size, position,

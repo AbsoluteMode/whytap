@@ -29,6 +29,7 @@ final class AskResponseStore: ObservableObject {
     /// queue mutators below; the UI only reads it.
     @Published var pendingPermission: PermissionPrompt?
     let approvalKeys = AgentApprovalKeys()
+    var liveReviewID: String?
     // A reply can synchronously unblock the next request or finish the turn.
     // Keep the choice visible, but never let the hidden queue head accept input.
     @Published private(set) var approvalFeedback: ApprovalFeedback?
@@ -309,16 +310,27 @@ final class AskResponseStore: ObservableObject {
     /// which writes the `control_response` line to the child's stdin.
     func respond(to prompt: PermissionPrompt, allow: Bool) {
         guard approvalFeedback == nil, permissionQueue.first == prompt else { return }
-        let feedback = ApprovalFeedback(allow: allow)
+        let feedback = ApprovalFeedback(allow: allow, inline: liveReviewID == prompt.id,
+                                        voice: approvalKeys.voiceRequestID == prompt.id)
         answeredPermission = prompt
         approvalFeedback = feedback
-        feedbackTask = feedback.animate { [weak self, id = feedback.id] next in
-            guard let self, self.approvalFeedback?.id == id else { return }
-            if next == nil {
-                self.feedbackTask = nil
-                self.answeredPermission = nil
+        // A Live reply or the next question should never sit behind the
+        // separate, long-lived result indicator used by a closed microphone.
+        if feedback.inline {
+            feedbackTask = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(360)) } catch { return }
+                guard self?.approvalFeedback?.id == feedback.id else { return }
+                self?.clearApprovalFeedback()
             }
-            self.approvalFeedback = next
+        } else {
+            feedbackTask = feedback.animate { [weak self, id = feedback.id] next in
+                guard let self, self.approvalFeedback?.id == id else { return }
+                if next == nil {
+                    self.feedbackTask = nil
+                    self.answeredPermission = nil
+                }
+                self.approvalFeedback = next
+            }
         }
         decide(allow ? .allow(inputJSON: prompt.inputJSON) : .deny(message: "User declined in Whytap"))
     }
@@ -440,7 +452,7 @@ final class AskResponseStore: ObservableObject {
         // answers the model can keep either one by retiring its sibling.
         let previous = liveCards.last {
             $0.session == session && !closing.contains($0.id) && $0.turn != turn
-                && (shot == nil || $0.shot != shot)
+                && (shot == nil || $0.shot != shot) && !$0.superseded(by: next)
         }
         if !local, let previous, let age = previous.turnsAgo { previous.turnsAgo = age + 1 }
         liveCards = [previous, next].compactMap { $0 }

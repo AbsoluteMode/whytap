@@ -126,9 +126,13 @@ The plan is text from the model. It never approves an action, counts as a
 receipt or replaces the check of the result on screen. The approval card
 hides it while a decision is needed. It is not written to history.
 
-## Not changed
+## Fields and review
 
-Speaking while an approval card is open still withdraws the card. A typed
+During a share, request Electron's accessibility tree when it is off.
+Release this request with the last share. A system focus fallback must
+belong to the same process and window and identify a visible editor.
+A new instruction withdraws a pending approval. A voice decision can
+answer a visible Computer Use card. A typed
 request still replaces a spoken card. The three-minute limit of a turn and
 the ten-minute limit of a take stay.
 

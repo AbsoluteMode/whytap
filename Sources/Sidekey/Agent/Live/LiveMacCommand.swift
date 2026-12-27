@@ -13,7 +13,7 @@ enum LiveMacCommand: String, CaseIterable {
     private var description: String {
         switch self {
         case .leftClick:
-            return "Left click a requested target once. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
+            return "Left click once. Set intent to send for a message, reply, share or form submission, publish for a post, otherwise navigate. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
         case .rightClick:
             return "Right click once to open the requested target's context menu. x,y are thousandths from top left (0...999). Look at the new view before choosing an item."
         case .scroll:
@@ -33,7 +33,12 @@ enum LiveMacCommand: String, CaseIterable {
             // descriptions state them and LiveMacPointer checks them.
             // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
             let axis = ["type": "integer"]
-            properties = self == .scroll ? ["x": axis, "y": axis, "dy": axis] : ["x": axis, "y": axis]
+            var params: [String: Any] = ["x": axis, "y": axis]
+            if self == .scroll { params["dy"] = axis }
+            if self == .leftClick {
+                params["intent"] = ["type": "string", "enum": ["navigate", "send", "publish"]]
+            }
+            properties = params
         case .textPC, .textUser:
             properties = ["text": ["type": "string"]]
         }
@@ -45,8 +50,13 @@ enum LiveMacCommand: String, CaseIterable {
     static func normalize(_ call: NativeAgentToolCall) -> NativeAgentToolCall {
         guard let command = Self(rawValue: call.name) else { return call }
         var input = call.arguments
+        var intent: LiveMacIntent?
         switch command {
         case .leftClick, .rightClick:
+            if command == .leftClick, let value = input.removeValue(forKey: "intent") {
+                guard let word = value as? String, let kind = LiveMacIntent(rawValue: word) else { return call }
+                intent = kind
+            }
             guard Set(input.keys) == ["x", "y"] else { return call }
             input["action"] = command == .leftClick ? LiveMacPointer.Kind.click.rawValue : LiveMacPointer.Kind.rightClick.rawValue
         case .scroll:
@@ -61,6 +71,6 @@ enum LiveMacCommand: String, CaseIterable {
                          arguments: ["status": "answered", "answer": text, "sources": [], "actions": []])
         }
         return .init(id: call.id, name: NativeAgentAppControl.toolName,
-                     arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": input])
+                     arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": input], macIntent: intent)
     }
 }

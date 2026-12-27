@@ -179,6 +179,9 @@ final class AgentWorkTurn {
     let liveTurn: AgentLiveTurn?
     var pendingClipboard: AgentClipboardAccess?
     var pendingMac: AgentMacAccess.App?
+    var macReview: [String: String]?
+    var macClickFailure: AgentWorkError?
+    var macNavigation = false
     var pointerBinding: Task<AgentMacAccess.Window, Error>?
     var macSubject: AgentMacAccess.App?
     var computerStartFailure: String?

@@ -72,6 +72,11 @@ class OrbShaderTests(unittest.TestCase):
     def test_missing_component_is_optional_until_owner_check(self):
         self.assertEqual(self.invoke("absent").returncode, 0)
         self.assertFalse(self.library.exists())
+        for palette in ("agent", "google"):
+            for suffix in ("", "@2x"):
+                frame = Path("VoiceOrbFrames") / f"edge-text-{palette}{suffix}.png"
+                self.assertEqual((self.output / frame).read_bytes(),
+                                 (SCRIPT.parent.parent / "Resources" / frame).read_bytes())
         self.assertNotEqual(self.invoke("absent", verify=True).returncode, 0)
 
     def test_compile_and_link_errors_still_fail(self):

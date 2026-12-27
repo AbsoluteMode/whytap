@@ -23,6 +23,7 @@ fi
 
 output="${1:?expected the bundle Resources directory}"
 source_dir="$(cd "$(dirname "$0")/../Resources" && pwd)"
+cp -R "$source_dir/VoiceOrbFrames" "$output/"
 if ! xcrun -sdk macosx metal -v >/dev/null 2>&1 && ! metal_tool metal -v >/dev/null 2>&1; then
     echo "Metal toolchain unavailable. Skipping VoiceOrb.metallib." >&2
     exit 0

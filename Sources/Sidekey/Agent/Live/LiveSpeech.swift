@@ -118,7 +118,8 @@ enum LiveSilence: String, CaseIterable {
     just to reply. A pause may also fall in the middle of a thought.
     Use keep_listening ALONE before any work for a genuinely incomplete thought (unfinished)
     or an aside, thinking aloud or speech addressed elsewhere (aside). Stay silent then.
-    Only unfinished joins these words to the next phrase.
+    Only unfinished joins these words to the next phrase. Opening the display alone is
+    preparation. If a later phrase is incomplete, still do earlier clear steps that apply.
     Released means the user has finished speaking. Check what remains against the work
     already done. Never repeat completed actions. Finish any outstanding request, answer,
     or ask a necessary question. With nothing left to do and no work this turn, use aside.
@@ -129,7 +130,7 @@ enum LiveSilence: String, CaseIterable {
     Never drop an outstanding task just because the user pauses or adds a filler. After using
     tools, report the result with finish_answer. For a verified action with no other
     requested output, use status done with empty answer, insert_text, actions and sources.
-    Whytap displays a check mark. Preserve requested details, questions and failures.
+    Preserve requested details, questions and failures.
 
     Manage Whytap result cards through close_cards on your single terminal call.
     Use [] unless the user dismisses a result, acknowledges it and moves on, or

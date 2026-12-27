@@ -490,7 +490,12 @@ final class AgentLiveSession: ObservableObject {
             }
             guard !phrase.isEmpty, snapshot.share == screen.identity, !LiveSpeech.isHesitation(phrase) else { continue }
             if reviewing { interrupt() }
-            let context = LiveSpeech.Context(input: head.input, route: screen.route(), share: snapshot.share, app: snapshot.app)
+            // Automatic screen access belongs to the job, not to the mic.
+            // Keep its actual grant in the snapshot only. A pause can span
+            // opening and closing that view in the same app and input.
+            // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+            let context = LiveSpeech.Context(input: head.input, route: screen.route(),
+                share: snapshot.share == automaticShare ? nil : snapshot.share, app: snapshot.app)
             if job != nil {
                 add(speech.joined(phrase, in: context), snapshot: snapshot, context: context)
             } else {

@@ -78,10 +78,22 @@ extension AgentMacAccess {
                 roots: [url.deletingLastPathComponent()], running: running.filter { $0.resolvingSymlinksInPath().path == url.path })
                 .filter { $0.url.path == url.path }
         } else {
-            let name = try AgentPermissionAccess.name(LiveMacLaunch.application(raw))
+            let app = LiveMacLaunch.application(raw)
             let roots = locations.roots + ["/System/Applications", "/System/Applications/Utilities",
                 "/Applications/Utilities", "/System/Library/CoreServices"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            apps = await AgentPermissionAccess.candidates(name: name, host: nil, roots: roots, running: running)
+            // A spoken category can precede the exact app name. Keep the
+            // ordinary lookup roots and require a registered HTTPS handler.
+            let prefix = "браузер "
+            let namedBrowser = app.lowercased().hasPrefix(prefix)
+            let target = namedBrowser ? LiveMacLaunch.application(String(app.dropFirst(prefix.count))) : app
+            let name = try AgentPermissionAccess.name(target)
+            let matches = await AgentPermissionAccess.candidates(name: name, host: nil, roots: roots, running: running)
+            if namedBrowser {
+                let registered = Set(locations.browsers().map { $0.standardizedFileURL.path })
+                apps = matches.filter { registered.contains($0.url.path) }
+            } else {
+                apps = matches
+            }
         }
         guard !apps.isEmpty else {
             throw AgentWorkError.issue("app_match", "No installed application matched that name. For an unspecified browser use name:browser. Never substitute another application.")

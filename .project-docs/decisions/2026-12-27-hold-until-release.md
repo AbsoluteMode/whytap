@@ -65,6 +65,16 @@ even a direct presence check look unanswered.
 - Give confirmed phrases to the Agent, including an opening greeting.
   Questions, replies, plans and errors can appear while the user speaks.
   The model can wait for an incomplete thought or ignore an aside.
+  Opening a display for the task counts as preparation. In a reproduced
+  failure, new speech interrupted a proposed scroll before it ran. The
+  model asked to wait for the end of the sentence. The app rejected that
+  decision because the model had requested the display. The same choice
+  already worked when Whytap opened the display directly.
+  Keep confirmed words across this temporary view in the same input, app
+  and route. Bind actions to the actual grant and discard old proposals
+  and pixels with it. A manual share remains part of the speech context.
+  Work already attempted, a failed grant, a plan or a search still needs
+  a visible outcome or a verified completion.
 - Keep the recording strip and Orb visible beside the reply. Only the
   recording owns the shortcut during a hold. Approval controls and answer
   shortcuts wait for release. Releasing cannot approve anything.

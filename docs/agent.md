@@ -89,6 +89,8 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
 
 Pause between thoughts. Whytap ignores common hesitation sounds. The
 Agent can wait for the rest of a sentence or stay quiet for an aside.
+If you pause while the Agent opens the screen for a task, you can finish
+the sentence in the same app. The Agent considers both parts together.
 It can answer, show a plan or ask for details while you speak. Stop
 listening to use answer shortcuts or review a pending approval. Verified
 actions with no further result finish quietly. You still see questions,
@@ -103,6 +105,7 @@ a card leaves its saved answer in local Agent history.
 
 With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
 open the default browser locally. Ask for Safari by name to open Safari.
+You can also name a registered browser, as in “Открой браузер Dia”.
 Whytap checks that the requested app came to the front and tells you if it
 opened in the background.
 

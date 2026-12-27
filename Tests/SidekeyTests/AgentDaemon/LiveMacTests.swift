@@ -540,10 +540,13 @@ final class LiveMacTests: XCTestCase {
     }
 
     func testScrollRequestsUseTheDisplayOnlyForDirectCommands() {
-        for text in ["Прокрути чат вниз", "Пролистай выше", "Скролль наверх", "Проскроль до цены", "Scroll down"] {
+        for text in ["Прокрути чат вниз", "Пролистай выше", "Скролль наверх", "Проскроль до цены", "Scroll down",
+                     "Ага, так, прокрути вниз до README.", "Можешь прокрутить вверх?", "А можешь пролистать вниз?"] {
             XCTAssertTrue(LiveComputerUse.direct("User request:\n" + text), text)
         }
-        for text in ["Как скроллить?", "Не прокручивай", "Там написано «пролистай ниже»", "What does scroll mean?"] {
+        for text in ["Как скроллить?", "Не прокручивай", "Там написано «пролистай ниже»", "What does scroll mean?",
+                     "Так, прокрути вниз. Нет, подожди", "А можешь не прокручивать вниз?", "А если прокрутить вверх?",
+                     "Ага, так, прокрути вниз и открой", "Прокрутить вниз?", "Ага, прокрути вниз\nОтмена"] {
             XCTAssertFalse(LiveComputerUse.direct("User request:\n" + text), text)
         }
     }

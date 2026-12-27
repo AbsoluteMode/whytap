@@ -399,18 +399,26 @@ final class NativeAgentProvider: CLIProvider {
                 continue
             }
             let dismissals = options.liveTurn?.typed == false ? cards?.extract(from: &calls) ?? [] : []
-            // Only a single silent decision before any work can end a
-            // spoken turn. A later phrase is queued separately by Live.
-            // Never run a sibling tool or hide an action, refusal or search.
+            // Opening the automatic view, either directly or through
+            // use_computer, is preparation. A proposal cancelled by new
+            // speech hasn't run. Never hide a failed grant or actual work.
+            // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
             if calls.contains(where: { $0.name == LiveSilence.name }) {
                 guard options.liveTurn?.typed == false, calls.count == 1, let call = calls.first, call.arguments.count == 1,
                       let reason = call.arguments["reason"] as? String, let silence = LiveSilence(rawValue: reason),
-                      !actionsAttempted, !requestedView, !planning, toolCount == 0, searchCount == 0,
+                      !actionsAttempted, !planning, toolCount == 0, searchCount == 0,
                       !model.awaitingContinuation, !model.pendingSearch else {
                     let warning = actionsAttempted ? NativeAgentFinalAnswer.actionWarning : ""
                     throw NativeAgentError.message("The agent returned an invalid listening decision." + warning)
                 }
                 try options.checkLiveTurn()
+                if requestedView {
+                    if let failure = work?.computerStartFailure { throw NativeAgentError.message(failure) }
+                    guard let work, let app = work.macSubject, options.liveTurn?.computer?.closed == false,
+                          work.store.ports.mac?.front() == app else {
+                        throw NativeAgentError.message("The active window changed. Bring the requested window to the front and try again.")
+                    }
+                }
                 // The key can come up while the model decides to wait.
                 // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
                 if silence == .unfinished, options.liveTurn?.keyReleased == true {
@@ -436,7 +444,9 @@ final class NativeAgentProvider: CLIProvider {
             if options.liveTurn?.hasAddition == true, !answering, !model.awaitingContinuation, !model.pendingSearch,
                calls.isEmpty || !calls.allSatisfy({ NativeAgentAppControl.operation(of: $0)?.name == AgentWorkCommand.macInspect.name }) {
                 if !calls.isEmpty {
-                    append(calls.map { ($0, .init(text: "Not executed. The user continued speaking. Use their latest instruction.")) })
+                    let update = "Not executed. The user continued speaking. Reassess the request with the new words. "
+                        + "Follow corrections and carry out any clear request that still applies."
+                    append(calls.map { ($0, .init(text: update)) })
                 }
                 continue
             }

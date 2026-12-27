@@ -41,6 +41,18 @@ final class TaskStatusNotificationTests: XCTestCase {
         XCTAssertEqual(hub.history.count, count)
     }
 
+    func testLegacyTaskHistoryShowsEnglishLabelsWithoutChangingMessages() {
+        let text = "В работе → На приёмке"
+        func event(_ source: String) -> LocalNotificationEvent {
+            LocalNotificationEvent(id: "fixture", source: source, sourceName: "Tasks",
+                title: "Запись", body: text, link: nil, timestamp: Date())
+        }
+        let task = event(TaskStatusNotifications.sourceID)
+        XCTAssertEqual(TaskStatusNotifications.historyBody(task), "In progress → Ready for review")
+        XCTAssertEqual(task.body, text)
+        XCTAssertEqual(TaskStatusNotifications.historyBody(event("other")), text)
+    }
+
     func testOneHistoryEntryAndOneSoundPerChangeWithoutASecondBanner() async throws {
         let sounds = NotificationSoundSettings(defaults: defaults)
         var arrivals: [NotificationSound] = []
@@ -66,7 +78,7 @@ final class TaskStatusNotificationTests: XCTestCase {
         XCTAssertEqual(bar.snapshot.counts, [.work: 1, .review: 1])
         let first = try XCTUnwrap(hub.history.first)
         XCTAssertEqual(first.title, "Подсветка Edit")
-        XCTAssertEqual(first.body, "В работе → На приёмке")
+        XCTAssertEqual(first.body, "In progress → Ready for review")
         XCTAssertEqual(first.source, TaskStatusNotifications.sourceID)
         XCTAssertEqual(first.sourceName, "Tasks")
         XCTAssertEqual(arrivals, [.none, .none])
@@ -78,7 +90,7 @@ final class TaskStatusNotificationTests: XCTestCase {
         XCTAssertEqual(bar.snapshot.counts, [.work: 1, .action: 1])
         XCTAssertEqual(hub.current, other)
         XCTAssertEqual(hub.deadline, deadline)
-        XCTAssertEqual(hub.history.map(\.body), ["Ready for review → Нужны вы", "В работе → На приёмке", ""])
+        XCTAssertEqual(hub.history.map(\.body), ["Ready for review → Needs your action", "In progress → Ready for review", ""])
         XCTAssertEqual(Set(hub.history.map(\.id)).count, 3)
         XCTAssertEqual(NotifyHistoryGroup.grouped(hub.history).map(\.name), ["Tasks", "Other"])
         let duplicate = await hub.receive(first)
@@ -88,12 +100,12 @@ final class TaskStatusNotificationTests: XCTestCase {
         let live = try XCTUnwrap(hub.current)
         XCTAssertTrue(hub.showingTask)
         XCTAssertEqual(live.id, first.id)
-        XCTAssertEqual(live.title, "На приёмке")
+        XCTAssertEqual(live.title, "Ready for review")
         XCTAssertEqual(live.body, "Подсветка Edit")
         XCTAssertEqual(live.resolvedDuration, 3)
         XCTAssertTrue(panel.childWindows?.isEmpty ?? true)
         hub.dismiss()
-        XCTAssertEqual(hub.current?.title, "Нужны вы")
+        XCTAssertEqual(hub.current?.title, "Needs your action")
         XCTAssertEqual(hub.current?.id, hub.history.first?.id)
         XCTAssertTrue(hub.showingTask)
         let restored = LocalNotificationHub(directory: folder)
@@ -101,7 +113,7 @@ final class TaskStatusNotificationTests: XCTestCase {
         XCTAssertNil(restored.current)
         XCTAssertEqual(restored.history.map(\.id), hub.history.map(\.id))
         await hub.clear(source: "other")
-        XCTAssertEqual(hub.current?.title, "Нужны вы")
+        XCTAssertEqual(hub.current?.title, "Needs your action")
         await hub.clear(source: TaskStatusNotifications.sourceID)
         XCTAssertNil(hub.deadline)
         XCTAssertFalse(hub.showingTask)

@@ -144,7 +144,7 @@ enum ArtifactArchiveVerifier {
         }
         if wanted.contains(.planner), let planner {
             do { _ = try PlannerStore.decodeArchive(Data(contentsOf: planner)) }
-            catch { throw ArtifactBackupError.invalidContent("Planner") }
+            catch { throw ArtifactBackupError.invalidContent("Tasks and Calendar") }
         }
         return ArtifactArchiveVerification(manifest: manifest, warnings: Array(warnings.prefix(64)),
                                            inline: inline, unreadableNotifySources: unreadableNotify)

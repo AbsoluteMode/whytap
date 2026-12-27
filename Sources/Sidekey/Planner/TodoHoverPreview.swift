@@ -6,7 +6,7 @@ import WhytapCaseKit
 // WHY: .project-docs/decisions/2026-11-03-todo-tree.md
 enum TodoHoverPreviewPolicy {
     static let bubbleWidth = HistoryHoverPreviewPolicy.bubbleWidth
-    static let titleFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+    static let titleFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     static let statusFont = NSFont.systemFont(ofSize: 11.5)
 
     /// Lines `text` needs at `width`.
@@ -23,7 +23,7 @@ enum TodoHoverPreviewPolicy {
         let lines = lineCount(title, font: titleFont, width: textWidth)
         guard let status else { return lines > 2 }
         return lines > 1 || TodoCompactStatus.rowText(status).instruction != nil
-            || lineCount(status, font: statusFont, width: textWidth) > 1
+            || lineCount(TodoCompactStatus.displayText(status), font: statusFont, width: textWidth) > 1
     }
 }
 
@@ -49,11 +49,12 @@ struct TodoTaskPreview {
     /// Present review text without changing the status used by filters, the widget or the editor.
     var reviewCaption: String? {
         guard let status, TodoCompactStatus.classify(status) == .review else { return nil }
-        guard !task.completed, let instruction = TodoCompactStatus.rowText(status).instruction else { return "Готово" }
-        return "Готово · " + instruction
+        let title = TodoCompactStatus.review.title
+        guard !task.completed, let instruction = TodoCompactStatus.rowText(status).instruction else { return title }
+        return title + " · " + instruction
     }
 
-    var displayStatus: String? { reviewCaption ?? status }
+    var displayStatus: String? { reviewCaption ?? status.map(TodoCompactStatus.displayText) }
     var attribution: String? { Self.attribution(for: task) }
     var summary: String? { task.details?.summary }
     var latest: String? {

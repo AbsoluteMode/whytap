@@ -429,11 +429,11 @@ extension TodoCompactBarTests {
         }
         try await waitForHistory(2)
         XCTAssertEqual(bar.snapshot.counts, [.action: 1, .review: 1])
-        XCTAssertEqual(hub.current?.title, "На приёмке")
+        XCTAssertEqual(hub.current?.title, "Ready for review")
         XCTAssertEqual(hub.current?.body, tasks[0].title)
         XCTAssertTrue(model.store.setCompleted(tasks[0].id, true))
         await settleUpdates()
-        XCTAssertEqual(hub.current?.title, "Нужен ответ")
+        XCTAssertEqual(hub.current?.title, "Reply needed")
         XCTAssertEqual(hub.current?.body, tasks[1].title)
         XCTAssertEqual(bar.snapshot.counts, [.action: 1])
         XCTAssertTrue(model.store.deleteTask(tasks[1].id))
@@ -452,7 +452,7 @@ extension TodoCompactBarTests {
             try model.store.editTasks { try TodoTree.update(id, status: .set(status), in: &$0, now: Date()) }
         }
         try await waitForHistory(2)
-        XCTAssertEqual(hub.current?.title, "На приёмке")
+        XCTAssertEqual(hub.current?.title, "Ready for review")
         XCTAssertEqual(first.snapshot.counts, [.action: 1])
         controller.expand(first: .action)
         XCTAssertNil(hub.current)
@@ -472,7 +472,7 @@ extension TodoCompactBarTests {
         XCTAssertEqual(third.snapshot.counts, [.action: 1])
         try model.store.editTasks { try TodoTree.update(id, status: .set("В работе"), in: &$0, now: Date()) }
         try await waitForHistory(3)
-        XCTAssertEqual(hub.current?.title, "В работе")
+        XCTAssertEqual(hub.current?.title, "In progress")
         controller.dock()
         XCTAssertNil(hub.current)
     }
@@ -501,7 +501,7 @@ extension TodoCompactBarTests {
         XCTAssertNil(hub.current)
         try model.store.editTasks { try TodoTree.update(work, status: .set("Ждёт установки"), in: &$0, now: Date()) }
         try await waitForHistory(1)
-        XCTAssertEqual(hub.current?.title, "Ждёт установки")
+        XCTAssertEqual(hub.current?.title, "Awaiting installation")
         XCTAssertEqual(hub.current?.body, "Revised")
         XCTAssertEqual(bar.snapshot.counts, [.review: 1])
     }
@@ -521,7 +521,7 @@ extension TodoCompactBarTests {
         let storedOrder = model.store.archive.tasks.map(\.id)
         let event = try XCTUnwrap(hub.current)
         XCTAssertTrue(hub.showingTask)
-        XCTAssertEqual(event.title, "На приёмке")
+        XCTAssertEqual(event.title, "Ready for review")
         XCTAssertEqual(event.body, "Подсветка Edit")
         XCTAssertEqual(event.resolvedDuration, 3)
         XCTAssertNil(event.customTint)

@@ -6,37 +6,74 @@ import AppKit
 enum TodoCompactStatus: CaseIterable, Hashable {
     case action, review, work
 
-    static func label(_ text: String?) -> String {
-        displayLabel(text)
-            .lowercased().replacingOccurrences(of: "ё", with: "е")
-    }
-
     private static func prefix(_ text: String) -> Substring {
         text.prefix { !"·•:;,.|/—–-\n".contains($0) }
     }
 
-    static func displayLabel(_ text: String?) -> String {
+    private static func rawLabel(_ text: String?) -> String {
         prefix(text ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    /// Keep the user's spelling. A free-form status is never split on arbitrary punctuation.
-    static func rowText(_ text: String) -> (label: String, instruction: String?) {
-        guard classify(text) != nil else { return (text, nil) }
-        let suffix = text[prefix(text).endIndex...].dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !suffix.isEmpty else { return (text, nil) }
-        return (displayLabel(text), suffix)
+    static func label(_ text: String?) -> String {
+        rawLabel(text).lowercased().replacingOccurrences(of: "ё", with: "е")
     }
 
-    static func classify(_ text: String?) -> Self? {
+    /// Only known labels are UI copy. Keep free-form text and instructions in the
+    /// author's language, including legacy statuses read from existing archives.
+    private static func presentation(_ text: String?) -> (title: String, group: Self?)? {
         switch label(text) {
-        case "нужен выбор", "нужно решение", "нужен ответ", "нужны вы", "нужно действие",
-             "нужно действие пользователя", "ожидает действия пользователя", "ждет меня",
-             "needs_you", "needs you", "action required": return .action
+        case "нужен выбор", "нужно решение", "decision needed": return ("Decision needed", .action)
+        case "нужен ответ", "reply needed": return ("Reply needed", .action)
+        case "нужны вы", "нужно действие", "нужно действие пользователя",
+             "ожидает действия пользователя", "ждет меня",
+             "needs_you", "needs you", "action required", "needs your action":
+            return (Self.action.title, .action)
         case "на приемке", "к приемке", "готова к приемке", "готово к приемке",
-             "нужно проверить", "ready_to_check", "ready for review", "in review": return .review
-        case "в работе", "на доработке", "в разработке", "working", "in progress": return .work
+             "нужно проверить", "ready_to_check", "ready for review", "in review":
+            return (Self.review.title, .review)
+        case "на доработке", "changes in progress": return ("Changes in progress", .work)
+        case "в разработке", "in development": return ("In development", .work)
+        case "в работе", "working", "in progress": return (Self.work.title, .work)
+        case "принято": return ("Accepted", nil)
+        case "отложено": return ("Deferred", nil)
+        case "готово": return ("Done", nil)
+        case "выполнено", "завершено": return ("Completed", nil)
+        case "отменено": return ("Canceled", nil)
+        case "ждет установки": return ("Awaiting installation", nil)
+        case "черновик готов": return ("Draft ready", nil)
         default: return nil
         }
+    }
+
+    static func classify(_ text: String?) -> Self? { presentation(text)?.group }
+
+    static func displayLabel(_ text: String?) -> String {
+        presentation(text)?.title ?? rawLabel(text)
+    }
+
+    static func displayText(_ text: String) -> String {
+        guard let status = presentation(text) else { return text }
+        let end = prefix(text).endIndex
+        // Preserve a sentence like "готово, результаты отправил" in the full text.
+        if status.group == nil, end < text.endIndex, ",.;".contains(text[end]) { return text }
+        let space = end < text.endIndex && text[..<end].last?.isWhitespace == true ? " " : ""
+        return status.title + space + text[end...]
+    }
+
+    /// Editing the instruction alone keeps the original label, even when its
+    /// English title would put the saved status over the 300-character limit.
+    static func storedText(_ edited: String, original: String?) -> String {
+        guard let original, let title = presentation(original)?.title,
+              prefix(edited).trimmingCharacters(in: .whitespaces) == title,
+              edited.hasPrefix(title) else { return edited }
+        let raw = prefix(original).trimmingCharacters(in: .whitespaces)
+        return raw + edited.dropFirst(title.count)
+    }
+
+    static func rowText(_ text: String) -> (label: String, instruction: String?) {
+        guard let status = presentation(text) else { return (text, nil) }
+        let suffix = text[prefix(text).endIndex...].dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+        return (status.title, suffix.isEmpty ? nil : suffix)
     }
 
     var title: String {

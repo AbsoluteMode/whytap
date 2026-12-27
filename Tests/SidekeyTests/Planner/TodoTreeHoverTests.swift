@@ -103,6 +103,13 @@ final class TodoTreeHoverTests: XCTestCase {
 
         model.beginEditing(.status(child.id))
         XCTAssertEqual(model.editor?.text, "готово, результаты отправил Свете в тг")
+        model.editor?.text = "На приёмке · Проверь график"
+        XCTAssertTrue(model.commitEditor())
+        model.beginEditing(.status(child.id))
+        XCTAssertEqual(model.editor?.text, "Ready for review · Проверь график")
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertEqual(store.archive.tasks.last?.status, "На приёмке · Проверь график")
+        model.beginEditing(.status(child.id))
         model.editor?.text = "  "
         XCTAssertTrue(model.commitEditor())
         XCTAssertNil(store.archive.tasks.last?.status, "An empty status clears it")
@@ -122,6 +129,26 @@ final class TodoTreeHoverTests: XCTestCase {
 
     /// The hover "+" and the context menu share one rule; the deepest level
     /// and closed tasks never open a subtask field.
+    func testEditingInstructionKeepsOriginalLabelAtTheStatusLimit() throws {
+        let store = PlannerStore(url: url)
+        let original = "В работе · " + String(repeating: "я", count: 289)
+        let task = PlannerTask(title: "Long instruction", status: original)
+        XCTAssertEqual(original.count, 300)
+        XCTAssertTrue(store.saveTask(task))
+        let model = TodoHoverModel(store: store)
+        model.begin()
+        model.beginEditing(.status(task.id))
+        let draft = try XCTUnwrap(model.editor?.text)
+        XCTAssertTrue(draft.hasPrefix("In progress · "))
+        model.editor?.text = String(draft.dropLast()) + "!"
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertEqual(store.archive.tasks.first?.status, String(original.dropLast()) + "!")
+        model.beginEditing(.status(task.id))
+        model.editor?.text = "Ready for review"
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertEqual(store.archive.tasks.first?.status, "Ready for review")
+    }
+
     func testSubtaskEligibilityAtDepthAndForClosedTasks() throws {
         let store = PlannerStore(url: url)
         var parent: UUID?
@@ -240,14 +267,40 @@ final class TodoTreeHoverTests: XCTestCase {
 @MainActor
 final class TodoHoverPreviewTests: XCTestCase {
     func testRecognizedLabelsKeepInstructionsForDisclosure() {
+        let done = TodoCompactStatus.rowText("готово, результаты отправил")
+        XCTAssertEqual(done.label, "Done")
+        XCTAssertEqual(done.instruction, "результаты отправил")
         let row = TodoCompactStatus.rowText("На приёмке · Проверь: первая и вторая строки.")
-        XCTAssertEqual(row.label, "На приёмке")
+        XCTAssertEqual(row.label, "Ready for review")
         XCTAssertEqual(row.instruction, "Проверь: первая и вторая строки.")
         XCTAssertEqual(TodoCompactStatus.rowText("В   работе — замена").instruction, "замена")
         XCTAssertEqual(TodoCompactStatus.rowText("Ready for review: Check the wrap").instruction, "Check the wrap")
-        for text in ["На приёмке", "Следующий шаг: проверить", "Ожидаем версию 3.2", "In progress"] {
+        for text in ["Ready for review", "Следующий шаг: проверить", "Ожидаем версию 3.2", "In progress"] {
             XCTAssertEqual(TodoCompactStatus.rowText(text).label, text)
             XCTAssertNil(TodoCompactStatus.rowText(text).instruction)
+        }
+    }
+
+    func testEnglishTaskLabelsKeepFreeTextAndStoredValues() {
+        for (raw, expected) in [
+            ("В работе", "In progress"), ("На приёмке", "Ready for review"),
+            ("Нужны вы", "Needs your action"), ("Нужен ответ", "Reply needed"),
+            ("Нужен выбор", "Decision needed"), ("На доработке", "Changes in progress"),
+            ("Принято", "Accepted"), ("Отложено", "Deferred"), ("Ждёт установки", "Awaiting installation"),
+            ("ready_to_check", "Ready for review"), ("needs_you", "Needs your action")
+        ] {
+            let text = raw + " · Проверь: раз, два."
+            let task = PlannerTask(title: "Запись", status: text)
+            let preview = TodoTaskPreview(task: task, status: text, parent: "Голос")
+            XCTAssertEqual(preview.displayStatus, expected + " · Проверь: раз, два.")
+            XCTAssertEqual(TodoCompactStatus.displayLabel(text), expected)
+            XCTAssertEqual(TodoCompactStatus.rowText(raw).label, expected)
+            XCTAssertEqual(TodoCompactStatus.classify(expected), TodoCompactStatus.classify(raw))
+            XCTAssertEqual(task.status, text)
+        }
+        XCTAssertEqual(TodoCompactStatus.displayText("  НА  ПРИЕМКЕ — Сверь UI"), "Ready for review — Сверь UI")
+        for value in ["Текст без статуса", "В работе клиента: пример", "Исправить: на приёмке", "v2.2 · delayed"] {
+            XCTAssertEqual(TodoCompactStatus.displayText(value), value)
         }
     }
 

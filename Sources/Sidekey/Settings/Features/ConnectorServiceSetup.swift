@@ -28,10 +28,12 @@ extension ConnectorService {
         }
     }
 
+    var usesGoogleClient: Bool { self == .gmail || self == .googleCalendar }
+
     var setupGuidance: String {
         switch self {
         case .gmail, .googleCalendar:
-            return "In Google Cloud, use Personal mode with your own account. Choose Desktop app, select “Use this client for an AI-powered agent” and download the client JSON file."
+            return "Choose your Google Desktop client JSON."
         case .slack:
             return "Copy the manifest, then open Slack apps. Choose Create New App → From a manifest. Paste the JSON for your workspace and copy the Client ID from Basic Information."
         case .notion:
@@ -50,9 +52,9 @@ extension ConnectorService {
     var consent: String {
         switch self {
         case .gmail:
-            return "The Agent can send email content to your selected model provider to answer your requests. Continue only if your provider does not train on this data."
+            return "Use a model provider that won’t train on your email."
         case .googleCalendar:
-            return "The Agent can send calendar details to your selected model provider to answer your requests. Continue only if your provider does not train on this data."
+            return "Use a model provider that won’t train on your calendar data."
         case .slack:
             return "Your selected model provider receives Slack results, including private messages you authorize. Continue only if your provider does not store this data or use it for training."
         default:
@@ -65,6 +67,7 @@ extension ConnectorService {
 @MainActor
 struct ConnectorServicePicker: View {
     var returnFocus: ConnectorService? = nil
+    var connecting: ConnectorService? = nil
     let select: (ConnectorService) -> Void
     @Environment(\.isEnabled) private var enabled
     @FocusState private var focused: ConnectorService?
@@ -83,16 +86,28 @@ struct ConnectorServicePicker: View {
                                     .frame(width: 22).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(service.title).font(.system(size: 13, weight: .medium))
-                                    Text(service.settingsSummary)
+                                    Text(connecting == service ? "Continue in browser…" : service.settingsSummary)
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(MacSettingsTheme.text2)
                                 }
                                 .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(MacSettingsTheme.text2)
-                                    .accessibilityHidden(true)
+                                if connecting == service {
+                                    ProgressView().controlSize(.small)
+                                        .accessibilityLabel("Connecting to \(service.title)")
+                                } else if service.usesGoogleClient {
+                                    Text("Connect")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(MacSettingsTheme.accent)
+                                        .padding(.horizontal, 10).padding(.vertical, 5)
+                                        .background(MacSettingsTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                                        .fixedSize()
+                                } else {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(MacSettingsTheme.text2)
+                                        .accessibilityHidden(true)
+                                }
                             }
                             .foregroundStyle(MacSettingsTheme.text)
                             .padding(9)
@@ -101,8 +116,8 @@ struct ConnectorServicePicker: View {
                         .buttonStyle(MacButtonInteractionStyle(focused: focused == service))
                         .focused($focused, equals: service)
                         .opacity(enabled ? 1 : 0.42)
-                        .accessibilityLabel(service.title)
-                        .accessibilityHint(service.settingsSummary)
+                        .accessibilityLabel(service.usesGoogleClient ? "Connect \(service.title)" : service.title)
+                        .accessibilityHint(connecting == service ? "Continue in your browser" : service.settingsSummary)
                     }
                 }
                 .padding(7)
@@ -120,13 +135,12 @@ struct ConnectorServicePicker: View {
 struct ConnectorServiceLogin: View {
     let service: ConnectorService
     @Binding var pending: Task<Void, Never>?
-    let connect: @MainActor (String?, String?, String) async throws -> Void
+    let connect: @MainActor (String?, String) async throws -> Void
     let close: () -> Void
 
     @StateObject private var copier = PromptCopier(copy: FeaturesEnvironment.copyToClipboard)
     @State private var accountLabel = ""
     @State private var clientID = ""
-    @State private var clientSecret: String?
     @State private var problem: String?
 
     /// Only public app configuration is copied. No customer values or credentials.
@@ -151,7 +165,6 @@ struct ConnectorServiceLogin: View {
         return String(decoding: data, as: UTF8.self)
     }
 
-    private var google: Bool { service == .gmail || service == .googleCalendar }
     private var trimmedID: String { clientID.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     // Slack places this public value in the browser URL. Catch common
@@ -164,7 +177,6 @@ struct ConnectorServiceLogin: View {
 
     private var canConnect: Bool {
         if pending != nil { return false }
-        if google { return !trimmedID.isEmpty && clientSecret != nil }
         if service == .slack { return Self.acceptsSlackClientID(trimmedID) }
         return true
     }
@@ -174,7 +186,6 @@ struct ConnectorServiceLogin: View {
             MacCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(service.setupGuidance)
-                    if google { googleSetup }
                     if service == .slack { slackSetup }
                     MacField(placeholder: "Account label shown to the Agent (optional, e.g. Work)", text: $accountLabel)
                         .modifier(ConnectorFieldFeedback())
@@ -184,9 +195,7 @@ struct ConnectorServiceLogin: View {
                 .padding(14)
                 .disabled(pending != nil)
             }
-            if service != .googleCalendar {
-                Text("Sign-in includes permission to \(action). Whytap starts in Read only. Choose “Ask before sending” on the connector to confirm each action.")
-            }
+            Text("Sign-in includes permission to \(action). Whytap starts in Read only. Choose “Ask before sending” on the connector to confirm each action.")
             Text(service.consent)
             if let problem {
                 Text(problem).foregroundStyle(MacSettingsTheme.red)
@@ -197,7 +206,7 @@ struct ConnectorServiceLogin: View {
                     Text("Complete sign-in in your browser…")
                 }
                 Spacer()
-                MacButton(title: google ? "Agree and sign in" : "Sign in with \(service == .jira ? "Atlassian" : service.title)",
+                MacButton(title: "Sign in with \(service == .jira ? "Atlassian" : service.title)",
                           style: .primary, isEnabled: canConnect, action: start)
                     .fixedSize()
             }
@@ -210,22 +219,9 @@ struct ConnectorServiceLogin: View {
 
     private var action: String {
         switch service {
-        case .gmail: return "send email"
         case .slack: return "post messages as you"
         case .notion: return "create pages"
         default: return "create issues"
-        }
-    }
-
-    private var googleSetup: some View {
-        HStack {
-            setupLink("Open Personal mode")
-            MacButton(title: clientSecret == nil ? "Choose JSON…" : "Replace JSON…", action: chooseGoogleClient)
-                .fixedSize()
-            if clientSecret != nil {
-                Label("Client ready", systemImage: "checkmark.circle")
-                    .foregroundStyle(MacSettingsTheme.text2)
-            }
         }
     }
 
@@ -259,23 +255,59 @@ struct ConnectorServiceLogin: View {
         }
     }
 
-    private func chooseGoogleClient() {
+    private func start() {
+        guard canConnect else { return }
+        problem = nil
+        let id = trimmedID
+        pending = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            do {
+                try await connect(id.isEmpty ? nil : id, accountLabel)
+                guard !Task.isCancelled else { return }
+                pending = nil
+                close()
+            } catch {
+                guard !Task.isCancelled else { return }
+                pending = nil
+                problem = (error as? LocalizedError)?.errorDescription ?? "Couldn’t sign in. Check your connection and try again."
+            }
+        }
+    }
+}
+
+/// Google Personal mode needs a Desktop client before browser authorization.
+/// Keep the file and its credentials out of SwiftUI state, including on retry.
+@MainActor
+enum GoogleConnectorLogin {
+    static func connect(_ service: ConnectorService,
+                        choose: (ConnectorService) -> URL?,
+                        authorize: (String, String) async throws -> Void) async throws -> Bool {
+        guard service.usesGoogleClient else { throw ConnectorOAuthError.configuration }
+        try Task.checkCancellation()
+        guard let file = choose(service) else { return false }
+        try Task.checkCancellation()
+        guard let client = try? googleClient(at: file) else {
+            throw ConnectorService.InvalidGoogleClient()
+        }
+        try await authorize(client.clientID, client.clientSecret)
+        return true
+    }
+
+    static func chooseClient(for service: ConnectorService) -> URL? {
         let panel = NSOpenPanel()
+        panel.title = "Connect \(service.title)"
+        panel.message = service.setupGuidance
+        panel.prompt = "Sign In"
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = "Select the JSON file for your Google Desktop app."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        clientID = ""
-        clientSecret = nil
-        problem = nil
-        do {
-            let credentials = try Self.googleClient(at: url)
-            clientID = credentials.clientID
-            clientSecret = credentials.clientSecret
-        } catch {
-            problem = "Choose a Google Desktop app client JSON file. Web clients and service accounts won’t work."
-        }
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        let accessory = NSHostingView(rootView: GoogleClientAccessory(service: service))
+        accessory.setFrameSize(accessory.fittingSize)
+        panel.accessoryView = accessory
+        panel.isAccessoryViewDisclosed = true
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
     }
 
     static func googleClient(at url: URL) throws -> (clientID: String, clientSecret: String) {
@@ -290,24 +322,25 @@ struct ConnectorServiceLogin: View {
         }
         return try ConnectorService.googleCredentials(from: data)
     }
+}
 
-    private func start() {
-        guard canConnect else { return }
-        problem = nil
-        let id = trimmedID
-        let secret = clientSecret
-        pending = Task { @MainActor in
-            guard !Task.isCancelled else { return }
-            do {
-                try await connect(id.isEmpty ? nil : id, secret, accountLabel)
-                guard !Task.isCancelled else { return }
-                pending = nil
-                close()
-            } catch {
-                guard !Task.isCancelled else { return }
-                pending = nil
-                problem = (error as? LocalizedError)?.errorDescription ?? "Couldn’t sign in. Check your connection and try again."
+@MainActor
+struct GoogleClientAccessory: View {
+    let service: ConnectorService
+    @State private var failed = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if let url = service.setupURL {
+                MacButton(title: "Get JSON from Google ↗", style: .tinted) {
+                    failed = !NSWorkspace.shared.open(url)
+                }
+                .help("Create a Desktop client for an AI-powered agent in Google Personal mode.")
             }
+            Text(failed ? "Couldn’t open Google. Check your default browser." : service.consent)
+                .font(.system(size: 11.5))
+                .foregroundStyle(failed ? MacSettingsTheme.red : MacSettingsTheme.text2)
         }
+        .fixedSize().padding(8)
     }
 }

@@ -50,8 +50,8 @@ own access even if you are signed in elsewhere.
 
 | Service | How to connect | What you can ask for |
 | --- | --- | --- |
-| Gmail | Open Personal mode, create a Desktop client for an AI-powered agent, choose the downloaded JSON and sign in as the project owner | Search threads, read mail and send plain-text email with explicit recipients |
-| Google Calendar | Choose the Desktop JSON and sign in separately | Read events and check availability |
+| Gmail | Click **Connect**, choose your Google Desktop client JSON and sign in as the project owner | Search threads, read mail and send plain-text email with explicit recipients |
+| Google Calendar | Click **Connect**, choose your Google Desktop client JSON and sign in separately | Read events and check availability |
 | Slack | Copy the manifest, create an internal app from it in your workspace, paste its public Client ID and sign in | Search, read threads and send a message to an existing conversation |
 | Telegram | Choose a signed-in MCP server or enter its details | Read chats and send messages or files if the server supports them |
 | Notion | Sign in to the workspace in your browser | Search, read and create a single page in a parent page or data source |
@@ -59,14 +59,15 @@ own access even if you are signed in elsewhere.
 | Jira Cloud | Sign in with Atlassian | Search and create issues. The separate API-token option remains read-only |
 | GitHub | Use your GitHub CLI login or a fine-grained token | Read issues, pull requests and code |
 
-[Google Personal mode](https://developers.google.com/workspace/guides/configure-mcp-servers)
-uses your own Cloud project. Keep the downloaded JSON private. Never paste
-it into chat. Slack requires permission to install an internal app in your
+If you need a Google client, click **Get JSON from Google** in the file
+picker. In [Personal mode](https://developers.google.com/workspace/guides/configure-mcp-servers),
+create a Desktop app for an AI-powered agent. Download the JSON and select
+it in the picker. Browser sign-in starts automatically. Keep the file private. Slack requires permission to install an internal app in your
 workspace. Your organization can restrict access to any of these services.
 Review the [data sent to your model](privacy.md) before connecting.
 
-Give each connection a label such as Work or Personal to tell accounts
-apart. This label is visible to the Agent. Before a Slack send, Whytap
+Whytap names Google connections automatically. Where an account label is
+available, you can enter Work or Personal. The Agent sees the label. Before a Slack send, Whytap
 looks up the channel or recipient and shows the name alongside the ID.
 
 The browser may ask for permission to send or create items. Whytap starts

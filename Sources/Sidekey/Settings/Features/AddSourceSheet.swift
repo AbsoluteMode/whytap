@@ -27,6 +27,8 @@ struct AddSourceSheet: View {
     @State private var scan: SourceImportScan?
     @State private var ghAvailable = false
     @State private var pending: Task<Void, Never>?
+    @State private var connectingGoogle: ConnectorService?
+    @State private var googleProblem: String?
     @State private var ghFailed = false
     @State private var service: ConnectorService?
     @State private var returnFocus: ConnectorService?
@@ -43,7 +45,7 @@ struct AddSourceSheet: View {
     init(controller: SourcesController, service: ConnectorService? = nil, close: @escaping () -> Void) {
         self.controller = controller
         self.close = close
-        _service = State(initialValue: service)
+        _service = State(initialValue: service?.usesGoogleClient == true ? nil : service)
         _scan = State(initialValue: controller.isEnabled ? nil : SourceImportScan())
     }
 
@@ -78,7 +80,15 @@ struct AddSourceSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        ConnectorServicePicker(returnFocus: returnFocus) { service = $0 }
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let googleProblem {
+                                Text(googleProblem)
+                                    .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.red)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            ConnectorServicePicker(returnFocus: returnFocus, connecting: connectingGoogle,
+                                                   select: selectService)
+                        }
                         foundOnThisMac
                         folder
                         custom
@@ -178,6 +188,33 @@ struct AddSourceSheet: View {
 
     // MARK: Services
 
+    private func selectService(_ item: ConnectorService) {
+        guard pending == nil else { return }
+        googleProblem = nil
+        guard item.usesGoogleClient else {
+            service = item
+            return
+        }
+        connectingGoogle = item
+        pending = Task { @MainActor in
+            defer {
+                pending = nil
+                connectingGoogle = nil
+            }
+            do {
+                let signedIn = try await GoogleConnectorLogin.connect(
+                    item, choose: GoogleConnectorLogin.chooseClient
+                ) { id, secret in
+                    try await controller.connectService(item, clientID: id, clientSecret: secret)
+                }
+                if signedIn && !Task.isCancelled { close() }
+            } catch {
+                guard !Task.isCancelled else { return }
+                googleProblem = (error as? LocalizedError)?.errorDescription ?? "Couldn’t sign in to \(item.title). Try again."
+            }
+        }
+    }
+
     private func stopSignIn() {
         pending?.cancel()
         pending = nil
@@ -216,8 +253,8 @@ struct AddSourceSheet: View {
                         presetForm(.jira)
                     }
                 } else {
-                    ConnectorServiceLogin(service: item, pending: $pending) { id, secret, label in
-                        try await controller.connectService(item, clientID: id, clientSecret: secret, label: label)
+                    ConnectorServiceLogin(service: item, pending: $pending) { id, label in
+                        try await controller.connectService(item, clientID: id, label: label)
                     } close: {
                         close()
                     }
@@ -241,7 +278,7 @@ struct AddSourceSheet: View {
                    : "Use the account gh is signed in to, read-only.") {
             Image(systemName: "terminal").frame(width: 22).foregroundStyle(MacSettingsTheme.text2)
         } trailing: {
-            MacButton(title: pending != nil ? "Reading…" : "Use it", style: .tinted, isEnabled: pending == nil) {
+            MacButton(title: pending != nil && connectingGoogle == nil ? "Reading…" : "Use it", style: .tinted, isEnabled: pending == nil) {
                 guard pending == nil else { return }
                 pending = Task {
                     let token = await GitHubCLISignIn.token()

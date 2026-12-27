@@ -630,7 +630,8 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
   AddSourceSheet offers browser authorization for Gmail, Google Calendar,
   Slack, Linear, Notion and Jira Cloud. ConnectorOAuth uses a short-lived
-  loopback listener, state and PKCE. Google uses a personal Desktop client,
+  loopback listener, state and PKCE. GoogleConnectorLogin opens the file picker
+  directly from Connect and passes the selected Desktop client to sign-in.
   Slack uses a workspace app and the other three register public clients.
   ConnectorCredentials binds tokens to a service and source in Keychain,
   serializes refresh and updates the active redaction mask. Personal services

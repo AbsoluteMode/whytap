@@ -998,10 +998,11 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
 ### Agent connector setup — 2026-12-27
 
 Eight services fit in two columns above detected servers. The full row
-highlights on hover. Each choice opens one form with Back and Cancel so
-credentials, instructions and errors stay with the chosen service. Back
-returns keyboard focus to that service. The form separates the permissions
-the service grants from the Agent’s starting read access. The connector row
+highlights on hover. Gmail and Google Calendar have a single Connect action
+in the service list. It opens the system file picker with a link to Google
+Personal mode. Selecting a valid client starts sign-in. Cancelling the picker
+keeps the list open. Other services open a form with Back and Cancel.
+Back returns keyboard focus to that service. The connector row
 keeps its access menu. Outgoing actions get a separate one-time card with
 the exact destination and content.
 

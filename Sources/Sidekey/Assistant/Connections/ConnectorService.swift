@@ -97,7 +97,7 @@ enum ConnectorService: String, Codable, Sendable, CaseIterable, Identifiable {
         let installed: Installed
     }
 
-    private struct InvalidGoogleClient: LocalizedError {
+    struct InvalidGoogleClient: LocalizedError {
         var errorDescription: String? {
             "Choose the JSON file for a Google Desktop app with a client ID and secret."
         }

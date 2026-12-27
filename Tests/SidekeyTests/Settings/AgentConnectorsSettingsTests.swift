@@ -116,7 +116,7 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         // Disabled also prevents launching local tools or reading user configs.
         let controller = SourcesController(enabled: false, classifier: nil)
         for dark in [false, true] {
-            for page in [nil] + ConnectorService.allCases.map(Optional.some) {
+            for page in [nil] + ConnectorService.allCases.filter({ !$0.usesGoogleClient }).map(Optional.some) {
                 let sheet = AddSourceSheet(controller: controller, service: page) {
                     XCTFail("A preview must never dismiss itself")
                 }
@@ -124,8 +124,15 @@ final class AgentConnectorsSettingsTests: XCTestCase {
             }
             try render(ConnectorServicePicker { _ in XCTFail("Selecting a service requires a click") },
                        name: "services", width: 560, dark: dark)
+            try render(ConnectorServicePicker(connecting: .gmail) { _ in XCTFail("Busy") }.disabled(true),
+                       name: "services-pending", width: 560, dark: dark)
             for service in ConnectorService.allCases where service.endpoint != nil {
-                let form = ConnectorServiceLogin(service: service, pending: .constant(nil)) { _, _, _ in
+                if service.usesGoogleClient {
+                    try render(GoogleClientAccessory(service: service), name: "accessory-\(service.rawValue)",
+                               width: 400, dark: dark, minimumHeight: 60)
+                    continue
+                }
+                let form = ConnectorServiceLogin(service: service, pending: .constant(nil)) { _, _ in
                     XCTFail("A setup preview must never start sign-in")
                 } close: {
                     XCTFail("A setup preview must never dismiss itself")
@@ -153,27 +160,59 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         }
     }
 
+    func testGoogleConnectUsesTheSelectedClientImmediatelyAndCancelNeverSignsIn() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let client = #"{"installed":{"client_id":"fixture.apps.googleusercontent.com","client_secret":"fixture"}}"#
+        try Data(client.utf8).write(to: file)
+        XCTAssertEqual(ConnectorService.allCases.filter(\.usesGoogleClient), [.gmail, .googleCalendar])
+        for service in [ConnectorService.gmail, .googleCalendar] {
+            var attempts = 0
+            let signedIn = try await GoogleConnectorLogin.connect(service, choose: { requested in
+                XCTAssertEqual(requested, service)
+                return file
+            }) { id, secret in
+                XCTAssertEqual(id, "fixture.apps.googleusercontent.com")
+                XCTAssertEqual(secret, "fixture")
+                attempts += 1
+            }
+            XCTAssertTrue(signedIn)
+            XCTAssertEqual(attempts, 1)
+            let cancelled = try await GoogleConnectorLogin.connect(service, choose: { _ in nil }) { _, _ in
+                XCTFail("Cancelling the picker must not reuse a previous client")
+            }
+            XCTAssertFalse(cancelled)
+        }
+        try Data("{}".utf8).write(to: file)
+        do {
+            _ = try await GoogleConnectorLogin.connect(.gmail, choose: { _ in file }) { _, _ in
+                XCTFail("An invalid client must not start browser sign-in")
+            }
+            XCTFail("The picker must report invalid JSON")
+        } catch is ConnectorService.InvalidGoogleClient {}
+    }
+
     func testGooglePickerLimitsInputAndRejectsOtherClientTypes() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
         let client = #"{"installed":{"client_id":"fixture.apps.googleusercontent.com","client_secret":"fixture"}}"#
         try Data(client.utf8).write(to: file)
-        XCTAssertEqual(try ConnectorServiceLogin.googleClient(at: file).clientID, "fixture.apps.googleusercontent.com")
+        XCTAssertEqual(try GoogleConnectorLogin.googleClient(at: file).clientID, "fixture.apps.googleusercontent.com")
         try Data(client.replacingOccurrences(of: "installed", with: "web").utf8).write(to: file)
-        XCTAssertThrowsError(try ConnectorServiceLogin.googleClient(at: file))
+        XCTAssertThrowsError(try GoogleConnectorLogin.googleClient(at: file))
         try (Data(client.utf8) + Data(repeating: 32, count: 64 * 1024)).write(to: file)
-        XCTAssertThrowsError(try ConnectorServiceLogin.googleClient(at: file))
-        XCTAssertThrowsError(try ConnectorServiceLogin.googleClient(at: file.deletingLastPathComponent()))
+        XCTAssertThrowsError(try GoogleConnectorLogin.googleClient(at: file))
+        XCTAssertThrowsError(try GoogleConnectorLogin.googleClient(at: file.deletingLastPathComponent()))
     }
 
-    private func render<V: View>(_ view: V, name: String, width: CGFloat, dark: Bool) throws {
+    private func render<V: View>(_ view: V, name: String, width: CGFloat, dark: Bool, minimumHeight: CGFloat = 100) throws {
         let root = view.frame(width: width).padding(10).background(MacSettingsTheme.bgContent)
             .environment(\.colorScheme, dark ? .dark : .light)
         let host = NSHostingView(rootView: root)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let size = host.fittingSize
         XCTAssertEqual(size.width, width + 20, accuracy: 1)
-        XCTAssertGreaterThan(size.height, 100)
+        XCTAssertGreaterThan(size.height, minimumHeight)
         XCTAssertLessThan(size.height, 720)
         host.frame = NSRect(origin: .zero, size: size)
         host.layoutSubtreeIfNeeded()

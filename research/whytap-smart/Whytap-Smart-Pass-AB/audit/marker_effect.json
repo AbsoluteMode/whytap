@@ -1,0 +1,38 @@
+{
+  "realNeeds": {
+    "n": 42,
+    "markerA": 6,
+    "BkeptAfterMarker": 4,
+    "BnewlyReadyAfterMarker": 0,
+    "AcopiedInsteadOfMarker": 7,
+    "Bcopied": 15
+  },
+  "syntheticDirty": {
+    "n": 60,
+    "markerA": 14,
+    "BcorrectAfterMarker": 11
+  },
+  "resolvedSevere": [
+    {
+      "B": [
+        2,
+        2
+      ],
+      "Amarker": false
+    },
+    {
+      "B": [
+        2,
+        2
+      ],
+      "Amarker": false
+    },
+    {
+      "B": [
+        2,
+        2
+      ],
+      "Amarker": false
+    }
+  ]
+}

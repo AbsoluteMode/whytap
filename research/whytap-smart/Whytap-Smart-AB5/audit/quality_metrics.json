@@ -1,0 +1,56 @@
+{
+  "dirty": {
+    "n": 60,
+    "a": 48,
+    "b": 45,
+    "gained": 1,
+    "lost": 4,
+    "same": 55,
+    "signP": 0.375
+  },
+  "plain": {
+    "n": 60,
+    "a": 40,
+    "b": 39,
+    "gained": 0,
+    "lost": 1,
+    "same": 59,
+    "signP": 1.0
+  },
+  "complete": {
+    "n": 60,
+    "a": 35,
+    "b": 31,
+    "gained": 0,
+    "lost": 4,
+    "same": 56,
+    "signP": 0.125
+  },
+  "terms": {
+    "n": 20,
+    "a": 8,
+    "b": 8,
+    "gained": 0,
+    "lost": 0,
+    "same": 20,
+    "signP": 1.0
+  },
+  "repeats": {
+    "n": 20,
+    "a": 15,
+    "b": 13,
+    "gained": 0,
+    "lost": 2,
+    "same": 18,
+    "signP": 0.5
+  },
+  "corrections": {
+    "n": 20,
+    "a": 12,
+    "b": 10,
+    "gained": 0,
+    "lost": 2,
+    "same": 18,
+    "signP": 0.5
+  }
+}

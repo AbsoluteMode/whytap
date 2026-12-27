@@ -1,0 +1,224 @@
+{
+  "RC": {
+    "delta": {
+      "n": 32,
+      "a": 30,
+      "b": 31,
+      "gained": 1,
+      "lost": 0,
+      "same": 31,
+      "signP": 1.0
+    },
+    "deltaBoth": {
+      "n": 16,
+      "a": 15,
+      "b": 15,
+      "gained": 0,
+      "lost": 0,
+      "same": 16,
+      "signP": 1.0
+    },
+    "others": {
+      "n": 32,
+      "a": 24,
+      "b": 25,
+      "gained": 3,
+      "lost": 2,
+      "same": 27,
+      "signP": 1.0
+    },
+    "othersBoth": {
+      "n": 16,
+      "a": 11,
+      "b": 11,
+      "gained": 2,
+      "lost": 2,
+      "same": 12,
+      "signP": 1.0
+    },
+    "allFacts": {
+      "n": 32,
+      "a": 24,
+      "b": 25,
+      "gained": 3,
+      "lost": 2,
+      "same": 27,
+      "signP": 1.0
+    },
+    "allFactsBoth": {
+      "n": 16,
+      "a": 11,
+      "b": 11,
+      "gained": 2,
+      "lost": 2,
+      "same": 12,
+      "signP": 1.0
+    },
+    "ready": {
+      "n": 32,
+      "a": 8,
+      "b": 9,
+      "gained": 1,
+      "lost": 0,
+      "same": 31,
+      "signP": 1.0
+    },
+    "readyBoth": {
+      "n": 16,
+      "a": 3,
+      "b": 4,
+      "gained": 1,
+      "lost": 0,
+      "same": 15,
+      "signP": 1.0
+    }
+  },
+  "RT": {
+    "delta": {
+      "n": 32,
+      "a": 30,
+      "b": 29,
+      "gained": 0,
+      "lost": 1,
+      "same": 31,
+      "signP": 1.0
+    },
+    "deltaBoth": {
+      "n": 16,
+      "a": 15,
+      "b": 14,
+      "gained": 0,
+      "lost": 1,
+      "same": 15,
+      "signP": 1.0
+    },
+    "others": {
+      "n": 32,
+      "a": 24,
+      "b": 16,
+      "gained": 0,
+      "lost": 8,
+      "same": 24,
+      "signP": 0.007812
+    },
+    "othersBoth": {
+      "n": 16,
+      "a": 11,
+      "b": 6,
+      "gained": 0,
+      "lost": 5,
+      "same": 11,
+      "signP": 0.0625
+    },
+    "allFacts": {
+      "n": 32,
+      "a": 24,
+      "b": 16,
+      "gained": 0,
+      "lost": 8,
+      "same": 24,
+      "signP": 0.007812
+    },
+    "allFactsBoth": {
+      "n": 16,
+      "a": 11,
+      "b": 6,
+      "gained": 0,
+      "lost": 5,
+      "same": 11,
+      "signP": 0.0625
+    },
+    "ready": {
+      "n": 32,
+      "a": 8,
+      "b": 6,
+      "gained": 1,
+      "lost": 3,
+      "same": 28,
+      "signP": 0.625
+    },
+    "readyBoth": {
+      "n": 16,
+      "a": 3,
+      "b": 2,
+      "gained": 0,
+      "lost": 1,
+      "same": 15,
+      "signP": 1.0
+    }
+  },
+  "CT": {
+    "delta": {
+      "n": 32,
+      "a": 31,
+      "b": 29,
+      "gained": 0,
+      "lost": 2,
+      "same": 30,
+      "signP": 0.5
+    },
+    "deltaBoth": {
+      "n": 16,
+      "a": 15,
+      "b": 14,
+      "gained": 0,
+      "lost": 1,
+      "same": 15,
+      "signP": 1.0
+    },
+    "others": {
+      "n": 32,
+      "a": 25,
+      "b": 16,
+      "gained": 0,
+      "lost": 9,
+      "same": 23,
+      "signP": 0.003906
+    },
+    "othersBoth": {
+      "n": 16,
+      "a": 11,
+      "b": 6,
+      "gained": 0,
+      "lost": 5,
+      "same": 11,
+      "signP": 0.0625
+    },
+    "allFacts": {
+      "n": 32,
+      "a": 25,
+      "b": 16,
+      "gained": 0,
+      "lost": 9,
+      "same": 23,
+      "signP": 0.003906
+    },
+    "allFactsBoth": {
+      "n": 16,
+      "a": 11,
+      "b": 6,
+      "gained": 0,
+      "lost": 5,
+      "same": 11,
+      "signP": 0.0625
+    },
+    "ready": {
+      "n": 32,
+      "a": 9,
+      "b": 6,
+      "gained": 1,
+      "lost": 4,
+      "same": 27,
+      "signP": 0.375
+    },
+    "readyBoth": {
+      "n": 16,
+      "a": 4,
+      "b": 2,
+      "gained": 0,
+      "lost": 2,
+      "same": 14,
+      "signP": 0.5
+    }
+  }
+}

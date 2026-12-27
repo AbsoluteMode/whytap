@@ -1,0 +1,20 @@
+{
+  "prior": {
+    "positive": 12,
+    "negative": 12,
+    "correct": 4,
+    "unwanted": 0
+  },
+  "A": {
+    "positive": 12,
+    "negative": 12,
+    "correct": 7,
+    "unwanted": 0
+  },
+  "B": {
+    "positive": 12,
+    "negative": 12,
+    "correct": 7,
+    "unwanted": 0
+  }
+}

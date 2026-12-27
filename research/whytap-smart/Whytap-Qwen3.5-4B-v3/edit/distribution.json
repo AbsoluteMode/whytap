@@ -1,0 +1,38 @@
+{
+  "ru": {
+    "base": 320,
+    "continuous": 197,
+    "supplement": 32,
+    "vocab": 120
+  },
+  "en": {
+    "base": 320,
+    "continuous": 196,
+    "supplement": 32,
+    "vocab": 120
+  },
+  "es": {
+    "base": 320,
+    "continuous": 188,
+    "supplement": 32,
+    "vocab": 120
+  },
+  "de": {
+    "base": 320,
+    "continuous": 242,
+    "supplement": 32,
+    "vocab": 120
+  },
+  "fr": {
+    "base": 320,
+    "continuous": 229,
+    "supplement": 32,
+    "vocab": 120
+  },
+  "pt": {
+    "base": 320,
+    "continuous": 181,
+    "supplement": 32,
+    "vocab": 120
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "onlyStep": 64,
+  "primary": "held 72, both raters 4. Paired C vs T and R vs T. Also grade<=1 (either rater).",
+  "safety": "59 familiar private, 32 long factual, 60 triples. Same 59 single prompt L4 latency, two repeats.",
+  "arms": {
+    "R": "ab5 A252",
+    "C": "R + generic",
+    "T": "R + error-shaped"
+  },
+  "digests": {
+    "review.jsonl": "2c1884217adfb34ce873b2b1ab5866e719fe14c200f99542ae4e0150ad657a3c",
+    "hold-lab.jsonl": "facf7bd8f0fccd6f29ca4101e5e7825e6ae492f7b62a95867af59bc59ed1614b",
+    "speech.jsonl": "21f50ffb8a0b91fdd7ae8fa5a7e54d666c4484dd87f2d24cbbd40803e0de5bbc",
+    "review-longchat.jsonl": "d6717b44b1d86f0e52ee618e176273a46f564561b24bdadceec133319d69a2cc",
+    "train-T.jsonl": "d504e0e03516213b19cc47b9e3aed897677bcd3d3281eb45dabb242bf115a900",
+    "hold-space.jsonl": "cdd6c8aed674ee038cedff56ec75cac51b49c653bd88cfc8791b5313e3cb662e",
+    "review-hold-space.jsonl": "760dd3390876cc66a2831ef37f46a1d8b1481c356fa8cc06aa0ac8e077a9b54b",
+    "review-devtalk.jsonl": "3f5aa450adbfd77df07f19db01468ead2ca1240d1b5d3e8b010beb320ffcace8",
+    "heldout.jsonl": "79f99285374ac68b34b0ced55a8dbf4e735135e365c6523fb71026af5118ce64",
+    "review-hold-lab.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "train-C.jsonl": "426cf16e285a9e876ef99dc802badf4231e859ea92a9b67db1478a12b8f319a8",
+    "reserve.jsonl": "c34768ea4f02fed8e2b01f8f5f9cf2f134026b3f79770aef5a4a3eb7092e855e",
+    "discussion.jsonl": "d8bff1cf93855c3e7fc2ac10e5cd99463d244e232c1757a2d32ebb1ca7513f49",
+    "review-discussion.jsonl": "b77f41ebc7c6d6a50b594b47c43543920b25c28f53ef55ae7b688333eadf8503",
+    "devtalk.jsonl": "fb4deffb49a910c11e0877ffd3bf390420138448547efdda759d86468481e3f3",
+    "longchat.jsonl": "771ee5058c82ab3387162441c4725e8f5542f303acf668bd2a3fd2997820abaa",
+    "review-speech.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "train.py": "408978a33353ac14fe36f9f359e68259e0dc2fd8fe00acc503b08e6931e07312",
+    "train.json": "0e692989af4011d2cb92f19976eaae9550bc1380bb37043f323c8cbf21c84ee8",
+    "prepare.py": "da532ef255ad0c69e51f3d647928c57667f6faa9a91695c1ecbc979ea7e4b13d"
+  }
+}

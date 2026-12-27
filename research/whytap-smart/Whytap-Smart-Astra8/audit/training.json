@@ -1,0 +1,74 @@
+{
+  "S": {
+    "record": {
+      "arm": "astrar8a",
+      "step": 64,
+      "order": "a6eb40526c2f975aafe6b77207a9a0a8e9aab79e5b6fba84c624759956128737",
+      "sha": "834955363d98de6dbdb36896fb70ca74fe08f70d2f4c754069adef0b730f2938",
+      "elapsed": 251.33243674399998
+    },
+    "stats": {
+      "tool": "smart",
+      "deltaCheckMaxError": 0.0,
+      "peftSHA256": "834955363d98de6dbdb36896fb70ca74fe08f70d2f4c754069adef0b730f2938",
+      "steps": 64,
+      "changed": 64,
+      "peakGradient": 4.362766742706299,
+      "earlyLoss": 0.171578616022695,
+      "lateLoss": 0.16062063836337379,
+      "rank": 16,
+      "scale": 2.0,
+      "trainable": 3145728,
+      "bytes": 12590856,
+      "sha256": "a3f7008a2521de4d39f2dfb938a70f314c28a0c13f652ba6cfedd9a8f1a619d1"
+    }
+  },
+  "M": {
+    "record": {
+      "arm": "astrar8a",
+      "step": 192,
+      "order": "a6eb40526c2f975aafe6b77207a9a0a8e9aab79e5b6fba84c624759956128737",
+      "sha": "4c2d5eca6f3eddc3f68573cb38d3a2a33c794ef1a33428daf20a77b662a9e869",
+      "elapsed": 506.71190554099996
+    },
+    "stats": {
+      "tool": "smart",
+      "deltaCheckMaxError": 0.0,
+      "peftSHA256": "4c2d5eca6f3eddc3f68573cb38d3a2a33c794ef1a33428daf20a77b662a9e869",
+      "steps": 192,
+      "changed": 64,
+      "peakGradient": 4.362766742706299,
+      "earlyLoss": 0.17418904738856086,
+      "lateLoss": 0.1704218581802898,
+      "rank": 16,
+      "scale": 2.0,
+      "trainable": 3145728,
+      "bytes": 12590856,
+      "sha256": "7294f8d8231dc9d13f2a31f7303a28a166ed39fb6e1f78388b3d743a9323d7f3"
+    }
+  },
+  "F": {
+    "record": {
+      "arm": "astrar8a",
+      "step": 381,
+      "order": "a6eb40526c2f975aafe6b77207a9a0a8e9aab79e5b6fba84c624759956128737",
+      "sha": "bc549f044488af169fad86ac89df7516d6282b9eeb91086ef31d03746c4227db",
+      "elapsed": 880.521268503
+    },
+    "stats": {
+      "tool": "smart",
+      "deltaCheckMaxError": 0.0,
+      "peftSHA256": "bc549f044488af169fad86ac89df7516d6282b9eeb91086ef31d03746c4227db",
+      "steps": 381,
+      "changed": 64,
+      "peakGradient": 4.362766742706299,
+      "earlyLoss": 0.17340113135823662,
+      "lateLoss": 0.1399551611791953,
+      "rank": 16,
+      "scale": 2.0,
+      "trainable": 3145728,
+      "bytes": 12590856,
+      "sha256": "5129b0f46bf0b72afa35004c346895e714e32da874d9c8a7d33078e611cb9ecf"
+    }
+  }
+}

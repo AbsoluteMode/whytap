@@ -1,0 +1,63 @@
+{
+  "stats": {
+    "C": {
+      "sha": "37fae626fb50d8eff3baef21a5e2ad1b182cb6cd99f111e452aaca21bd81cb5f",
+      "examples": 256,
+      "languages": {
+        "ru": 220,
+        "en": 12,
+        "es": 6,
+        "fr": 6,
+        "pt": 6,
+        "de": 6
+      },
+      "passed": 51,
+      "words": 6733,
+      "vocab": {
+        "5": 37,
+        "0": 82,
+        "6": 39,
+        "4": 72,
+        "3": 23,
+        "8": 1,
+        "2": 2
+      },
+      "promptTokens": 826120,
+      "answerTokens": 9656
+    },
+    "T": {
+      "sha": "f04468489cc275d3a693c9ae400fd11f655f0d2286001eb832fadac236b601cf",
+      "examples": 256,
+      "languages": {
+        "ru": 220,
+        "en": 12,
+        "es": 6,
+        "fr": 6,
+        "pt": 6,
+        "de": 6
+      },
+      "passed": 51,
+      "words": 6692,
+      "vocab": {
+        "3": 162,
+        "0": 82,
+        "4": 10,
+        "5": 2
+      },
+      "promptTokens": 824367,
+      "answerTokens": 8953
+    }
+  },
+  "order": "95fec49733cc26d9f3a872439b04947e204405f721ad92fe2ebfef34f06ccab7",
+  "base": {
+    "arm": "ab5r1A",
+    "step": 252,
+    "order": "141a8147691b818dd8d5934934a7bd773409d73a02abea5eb96f50089968dd23",
+    "sha": "bceee6101d973c641296f659f325b7c5bbabeccd10e7e9ce8f3d209e778ac9b6",
+    "elapsed": 406.589350617
+  },
+  "common": 96,
+  "paired": 160,
+  "seed": 4287,
+  "steps": 64
+}

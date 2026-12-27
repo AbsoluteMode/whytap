@@ -1,0 +1,46 @@
+{
+  "train": {
+    "n": 3047,
+    "median": 16,
+    "max": 55,
+    "atLeast20": 921,
+    "clean": 731,
+    "term": 536,
+    "withVocab": 2346,
+    "multiline": 560,
+    "punctuated": 2970
+  },
+  "train_original": {
+    "n": 2450,
+    "median": 16.0,
+    "max": 55,
+    "atLeast20": 752,
+    "clean": 134,
+    "term": 536,
+    "withVocab": 1889,
+    "multiline": 560,
+    "punctuated": 2373
+  },
+  "test": {
+    "n": 273,
+    "median": 15,
+    "max": 48,
+    "atLeast20": 98,
+    "clean": 30,
+    "term": 45,
+    "withVocab": 205,
+    "multiline": 98,
+    "punctuated": 273
+  },
+  "private": {
+    "n": 59,
+    "median": 12,
+    "max": 51,
+    "atLeast20": 17,
+    "clean": 17,
+    "term": 4,
+    "withVocab": 59,
+    "multiline": 3,
+    "punctuated": 59
+  }
+}

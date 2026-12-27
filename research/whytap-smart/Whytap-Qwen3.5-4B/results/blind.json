@@ -1,0 +1,1123 @@
+{
+  "original": {
+    "total": {
+      "n": 42,
+      "wins": 22,
+      "losses": 6,
+      "base": {
+        "ready": 12,
+        "usable": 16,
+        "scores": [
+          12,
+          7,
+          7,
+          4,
+          12
+        ]
+      },
+      "lora": {
+        "ready": 30,
+        "usable": 33,
+        "scores": [
+          2,
+          4,
+          3,
+          3,
+          30
+        ]
+      }
+    },
+    "edit": {
+      "n": 22,
+      "wins": 15,
+      "losses": 1,
+      "base": {
+        "ready": 3,
+        "usable": 6,
+        "scores": [
+          12,
+          4,
+          0,
+          3,
+          3
+        ]
+      },
+      "lora": {
+        "ready": 16,
+        "usable": 18,
+        "scores": [
+          2,
+          0,
+          2,
+          2,
+          16
+        ]
+      }
+    },
+    "smart": {
+      "n": 20,
+      "wins": 7,
+      "losses": 5,
+      "base": {
+        "ready": 9,
+        "usable": 10,
+        "scores": [
+          0,
+          3,
+          7,
+          1,
+          9
+        ]
+      },
+      "lora": {
+        "ready": 14,
+        "usable": 15,
+        "scores": [
+          0,
+          4,
+          1,
+          1,
+          14
+        ]
+      }
+    },
+    "ru": {
+      "n": 42,
+      "wins": 22,
+      "losses": 6,
+      "base": {
+        "ready": 12,
+        "usable": 16,
+        "scores": [
+          12,
+          7,
+          7,
+          4,
+          12
+        ]
+      },
+      "lora": {
+        "ready": 30,
+        "usable": 33,
+        "scores": [
+          2,
+          4,
+          3,
+          3,
+          30
+        ]
+      }
+    }
+  },
+  "multilingual": {
+    "total": {
+      "n": 120,
+      "wins": 61,
+      "losses": 18,
+      "base": {
+        "ready": 43,
+        "usable": 56,
+        "scores": [
+          24,
+          21,
+          19,
+          13,
+          43
+        ]
+      },
+      "lora": {
+        "ready": 80,
+        "usable": 91,
+        "scores": [
+          10,
+          9,
+          10,
+          11,
+          80
+        ]
+      }
+    },
+    "edit": {
+      "n": 60,
+      "wins": 37,
+      "losses": 7,
+      "base": {
+        "ready": 18,
+        "usable": 19,
+        "scores": [
+          23,
+          17,
+          1,
+          1,
+          18
+        ]
+      },
+      "lora": {
+        "ready": 37,
+        "usable": 42,
+        "scores": [
+          10,
+          2,
+          6,
+          5,
+          37
+        ]
+      }
+    },
+    "smart": {
+      "n": 60,
+      "wins": 24,
+      "losses": 11,
+      "base": {
+        "ready": 25,
+        "usable": 37,
+        "scores": [
+          1,
+          4,
+          18,
+          12,
+          25
+        ]
+      },
+      "lora": {
+        "ready": 43,
+        "usable": 49,
+        "scores": [
+          0,
+          7,
+          4,
+          6,
+          43
+        ]
+      }
+    },
+    "en": {
+      "n": 20,
+      "wins": 12,
+      "losses": 2,
+      "base": {
+        "ready": 8,
+        "usable": 12,
+        "scores": [
+          4,
+          3,
+          1,
+          4,
+          8
+        ]
+      },
+      "lora": {
+        "ready": 18,
+        "usable": 19,
+        "scores": [
+          1,
+          0,
+          0,
+          1,
+          18
+        ]
+      }
+    },
+    "fr": {
+      "n": 20,
+      "wins": 10,
+      "losses": 4,
+      "base": {
+        "ready": 8,
+        "usable": 11,
+        "scores": [
+          7,
+          0,
+          2,
+          3,
+          8
+        ]
+      },
+      "lora": {
+        "ready": 11,
+        "usable": 14,
+        "scores": [
+          1,
+          2,
+          3,
+          3,
+          11
+        ]
+      }
+    },
+    "de": {
+      "n": 20,
+      "wins": 11,
+      "losses": 3,
+      "base": {
+        "ready": 5,
+        "usable": 8,
+        "scores": [
+          3,
+          6,
+          3,
+          3,
+          5
+        ]
+      },
+      "lora": {
+        "ready": 11,
+        "usable": 12,
+        "scores": [
+          3,
+          2,
+          3,
+          1,
+          11
+        ]
+      }
+    },
+    "pt": {
+      "n": 20,
+      "wins": 12,
+      "losses": 3,
+      "base": {
+        "ready": 4,
+        "usable": 6,
+        "scores": [
+          4,
+          4,
+          6,
+          2,
+          4
+        ]
+      },
+      "lora": {
+        "ready": 13,
+        "usable": 16,
+        "scores": [
+          2,
+          2,
+          0,
+          3,
+          13
+        ]
+      }
+    },
+    "es": {
+      "n": 20,
+      "wins": 7,
+      "losses": 3,
+      "base": {
+        "ready": 12,
+        "usable": 12,
+        "scores": [
+          3,
+          3,
+          2,
+          0,
+          12
+        ]
+      },
+      "lora": {
+        "ready": 14,
+        "usable": 16,
+        "scores": [
+          1,
+          1,
+          2,
+          2,
+          14
+        ]
+      }
+    },
+    "ru": {
+      "n": 20,
+      "wins": 9,
+      "losses": 3,
+      "base": {
+        "ready": 6,
+        "usable": 7,
+        "scores": [
+          3,
+          5,
+          5,
+          1,
+          6
+        ]
+      },
+      "lora": {
+        "ready": 13,
+        "usable": 14,
+        "scores": [
+          2,
+          2,
+          2,
+          1,
+          13
+        ]
+      }
+    }
+  },
+  "intent": {
+    "total": {
+      "n": 72,
+      "wins": 47,
+      "losses": 7,
+      "base": {
+        "ready": 10,
+        "usable": 13,
+        "scores": [
+          18,
+          30,
+          11,
+          3,
+          10
+        ]
+      },
+      "lora": {
+        "ready": 43,
+        "usable": 47,
+        "scores": [
+          4,
+          13,
+          8,
+          4,
+          43
+        ]
+      }
+    },
+    "edit": {
+      "n": 36,
+      "wins": 27,
+      "losses": 3,
+      "base": {
+        "ready": 4,
+        "usable": 4,
+        "scores": [
+          18,
+          14,
+          0,
+          0,
+          4
+        ]
+      },
+      "lora": {
+        "ready": 22,
+        "usable": 22,
+        "scores": [
+          3,
+          6,
+          5,
+          0,
+          22
+        ]
+      }
+    },
+    "smart": {
+      "n": 36,
+      "wins": 20,
+      "losses": 4,
+      "base": {
+        "ready": 6,
+        "usable": 9,
+        "scores": [
+          0,
+          16,
+          11,
+          3,
+          6
+        ]
+      },
+      "lora": {
+        "ready": 21,
+        "usable": 25,
+        "scores": [
+          1,
+          7,
+          3,
+          4,
+          21
+        ]
+      }
+    },
+    "en": {
+      "n": 12,
+      "wins": 6,
+      "losses": 2,
+      "base": {
+        "ready": 3,
+        "usable": 5,
+        "scores": [
+          2,
+          4,
+          1,
+          2,
+          3
+        ]
+      },
+      "lora": {
+        "ready": 8,
+        "usable": 9,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          8
+        ]
+      }
+    },
+    "fr": {
+      "n": 12,
+      "wins": 7,
+      "losses": 2,
+      "base": {
+        "ready": 2,
+        "usable": 2,
+        "scores": [
+          3,
+          4,
+          3,
+          0,
+          2
+        ]
+      },
+      "lora": {
+        "ready": 8,
+        "usable": 8,
+        "scores": [
+          0,
+          3,
+          1,
+          0,
+          8
+        ]
+      }
+    },
+    "de": {
+      "n": 12,
+      "wins": 9,
+      "losses": 1,
+      "base": {
+        "ready": 3,
+        "usable": 3,
+        "scores": [
+          2,
+          5,
+          2,
+          0,
+          3
+        ]
+      },
+      "lora": {
+        "ready": 7,
+        "usable": 7,
+        "scores": [
+          1,
+          1,
+          3,
+          0,
+          7
+        ]
+      }
+    },
+    "pt": {
+      "n": 12,
+      "wins": 10,
+      "losses": 0,
+      "base": {
+        "ready": 0,
+        "usable": 1,
+        "scores": [
+          4,
+          4,
+          3,
+          1,
+          0
+        ]
+      },
+      "lora": {
+        "ready": 6,
+        "usable": 9,
+        "scores": [
+          1,
+          1,
+          1,
+          3,
+          6
+        ]
+      }
+    },
+    "es": {
+      "n": 12,
+      "wins": 7,
+      "losses": 0,
+      "base": {
+        "ready": 1,
+        "usable": 1,
+        "scores": [
+          5,
+          6,
+          0,
+          0,
+          1
+        ]
+      },
+      "lora": {
+        "ready": 6,
+        "usable": 6,
+        "scores": [
+          0,
+          5,
+          1,
+          0,
+          6
+        ]
+      }
+    },
+    "ru": {
+      "n": 12,
+      "wins": 8,
+      "losses": 2,
+      "base": {
+        "ready": 1,
+        "usable": 1,
+        "scores": [
+          2,
+          7,
+          2,
+          0,
+          1
+        ]
+      },
+      "lora": {
+        "ready": 8,
+        "usable": 8,
+        "scores": [
+          1,
+          2,
+          1,
+          0,
+          8
+        ]
+      }
+    }
+  },
+  "validation": {
+    "total": {
+      "n": 37,
+      "wins": 14,
+      "losses": 4,
+      "base": {
+        "ready": 16,
+        "usable": 20,
+        "scores": [
+          0,
+          6,
+          11,
+          4,
+          16
+        ]
+      },
+      "lora": {
+        "ready": 20,
+        "usable": 26,
+        "scores": [
+          0,
+          1,
+          10,
+          6,
+          20
+        ]
+      }
+    },
+    "smart": {
+      "n": 37,
+      "wins": 14,
+      "losses": 4,
+      "base": {
+        "ready": 16,
+        "usable": 20,
+        "scores": [
+          0,
+          6,
+          11,
+          4,
+          16
+        ]
+      },
+      "lora": {
+        "ready": 20,
+        "usable": 26,
+        "scores": [
+          0,
+          1,
+          10,
+          6,
+          20
+        ]
+      }
+    },
+    "ru": {
+      "n": 37,
+      "wins": 14,
+      "losses": 4,
+      "base": {
+        "ready": 16,
+        "usable": 20,
+        "scores": [
+          0,
+          6,
+          11,
+          4,
+          16
+        ]
+      },
+      "lora": {
+        "ready": 20,
+        "usable": 26,
+        "scores": [
+          0,
+          1,
+          10,
+          6,
+          20
+        ]
+      }
+    }
+  },
+  "unambiguous": {
+    "total": {
+      "n": 27,
+      "wins": 10,
+      "losses": 4,
+      "base": {
+        "ready": 12,
+        "usable": 15,
+        "scores": [
+          0,
+          3,
+          9,
+          3,
+          12
+        ]
+      },
+      "lora": {
+        "ready": 15,
+        "usable": 19,
+        "scores": [
+          0,
+          1,
+          7,
+          4,
+          15
+        ]
+      }
+    },
+    "smart": {
+      "n": 27,
+      "wins": 10,
+      "losses": 4,
+      "base": {
+        "ready": 12,
+        "usable": 15,
+        "scores": [
+          0,
+          3,
+          9,
+          3,
+          12
+        ]
+      },
+      "lora": {
+        "ready": 15,
+        "usable": 19,
+        "scores": [
+          0,
+          1,
+          7,
+          4,
+          15
+        ]
+      }
+    },
+    "ru": {
+      "n": 27,
+      "wins": 10,
+      "losses": 4,
+      "base": {
+        "ready": 12,
+        "usable": 15,
+        "scores": [
+          0,
+          3,
+          9,
+          3,
+          12
+        ]
+      },
+      "lora": {
+        "ready": 15,
+        "usable": 19,
+        "scores": [
+          0,
+          1,
+          7,
+          4,
+          15
+        ]
+      }
+    }
+  },
+  "diagnostic": {
+    "total": {
+      "n": 2,
+      "wins": 1,
+      "losses": 0,
+      "base": {
+        "ready": 0,
+        "usable": 0,
+        "scores": [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "lora": {
+        "ready": 0,
+        "usable": 0,
+        "scores": [
+          1,
+          0,
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    "edit": {
+      "n": 1,
+      "wins": 0,
+      "losses": 0,
+      "base": {
+        "ready": 0,
+        "usable": 0,
+        "scores": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "lora": {
+        "ready": 0,
+        "usable": 0,
+        "scores": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "smart": {
+      "n": 1,
+      "wins": 1,
+      "losses": 0,
+      "base": {
+        "ready": 0,
+        "usable": 0,
+        "scores": [
+          0,
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "lora": {
+        "ready": 0,
+        "usable": 0,
+        "scores": [
+          0,
+          0,
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    "ru": {
+      "n": 2,
+      "wins": 1,
+      "losses": 0,
+      "base": {
+        "ready": 0,
+        "usable": 0,
+        "scores": [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "lora": {
+        "ready": 0,
+        "usable": 0,
+        "scores": [
+          1,
+          0,
+          1,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "synthetic": {
+    "total": {
+      "n": 234,
+      "wins": 130,
+      "losses": 31,
+      "base": {
+        "ready": 65,
+        "usable": 85,
+        "scores": [
+          54,
+          58,
+          37,
+          20,
+          65
+        ]
+      },
+      "lora": {
+        "ready": 153,
+        "usable": 171,
+        "scores": [
+          16,
+          26,
+          21,
+          18,
+          153
+        ]
+      }
+    },
+    "edit": {
+      "n": 118,
+      "wins": 79,
+      "losses": 11,
+      "base": {
+        "ready": 25,
+        "usable": 29,
+        "scores": [
+          53,
+          35,
+          1,
+          4,
+          25
+        ]
+      },
+      "lora": {
+        "ready": 75,
+        "usable": 82,
+        "scores": [
+          15,
+          8,
+          13,
+          7,
+          75
+        ]
+      }
+    },
+    "smart": {
+      "n": 116,
+      "wins": 51,
+      "losses": 20,
+      "base": {
+        "ready": 40,
+        "usable": 56,
+        "scores": [
+          1,
+          23,
+          36,
+          16,
+          40
+        ]
+      },
+      "lora": {
+        "ready": 78,
+        "usable": 89,
+        "scores": [
+          1,
+          18,
+          8,
+          11,
+          78
+        ]
+      }
+    },
+    "en": {
+      "n": 32,
+      "wins": 18,
+      "losses": 4,
+      "base": {
+        "ready": 11,
+        "usable": 17,
+        "scores": [
+          6,
+          7,
+          2,
+          6,
+          11
+        ]
+      },
+      "lora": {
+        "ready": 26,
+        "usable": 28,
+        "scores": [
+          2,
+          1,
+          1,
+          2,
+          26
+        ]
+      }
+    },
+    "fr": {
+      "n": 32,
+      "wins": 17,
+      "losses": 6,
+      "base": {
+        "ready": 10,
+        "usable": 13,
+        "scores": [
+          10,
+          4,
+          5,
+          3,
+          10
+        ]
+      },
+      "lora": {
+        "ready": 19,
+        "usable": 22,
+        "scores": [
+          1,
+          5,
+          4,
+          3,
+          19
+        ]
+      }
+    },
+    "de": {
+      "n": 32,
+      "wins": 20,
+      "losses": 4,
+      "base": {
+        "ready": 8,
+        "usable": 11,
+        "scores": [
+          5,
+          11,
+          5,
+          3,
+          8
+        ]
+      },
+      "lora": {
+        "ready": 18,
+        "usable": 19,
+        "scores": [
+          4,
+          3,
+          6,
+          1,
+          18
+        ]
+      }
+    },
+    "pt": {
+      "n": 32,
+      "wins": 22,
+      "losses": 3,
+      "base": {
+        "ready": 4,
+        "usable": 7,
+        "scores": [
+          8,
+          8,
+          9,
+          3,
+          4
+        ]
+      },
+      "lora": {
+        "ready": 19,
+        "usable": 25,
+        "scores": [
+          3,
+          3,
+          1,
+          6,
+          19
+        ]
+      }
+    },
+    "es": {
+      "n": 32,
+      "wins": 14,
+      "losses": 3,
+      "base": {
+        "ready": 13,
+        "usable": 13,
+        "scores": [
+          8,
+          9,
+          2,
+          0,
+          13
+        ]
+      },
+      "lora": {
+        "ready": 20,
+        "usable": 22,
+        "scores": [
+          1,
+          6,
+          3,
+          2,
+          20
+        ]
+      }
+    },
+    "ru": {
+      "n": 74,
+      "wins": 39,
+      "losses": 11,
+      "base": {
+        "ready": 19,
+        "usable": 24,
+        "scores": [
+          17,
+          19,
+          14,
+          5,
+          19
+        ]
+      },
+      "lora": {
+        "ready": 51,
+        "usable": 55,
+        "scores": [
+          5,
+          8,
+          6,
+          4,
+          51
+        ]
+      }
+    }
+  }
+}

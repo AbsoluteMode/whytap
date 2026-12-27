@@ -1,0 +1,13 @@
+{
+  "original": 48,
+  "kept": 48,
+  "rejected": 0,
+  "corrected": 6,
+  "n": 96,
+  "medianLength": 45.5,
+  "minimumWordSimilarity": 0.9090909090909091,
+  "medianWordSimilarity": 0.9803846153846154,
+  "swiftUnchanged": 96,
+  "multiLine": 58,
+  "withList": 28
+}

@@ -1,0 +1,37 @@
+{
+  "n": 1262,
+  "families": 720,
+  "byDomain": {
+    "home": 203,
+    "office": 209,
+    "speech": 213,
+    "structure": 215,
+    "tech": 210,
+    "vocab": 212
+  },
+  "language": {
+    "ru": 1262
+  },
+  "byKind": {
+    "fix": 396,
+    "term": 295,
+    "keep": 185,
+    "pass": 67,
+    "long": 319
+  },
+  "byView": {
+    "authored": 1262
+  },
+  "passCount": 67,
+  "vocab": 1022,
+  "question": 410,
+  "lastPunctuation": 1256,
+  "multiLine": 319,
+  "lists": 167,
+  "length": {
+    "median": 17.0,
+    "max": 55,
+    "long40": 219,
+    "long60": 0
+  }
+}

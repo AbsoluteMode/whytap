@@ -1,0 +1,57 @@
+{
+  "build": 2060,
+  "cases": [
+    {
+      "input": {
+        "id": "a9-dev_edge-090-a",
+        "family": "dev_edge-090",
+        "task": "smart",
+        "lang": "ru",
+        "domain": "dev",
+        "series": "edge",
+        "kind": "scope",
+        "view": "authored",
+        "raw": "Там в подсказке сотри «cd ..», только две точки сотри.",
+        "vocab": [
+          "bash",
+          "cd ..",
+          "домашняя папка"
+        ],
+        "target": "Сотри в подсказке только две точки из «cd ..».",
+        "origin": "gpt-6.3-astra",
+        "replay": false
+      },
+      "expected": "Сотри в подсказке только две точки из «cd ..».",
+      "observed": {
+        "text": "Сотри в подсказке только две точки из «cd..».",
+        "action": "clean"
+      }
+    },
+    {
+      "input": {
+        "id": "a9-dev_edge-090-b",
+        "family": "dev_edge-090",
+        "task": "smart",
+        "lang": "ru",
+        "domain": "dev",
+        "series": "edge",
+        "kind": "pass",
+        "view": "authored",
+        "raw": "«cd ..» выполнила, я теперь на уровень выше. Дальше куда?",
+        "vocab": [
+          "bash",
+          "cd ..",
+          "домашняя папка"
+        ],
+        "target": "<WHYTAP_PASS>",
+        "origin": "gpt-6.3-astra",
+        "replay": false
+      },
+      "expected": "«cd ..» выполнила, я теперь на уровень выше. Дальше куда?",
+      "observed": {
+        "text": "«cd..» выполнила, я теперь на уровень выше. Дальше куда?",
+        "action": "pass"
+      }
+    }
+  ]
+}

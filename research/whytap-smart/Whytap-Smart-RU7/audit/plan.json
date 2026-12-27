@@ -1,0 +1,14 @@
+{
+  "files": {
+    "design.json": "c3e238da73d7b9736f4e5886cc3066354c30de9347f5c131cbcfb397dec1e3b0",
+    "bench.py": "08423ae07728f797d04aafa433d320ec65cd597ff1d9981fb2a8268d878a6c7c",
+    "inputs.py": "6fed08950d393949e0395c82ea6b71b327adb942c54952a5df7bac99bb78535b",
+    "prep.py": "043cf15ea2472e0bc31cfe55543a2746c109dee64a840c0c6d49abe78c7a4bb8",
+    "cases.jsonl": "20a5239c16ec6282b88f6f9f5ad71d5ba3c831d3cb18a0671802b23e4a0c685d",
+    "train.json": "0e692989af4011d2cb92f19976eaae9550bc1380bb37043f323c8cbf21c84ee8",
+    "real.md": "ee6b3acd0064a00de95921fb53bee06975e1fe539c244701fc0bf0fc93e25f62",
+    "facts.md": "bd34d5e982e3d7dbc1fc1677f7149964273b47e2dd691819ad688dcde2149e3a",
+    "blind.py": "b9a9fecb02fcf148f47372fbdd1b592e660e0676eab8b52da8b81d674cacd2b3",
+    "metrics.py": "e5c8e5abdd4d36b52a684ae4cbaad8af2da5a76dfa57ac049711264081a24672"
+  }
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "edit",
+    "sha256": "b3339d49392704b20c7dd2c3db103b29eebea39ed83d4c23f196bbae161ecc48",
+    "bytes": 6893016,
+    "steps": 32,
+    "parameters": 1720320,
+    "projections": 40,
+    "elements": 112640,
+    "max_abs_error": 8.326672684688674e-17
+  },
+  {
+    "name": "smart",
+    "sha256": "f5dfbf3b0086651415ca69a2e26ce407a4e9592d4a5d3f53f78d9d8ddde0f66e",
+    "bytes": 6893016,
+    "steps": 31,
+    "parameters": 1720320,
+    "projections": 40,
+    "elements": 112640,
+    "max_abs_error": 8.326672684688674e-17
+  }
+]

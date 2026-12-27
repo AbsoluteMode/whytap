@@ -1,0 +1,20 @@
+{"id": "smart-test-019", "answer": "<WHYTAP_PASS>", "truncated": false}
+{"id": "smart-test-012", "answer": "Кто был первым космонавтом?", "truncated": false}
+{"id": "smart-test-016", "answer": "<WHYTAP_PASS>", "truncated": false}
+{"id": "smart-test-017", "answer": "<WHYTAP_PASS>", "truncated": false}
+{"id": "smart-test-008", "answer": "К вечеру Cursor опять пропадает.", "truncated": false}
+{"id": "smart-test-020", "answer": "<WHYTAP_PASS>", "truncated": false}
+{"id": "smart-test-011", "answer": "Не факт, что это баг. Я бы сначала уточнил у ребят.", "truncated": false}
+{"id": "smart-test-002", "answer": "Забери маленький конверт. Большой пусть останется у охраны.", "truncated": false}
+{"id": "smart-test-013", "answer": "<WHYTAP_PASS>", "truncated": false}
+{"id": "smart-test-015", "answer": "Переносить можно всех, кроме гостей, и только после согласования.", "truncated": false}
+{"id": "smart-test-018", "answer": "<WHYTAP_PASS>", "truncated": false}
+{"id": "smart-test-007", "answer": "Хватит ли нам двух плит из базальта для ступеньки?", "truncated": false}
+{"id": "smart-test-009", "answer": "Почему в Basalt не виден адаптер для Qwen4?", "truncated": false}
+{"id": "smart-test-001", "answer": "Сдаём к девятому. Стоп, пятое — это репетиция. Сдаём к девятому.", "truncated": false}
+{"id": "smart-test-014", "answer": "Скачай ещё раз с https://example.org/a_b?v=7 и сравни суммы.", "truncated": false}
+{"id": "smart-test-010", "answer": "Напомните, пожалуйста, завхозу, чтобы он не выключал свет, пока все не уйдут.", "truncated": false}
+{"id": "smart-test-003", "answer": "По памяти у неё 24… Нет, секунду, 24. У старой у неё 32 гигабайта.", "truncated": false}
+{"id": "smart-test-004", "answer": "Добавь ещё один ноль к 150… ой, я оговорился — оставь 150, как было.", "truncated": false}
+{"id": "smart-test-006", "answer": "В редакторе замени строку «Whytap» на «Why Tap» именно с пробелом.", "truncated": false}
+{"id": "smart-test-005", "answer": "А сборку Qwen4-35B-A3B-NVFP4 ты проверял на 5080?", "truncated": false}

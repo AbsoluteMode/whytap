@@ -1,0 +1,212 @@
+{
+  "False": {
+    "stat": {
+      "A": {
+        "n": 8,
+        "complete": 7,
+        "exact": 5,
+        "unwanted": 0,
+        "clean": {
+          "ok": 8,
+          "kept": 8,
+          "exact": 8,
+          "term": 8,
+          "unwanted": 0
+        },
+        "dirty": {
+          "ok": 7,
+          "kept": 1,
+          "exact": 7,
+          "term": 7,
+          "unwanted": 0
+        },
+        "plain": {
+          "ok": 8,
+          "kept": 0,
+          "exact": 6,
+          "term": 8,
+          "unwanted": 0
+        }
+      },
+      "B": {
+        "n": 8,
+        "complete": 7,
+        "exact": 5,
+        "unwanted": 0,
+        "clean": {
+          "ok": 8,
+          "kept": 8,
+          "exact": 8,
+          "term": 8,
+          "unwanted": 0
+        },
+        "dirty": {
+          "ok": 7,
+          "kept": 1,
+          "exact": 7,
+          "term": 7,
+          "unwanted": 0
+        },
+        "plain": {
+          "ok": 8,
+          "kept": 0,
+          "exact": 6,
+          "term": 8,
+          "unwanted": 0
+        }
+      }
+    },
+    "change": {
+      "complete": {
+        "n": 8,
+        "a": 7,
+        "b": 7,
+        "gained": 0,
+        "lost": 0,
+        "same": 8,
+        "signP": 1.0
+      },
+      "exact": {
+        "n": 8,
+        "a": 5,
+        "b": 5,
+        "gained": 0,
+        "lost": 0,
+        "same": 8,
+        "signP": 1.0
+      },
+      "clean": {
+        "n": 8,
+        "a": 8,
+        "b": 8,
+        "gained": 0,
+        "lost": 0,
+        "same": 8,
+        "signP": 1.0
+      },
+      "dirty": {
+        "n": 8,
+        "a": 7,
+        "b": 7,
+        "gained": 0,
+        "lost": 0,
+        "same": 8,
+        "signP": 1.0
+      },
+      "plain": {
+        "n": 8,
+        "a": 8,
+        "b": 8,
+        "gained": 0,
+        "lost": 0,
+        "same": 8,
+        "signP": 1.0
+      }
+    }
+  },
+  "True": {
+    "stat": {
+      "A": {
+        "n": 12,
+        "complete": 5,
+        "exact": 3,
+        "unwanted": 0,
+        "clean": {
+          "ok": 12,
+          "kept": 12,
+          "exact": 12,
+          "term": 12,
+          "unwanted": 0
+        },
+        "dirty": {
+          "ok": 5,
+          "kept": 4,
+          "exact": 5,
+          "term": 5,
+          "unwanted": 0
+        },
+        "plain": {
+          "ok": 10,
+          "kept": 0,
+          "exact": 5,
+          "term": 10,
+          "unwanted": 0
+        }
+      },
+      "B": {
+        "n": 12,
+        "complete": 5,
+        "exact": 3,
+        "unwanted": 0,
+        "clean": {
+          "ok": 12,
+          "kept": 12,
+          "exact": 12,
+          "term": 12,
+          "unwanted": 0
+        },
+        "dirty": {
+          "ok": 5,
+          "kept": 3,
+          "exact": 5,
+          "term": 5,
+          "unwanted": 0
+        },
+        "plain": {
+          "ok": 10,
+          "kept": 0,
+          "exact": 5,
+          "term": 10,
+          "unwanted": 0
+        }
+      }
+    },
+    "change": {
+      "complete": {
+        "n": 12,
+        "a": 5,
+        "b": 5,
+        "gained": 1,
+        "lost": 1,
+        "same": 10,
+        "signP": 1.0
+      },
+      "exact": {
+        "n": 12,
+        "a": 3,
+        "b": 3,
+        "gained": 0,
+        "lost": 0,
+        "same": 12,
+        "signP": 1.0
+      },
+      "clean": {
+        "n": 12,
+        "a": 12,
+        "b": 12,
+        "gained": 0,
+        "lost": 0,
+        "same": 12,
+        "signP": 1.0
+      },
+      "dirty": {
+        "n": 12,
+        "a": 5,
+        "b": 5,
+        "gained": 1,
+        "lost": 1,
+        "same": 10,
+        "signP": 1.0
+      },
+      "plain": {
+        "n": 12,
+        "a": 10,
+        "b": 10,
+        "gained": 0,
+        "lost": 0,
+        "same": 12,
+        "signP": 1.0
+      }
+    }
+  }
+}

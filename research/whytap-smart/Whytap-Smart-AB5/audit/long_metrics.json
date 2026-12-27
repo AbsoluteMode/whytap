@@ -1,0 +1,74 @@
+{
+  "delta": {
+    "n": 32,
+    "a": 30,
+    "b": 31,
+    "gained": 1,
+    "lost": 0,
+    "same": 31,
+    "signP": 1.0
+  },
+  "deltaBoth": {
+    "n": 16,
+    "a": 15,
+    "b": 15,
+    "gained": 0,
+    "lost": 0,
+    "same": 16,
+    "signP": 1.0
+  },
+  "others": {
+    "n": 32,
+    "a": 24,
+    "b": 26,
+    "gained": 2,
+    "lost": 0,
+    "same": 30,
+    "signP": 0.5
+  },
+  "othersBoth": {
+    "n": 16,
+    "a": 11,
+    "b": 12,
+    "gained": 1,
+    "lost": 0,
+    "same": 15,
+    "signP": 1.0
+  },
+  "allFacts": {
+    "n": 32,
+    "a": 24,
+    "b": 26,
+    "gained": 2,
+    "lost": 0,
+    "same": 30,
+    "signP": 0.5
+  },
+  "allFactsBoth": {
+    "n": 16,
+    "a": 11,
+    "b": 12,
+    "gained": 1,
+    "lost": 0,
+    "same": 15,
+    "signP": 1.0
+  },
+  "ready": {
+    "n": 32,
+    "a": 8,
+    "b": 8,
+    "gained": 0,
+    "lost": 0,
+    "same": 32,
+    "signP": 1.0
+  },
+  "readyBoth": {
+    "n": 16,
+    "a": 3,
+    "b": 3,
+    "gained": 0,
+    "lost": 0,
+    "same": 16,
+    "signP": 1.0
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "corpus": {
+    "v3": {
+      "exact": 139,
+      "case_or_punctuation": 7,
+      "text": 42,
+      "action": 13,
+      "missing_quote": 5,
+      "json": 1,
+      "ambiguous_quote": 36,
+      "rejected_other": 3
+    },
+    "v4": {
+      "exact": 182,
+      "case_or_punctuation": 10,
+      "missing_quote": 3,
+      "action": 7,
+      "text": 41,
+      "json": 1,
+      "ambiguous_quote": 2
+    }
+  },
+  "live": {
+    "v3": {
+      "exact": 97,
+      "missing_quote": 3,
+      "ambiguous_quote": 7,
+      "text": 6,
+      "action": 2
+    },
+    "v4": {
+      "exact": 104,
+      "missing_quote": 4,
+      "text": 4,
+      "ambiguous_quote": 2,
+      "action": 1
+    }
+  },
+  "transfer": {
+    "v3": {
+      "exact": 34,
+      "case_or_punctuation": 1,
+      "ambiguous_quote": 3,
+      "text": 4,
+      "missing_quote": 1
+    },
+    "v4": {
+      "exact": 38,
+      "missing_quote": 1,
+      "ambiguous_quote": 1,
+      "text": 3
+    }
+  },
+  "vocab": {
+    "v3": {
+      "exact": 18,
+      "text": 6
+    },
+    "v4": {
+      "exact": 22,
+      "text": 2
+    }
+  },
+  "legacy": {
+    "v3": {
+      "exact": 149,
+      "missing_quote": 4,
+      "case_or_punctuation": 1,
+      "ambiguous_quote": 10,
+      "text": 16,
+      "action": 2
+    },
+    "v4": {
+      "exact": 164,
+      "missing_quote": 5,
+      "text": 9,
+      "ambiguous_quote": 3,
+      "action": 1
+    }
+  },
+  "all": {
+    "v3": {
+      "exact": 288,
+      "missing_quote": 9,
+      "case_or_punctuation": 8,
+      "ambiguous_quote": 46,
+      "text": 58,
+      "action": 15,
+      "json": 1,
+      "rejected_other": 3
+    },
+    "v4": {
+      "exact": 346,
+      "missing_quote": 8,
+      "text": 50,
+      "ambiguous_quote": 5,
+      "action": 8,
+      "case_or_punctuation": 10,
+      "json": 1
+    }
+  }
+}

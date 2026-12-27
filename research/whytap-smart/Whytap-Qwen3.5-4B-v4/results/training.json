@@ -1,0 +1,36 @@
+[
+  {
+    "task": "smart",
+    "training": 2013,
+    "steps": 504,
+    "seed": 4287,
+    "epochs": 1,
+    "peakLR": 2.9982301668950435e-05,
+    "precision": "BF16",
+    "backend": "torch+peft",
+    "trainingGpu": "H100",
+    "testGpu": "L4",
+    "oldAdapter": "be900c2140880f1fb9c5825d8e60cc7069ddab92c0bfb81ea41ba7f033c951af",
+    "newAdapter": "323ab49fd72f8a5594edda51eae753a62802ba1158c8ad645ce9ca681d29ccae",
+    "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    "trainingDataSHA256": "6ca4acda9160bb033bbeda7406aa6acff9c73221148beb453ea9da4ed2a401ea",
+    "heldOutDataSHA256": "41609ae8e2c3692b148c19d70aeb8ba8f2375f774f88e6a74b825a3a8f2873d1"
+  },
+  {
+    "task": "edit",
+    "training": 2665,
+    "steps": 667,
+    "seed": 4287,
+    "epochs": 1,
+    "peakLR": 1.9993262491442075e-05,
+    "precision": "BF16",
+    "backend": "torch+peft",
+    "trainingGpu": "H100",
+    "testGpu": "L4",
+    "oldAdapter": "51a937a06c3a973a0cf933d24342acc85227ccff8ada78d0c54b28803f02cc57",
+    "newAdapter": "6ac68f91e3ef7540fd17ac7b2d441d8e6cbf6fef81c664c798a23d2bee0c8ef5",
+    "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    "trainingDataSHA256": "1783ff425e4eee71c5d1400000fde42ff1df3c80acee515509dfefbf145193bb",
+    "heldOutDataSHA256": "ca0c8209ab8c1cdeff0598764388a8963cc634496b2f207984ede8a32f87ca5e"
+  }
+]

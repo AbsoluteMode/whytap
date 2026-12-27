@@ -1,0 +1,32 @@
+{
+  "ru": {
+    "base": 320,
+    "supplement": 64,
+    "vocab": 112
+  },
+  "en": {
+    "base": 320,
+    "supplement": 64,
+    "vocab": 112
+  },
+  "es": {
+    "base": 320,
+    "supplement": 64,
+    "vocab": 112
+  },
+  "de": {
+    "base": 320,
+    "supplement": 64,
+    "vocab": 100
+  },
+  "fr": {
+    "base": 320,
+    "supplement": 64,
+    "vocab": 100
+  },
+  "pt": {
+    "base": 320,
+    "supplement": 64,
+    "vocab": 112
+  }
+}

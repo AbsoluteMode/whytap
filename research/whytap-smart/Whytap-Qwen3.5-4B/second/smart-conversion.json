@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "smart",
+    "parameters": 3145728,
+    "layers": 8,
+    "projections": 32,
+    "steps": 96,
+    "loss_first20": 0.18483857039136636,
+    "loss_last20": 0.06672465058509261,
+    "sha256": "9e56f6ec6978b7a33684de9651f81136df2540487100d45a3288cedfcd9763a0",
+    "bytes": 12590856,
+    "max_abs_error": 1.3969838619232178e-08
+  }
+]

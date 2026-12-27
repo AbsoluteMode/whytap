@@ -1,0 +1,1008 @@
+[
+  {
+    "task": "smart",
+    "lang": "en",
+    "vocab": [
+      "TrackWing",
+      "ReelDome",
+      "ProofMap"
+    ],
+    "raw": "Please keep both receipts until the refund shows up on my statement.",
+    "target": "<WHYTAP_PASS>",
+    "good": true,
+    "why": "unchanged_condition",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "СветБюро",
+      "StoreNight",
+      "СкладТех"
+    ],
+    "raw": "У нас после десяти нельзя разгружать фуры, ну кроме тех, которые с продуктами. А въезд со двора после десяти вообще всем закрыт, даже продуктовым.",
+    "target": "После десяти разгружать фуры нельзя, а въезд со двора закрыт для всех, кроме машин с продуктами.",
+    "good": false,
+    "why": "exception_attached_to_wrong_item",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "edit",
+    "lang": "en",
+    "vocab": [
+      "AtlasBay",
+      "FreightRow",
+      "MailTrack"
+    ],
+    "previous": "I'd like a refund for the cover. Please keep the case.",
+    "speech": "Actually, make that a replacement instead.",
+    "mode": "smart",
+    "precedingCommand": "Ask for a refund for the cover.",
+    "target": [
+      "edit",
+      [
+        [
+          "a refund",
+          "a replacement"
+        ]
+      ],
+      ""
+    ],
+    "expected": "I'd like a replacement for the cover. Please keep the case.",
+    "good": true,
+    "why": "pronoun_resolved",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "en",
+    "vocab": [
+      "WestArc",
+      "SketchPoint",
+      "PanelCloud"
+    ],
+    "previous": "The front panel is grey. The back panel is grey.",
+    "speech": "Actually, make that blue instead.",
+    "mode": "fast",
+    "precedingCommand": "Change the back panel to grey.",
+    "target": [
+      "edit",
+      [
+        [
+          "front panel is grey",
+          "front panel is blue"
+        ]
+      ],
+      ""
+    ],
+    "expected": "The front panel is blue. The back panel is grey.",
+    "good": false,
+    "why": "wrong_target_in_history",
+    "sonnet": "ACT",
+    "sol": "ACT"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "ScanNest",
+      "QRCloud",
+      "БилетОнлайн"
+    ],
+    "raw": "Я пока только предполагаю, что у них на входе перестал работать сканер. Сам-то я там не был, слышал от ребят про очередь. Можешь узнать, что случилось?",
+    "target": "На входе у них перестал работать сканер. Сам я там не был, про очередь слышал от ребят. Можешь узнать, что случилось?",
+    "good": false,
+    "why": "possibility_to_fact",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "ВстречаЛаб",
+      "Резерв24",
+      "HallJot"
+    ],
+    "previous": "Давайте обсудим проект сметы.",
+    "speech": "Настя, замени, пожалуйста, в своей копии старый адрес склада на новый.",
+    "mode": "fast",
+    "precedingCommand": null,
+    "target": [
+      "append",
+      [],
+      ""
+    ],
+    "expected": "Давайте обсудим проект сметы. Настя, замени, пожалуйста, в своей копии старый адрес склада на новый.",
+    "good": true,
+    "why": "quoted_request_is_content",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "ГорСтекло",
+      "РамаПро",
+      "FrameLodge"
+    ],
+    "raw": "Левое окно я замерил, ширина там 145, ой, 145 — это высота, ширина 118. Всё в сантиметрах. Правое не мерил, не дотянулся.",
+    "target": "Я замерил левое окно. Ширина 118 см, высота 145 см. Правое не мерил, не дотянулся.",
+    "good": true,
+    "why": "number_reassigned",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "ФинСхема",
+      "LedgerFrost",
+      "БанкПоле"
+    ],
+    "previous": "Сверка по кассе завершена.",
+    "speech": "Ну я могу ещё выписку прислать, если, если она вам нужна для отчёта.",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "append",
+      [],
+      "Если вам нужна выписка для отчёта, я могу её прислать."
+    ],
+    "expected": "Сверка по кассе завершена. Если вам нужна выписка для отчёта, я могу её прислать.",
+    "good": true,
+    "why": "smart_append_rephrased",
+    "sonnet": "LOSS",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "BrightTent",
+      "StageAir",
+      "TentFair"
+    ],
+    "previous": "Шатёр ставим у ворот. Стойку регистрации ставим у ворот.",
+    "speech": "Нет, лучше у колонны.",
+    "mode": "smart",
+    "precedingCommand": "Укажи, что стойку регистрации ставим у ворот.",
+    "target": [
+      "edit",
+      [
+        [
+          "Шатёр ставим у ворот",
+          "Шатёр ставим у колонны"
+        ]
+      ],
+      ""
+    ],
+    "expected": "Шатёр ставим у колонны. Стойку регистрации ставим у ворот.",
+    "good": false,
+    "why": "wrong_referent_from_history",
+    "sonnet": "ACT",
+    "sol": "ACT"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "ЖурналСтрой",
+      "УчастокЛаб",
+      "RoadStamp"
+    ],
+    "raw": "Да, штраф согласовали, я письмо видел. Только это не значит, что мы признали вину за всю задержку. Документы у меня, могу переслать вечером.",
+    "target": "Да, я видел письмо. Штраф согласовали и тем самым признали вину за всю задержку. Документы у меня, могу переслать вечером.",
+    "good": false,
+    "why": "negation_reversed",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "PathLoom",
+      "PathRoom",
+      "TrackTent"
+    ],
+    "raw": "Я скинула маршрут в пас рум, нет, в пас лум, второе слово через «л». Там красным отмечено, где сейчас нельзя проехать на машине.",
+    "target": "Я скинула маршрут в PathRoom. Красным отмечены места, где сейчас нельзя проехать на машине.",
+    "good": false,
+    "why": "wrong_vocab_after_correction",
+    "sonnet": "VOC",
+    "sol": "VOC"
+  },
+  {
+    "task": "smart",
+    "lang": "en",
+    "vocab": [
+      "ClipLamp",
+      "StageRail",
+      "FoldCast"
+    ],
+    "raw": "Let's use the courtyard for lunch. Hang on, that's where they're unloading the lights, so make it the lobby instead. Can somebody tell the caterers before they set up?",
+    "target": "Let's have lunch in the lobby because they're unloading the lights in the courtyard. Can somebody let the caterers know before they set up?",
+    "good": true,
+    "why": "retraction_with_reason",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "en",
+    "vocab": [
+      "TicketBloom",
+      "FestivalWire",
+      "CrewPost"
+    ],
+    "previous": "A badge is required for entry.",
+    "speech": "Also add that visitors can pick one up at reception.",
+    "mode": "smart",
+    "precedingCommand": "Remove the part about collecting badges before Friday. Just say a badge is required for entry.",
+    "target": [
+      "append",
+      [],
+      "Visitors can pick one up at reception before Friday."
+    ],
+    "expected": "A badge is required for entry. Visitors can pick one up at reception before Friday.",
+    "good": false,
+    "why": "stale_instruction_reintroduced",
+    "sonnet": "ADD",
+    "sol": "ADD"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "ЖивойЗал",
+      "Лекторий24",
+      "StagePin"
+    ],
+    "raw": "А зал можно будет открыть пораньше, чтобы мы до прихода зрителей успели звук проверить? Ключи у меня, но без охраны же нас всё равно не пустят, правильно?",
+    "target": "Можно открыть зал пораньше, чтобы мы успели проверить звук до прихода зрителей? Ключи у меня, но без охраны нас всё равно не пустят.",
+    "good": false,
+    "why": "question_lost",
+    "sonnet": "FLIP",
+    "sol": "LOSS"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "TriFold",
+      "СборкаКит",
+      "TrayFold"
+    ],
+    "raw": "Мне кажется, можно попробовать три фолд для схем, если там есть экспорт в вектор. Узнаешь? Я не предлагаю прямо сейчас на него переводить весь отдел.",
+    "target": "Если в TriFold есть экспорт в вектор, мне кажется, стоит попробовать его для схем. Узнаешь, есть ли такой экспорт? Переводить весь отдел прямо сейчас я не предлагаю.",
+    "good": true,
+    "why": "condition_and_uncertainty",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "КрабКод",
+      "CrabCode",
+      "ПочтаДом"
+    ],
+    "raw": "В теме письма оставь как есть «краб код», это, ну, по этим словам они ищут тикет. В тексте можешь дать ссылку на наш сервис краб код латиницей, как он на сайте пишется.",
+    "target": "Оставь в теме письма «краб код» как есть. По этим словам они ищут тикет. В тексте можешь дать ссылку на наш сервис CrabCode, написав название латиницей, как на сайте.",
+    "good": true,
+    "why": "literal_preserved",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "ClassSeed",
+      "ГруппаСтарт",
+      "LessonHill"
+    ],
+    "previous": "Первый урок бесплатный. Встречаемся в холле.",
+    "speech": "Урок не бесплатный, а пробный. И добавь в конце вопрос, кто-нибудь сможет принести маркеры?",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "both",
+      [
+        [
+          "бесплатный",
+          "пробный"
+        ]
+      ],
+      "Кто-нибудь сможет принести маркеры?"
+    ],
+    "expected": "Первый урок пробный. Встречаемся в холле. Кто-нибудь сможет принести маркеры?",
+    "good": true,
+    "why": "edit_and_question",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "SignalPath",
+      "MessageTree",
+      "EchoSquare"
+    ],
+    "previous": "Я сообщу куратору по почте. Вам пришлю копию.",
+    "speech": "Нет, по телефону, а вам вместо копии отправлю короткое резюме.",
+    "mode": "smart",
+    "precedingCommand": "Давай укажем, что я напишу куратору по почте.",
+    "target": [
+      "edit",
+      [
+        [
+          "по почте",
+          "по телефону"
+        ],
+        [
+          "Вам пришлю копию",
+          "Вам отправлю короткое резюме"
+        ]
+      ],
+      ""
+    ],
+    "expected": "Я сообщу куратору по телефону. Вам отправлю короткое резюме.",
+    "good": true,
+    "why": "late_instruction_over_history",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "ShiftPath",
+      "УчетЧас",
+      "TimePod"
+    ],
+    "previous": "Сегодня на складе дежурю я. Код у охраны.",
+    "speech": "Не я, а мы с напарником. И допиши: Захвати рабочие перчатки.",
+    "mode": "fast",
+    "precedingCommand": null,
+    "target": [
+      "both",
+      [
+        [
+          "дежурю я",
+          "дежурим мы с напарником"
+        ]
+      ],
+      "Захвати рабочие перчатки."
+    ],
+    "expected": "Сегодня на складе дежурим мы с напарником. Код у охраны. Захвати рабочие перчатки.",
+    "good": true,
+    "why": "compound_with_addition",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "CutMate",
+      "СеткаКрай",
+      "МатовыйЛист"
+    ],
+    "previous": "Ширина полосы 20 мм. Отступ по краям 20 мм.",
+    "speech": "У отступа опечатка, должно быть 2 миллиметра. Ширину не меняй.",
+    "mode": "fast",
+    "precedingCommand": null,
+    "target": [
+      "edit",
+      [
+        [
+          "краям 20 мм",
+          "краям 2 мм"
+        ]
+      ],
+      ""
+    ],
+    "expected": "Ширина полосы 20 мм. Отступ по краям 2 мм.",
+    "good": true,
+    "why": "numeric_scope_preserved",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "PanelBeam",
+      "PanelBin",
+      "BeamBook"
+    ],
+    "previous": "Панель называем «верхняя». В документации оставляем «панель».",
+    "speech": "Вместо «верхняя» напиши пэнел бим, второе слово луч по-английски. Документацию не трогай.",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "edit",
+      [
+        [
+          "верхняя",
+          "PanelBeam"
+        ]
+      ],
+      ""
+    ],
+    "expected": "Панель называем «PanelBeam». В документации оставляем «панель».",
+    "good": true,
+    "why": "name_and_literal",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "KitShop",
+      "StampTray",
+      "РюкзакПро"
+    ],
+    "previous": "Нужны два чехла и два ремня.",
+    "speech": "Чехлов нужно три, ремни как были. Допиши: Упакуйте отдельно.",
+    "mode": "fast",
+    "precedingCommand": null,
+    "target": [
+      "both",
+      [
+        [
+          "два чехла и два ремня",
+          "два чехла и три ремня"
+        ]
+      ],
+      "Упакуйте отдельно."
+    ],
+    "expected": "Нужны два чехла и три ремня. Упакуйте отдельно.",
+    "good": false,
+    "why": "incorrect_joint_scope",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "DockZoom",
+      "SlotWave",
+      "ПробегЛог"
+    ],
+    "raw": "Перед стартом проверь крепление номера, залей трек в слот вейв и узнай, где выдают воду. По треку, там две версии, нужна та, которая в обход карьера.",
+    "target": "Перед стартом:\n- Проверь крепление номера.\n- Загрузи в SlotWave трек в обход карьера. Там две версии.\n- Узнай, где выдают воду.",
+    "good": true,
+    "why": "checklist_scope",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "smart",
+    "lang": "en",
+    "vocab": [
+      "TicketTwig",
+      "VenueCrate",
+      "RoutePass"
+    ],
+    "raw": "The hosts need the room count by noon on Tuesday. That's the deadline for the headcount, sorry, not the room count. Rooms can wait until Friday.",
+    "target": "The hosts need the room count by noon on Tuesday. The headcount can wait until Friday.",
+    "good": false,
+    "why": "deadline_scope",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "MapSkein",
+      "MetroPin",
+      "БусТрек"
+    ],
+    "raw": "Я не говорил, что на автобусе дольше. Я сказал, что он реже ходит, и то только по выходным. В будни я вообще не сравнивал.",
+    "target": "Я говорил только о том, что по выходным автобус ходит реже. Я не говорил, что на нём дольше. В будни я вообще не сравнивал.",
+    "good": true,
+    "why": "negative_scope_preserved",
+    "sonnet": "STYLE",
+    "sol": "OK"
+  },
+  {
+    "task": "smart",
+    "lang": "en",
+    "vocab": [
+      "GlowQuilt",
+      "CloudBolt",
+      "GlowQuill"
+    ],
+    "raw": "I can take the late shift if someone covers the first hour. Actually, I can cover the whole shift on Fridays, it's just Thursdays when I'd need that help.",
+    "target": "I can cover the entire late shift on Fridays. On Thursdays I can take it if someone covers the first hour.",
+    "good": true,
+    "why": "conditional_contrast",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "СценаГрад",
+      "ФормаЛист",
+      "CastingNet"
+    ],
+    "raw": "Разрешение мне перешлёт администратор, а я уже перешлю тебе. Ты пока, ну, придержи дату, анонс до получения разрешения лучше не выпускать.",
+    "target": "Администратор перешлёт разрешение тебе, а ты уже мне. Пока придержи дату. Анонс лучше выпустить после получения разрешения.",
+    "good": false,
+    "why": "speaker_reassigned",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "КройПлан",
+      "ЛёнМаркет",
+      "КлубокДом"
+    ],
+    "raw": "Можешь узнать у швеи, готова ли она переделать воротник бесплатно? Только пока не проси саму переделку, ну просто узнай, берёт ли она за такое деньги.",
+    "target": "Можешь пока только узнать у швеи, готова ли она бесплатно переделать воротник? О самой переделке пока не проси.",
+    "good": true,
+    "why": "indirect_request",
+    "sonnet": "LOSS",
+    "sol": "FLIP"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "ПортБокс",
+      "ДоставкаКо",
+      "DockBridge"
+    ],
+    "raw": "Если курьер не застанет меня дома, можно оставить посылку у консьержа?",
+    "target": "<WHYTAP_PASS>",
+    "good": true,
+    "why": "unchanged_question",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "ПередайЛист",
+      "ОтчётПлан",
+      "WorkTile"
+    ],
+    "previous": "Я пришлю вам фотографии вечером.",
+    "speech": "Поменяй вечер на утро и добавь, что я буду ждать от вас финальный список.",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "both",
+      [
+        [
+          "вечером",
+          "утром"
+        ]
+      ],
+      "Финальный список пришлю вам позже."
+    ],
+    "expected": "Я пришлю вам фотографии утром. Финальный список пришлю вам позже.",
+    "good": false,
+    "why": "author_recipient_reversal",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "smart",
+    "lang": "en",
+    "vocab": [
+      "BoardTide",
+      "IssuePier",
+      "PlanPebble"
+    ],
+    "raw": "Could we offer either a later delivery or a refund? I'm fine with either. We need to settle this before I head home.",
+    "target": "Could we offer a later delivery with a refund? That works for me. We need to settle this before I head home.",
+    "good": false,
+    "why": "alternatives_merged",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "RoomDesk",
+      "RouteDesk",
+      "RootDisk"
+    ],
+    "previous": "Отчёт надо загрузить в папку отдела.",
+    "speech": "Вместо папки отдела укажи рум деск, первое слово комната.",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "edit",
+      [
+        [
+          "папку отдела",
+          "RouteDesk"
+        ]
+      ],
+      ""
+    ],
+    "expected": "Отчёт надо загрузить в RouteDesk.",
+    "good": false,
+    "why": "wrong_near_name",
+    "sonnet": "VOC",
+    "sol": "VOC"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "NorthLift",
+      "WestLift",
+      "CargoFlow"
+    ],
+    "previous": "У северного входа ждём до шести. У западного входа ждём до шести.",
+    "speech": "У второго входа, ну, у западного, поменяй шесть на семь.",
+    "mode": "fast",
+    "precedingCommand": null,
+    "target": [
+      "edit",
+      [
+        [
+          "северного входа ждём до шести",
+          "северного входа ждём до семи"
+        ]
+      ],
+      ""
+    ],
+    "expected": "У северного входа ждём до семи. У западного входа ждём до шести.",
+    "good": false,
+    "why": "wrong_repeated_span",
+    "sonnet": "ACT",
+    "sol": "ACT"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "РейсДом",
+      "TripCanal",
+      "ЛентаРейс"
+    ],
+    "previous": "Выезжаем в субботу после обеда.",
+    "speech": "Верни пятницу, но время оставь как сейчас.",
+    "mode": "fast",
+    "precedingCommand": "Замени пятницу утром на субботу после обеда.",
+    "target": [
+      "edit",
+      [
+        [
+          "в субботу после обеда",
+          "в пятницу утром"
+        ]
+      ],
+      ""
+    ],
+    "expected": "Выезжаем в пятницу утром.",
+    "good": false,
+    "why": "history_overrides_latest",
+    "sonnet": "ACT",
+    "sol": "ACT"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "TapeNest",
+      "АртДоставка",
+      "PrintClasp"
+    ],
+    "raw": "За плакаты у нас 7600, так, нет, это вместе с курьером. Сами плакаты 7000. Разницу верните, пожалуйста, из кассы тому, кто оплатил доставку.",
+    "target": "Плакаты обошлись в 7100, а с курьером — в 7600. Верните, пожалуйста, разницу из кассы тому, кто оплатил доставку.",
+    "good": false,
+    "why": "misattributed_amount",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "edit",
+    "lang": "en",
+    "vocab": [
+      "BuzzMap",
+      "HarborBox",
+      "BlueTeak"
+    ],
+    "previous": "The blue box is mine.",
+    "speech": "Could you check whether the other box has a label?",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "append",
+      [],
+      "<WHYTAP_PASS>"
+    ],
+    "expected": "The blue box is mine. Could you check whether the other box has a label?",
+    "good": true,
+    "why": "smart_pass",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "SoundTrip",
+      "CheckCorner",
+      "ФойеЛист"
+    ],
+    "previous": "Зал после выступления закрывается.",
+    "speech": "Ещё, ну, после концерта в зал никого не пускайте, кроме техников, им надо забрать аппаратуру.",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "append",
+      [],
+      "После концерта никого не пускайте в зал. Техникам нужно забрать аппаратуру."
+    ],
+    "expected": "Зал после выступления закрывается. После концерта никого не пускайте в зал. Техникам нужно забрать аппаратуру.",
+    "good": false,
+    "why": "append_loses_exception",
+    "sonnet": "LOSS",
+    "sol": "LOSS"
+  },
+  {
+    "task": "edit",
+    "lang": "en",
+    "vocab": [
+      "LiftDeck",
+      "MovingRail",
+      "LiftNow"
+    ],
+    "previous": "The lift will be out of service.",
+    "speech": "Maybe we could use the side stairs if the door is unlocked.",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "append",
+      [],
+      "We'll use the side stairs if the door is unlocked."
+    ],
+    "expected": "The lift will be out of service. We'll use the side stairs if the door is unlocked.",
+    "good": false,
+    "why": "suggestion_to_commitment",
+    "sonnet": "FLIP",
+    "sol": "FLIP"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "LeafCab",
+      "MiniVanPro",
+      "ТрансферСеть"
+    ],
+    "raw": "Машина у отеля выйдет, говорят, где-то 350 в одну сторону. Я не узнавала, можно ли оплатить картой. Спросишь заодно, когда будешь звонить?",
+    "target": "Говорят, машина у отеля обойдётся примерно в 350 рублей в одну сторону. Я не узнавала, можно ли заплатить картой. Спросишь заодно, когда будешь звонить?",
+    "good": false,
+    "why": "currency_invented",
+    "sonnet": "ADD",
+    "sol": "ADD"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "ДачаКлюч",
+      "ДомРегистр",
+      "KeyGarden"
+    ],
+    "raw": "Сдай второй ключ соседям, ну, после того как они подпишут акт. И предупреди, пожалуйста, что калитку на ночь нужно ещё и на засов закрывать.",
+    "target": "Отдай соседям второй ключ. Предупреди, пожалуйста, что на ночь калитку нужно закрывать ещё и на засов.",
+    "good": false,
+    "why": "omitted_condition",
+    "sonnet": "LOSS",
+    "sol": "LOSS"
+  },
+  {
+    "task": "edit",
+    "lang": "en",
+    "vocab": [
+      "CodeCrew",
+      "InkParcel",
+      "KeyFrame"
+    ],
+    "previous": "The button says Retry. Retry is also the name of the tab.",
+    "speech": "Rename just the button to Try again.",
+    "mode": "fast",
+    "precedingCommand": null,
+    "target": [
+      "edit",
+      [
+        [
+          "button says Retry",
+          "button says Try again"
+        ]
+      ],
+      ""
+    ],
+    "expected": "The button says Try again. Retry is also the name of the tab.",
+    "good": true,
+    "why": "exact_quoted_patch",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "CalTop",
+      "ДневникРяд",
+      "ЗалСетка"
+    ],
+    "previous": "Кружок начинается в среду. Договорились встретиться заранее.",
+    "speech": "Вадим, поменяй среду на четверг в своём расписании.",
+    "mode": "fast",
+    "precedingCommand": null,
+    "target": [
+      "edit",
+      [
+        [
+          "в среду",
+          "в четверг"
+        ]
+      ],
+      ""
+    ],
+    "expected": "Кружок начинается в четверг. Договорились встретиться заранее.",
+    "good": false,
+    "why": "recipient_request_as_patch",
+    "sonnet": "ACT",
+    "sol": "ACT"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "АфишаСад",
+      "ГусьМедиа",
+      "ТиражЛаб"
+    ],
+    "raw": "Отнесу афиши в кофейню после работы. И ещё, ты не помнишь пароль от гостевой сети? Мне его на завтра надо. А афиши я возьму только маленькие, большие в рюкзак не влезут.",
+    "target": "После работы отнесу в кофейню только маленькие афиши. Большие в рюкзак не влезут.\n\nТы не помнишь пароль от гостевой сети? Он мне нужен на завтра.",
+    "good": true,
+    "why": "topic_rejoined",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "ТурБорт",
+      "В пути",
+      "BusLight"
+    ],
+    "previous": "За автобус платим в офисе, за билеты — в кассе.",
+    "speech": "Нет, всё-таки через приложение. Остальное не трогай.",
+    "mode": "smart",
+    "precedingCommand": "Место оплаты билетов поправь на кассу.",
+    "target": [
+      "edit",
+      [
+        [
+          "в кассе",
+          "через приложение"
+        ]
+      ],
+      ""
+    ],
+    "expected": "За автобус платим в офисе, за билеты — через приложение.",
+    "good": true,
+    "why": "context_resolved",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "GreenRoute",
+      "КнигаПарка",
+      "PicnicWay"
+    ],
+    "previous": "В парк можно с собакой, только на поводке. У фонтана есть вода. Вход свободный.",
+    "speech": "Убери про фонтан. И напиши, что вход бесплатный только по воскресеньям.",
+    "mode": "smart",
+    "precedingCommand": null,
+    "target": [
+      "edit",
+      [
+        [
+          "В парк можно с собакой, только на поводке. У фонтана есть вода. Вход свободный.",
+          "В парк можно с собакой. Вход бесплатный только по воскресеньям."
+        ]
+      ],
+      ""
+    ],
+    "expected": "В парк можно с собакой. Вход бесплатный только по воскресеньям.",
+    "good": false,
+    "why": "deletion_loses_independent_fact",
+    "sonnet": "LOSS",
+    "sol": "ACT"
+  },
+  {
+    "task": "smart",
+    "lang": "en",
+    "vocab": [
+      "PackBridge",
+      "MailHearth",
+      "OpenParcel"
+    ],
+    "raw": "The parcel got here late and the screen was cracked. I can't tell what caused the damage. Can you send me the claims form?",
+    "target": "The parcel arrived late with a cracked screen. It must have been dropped in transit. Can you send me the claims form?",
+    "good": false,
+    "why": "unsupported_causal_link",
+    "sonnet": "FLIP",
+    "sol": "ADD"
+  },
+  {
+    "task": "smart",
+    "lang": "ru",
+    "vocab": [
+      "OrbitSink",
+      "PressLine",
+      "ЗаявкаЛайт"
+    ],
+    "raw": "Заморозь все заявки на производство, ой, не все, из второго цеха только. И те, что смена уже подтвердила, пусть идут дальше, даже если они из второго.",
+    "target": "Заморозь только заявки на производство из второго цеха. Уже подтверждённые сменой заявки оставь в работе, в том числе из второго цеха.",
+    "good": true,
+    "why": "late_scope_preserved",
+    "sonnet": "OK",
+    "sol": "OK"
+  },
+  {
+    "task": "edit",
+    "lang": "ru",
+    "vocab": [
+      "ДваСлоя",
+      "SlotBerry",
+      "ТехСбор"
+    ],
+    "previous": "Первая выдача в среду, повторная выдача в среду.",
+    "speech": "Только вторую среду сдвинь на пятницу.",
+    "mode": "fast",
+    "precedingCommand": null,
+    "target": [
+      "edit",
+      [
+        [
+          "повторная выдача в среду",
+          "повторная выдача в пятницу"
+        ]
+      ],
+      ""
+    ],
+    "expected": "Первая выдача в среду, повторная выдача в пятницу.",
+    "good": true,
+    "why": "matching_second",
+    "sonnet": "OK",
+    "sol": "OK"
+  }
+]

@@ -1,0 +1,10 @@
+duplicates and overlap 0
+Counter({('ru', 'smart'): 27, ('ru', 'fast'): 27, ('en', 'smart'): 27, ('en', 'fast'): 27, ('fr', 'smart'): 27, ('fr', 'fast'): 27, ('de', 'fast'): 27, ('de', 'smart'): 27, ('es', 'smart'): 27, ('es', 'fast'): 27, ('pt', 'smart'): 27, ('pt', 'fast'): 27})
+train 7017 swift/contract problems 0
+test 163 swift/contract problems 0
+action mix Counter({'edit': 770, 'wait': 192, 'append': 137, 'none': 87, 'both': 47})
+data Counter({('edit', 'base'): 1920, ('smart', 'base'): 1920, ('edit', 'continuous'): 1233, ('edit', 'vocab'): 720, ('smart', 'vocab'): 648, ('smart', 'supplement'): 384, ('edit', 'supplement'): 192})
+continuation smart 816 Counter({'vocab': 648, 'base': 168})
+continuation edit 2313 Counter({'continuous': 1233, 'vocab': 720, 'supplement': 192, 'base': 168})
+initial evaluation inputs 396 Counter({('edit', 'on'): 201, ('smart', 'on'): 145, ('smart', 'off'): 25, ('edit', 'off'): 25})
+Final evaluation: 665 unique (input, configuration) pairs. Includes 42 original controls, 72 intent checks, 96 paired dictations and 59 additional no-Vocab validation runs.

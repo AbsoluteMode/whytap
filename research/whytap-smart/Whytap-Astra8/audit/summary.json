@@ -1,0 +1,332 @@
+{
+  "smart": {
+    "previousSets": {
+      "smart_v3": 2976,
+      "smart_v4": 2234,
+      "smart_ru100": 100,
+      "smart_ab5": 112,
+      "smart_pass6": 76,
+      "smart_ru7": 711,
+      "previous_eval": 135,
+      "private": 59
+    },
+    "reviewed": 1560,
+    "accepted": 1558,
+    "excluded": {
+      "routes-042": "В первой альтернативе при единственном исключении остался вопрос об остальных, референт неясен.",
+      "dialogue-080": "Совпадение фрагмента из восьми слов с прежним материалом."
+    },
+    "flags": {
+      "modality": 31,
+      "term_added": 4,
+      "digits": 13
+    },
+    "near": [],
+    "pairs": 1165,
+    "authored": {
+      "n": 2723,
+      "families": 1558,
+      "byDomain": {
+        "dialogue": 240,
+        "field": 231,
+        "home": 203,
+        "house": 248,
+        "local": 249,
+        "office": 209,
+        "routes": 251,
+        "speech": 213,
+        "structure": 215,
+        "studio": 242,
+        "tech": 210,
+        "vocab": 212
+      },
+      "language": {
+        "ru": 2723
+      },
+      "strata": {
+        "training": 2450,
+        "long_holdout": 42,
+        "unseen_domain": 231
+      },
+      "byKind": {
+        "fix": 904,
+        "pass": 164,
+        "keep": 418,
+        "term": 579,
+        "long": 658
+      },
+      "byView": {
+        "authored": 2723
+      },
+      "passCount": 164,
+      "vocab": 2094,
+      "question": 881,
+      "lastPunctuation": 2648,
+      "multiLine": 658,
+      "lists": 372,
+      "length": {
+        "median": 16,
+        "max": 55,
+        "long40": 267,
+        "long60": 0
+      }
+    },
+    "train": {
+      "n": 3047,
+      "families": 1396,
+      "byDomain": {
+        "speech": 271,
+        "studio": 303,
+        "dialogue": 253,
+        "routes": 305,
+        "local": 313,
+        "vocab": 258,
+        "house": 310,
+        "home": 248,
+        "tech": 257,
+        "office": 259,
+        "structure": 270
+      },
+      "language": {
+        "ru": 3047
+      },
+      "strata": {
+        "training": 3047
+      },
+      "byKind": {
+        "fix": 840,
+        "keep": 382,
+        "long": 560,
+        "term": 534,
+        "pass": 731
+      },
+      "byView": {
+        "authored": 2450,
+        "clean_replay": 597
+      },
+      "passCount": 731,
+      "vocab": 2346,
+      "question": 988,
+      "lastPunctuation": 2972,
+      "multiLine": 560,
+      "lists": 320,
+      "length": {
+        "median": 16,
+        "max": 55,
+        "long40": 278,
+        "long60": 0
+      }
+    },
+    "trainDiagnostics": 1182,
+    "test": {
+      "n": 320,
+      "families": 162,
+      "byDomain": {
+        "field": 267,
+        "dialogue": 40,
+        "studio": 6,
+        "local": 7
+      },
+      "language": {
+        "ru": 320
+      },
+      "strata": {
+        "unseen_domain": 267,
+        "long_holdout": 53
+      },
+      "byKind": {
+        "pass": 77,
+        "term": 45,
+        "fix": 64,
+        "long": 98,
+        "keep": 36
+      },
+      "byView": {
+        "authored": 273,
+        "clean_replay": 47
+      },
+      "passCount": 77,
+      "vocab": 239,
+      "question": 114,
+      "lastPunctuation": 320,
+      "multiLine": 98,
+      "lists": 52,
+      "length": {
+        "median": 15.0,
+        "max": 48,
+        "long40": 50,
+        "long60": 0
+      }
+    },
+    "testDiagnostics": 122,
+    "review": {
+      "dialogue": {
+        "checked": 140,
+        "findings": 5
+      },
+      "field": {
+        "checked": 140,
+        "findings": 4
+      },
+      "home": {
+        "checked": 120,
+        "findings": 9
+      },
+      "house": {
+        "checked": 140,
+        "findings": 8
+      },
+      "local": {
+        "checked": 140,
+        "findings": 13
+      },
+      "office": {
+        "checked": 120,
+        "findings": 16
+      },
+      "routes": {
+        "checked": 140,
+        "findings": 6
+      },
+      "speech": {
+        "checked": 120,
+        "findings": 6
+      },
+      "structure": {
+        "checked": 120,
+        "findings": 8
+      },
+      "studio": {
+        "checked": 140,
+        "findings": 5
+      },
+      "tech": {
+        "checked": 120,
+        "findings": 4
+      },
+      "vocab": {
+        "checked": 120,
+        "findings": 5
+      }
+    },
+    "reviewIssues": 89,
+    "correctedKept": 89
+  },
+  "edit": {
+    "checked": 600,
+    "excluded": {},
+    "train": {
+      "n": 1338,
+      "sessions": 500,
+      "actions": {
+        "wait": 325,
+        "edit": 653,
+        "both": 89,
+        "append": 222,
+        "none": 49
+      },
+      "domains": {
+        "business": 255,
+        "craft": 274,
+        "family": 268,
+        "product": 268,
+        "travel": 273
+      },
+      "following": 598,
+      "vocab": 674,
+      "passCount": 75
+    },
+    "test": {
+      "n": 268,
+      "sessions": 100,
+      "actions": {
+        "wait": 65,
+        "edit": 131,
+        "append": 50,
+        "both": 13,
+        "none": 9
+      },
+      "domains": {
+        "media": 268
+      },
+      "following": 110,
+      "vocab": 140,
+      "passCount": 13
+    },
+    "review": {
+      "business": {
+        "checked": 100,
+        "findings": 14
+      },
+      "craft": {
+        "checked": 100,
+        "findings": 7
+      },
+      "family": {
+        "checked": 100,
+        "findings": 9
+      },
+      "media": {
+        "checked": 100,
+        "findings": 16
+      },
+      "product": {
+        "checked": 100,
+        "findings": 24
+      },
+      "travel": {
+        "checked": 100,
+        "findings": 17
+      }
+    },
+    "reviewIssues": 87,
+    "correctedKept": 87
+  },
+  "tokens": {
+    "smart": {
+      "train": {
+        "n": 3047,
+        "tokenizerSHA": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+        "version": "0.23.3",
+        "prompt": 9823765,
+        "completion": 86536,
+        "maxLength": 3406,
+        "maxCompletion": 99
+      },
+      "test": {
+        "n": 320,
+        "tokenizerSHA": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+        "version": "0.23.3",
+        "prompt": 1031167,
+        "completion": 10079,
+        "maxLength": 3374,
+        "maxCompletion": 84
+      }
+    },
+    "edit": {
+      "train": {
+        "n": 1338,
+        "tokenizerSHA": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+        "version": "0.23.3",
+        "prompt": 3208645,
+        "completion": 20590,
+        "maxLength": 2573,
+        "maxCompletion": 44
+      },
+      "test": {
+        "n": 268,
+        "tokenizerSHA": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+        "version": "0.23.3",
+        "prompt": 641878,
+        "completion": 3972,
+        "maxLength": 2567,
+        "maxCompletion": 39
+      }
+    }
+  },
+  "model": "gpt-6.3-astra",
+  "protocol": "Whytap build 2055, RU7 Swift replay with sorted edit input keys",
+  "n": 4973,
+  "train": 4385,
+  "test": 588
+}

@@ -1,0 +1,227 @@
+{
+  "real": {
+    "v3": {
+      "mean": 23.97,
+      "median": 20,
+      "p90": 53,
+      "maximum": 77
+    },
+    "v4": {
+      "mean": 20.24,
+      "median": 13,
+      "p90": 51,
+      "maximum": 77
+    },
+    "identical": 27
+  },
+  "needs": {
+    "v3": {
+      "mean": 29.4,
+      "median": 24.5,
+      "p90": 56,
+      "maximum": 77
+    },
+    "v4": {
+      "mean": 25.81,
+      "median": 22.0,
+      "p90": 52,
+      "maximum": 77
+    },
+    "identical": 11
+  },
+  "clean": {
+    "v3": {
+      "mean": 10.53,
+      "median": 8,
+      "p90": 18,
+      "maximum": 24
+    },
+    "v4": {
+      "mean": 6.47,
+      "median": 6,
+      "p90": 8,
+      "maximum": 12
+    },
+    "identical": 16
+  },
+  "long_real": {
+    "v3": {
+      "mean": 44.65,
+      "median": 38,
+      "p90": 72,
+      "maximum": 77
+    },
+    "v4": {
+      "mean": 42.18,
+      "median": 38,
+      "p90": 73,
+      "maximum": 77
+    },
+    "identical": 2
+  },
+  "corpus": {
+    "v3": {
+      "mean": 47.63,
+      "median": 38,
+      "p90": 98,
+      "maximum": 168
+    },
+    "v4": {
+      "mean": 45.25,
+      "median": 38,
+      "p90": 97,
+      "maximum": 171
+    },
+    "identical": 80
+  },
+  "corpus_ru": {
+    "v3": {
+      "mean": 49.86,
+      "median": 39.0,
+      "p90": 98,
+      "maximum": 168
+    },
+    "v4": {
+      "mean": 47.11,
+      "median": 39.0,
+      "p90": 99,
+      "maximum": 171
+    },
+    "identical": 53
+  },
+  "long40": {
+    "v3": {
+      "mean": 91.54,
+      "median": 89,
+      "p90": 131,
+      "maximum": 168
+    },
+    "v4": {
+      "mean": 91.2,
+      "median": 90,
+      "p90": 130,
+      "maximum": 171
+    },
+    "identical": 4
+  },
+  "corpus_keep": {
+    "v3": {
+      "mean": 20.45,
+      "median": 18.5,
+      "p90": 41,
+      "maximum": 54
+    },
+    "v4": {
+      "mean": 6,
+      "median": 6.0,
+      "p90": 6,
+      "maximum": 6
+    },
+    "identical": 34
+  },
+  "corpus_edit": {
+    "v3": {
+      "mean": 53.64,
+      "median": 40,
+      "p90": 100,
+      "maximum": 168
+    },
+    "v4": {
+      "mean": 53.93,
+      "median": 42,
+      "p90": 99,
+      "maximum": 171
+    },
+    "identical": 46
+  },
+  "vocab_on": {
+    "v3": {
+      "mean": 42.72,
+      "median": 36,
+      "p90": 97,
+      "maximum": 108
+    },
+    "v4": {
+      "mean": 39.32,
+      "median": 34,
+      "p90": 97,
+      "maximum": 109
+    },
+    "identical": 41
+  },
+  "paired": {
+    "v3": {
+      "mean": 53.4,
+      "median": 39.0,
+      "p90": 102,
+      "maximum": 108
+    },
+    "v4": {
+      "mean": 51.08,
+      "median": 39.0,
+      "p90": 104,
+      "maximum": 109
+    },
+    "identical": 18
+  },
+  "structure": {
+    "v3": {
+      "mean": 41.54,
+      "median": 43.0,
+      "p90": 59,
+      "maximum": 64
+    },
+    "v4": {
+      "mean": 35.5,
+      "median": 42.5,
+      "p90": 60,
+      "maximum": 64
+    },
+    "identical": 12
+  },
+  "pilot": {
+    "v3": {
+      "mean": 37.71,
+      "median": 40.0,
+      "p90": 48,
+      "maximum": 71
+    },
+    "v4": {
+      "mean": 32.5,
+      "median": 35.0,
+      "p90": 48,
+      "maximum": 71
+    },
+    "identical": 9
+  },
+  "vocab": {
+    "v3": {
+      "mean": 8.71,
+      "median": 9.0,
+      "p90": 11,
+      "maximum": 12
+    },
+    "v4": {
+      "mean": 6.67,
+      "median": 6.0,
+      "p90": 8,
+      "maximum": 10
+    },
+    "identical": 11
+  },
+  "edit_test": {
+    "v3": {
+      "mean": 16.25,
+      "median": 14.0,
+      "p90": 30,
+      "maximum": 95
+    },
+    "v4": {
+      "mean": 19.25,
+      "median": 20.0,
+      "p90": 34,
+      "maximum": 55
+    },
+    "identical": 154
+  }
+}

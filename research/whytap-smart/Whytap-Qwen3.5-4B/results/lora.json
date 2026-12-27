@@ -1,0 +1,239 @@
+{
+  "smart": {
+    "all": {
+      "n": 154,
+      "exact": 69,
+      "invalid": 0,
+      "median_ms": 404.5,
+      "p95_ms": 603,
+      "peak_gb": 3.567
+    },
+    "diagnostic": {
+      "n": 1,
+      "exact": 0,
+      "invalid": 0,
+      "median_ms": 374,
+      "p95_ms": 374,
+      "peak_gb": 3.567,
+      "name": 0
+    },
+    "intent": {
+      "n": 36,
+      "exact": 13,
+      "invalid": 0,
+      "median_ms": 494.5,
+      "p95_ms": 602,
+      "peak_gb": 3.567,
+      "intent": 24
+    },
+    "multilingual": {
+      "n": 60,
+      "exact": 30,
+      "invalid": 0,
+      "median_ms": 456.5,
+      "p95_ms": 582,
+      "peak_gb": 3.567
+    },
+    "original": {
+      "n": 20,
+      "exact": 12,
+      "invalid": 0,
+      "median_ms": 369.5,
+      "p95_ms": 560,
+      "peak_gb": 3.567
+    },
+    "validation": {
+      "n": 37,
+      "exact": 14,
+      "invalid": 0,
+      "median_ms": 260,
+      "p95_ms": 917,
+      "peak_gb": 3.567
+    },
+    "preserve": {
+      "n": 12,
+      "exact": 2,
+      "invalid": 0,
+      "median_ms": 534.5,
+      "p95_ms": 661,
+      "peak_gb": 3.567,
+      "intent": 9
+    },
+    "revision": {
+      "n": 24,
+      "exact": 11,
+      "invalid": 0,
+      "median_ms": 453.0,
+      "p95_ms": 521,
+      "peak_gb": 3.567,
+      "intent": 15
+    },
+    "de": {
+      "n": 16,
+      "exact": 7,
+      "invalid": 0,
+      "median_ms": 448.5,
+      "p95_ms": 617,
+      "peak_gb": 3.567
+    },
+    "en": {
+      "n": 16,
+      "exact": 9,
+      "invalid": 0,
+      "median_ms": 471.5,
+      "p95_ms": 585,
+      "peak_gb": 3.567
+    },
+    "es": {
+      "n": 16,
+      "exact": 9,
+      "invalid": 0,
+      "median_ms": 464.0,
+      "p95_ms": 553,
+      "peak_gb": 3.567
+    },
+    "fr": {
+      "n": 16,
+      "exact": 7,
+      "invalid": 0,
+      "median_ms": 499.5,
+      "p95_ms": 661,
+      "peak_gb": 3.567
+    },
+    "pt": {
+      "n": 16,
+      "exact": 5,
+      "invalid": 0,
+      "median_ms": 494.0,
+      "p95_ms": 603,
+      "peak_gb": 3.567
+    },
+    "ru": {
+      "n": 74,
+      "exact": 32,
+      "invalid": 0,
+      "median_ms": 312.0,
+      "p95_ms": 627,
+      "peak_gb": 3.567
+    }
+  },
+  "edit": {
+    "all": {
+      "n": 119,
+      "exact": 64,
+      "invalid": 16,
+      "median_ms": 370,
+      "p95_ms": 508,
+      "peak_gb": 3.514
+    },
+    "diagnostic": {
+      "n": 1,
+      "exact": 0,
+      "invalid": 1,
+      "median_ms": 367,
+      "p95_ms": 367,
+      "peak_gb": 3.514,
+      "name": 0
+    },
+    "intent": {
+      "n": 36,
+      "exact": 15,
+      "invalid": 3,
+      "median_ms": 402.0,
+      "p95_ms": 489,
+      "peak_gb": 3.514,
+      "intent": 21
+    },
+    "multilingual": {
+      "n": 60,
+      "exact": 34,
+      "invalid": 10,
+      "median_ms": 351.0,
+      "p95_ms": 478,
+      "peak_gb": 3.514
+    },
+    "original": {
+      "n": 22,
+      "exact": 15,
+      "invalid": 2,
+      "median_ms": 382.5,
+      "p95_ms": 530,
+      "peak_gb": 3.514
+    },
+    "preserve": {
+      "n": 12,
+      "exact": 3,
+      "invalid": 0,
+      "median_ms": 378.5,
+      "p95_ms": 481,
+      "peak_gb": 3.514,
+      "intent": 5
+    },
+    "revision": {
+      "n": 24,
+      "exact": 12,
+      "invalid": 3,
+      "median_ms": 405.0,
+      "p95_ms": 489,
+      "peak_gb": 3.514,
+      "intent": 16
+    },
+    "de": {
+      "n": 16,
+      "exact": 6,
+      "invalid": 4,
+      "median_ms": 356.5,
+      "p95_ms": 489,
+      "peak_gb": 3.514
+    },
+    "en": {
+      "n": 16,
+      "exact": 12,
+      "invalid": 2,
+      "median_ms": 355.5,
+      "p95_ms": 463,
+      "peak_gb": 3.514
+    },
+    "es": {
+      "n": 16,
+      "exact": 7,
+      "invalid": 1,
+      "median_ms": 397.5,
+      "p95_ms": 557,
+      "peak_gb": 3.514
+    },
+    "fr": {
+      "n": 16,
+      "exact": 6,
+      "invalid": 1,
+      "median_ms": 382.0,
+      "p95_ms": 508,
+      "peak_gb": 3.514
+    },
+    "pt": {
+      "n": 16,
+      "exact": 8,
+      "invalid": 3,
+      "median_ms": 358.5,
+      "p95_ms": 481,
+      "peak_gb": 3.514
+    },
+    "ru": {
+      "n": 39,
+      "exact": 25,
+      "invalid": 5,
+      "median_ms": 370,
+      "p95_ms": 555,
+      "peak_gb": 3.514
+    }
+  },
+  "intent": {
+    "n": 72,
+    "exact": 28,
+    "invalid": 3,
+    "median_ms": 438.0,
+    "p95_ms": 575,
+    "peak_gb": 3.567,
+    "intent": 45
+  }
+}

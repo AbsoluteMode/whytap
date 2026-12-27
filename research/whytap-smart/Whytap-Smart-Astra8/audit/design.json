@@ -1,0 +1,87 @@
+{
+  "order": "a6eb40526c2f975aafe6b77207a9a0a8e9aab79e5b6fba84c624759956128737",
+  "sha": "fcdedc150fb9a9865c9774565934ec161de69b159367730d710a7e2e7937a7bd",
+  "stats": {
+    "512": {
+      "families": 238,
+      "classes": {
+        "long": 75,
+        "pass": 117,
+        "keep": 69,
+        "fix": 144,
+        "term": 107
+      },
+      "domains": {
+        "speech": 30,
+        "dialogue": 34,
+        "house": 41,
+        "home": 45,
+        "routes": 51,
+        "local": 54,
+        "studio": 70,
+        "tech": 49,
+        "office": 30,
+        "vocab": 58,
+        "structure": 50
+      },
+      "views": {
+        "authored": 420,
+        "clean_replay": 92
+      }
+    },
+    "1536": {
+      "families": 692,
+      "classes": {
+        "long": 286,
+        "pass": 367,
+        "keep": 195,
+        "fix": 411,
+        "term": 277
+      },
+      "domains": {
+        "speech": 113,
+        "dialogue": 107,
+        "house": 148,
+        "home": 103,
+        "routes": 162,
+        "local": 157,
+        "studio": 178,
+        "tech": 147,
+        "office": 142,
+        "vocab": 142,
+        "structure": 137
+      },
+      "views": {
+        "authored": 1231,
+        "clean_replay": 305
+      }
+    },
+    "3047": {
+      "families": 1396,
+      "classes": {
+        "long": 560,
+        "pass": 731,
+        "keep": 382,
+        "fix": 840,
+        "term": 534
+      },
+      "domains": {
+        "speech": 271,
+        "dialogue": 253,
+        "house": 310,
+        "home": 248,
+        "routes": 305,
+        "local": 313,
+        "studio": 303,
+        "tech": 257,
+        "office": 259,
+        "vocab": 258,
+        "structure": 270
+      },
+      "views": {
+        "authored": 2450,
+        "clean_replay": 597
+      }
+    }
+  }
+}

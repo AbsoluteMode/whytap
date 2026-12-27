@@ -1,0 +1,242 @@
+[
+  {
+    "group": "actual",
+    "method": "base",
+    "n": 59,
+    "median_input": 3237,
+    "median_output": 17,
+    "truncated": 0,
+    "changes": 39
+  },
+  {
+    "group": "actual",
+    "method": "prompt",
+    "n": 59,
+    "median_input": 756,
+    "median_output": 14,
+    "truncated": 0,
+    "changes": 35
+  },
+  {
+    "group": "actual",
+    "method": "hint",
+    "n": 59,
+    "median_input": 3254,
+    "median_output": 17,
+    "truncated": 0,
+    "changes": 39
+  },
+  {
+    "group": "actual",
+    "method": "both",
+    "n": 59,
+    "median_input": 773,
+    "median_output": 13,
+    "truncated": 0,
+    "changes": 35
+  },
+  {
+    "group": "actual",
+    "method": "tool",
+    "n": 59,
+    "median_input": 790,
+    "median_output": 15,
+    "truncated": 0,
+    "changes": 32
+  },
+  {
+    "group": "actual",
+    "method": "assisted",
+    "n": 59,
+    "median_input": 507,
+    "median_output": 18,
+    "truncated": 0,
+    "changes": 35
+  },
+  {
+    "group": "actual",
+    "method": "review",
+    "n": 59,
+    "median_input": 3686,
+    "median_output": 33,
+    "truncated": 0,
+    "changes": 39
+  },
+  {
+    "group": "actual",
+    "method": "selective",
+    "n": 59,
+    "median_input": 3242,
+    "median_output": 22,
+    "truncated": 0,
+    "changes": 39
+  },
+  {
+    "group": "structure",
+    "method": "base",
+    "n": 24,
+    "median_input": 3265.0,
+    "median_output": 39.5,
+    "truncated": 0,
+    "changes": 20,
+    "list": [
+      1,
+      4
+    ],
+    "paragraph": [
+      3,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "group": "structure",
+    "method": "prompt",
+    "n": 24,
+    "median_input": 784.0,
+    "median_output": 36.0,
+    "truncated": 0,
+    "changes": 21,
+    "list": [
+      3,
+      4
+    ],
+    "paragraph": [
+      2,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "group": "structure",
+    "method": "hint",
+    "n": 24,
+    "median_input": 3331.0,
+    "median_output": 39.5,
+    "truncated": 0,
+    "changes": 20,
+    "list": [
+      1,
+      4
+    ],
+    "paragraph": [
+      3,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "group": "structure",
+    "method": "both",
+    "n": 24,
+    "median_input": 850.0,
+    "median_output": 35.0,
+    "truncated": 0,
+    "changes": 21,
+    "list": [
+      3,
+      4
+    ],
+    "paragraph": [
+      2,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "group": "structure",
+    "method": "tool",
+    "n": 24,
+    "median_input": 968.5,
+    "median_output": 41.0,
+    "truncated": 0,
+    "changes": 18,
+    "list": [
+      3,
+      4
+    ],
+    "paragraph": [
+      3,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "group": "structure",
+    "method": "assisted",
+    "n": 24,
+    "median_input": 595.0,
+    "median_output": 36.0,
+    "truncated": 0,
+    "changes": 19,
+    "list": [
+      4,
+      4
+    ],
+    "paragraph": [
+      2,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "group": "structure",
+    "method": "review",
+    "n": 24,
+    "median_input": 3848.0,
+    "median_output": 81.5,
+    "truncated": 0,
+    "changes": 20,
+    "list": [
+      4,
+      4
+    ],
+    "paragraph": [
+      3,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  },
+  {
+    "group": "structure",
+    "method": "selective",
+    "n": 24,
+    "median_input": 3844.0,
+    "median_output": 74.5,
+    "truncated": 0,
+    "changes": 20,
+    "list": [
+      4,
+      4
+    ],
+    "paragraph": [
+      3,
+      3
+    ],
+    "clean": [
+      2,
+      2
+    ]
+  }
+]

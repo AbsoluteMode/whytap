@@ -1,0 +1,28 @@
+{
+  "smart": {
+    "tool": "smart",
+    "steps": 204,
+    "changed": 64,
+    "peakGradient": 12.191709518432617,
+    "earlyLoss": 0.10593721042168909,
+    "lateLoss": 0.08870386366324964,
+    "rank": 16,
+    "scale": 2.0,
+    "trainable": 3145728,
+    "bytes": 12590856,
+    "sha256": "9bb0a4854477495a63405767dde188825a84280a1fca85174f3ecfd4cbf61a01"
+  },
+  "edit": {
+    "tool": "edit",
+    "steps": 579,
+    "changed": 64,
+    "peakGradient": 19.902551651000977,
+    "earlyLoss": 0.12518608955053978,
+    "lateLoss": 0.08933770522173448,
+    "rank": 16,
+    "scale": 2.0,
+    "trainable": 3145728,
+    "bytes": 12590856,
+    "sha256": "9dffb358262236db1105ebfafb8d24fbe04324a5cc3042eb83d1c397d37bdeaa"
+  }
+}

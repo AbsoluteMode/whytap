@@ -1,0 +1,100 @@
+{
+  "v3": {
+    "rows": 2952,
+    "dev": {
+      "inputs": 108,
+      "sameNormalized": 0,
+      "ngrams6": 0,
+      "ngrams8": 0,
+      "inHint": [
+        "Mattermost"
+      ],
+      "inTarget": [
+        "Oura",
+        "Mattermost"
+      ]
+    },
+    "test": {
+      "inputs": 212,
+      "sameNormalized": 0,
+      "ngrams6": 0,
+      "ngrams8": 0,
+      "inHint": [
+        "Spotify"
+      ],
+      "inTarget": [
+        "Spotify"
+      ]
+    }
+  },
+  "v4": {
+    "rows": 2013,
+    "dev": {
+      "inputs": 108,
+      "sameNormalized": 0,
+      "ngrams6": 0,
+      "ngrams8": 0,
+      "inHint": [
+        "Podman",
+        "Mattermost",
+        "Blender",
+        "фрисби",
+        "Postman"
+      ],
+      "inTarget": [
+        "Oura",
+        "Podman",
+        "Postman"
+      ]
+    },
+    "test": {
+      "inputs": 212,
+      "sameNormalized": 0,
+      "ngrams6": 0,
+      "ngrams8": 0,
+      "inHint": [
+        "Spotify",
+        "Ситидрайв",
+        "спатифиллум",
+        "Montserrat",
+        "Lamoda",
+        "шакшука",
+        "Роза Хутор",
+        "Duolingo"
+      ],
+      "inTarget": [
+        "Spotify",
+        "спатифиллум"
+      ]
+    }
+  },
+  "reformatted": {
+    "rows": 130,
+    "dev": {
+      "inputs": 108,
+      "sameNormalized": 0,
+      "ngrams6": 0,
+      "ngrams8": 0,
+      "inHint": [
+        "Postman"
+      ],
+      "inTarget": [
+        "Postman"
+      ]
+    },
+    "test": {
+      "inputs": 212,
+      "sameNormalized": 0,
+      "ngrams6": 0,
+      "ngrams8": 0,
+      "inHint": [
+        "шакшука"
+      ],
+      "inTarget": []
+    }
+  },
+  "dev_test": {
+    "sameNormalized": 0,
+    "ngrams6": 0
+  }
+}

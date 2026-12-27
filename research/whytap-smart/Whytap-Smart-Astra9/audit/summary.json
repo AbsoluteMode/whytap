@@ -1,0 +1,325 @@
+{
+  "smart": {
+    "train": {
+      "n": 2459,
+      "families": 1724,
+      "pairs": 735,
+      "different_action_pairs": 342,
+      "kind": {
+        "scope": 575,
+        "pass": 570,
+        "edit": 704,
+        "thread": 198,
+        "term": 243,
+        "trap": 169
+      },
+      "domain": {
+        "product": 492,
+        "craft": 493,
+        "social": 493,
+        "dev": 490,
+        "work": 491
+      },
+      "series": {
+        "voice": 920,
+        "edge": 1098,
+        "deep": 441
+      },
+      "pass_count": 570,
+      "has_vocab": 2104,
+      "multi": 181,
+      "lists": 43,
+      "minimum": 2,
+      "median": 17,
+      "maximum": 67,
+      "short": 509,
+      "long": 1072,
+      "over55": 104,
+      "punctuated": 2244,
+      "unique_inputs": 2459,
+      "unique_outputs": 2459
+    },
+    "dev": {
+      "n": 213,
+      "families": 150,
+      "pairs": 63,
+      "different_action_pairs": 32,
+      "kind": {
+        "scope": 51,
+        "edit": 50,
+        "pass": 65,
+        "thread": 10,
+        "trap": 17,
+        "term": 20
+      },
+      "domain": {
+        "work": 43,
+        "social": 42,
+        "product": 43,
+        "craft": 42,
+        "dev": 43
+      },
+      "series": {
+        "voice": 80,
+        "deep": 33,
+        "edge": 100
+      },
+      "pass_count": 65,
+      "has_vocab": 188,
+      "multi": 9,
+      "lists": 4,
+      "minimum": 2,
+      "median": 16,
+      "maximum": 62,
+      "short": 55,
+      "long": 91,
+      "over55": 11,
+      "punctuated": 198,
+      "unique_inputs": 213,
+      "unique_outputs": 213
+    },
+    "test": {
+      "n": 535,
+      "families": 375,
+      "pairs": 160,
+      "different_action_pairs": 75,
+      "kind": {
+        "pass": 127,
+        "trap": 34,
+        "term": 48,
+        "edit": 155,
+        "thread": 43,
+        "scope": 128
+      },
+      "domain": {
+        "learn": 535
+      },
+      "series": {
+        "voice": 200,
+        "deep": 95,
+        "edge": 240
+      },
+      "pass_count": 127,
+      "has_vocab": 460,
+      "multi": 44,
+      "lists": 9,
+      "minimum": 2,
+      "median": 16,
+      "maximum": 61,
+      "short": 113,
+      "long": 239,
+      "over55": 27,
+      "punctuated": 506,
+      "unique_inputs": 535,
+      "unique_outputs": 535
+    }
+  },
+  "total": {
+    "n": 3207,
+    "families": 2249,
+    "pairs": 958,
+    "different_action_pairs": 449,
+    "kind": {
+      "pass": 762,
+      "edit": 909,
+      "scope": 754,
+      "trap": 220,
+      "term": 311,
+      "thread": 251
+    },
+    "domain": {
+      "craft": 535,
+      "dev": 533,
+      "learn": 535,
+      "product": 535,
+      "social": 535,
+      "work": 534
+    },
+    "series": {
+      "voice": 1200,
+      "deep": 569,
+      "edge": 1438
+    },
+    "pass_count": 762,
+    "has_vocab": 2752,
+    "multi": 234,
+    "lists": 56,
+    "minimum": 2,
+    "median": 17,
+    "maximum": 67,
+    "short": 677,
+    "long": 1402,
+    "over55": 142,
+    "punctuated": 2948,
+    "unique_inputs": 3207,
+    "unique_outputs": 3207
+  },
+  "model": "gpt-6.3-astra",
+  "protocol": "Whytap Smart 2060, plain text, ru, no personal filters or translation",
+  "source_revision": "99e2a83de6b236b87c3986e612ad0823213f5733",
+  "reviewed": 2250,
+  "authored": 2250,
+  "review_issues": 418,
+  "curated": 8,
+  "excluded": 1,
+  "tokens": {
+    "train": {
+      "n": 2459,
+      "invalid": [],
+      "different_ids": [],
+      "limits": [],
+      "prompt": 7946988,
+      "completion": 63917,
+      "maxLength": 3432,
+      "maxAnswer": 110,
+      "version": "0.23.3",
+      "tokenizerSHA": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+      "officialSHA": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+    },
+    "dev": {
+      "n": 213,
+      "invalid": [],
+      "different_ids": [],
+      "limits": [],
+      "prompt": 688698,
+      "completion": 5129,
+      "maxLength": 3405,
+      "maxAnswer": 96,
+      "version": "0.23.3",
+      "tokenizerSHA": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+      "officialSHA": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+    },
+    "test": {
+      "n": 535,
+      "invalid": [],
+      "different_ids": [],
+      "limits": [],
+      "prompt": 1728886,
+      "completion": 14113,
+      "maxLength": 3408,
+      "maxAnswer": 97,
+      "version": "0.23.3",
+      "tokenizerSHA": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+      "officialSHA": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+    }
+  },
+  "subsets": {
+    "512": {
+      "n": 512,
+      "families": 363,
+      "pairs": 149,
+      "different_action_pairs": 68,
+      "kind": {
+        "term": 63,
+        "pass": 114,
+        "edit": 157,
+        "scope": 111,
+        "trap": 37,
+        "thread": 30
+      },
+      "domain": {
+        "social": 112,
+        "craft": 112,
+        "product": 96,
+        "work": 90,
+        "dev": 102
+      },
+      "series": {
+        "voice": 207,
+        "edge": 236,
+        "deep": 69
+      },
+      "pass_count": 114,
+      "has_vocab": 437,
+      "multi": 36,
+      "lists": 5,
+      "minimum": 2,
+      "median": 16.0,
+      "maximum": 62,
+      "short": 125,
+      "long": 217,
+      "over55": 21,
+      "punctuated": 469,
+      "unique_inputs": 512,
+      "unique_outputs": 512
+    },
+    "1536": {
+      "n": 1536,
+      "families": 1078,
+      "pairs": 458,
+      "different_action_pairs": 223,
+      "kind": {
+        "term": 164,
+        "pass": 368,
+        "edit": 448,
+        "scope": 331,
+        "trap": 100,
+        "thread": 125
+      },
+      "domain": {
+        "social": 319,
+        "craft": 319,
+        "product": 304,
+        "work": 294,
+        "dev": 300
+      },
+      "series": {
+        "voice": 576,
+        "edge": 690,
+        "deep": 270
+      },
+      "pass_count": 368,
+      "has_vocab": 1306,
+      "multi": 117,
+      "lists": 30,
+      "minimum": 2,
+      "median": 17.0,
+      "maximum": 67,
+      "short": 315,
+      "long": 669,
+      "over55": 73,
+      "punctuated": 1402,
+      "unique_inputs": 1536,
+      "unique_outputs": 1536
+    },
+    "2459": {
+      "n": 2459,
+      "families": 1724,
+      "pairs": 735,
+      "different_action_pairs": 342,
+      "kind": {
+        "term": 243,
+        "pass": 570,
+        "edit": 704,
+        "scope": 575,
+        "trap": 169,
+        "thread": 198
+      },
+      "domain": {
+        "social": 493,
+        "craft": 493,
+        "product": 492,
+        "work": 491,
+        "dev": 490
+      },
+      "series": {
+        "voice": 920,
+        "edge": 1098,
+        "deep": 441
+      },
+      "pass_count": 570,
+      "has_vocab": 2104,
+      "multi": 181,
+      "lists": 43,
+      "minimum": 2,
+      "median": 17,
+      "maximum": 67,
+      "short": 509,
+      "long": 1072,
+      "over55": 104,
+      "punctuated": 2244,
+      "unique_inputs": 2459,
+      "unique_outputs": 2459
+    }
+  }
+}

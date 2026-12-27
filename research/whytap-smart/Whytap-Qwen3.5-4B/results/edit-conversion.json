@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "edit",
+    "parameters": 3145728,
+    "layers": 8,
+    "projections": 32,
+    "steps": 480,
+    "loss_first20": 0.4114715133793652,
+    "loss_last20": 0.17813571494516509,
+    "sha256": "8174082ebc2c09dfd43cdb9ceb8e47cd124225614d8e5f7a5a6083272ff563cc",
+    "bytes": 12590856,
+    "max_abs_error": 1.1175870895385742e-08
+  }
+]

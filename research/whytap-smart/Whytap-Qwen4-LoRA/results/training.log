@@ -1,0 +1,50 @@
+[0.0s] NVIDIA B200 2.12.1+cu130 5.27.1 0.22.0
+[0.6s] edit [('train', 128, 2405), ('test', 22, 2400)]
+[1.0s] smart [('train', 124, 3363), ('test', 20, 3358)]
+[1.0s] Loading pinned Qwen4 in BF16
+[18.3s] model ready GiB 104.24
+[19.2s] edit n_params 1720320
+[126.0s] edit 1 / 32 loss 0.0881 grad 0.50091 peak GiB 109.3
+[126.6s] edit 2 / 32 loss 0.2056 grad 0.93257 peak GiB 109.3
+[129.9s] edit 5 / 32 loss 0.2608 grad 1.56244 peak GiB 109.36
+[136.1s] edit 10 / 32 loss 0.0923 grad 1.27817 peak GiB 109.36
+[141.1s] edit 15 / 32 loss 0.0173 grad 0.70194 peak GiB 109.36
+[147.1s] edit 20 / 32 loss 0.238 grad 2.06028 peak GiB 109.36
+[153.2s] edit 25 / 32 loss 0.0185 grad 0.9106 peak GiB 109.36
+[158.9s] edit 30 / 32 loss 0.1845 grad 3.31715 peak GiB 109.37
+[161.0s] edit 32 / 32 loss 0.0011 grad 0.04309 peak GiB 109.37
+[162.6s] saved edit
+[163.0s] smart n_params 1720320
+[165.5s] smart 1 / 31 loss 0.0437 grad 0.42098 peak GiB 112.07
+[167.9s] smart 2 / 31 loss 0.2338 grad 2.30097 peak GiB 112.1
+[175.0s] smart 5 / 31 loss 0.0475 grad 0.31017 peak GiB 112.1
+[187.3s] smart 10 / 31 loss 0.2131 grad 1.32292 peak GiB 112.15
+[199.6s] smart 15 / 31 loss 0.1693 grad 0.92253 peak GiB 112.16
+[212.0s] smart 20 / 31 loss 0.0288 grad 0.94311 peak GiB 112.17
+[224.0s] smart 25 / 31 loss 0.1043 grad 1.25421 peak GiB 112.17
+[236.2s] smart 30 / 31 loss 0.1038 grad 2.96988 peak GiB 112.17
+[238.6s] smart 31 / 31 loss 0.1588 grad 1.76354 peak GiB 112.17
+[240.4s] saved smart
+[248.9s] edit base 4 / 22 112.17
+[250.0s] edit base 8 / 22 112.17
+[251.7s] edit base 12 / 22 112.17
+[253.1s] edit base 16 / 22 112.17
+[254.4s] edit base 20 / 22 112.17
+[255.3s] edit base 22 / 22 112.17
+[257.4s] edit lora 4 / 22 112.17
+[258.4s] edit lora 8 / 22 112.17
+[260.1s] edit lora 12 / 22 112.17
+[261.1s] edit lora 16 / 22 112.17
+[262.5s] edit lora 20 / 22 112.17
+[263.6s] edit lora 22 / 22 112.17
+[265.7s] smart base 4 / 20 112.17
+[267.0s] smart base 8 / 20 112.17
+[268.5s] smart base 12 / 20 112.17
+[270.4s] smart base 16 / 20 112.17
+[272.5s] smart base 20 / 20 112.17
+[274.7s] smart lora 4 / 20 112.17
+[276.2s] smart lora 8 / 20 112.17
+[277.7s] smart lora 12 / 20 112.17
+[279.6s] smart lora 16 / 20 112.17
+[281.8s] smart lora 20 / 20 112.17
+[283.0s] done 112.17

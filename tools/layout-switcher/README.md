@@ -1,8 +1,8 @@
 # Layout switcher research
 
-Standalone research for a smart keyboard-layout switcher (pairs "language ↔
-English"). Nothing here is part of the Whytap app yet. `data/` is not in Git:
-rebuild it with the three commands below (about 10 GB in total).
+Standalone tools for Whytap's layout switcher and spelling models. The
+Swift package shares the app's correction engine. The local `data/` folder
+is excluded from Git. The initial corpus takes about 10 GB to rebuild.
 
 ```bash
 python3 -I fetch_data.py                                             # corpora from Hugging Face
@@ -134,6 +134,77 @@ counts of at least six. A single source needs at least 40 lines (16 for
 Tatoeba) or a repeated line ending. Synthetic dialogues only corroborate
 phrases already found in the other sources. They never raise counts.
 These tables are independent of character frequencies and layout scoring.
+
+### Spelling ranker
+
+Whytap runs one small network per language under **Fix typos**. The
+[decision](../../docs/decisions/2026-12-27-type-helper-measured-rules.md)
+describes which candidates may replace a word. The two files contain
+18,604 bytes each. A language and version tag (`WRR1` or `WRE1`) and a
+little-endian FNV-1a checksum precede 32-bit floats. The payload stores
+44 means, 44 scales, then output-major weights and biases for layers of
+48, 48 and 1 units. The hidden units use tanh.
+
+Use the [phrase context](#phrase-context) inputs and existing bundled
+dictionaries. The ranker needs the two Tatoeba exports, OASST2, Civil
+Comments and the original splits, including Pikabu. The generator checks
+the pinned files, removes duplicates and held-out lines, samples both
+unmodified and artificially mistyped words, and sometimes supplies a word
+to the right. Swift produces the same choices and features as the app.
+Training compares all candidates for each input, including a choice to
+keep it. If the intended word is absent, keep the input at reduced weight.
+
+Run on macOS from the repository root. Set `INPUTS` to the folder above.
+Keep the examples, training matrices and raw sources outside Git.
+
+```bash
+set -e
+umask 077
+OUT=$(mktemp -d)
+TOOLS=tools/layout-switcher
+export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
+uv run --no-project --python 3.13 --with numpy==2.5.5 --with pyarrow==26.0.1 \
+  python -B "$TOOLS/ranker_samples.py" "$INPUTS" "$TOOLS/data/sets" Resources/Switch "$OUT"
+swiftc -O -whole-module-optimization Sources/Sidekey/Switch/Core/*.swift \
+  "$TOOLS/ranker/main.swift" -o "$OUT/features"
+for lang in ru en; do
+  "$OUT/features" Resources/Switch "$lang" < "$OUT/$lang.examples" > "$OUT/$lang.bin"
+  uv run --no-project --python 3.13 --with numpy==2.5.5 \
+    python -B "$TOOLS/train_ranker.py" "$OUT" "$lang"
+  cmp "$OUT/$lang.ranker" "Resources/Switch/$lang.ranker"
+done
+```
+
+The reference run trained on 178,863 Russian and 182,254 English candidate
+groups. Identical tools and inputs produced identical bytes on the same
+Mac. Floating-point results can vary with the math library.
+
+To compare the current rules with and without ranking, provide a UTF-8
+TSV file with three columns per line (language, typed phrase, expected
+phrase). Use identical phrases for controls. For example, run these
+commands from the repository root.
+
+```bash
+TOOLS=tools/layout-switcher
+OUT=$(mktemp -d)
+swift "$TOOLS/dump_layouts.swift" > "$OUT/layouts.json"
+swift build --package-path "$TOOLS" -c release
+printf 'ru\tкак идту дела\tкак идут дела\nru\tчерез девять минут\tчерез девять минут\n' > "$OUT/cases.tsv"
+printf 'en\tplease review ghis change\tplease review this change\nen\tI fund myself\tI fund myself\n' >> "$OUT/cases.tsv"
+for lang in ru en; do
+  for mode in off on; do
+    "$TOOLS/.build/release/lsw" typos --language "$lang" --resources Resources/Switch \
+      --layouts "$OUT/layouts.json" --cases "$OUT/cases.tsv" --ranker "$mode"
+  done
+done
+```
+
+The tool simulates ABC and Russian Apple key presses through a final
+space with layout correction and spelling enabled. It reports whole
+phrases, changed controls, untypeable cases and timing at spaces. The
+word metric requires one changed position in the reference and equal
+word counts in all three strings. The whole-phrase score also covers
+changes in spacing. The tool never posts events to an editor.
 
 ### Evaluation
 

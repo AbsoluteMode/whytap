@@ -16,7 +16,7 @@ enum LayoutSpelling {
         "writting": "writing", "comunication": "communication", "adress": "address",
         "seperate": "separate", "untill": "until", "occured": "occurred", "realy": "really",
         "enviroment": "environment", "goverment": "government", "accomodate": "accommodate",
-        "actualy": "actually", "neccessary": "necessary", "necesary": "necessary",
+        "noone": "no one", "actualy": "actually", "neccessary": "necessary", "necesary": "necessary",
         "reccomend": "recommend", "probabaly": "probably",
         "tommorow": "tomorrow", "tomorow": "tomorrow", "definately": "definitely",
         "пожалуста": "пожалуйста", "пожалуйсто": "пожалуйста", "спосибо": "спасибо",
@@ -26,7 +26,9 @@ enum LayoutSpelling {
         "сейчяс": "сейчас", "потмоу": "потому", "чтбы": "чтобы", "кка": "как",
         "вобще": "вообще", "кстате": "кстати", "вобщем": "в общем",
         "незнаю": "не знаю", "вообщем": "в общем", "немогу": "не могу", "нехочу": "не хочу",
-        "небуду": "не буду", "ненадо": "не надо",
+        "небуду": "не буду", "ненадо": "не надо", "нинадо": "не надо", "ниразу": "ни разу",
+        "ниодин": "ни один", "ниодна": "ни одна", "ниодно": "ни одно", "ниодного": "ни одного",
+        "ниодной": "ни одной", "ниодному": "ни одному", "ниодну": "ни одну",
         "слушайно": "случайно", "здраствуй": "здравствуй", "чуствую": "чувствую",
         "сегодян": "сегодня", "севодня": "сегодня", "проблемма": "проблема", "правельно": "правильно",
         "пожалуйтса": "пожалуйста", "пердложение": "предложение", "опечтка": "опечатка", "опечатак": "опечатка",
@@ -64,7 +66,7 @@ enum LayoutSpelling {
         let limit = LayoutLanguageModel.maxFragmentLength
         guard (5...2 * limit).contains(n), word.dropFirst().allSatisfy(\.isLowercase) else { return nil }
         let lower = word.lowercased()
-        guard !model.acceptsSpelling(lower), particles[lower] == nil else { return nil }
+        guard !model.acceptsSpelling(lower), !model.protectsInput(lower), particles[lower] == nil else { return nil }
         // The first letter can be a preposition. Deleting the next
         // letter instead can change the speaker's meaning («с тобой»).
         if model.russianForms != nil, lower.first == "с",
@@ -118,10 +120,13 @@ enum LayoutSpelling {
                   b >= -4.6 || model.knows(String(right.dropLast()) + "ешь") else { return nil }
         } else if left == "не" {
             // Negation often belongs to the word. Only separate it before
-            // common finite verb forms, never by the prefix alone.
-            guard right.count >= 5, b >= -4.6, gain >= -2,
-                  ["ет", "ёт", "ит", "ешь", "ишь", "ется", "ётся", "ится", "ают", "уют",
-                   "аю", "ешься", "ишься"].contains(where: right.hasSuffix) else { return nil }
+            // common verb forms, never by the prefix alone.
+            let present = ["ет", "ёт", "ит", "ешь", "ишь", "ется", "ётся", "ится", "ают", "уют",
+                           "аю", "ешься", "ишься"].contains(where: right.hasSuffix)
+            let other = ["ть", "ться", "ал", "ел", "ил", "ала", "ела", "ила", "али", "ели", "или",
+                         "ался", "ился", "алась", "илась", "ались", "ились"].contains(where: right.hasSuffix)
+            guard gain >= -2, (present && right.count >= 5 && b >= -4.6)
+                    || (other && b >= -4.9 && model.russianForms?.canSuggest(right) == true) else { return nil }
         } else if ["ты", "мы", "он", "она", "они", "ну", "это", "как", "что", "где", "почему", "когда",
                    "если", "привет", "мне", "всем", "очень", "будет", "может", "нужно",
                    "можно", "сложно", "надо"].contains(left) {
@@ -149,6 +154,8 @@ enum LayoutSpelling {
         guard (3...16).contains(word.count) else { return nil }
         let lower = word.lowercased()
         guard !model.protectsInput(lower) else { return nil }
+        // "Noone" can be a surname. Only split the lowercase form.
+        if lower == "noone", word != lower { return nil }
         // A late Shift release affects exactly the second character.
         // Leave initials, internal capitals and product names alone.
         if !word.dropFirst().allSatisfy(\.isLowercase) {
@@ -169,6 +176,7 @@ enum LayoutSpelling {
             return word.first?.isUppercase == true ? fix.prefix(1).uppercased() + fix.dropFirst() : fix
         }
         return ContextualSpelling.correction(word, model: model, after: previous)
+            ?? ContextualSpelling.distinctive(word, model: model)
     }
 
     private static func inferred(_ word: String, capitalized: Bool, model: LayoutLanguageModel,
@@ -183,6 +191,8 @@ enum LayoutSpelling {
         if let forms = model.russianForms, let repaired = forms.orthographicRepair(word, model: model) {
             return forms.hasCompetingInfinitive(word) ? nil : repaired
         }
+        if !capitalized, !model.knows(word), !hasLongRepeat(Array(word)),
+           let repaired = model.russianForms?.habitualRepair(word, model: model) { return repaired }
         guard !model.knows(word), !hasLongRepeat(Array(word)) else { return nil }
         let count = model.rarestSequenceCount(in: word)
         // A preceding word that predicts the dative gives extra evidence

@@ -2,6 +2,39 @@ import XCTest
 @testable import Sidekey
 
 final class SwitchRussianWordFormsTests: XCTestCase {
+    func testBundledRankersAreOptionalAndRejectDamagedOrForeignWeights() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/Switch")
+        for (language, layout, left, input, expected) in [
+            ("en", 0, "please", "revlew", "review"), ("ru", 1, "покажи", "рзницу", "разницу")
+        ] {
+            let model = SwitchSessionTests.models[layout]
+            let ranker = try XCTUnwrap(model.spellingRanker)
+            let choices = SpellingChoices.make(input, model: model, earlier: nil, left: left, right: nil)
+            XCTAssertEqual(choices.first?.word, input)
+            XCTAssertLessThanOrEqual(choices.count, 15)
+            XCTAssertTrue(choices.allSatisfy { $0.features.count == SpellingRanker.width && ranker.score($0.features).isFinite })
+            let writing = LayoutWriting(typos: true, punctuation: false)
+            XCTAssertNil(writing.correction(of: input, mirror: "", after: left, model: model))
+            XCTAssertEqual(writing.correction(of: input, mirror: "", after: left, model: model,
+                                              rankSpelling: true)?.insert, expected)
+            let blob = try Data(contentsOf: root.appendingPathComponent(language + ".ranker"))
+            XCTAssertNotNil(SpellingRanker(blob, script: model.script))
+            XCTAssertNil(SpellingRanker(blob, script: model.script == .latin ? .native : .latin))
+            var bad = blob
+            bad[bad.count - 1] ^= 1
+            for invalid in [Data(), Data(blob.dropLast()), blob + Data([0]), bad] {
+                XCTAssertNil(SpellingRanker(invalid, script: model.script))
+            }
+            let fallback = LayoutLanguageModel(tsv: "T\t\(model.script.rawValue)\t10", ranker: blob)
+            XCTAssertNil(fallback.spellingRanker)
+            let slip = layout == 0 ? "jsut" : "првет"
+            XCTAssertEqual(writing.correction(of: slip, mirror: "", after: nil, model: fallback,
+                                              rankSpelling: true)?.insert, layout == 0 ? "just" : "привет")
+        }
+    }
+
     func testContextBindsTheLanguageAndOrderedVocabularyAndRejectsBadRecords() throws {
         let english = try XCTUnwrap(SwitchSessionTests.models[0].spellingContext)
         let russian = try XCTUnwrap(SwitchSessionTests.models[1].spellingContext)

@@ -94,6 +94,14 @@ phrases. Whytap filtered, normalized and deduplicated lines, counted
 adjacent words, comma pairs and line endings, then quantized the counts.
 The source tree documents the input revisions in `tools/layout-switcher/README.md`
 and the transformations in `tools/layout-switcher/build_context.py`.
+
+Whytap trained the spelling models in `Resources/Switch/ru.ranker` and
+`en.ranker` using these dictionaries and statistics. Training examples
+come from Tatoeba and OASST2 in both languages, Pikabu in Russian and
+Civil Comments in English. Whytap sampled words, introduced synthetic
+typos and compared dictionary candidates with the original spelling.
+The training tools described in `tools/layout-switcher/README.md`
+export only numeric weights and normalization values.
 The following credits apply to the source data.
 
 - English and Russian sentences by [Tatoeba](https://tatoeba.org/) contributors,

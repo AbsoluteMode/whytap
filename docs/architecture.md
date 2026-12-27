@@ -2207,8 +2207,17 @@ previously observed pairs, triples, comma boundaries and line endings in
 arrives. An older word supplies evidence only. A close tie prevents a
 weaker pass from choosing between those candidates. Where evidence is
 absent, the single-word rules and `ContextualSpelling` still use the
-dictionaries and `*.pairs.deflate`. The optional indexes load off the
-keyboard thread. `RussianProtectedWords` expands a small list of names,
+dictionaries and `*.pairs.deflate`. With **Fix typos** enabled, the
+[spelling ranker](decisions/2026-12-27-type-helper-measured-rules.md)
+can resolve an unfamiliar lowercase spelling. `SpellingChoices` supplies
+the input and up to 14 alternatives. `SpellingRanker` scores each using
+44 features from the same dictionaries and word history. It can also
+wait for the next word to disambiguate an English article. The ranker
+cannot trigger a layout switch. The optional `*.ranker` weights and
+indexes load off the keyboard thread. A missing or invalid resource
+leaves the remaining rules available.
+
+`RussianProtectedWords` expands a small list of names,
 informal expressions and technical terms into exact input forms. This list
 only prevents changes and supplies no candidates. In Russian, Type Helper
 also checks for an extra space inside

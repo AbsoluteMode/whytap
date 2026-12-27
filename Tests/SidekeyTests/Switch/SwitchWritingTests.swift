@@ -811,7 +811,14 @@ final class SwitchWritingTests: XCTestCase {
             (0, "I ned", "to", "I need to"), (0, "we nee", "to", "we need to"),
             (0, "how ar", "you", "how are you"), (0, "read th", "book", "read the book"),
             (1, "я теб", "люблю", "я тебя люблю"), (1, "я очен", "рад", "я очень рад"),
-            (1, "как тои", "дела", "как твои дела")
+            (1, "как тои", "дела", "как твои дела"),
+            (1, "как идту", "дела", "как идут дела"),
+            (0, "please review ghis", "change", "please review this change"),
+            (0, "this is thi", "way", "this is the way"),
+            (0, "I need thi", "money", "I need the money"),
+            (0, "I need thi", "one", "I need this one"),
+            (0, "thank you for thi", "help", "thank you for the help"),
+            (0, "is thi", "true", "is this true")
         ] {
             let desk = Desk(layout, punctuation: false)
             try desk.type(fragment + " ")
@@ -909,7 +916,10 @@ final class SwitchWritingTests: XCTestCase {
         for (layout, typed, expected) in [
             (0, "I ned to", "I need to"), (0, "I like ths", "I like this"),
             (0, "it doens't", "it doesn't"), (1, "как дла?", "как дела?"),
-            (1, "спасибо теб", "спасибо тебе"), (1, "я теб люблю", "я тебя люблю")
+            (1, "спасибо теб", "спасибо тебе"), (1, "я теб люблю", "я тебя люблю"),
+            (1, "давай обсдим", "давай обсудим"), (0, "I want to understagd", "I want to understand"),
+            (0, "this is thi way", "this is the way"),
+            (0, "I need thi", "I need this"), (0, "thank you for thi", "thank you for this")
         ] {
             for key in [SwitchSession.returnKey, SwitchSession.keypadEnter] {
                 let desk = Desk(layout)
@@ -1297,5 +1307,146 @@ final class SwitchWritingTests: XCTestCase {
         desk.key(51)
         XCTAssertEqual(desk.text, "hello, how")
         XCTAssertFalse(desk.session.canTakeBack)
+    }
+
+    // WHY: docs/decisions/2026-12-27-type-helper-measured-rules.md
+    func testHabitualMisspellingsNeedOneReadingAndKeepUnusualRealWords() throws {
+        for (layout, typed, expected) in [
+            (1, "интелекта", "интеллекта"), (1, "искуственная", "искусственная"), (1, "поверхносные", "поверхностные"),
+            (1, "князями", "князьями"), (1, "ветеренарию", "ветеринарию"), (1, "занимаюшиеся", "занимающиеся"),
+            (1, "тысячь", "тысяч"), (1, "нехватает", "не хватает"), (1, "ниодного", "ни одного"),
+            (0, "thosands", "thousands"), (0, "guidlines", "guidelines"), (0, "privelege", "privilege"),
+            (0, "increadible", "incredible"), (0, "noone", "no one")
+        ] {
+            let desk = Desk(layout)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, expected + " ")
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.typos), typed)
+            desk.key(51)
+            XCTAssertEqual(desk.text, typed + " ")
+            let off = Desk(layout, typos: false)
+            try off.type(typed + " ")
+            XCTAssertEqual(off.text, typed + " ")
+            let excepted = Desk(layout)
+            excepted.session.exceptions = [typed]
+            try excepted.type(typed + " ")
+            XCTAssertEqual(excepted.text, typed + " ")
+        }
+        for (layout, typed) in [
+            (1, "степлер"), (1, "истерить"), (1, "беларусам"), (1, "зумеров"), (1, "закусона"), (1, "догадыватся"),
+            (0, "merchandize"), (0, "colourise"), (0, "Pateron"), (0, "kubectl"), (0, "hodlers")
+        ] {
+            let desk = Desk(layout)
+            try desk.type(typed + " ")
+            XCTAssertEqual(desk.text, typed + " ")
+        }
+    }
+
+    func testTechnicalTermsStayAsTypedWithoutChangingLayoutDecisions() throws {
+        for word in ["abt", "ble", "buf", "cron", "hodl", "merc", "odf", "ofc", "repl", "sed", "ssid", "stans", "toml"] {
+            let desk = Desk(0)
+            try desk.type("the " + word + " ")
+            XCTAssertEqual(desk.text, "the " + word + " ")
+        }
+        // The same keys spell ordinary Russian words.
+        for text in ["я сейчас иду домой ", "давай щас сделаем "] {
+            let desk = Desk(0)
+            try desk.type(text, keys: 1)
+            XCTAssertEqual(desk.text, text)
+        }
+    }
+
+    func testRankedSpellingRespectsSettingsExceptionsMarksAndUndo() throws {
+        for (layout, input, expected, exception) in [
+            (1, "покажи рзницу", "покажи разницу", "рзницу"),
+            (1, "давай обсдим?", "давай обсудим?", "обсдим"),
+            (0, "please revlew!", "please review!", "revlew"),
+            (0, "I want to understagd", "I want to understand", "understagd"),
+            (1, "как идту дела", "как идут дела", "идту"),
+            (0, "please review ghis change", "please review this change", "ghis")
+        ] {
+            let desk = Desk(layout)
+            try desk.type(input + " ")
+            XCTAssertEqual(desk.text, expected + " ", input)
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.typos), input)
+            XCTAssertTrue(desk.selections.isEmpty)
+            desk.key(51)
+            XCTAssertEqual(desk.text, input + " ", input)
+            let onlyTypos = Desk(layout, punctuation: false)
+            onlyTypos.session.automaticLayout = false
+            try onlyTypos.type(input + " ")
+            XCTAssertEqual(onlyTypos.text, expected + " ", input)
+            for disabled in [false, true] {
+                let unchanged = Desk(layout, typos: !disabled)
+                if !disabled { unchanged.session.exceptions = [exception] }
+                try unchanged.type(input + " ")
+                XCTAssertEqual(unchanged.text, input + " ", input)
+                XCTAssertTrue(unchanged.edits.isEmpty)
+            }
+        }
+    }
+
+    func testRankerNeedsUninterruptedContextAndHonorsTakeBack() throws {
+        for (layout, left, fragment, right) in [(1, "как", "идту", "дела"), (0, "please review", "ghis", "change")] {
+            for action in 0..<4 {
+                let desk = Desk(layout)
+                try desk.type(left + " " + fragment + " ")
+                switch action {
+                case 0: desk.session.forget()
+                case 1: desk.key(49)
+                case 2: desk.session.writing?.typos = false
+                default: desk.session.exceptions = [fragment]
+                }
+                try desk.type(right + " ")
+                XCTAssertTrue(desk.edits.isEmpty, fragment)
+            }
+        }
+        let desk = Desk(1)
+        try desk.type("давай обсдим ")
+        desk.key(51)
+        try desk.type("обсдим ")
+        XCTAssertEqual(desk.text, "давай обсдим обсдим ")
+    }
+
+    func testPhraseInCurrentLayoutAndOneUndoAfterLayoutConversion() throws {
+        for (layout, input, expected) in [
+            (0, "I really enjyed", "I really enjoyed"), (1, "я бдуу", "я буду"),
+            (1, "нужно нуписать", "нужно написать")
+        ] {
+            let desk = Desk(layout)
+            try desk.type(input + " ")
+            XCTAssertEqual(desk.text, expected + " ", input)
+            XCTAssertTrue(desk.selections.isEmpty)
+            desk.key(51)
+            XCTAssertEqual(desk.text, input + " ")
+        }
+        let switched = Desk(0)
+        try switched.type("обсдим", keys: 1)
+        let original = switched.text
+        switched.key(49)
+        XCTAssertEqual(switched.text, "обсудим ")
+        XCTAssertEqual(switched.statuses.last?.action, .correction([.layout, .typos]))
+        switched.key(51)
+        XCTAssertEqual(switched.text, original + " ")
+        XCTAssertEqual(switched.selections, [1, 0])
+    }
+
+    func testKeepRealWordsNumbersAndNamesAtSpaceAndSubmit() throws {
+        for (layout, text) in [
+            (1, "через девять минут"), (1, "Вернусь через девять минут"), (1, "встретимся через девять минут"),
+            (1, "поставь курсор в конец предложения"), (1, "я иду в конец коридора"), (1, "встреча в чт утром"),
+            (1, "дворфа"), (1, "итп"), (1, "мы скоро вернеся"), (1, "Психологиня"), (1, "тайпы"),
+            (0, "I fund myself"), (0, "I fund myself through contract work"), (0, "we fine ourselves"),
+            (0, "Peter Noone"),
+            (0, "our health card system"), (0, "okey dokey"), (0, "wetworks"), (0, "fecking"), (0, "vbucks"),
+            (0, "subdevelopment"), (0, "realzies"), (0, "talkin"), (0, "frackin"), (0, "wheee")
+        ] {
+            for key in [SwitchSession.spaceKey, SwitchSession.returnKey] {
+                let desk = Desk(layout)
+                try desk.type(text)
+                XCTAssertEqual(desk.session.keyDown(keyCode: key, modifiers: .init(), now: desk.time), .pass, text)
+                XCTAssertTrue(desk.edits.isEmpty, text)
+            }
+        }
     }
 }

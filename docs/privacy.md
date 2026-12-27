@@ -229,10 +229,11 @@ keys you press to correct keyboard layouts, common typos and punctuation.
 Choose any combination. All three run on this Mac. Upgrading from Switch
 keeps layout switching as the only selected option until you choose more.
 For English and Russian spelling, Type Helper can consider the current
-word and the two preceding words in the same field. Dictionaries and
-counts for pairs, triples and phrase endings ship in the app. They never
-learn from your typing. Type Helper can remove a space before punctuation
-and correct a word before Return.
+word and the two preceding words in the same field. The app includes
+dictionaries, counts for pairs, triples and phrase endings, and two
+small spelling models. **Fix typos** compares possible spellings on
+your Mac. The models never learn from your typing. Type Helper can remove
+a space before punctuation and correct a word before Return.
 
 For a correction in another app, Type Helper uses Accessibility to check
 the selection and request just the expected text immediately before the

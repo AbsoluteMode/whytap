@@ -82,7 +82,7 @@ public struct LayoutWriting: Equatable, Sendable {
     }
 
     func correction(of typed: String, mirror: String, after last: String?, model: LayoutLanguageModel,
-                    earlier: String? = nil, submitting: Bool = false) -> Edit? {
+                    earlier: String? = nil, submitting: Bool = false, rankSpelling: Bool = false) -> Edit? {
         guard typos || punctuation, !typed.isEmpty, typed.utf8.count <= 64 else { return nil }
         // Only the stricter phrase pass can revisit plain words on Return.
         let allowPrevious = !submitting || Self.deferredMarks.contains(typed) || typed.first == ","
@@ -113,8 +113,16 @@ public struct LayoutWriting: Equatable, Sendable {
         var confirmed = false
         let ending = submitting || marks.contains { ".?!…".contains($0) }
         // A tie with context must not be broken by a less informed pass.
-        lazy var phrase = PhraseSpelling.assess(letters, model: model, earlier: earlier,
-                                                after: last, ending: ending, submitting: submitting)
+        let ranker = typos && rankSpelling ? model.spellingRanker : nil
+        func assess(_ input: String, earlier: String?, left: String?, right: String? = nil) -> PhraseSpelling.Decision {
+            let decision = PhraseSpelling.assess(input, model: model, earlier: earlier, after: left, before: right,
+                                                 ending: ending, submitting: submitting)
+            return ranker?.article(input, model: model, left: left, right: right,
+                                   ending: ending, submitting: submitting, proposed: decision) ?? decision
+        }
+        lazy var phrase = assess(letters, earlier: earlier, left: last)
+        lazy var ranked = ranker?.correction(letters, model: model, earlier: earlier, left: last,
+                                              ending: ending, submitting: submitting)
         // A doubled vowel in "историию" is much better explained by
         // "историю" than by interpreting the final Ю as a period.
         if typos, let previous, Self.greetings.contains(previous.lowercased()), word == "чт" || word == "кк" {
@@ -123,9 +131,16 @@ public struct LayoutWriting: Equatable, Sendable {
         } else if typos, !apostrophe, let (first, second) = LayoutSpelling.missingSpace(word, model: model) {
             // Two confidently recognized words preserve every letter.
             // Don't turn a greeting like "какдела" into a rare noun.
-            let separator = punctuation && Self.comma(after: first.lowercased(), before: second) ? ", " : " "
-            if separator == ", " { extra.insert(.punctuation) }
-            word = first + separator + second
+            // After a modal a one-key infinitive can be a better reading
+            // than a new discourse particle («нужно нуписать»).
+            if first == "ну", let last, ["можно", "нужно", "надо"].contains(last.lowercased()),
+               let ranked, ranked.hasSuffix("ть") {
+                word = ranked
+            } else {
+                let separator = punctuation && Self.comma(after: first.lowercased(), before: second) ? ", " : " "
+                if separator == ", " { extra.insert(.punctuation) }
+                word = first + separator + second
+            }
             rule = .spelling
         } else if typos, case let .replace(fixed) = phrase {
             word = fixed
@@ -146,6 +161,11 @@ public struct LayoutWriting: Equatable, Sendable {
                             including: split.corrected ? .typos : [])
             }
         }
+        if rule == nil, ranker != nil, !apostrophe, phrase == .noEvidence, let ranked {
+            word = ranked
+            rule = .spelling
+            confirmed = submitting && last.map { model.spellingContext?.pair($0.lowercased(), ranked).observed == true } == true
+        }
         let result = word + marks
         let edit = rule.map { Edit(original: typed, insert: result, rule: $0, including: extra,
                                    confirmedByPhrase: confirmed) }
@@ -154,8 +174,12 @@ public struct LayoutWriting: Equatable, Sendable {
            !submitting || edit == nil || confirmed || LayoutSpelling.isCommonSlip(letters) {
             let right = word.lowercased()
             if model.knows(right) {
-                priorDecision = PhraseSpelling.assess(last, model: model, after: earlier, before: right,
-                                                     ending: ending, submitting: submitting)
+                priorDecision = assess(last, earlier: nil, left: earlier, right: right)
+                if priorDecision == .noEvidence, let ranker,
+                   let fixed = ranker.correction(last, model: model, left: earlier, right: right,
+                                                 ending: ending, submitting: submitting) {
+                    priorDecision = .replace(fixed)
+                }
             }
             if case let .replace(fixed) = priorDecision {
                 let comma = punctuation && Self.comma(after: fixed.lowercased(), before: right)

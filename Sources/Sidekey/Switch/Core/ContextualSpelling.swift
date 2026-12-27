@@ -134,4 +134,42 @@ enum ContextualSpelling {
         }
         return capital ? best.word.prefix(1).uppercased() + best.word.dropFirst() : best.word
     }
+
+    /// A long English word one key away from a single dictionary word
+    /// («thosands», «guidlines»). The letter sequences of such a word are
+    /// ordinary, so only the uniqueness of the reading speaks for it.
+    // WHY: docs/decisions/2026-12-27-type-helper-measured-rules.md
+    static func distinctive(_ word: String, model: LayoutLanguageModel) -> String? {
+        let n = word.count
+        guard model.script == .latin, (6...16).contains(n), word.allSatisfy(\.isLowercase),
+              let modern = model.modernForms, !model.acceptsSpelling(word), !model.protectsInput(word),
+              model.words[word] == nil else { return nil }
+        let letters = Array(word)
+        guard !letters.indices.dropFirst(2).contains(where: {
+            letters[$0] == letters[$0 - 1] && letters[$0] == letters[$0 - 2]
+        }) else { return nil }
+        var best: String?
+        var ambiguous = false
+        modern.candidates(for: word, includeProtected: true, includeLastKey: true) { candidate, change, i in
+            guard best == nil || best == candidate else { ambiguous = true; return }
+            best = candidate
+            guard modern.canSuggest(candidate), let frequency = model.words[candidate], frequency >= (n == 6 ? -4.7 : -5.5) else {
+                ambiguous = true
+                return
+            }
+            switch change {
+            case .swap: break
+            case .missing: if i == 0 || i == n { ambiguous = true }
+            case .extra: if i == n - 1 && letters[i] != letters[i - 1] { ambiguous = true }
+            case .substitute:
+                let key = candidate[candidate.index(candidate.startIndex, offsetBy: i)]
+                let vowels = "aeiou".contains(letters[i]) && "aeiou".contains(key)
+                // "Merchandize" is a spelling, not a slip.
+                if letters[i] == "z" && key == "s" { ambiguous = true }
+                if i == 0 || i == n - 1 || !(vowels || SpellingWordForms.adjacent(letters[i], key)) { ambiguous = true }
+            }
+        }
+        modern.completions(of: word) { _, _ in ambiguous = true }
+        return ambiguous ? nil : best
+    }
 }

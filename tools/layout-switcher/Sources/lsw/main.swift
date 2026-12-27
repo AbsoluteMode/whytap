@@ -6,6 +6,7 @@ import LayoutSwitcherCore
 //          [--writing no|typos|punctuation|all] [--russian-forms FILE] [--spelling-dir PATH]
 //          [--word-threshold X] [--run-threshold X] [--join-threshold X]
 //          [--limit N] [--show N] [--show-kind clean|wrong|mixed]
+// lsw typos --language ru|en --resources ../../Resources/Switch --layouts data/layouts.json --cases FILE.tsv [--ranker on|off]
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
@@ -102,8 +103,9 @@ func evaluate(_ args: Arguments) {
             let packed = try Data(contentsOf: folder.appendingPathComponent(language + ".pairs.deflate"))
             let pairs = try (packed as NSData).decompressed(using: .zlib) as Data
             let context = try? Data(contentsOf: folder.appendingPathComponent(language + ".context"))
+            let ranker = try? Data(contentsOf: folder.appendingPathComponent(language + ".ranker"))
             return try LayoutLanguageModel(contentsOf: url, russianForms: russian, modernForms: modern,
-                                           pairs: String(decoding: pairs, as: UTF8.self), context: context)
+                                           pairs: String(decoding: pairs, as: UTF8.self), context: context, ranker: ranker)
         }
         models = [try model("english", language: "en"),
                   try model("native", language: forms == nil ? nil : "ru", russian: forms)]
@@ -218,10 +220,11 @@ func evaluate(_ args: Arguments) {
 }
 
 let raw = Array(CommandLine.arguments.dropFirst())
-guard let command = raw.first else { fail("usage: lsw build-model|eval ...") }
+guard let command = raw.first else { fail("usage: lsw build-model|eval|typos ...") }
 let arguments = Arguments(Array(raw.dropFirst()))
 switch command {
 case "build-model": buildModel(arguments)
 case "eval": evaluate(arguments)
+case "typos": evaluateTypos(arguments)
 default: fail("unknown command \(command)")
 }

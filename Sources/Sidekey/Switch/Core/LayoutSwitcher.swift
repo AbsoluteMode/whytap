@@ -484,10 +484,10 @@ public final class LayoutSwitcher {
     /// "Never replace" still applies inside a pair joined by a comma.
     private func writingEdit(_ text: String, mirror: String, after previous: String?,
                              model: LayoutLanguageModel, earlier: String? = nil,
-                             submitting: Bool = false) -> LayoutWriting.Edit? {
+                             submitting: Bool = false, rankSpelling: Bool = false) -> LayoutWriting.Edit? {
         guard russianPair || model.script == .latin,
               let edit = writing?.correction(of: text, mirror: mirror, after: previous, model: model,
-                                             earlier: earlier, submitting: submitting),
+                                             earlier: earlier, submitting: submitting, rankSpelling: rankSpelling),
               !protected(edit.original) else { return nil }
         if !exceptions.isEmpty || !undone.isEmpty {
             for word in edit.original.split(whereSeparator: { !$0.isLetter }) where protected(String(word)) { return nil }
@@ -583,8 +583,11 @@ public final class LayoutSwitcher {
         }
         // A semicolon inside "vj;tn" is a letter in the other layout.
         // Apply an edit in place only once the layout rules let the word stay.
+        // A ranked correction can keep the active keyboard. It cannot
+        // supply the evidence that would switch to the opposite keyboard.
         lazy var localEdit = self.writingEdit(shown, mirror: rawOther, after: self.previous,
-                                              model: self.models[self.active], earlier: self.earlier, submitting: submitting)
+                                              model: self.models[self.active], earlier: self.earlier,
+                                              submitting: submitting, rankSpelling: true)
         func keep(_ reason: String) -> LayoutReplacement? {
             guard let edit = localEdit else {
                 trace?("w\(presses.count):" + reason)
@@ -603,7 +606,7 @@ public final class LayoutSwitcher {
             return replacement
         }
         guard automaticLayout else { return keep("writingOnly") }
-        if russianPair, writing?.typos == true, models[active].protectsInput(bareTyped) {
+        if russianPair, writing?.typos == true, models[active].keepsLayout(bareTyped) {
             run.removeAll()
             return keep("protectedWord")
         }
@@ -633,6 +636,13 @@ public final class LayoutSwitcher {
         }
         let repair = spellingEvidence(shown: shown, here: here, other: other, rawOther: rawOther,
                                       there: there, target: target)
+        // A phrase already in progress ("I really enjyed") beats an
+        // out-of-vocabulary guess on the opposite keys («утонув»).
+        if russianPair, !there.known || other.first?.isPunctuation == true, !there.acronym, previous != nil,
+           localEdit?.confirmedByPhrase == true, localEdit?.original == shown {
+            run.removeAll()
+            return keep("localPhrase")
+        }
         // If both readings need a typo fix, prefer the keyboard already
         // in use. "keeys" is much better explained by a doubled E.
         if repair?.rule == .spelling, localEdit?.rule == .spelling {
@@ -812,7 +822,8 @@ public final class LayoutSwitcher {
             // additional context, so evaluate that group in order.
             let preview = converted.count == 1 ? repair : nil
             let edit = preview ?? writingEdit(token.text, mirror: token.shown, after: preceding,
-                                              model: target, earlier: earlierWord)
+                                              model: target, earlier: earlierWord, submitting: submitting,
+                                              rankSpelling: true)
             if let edit, insert.hasSuffix(edit.original) {
                 corrections.formUnion(edit.corrections)
                 insert.removeLast(edit.original.count)

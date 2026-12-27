@@ -94,6 +94,63 @@ extension SpellingWordForms {
         return canSuggest(candidate) ? candidate : nil
     }
 
+    /// People repeat these spellings, so nothing about the letters looks
+    /// odd: «интелекта», «ветеренарию», «князями». Letter statistics cannot
+    /// expose them. Accept one regular kind of mistake, a form both
+    /// dictionaries know and no clearly more frequent reading.
+    // WHY: docs/decisions/2026-12-27-type-helper-measured-rules.md
+    func habitualRepair(_ word: String, model: LayoutLanguageModel) -> String? {
+        guard word.count >= 6, let modern = model.modernForms, !modern.contains(word) else { return nil }
+        let letters = Array(word)
+        let typedIsLong = letters.count >= 10
+        var best: (word: String, frequency: Float)?
+        var others = -Float.infinity
+        var ambiguous = false
+        candidates(for: word) { candidate, change, i in
+            let frequency = model.words[candidate] ?? -6.65
+            let fixed = Array(candidate)
+            // A vowel or a soft sign also separates real words outside the
+            // dictionaries («степлер»). Short ones need a familiar result.
+            let subtle = change == .substitute || (change == .missing && fixed[i] == "ь")
+            guard modern.canSuggest(candidate), !subtle || typedIsLong || frequency >= -5.9,
+                  Self.isHabitual(change, at: i, in: letters, candidate: fixed) else {
+                others = max(others, frequency)
+                return
+            }
+            if best != nil { ambiguous = true }
+            best = (candidate, frequency)
+        }
+        guard let best, !ambiguous, others - best.frequency < 1 else { return nil }
+        return best.word
+    }
+
+    private static func isHabitual(_ change: Change, at i: Int, in typed: [Character], candidate: [Character]) -> Bool {
+        let vowels = "аеёиоуыэюя"
+        switch change {
+        case .missing:
+            let added = candidate[i]
+            // One letter of a double consonant, but not next to another
+            // consonant pair or at the very end.
+            if i < typed.count, added == typed[i], !vowels.contains(added), !"йьъ".contains(added) { return i + 1 < typed.count }
+            guard i > 0, i < typed.count else { return false }
+            // A silent consonant («поверхносные») and a soft sign
+            // before an iotated vowel («князями»).
+            if "тд".contains(added), "сз".contains(typed[i - 1]), "нл".contains(typed[i]) { return true }
+            return added == "ь" && !vowels.contains(typed[i - 1]) && "яюеёи".contains(typed[i])
+        case .substitute:
+            guard i > 0, i + 1 < typed.count else { return false }
+            switch String([typed[i], candidate[i]]) {
+            case "ао", "оа", "еи", "ие": return i + 2 < typed.count
+            case "шщ": return "уюая".contains(typed[i - 1])
+            default: return false
+            }
+        case .extra:
+            // «Тысячь» follows «ночь». A genitive plural takes no soft sign.
+            return i == typed.count - 1 && typed[i] == "ь" && "чщшжц".contains(typed[i - 1])
+        case .swap: return false
+        }
+    }
+
     /// Dropping ь can make a valid finite verb while a single vowel
     /// correction would make an infinitive. The word alone cannot choose.
     func hasCompetingInfinitive(_ word: String) -> Bool {

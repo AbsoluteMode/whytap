@@ -700,7 +700,7 @@ final class LayoutSwitchController: ObservableObject {
             models.append(LayoutLanguageModel(tsv: text, russianForms: forms.flatMap { try? Data(contentsOf: $0) },
                                               modernForms: spellingData("modern"),
                                               pairs: pairs.flatMap { String(data: $0, encoding: .utf8) },
-                                              context: spellingData("context")))
+                                              context: spellingData("context"), ranker: spellingData("ranker")))
         }
         return models
     }

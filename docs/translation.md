@@ -65,6 +65,12 @@ provider after a failure.
 
 ## Text
 
+Select text in another app and press your **Translate** shortcut. The
+selection replaces the draft, ready to edit or continue with Drop. Press
+**Return** to translate. Your draft stays as it was when you open Translate
+by clicking or when no selection is available through Accessibility.
+Whytap leaves your clipboard untouched.
+
 The quick palette has two rows: input and translation, like the standalone
 Realtime Translator. When you open or reopen Translate, the cursor is already
 in the input. Type or paste text and press **Return** (or **Command

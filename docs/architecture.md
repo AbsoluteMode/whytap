@@ -843,6 +843,11 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
 Translation tools:
   TranslationWindowController owns two floating TranslationPanel instances.
   Translate uses TextTranslationModel and Subtitles uses LiveSubtitleModel.
+  When the shortcut opens Translate, TranslationSelection reads the active
+  app's selection through Accessibility before the panel takes focus.
+  The controller replaces the draft in the native editor synchronously,
+  leaving the caret at the end for typing or Drop. Clicks, links, Subtitles
+  and a shortcut that closes Translate never request the selection.
   Each panel has its own presentation and hit targets. dismiss(_:) cancels
   only the selected tool. Context menus can open the other panel alongside it.
   EdgeTranslationPanels places new panels near the ring in Edge and respects

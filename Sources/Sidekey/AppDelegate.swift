@@ -1936,7 +1936,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openTranslation(_ mode: TranslationWindowController.Mode, toggles: Bool = false) {
         registerIslandHotkeyActivity()
         let controller = ensureTranslationController()
-        if toggles { controller.toggle(mode) } else { controller.show(mode) }
+        if toggles {
+            controller.toggle(mode, readSelection: TranslationSelection.capture)
+        } else {
+            controller.show(mode)
+        }
     }
 
     private func ensureTranslationController() -> TranslationWindowController {

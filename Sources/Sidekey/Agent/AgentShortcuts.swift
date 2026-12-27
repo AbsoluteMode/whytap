@@ -4,11 +4,19 @@ import Foundation
 struct AgentShortcuts {
     enum Route: Equatable {
         case local(String)
+        case panel(AgentPanelRequest)
         case harness(String)
     }
 
     let historyTitle: String
     private let immediate: Route?
+
+    /// Only a direct, interactive Whytap Agent request uses this initializer.
+    init?(showPanel input: String) {
+        guard let request = AgentPanelRequest(input) else { return nil }
+        historyTitle = input
+        immediate = .panel(request)
+    }
 
     /// Older commands may contain private instructions. Discard the whole
     /// input here so no later path can forward it or use it as a title.

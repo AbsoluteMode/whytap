@@ -2012,6 +2012,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Explicit interactive requests only. The settings and panel routes
+    /// share the app's normal presentation. Case still asks the user for authentication.
+    private func showAgentPanel(_ target: AgentPanelTarget, work: AgentWorkTurn? = nil) async throws -> AgentPanelRequest.Outcome {
+        func canOpen() -> Bool {
+            if let work, (try? work.validate()) == nil { return false }
+            return AgentPanelTarget.canOpen(in: AppState.shared) && !isConfirmingLinkChange
+                && NSApp.modalWindow == nil && settingsWindowController?.window?.attachedSheet == nil
+                && UserPreferencesCache.shared.currentAgentEnabled && AgentSettingsStore.shared.allowActions
+        }
+        guard canOpen() else { return .busy }
+        switch target {
+        case .settings(let tab):
+            let controller = ensureSettingsWindowController()
+            guard !controller.isEditingNote else { return .busy }
+            show(.settings(.tab(tab)))
+            let selection = controller.selection
+            guard let window = controller.window, window.isVisible, !window.isMiniaturized,
+                  selection.selectedTab == tab.resolved,
+                  tab.resolved != .features || selection.shownFeature == tab.featureScreen else { return .unconfirmed }
+            return .shown
+        case .drawer(.tasks) where TodoFloatingController.shared.panel != nil:
+            let floating = TodoFloatingController.shared
+            guard floating.reveal(), let panel = floating.panel, panel.isVisible,
+                  !panel.isMiniaturized else { return .unconfirmed }
+            return .shown
+        case .edge, .drawer:
+            registerIslandHotkeyActivity()
+            return try await IslandPanel.shared.showForAgent(target, canOpen: canOpen) { panel in
+                self.show(.hoverPanel(panel))
+            }
+        }
+    }
+
     /// Opens Settings -> Meetings on one note. Only shows it, and never over a
     /// note the user is editing: leaving that note would drop the edit.
     @discardableResult
@@ -2206,7 +2239,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startAgentIfEnabled() {
         guard AgentFeatureGate.isEnabled,
               agentController == nil else { return }
-        let nativeProvider = NativeAgentProvider()
+        let nativeProvider = NativeAgentProvider(showPanel: { [weak self] destination in
+            guard let self else { return .unavailable }
+            return try await self.showAgentPanel(AgentPanelTarget(destination))
+        })
         // ONE shared response store backs both the controller's agent stream
         // and the island flow store the answer panel renders from. Building
         // the flow store here (not letting the controller mint its own) lets
@@ -4774,8 +4810,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // these callbacks out of AppControlController and the broker.
         // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
         AgentWorkspace.installed = AgentFeatureActions(
-            open: { [weak self] destination in
+            open: { [weak self] turn, destination in
                 guard let self else { throw AgentWorkError.unavailable }
+                try turn.validate()
+                if let target = AgentPanelTarget(workspace: destination) {
+                    switch try await self.showAgentPanel(target, work: turn) {
+                    case .shown: return
+                    case .busy: throw AgentWorkError.busy
+                    case .unconfirmed: throw AgentWorkError.issue("unconfirmed", "Couldn’t confirm the panel opened.")
+                    case .unavailable, .declined: throw AgentWorkError.unavailable
+                    }
+                }
                 self.registerIslandHotkeyActivity()
                 switch destination {
                 case .panel(let panel):

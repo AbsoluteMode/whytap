@@ -991,6 +991,10 @@ final class AgentController: ObservableObject {
             showNotConnected()
             return
         }
+        if provider.id == .native, let command = AgentShortcuts(showPanel: text) {
+            continueSubmit(command, snapshot: snapshot, mode: mode, provider: provider)
+            return
+        }
         let query = AgentShortcuts(text, screenTool: provider.id == .native ? "capture_screen" : AgentHarnessFlags.screenTool)
         // Complete native app commands need no synthetic copy or pasteboard settle.
         guard query.needsSelection, Self.shouldRunSelectionFallback(snapshot: snapshot),
@@ -1169,6 +1173,13 @@ final class AgentController: ObservableObject {
                 output.yield(.done(sources: []))
                 output.finish()
             })
+            return
+        case .panel(let panel):
+            // No selection, marked tasks, resume text or prompt can supply a destination.
+            activeTurnProvider = provider
+            var options = resolveRunOptions(provider.id)
+            options.panelRequest = panel
+            consume(provider.run(prompt: "", resumeSessionID: nil, options: options))
             return
         case .harness(let prompt): request = prompt
         }

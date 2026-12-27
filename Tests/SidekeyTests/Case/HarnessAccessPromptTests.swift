@@ -170,13 +170,17 @@ final class HarnessAccessPromptTests: XCTestCase {
         let sink = source[interactive.lowerBound...].prefix(200)
         XCTAssertFalse(sink.contains("$connected"), "caseApprovalActive must not cover the confirmation")
         XCTAssertTrue(sink.contains("AppState.shared.caseApprovalActive = active"))
-        // The attached card affects layout and visibility, never keyboard ownership.
+        // A visible card reserves space and defers panel navigation. It never owns Escape.
         let sources = Self.repository.appendingPathComponent("Sources/Sidekey")
         var readers: [String] = []
         for case let file as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)! where file.pathExtension == "swift" {
             let text = try String(contentsOf: file, encoding: .utf8)
             guard text.contains("caseCardAttached") else { continue }
             readers.append(file.lastPathComponent)
+            if file.lastPathComponent == "AgentPanelTarget.swift" {
+                XCTAssertEqual(text.components(separatedBy: "caseCardAttached").count - 1, 1)
+                XCTAssertTrue(text.contains(#/static func canOpen\(in state: AppState\) -> Bool \{[^{}]*!state\.caseCardAttached\b/#))
+            }
             if file.lastPathComponent == "IslandPanel.swift" {
                 // A Case alert waits for free space below the island, including during confirmation.
                 XCTAssertTrue(text.contains(#/private var spaceBelowIslandBusy: Bool \{[^{}]*\bstate\.caseCardAttached\b/#))
@@ -185,7 +189,8 @@ final class HarnessAccessPromptTests: XCTestCase {
                 XCTAssertEqual(text.components(separatedBy: "spaceBelowIslandBusy").count - 1, 2)
             }
         }
-        XCTAssertEqual(readers.sorted(), ["AppDelegate.swift", "AppState.swift", "IslandPanel.swift", "IslandView.swift"])
+        XCTAssertEqual(readers.sorted(), ["AgentPanelTarget.swift", "AppDelegate.swift", "AppState.swift",
+                                          "IslandPanel.swift", "IslandView.swift"])
 
         // The controller: answered -> no interactive prompt, confirmation up.
         let answer = ask(claude)
@@ -195,6 +200,17 @@ final class HarnessAccessPromptTests: XCTestCase {
         _ = await answer.value
         XCTAssertNil(controller.current, "the interactive prompt, and with it Escape ownership, ended")
         XCTAssertNotNil(controller.connected, "while the attached confirmation is still shown")
+
+        let state = AppState()
+        state.agentPhase = .executing
+        state.caseApprovalActive = controller.current != nil
+        state.caseCardAttached = controller.connected != nil
+        XCTAssertFalse(state.caseApprovalActive)
+        XCTAssertFalse(AgentPanelTarget.canOpen(in: state), "Do not obscure the confirmation")
+        clock.advance(by: CaseApprovalController.connectedDuration)
+        XCTAssertNil(controller.connected)
+        state.caseCardAttached = controller.connected != nil
+        XCTAssertTrue(AgentPanelTarget.canOpen(in: state))
     }
 
     func test_n_and_escape_refuse_without_a_confirmation() async {

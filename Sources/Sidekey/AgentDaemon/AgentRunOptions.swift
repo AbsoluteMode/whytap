@@ -92,6 +92,8 @@ struct AgentRunOptions: Equatable {
     /// Set only by the interactive Live session. Neither field is persisted.
     var liveTurn: AgentLiveTurn?
     var interruptedUtterance: String?
+    /// Interactive navigation only. Never populated from a provider response.
+    var panelRequest: AgentPanelRequest?
     var model: String?
     var effort: String?
     var serviceTier: String?

@@ -29,7 +29,7 @@ struct AgentFeatureActions {
         }
     }
 
-    var open: (Destination) throws -> Void = { _ in throw AgentWorkError.unavailable }
+    var open: @MainActor (AgentWorkTurn, Destination) async throws -> Void = { _, _ in throw AgentWorkError.unavailable }
     var history: () -> SQLiteHistoryStore? = { nil }
     var meetings: () -> MeetingsCoordinator? = { nil }
     var notes: () -> MeetingsStore? = { nil }
@@ -65,7 +65,8 @@ struct AgentFeatureActions {
         try turn.validate()
         switch command {
         case .show:
-            try open(Destination(args))
+            try await open(turn, Destination(args))
+            try turn.validate()
             return AgentWorkResult(data: ["requested": .object(args)], performed: true)
         case .permissions, .permissionOpen, .appLocate:
             return try await AgentPermissionAccess().perform(turn, command, args)

@@ -2335,8 +2335,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         IslandPanel.shared.installAgentFlow(islandFlow)
         islandFlow.bindDropEditHint(session: dropEdit, hotkeys: .shared)
         IslandPanel.shared.installAgentActions(
-            submitText: { [weak agentController] text in
-                agentController?.submitIslandText(text)
+            submitText: { [weak agentController] text, files in
+                agentController?.submitIslandText(text, attachments: files)
             },
             cancelFlow: { [weak agentController] in
                 agentController?.cancelAgentFlowFromIsland()

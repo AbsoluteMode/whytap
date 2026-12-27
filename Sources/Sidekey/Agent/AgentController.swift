@@ -845,8 +845,8 @@ final class AgentController: ObservableObject {
         islandAgentFlow?.agentPhaseChanged(phase)
     }
 
-    func submitTextQuery(_ text: String, snapshot: FocusSnapshot) {
-        submitQuery(text, snapshot: snapshot, mode: .text)
+    func submitTextQuery(_ text: String, snapshot: FocusSnapshot, attachments: [AgentAttachment] = []) {
+        submitQuery(text, snapshot: snapshot, mode: .text, attachments: attachments)
     }
 
     // MARK: - Google search UI helpers (Task 8)
@@ -966,8 +966,9 @@ final class AgentController: ObservableObject {
     /// `handleTextSubmit` path the legacy text-input panel used, so snapshot
     /// validation, the connection gate, and the SSE consume loop run
     /// identically.
-    func submitIslandText(_ text: String) {
-        handleTextSubmit(text)
+    func submitIslandText(_ text: String, attachments: [AgentAttachment] = []) {
+        guard attachments.isEmpty || (textInputActive && state == .textInput) else { return }
+        handleTextSubmit(text, attachments: attachments)
     }
 
     /// Cancel the active agent flow from an island affordance (Esc in the
@@ -978,7 +979,8 @@ final class AgentController: ObservableObject {
         handleCancel()
     }
 
-    private func submitQuery(_ text: String, snapshot: FocusSnapshot, mode: HistoryQueryMode) {
+    private func submitQuery(_ text: String, snapshot: FocusSnapshot, mode: HistoryQueryMode,
+                             attachments: [AgentAttachment] = []) {
         // Cmd+C fallback for Electron / Chromium apps where AX returned
         // no selection. The fallback runs via DispatchQueue.main.async
         // (out of any NSEvent monitor closure) so synthetic Cmd+C events
@@ -989,6 +991,12 @@ final class AgentController: ObservableObject {
         // Check the connection before Cmd+C so a disconnected gesture never copies.
         guard let provider = resolveProvider() else {
             showNotConnected()
+            return
+        }
+        if !attachments.isEmpty {
+            guard provider.id == .native else { showNotConnected(); return }
+            continueSubmit(AgentShortcuts(text, hasAttachments: true), snapshot: snapshot.withSelectionText(nil),
+                           mode: mode, provider: provider, attachments: attachments)
             return
         }
         if provider.id == .native, let command = AgentShortcuts(showPanel: text) {
@@ -1112,7 +1120,7 @@ final class AgentController: ObservableObject {
         return LiveScreen.Route(resolveRunOptions(.native))
     }
 
-    func submitLive(_ text: String, id: UUID, interrupted: String?) throws {
+    func submitLive(_ text: String, id: UUID, interrupted: String?, attachments: [AgentAttachment] = []) throws {
         guard let token = AgentLiveTurn(liveSession, job: id), agentEnabled(),
               let provider = resolveProvider(), provider.id == .native else { throw LiveFailure.agent }
         guard AppState.shared.phase != .recording, !textInputActive, liveTurn == nil,
@@ -1120,10 +1128,11 @@ final class AgentController: ObservableObject {
         // Do not inject a new selection, or synthesize Copy on every new sentence.
         guard let app = FocusSnapshot.applicationProvider.frontmostApplication() else { throw LiveFailure.focus }
         let snapshot = FocusSnapshot(targetPID: app.processIdentifier, bundleID: app.bundleIdentifier,
-                                     appName: app.localizedName, selectionText: liveSession?.commandSelection,
+                                     appName: app.localizedName, selectionText: attachments.isEmpty ? liveSession?.commandSelection : nil,
                                      isEditable: false, capturedAt: Date())
-        continueSubmit(AgentShortcuts(text, screenTool: "capture_screen"), snapshot: snapshot,
-                       mode: token.typed ? .text : .voice, provider: provider, live: token, interrupted: interrupted)
+        continueSubmit(AgentShortcuts(text, screenTool: "capture_screen", hasAttachments: !attachments.isEmpty),
+                       snapshot: snapshot, mode: token.typed ? .text : .voice, provider: provider,
+                       live: token, interrupted: interrupted, attachments: attachments)
     }
 
     func interruptLive(_ id: UUID) {
@@ -1141,7 +1150,8 @@ final class AgentController: ObservableObject {
     }
 
     private func continueSubmit(_ query: AgentShortcuts, snapshot: FocusSnapshot, mode: HistoryQueryMode,
-                                provider: any CLIProvider, live: AgentLiveTurn? = nil, interrupted: String? = nil) {
+                                provider: any CLIProvider, live: AgentLiveTurn? = nil, interrupted: String? = nil,
+                                attachments: [AgentAttachment] = []) {
         let visibleQuery = query.historyTitle
         let live = live ?? (provider.id == .native && mode == .text && state == .textInput
             ? liveSession?.attachText(visibleQuery) : nil)
@@ -1187,6 +1197,8 @@ final class AgentController: ObservableObject {
         activeTurnProvider = provider
         var options = resolveRunOptions(provider.id)
         options.liveTurn = live
+        options.attachments = attachments
+        options.describeAttachmentsOnly = query.describeAttachmentsOnly
         options.interruptedUtterance = interrupted
         // WHY: .project-docs/decisions/2026-10-19-remove-projects.md
         // Agent requests use only the neutral workspace and session store.
@@ -1199,7 +1211,7 @@ final class AgentController: ObservableObject {
         let resumeSessionID = sessionStore.sessionID(for: provider.id)
         // To-do tasks the user marked for this request go with it once.
         // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
-        let todo = TodoAgentContext.shared.take { PlannerStore.shared.archive.tasks }
+        let todo = options.describeAttachmentsOnly ? nil : TodoAgentContext.shared.take { PlannerStore.shared.archive.tasks }
         let prompt: String
         if provider.id == .native {
             var parts: [String] = []
@@ -1287,7 +1299,7 @@ final class AgentController: ObservableObject {
         state = .textInput
     }
 
-    private func handleTextSubmit(_ text: String) {
+    private func handleTextSubmit(_ text: String, attachments: [AgentAttachment]) {
         // When the composing wing belongs to the Google gesture, route the
         // text to the Google controller instead of the agent. The UI teardown
         // (phase → idle, flag reset) is the caller's responsibility via the
@@ -1295,6 +1307,7 @@ final class AgentController: ObservableObject {
         // NOT run for a Google submit.
         if islandAgentFlow?.activeSourceIsGoogle == true {
             textInputActive = false
+            guard attachments.isEmpty else { handleCancel(); return }
             onGoogleTextSubmit(text)
             return
         }
@@ -1302,7 +1315,7 @@ final class AgentController: ObservableObject {
             textInputActive = false
             setAgentPhase(.idle)
             state = .idle
-            liveSession.endTyping(text)
+            liveSession.endTyping(text, attachments: attachments)
             return
         }
         guard let snapshot = currentSnapshot else {
@@ -1310,7 +1323,7 @@ final class AgentController: ObservableObject {
             return
         }
         textInputActive = false
-        submitTextQuery(text, snapshot: snapshot)
+        submitTextQuery(text, snapshot: snapshot, attachments: attachments)
     }
 
     private func handleHoldStart(triggerGesture: String = "hold", keyHeld: Bool = true) {

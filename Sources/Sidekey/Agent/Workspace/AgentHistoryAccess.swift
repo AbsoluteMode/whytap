@@ -94,7 +94,7 @@ struct AgentHistoryAccess {
         return try decode(file)
     }
 
-    private static func decode(_ file: CGImageSource) throws -> AgentShotSource {
+    static func decode(_ file: CGImageSource, maxPixelSize: Int = .max) throws -> AgentShotSource {
         let missing = AgentWorkError.issue("image_unavailable", "This image cannot be opened or exceeds Shot's size limit.")
         guard let props = CGImageSourceCopyPropertiesAtIndex(file, 0, nil) as? [CFString: Any],
               let width = props[kCGImagePropertyPixelWidth] as? Int,
@@ -103,7 +103,7 @@ struct AgentHistoryAccess {
         try Task.checkCancellation()
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                          kCGImageSourceCreateThumbnailWithTransform: true,
-                                         kCGImageSourceThumbnailMaxPixelSize: max(width, height)]
+                                         kCGImageSourceThumbnailMaxPixelSize: min(maxPixelSize, max(width, height))]
         guard let image = CGImageSourceCreateThumbnailAtIndex(file, 0, options as CFDictionary) else { throw missing }
         return AgentShotSource(image: image, display: 0, scale: 1)
     }

@@ -97,13 +97,22 @@ final class AgentShotCapture {
 
 enum AgentShotOutput {
     static func jpeg(_ image: CGImage) async throws -> String {
+        try jpegData(image).base64EncodedString()
+    }
+
+    static func jpegData(_ image: CGImage, whiteBackground: Bool = false) throws -> Data {
         try Task.checkCancellation()
         let factor = min(1, 1920 / CGFloat(max(image.width, image.height)))
         let width = max(1, Int(CGFloat(image.width) * factor))
         let height = max(1, Int(CGFloat(image.height) * factor))
         guard let context = AgentShotRenderer.bitmap(width, height) else { throw ScreenshotImageError.rendering }
         context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let frame = CGRect(x: 0, y: 0, width: width, height: height)
+        if whiteBackground {
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(frame)
+        }
+        context.draw(image, in: frame)
         guard let sample = context.makeImage() else { throw ScreenshotImageError.rendering }
         for quality in [0.8, 0.55, 0.3] {
             try Task.checkCancellation()
@@ -111,7 +120,7 @@ enum AgentShotOutput {
             guard let target = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { break }
             CGImageDestinationAddImage(target, sample, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
             if CGImageDestinationFinalize(target), output.length <= 2_000_000 {
-                return (output as Data).base64EncodedString()
+                return output as Data
             }
         }
         throw AgentWorkError.issue("image_too_large", "Use text or crop the Shot before requesting a preview.")

@@ -537,6 +537,7 @@ final class IslandPanel: NSPanel {
                 cluster.occupied.append(hoverPanelHitZone(layout: layout).drawerFrame)
             }
         }
+        cluster.occupied += agentComposerPanel.attachmentFrames
         if let hint = fan?.editHintBounds { cluster.occupied.append(hint) }
         EdgePopupCoordinator.shared.follow(cluster, feedback: presentation.feedback)
     }
@@ -600,7 +601,7 @@ final class IslandPanel: NSPanel {
     /// cancel and the answer panel's dismiss funnel through these. Default
     /// to no-op so the panel renders before the controller exists; setting
     /// them rebuilds the rootView so the captured closures are live.
-    private var agentSubmitText: (String) -> Void = { _ in }
+    private var agentSubmitText: (String, [AgentAttachment]) -> Void = { _, _ in }
     private var agentCancelFlow: () -> Void = {}
 
     private var agentFlowCancellable: AnyCancellable?
@@ -830,7 +831,7 @@ final class IslandPanel: NSPanel {
     /// from where the controller is created. Rebuilds the rootView so the
     /// `IslandView` closures capture the new handlers.
     func installAgentActions(
-        submitText: @escaping (String) -> Void,
+        submitText: @escaping (String, [AgentAttachment]) -> Void,
         cancelFlow: @escaping () -> Void
     ) {
         agentSubmitText = submitText
@@ -1223,18 +1224,27 @@ final class IslandPanel: NSPanel {
         }
 
         let screen = IslandScreenResolver.currentDescriptor()
-        let frame = screen.edge.inputLayout(in: screen.visibleFrame).composer
+        let layout = screen.edge.inputLayout(in: screen.visibleFrame)
+        let allowsFiles = !agentFlow.activeSourceIsGoogle
+        if agentComposerPanel.isVisible, agentComposerPanel.acceptsAttachments != allowsFiles {
+            agentComposerPanel.hide()
+        }
         if agentComposerPanel.isVisible {
-            agentComposerPanel.reposition(to: frame)
+            agentComposerPanel.reposition(to: layout.composer, ring: layout.ring, visibleArea: screen.visibleFrame)
         } else {
             let placeholder = agentFlow.activeSourceIsGoogle
                 ? IslandAgentWingView.googleComposerPlaceholder
                 : (TodoAgentContext.shared.composerPlaceholder ?? IslandAgentWingView.composerPlaceholder)
+            agentComposerPanel.onAttachmentLayout = { [weak self] in self?.syncCompanions() }
+            let submitFiles: (String, [AgentAttachment]) -> Void = { [weak self] text, files in
+                self?.agentSubmitText(text, files)
+            }
             agentComposerPanel.show(
-                frame: frame,
+                frame: layout.composer, ring: layout.ring, visibleArea: screen.visibleFrame,
+                submitFiles: allowsFiles ? submitFiles : nil,
                 placeholder: placeholder,
                 submit: { [weak self] text in
-                    self?.agentSubmitText(text)
+                    self?.agentSubmitText(text, [])
                 },
                 cancel: { [weak self] in
                     self?.agentCancelFlow()

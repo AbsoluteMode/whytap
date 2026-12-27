@@ -1386,6 +1386,35 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testAttachmentInLiveDoesNotStartComputerUseOrLeakToNextTurn() async throws {
+        let page = LiveMacPage()
+        let image = try AgentAttachment.load(imageData: AgentAttachmentFixture.png())
+        let script = [
+            final("Listening."),
+            call("use_computer", [:], id: "unrequested"),
+            final("The attachment is red."),
+            final("A red rectangle."),
+            final("Follow-up.")
+        ]
+        try await withLiveConversation("Hello", objects: page.workspace(), script: script,
+            screen: page.display.screen(), automatic: true) { _, live, controller in
+            let store = controller.responseStore
+            await waitFor { store.streamingText == "Listening." && live.phase == .listening }
+            live.openKeyboard()
+            controller.submitIslandText("What color is the image?", attachments: [image])
+            await waitFor { store.streamingText == "The attachment is red." && live.phase == .listening }
+            live.openKeyboard()
+            controller.submitIslandText("", attachments: [image])
+            await waitFor { store.streamingText == "A red rectangle." && live.phase == .listening }
+            live.openKeyboard()
+            controller.submitIslandText("Thanks")
+            await waitFor { store.streamingText == "Follow-up." && live.phase == .listening }
+            XCTAssertEqual(try liveImageCounts(), [0, 1, 1, 1, 0])
+            XCTAssertEqual(page.display.starts, 0)
+            XCTAssertTrue(page.pointers.isEmpty)
+        }
+    }
+
     func testLiveMacAgentCanEnterMidTurnAndReturnsToTextWithHistoryAndNoImages() async throws {
         let page = LiveMacPage()
         page.afterInput = { [weak page] in

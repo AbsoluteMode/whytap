@@ -94,6 +94,9 @@ struct AgentRunOptions: Equatable {
     var interruptedUtterance: String?
     /// Interactive navigation only. Never populated from a provider response.
     var panelRequest: AgentPanelRequest?
+    /// Only explicit composer input, never persisted or inferred from history.
+    var attachments: [AgentAttachment] = []
+    var describeAttachmentsOnly = false
     var model: String?
     var effort: String?
     var serviceTier: String?

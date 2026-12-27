@@ -6,9 +6,29 @@ provider or custom server you select. Your provider may charge for requests.
 Press **Escape** to stop a request. Check the result before repeating an
 interrupted action.
 
+## Attachments
+
+Paste an image, drop files on the Agent field or choose **Attach File…**
+in its context menu. To remove an item, hover over its preview and click
+**×**. Press **Return** to send. With no question, the Agent describes the
+attachments without searching or taking actions. A typed instruction uses
+your regular Agent permissions, including Bypass if enabled.
+
+Choose a still image, UTF-8 text, UTF-16 text with a byte order mark, simple
+RTF or an unlocked PDF. Text pages go as text. Scans and pages with graphics,
+visible form fields or markup go as images and require a model that can read images. Documents with
+embedded RTF objects, Word files and animations are unsupported.
+
+Each input file can be up to 80 MB. Photos can be up to 40 megapixels.
+Whytap prepares JPEG images up to 1920 pixels on the long side, with an
+80 MB total after compression. The number of pages that fit depends on
+the text, images, conversation and selected model. If the request is too
+large, choose fewer pages or a smaller file. Whytap never drops pages or
+switches models to make a request fit.
+
 ## Quick commands
 
-Use `/words` or `/chars` to count selected text locally. Simple calculations
+With no attachments, use `/words` or `/chars` to count selected text locally. Simple calculations
 such as `160 × 120` and `/calc 42/7` also work without a model request.
 These local answers stay out of the tool’s conversation. Whytap’s custom
 skill commands are unavailable in 2.3.0. Whytap discards their arguments

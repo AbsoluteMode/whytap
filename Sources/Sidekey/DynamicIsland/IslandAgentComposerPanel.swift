@@ -2,6 +2,13 @@ import AppKit
 import SwiftUI
 
 enum IslandAgentComposerOutsideClickPolicy {
+    enum Press { case wait, dismiss, drag }
+
+    static func outsidePress(buttonDown: Bool, dragCountChanged: Bool) -> Press {
+        if dragCountChanged { return .drag }
+        return buttonDown ? .wait : .dismiss
+    }
+
     static func shouldCancel(composerVisible: Bool, clickInComposerPanel: Bool) -> Bool {
         composerVisible && !clickInComposerPanel
     }
@@ -13,9 +20,24 @@ final class IslandAgentComposerPanel: NSPanel {
     private static let textVerticalInset: CGFloat = 7
     private static let fontSize: CGFloat = 12
 
-    private let rootView = NSView(frame: .zero)
+    private let rootView = AgentComposerDropTarget(frame: .zero)
+    let attachments = AgentComposerAttachments()
+    private let strip = AgentAttachmentStrip()
+    private var field = NSRect.zero
+    private var visibleArea = NSRect.zero
+    private var ring = NSRect.zero
+    private var picker: NSOpenPanel?
+    private var outsidePress: Timer?
+    private var submitFiles: ((String, [AgentAttachment]) -> Void)?
+    var onAttachmentLayout: (() -> Void)?
+    var attachmentFrames: [CGRect] {
+        guard !attachments.items.isEmpty, isVisible else { return [] }
+        return [frame, strip.frame]
+    }
+    var acceptsAttachments: Bool { submitFiles != nil }
+
     private var edgeBackdrop: NSHostingView<EdgePanelSurface>?
-    private let placeholderLabel = NSTextField(labelWithString: IslandAgentWingView.composerPlaceholder)
+    private let placeholderLabel = AgentComposerPlaceholder(labelWithString: IslandAgentWingView.composerPlaceholder)
     private let scrollView = NSScrollView(frame: .zero)
     private let textView = IslandAgentComposerTextView(frame: .zero)
 
@@ -58,6 +80,12 @@ final class IslandAgentComposerPanel: NSPanel {
         configureRootView()
         configureTextView()
         configureScrollView()
+        attachments.onChange = { [weak self] in self?.refreshAttachments() }
+        strip.remove = { [weak self] id in
+            guard let self else { return }
+            attachments.remove(id)
+            makeFirstResponder(textView)
+        }
         configurePlaceholder()
         contentView = rootView
     }
@@ -67,11 +95,14 @@ final class IslandAgentComposerPanel: NSPanel {
 
     func show(
         frame targetFrame: NSRect,
+        ring: NSRect, visibleArea: NSRect,
+        submitFiles: ((String, [AgentAttachment]) -> Void)?,
         placeholder: String = IslandAgentWingView.composerPlaceholder,
         submit: @escaping (String) -> Void,
         cancel: @escaping () -> Void,
         textChanged: @escaping (String) -> Void = { _ in }
     ) {
+        setUpAttachments(at: targetFrame, ring: ring, visibleArea: visibleArea, submitFiles: submitFiles)
         submitHandler = submit
         cancelHandler = cancel
         textChangedHandler = textChanged
@@ -94,14 +125,24 @@ final class IslandAgentComposerPanel: NSPanel {
         focusTextView()
     }
 
-    func reposition(to targetFrame: NSRect) {
-        guard isVisible, frame != targetFrame else { return }
-        setFrame(targetFrame, display: false)
-        layoutComposerSubviews()
+    func reposition(to targetFrame: NSRect, ring: NSRect, visibleArea: NSRect) {
+        guard isVisible, field != targetFrame || self.ring != ring || self.visibleArea != visibleArea else { return }
+        self.field = targetFrame
+        self.ring = ring
+        self.visibleArea = visibleArea
+        refreshAttachments()
     }
 
     func hide() {
         removeOutsideClickMonitors()
+        let open = picker
+        picker = nil
+        open?.cancel(nil)
+        submitFiles = nil
+        rootView.receive = nil
+        textView.attachmentTarget = nil
+        textView.chooseFile = nil
+        attachments.clear()
         if isKeyWindow {
             resignKey()
         }
@@ -133,19 +174,28 @@ final class IslandAgentComposerPanel: NSPanel {
     }
 
     private func configureTextView() {
+        textView.onAttachmentCommand = { [weak self] command in self?.strip.handle(command) ?? false }
+        textView.onEditorClick = { [weak self] in self?.strip.clearFocus() }
         textView.onSubmit = { [weak self] text in
+            guard self?.picker == nil else { return }
+            guard let files = self?.attachments.submission else {
+                self?.strip.revealError()
+                return
+            }
             guard let self else { return }
             let submit = submitHandler
+            let sendFiles = submitFiles
             // M4: the user submitted the agent text composer (Return). Emit
             // the control click — never the typed `text` (no content/PII).
             hide()
-            submit(text)
+            if files.isEmpty { submit(text) } else { sendFiles?(text, files) }
         }
         textView.onCancel = { [weak self] in
             self?.cancelAndHide()
         }
         textView.onTextChanged = { [weak self] in
             guard let self else { return }
+            strip.clearFocus()
             placeholderLabel.isHidden = !textView.string.isEmpty
             textChangedHandler(textView.string)
         }
@@ -259,7 +309,7 @@ final class IslandAgentComposerPanel: NSPanel {
         // the visible (clip) height so it stays single-line, keep the container
         // width unbounded so the line can extend and scroll the caret into view.
         let contentHeight = scrollView.contentSize.height
-        textView.minSize = NSSize(width: 0, height: contentHeight)
+        textView.minSize = NSSize(width: acceptsAttachments ? scrollView.contentSize.width : 0, height: contentHeight)
         textView.textContainer?.containerSize = NSSize(
             width: CGFloat.greatestFiniteMagnitude,
             height: contentHeight
@@ -275,14 +325,99 @@ final class IslandAgentComposerPanel: NSPanel {
                                         width: textFrame.width, height: height)
     }
 
+    func setUpAttachments(at frame: NSRect, ring: NSRect, visibleArea: NSRect,
+                          submitFiles: ((String, [AgentAttachment]) -> Void)?) {
+        field = frame
+        self.ring = ring
+        self.visibleArea = visibleArea
+        self.submitFiles = submitFiles
+        // Like MeetingFileDropZone, the destination must be below the
+        // system dragging level. The nonactivating panel still owns focus.
+        level = acceptsAttachments ? .popUpMenu : .screenSaver
+        guard acceptsAttachments else { return }
+        rootView.receive = { [weak self] sources in
+            guard let self, acceptsAttachments else { return }
+            outsidePress?.invalidate()
+            attachments.add(sources)
+            if isVisible { makeKey() }
+            makeFirstResponder(textView)
+        }
+        textView.attachmentTarget = rootView
+        textView.chooseFile = { [weak self] in self?.chooseAttachments() }
+    }
+
+    private func refreshAttachments() {
+        guard !field.isEmpty else { return }
+        let items = attachments.items
+        let target = items.isEmpty ? field : AgentAttachmentStrip.adjustedField(field, in: visibleArea)
+        if frame != target {
+            setFrame(target, display: false)
+            layoutComposerSubviews()
+        }
+        strip.update(items, field: target, ring: ring, in: visibleArea)
+        if items.isEmpty {
+            if strip.parent === self { removeChildWindow(strip) }
+            if strip.isVisible { strip.orderOut(nil) }
+        } else if isVisible, strip.parent == nil {
+            strip.level = level
+            strip.collectionBehavior = collectionBehavior
+            addChildWindow(strip, ordered: .above)
+        }
+        onAttachmentLayout?()
+    }
+
+    private func chooseAttachments() {
+        guard isVisible, acceptsAttachments, picker == nil else { return }
+        let open = NSOpenPanel()
+        open.allowsMultipleSelection = true
+        open.canChooseDirectories = false
+        open.prompt = "Attach"
+        picker = open
+        removeOutsideClickMonitors()
+        open.beginSheetModal(for: self) { [weak self, weak open] response in
+            guard let self, let open, self.picker === open else { return }
+            self.picker = nil
+            guard self.isVisible else { return }
+            self.installOutsideClickMonitors()
+            self.finishFileChoice(response == .OK ? open.urls : [])
+        }
+    }
+
+    func finishFileChoice(_ urls: [URL]) {
+        guard acceptsAttachments else { return }
+        if isVisible { makeKey() }
+        makeFirstResponder(textView)
+        attachments.add(urls.map(AgentAttachmentSource.file))
+    }
+
+    // A press in Finder can be the beginning of a drop. Check only the
+    // drag board's change count, never its contents or the general board.
+    private func outsidePressBegan(_ type: NSEvent.EventType) {
+        guard isVisible, picker == nil else { return }
+        outsidePress?.invalidate()
+        guard acceptsAttachments, type == .leftMouseDown else { cancelAndHide(); return }
+        let initial = NSPasteboard(name: .drag).changeCount
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                let action = IslandAgentComposerOutsideClickPolicy.outsidePress(
+                    buttonDown: NSEvent.pressedMouseButtons & 1 != 0,
+                    dragCountChanged: NSPasteboard(name: .drag).changeCount != initial)
+                guard action != .wait else { return }
+                timer.invalidate()
+                if action == .dismiss { self.cancelAndHide() }
+            }
+        }
+        outsidePress = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
     private func installOutsideClickMonitors() {
         if globalMouseMonitor == nil {
             globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
                 matching: [.leftMouseDown, .rightMouseDown]
-            ) { [weak self] _ in
-                Task { @MainActor in
-                    self?.cancelAndHide()
-                }
+            ) { [weak self] event in
+                MainActor.assumeIsolated { self?.outsidePressBegan(event.type) }
             }
         }
 
@@ -291,12 +426,12 @@ final class IslandAgentComposerPanel: NSPanel {
                 matching: [.leftMouseDown, .rightMouseDown]
             ) { [weak self] event in
                 guard let self else { return event }
-                let clickInComposer = event.window === self
+                let clickInComposer = event.window === self || event.window === strip
                 if IslandAgentComposerOutsideClickPolicy.shouldCancel(
                     composerVisible: isVisible,
                     clickInComposerPanel: clickInComposer
                 ) {
-                    cancelAndHide()
+                    outsidePressBegan(event.type)
                 }
                 return event
             }
@@ -304,6 +439,8 @@ final class IslandAgentComposerPanel: NSPanel {
     }
 
     private func removeOutsideClickMonitors() {
+        outsidePress?.invalidate()
+        outsidePress = nil
         if let monitor = globalMouseMonitor {
             NSEvent.removeMonitor(monitor)
             globalMouseMonitor = nil
@@ -322,6 +459,8 @@ final class IslandAgentComposerPanel: NSPanel {
     }
 
     #if DEBUG
+    var attachmentStripForTesting: AgentAttachmentStrip { strip }
+
     var composerTextViewForTesting: NSTextView { textView }
 
     var composerPlaceholderForTesting: NSTextField { placeholderLabel }
@@ -334,10 +473,86 @@ final class IslandAgentComposerPanel: NSPanel {
 }
 
 @MainActor
-private final class IslandAgentComposerTextView: NSTextView {
+final class IslandAgentComposerTextView: NSTextView {
     var onSubmit: ((String) -> Void)?
     var onCancel: (() -> Void)?
     var onTextChanged: (() -> Void)?
+
+    weak var attachmentTarget: AgentComposerDropTarget? {
+        didSet {
+            // AppKit adds to the registered types. Drop the previous Agent
+            // types before reusing the plain editor for Google.
+            unregisterDraggedTypes()
+            updateDragTypeRegistration()
+        }
+    }
+    var chooseFile: (() -> Void)?
+    var onAttachmentCommand: ((Selector) -> Bool)?
+    var onEditorClick: (() -> Void)?
+
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        attachmentTarget == nil ? super.readablePasteboardTypes :
+            AgentAttachmentSource.types + super.readablePasteboardTypes
+    }
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        attachmentTarget == nil ? super.acceptableDragTypes :
+            AgentAttachmentSource.types + super.acceptableDragTypes
+    }
+
+    override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        if AgentAttachmentSource.types.contains(type), let attachmentTarget {
+            return attachmentTarget.accept(pboard)
+        }
+        return super.readSelection(from: pboard, type: type)
+    }
+
+    override func dragOperation(for dragInfo: NSDraggingInfo, type: NSPasteboard.PasteboardType) -> NSDragOperation {
+        if let attachmentTarget, AgentAttachmentSource.accepts(dragInfo.draggingPasteboard) {
+            return attachmentTarget.operation(dragInfo)
+        }
+        return super.dragOperation(for: dragInfo, type: type)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if let attachmentTarget, AgentAttachmentSource.accepts(sender.draggingPasteboard) {
+            defer { cleanUpAfterDragOperation() }
+            return attachmentTarget.performDragOperation(sender)
+        }
+        return super.performDragOperation(sender)
+    }
+
+    override func cleanUpAfterDragOperation() {
+        attachmentTarget?.reset()
+        super.cleanUpAfterDragOperation()
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        menuIncludingAttachments(super.menu(for: event))
+    }
+
+    func menuIncludingAttachments(_ menu: NSMenu?) -> NSMenu? {
+        guard chooseFile != nil else { return menu }
+        let result = menu?.copy() as? NSMenu ?? NSMenu()
+        if result.indexOfItem(withTarget: self, andAction: #selector(attach)) == -1 {
+            if !result.items.isEmpty { result.insertItem(.separator(), at: 0) }
+            result.insertItem(withTitle: "Attach File…", action: #selector(attach),
+                              keyEquivalent: "", at: 0).target = self
+        }
+        return result
+    }
+
+    @objc private func attach() { chooseFile?() }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(attach) { return chooseFile != nil }
+        return super.validateMenuItem(menuItem)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onEditorClick?()
+        super.mouseDown(with: event)
+    }
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -352,6 +567,7 @@ private final class IslandAgentComposerTextView: NSTextView {
     }
 
     override func doCommand(by commandSelector: Selector) {
+        if !hasMarkedText(), onAttachmentCommand?(commandSelector) == true { return }
         switch commandSelector {
         case #selector(NSResponder.insertNewline(_:)):
             onSubmit?(string.replacingOccurrences(of: "\n", with: " "))

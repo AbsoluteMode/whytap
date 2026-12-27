@@ -8,7 +8,7 @@ enum LiveScreenRequest {
 
     static func make(messages: [Message], promptIndex: Int, options: AgentRunOptions,
                      continuation: Bool) async throws -> [Message] {
-        guard let token = options.liveTurn, await token.share != nil else { return messages }
+        guard !options.describeAttachmentsOnly, let token = options.liveTurn, await token.share != nil else { return messages }
         try Task.checkCancellation()
         try await token.waitForScreen()
         let provider = options.openCodeProvider

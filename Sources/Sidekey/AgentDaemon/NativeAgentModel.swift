@@ -36,6 +36,8 @@ struct NativeAgentModel {
     var system: String
     var messages: [[String: Any]]
     private var promptIndex: Int
+    private let initialPromptIndex: Int
+    static let maximumTextBudget = 180_000
     /// Adds the route provider's server-side web search to tool requests.
     /// WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
     var builtInSearch = false
@@ -87,6 +89,7 @@ struct NativeAgentModel {
         self.options = options; self.key = key; self.system = system; self.http = http; self.usageSink = usageSink
         self.diagnosticsSink = diagnosticsSink
         messages = history.flatMap { [["role": "user", "content": $0.user], ["role": "assistant", "content": $0.assistant]] }
+        initialPromptIndex = messages.count
         promptIndex = messages.count
         messages.append(["role": "user", "content": prompt])
     }
@@ -101,8 +104,12 @@ struct NativeAgentModel {
         guard !structuredCompletion || !tools.isEmpty else { throw NativeAgentFinalAnswer.invalid("No tools were provided for finish_answer.") }
         guard let model = options.model, !model.isEmpty else { throw NativeAgentError.message("Choose a model in Settings → Features → Agent.") }
         // Bound accumulated text before a provider request; image data has its own cap.
-        let textBudget = min(180_000, max(8000, ((options.openCodeModelSpec?.contextLimit ?? 32_768) - 4096) * 2))
+        let textBudget = min(Self.maximumTextBudget, max(8000, ((options.openCodeModelSpec?.contextLimit ?? 32_768) - 4096) * 2))
+        try AgentAttachment.validate(options.attachments)
         var textSize = system.count + objectReferences.count
+        for attachment in options.attachments {
+            textSize += (attachment.text?.count ?? 0) + 2 * attachment.visualTokens
+        }
         func count(_ value: Any) {
             if let string = value as? String { if !string.hasPrefix("data:image/") { textSize += string.count } }
             // Opaque search state is replayed verbatim but is not model text.
@@ -161,9 +168,10 @@ struct NativeAgentModel {
         // What a cache breakpoint after the system block would cover.
         let prefix = String(decoding: (try? JSONSerialization.data(withJSONObject: ["system": system, "tools": tools, "search": search ? searchTool : [:]],
                                                                     options: [.sortedKeys])) ?? Data(), as: UTF8.self)
-        let requestMessages = try await LiveScreenRequest.make(messages: messages, promptIndex: promptIndex,
+        var requestMessages = try await LiveScreenRequest.make(messages: messages, promptIndex: promptIndex,
                                                                options: options, continuation: awaitingContinuation)
-        let visual = await options.liveTurn?.share != nil
+        try AgentAttachmentRequest.append(to: &requestMessages, index: initialPromptIndex, options: options)
+        let visual = await options.liveTurn?.share != nil || options.attachments.contains { !$0.images.isEmpty }
         let cache = NativeAgentPromptCache(provider: options.openCodeProvider, model: model, session: promptCacheSession,
                                            reuse: options.liveTurn != nil || cachedPrefix == prefix, visual: visual,
                                            instructions: system, references: objectReferences)
@@ -308,6 +316,7 @@ struct NativeAgentModel {
                     try await turn.checkDelivery(route: .init(options))
                     try Task.checkCancellation()
                 }
+                try Task.checkCancellation()
                 let result = try await http.response(request)
                 response = result.object; responseStatus = result.status; responseBytes = result.bytes
             } catch {

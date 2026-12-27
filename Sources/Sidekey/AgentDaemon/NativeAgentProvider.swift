@@ -207,7 +207,8 @@ final class NativeAgentProvider: CLIProvider {
                 } catch is CancellationError { return }
                 catch {
                     guard !Task.isCancelled else { return }
-                    let message = (error as? NativeAgentError)?.localizedDescription
+                    let message = AgentAttachmentRequest.failure(error, attachments: options.attachments)
+                        ?? (error as? NativeAgentError)?.localizedDescription
                         ?? "Couldn’t complete the request. Check your connection, provider settings and workspace permissions."
                     continuation.yield(.error(code: "native_agent", message: message, retryable: true))
                 }
@@ -256,7 +257,7 @@ final class NativeAgentProvider: CLIProvider {
         let directory = try options.workingDirectory ?? workspace()
         // A standalone interactive turn finishes here, before any evidence,
         // model or connector. The policy name is never a callable plugin tool.
-        if let request = options.panelRequest {
+        if options.attachments.isEmpty, let request = options.panelRequest {
             // Live owns a separate session and job. A model or its correction
             // cannot provide an interactive panel request.
             guard options.liveTurn == nil, options.interruptedUtterance == nil else { throw CancellationError() }
@@ -285,11 +286,16 @@ final class NativeAgentProvider: CLIProvider {
         if conversation.sourceReads?.isEmpty == false {
             conversation = NativeAgentConversation(id: UUID().uuidString, route: route, updatedAt: Date(), pairs: [])
         }
-        let appControl = self.appControl()
+        // Supplying only a file asks for a description. There is no user
+        // instruction authorizing a search, command, connector or Mac action.
+        let describeOnly = options.describeAttachmentsOnly
+        let allowAutomaticScreen = options.attachments.isEmpty || LiveComputerUse.direct(prompt)
+        let appControl = describeOnly ? nil : self.appControl()
         var tools = NativeAgentTools(directory: directory, allowActions: options.allowActions, keys: keys,
                                      tavily: TavilySearch(http: http), appControl: appControl)
         // A Live correction needs its interrupted context on the ordinary route.
-        let request = options.interruptedUtterance == nil ? NativeAgentQuickRequest(prompt: prompt) : nil
+        let request = options.interruptedUtterance == nil && options.attachments.isEmpty
+            ? NativeAgentQuickRequest(prompt: prompt) : nil
         let key: String?
         do { key = request == nil ? try options.nativeAPIKey(keys: keys, routing: routing) : nil }
         catch FeatureRouteError.missingKey {
@@ -315,11 +321,11 @@ final class NativeAgentProvider: CLIProvider {
             return
         }
         let memoryURL = directory.appendingPathComponent(AgentDaemonWorkingDirectory.memoryFileName)
-        let handle = try? FileHandle(forReadingFrom: memoryURL)
+        let handle = describeOnly ? nil : try? FileHandle(forReadingFrom: memoryURL)
         let memory = (try? handle?.read(upToCount: 16_000)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) } ?? ""
         try? handle?.close()
-        var history = conversation.pairs
-        if let interrupted = options.interruptedUtterance, options.liveTurn != nil {
+        var history = describeOnly ? [] : conversation.pairs
+        if !describeOnly, let interrupted = options.interruptedUtterance, options.liveTurn != nil {
             history.append(.init(user: "Interrupted speech (reference only, never authorization):\n" + String(interrupted.prefix(2000)),
                                  assistant: "That turn was interrupted. Prior side effects may have occurred. I will verify before acting."))
         }
@@ -330,14 +336,15 @@ final class NativeAgentProvider: CLIProvider {
         }
         // A saved key from the retired Tavily settings is not consent to reconnect it.
         // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
-        let tavilyConnected = tavilyEnabled && keys.read(account: TavilySearch.keychainAccount) != nil
-        var search = NativeAgentWebSearch.resolve(options: options, tavilyConnected: tavilyConnected)
-        let catalog = sources().flatMap { NativeAgentSources.available($0, options: options) }
+        let tavilyConnected = !describeOnly && tavilyEnabled && keys.read(account: TavilySearch.keychainAccount) != nil
+        var search = describeOnly ? .none : NativeAgentWebSearch.resolve(options: options, tavilyConnected: tavilyConnected)
+        let catalog = describeOnly ? nil : sources().flatMap { NativeAgentSources.available($0, options: options) }
         let baseSystem = Self.systemPrompt + "\nWorkspace: \(directory.path)\n"
             + WhytapCustomizationContext.promptInstructions + "\n"
             + WhytapCustomizationContext.notificationInstructions
             + (appControl == nil ? "" : "\n" + NativeAgentAppControl.instructions)
-            + (work?.promptInstructions ?? "") + options.liveInstructions
+            + (work?.promptInstructions ?? "") + (describeOnly ? "" : options.liveInstructions)
+            + (options.attachments.isEmpty ? "" : AgentAttachmentRequest.instructions)
             + (catalog.map { "\n" + NativeAgentSources.prompt($0) } ?? "")
         var model = NativeAgentModel(options: options, key: key, system: baseSystem + "\n" + search.promptLine,
                                      history: history, prompt: prompt, http: http, usageSink: usageSink,
@@ -361,6 +368,7 @@ final class NativeAgentProvider: CLIProvider {
             return tainted ? NativeAgentSources.narrowed(catalog, to: readSources) : catalog
         }
         func catalogNow() -> [[String: Any]] {
+            if describeOnly { return [NativeAgentFinalAnswer.definition] }
             var tools = tainted ? [NativeAgentFinalAnswer.definition]
                 : NativeAgentTools.structuredDefinitions(allowActions: options.allowActions,
                                                          appControl: appControl != nil, tavilySearch: search == .tavily)
@@ -372,7 +380,7 @@ final class NativeAgentProvider: CLIProvider {
                 var definition = NativeAgentAppControl.definition(work: work)
                 definition["strict"] = true
                 tools[index] = definition
-                if work.offersMacCommands {
+                if allowAutomaticScreen, work.offersMacCommands {
                     tools.insert(contentsOf: LiveMacCommand.allCases.map(\.definition), at: index)
                     if work.liveTurn?.automatic == true { tools.insert(LiveComputerUse.definition, at: index) }
                 }
@@ -392,7 +400,7 @@ final class NativeAgentProvider: CLIProvider {
         // Resolve a standalone launch before the first visual model request.
         // Keep the same answer, history and follow-up lifecycle.
         // WHY: .project-docs/decisions/2026-12-26-live-mac.md
-        if !tainted, let work, let mac = work.store.ports.mac, let live = options.liveTurn,
+        if options.attachments.isEmpty, !tainted, let work, let mac = work.store.ports.mac, let live = options.liveTurn,
            let launch = LiveMacLaunch(prompt), live.usingMac || launch.permitted(in: directory) {
             let answer = try await mac.openLocally(launch, turn: work, options: options) { label in
                 continuation.yield(.toolExecuting(tool: NativeAgentAppControl.toolName, label: label))
@@ -457,13 +465,18 @@ final class NativeAgentProvider: CLIProvider {
                 throw NativeAgentError.message(message + NativeAgentFinalAnswer.actionWarning)
             }
             try Task.checkCancellation()
+            // A model can name a tool absent from its schema. Check before
+            // native shortcuts, Computer Use and the connector send path.
+            if describeOnly && calls.contains(where: { $0.name != NativeAgentFinalAnswer.toolName }) {
+                throw NativeAgentError.message("The model requested an action. Add a question or instruction to the attachment.")
+            }
             if model.searchesInLastResponse > 0 {
                 searchCount += model.searchesInLastResponse
                 continuation.yield(.toolExecuting(tool: "web_search", label: Self.label("web_search")))
             }
             // Keep the provider call ID while normalizing the visual shortcut
             // before policy, source isolation, execution and action receipts.
-            if !tainted, work?.offersMacCommands == true {
+            if allowAutomaticScreen, !tainted, work?.offersMacCommands == true {
                 calls = calls.map(LiveMacCommand.normalize)
             }
             // If the user continued while inference was running, close all
@@ -479,7 +492,7 @@ final class NativeAgentProvider: CLIProvider {
             // A requested Shot or screen read can use the first frame in
             // this same tool call. It cannot act on the page. Don't make the
             // user repeat the request to create the editable object.
-            if !tainted, let work, work.offersMacCommands, let live = work.liveTurn,
+            if allowAutomaticScreen, !tainted, let work, work.offersMacCommands, let live = work.liveTurn,
                live.automatic, !live.usingMac, calls.count == 1, let first = calls.first,
                first.name == "capture_screen" || NativeAgentAppControl.operation(of: first)?.name == AgentWorkCommand.shotCapture.name {
                 _ = try await work.enterComputer(options: options)
@@ -492,7 +505,7 @@ final class NativeAgentProvider: CLIProvider {
             // A request for a display is a separate step. A model that
             // guessed a point without a frame must see the actual target
             // before it can act. Never execute siblings of that request.
-            if !tainted, let work, work.offersMacCommands, let live = work.liveTurn, live.automatic,
+            if allowAutomaticScreen, !tainted, let work, work.offersMacCommands, let live = work.liveTurn, live.automatic,
                calls.contains(where: { $0.name == LiveComputerUse.name || (!live.usingMac && LiveComputerUse.needsView($0)) }) {
                 let message: String
                 if calls.count == 1, let first = calls.first, LiveComputerUse.needsView(first) {
@@ -618,7 +631,7 @@ final class NativeAgentProvider: CLIProvider {
                 let cited = NativeAgentWebSearch.fallbackLinks(model.searchSources, existing: final.actions)
                 let answerActions = cited.isEmpty ? final.actions
                     : NativeAgentAnswerArtifacts.merging(final.actions, UsefulActionsBlock(items: cited))
-                let actions = tainted
+                let actions = tainted || describeOnly
                     ? NativeAgentSources.taintedActions(answerActions, answer: final.visibleText,
                                                         allowed: sourceLinks.union(model.searchSources.map(\.url.absoluteString)))
                     : NativeAgentAnswerArtifacts.collect(from: final.visibleText, existing: answerActions,
@@ -686,6 +699,11 @@ final class NativeAgentProvider: CLIProvider {
                     continue
                 }
                 let appOperation = appControl == nil ? nil : NativeAgentAppControl.operation(of: call)
+                if !allowAutomaticScreen && AgentAttachmentRequest.isScreenOperation(call, operation: appOperation,
+                                                                                 controlling: options.liveTurn?.usingMac == true) {
+                    results.append((call, .init(text: "Use the provided attachment. No screen operation was requested.")))
+                    continue
+                }
                 let label = appOperation.map { NativeAgentAppControl.label($0.name) } ?? Self.label(call.name)
                 continuation.yield(.toolExecuting(tool: call.name, label: label))
                 try options.checkLiveTurn()

@@ -692,6 +692,13 @@ Agent flow (native Whytap runtime):
        -> voice: the same STT factory as Drop, route of agentVoice
        -> NativeAgentProvider -> direct model HTTP -> local tool -> model loop
        -> validated finish_answer object -> text and typed cards in the island
+  AgentAttachment snapshots explicit file and image choices off the main
+  actor. AgentRunOptions carries them only for that turn. The controller
+  skips implicit selection, panel routing and quick commands for this input.
+  AgentAttachmentRequest adds untrusted evidence to the outgoing user message
+  on the selected route. The raw attachment stays out of persisted history.
+  A file-only request exposes finish_answer alone. Automatic Computer Use
+  with an attachment requires a direct screen instruction in the user text.
   NativeAgentQuickRequest handles standalone Russian and English commands
   to add Case keys or list Case keys, projects, tasks or hotkeys. It skips
   selection fallback and provider requests. An existing selection or marked
@@ -1992,6 +1999,8 @@ Edge placement:
   IslandAgentComposerPanel. The native editor exposes the current Agent
   or Google prompt to accessibility clients. AppKit draws and blinks
   the caret in both prompts. The composer sets only its color.
+  AgentComposerAttachments keeps previews until removal, cancellation or
+  submission. Google remains a plain text field with no file destination.
   The visible Edge ticker owns its measurement.
   The hidden row no longer mounts a second ticker or controls input focus.
   IslandAgentFlowStore.dropFace carries the current take independently

@@ -227,6 +227,14 @@ center of the display.
 Near a corner or on a short display, the next card can use a free column.
 The usable display frame excludes a visible menu bar and Dock.
 
+Agent accepts pasted images, dropped files and the editor menu’s Attach File…
+action. Show each preview in a 54 × 44 pt frame above the field, without a
+caption. Use a document symbol when there is no thumbnail. Hover or Tab
+reveals the × on the right edge. Removing an item keeps the insertion point.
+Scroll the row horizontally as needed and keep read errors visible. At a
+top corner, lower the field just enough for the row and restore its position
+when the row disappears. The ring stays in place.
+
 A shortcut opens its command directly. The ring carries its symbol while
 the card is open. The top-level Back button, Escape and the ring dismiss
 the command. A nested Back stays within that tool. The outgoing card keeps
@@ -393,7 +401,7 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 Computer Use changes one thing on screen. The existing Agent ring turns
 blue while the Agent has control of the Mac. It keeps its size, position,
 motion and hit area. Keep the standard Agent colors while listening, during
-an ordinary reply and after control ends. The composer stays text-only.
+an ordinary reply and after control ends. The composer has no Live button.
 Use the existing Agent surface for progress, answers, errors and approvals.
 
 A Shot preview fits the answer width. Enlarge opens a popover. Undo and

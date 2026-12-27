@@ -406,7 +406,8 @@ final class AgentLiveSession: ObservableObject {
         ports.cancel(job)
     }
 
-    private func submit(_ text: String, typed: Bool, snapshot: LiveScreen.Snapshot) {
+    private func submit(_ text: String, typed: Bool, snapshot: LiveScreen.Snapshot,
+                        attachments: [AgentAttachment] = []) {
         guard active else { return }
         let id = UUID()
         guard screen.beginTurn(id, snapshot: snapshot) else { rest(); return }
@@ -417,7 +418,13 @@ final class AgentLiveSession: ObservableObject {
         consumed = ""
         rest()
         do {
-            try ports.submit(text, id, interrupted)
+            if attachments.isEmpty {
+                try ports.submit(text, id, interrupted)
+            } else {
+                // Only the active typed composer can provide these snapshots.
+                guard typed, let owner else { throw LiveFailure.agent }
+                try owner.submitLive(text, id: id, interrupted: interrupted, attachments: attachments)
+            }
             interrupted = nil
         } catch {
             fail((error as? LiveFailure) ?? .agent)
@@ -490,11 +497,11 @@ final class AgentLiveSession: ObservableObject {
         phase = .typing
     }
 
-    func endTyping(_ text: String? = nil) {
+    func endTyping(_ text: String? = nil, attachments: [AgentAttachment] = []) {
         guard active, typing else { return }
         typing = false
-        if let command = text?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty {
-            submit(command, typed: true, snapshot: inputSnapshot())
+        if let command = text?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty || !attachments.isEmpty {
+            submit(command, typed: true, snapshot: inputSnapshot(), attachments: attachments)
         } else {
             screen.clearInput()
         }

@@ -246,6 +246,42 @@ final class AgentControllerTests: XCTestCase {
         XCTAssertEqual(controller.state, .executing)
     }
 
+    func testAttachmentComposerSendsOneExplicitSnapshotWithoutImplicitCopyOrLocalShortcut() async throws {
+        for question in ["", "   ", "Open History", "Show my Whytap tasks", "1 + 2", "/words", "/screen", "Explain"] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let item = try AgentAttachmentFixture.text(in: directory)
+            let (chat, history) = try makeTempChatStore()
+            let snapshot = makeSnapshot().withSelectionText(question == "Explain" ? nil : "private-selection")
+            let client = MockCLIProvider(events: [.finalAnswer(text: "Result"), .done(sources: [])])
+            client.id = .native
+            let controller = AgentController(gestureMonitor: MockRightCmdGestureMonitor(), snapshotProvider: { snapshot },
+                resolveProvider: { client }, resolveRunOptions: { _ in .init(model: "fixture") },
+                agentSessionStore: InMemoryAgentSessionStore(), chatStackStore: chat,
+                selectionFallbackInvoker: .init(invoke: { _, _ in XCTFail("Unexpected selection copy") }),
+                agentEnabled: { true })
+            XCTAssertTrue(controller.openTextComposer())
+            controller.submitIslandText(question, attachments: [item])
+            controller.submitIslandText(question, attachments: [item])
+            await waitUntil { chat.rows.first?.status == .done }
+            XCTAssertEqual(client.lastOptions?.attachments, [item])
+            XCTAssertNil(client.lastOptions?.panelRequest)
+            XCTAssertEqual(client.calls.count, 1)
+            let prompt = try XCTUnwrap(client.calls.first?.prompt)
+            let empty = question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            XCTAssertEqual(client.lastOptions?.describeAttachmentsOnly, empty)
+            XCTAssertEqual(prompt, NativeAgentQuickRequest.userPrefix +
+                (empty ? "Describe the attached content and summarize its key points." : question))
+            XCTAssertEqual(try history.latestAgentEntries(limit: 1).first?.queryText, empty ? "Attachments" : question)
+            controller.submitTextQuery("Next", snapshot: makeSnapshot())
+            XCTAssertEqual(client.lastOptions?.attachments, [])
+            XCTAssertEqual(client.lastOptions?.describeAttachmentsOnly, false)
+            XCTAssertTrue(client.calls.last?.prompt.contains("selection") == true)
+            await waitUntil { chat.rows.first?.status == .done }
+        }
+    }
+
     func testFreshSessionPromptIncludesSystemPreamble() async throws {
         // No stored session id => resumeSessionID == nil => the behavioural
         // preamble is prepended on this (first) turn.

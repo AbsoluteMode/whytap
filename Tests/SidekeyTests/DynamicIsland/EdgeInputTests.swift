@@ -7,6 +7,27 @@ import XCTest
 final class EdgeInputTests: XCTestCase {
     let sides: [IslandPosition] = [.left, .right, .top, .bottom]
 
+    func testPassiveAgentReplyLeavesTheRecordingWingAndItsSpaceToVoice() {
+        for transcript in ["", "Keep listening"] {
+            let wing = IslandAgentFlowStore.Wing.recording(transcript: transcript)
+            XCTAssertFalse(IslandView.answerOwnsWing(visible: true, wing: wing, mode: .agentVoice))
+            XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: wing, mode: .dropVoice))
+        }
+        XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .answerControls, mode: .agentVoice))
+        XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .answerControls, mode: .idle))
+        XCTAssertFalse(IslandView.answerOwnsWing(visible: false, wing: .acting, mode: .agentProcessing))
+
+        let area = CGRect(x: 0, y: 0, width: 1280, height: 800)
+        for side in sides {
+            let edge = EdgeAnchor(side: side, fraction: 0.5)
+            let input = edge.inputLayout(in: area)
+            let reply = edge.answerFrame(CGSize(width: EdgeAnchor.answerWidth, height: 180),
+                                         in: area, expanded: false, voice: true)
+            XCTAssertFalse(reply.intersects(input.ring))
+            XCTAssertFalse(reply.intersects(input.strip(width: input.maximumWidth)))
+        }
+    }
+
     func testInputFramesShareOneOriginAndAlwaysLeaveRoomForTheRing() {
         for area in [CGRect(x: -1536, y: -320, width: 1440, height: 812),
                      CGRect(x: 1270.5, y: -50.5, width: 1024, height: 600)] {

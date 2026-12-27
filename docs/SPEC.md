@@ -63,6 +63,7 @@ Knowledge workers — разработчики, продакт-менеджер�
 - [Agent connectors](agent.md#connectors) in Settings → Features → Agent show connection status, access and pending proposals from Claude Code or Codex. The user reviews the setup and chooses access per connector. New connections start in **Read only**. **Off** keeps the configuration. Compatible Telegram servers also offer **Ask before sending**. Each send requires confirmation, even in Bypass mode. Right Command can combine independent reads in one answer. Results go to the selected Agent model.
 - Meeting Notes: always-on детектор → запись (mic + system audio) → BYOK-процессор (Soniox, Deepgram или ElevenLabs размечают спикеров; свой сервер и On this Mac — без спикеров; саммари — LLM пользователя) → notes window
 - App-aware форматирование (Notion/Linear/Slack/Telegram → markdown, остальное → plain)
+- Gmail, Google Calendar, Slack, Notion, Linear and Jira Cloud support personal browser sign-in. GitHub remains read-only. **Ask before sending** also covers each Gmail email, Slack message, Notion page and Linear or Jira Cloud issue. Bypass never grants those actions.
 - Без аккаунта, без серверов Whytap, без телеметрии
 - Sparkle auto-update (download-on-action, pill в Dynamic Island), фид — GitHub Releases
 - Bundle `com.rootwise.sidekey`

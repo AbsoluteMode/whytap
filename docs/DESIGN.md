@@ -995,6 +995,16 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
   movements; Reduce Transparency uses an opaque white thumb. Native glass is
   guarded for macOS 26, with a simple highlighted thumb on macOS 14/15.
 
+### Agent connector setup — 2026-12-27
+
+Eight services fit in two columns above detected servers. The full row
+highlights on hover. Each choice opens one form with Back and Cancel so
+credentials, instructions and errors stay with the chosen service. Back
+returns keyboard focus to that service. The form separates the permissions
+the service grants from the Agent’s starting read access. The connector row
+keeps its access menu. Outgoing actions get a separate one-time card with
+the exact destination and content.
+
 ### Agent confirmation in the island — 2026-12-13
 
 The user checks who will receive a message, reads the exact text, then decides.

@@ -16,9 +16,8 @@ struct ConnectorFieldFeedback: ViewModifier {
     }
 }
 
-/// Add a connector from what is already set up on this Mac, then
-/// service tiles with a token, then a folder, then a custom server.
-/// Adding closes the sheet; the new row shows Connecting… and then the proof.
+/// Choose a service before entering credentials. Folders, local imports
+/// and custom servers remain available in the same sheet.
 // WHY: .project-docs/decisions/2026-11-26-agent-sources.md
 @MainActor
 struct AddSourceSheet: View {
@@ -27,46 +26,75 @@ struct AddSourceSheet: View {
 
     @State private var scan: SourceImportScan?
     @State private var ghAvailable = false
-    @State private var ghBusy = false
+    @State private var pending: Task<Void, Never>?
     @State private var ghFailed = false
-    @State private var preset: SourcePreset?
+    @State private var service: ConnectorService?
+    @State private var returnFocus: ConnectorService?
+    @State private var detailHeight: CGFloat = 480
+    @State private var jiraToken = false
+    @StateObject private var copier = PromptCopier(copy: FeaturesEnvironment.copyToClipboard)
     @State private var token = ""
     @State private var fields: [String: String] = [:]
     @State private var presetProblem: String?
-    @State private var customRemote = false
-    @State private var customName = ""
-    @State private var customCommand = ""
-    @State private var customEnvironment = ""
-    @State private var customHeaders = ""
-    @State private var customURL = ""
-    @State private var customProblem: String?
+    @State private var manual = ServerInput()
+    @State private var telegram = ServerInput(name: "Telegram")
     @FocusState private var valuesFocused: Bool
+
+    init(controller: SourcesController, service: ConnectorService? = nil, close: @escaping () -> Void) {
+        self.controller = controller
+        self.close = close
+        _service = State(initialValue: service)
+        _scan = State(initialValue: controller.isEnabled ? nil : SourceImportScan())
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Add a connector").font(.system(size: 17, weight: .semibold)).foregroundStyle(MacSettingsTheme.text)
-                Spacer()
-                MacButton(title: "Cancel", action: close).keyboardShortcut(.cancelAction).fixedSize()
-            }
-            Text("New connectors start with read-only access. Local commands run on your Mac, so only connect servers you trust. Whytap stores credentials in Keychain.")
-                .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    foundOnThisMac
-                    services
-                    folder
-                    custom
+                if service != nil {
+                    MacButton(title: "Back", action: back).fixedSize()
                 }
-                .padding(.bottom, 4)
+                Text(service?.title ?? "Add a connector")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(MacSettingsTheme.text)
+                Spacer()
+                MacButton(title: "Cancel") {
+                    stopSignIn()
+                    close()
+                }.keyboardShortcut(.cancelAction).fixedSize()
             }
-            .frame(minHeight: 360, maxHeight: 560)
+            if let service {
+                ScrollView {
+                    serviceSetup(service)
+                        .padding(.vertical, 5)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                            if height > 0 { detailHeight = min(520, ceil(height)) }
+                        }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: detailHeight)
+            } else {
+                Text("New connectors start in Read only. Your selected model provider receives results. Whytap stores credentials in Keychain. Only run local commands you trust.")
+                    .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ConnectorServicePicker(returnFocus: returnFocus) { service = $0 }
+                        foundOnThisMac
+                        folder
+                        custom
+                    }
+                    .padding(.bottom, 4)
+                    .disabled(pending != nil)
+                }
+                .frame(minHeight: 360, maxHeight: 510)
+            }
         }
         .padding(20)
         .frame(width: 600)
         .background(MacSettingsTheme.bgContent)
+        .onDisappear { stopSignIn() }
         .task {
+            guard controller.isEnabled else { return }
             async let found = Task.detached(priority: .userInitiated) { MCPConfigImporter().scan() }.value
             async let gh = Task.detached(priority: .utility) { LoginShellWhich.resolve("gh") != nil }.value
             scan = await found
@@ -75,7 +103,11 @@ struct AddSourceSheet: View {
     }
 
     private func add(_ draft: SourceDraft) {
-        if let problem = draft.credentialProblem { customProblem = problem; presetProblem = problem; return }
+        if let problem = draft.credentialProblem {
+            if service == .telegram { telegram.problem = problem } else { manual.problem = problem }
+            presetProblem = problem
+            return
+        }
         Task { await controller.add(draft) }
         close()
     }
@@ -95,23 +127,7 @@ struct AddSourceSheet: View {
                                subtitle: "No MCP servers in Claude Code, Claude Desktop, Cursor, Codex or VS Code.") { EmptyView() }
                     }
                     if ghAvailable {
-                        MacRow(title: "GitHub CLI sign-in",
-                               subtitle: ghFailed ? "gh isn’t signed in. Run gh auth login, or paste a token below."
-                                   : "Use the account gh is signed in to, read-only.") {
-                            Image(systemName: "terminal").frame(width: 22).foregroundStyle(MacSettingsTheme.text2)
-                        } trailing: {
-                            MacButton(title: ghBusy ? "Reading…" : "Use it", style: .tinted, isEnabled: !ghBusy) {
-                                ghBusy = true
-                                Task {
-                                    let token = await GitHubCLISignIn.token()
-                                    ghBusy = false
-                                    guard let token else { ghFailed = true; return }
-                                    var draft = SourcePreset.github.draft(token: token, fields: [:])
-                                    draft.importedFrom = "GitHub CLI"
-                                    add(draft)
-                                }
-                            }.fixedSize()
-                        }
+                        githubCLI
                         if !rows.isEmpty { MacRowSeparator() }
                     }
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, candidate in
@@ -162,25 +178,115 @@ struct AddSourceSheet: View {
 
     // MARK: Services
 
-    private var services: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Services")
-            MacCard {
-                ForEach(Array(SourcePreset.allCases.enumerated()), id: \.element) { index, item in
-                    if index > 0 { MacRowSeparator() }
-                    MacRow(title: item.title, subtitle: item.subtitle) {
-                        Image(systemName: item == .github ? "chevron.left.forwardslash.chevron.right" : "checklist")
-                            .frame(width: 22).foregroundStyle(MacSettingsTheme.text2)
-                    } trailing: {
-                        MacButton(title: preset == item ? "Hide" : "Connect", style: .tinted) {
-                            preset = preset == item ? nil : item
-                            token = ""; fields = [:]; presetProblem = nil
-                        }.fixedSize()
+    private func stopSignIn() {
+        pending?.cancel()
+        pending = nil
+        copier.cancel()
+    }
+
+    private func back() {
+        stopSignIn()
+        token = ""
+        fields = [:]
+        presetProblem = nil
+        jiraToken = false
+        returnFocus = service
+        service = nil
+    }
+
+    @ViewBuilder private func serviceSetup(_ item: ConnectorService) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch item {
+            case .github:
+                MacCard {
+                    if ghAvailable {
+                        githubCLI
+                        MacRowSeparator()
                     }
-                    if preset == item { presetForm(item) }
+                    MacRow(title: "Personal access token", subtitle: item.setupGuidance) { EmptyView() }
+                    presetForm(.github)
+                }
+                .disabled(pending != nil)
+            case .telegram:
+                telegramSetup
+            default:
+                if item == .jira && jiraToken {
+                    MacCard {
+                        MacRow(title: "Jira API token", subtitle: SourcePreset.jira.subtitle) { EmptyView() }
+                        presetForm(.jira)
+                    }
+                } else {
+                    ConnectorServiceLogin(service: item, pending: $pending) { id, secret, label in
+                        try await controller.connectService(item, clientID: id, clientSecret: secret, label: label)
+                    } close: {
+                        close()
+                    }
+                }
+                if item == .jira {
+                    MacButton(title: jiraToken ? "Use browser sign-in" : "Use a read-only API token instead",
+                              style: .ghost, isEnabled: pending == nil) {
+                        jiraToken.toggle()
+                        token = ""
+                        fields = [:]
+                        presetProblem = nil
+                    }
                 }
             }
         }
+    }
+
+    private var githubCLI: some View {
+        MacRow(title: "GitHub CLI sign-in",
+               subtitle: ghFailed ? "gh isn’t signed in. Run gh auth login or use a token."
+                   : "Use the account gh is signed in to, read-only.") {
+            Image(systemName: "terminal").frame(width: 22).foregroundStyle(MacSettingsTheme.text2)
+        } trailing: {
+            MacButton(title: pending != nil ? "Reading…" : "Use it", style: .tinted, isEnabled: pending == nil) {
+                guard pending == nil else { return }
+                pending = Task {
+                    let token = await GitHubCLISignIn.token()
+                    guard !Task.isCancelled else { return }
+                    pending = nil
+                    guard let token else { ghFailed = true; return }
+                    var draft = SourcePreset.github.draft(token: token, fields: [:])
+                    draft.importedFrom = "GitHub CLI"
+                    add(draft)
+                }
+            }.fixedSize()
+        }
+    }
+
+    @ViewBuilder private var telegramSetup: some View {
+        Text(ConnectorService.telegram.setupGuidance)
+            .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+        MacCard {
+            if let scan {
+                let matches = scan.candidates.filter { $0.name.localizedCaseInsensitiveContains("telegram") }
+                ForEach(matches) { candidate in
+                    candidateRow(candidate)
+                    MacRowSeparator()
+                }
+                if matches.isEmpty {
+                    MacRow(title: "No Telegram server found",
+                           subtitle: "If yours uses a different name, go back to Found on this Mac or enter the server details below.") {
+                        EmptyView()
+                    }
+                    MacRowSeparator()
+                }
+            } else {
+                MacRow(title: "Looking for Telegram servers…") { ProgressView().controlSize(.small) }
+                MacRowSeparator()
+            }
+            MacRow(title: "Set up with Claude Code or Codex",
+                   subtitle: "Paste this prompt into your coding agent. Review the proposed connector in Whytap.") {
+                MacButton(title: copier.copied ? "Copied" : "Copy prompt", style: .tinted) {
+                    copier.copy("Connect Telegram for reading and sending with confirmation.\n\n" + AgentSourcesSection.setupPrompt)
+                }.fixedSize()
+            }
+        }
+        Text("For compatible servers, choose “Ask before sending” on the connector to confirm each message or file. Local commands run with your account’s permissions.")
+            .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+        custom
     }
 
     private func presetForm(_ item: SourcePreset) -> some View {
@@ -241,6 +347,20 @@ struct AddSourceSheet: View {
 
     // MARK: Custom
 
+    // Keep secrets entered under Telegram separate from an unfinished
+    // custom server on the first page, even when both use HTTP.
+    private struct ServerInput {
+        var remote = false
+        var name = ""
+        var command = ""
+        var environment = ""
+        var headers = ""
+        var url = ""
+        var problem: String?
+    }
+
+    private var server: Binding<ServerInput> { service == .telegram ? $telegram : $manual }
+
     private var custom: some View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "Custom server")
@@ -249,30 +369,30 @@ struct AddSourceSheet: View {
                     HStack(spacing: 6) {
                         ForEach([false, true], id: \.self) { remote in
                             MacButton(title: remote ? "Remote address" : "Command on this Mac",
-                                      style: customRemote == remote ? .primary : .default) {
-                                guard customRemote != remote else { return }
-                                customRemote = remote
-                                customProblem = nil
+                                      style: server.wrappedValue.remote == remote ? .primary : .default) {
+                                guard server.wrappedValue.remote != remote else { return }
+                                server.wrappedValue.remote = remote
+                                server.wrappedValue.problem = nil
                             }
-                            .accessibilityAddTraits(customRemote == remote ? .isSelected : [])
+                            .accessibilityAddTraits(server.wrappedValue.remote == remote ? .isSelected : [])
                         }
                     }
-                    MacField(placeholder: "Name", text: $customName).modifier(ConnectorFieldFeedback())
+                    MacField(placeholder: "Name", text: server.name).modifier(ConnectorFieldFeedback())
                         .accessibilityLabel("Server name")
-                    if customRemote {
-                        MacField(placeholder: "https://example.com/mcp", text: $customURL, monospaced: true)
+                    if server.wrappedValue.remote {
+                        MacField(placeholder: "https://example.com/mcp", text: server.url, monospaced: true)
                             .modifier(ConnectorFieldFeedback())
                             .accessibilityLabel("Server address")
-                        valuesEditor($customHeaders, placeholder: "Authorization: Bearer your-token")
+                        valuesEditor(server.headers, placeholder: "Authorization: Bearer your-token")
                     } else {
-                        MacField(placeholder: "npx -y @scope/server --flag", text: $customCommand, monospaced: true)
+                        MacField(placeholder: "npx -y @scope/server --flag", text: server.command, monospaced: true)
                             .modifier(ConnectorFieldFeedback())
                             .accessibilityLabel("Command")
-                        valuesEditor($customEnvironment, placeholder: "API_TOKEN=your-token")
+                        valuesEditor(server.environment, placeholder: "API_TOKEN=your-token")
                     }
                     HStack {
-                        if let customProblem {
-                            Text(customProblem).font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.red)
+                        if let problem = server.wrappedValue.problem {
+                            Text(problem).font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.red)
                         }
                         Spacer()
                         MacButton(title: "Add server", style: .primary) { addCustom() }.fixedSize()
@@ -280,7 +400,7 @@ struct AddSourceSheet: View {
                 }
                 .padding(14)
             }
-            Text(customRemote ? "One header per line. Header values are kept in Keychain and sent only to this address."
+            Text(server.wrappedValue.remote ? "One header per line. Header values are kept in Keychain and sent only to this address."
                  : "One variable per line. Values are kept in Keychain and given only to this server’s process.")
                 .font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text3)
                 .padding(.horizontal, 6).padding(.top, 7)
@@ -300,7 +420,7 @@ struct AddSourceSheet: View {
                     valuesFocused ? MacSettingsTheme.accent : MacSettingsTheme.switchBorder,
                     lineWidth: valuesFocused ? 2 : 0.5).allowsHitTesting(false))
                 .modifier(ConnectorFieldFeedback())
-                .accessibilityLabel(customRemote ? "Headers" : "Environment variables")
+                .accessibilityLabel(server.wrappedValue.remote ? "Headers" : "Environment variables")
             if values.wrappedValue.isEmpty {
                 Text(placeholder).font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(MacSettingsTheme.text3).padding(.horizontal, 9).padding(.vertical, 4)
@@ -310,11 +430,12 @@ struct AddSourceSheet: View {
     }
 
     private func addCustom() {
-        customProblem = nil
-        switch AddSourceSheet.customDraft(name: customName, remote: customRemote, command: customCommand,
-                                          url: customURL, values: customRemote ? customHeaders : customEnvironment) {
+        server.wrappedValue.problem = nil
+        let input = server.wrappedValue
+        switch AddSourceSheet.customDraft(name: input.name, remote: input.remote, command: input.command,
+                                          url: input.url, values: input.remote ? input.headers : input.environment) {
         case .success(let draft): add(draft)
-        case .failure(let problem): customProblem = problem.message
+        case .failure(let problem): server.wrappedValue.problem = problem.message
         }
     }
 

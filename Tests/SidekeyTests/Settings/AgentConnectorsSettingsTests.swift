@@ -112,6 +112,60 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         }
     }
 
+    func testServicePickerAndPersonalSignInFormsInBothAppearances() throws {
+        // Disabled also prevents launching local tools or reading user configs.
+        let controller = SourcesController(enabled: false, classifier: nil)
+        for dark in [false, true] {
+            for page in [nil] + ConnectorService.allCases.map(Optional.some) {
+                let sheet = AddSourceSheet(controller: controller, service: page) {
+                    XCTFail("A preview must never dismiss itself")
+                }
+                try render(sheet, name: "sheet-" + (page?.rawValue ?? "catalog"), width: 600, dark: dark)
+            }
+            try render(ConnectorServicePicker { _ in XCTFail("Selecting a service requires a click") },
+                       name: "services", width: 560, dark: dark)
+            for service in ConnectorService.allCases where service.endpoint != nil {
+                let form = ConnectorServiceLogin(service: service, pending: .constant(nil)) { _, _, _ in
+                    XCTFail("A setup preview must never start sign-in")
+                } close: {
+                    XCTFail("A setup preview must never dismiss itself")
+                }
+                try render(form, name: "setup-\(service.rawValue)", width: 560, dark: dark)
+            }
+        }
+    }
+
+    func testSlackManifestMatchesTheUserOnlyOAuthRequest() throws {
+        let value = try JSONSerialization.jsonObject(with: Data(ConnectorServiceLogin.slackManifest.utf8))
+        let manifest = try XCTUnwrap(value as? [String: Any])
+        let oauth = try XCTUnwrap(manifest["oauth_config"] as? [String: Any])
+        XCTAssertEqual(oauth["redirect_urls"] as? [String], [ConnectorOAuth.slackRedirectURI])
+        XCTAssertEqual(oauth["pkce_enabled"] as? Bool, true)
+        let scopes = try XCTUnwrap(oauth["scopes"] as? [String: [String]])
+        XCTAssertEqual(scopes, ["user": ConnectorService.slackScopes])
+        XCTAssertEqual(Set(oauth.keys), ["redirect_urls", "pkce_enabled", "scopes"])
+    }
+
+    func testSlackClientIDRejectsAccidentalCredentialPasteBeforeOpeningABrowser() {
+        XCTAssertTrue(ConnectorServiceLogin.acceptsSlackClientID("1234567890123.1234567890123"))
+        for text in ["", "xoxp-not-a-user-token", "Bearer fake", "client id", String(repeating: "a", count: 32)] {
+            XCTAssertFalse(ConnectorServiceLogin.acceptsSlackClientID(text))
+        }
+    }
+
+    func testGooglePickerLimitsInputAndRejectsOtherClientTypes() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let client = #"{"installed":{"client_id":"fixture.apps.googleusercontent.com","client_secret":"fixture"}}"#
+        try Data(client.utf8).write(to: file)
+        XCTAssertEqual(try ConnectorServiceLogin.googleClient(at: file).clientID, "fixture.apps.googleusercontent.com")
+        try Data(client.replacingOccurrences(of: "installed", with: "web").utf8).write(to: file)
+        XCTAssertThrowsError(try ConnectorServiceLogin.googleClient(at: file))
+        try (Data(client.utf8) + Data(repeating: 32, count: 64 * 1024)).write(to: file)
+        XCTAssertThrowsError(try ConnectorServiceLogin.googleClient(at: file))
+        XCTAssertThrowsError(try ConnectorServiceLogin.googleClient(at: file.deletingLastPathComponent()))
+    }
+
     private func render<V: View>(_ view: V, name: String, width: CGFloat, dark: Bool) throws {
         let root = view.frame(width: width).padding(10).background(MacSettingsTheme.bgContent)
             .environment(\.colorScheme, dark ? .dark : .light)

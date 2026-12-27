@@ -13,6 +13,14 @@ final class PermissionPromptViewTests: XCTestCase {
     }
 
     func testEveryArgumentIsVisible() {
+        let notion = prompt("mcp__notion__create_page", "", [
+            "parent": ["data_source_id": "abc"], "connector": "Notion 2",
+            "pages": [["properties": ["html": "<b>Keep this literal</b>"], "content": "Body\ntext"]]
+        ])
+        XCTAssertEqual(notion.title, "<b>Keep this literal</b>")
+        XCTAssertTrue(notion.subtitle.contains("html"))
+        for value in ["Notion 2", "Data source ID: abc", "Body\ntext"] { XCTAssertTrue(notion.detail.contains(value)) }
+
         let event = prompt("mcp__claude_ai_Google_Calendar__create_event", "",
                            ["title": "Созвон", "guests": ["a@b.c"], "notify": true, "minutes": 30])
         XCTAssertEqual(event.heading, "Google Calendar · Create event")
@@ -51,6 +59,22 @@ final class PermissionPromptViewTests: XCTestCase {
         }
         let gmail = "mcp__codex_apps__gmail_send_email"
         let examples: [(String, Int, PermissionPrompt)] = [
+            ("gmail-personal", 336, prompt("mcp__gmail__send_email", "", [
+                "connector": "Gmail 2", "to": ["anna@example.test", "linda@example.test"],
+                "cc": ["team@example.test"], "bcc": ["archive@example.test"],
+                "subject": "Обновление макета", "body": "Добрый день!\n\nОбложка готова. Проверьте, пожалуйста."
+            ])),
+            ("gmail-narrow", 260, prompt("mcp__gmail__send_email", "", [
+                "connector": "Gmail", "to": (1...8).map { "designer-\($0)@example.test" },
+                "subject": "Обновление макета и изменения в расписании проекта", "body": long
+            ])),
+            ("slack-personal", 336, prompt("mcp__slack__slack_post_message", "", [
+                "connector": "Slack", "channel": "#design (C1234567890)", "from": "sam · Mobile", "text": "Проверьте, пожалуйста, новую обложку."
+            ])),
+            ("notion-personal", 336, prompt("mcp__notion__create_page", "", [
+                "connector": "Notion", "parent": ["page_id": "aba16246-a070-4894-afbb-46527487c9dc"],
+                "pages": [["properties": ["title": "Итоги встречи"], "content": "Проверить обложку до пятницы."]]
+            ])),
             ("gmail", 336, prompt(gmail, "", [
                 "to": "test@example.com", "subject": "", "response_fields": ["id", "label_ids"],
                 "payload": ["mime_type": "text/html", "charset": "UTF-8",

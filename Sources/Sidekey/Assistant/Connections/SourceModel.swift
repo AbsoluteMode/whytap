@@ -148,6 +148,9 @@ struct SourceRecord: Codable, Equatable, Identifiable, Sendable {
     /// A folder source's selected folder: its real path and identity.
     var folder: FolderIdentity?
     var addedAt = Date()
+    /// Only browser-authorized presets set this field. An imported
+    /// server cannot opt into a service's permissions by using its name.
+    var service: ConnectorService?
 
     /// Keychain account for one of this source's secret values.
     static func keychainAccount(source id: String, name: String) -> String { "integration.\(id).\(name)" }
@@ -157,7 +160,8 @@ struct SourceRecord: Codable, Equatable, Identifiable, Sendable {
     }
 
     var supportsSending: Bool {
-        (kind == .custom || kind == .imported) && tools.contains {
+        if let service { return tools.contains(where: service.matchesAction) }
+        return (kind == .custom || kind == .imported) && tools.contains {
             ConnectorAction.message.matches($0) || ConnectorAction.file.matches($0)
         }
     }
@@ -178,6 +182,10 @@ struct SourceRecord: Codable, Equatable, Identifiable, Sendable {
     var readTools: [MCPToolInfo] {
         guard enabled else { return [] }
         return tools.filter { tool in
+            if let service {
+                return service.canRead(tool) && decisions[tool.name]?.toolClass == .read
+                    && decisions[tool.name]?.pinHash == tool.pinHash
+            }
             guard ConnectorAction(name: tool.name) == nil,
                   let decision = decisions[tool.name], decision.toolClass == .read,
                   decision.pinHash == tool.pinHash else { return false }
@@ -186,12 +194,13 @@ struct SourceRecord: Codable, Equatable, Identifiable, Sendable {
     }
 
     var downloadTools: [MCPToolInfo] {
-        guard access == .askBeforeSending else { return [] }
+        guard service == nil, access == .askBeforeSending else { return [] }
         return tools.filter { ConnectorAction.download.matches($0) }
     }
 
     var sendTools: [MCPToolInfo] {
         guard access == .askBeforeSending else { return [] }
+        if let service { return tools.filter(service.matchesAction) }
         return tools.filter { ConnectorAction.message.matches($0) || ConnectorAction.file.matches($0) }
     }
 

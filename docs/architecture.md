@@ -628,7 +628,19 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   the command, contacts the server or grants folder access. HarnessAccessGate restricts
   whytap_connectors_list to approved Claude Code and Codex clients.
   WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
-  AddSourceSheet adds MCP
+  AddSourceSheet offers browser authorization for Gmail, Google Calendar,
+  Slack, Linear, Notion and Jira Cloud. ConnectorOAuth uses a short-lived
+  loopback listener, state and PKCE. Google uses a personal Desktop client,
+  Slack uses a workspace app and the other three register public clients.
+  ConnectorCredentials binds tokens to a service and source in Keychain,
+  serializes refresh and updates the active redaction mask. Personal services
+  use fixed endpoints, reject redirects and expose only reviewed operations.
+  SlackConnectorTransport adapts the Slack Web API. Real-time search answers
+  are transient in the conversation and chat history. Google Workspace
+  uses stateless discovery and a per-call continuation. A Google approval
+  card can grant one specific pending call. The opaque state stays local to
+  the client and Google. See .project-docs/decisions/2026-12-27-personal-connectors.md.
+  AddSourceSheet also adds MCP
   servers imported from Claude Code, Claude Desktop, Cursor, Codex and VS Code
   (MCPConfigImporter, MiniTOML; read only on opening the sheet, nothing written
   back), GitHub (GitHub's remote MCP server, pasted fine-grained token or the gh
@@ -649,13 +661,13 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   (Application Support/whytap/assistant/sources.json, 0600, names only),
   Keychain values (integration.<source>.<NAME>), live clients and statuses.
   MCPClient is hand-written (initialize, paginated tools/list, tools/call, ping,
-  list_changed, cancelled; no sampling/elicitation/roots) over MCPStdioTransport
+  list_changed, cancelled, no sampling or roots) over MCPStdioTransport
   (MCPProcess: NotifyProcess-style group with the parent-death guard on fd 3,
   argv without a shell, environment = allowlisted app variables + login-shell
   PATH + the source's values, never model keys; stderr tail only for a masked
   exit reason) or MCPHTTPTransport (Streamable HTTP, JSON or SSE, session and
-  protocol headers, same-origin redirects only, HTTPS except loopback; static
-  headers, no OAuth yet). Limits: 16 MB per message, results clipped to 24,000
+  protocol headers, same-origin redirects for custom endpoints only, HTTPS
+  except loopback, fixed headers or a personal OAuth credential). Limits: 16 MB per message, results clipped to 24,000
   characters, reads 10 s, sends 60 s, proof 15 s, connect 20 s HTTP / 90 s stdio, idle
   stop 10 min, stop on sleep, at most three restarts in five minutes.
   The user sets access on each connector. New and previously enabled
@@ -668,11 +680,12 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   connector revokes outstanding calls. Late answers are discarded.
   Operation-wide deadlines (MCPDeadline) and cancellation stop the actual
   stdin write, HTTP task or folder read. Whytap attempts a test read when
-  a suitable tool is available.
+  a suitable tool is available on a non-OAuth source.
   SourceRecord offers Ask before sending when ConnectorAction matches
   the name and input schema of a send tool on a custom or imported server.
-  Chat lookup,
-  search, message reads and download_media need no confirmation in this
+  Personal connectors use ConnectorService.matchesAction and acceptsAction
+  to gate a single message, email, page or issue by schema and payload.
+  Chat lookup, search, message reads and download_media need no confirmation in this
   mode. Each send_message or send_file needs one confirmation showing the
   recipient and text or file. Bypass cannot grant it. Disabling Allow file
   edits and commands limits enabled connectors to reads.
@@ -684,8 +697,8 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Once content arrives, file tools, commands, web search, page fetches,
   screen capture and plugin operations close for the rest of the question.
   With one source the Agent may continue reading it. If that source is a
-  Telegram connector with sending enabled, a confirmed send may use the
-  same connector. With several sources, the Agent can only answer.
+  connector with actions enabled, a confirmed action can use only that
+  connector. With several sources, the Agent can only answer.
   Link cards must use addresses returned verbatim (taintedActions).
   The next question starts fresh so a later tool call cannot relay connector
   data from conversation history. Nothing in this path logs.
@@ -3524,7 +3537,8 @@ Details: `docs/hotkey.md` and
    Mac speech model's download from Hugging Face when the user asks for it, providers
    and monitoring sources the user configured (including their credential store),
    notification sources accessed by user-configured local scripts, MCP servers the
-   user connected as Agent sources (and what their local processes reach), calendar providers
+   user connected as Agent sources (and what their local processes reach),
+   the OAuth and Slack Web API endpoints of personally connected services, calendar providers
    explicitly connected by the user (Google, Microsoft and Zoom), direct agent provider
    traffic, public OpenRouter model-author artwork (without keys or user content),
    optional Tavily search queries/usage checks and requested tool destinations, the model catalogs and free key checks of providers the user added
@@ -3609,8 +3623,8 @@ Details: `docs/hotkey.md` and
    .project-docs/decisions/2026-10-21-whytap-link-hotkeys.md
 8. **No model output alone authorizes a connector send.** `source_call`
    and `source_batch` use the same `SourcesController.callRead` checks.
-   Telegram sends require Ask before sending, actions enabled and an
-   explicit decision on that recipient and payload, even in Bypass mode.
+   Connector actions require Ask before sending, actions enabled and an
+   explicit decision on that destination and payload, even in Bypass mode.
    After reading connector data the Agent cannot transfer it to a different
    connector or a web search. Mixed results allow only an answer. WHY:
    .project-docs/decisions/2026-11-26-agent-sources.md,

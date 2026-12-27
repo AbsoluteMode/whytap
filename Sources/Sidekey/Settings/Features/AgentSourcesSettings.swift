@@ -53,15 +53,15 @@ struct AgentSourcesSection: View {
                     Text("Built in").font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
                 }
                 MacRowSeparator()
-                MacRow(title: "Set up with Claude Code or Codex",
-                       subtitle: "Paste the prompt into your coding agent and tell it what to connect.") {
-                    MacButton(title: copier.copied ? "Copied" : "Copy prompt", style: .primary) {
-                        copier.copy(Self.setupPrompt)
-                    }.fixedSize()
+                MacRow(title: "Add directly", subtitle: "Email, calendars, chats, project tools, folders and MCP servers.") {
+                    MacButton(title: "Add connector…", style: .primary) { adding = true }.fixedSize()
                 }
                 MacRowSeparator()
-                MacRow(title: "Add directly", subtitle: "GitHub, Jira, a folder or an MCP server.") {
-                    MacButton(title: "Add connector…") { adding = true }.fixedSize()
+                MacRow(title: "Set up with Claude Code or Codex",
+                       subtitle: "Paste the prompt into your coding agent and tell it what to connect.") {
+                    MacButton(title: copier.copied ? "Copied" : "Copy prompt") {
+                        copier.copy(Self.setupPrompt)
+                    }.fixedSize()
                 }
             }
             Text(Self.footnote)
@@ -196,6 +196,19 @@ struct SourceRow: View {
 
     static let sendingNote = "The Agent can read and download without asking. You confirm each message or file before it’s sent, even in Bypass mode."
 
+    private var confirmationNote: String {
+        guard allowActions else { return "Read only while “Allow file edits and commands” is off." }
+        let item: String
+        switch record.service {
+        case .gmail: item = "outgoing email"
+        case .slack: item = "outgoing message"
+        case .linear, .jira: item = "new issue"
+        case .notion: item = "new page"
+        default: return Self.sendingNote
+        }
+        return "The Agent can read without asking. You confirm each \(item), even in Bypass mode."
+    }
+
     private var needsValue: Bool {
         if case .needsValue = status { return true }
         return false
@@ -208,7 +221,7 @@ struct SourceRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             MacRow(title: record.name, subtitle: subtitle) {
-                Image(systemName: Self.symbol(record.kind))
+                Image(systemName: record.service?.settingsSymbol ?? Self.symbol(record.kind))
                     .font(.system(size: 14))
                     .foregroundStyle(MacSettingsTheme.text2)
                     .frame(width: 22)
@@ -227,15 +240,15 @@ struct SourceRow: View {
                 }
             }
             if record.access == .askBeforeSending && record.supportsSending {
-                Text(allowActions ? Self.sendingNote : "Read only while “Allow file edits and commands” is off.")
+                Text(confirmationNote)
                     .font(.system(size: 11.5))
                     .foregroundStyle(MacSettingsTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 12)
             }
-            if needsValue || editCredentials {
-                ConnectorCredentials(controller: controller, record: record, editing: $editCredentials)
+            if record.service == nil && (needsValue || editCredentials) {
+                ConnectorCredentialFields(controller: controller, record: record, editing: $editCredentials)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 12)
             }
@@ -246,6 +259,9 @@ struct SourceRow: View {
 
     private var subtitle: String {
         let origin = record.importedFrom.map { "From \($0) · " } ?? ""
+        if record.service != nil && needsValue {
+            return "Sign-in required. Remove this connector and add it again."
+        }
         if needsValue { return origin + "Credentials required" }
         return origin + status.text
     }
@@ -254,7 +270,7 @@ struct SourceRow: View {
         Menu {
             Button("Check again") { Task { await controller.check(record.id) } }
                 .disabled(!canCheck)
-            if !record.secretNames.isEmpty {
+            if record.service == nil && !record.secretNames.isEmpty {
                 Button("Change credentials…") { editCredentials = true }
                     .disabled(editCredentials)
             }
@@ -283,7 +299,7 @@ struct SourceRow: View {
 }
 
 @MainActor
-private struct ConnectorCredentials: View {
+private struct ConnectorCredentialFields: View {
     @ObservedObject var controller: SourcesController
     let record: SourceRecord
     @Binding var editing: Bool

@@ -29,7 +29,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/NativeAgentProvider.swift
     confirmed_at: 2026-12-23
-related: [2026-11-26-agent-sources.md, 2026-11-27-agent-sources-gated.md, 2026-12-23-native-only-agent.md]
+related: [2026-11-26-agent-sources.md, 2026-11-27-agent-sources-gated.md, 2026-12-23-native-only-agent.md, 2026-12-27-personal-connectors.md]
 ---
 
 # Let coding clients prepare connectors for Whytap Agent

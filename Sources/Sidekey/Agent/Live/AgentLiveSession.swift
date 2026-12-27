@@ -80,8 +80,6 @@ final class AgentLiveSession: ObservableObject {
     private var jobInput: UUID?
     /// The user had already released the key when this job began.
     private var jobReleased = false
-    /// The last hold in which the user said more than a greeting.
-    private var spokenInput: UUID?
     fileprivate struct Addition {
         let text: String
         let snapshot: LiveScreen.Snapshot
@@ -492,14 +490,6 @@ final class AgentLiveSession: ObservableObject {
             guard !phrase.isEmpty, snapshot.share == screen.identity, !LiveSpeech.isHesitation(phrase) else { continue }
             if reviewing { interrupt() }
             let context = LiveSpeech.Context(input: head.input, route: screen.route(), share: snapshot.share, app: snapshot.app)
-            // A hold that begins with "hi" or "listen" goes on. Keep the
-            // words for the next phrase or for key-up. Later in the same
-            // hold they can be an answer or a text to type.
-            if holds(head.input), spokenInput != head.input, LiveSpeech.isGreeting(phrase) {
-                speech.remember(speech.joined(phrase, in: context), in: context)
-                continue
-            }
-            spokenInput = head.input
             if job != nil {
                 add(speech.joined(phrase, in: context), snapshot: snapshot, context: context)
             } else {

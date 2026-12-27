@@ -962,17 +962,17 @@ final class IslandPanel: NSPanel {
     }
 
     /// Install / remove the local Cmd+C / Cmd+A monitor in lockstep with the
-    /// flow store's `answerPanelVisible`. The island panel hosts the answer
+    /// flow store's `answerControlsActive`. The island panel hosts the answer
     /// body now (the legacy `AgentResponsePanel.performKeyEquivalent`
     /// override is gone from the live path), so copy / select-all on the
     /// streamed answer text dispatch through the responder chain here while
     /// the panel is on screen.
     private func subscribeToAgentAnswerEditingMonitor() {
         permissionObservation = agentFlow.responseStoreForViews.$pendingPermission
-            .combineLatest(agentFlow.responseStoreForViews.$approvalFeedback, agentFlow.$answerPanelVisible)
+            .combineLatest(agentFlow.responseStoreForViews.$approvalFeedback, agentFlow.$answerControlsActive)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncApproval() }
-        agentAnswerVisibleCancellable = agentFlow.$answerPanelVisible
+        agentAnswerVisibleCancellable = agentFlow.$answerControlsActive
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] visible in
@@ -986,7 +986,7 @@ final class IslandPanel: NSPanel {
 
     private func syncApproval() {
         let store = agentFlow.responseStoreForViews
-        let prompt = isShown && casePinID == nil && agentFlow.answerPanelVisible ? store.actionablePermission : nil
+        let prompt = isShown && casePinID == nil && agentFlow.answerControlsActive ? store.actionablePermission : nil
         guard approvalKeys.prompt != prompt || (prompt == nil && approvalFocusObservation != nil) else { return }
         if approvalFocusObservation != nil { stopApproval() }
         guard let prompt else { return }
@@ -1248,7 +1248,7 @@ final class IslandPanel: NSPanel {
                 wingGap: IslandFrameLayout.agentWingGap,
                 answerSize: host.agentAnswerSize
             )
-            if zones.answerCloseHotspot.contains(event.locationInWindow) {
+            if agentFlow.answerControlsActive, zones.answerCloseHotspot.contains(event.locationInWindow) {
                 agentCancelFlow()
                 return
             }

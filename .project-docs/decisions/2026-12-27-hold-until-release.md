@@ -1,13 +1,16 @@
 ---
 id: hold-until-release
 type: decision
-title: Key-up ends the spoken request
-summary: While the voice key is held the Agent listens and works on what is clear. A pause or a greeting is not the end. Release means the user has said everything, and the Agent answers, asks or continues.
+title: Voice input and text replies run together
+summary: The Agent answers and works while the user continues speaking. Releasing the key stops audio and leaves only outstanding work.
 status: observed
 tags: [agent, speech, hotkeys, macos]
 canonical_for: [agent-hold-turn-taking]
 verified_at: 2026-12-27
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-27 the user asked for a live conversation with voice input and text output. They expect a presence check to get a visible reply while the key is still down.
+    confirmed_at: 2026-12-27
   - type: user-confirmed
     reference: On 2026-12-27 the user clarified that the Orb must keep moving with speech and show transcription throughout a hold. The Agent works from arriving context without taking the interface. At release it finishes outstanding work and ends the session.
     confirmed_at: 2026-12-27
@@ -38,46 +41,31 @@ sources:
 related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md]
 ---
 
-# Key-up ends the spoken request
+# Voice input and text replies run together
 
 ## Context
 
-A pause of 420 ms ends a phrase, so an early command can start while the
-user keeps talking. The app also took that pause for the end of a turn. A
-lone “hello” became a finished request and was answered at once. Each
-pause also switched the ring from recording to thinking. Releasing the key
-after half a request showed an error instead of a question.
-
-Even with key state in the request, the first response or plan opened
-the answer panel. The Orb also read the ordinary dictation meter while
-Live used its own microphone. The user reported losing the interface
-as soon as the Agent replied.
+A pause of about 420 ms lets the recognizer finish a phrase while the
+user continues holding the key. Originally an answer replaced the Orb
+and transcript. Keeping the entire answer hidden until release then made
+even a direct presence check look unanswered.
 
 ## Decision
 
-While the key is held:
-
-- Start clear tasks and process complete questions in the background.
-  Keep the recording surface through partial results, plans and replies.
-  An unanswered permission stays pending and cannot receive a shortcut.
-- Keep a greeting or a call for attention that opens the hold. Send it with
-  the next phrase. Later in the same hold the word can be an answer or a
-  text to type, so it is delivered at once.
-- Do not show a question back before any work was done. Remember the words
-  and ask after release. This can cost one more model request.
+- Give confirmed phrases to the Agent, including an opening greeting.
+  Questions, replies, plans and errors can appear while the user speaks.
+  The model can wait for an incomplete thought or ignore an aside.
+- Keep the recording strip and Orb visible beside the reply. Only the
+  recording owns the shortcut during a hold. Approval controls and answer
+  shortcuts wait for release. Releasing cannot approve anything.
 - Drive the Orb from the Live mic. Computer Use keeps its blue tint.
   The visible transcript joins the end of confirmed speech and the latest
   hypotheses in microphone order. It never serves as an instruction.
 
-Key-up means that the user has said everything. Deliver whatever still
-waited for more words. The Agent acts on it, answers or asks one short
-question. If the key comes up while the model decides to wait, tell it so
-in the same turn. No additional request is needed for completed work.
-Show answers, errors and pending approvals after release. A verified
-action with no other result gets the usual completion check.
-
-A greeting that opens a new hold leaves a running task alone until the
-request or key-up follows.
+Releasing the key closes the microphone and drains pending speech once.
+If the model was waiting for an unfinished request, it can now finish
+or ask for clarification. Completed work needs no extra model request.
+A verified action with no other result gets the usual completion check.
 
 ## How the model knows
 
@@ -95,8 +83,8 @@ pause only moves the problem and slows every command.
 
 ## Checks
 
-Tests drive the session, the controller and the provider loop with a
-stubbed network: a greeting alone, with more words, in a new hold beside a
-running task and without a key, half a request, a question back, and key-up
-during the decision. They also check that the ring never leaves recording
-in these cases. A real microphone and paid models need an interactive check.
+Tests use a simulated microphone and a stubbed model. The first answer
+arrives during the next phrase. Both the answer and the partial transcript
+are visible, the microphone opens once and the answer shortcuts remain
+inactive. Other tests cover an unfinished phrase, an approval, a clarification,
+a correction and release during a model call.

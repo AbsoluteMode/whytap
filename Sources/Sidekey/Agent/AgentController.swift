@@ -525,14 +525,11 @@ final class AgentController: ObservableObject {
 
     // MARK: - Island answer-panel hotkey lifecycle (Task 10)
 
-    /// Mirrors the flow store's `answerPanelVisible` into the answer-panel
-    /// hotkeys (⌥Q close + useful-links family). Registered when the panel
-    /// appears, torn down when it goes away — exactly the show/close
-    /// lifecycle `AgentResponsePanel` ran, but keyed off the store so the
-    /// island answer view needs no NSPanel host. No-op without an island flow.
+    /// Register close and link shortcuts only when the reply owns controls.
+    /// A reply alongside ongoing speech leaves the recording in control.
     private func bindAnswerPanelHotkeyLifecycle() {
         guard let islandAgentFlow else { return }
-        answerPanelVisibleCancellable = islandAgentFlow.$answerPanelVisible
+        answerPanelVisibleCancellable = islandAgentFlow.$answerControlsActive
             .removeDuplicates()
             .sink { [weak self] visible in
                 guard let self else { return }
@@ -562,7 +559,7 @@ final class AgentController: ObservableObject {
                                                recordingShortcut: flags.3, pinned: pin != nil)
         }
         escapeCloseLifecycleCancellable = Publishers.CombineLatest(
-            islandAgentFlow.$answerPanelVisible, answerOwnsEscape
+            islandAgentFlow.$answerControlsActive, answerOwnsEscape
         )
             .map { answerVisible, ownsEscape in answerVisible && ownsEscape }
             .removeDuplicates()

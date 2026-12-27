@@ -64,6 +64,9 @@ final class IslandAgentFlowStore: ObservableObject {
     }
     @Published private var recordingTextWidth: CGFloat = 0
     @Published private(set) var answerPanelVisible = false
+    /// A visible reply can share the screen with the mic. While the key is
+    /// held, the recording keeps its controls and the reply takes no keys.
+    @Published private(set) var answerControlsActive = false
     /// True only while the `.acting` wing belongs to an AGENT execution
     /// (`phase != .idle`), never a Drop's `.finishing`/`.verifying`/`.inserting`
     /// `.acting` (those run with the agent `phase == .idle`). Drop and agent
@@ -183,7 +186,6 @@ final class IslandAgentFlowStore: ObservableObject {
         heldTranscript = held ? "" : nil
         if held {
             activeSourceIsGoogle = false
-            answerPanelVisible = false
             recordingTextWidth = 0
         }
         refreshFromResponseStore()
@@ -276,7 +278,7 @@ final class IslandAgentFlowStore: ObservableObject {
             // through idle.) A Live voice follow-up is the same conversation.
             // Leave the close control and the prior query attached while
             // the existing ring indicates that the microphone is active.
-            if newPhase != .voiceRecording || responseStore.currentLiveCard == nil {
+            if heldTranscript == nil && (newPhase != .voiceRecording || responseStore.currentLiveCard == nil) {
                 answerPanelVisible = false
                 queryText = ""
             }
@@ -411,9 +413,10 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Re-reads the response store (also wired to objectWillChange).
     func refreshFromResponseStore() {
         if heldTranscript != nil {
-            // Do not publish even a transient true. It arms answer shortcuts
-            // and can give keyboard focus to an otherwise hidden permission.
-            if answerPanelVisible { answerPanelVisible = false }
+            // Keep the output beside the transcript. An approval still needs
+            // its own controls and cannot accept the held shortcut as consent.
+            let show = hasAnswerContent && responseStore.displayedPermission == nil
+            if answerPanelVisible != show { answerPanelVisible = show }
         } else if responseStore.displayedPermission != nil || hasAnswerContent {
             // A terminal event (`done` / `error`) drives the controller
             // to `.idle` synchronously, so the deferred refresh that carries
@@ -450,6 +453,8 @@ final class IslandAgentFlowStore: ObservableObject {
     }
 
     private func recompute() {
+        let controls = answerPanelVisible && heldTranscript == nil
+        if answerControlsActive != controls { answerControlsActive = controls }
         if completionTask != nil, phase != .idle || dropPhase != .idle || answerPanelVisible || !responseStore.actionCompleted {
             completionTask?.cancel()
             completionTask = nil

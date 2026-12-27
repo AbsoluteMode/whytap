@@ -245,7 +245,8 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 
 During a hold, keep the Orb and the scrolling transcript visible across
 pauses, work, approvals and replies. Use the Live microphone level for
-movement. After release, show the result or pending approval.
+movement. Show answers and plans alongside the input as they arrive.
+Keep answer shortcuts and pending approval controls off until release.
 
 Computer Use changes one thing on screen. The existing Agent ring turns
 blue while the Agent has control of the Mac. It keeps its size, position,

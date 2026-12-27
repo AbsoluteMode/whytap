@@ -132,7 +132,7 @@ Modifier glyphs and their VoiceOver pronunciations live on
 Hold the voice shortcut to talk to Whytap Agent. Pause briefly after
 each command. It can run while you keep holding the key. Speak again to
 steer the task or continue the conversation. The Orb and transcript stay
-visible throughout the hold. After release you can read two answers
+visible throughout the hold. As you speak you can read two answers
 together. Say “Hide the first answer” to dismiss just that
 card. An aside can pass without a reply. Releasing closes the mic
 and finishes only the last unfinished phrase. Work can continue.

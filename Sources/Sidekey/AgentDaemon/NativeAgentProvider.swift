@@ -506,13 +506,8 @@ final class NativeAgentProvider: CLIProvider {
                 completion = nil
             }
             if let final = completion {
-                // A question back would cut off a user who still holds the
-                // key. The same words return with key-up, or with more words.
-                if final.status == .needs_clarification, options.liveTurn?.keyHeld == true, toolCount == calls.count,
-                   !actionsAttempted, !requestedView, !planning, searchCount == 0 {
-                    continuation.yield(.keepListening(.unfinished))
-                    return
-                }
+                // A clarification is a real reply. Only explicit keep_listening
+                // leaves an unfinished thought to join with later speech.
                 let prompt = prompt + (options.liveTurn?.consumed ?? "")
                 // A click is never a delivery receipt. Allow one verification
                 // step even if the model tried to finish immediately.

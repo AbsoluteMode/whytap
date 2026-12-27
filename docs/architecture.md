@@ -2978,8 +2978,11 @@ does not block actions. The text shortcut uses the same native turn machinery. T
 Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
 IslandAgentFlowStore keeps a separate recording surface for the whole
 hold. Its ticker follows the last 140 characters of the ordered transcript.
-The response store continues to consume events and save history. The panel
-and its shortcuts stay closed until release, even for a pending approval.
+Confirmed greetings and questions go to the Agent during the hold.
+The response store presents text, plans and clarification questions as
+they arrive. The answer panel can be visible while answerControlsActive
+is false. Close and link shortcuts, keyboard focus and pending approval
+controls stay with their usual owners until the voice key is released.
 VoiceOrbView reads the Live microphone level on animation ticks and tints
 the Orb blue only while the screen has a computer control grant.
 After the final speech drains, NativeAgentModel updates the key state in
@@ -2992,7 +2995,7 @@ only within the same input, route, share and app. NativeAgentProvider can
 end spoken input with keep_listening before any tool or search. A silent
 turn neither starts a local history row nor appends a conversation pair.
 AskResponseStore defers replacing a result until the first material event.
-LiveAnswerStack reuses the existing renderer for two cards after release.
+LiveAnswerStack reuses the existing renderer for two cards during and after speech.
 LiveCardContext samples visibility in AppKit
 and passes temporary references after the stable prompt. Only IDs offered
 for this conversation can be dismissed on a valid terminal reply.

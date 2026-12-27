@@ -78,7 +78,8 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   give another command, correct the current task or ask about the result.
   The Agent replies in text and keeps the conversation and working object.
 - While you hold the key, the Orb moves with your voice and the transcript
-  keeps scrolling. The Agent can work through pauses in the background.
+  keeps scrolling. Ask “Hello, are you there?” and keep talking. The reply
+  appears beside your words as soon as it arrives.
 - Release when you have said everything. Whytap closes the microphone and
   passes on any remaining words once. The Agent finishes outstanding work
   and ends the session. Hold again to resume the conversation.
@@ -87,9 +88,9 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
 
 Pause between thoughts. Whytap ignores common hesitation sounds. The
 Agent can wait for the rest of a sentence or stay quiet for an aside.
-It asks questions back only after you release the key.
-Answers, plans and approval cards appear after release. A check mark
-confirms a completed action with no other result.
+It can answer, show a plan or ask for details while you speak. Release
+the key to use answer shortcuts or review a pending approval. A check
+mark confirms a completed action with no other result.
 Two results can stay on screen together. Try “Why 700?”
 to keep the amount and see the calculation, then “Hide the first answer”.
 The Agent can also dismiss a result you acknowledged or replaced. Closing

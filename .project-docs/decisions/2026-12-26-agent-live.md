@@ -142,7 +142,7 @@ to the Agent. An aside contributes no text. Delay the answer reset and history r
 a material event arrives. Never suppress a tool failure or a permission.
 
 During a hold the recording ticker owns partial speech. Keep completed
-answers in two separate cards for key-up. The app owns their IDs, conversation
+answers beside it in two separate cards as they arrive. The app owns their IDs, conversation
 scope, ordering and presentation. The model can retire a result on a
 valid terminal call, including a silent acknowledgement. A view on
 screen is evidence of presentation only. Never infer reading from time.

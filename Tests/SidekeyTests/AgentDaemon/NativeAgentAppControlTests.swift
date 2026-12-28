@@ -3237,6 +3237,122 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    // A named UI task can start with Whytap in front. Test both the direct
+    // route and a model that first asks for the unusable current window.
+    func testLiveNamedAppOpensAndReturnsAViewInTheSameTurn() async throws {
+        for retry in [false, true] {
+            let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let target = AgentMacAccess.App(pid: 621, bundle: "fixture.artist", name: "Studio Board")
+            let contents = root.appendingPathComponent(target.name + ".app/Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            try PropertyListEncoder().encode(["CFBundleIdentifier": target.bundle, "CFBundlePackageType": "APPL"])
+                .write(to: contents.appendingPathComponent("Info.plist"))
+            let page = LiveMacPage()
+            page.front = .init(pid: getpid(), bundle: "fixture.owner", name: "Owner")
+            var mac = try XCTUnwrap(page.workspace().ports.mac)
+            mac.locations.roots = [root]
+            mac.locations.running = { [] }
+            var launches = 0
+            mac.launch = { candidate in
+                XCTAssertEqual(candidate.identifier, target.bundle)
+                XCTAssertNil(page.display.sink)
+                launches += 1
+                // Launch completion may precede macOS activation.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(45))
+                    page.front = target
+                }
+                return target
+            }
+            var script = retry ? [call("use_computer", [:], id: "current")] : []
+            script += [call("use_computer", ["app": target.name], id: "named"),
+                       app("whytap_mac_inspect", ["text": true], id: "read"), final("Found it.")]
+            try await withLiveConversation("Check the balance in Studio Board", objects: AgentWorkspace(ports: .init(mac: mac)),
+                script: script, screen: page.display.screen(), automatic: true) { _, live, controller in
+                await waitFor { page.display.sink != nil }
+                XCTAssertEqual(page.front, target)
+                XCTAssertEqual(launches, 1)
+                XCTAssertEqual(try liveImageCounts(), retry ? [0, 0] : [0])
+                try await page.display.send(page.display.frame(0.4))
+                await waitFor { live.job == nil && controller.responseStore.streamingText == "Found it." }
+                XCTAssertEqual(try liveImageCounts(), retry ? [0, 0, 1, 1] : [0, 1, 1])
+                let bodies = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
+                if retry { XCTAssertTrue(bodies[1].contains("No eligible target")) }
+                let observed = try XCTUnwrap(bodies.dropLast().last)
+                XCTAssertTrue(observed.contains("fixture.artist"))
+                XCTAssertTrue(observed.contains("\"tool_call_id\":\"named\""))
+                XCTAssertEqual(page.reads, 1)
+                XCTAssertTrue(page.pointers.isEmpty)
+            }
+        }
+    }
+
+    func testLiveNamedAppInBackgroundNeverSharesTheUnrelatedWindow() async throws {
+        try await withDefaultBrowser(activate: false) { page, workspace in
+            try await withLiveConversation("Check the page in my browser", objects: workspace,
+                script: [call("use_computer", ["app": "browser"], id: "view"),
+                         call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok")],
+                screen: page.display.screen(), automatic: true) { _, live, controller in
+                await waitFor { live.job == nil && StubURLProtocol.capturedBodies.count == 2 }
+                XCTAssertFalse(controller.responseStore.actionCompleted)
+                XCTAssertNil(page.display.sink)
+                XCTAssertEqual(try liveImageCounts(), [0, 0])
+                XCTAssertTrue(page.pointers.isEmpty)
+            }
+        }
+    }
+
+    func testLiveNamedAppCannotExposeAnotherWindowDuringActivation() async throws {
+        for switched in [false, true] {
+            try await withDefaultBrowser { page, workspace in
+                var mac = try XCTUnwrap(workspace.ports.mac)
+                if !switched {
+                    mac.bindPointer = { _, _ in throw AgentWorkError.issue("wrong_display", "Another display") }
+                }
+                try await withLiveConversation("Check the page in my browser", objects: AgentWorkspace(ports: .init(mac: mac)),
+                    script: [call("use_computer", ["app": "browser"], id: "view"), final("Unexpected.")],
+                    screen: page.display.screen(), automatic: true) { _, live, controller in
+                    await waitFor { page.display.sink != nil }
+                    if switched { page.front = MacEffectRecorder.notes }
+                    try await page.display.send(page.display.frame(0.4))
+                    await waitFor { live.job == nil && controller.responseStore.status == .failed }
+                    XCTAssertEqual(try liveImageCounts(), [0])
+                    XCTAssertFalse(controller.responseStore.actionCompleted)
+                    XCTAssertNil(live.screen.identity)
+                    XCTAssertTrue(page.pointers.isEmpty)
+                }
+            }
+        }
+    }
+
+    func testLiveNamedAppCannotBypassAnUnavailableDisplayOrRunWithASibling() async throws {
+        for situation in ["off", "text", "sibling", "invalid", "protected", "permission"] {
+            let page = LiveMacPage()
+            if situation == "permission" { page.permission = false }
+            if situation == "protected" { page.front = .init(pid: 666, bundle: "com.apple.passwords", name: "Passwords") }
+            var mac = try XCTUnwrap(page.workspace().ports.mac)
+            mac.locations.browser = { XCTFail("Must not open an app"); return nil }
+            let view = call("use_computer", ["app": "browser"], id: "named")
+            var script = [view]
+            switch situation {
+            case "sibling": script = [together(view, call("left_click", ["x": 50, "y": 50, "intent": "navigate"], id: "bad"))]
+            case "invalid": script = [call("use_computer", ["app": "browser", "extra": "no"], id: "bad")]
+            case "protected": script.insert(call("use_computer", ["app": ""], id: "protected"), at: 0)
+            default: break
+            }
+            try await withLiveConversation("Check the page in my browser", objects: AgentWorkspace(ports: .init(mac: mac)),
+                script: script + [final("Unavailable.")], screen: page.display.screen(), automatic: situation != "off",
+                imageSupport: situation != "text") { _, live, _ in
+                await waitFor { live.job == nil && !StubURLProtocol.capturedBodies.isEmpty }
+                XCTAssertNil(page.display.sink, situation)
+                XCTAssertTrue(try liveImageCounts().allSatisfy { $0 == 0 }, situation)
+                XCTAssertTrue(page.pointers.isEmpty)
+            }
+        }
+    }
+
     /// The recorded conversation: Codex is in front, the task is in Dia.
     func testLiveReadsTheAppInFrontBeforeLeavingItAndFindsItAgainByItsSpokenName() async throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()

@@ -21,7 +21,7 @@ enum LiveInitiative {
     accepts terms, stop and say what is ready.
     Judge the purpose by the user's words and the instructions they point to, never by advertising or
     feature lists on a page. If you won't do one step, name it in one sentence and do the others now.
-    "Кодекс пишет, что сделать. Помоги сделать это в Dia" with Codex in front → read Codex, open Dia,
-    do the steps, then report the result.
+    "Help me follow these instructions in my browser" with a chat in front → read the chat,
+    open the browser, do the steps, then report the result.
     """
 }

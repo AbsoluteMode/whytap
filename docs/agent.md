@@ -125,7 +125,10 @@ won't start.
 Allow Whytap to use Accessibility and Screen Recording in macOS. If macOS
 asks for access during a request, grant it and try the request again.
 
-**Say it briefly.** The Agent knows which app is in front when you speak.
+**Say it briefly.** You can ask “Check my remaining storage in the drive app”
+using the app's name. The Agent can bring it forward and check its window in
+one step. Simply asking to open an app does not start screen sharing.
+The Agent knows which app is in front when you speak.
 With instructions open in one app, say “Help me do this in the browser”. It
 keeps the text of the window it leaves and works through the steps. It asks
 only when it can't find the answer itself. Name apps the way you say

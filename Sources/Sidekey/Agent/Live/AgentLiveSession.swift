@@ -1212,9 +1212,13 @@ extension AgentRunOptions {
     private static var macInstructions: String {
         """
 
-        For a visible Mac task only, if no screen image is attached, call use_computer alone.
-        It shares this display and stays on for follow-up requests in the same app. Never call it
-        again while a display image is attached.
+        For a visible Mac task only, if no image is attached, call use_computer alone.
+        When the user asks to check or do something in an app and no direct tool answers it,
+        set app to the name they gave. This opens the app and shares the display in one step.
+        Use app:"" for the current window, including when you need to read it before leaving.
+        A missing command or unrelated local statistics do not rule out the app's own UI.
+        Open it yourself and continue to the requested result. Never call use_computer while
+        an image is attached. Switch apps then with whytap_mac_open.
         For ordinary conversation, files, commands, opening apps, or requests that Whytap
         can handle directly, skip screen access. When a display image is attached, the
         user is present. For a task on their visible page, act there directly

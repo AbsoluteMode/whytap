@@ -32,7 +32,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-27
-related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md]
+related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-28-agent-initiative.md]
 ---
 
 # Review a single action while speaking

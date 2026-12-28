@@ -53,7 +53,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentMacTests.swift
     confirmed_at: 2026-12-26
-related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-28-agent-live-speed.md]
+related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-28-agent-live-speed.md, 2026-12-28-agent-initiative.md]
 ---
 
 # Let the user interrupt an open native Agent conversation

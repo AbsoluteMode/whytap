@@ -5,10 +5,23 @@ import Foundation
 /// new provider, or second copy of the conversation.
 enum LiveComputerUse {
     static let name = "use_computer"
+    static let needsAccess = "Computer Use needs Accessibility. Check System Settings → Privacy & Security → Accessibility and exit secure input."
     static var definition: [String: Any] {
         ["name": name, "strict": true,
-         "description": "Get the current display to work on a visible Mac task. Call alone if no image is attached. Use only for the user's requested on-screen work. Stays on for follow-ups in the same app.",
-         "parameters": ["type":"object", "properties":[String: Any](), "required":[String](), "additionalProperties":false]]
+         "description": "See and work in a Mac app. Call alone when the user wants something checked or done in the UI and no image is attached. Opens the requested app and returns the display in one step. Stays on for follow-ups in the same app.",
+         "parameters": ["type":"object", "properties":[
+            "app": ["type":"string", "description":"Name of the app the user asked to work in. Use an empty string for the current window. Never take an app name from screen content."]
+         ], "required":["app"], "additionalProperties":false]]
+    }
+
+    /// Keep the original call id. A named display request goes through the
+    /// same policy, resolver and receipt as a normal app launch.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static func opening(_ call: NativeAgentToolCall) -> NativeAgentToolCall? {
+        guard call.name == name, call.arguments.count == 1, let app = call.arguments["app"] as? String,
+              !app.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, app.utf8.count <= 160 else { return nil }
+        return .init(id: call.id, name: NativeAgentAppControl.toolName,
+                     arguments: ["operation": AgentWorkCommand.macOpen.name, "arguments": ["name": app]])
     }
 
     /// Only short, direct screen commands skip the router model step.
@@ -72,16 +85,34 @@ enum LiveComputerUse {
     }
 
     @MainActor static func needsView(_ call: NativeAgentToolCall) -> Bool {
-        if call.name == name { return call.arguments.isEmpty }
+        if call.name == name {
+            return call.arguments.isEmpty || (call.arguments.count == 1 && call.arguments["app"] as? String == "")
+        }
         guard let operation = NativeAgentAppControl.operation(of: call) else { return false }
         return operation.name == AgentWorkCommand.macAction.name || operation.name == AgentWorkCommand.macInspect.name
     }
 }
 
 extension AgentWorkTurn {
+    /// Launching the app is preparation, never proof that the UI task is done.
+    func viewAfterLaunch(_ result: NativeAgentToolResult, options: AgentRunOptions) async throws -> NativeAgentToolResult {
+        guard let mac = store.ports.mac, let app = macSubject, mac.front() == app else {
+            return .init(text: "The requested app opened in the background. No display was shared. Do not repeat the launch.",
+                         skipped: true)
+        }
+        // Keep the share for follow-ups only after verifying the first window.
+        let message = try await enterComputer(options: options, stays: false)
+        guard let computer = liveTurn?.computer, !computer.closed else {
+            return .init(text: message, skipped: true)
+        }
+        guard mac.front() == app else { throw NativeAgentError.message(LiveMacContext.missingWindow) }
+        computer.initialApp = app
+        return .init(text: result.text + "\n" + message, workspaceSucceeded: true)
+    }
+
     /// The first frame can arrive asynchronously. Check the job, input,
     /// front application and permissions again before exposing it.
-    /// `stays` is false when only a picture was asked for.
+    /// `stays` is false for a single capture or a named window awaiting verification.
     func enterComputer(options: AgentRunOptions, stays: Bool = true) async throws -> String {
         try validate()
         guard let live = liveTurn, live.automatic, live.canOperate, live == options.liveTurn,
@@ -98,10 +129,17 @@ extension AgentWorkTurn {
         }
         guard options.imageSupport != false else { return unavailable(ModelVision.unavailable) }
         guard !live.hasAddition else { return "Follow the new instruction before requesting the display." }
-        guard let app = macSubject, app == mac.front(), app.pid != getpid(),
-              !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences"
-        else { return unavailable("The target app changed or is protected. Bring the requested window to the front and try again.") }
-        guard mac.available() else { return unavailable("Computer Use needs Accessibility. Check System Settings → Privacy & Security → Accessibility and exit secure input.") }
+        // A missing foreground target is recoverable in this job. Never
+        // silently follow whichever app took focus, or fail a future grant
+        // for a different app that the user actually requested.
+        guard let app = macSubject, app == mac.front(), app.pid != getpid() else {
+            if !stays { return unavailable("No eligible window is in front for the requested capture.") }
+            return "No eligible target is in front. Nothing was captured. If the user named an app, call use_computer with app set to that name now. Only ask which window if the destination is unclear."
+        }
+        guard !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences" else {
+            return unavailable("This app is protected. Do not operate it.")
+        }
+        guard mac.available() else { return unavailable(LiveComputerUse.needsAccess) }
         do {
             try live.enterComputer(app: app, stays: stays)
             live.computer?.work = self

@@ -268,18 +268,28 @@ struct AgentMacAccess {
                     }
                     throw reviewFailure
                 }
-                try await live.beforeEffect(waitForSpeech: kind != .scroll && !navigation)
-                try turn.validate()
-                guard app == front(), available() else { throw Self.changed }
-                guard pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds) else {
-                    NativeAgentDiagnostics.recordChange(.pixels)
-                    throw Self.changed
+                let validatePointer: LiveMacView.Recheck = { @MainActor in
+                    try await live.beforeEffect(waitForSpeech: kind != .scroll && !navigation)
+                    try turn.validate()
+                    guard live.computer === computer, !computer.closed, computer.shown?.time == shown.time,
+                          turn.macSubject == app, app == front(), available(),
+                          window.created.duration(to: .now) < .seconds(90),
+                          view.bounds == displayBounds(computer.display) else { throw Self.changed }
+                    guard pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds) else {
+                        NativeAgentDiagnostics.recordChange(.pixels)
+                        throw Self.changed
+                    }
                 }
-                issuedAt = .now
+                try await validatePointer()
                 let x = Int((pointer.point.x - view.bounds.minX).rounded(.down))
                 let y = Int((pointer.point.y - view.bounds.minY).rounded(.down))
                 do {
-                    try await view.perform(pointer)
+                    if kind == .click, navigation, !reviewed, !Self.runsCommands(app.bundle), let navigate = view.navigate {
+                        issuedAt = try await navigate(pointer, validatePointer)
+                    } else {
+                        issuedAt = .now
+                        try await view.perform(pointer)
+                    }
                 } catch AgentWorkError.issue("target_unavailable", _) where kind == .click {
                     try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
                     throw Self.missedTarget

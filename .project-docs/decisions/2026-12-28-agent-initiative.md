@@ -9,6 +9,18 @@ canonical_for: [agent-initiative, agent-app-names, agent-left-window-text, agent
 verified_at: 2026-12-28
 sources:
   - type: user-confirmed
+    reference: On 2026-12-28 the user requested app-independent opening and same-turn recovery for named tasks, plus local rechecks of cancelled navigation clicks.
+    confirmed_at: 2026-12-28
+  - type: repository
+    reference: Sources/Sidekey/Agent/Live/LiveComputerUse.swift
+    confirmed_at: 2026-12-28
+  - type: repository
+    reference: Sources/Sidekey/Agent/Live/LiveMacContext.swift
+    confirmed_at: 2026-12-28
+  - type: repository
+    reference: Tests/SidekeyTests/AgentDaemon/LivePointerRecheckTests.swift
+    confirmed_at: 2026-12-28
+  - type: user-confirmed
     reference: On 2026-12-28 the user said the Agent should be more proactive and that explaining what is required takes too long.
     confirmed_at: 2026-12-28
   - type: user-confirmed
@@ -72,8 +84,7 @@ carries exact names and values.
 An exact file name still wins. Without one, compare the names that an
 installed or running app declares: its display name, bundle name and the last
 part of its bundle ID. Common words such as “chat” or “notes” in a bundle ID
-do not count. Cyrillic and Latin spellings of the same name share a key, so
-«Кодекс» finds Codex and «Диа» finds Dia. A partial name never matches. Helpers
+do not count. Cyrillic and Latin spellings of the same name share a key. A partial name never matches. Helpers
 inside another app are skipped. The usual checks of the bundle still apply.
 
 One match opens. Several return their names. With none, the result lists the
@@ -81,6 +92,23 @@ open apps, front one first and without password managers, and the model
 may pick the obvious one or ask. This replaces the earlier rule that a named
 app needs an exact match. An unknown name did not touch anything, so it leaves
 the step open rather than failed.
+
+## Opening the requested app and seeing it
+
+In a later run Whytap itself was in front. Asking for that screen failed,
+and the failure blocked further attempts in the same request. It took two
+more user prompts to open the app and check a value.
+
+For a UI task with no screen attached, the model can give `use_computer`
+the app name from the user's request. Whytap runs the regular `mac_open`
+operation with its usual authorization and name checks. It waits for
+activation and verifies the window on the shared display before sending
+the first frame. The launch alone cannot confirm the task. A request to
+open an app alone still needs no screen.
+
+An empty name means the current window. If Whytap is in front, the target
+is missing or another app took focus, the model can still give a name in
+this turn. Protected apps and permission failures still stop access.
 
 ## Finish what was asked
 
@@ -106,7 +134,7 @@ Use with the first request. Quoted and negated phrases do not.
 More initiative needs a firmer stop. `left_click` takes the intents `pay`
 and `delete` beside `send` and `publish`. Each shows the same one-use card,
 also with Bypass. The control's own label overrides the model, so a button
-called Pay or «Удалить» needs the card even when the model calls it
+called Pay or Delete needs the card even when the model calls it
 navigation. Rows, links and tabs with such a name only open something and
 take their class from the model. An icon without a label also depends on the
 model. These words are a safety net and not a list of every risky button.
@@ -127,6 +155,15 @@ payment or a deletion, must be the same element. These are reads before the inpu
 
 The cause is likely and not proven. The local log now records which check
 stopped a click, without labels, coordinates or text.
+
+The later run recorded a focus change and a replaced element. Each cancelled
+click cost another model request. For navigation to a named control, Whytap
+can wait for the original element to return or for focus to settle between
+passive containers in the same window. Delayed checks repeat after 50, 100
+and 160 ms. They revalidate the live request, window, pixels, focus, original
+element and frame, and check for intervening input. A field, a submission,
+a reviewed action or a command app cannot use this recovery. The click is
+issued once outside the loop.
 
 ## Checks
 

@@ -167,6 +167,9 @@ extension AgentMacAccess {
         if !standalone { await readBeforeLeaving(turn, for: candidate) }
         try await turn.liveTurn?.beforeEffect(waitForSpeech: false)
         try turn.validate()
+        guard turn.liveTurn?.hasAddition != true else {
+            throw AgentWorkError.issue("updated_instruction", "Nothing was opened. Apply the user's latest direction first.")
+        }
         let title = candidate.url.deletingPathExtension().lastPathComponent
         turn.liveTurn?.progress("Opening \(title)…")
         let issuedAt = ContinuousClock.now
@@ -183,7 +186,8 @@ extension AgentMacAccess {
         // The launch completion and foreground transition are independent.
         // Never report a background process as the new front window.
         let limit = ContinuousClock.now.advanced(by: .milliseconds(750))
-        while front() != app, .now < limit, standalone || turn.liveTurn?.usingMac == true {
+        while front() != app, .now < limit, standalone || turn.liveTurn?.canOperate == true {
+            if turn.liveTurn?.hasAddition == true { break }
             try await Task.sleep(for: .milliseconds(30))
             try turn.validate()
         }

@@ -3049,6 +3049,12 @@ Launch Services and check the running application's identity.
 LiveMacApps finds an app by the names it declares when no file has the
 spoken name. Without a match the model gets the names of the open apps.
 
+For a UI task, use_computer accepts an app name or an empty string for the
+current window. NativeAgentProvider routes a named request through mac_open
+and preserves the tool call ID. LiveMacContext awaits the first window
+binding before sending the view. An unavailable foreground target leaves
+the named route open within the same job.
+
 LiveInitiative holds the instructions about acting on a short request.
 AgentWorkTurn.spokenIn is the app in front when the user spoke. Before
 mac_open leaves a shared window, AgentMacWindow.page reads its visible
@@ -3075,7 +3081,10 @@ the image. text_user ends the turn in Whytap. A click goes through the same
 authorization and result checks as an inspected control. LiveMacPointer
 checks a proposed point against that image and the current shared display
 before a system-wide hit test. The test looks through Whytap's own windows,
-which the image leaves out, and repeats briefly while a page redraws. Scroll sends a wheel event at the selected
+which the image leaves out, and repeats briefly while a page redraws.
+For unreviewed navigation a passive focus change or a transient replacement
+can trigger a local check of the original control before the single click.
+Scroll sends a wheel event at the selected
 point and checks the next frame for a visible change. Positive dy moves
 down the document and negative dy moves up.
 LiveMacPointer addresses the event to the window under the point. An event

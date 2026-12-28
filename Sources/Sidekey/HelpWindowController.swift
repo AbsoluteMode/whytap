@@ -89,9 +89,9 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: configuration.agentCloseShortcut.contents
             ),
-            HelpHotkeyRowSpec(title: "Agent — accept", detail: "Let the Agent do what its card shows.",
+            HelpHotkeyRowSpec(title: "Agent — allow", detail: "Allow the action once. Hold Option to see both shortcuts.",
                               iconName: "checkmark.circle", prefix: nil, contents: HotkeyConfiguration.agentAccept.contents),
-            HelpHotkeyRowSpec(title: "Agent — cancel", detail: "Refuse what the card shows. The Agent goes on without it.",
+            HelpHotkeyRowSpec(title: "Agent — deny", detail: "Deny the action on the card.",
                               iconName: "xmark.circle", prefix: nil, contents: HotkeyConfiguration.agentDecline.contents),
             // Bare Escape is a fixed (non-configurable) close for the agent
             // answer window. While the window is up, Whytap registers a

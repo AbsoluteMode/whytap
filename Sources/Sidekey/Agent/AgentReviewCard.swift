@@ -197,10 +197,19 @@ struct AgentReviewCard: View {
         let title = allow ? "Allow" : "Deny"
         let shortcut = allow ? HotkeyConfiguration.agentAccept.contents : HotkeyConfiguration.agentDecline.contents
         let button = Button(action: action) {
-            Text(verbatim: title)
-                .font(.system(size: 12.5, weight: .semibold))
-                .frame(width: allow ? 52 : 46, height: 32)
-                .contentShape(Capsule())
+            Group {
+                if active && keys.optionHeld {
+                    HotkeyHintView(contents: shortcut, style: .keycaps, size: .compact)
+                        .environment(\.colorScheme, allow ? .light : .dark)
+                        .fixedSize()
+                        .accessibilityHidden(true)
+                } else {
+                    Text(verbatim: title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+            }
+            .frame(width: allow ? 52 : 46, height: 32)
+            .contentShape(Capsule())
         }
         .buttonStyle(ReviewButtonStyle(kind: allow ? .allow : .deny, focused: focus == (allow ? .allow : .deny),
                                        chosen: feedback?.allow == allow))

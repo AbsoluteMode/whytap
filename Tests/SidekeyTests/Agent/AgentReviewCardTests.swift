@@ -76,7 +76,8 @@ final class AgentReviewCardTests: XCTestCase {
             let keys = AgentApprovalKeys()
             let bridge = IslandHoverHitBridge()
             var result = [Bool]()
-            keys.present(prompt, flags: { [] }) { result.append($0) }
+            var flags: NSEvent.ModifierFlags = []
+            keys.present(prompt, flags: { flags }) { result.append($0) }
             if prompt.isComputerAction { keys.voiceRequestID = prompt.id }
             let ticket = keys.presentation
             let approve = IslandHoverHitTargetID(approval: ticket.uuidString, affirmative: true)
@@ -133,6 +134,24 @@ final class AgentReviewCardTests: XCTestCase {
             XCTAssertEqual(allowFrame.midY, denyFrame.midY, accuracy: 1)
             XCTAssertLessThan(try XCTUnwrap(bridge.targetFrame(details, in: window)).maxX, denyFrame.minX)
             try capture("collapsed")
+            flags = .option
+            try await layout()
+            XCTAssertTrue(keys.optionHeld)
+            XCTAssertEqual(host.fittingSize, size)
+            XCTAssertEqual(bridge.targetFrame(approve, in: window), allowFrame)
+            XCTAssertEqual(bridge.targetFrame(cancel, in: window), denyFrame)
+            try capture("shortcuts")
+            flags = [.command, .option]
+            try await layout()
+            XCTAssertFalse(keys.optionHeld)
+            XCTAssertFalse(keys.handle(keyCode: HotkeyConfiguration.agentAccept.keyCode, flags: flags, repeating: false))
+            flags = []
+            try await layout()
+            XCTAssertFalse(keys.optionHeld)
+            XCTAssertEqual(host.fittingSize, size)
+            XCTAssertEqual(bridge.targetFrame(approve, in: window), allowFrame)
+            XCTAssertEqual(bridge.targetFrame(cancel, in: window), denyFrame)
+            XCTAssertTrue(result.isEmpty)
             try click(details)
             try await layout()
             if prompt == long {

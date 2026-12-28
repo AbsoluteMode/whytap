@@ -249,8 +249,9 @@ movement. Show answers and plans alongside the input as they arrive.
 Keep answer shortcuts off until release. Present approval controls beside
 the transcript. The decision stays in the card and clears promptly.
 Keep one row with the app icon when available, a short English label,
-Deny and Allow. Clicking the name reveals the original details below.
-Keep the buttons in place. Animate the rim when voice confirmation is
+Deny and Allow. Hold Option to replace the labels with ⌥N and ⌥Y
+without moving or resizing the buttons. Click the name to see details.
+Animate the rim when voice confirmation is
 ready. Reduce Motion keeps the rim still.
 
 Computer Use changes one thing on screen. The existing Agent ring turns

@@ -205,7 +205,10 @@ final class AgentApprovalKeys: ObservableObject {
         // modifier state while visible, without installing a keyboard tap.
         sampling = Task { [weak self] in
             while !Task.isCancelled, self != nil {
-                let held = flags().contains(.option)
+                // Only advertise the shortcuts when the same modifiers would work.
+                let held = HotkeyConfiguration.agentDecision(
+                    keyCode: HotkeyConfiguration.agentAccept.keyCode, flags: flags()
+                ) == true
                 if self?.optionHeld != held { self?.optionHeld = held }
                 if self?.armed == false, start.duration(to: .now) >= .milliseconds(500) {
                     self?.armed = true

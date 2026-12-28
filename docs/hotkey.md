@@ -21,7 +21,8 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Revise or extend a verified dictation with Edit enabled | start another Drop within 10 seconds using the same shortcut. The island shows the Drop keys beside Edit, with Hold for hold bindings |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
 | Allow the Agent action on the card, once | <kbd>⌥</kbd> <kbd>Y</kbd> |
-| Refuse the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
+| Deny the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
+| Show both shortcuts on the Agent buttons | Hold <kbd>⌥</kbd> while the card is open |
 | Case — allow one use of a key / decline | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 | Case — allow for the displayed minutes, when available | <kbd>⌥</kbd> <kbd>A</kbd> |
 | Case — delete the selected projects / cancel | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |

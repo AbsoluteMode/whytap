@@ -9,6 +9,12 @@ ART = Path("docs/assets/readme/edge")
 # GitHub adds a sidebar at 768px, leaving a narrower column for the README.
 COMPACT = "(max-width: 639px), (min-width: 768px) and (max-width: 903px)"
 
+INSTALL = (
+    ("dmg", "https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg",
+     "Download the DMG. Open it and drag Whytap to Applications."),
+    ("brew", "docs/install.md#install-with-homebrew", "Homebrew installation command"),
+)
+
 STEPS = (
     ("Set up speech", ("Choose *API keys* for a provider", "or *On this Mac* to work offline", "on Apple Silicon.")),
     ("Allow access", ("Enable *Keyboard control* to", "insert text and *Microphone*", "to record your voice.")),
@@ -151,7 +157,77 @@ def guide(compact):
     return "\n".join(parts) + "\n</svg>\n"
 
 
+def install_button(method, compact):
+    """The DMG shows the drag gesture. Homebrew opens the copyable command."""
+    dmg = method == "dmg"
+    w, h = (160, 58) if compact else (340, 64)
+    # Each link occupies half a line. Inset only the edges facing each other.
+    gap = 4 if compact else 5
+    label = ("DMG" if compact else "Download DMG") if dmg else "Homebrew"
+    arrow = ("M0 -8V3M-5 -2L0 3L5 -2M-8 4V7Q-8 9 -6 9H6Q8 9 8 7V4"
+             if dmg else "M-6 6L6 -6M-5 -6H6V5")
+    if dmg:
+        left = """
+  <rect x="-42" y="-15" width="30" height="30" rx="7.5" class="ink"/>
+  <circle cx="-27" r="9.2" stroke-width="4" opacity=".23"/>
+  <circle cx="-27" r="9.2" stroke-width="1.8" class="bright"/>
+  <path d="M-6 0H6" stroke-dasharray="1 3"/><path d="M3 -3L6 0L3 3"/>"""
+        symbol = """
+  <path class="ink" d="M-17 11V-11Q-17 -14 -14 -14H-6L-2 -10H13Q16 -10 16 -7V11Z"/>
+  <path fill="url(#lines)" d="M-17 11L-14 -4Q-14 -6 -11 -6H16Q19 -6 18 -3L16 11Q16 13 13 13H-14Q-17 13 -17 11Z"/>
+  <path class="bright" stroke-width="1.8" d="M-4 8L2 -2M0 -2L6 8M-6 5H7"/>"""
+    else:
+        left = """
+  <rect x="-37" y="-16" width="44" height="33" rx="5" class="ink"/>
+  <path d="M-37 -7H7M-32 -11.5H-31M-27 -11.5H-26M-22 -11.5H-21"/>
+  <path class="bright" d="M-28 -1L-23 4L-28 9M-18 9H-11" stroke-width="1.7"/>"""
+        symbol = """
+  <path stroke-width="2" d="M8 -6H14Q18 -6 17 -2L16 5Q15 9 9 9"/>
+  <path class="ink" d="M-13 -8H10L9 12Q9 15 6 15H-9Q-12 15 -12 12Z"/>
+  <path fill="url(#lines)" d="M-12 -4H9V11H-12Z"/>
+  <path class="bright" d="M-7 0V8M-2 -1V8M3 0V8"/>
+  <path class="ink bright" d="M-14 -6Q-18 -12 -11 -13Q-9 -20 -2 -16Q4 -20 7 -14Q15 -14 11 -6Q8 -3 5 -6Q3 -8 0 -6Q-3 -4 -6 -6L-7 -3Q-10 1 -11 -4Z"/>"""
+    art_x = (32 if dmg else 23) if compact else 62
+    label_x = (63 if dmg else 46) if compact else 123
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w+gap}" height="{h+4}" viewBox="{0 if dmg else -gap} 0 {w+gap} {h+4}">
+<style>
+  svg {{color:#7052ae}}
+  .face {{fill:{"#f0ebff" if dmg else "#faf9fc"};stroke:{"#cfc2f2" if dmg else "#e0dfe8"}}}
+  .ink {{fill:{"#ece5ff" if dmg else "#f0ecfa"}}}
+  .bright {{stroke:#492988}}
+  text {{fill:#28203e;font:600 {14 if compact else 17}px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.3px}}
+  @media (prefers-color-scheme:dark) {{
+    svg {{color:#b9a7f4}}
+    .face {{fill:{"#26213f" if dmg else "#1b1a29"};stroke:{"#54457e" if dmg else "#39364e"}}}
+    .ink {{fill:#292440}}
+    .bright {{stroke:#f0eaff}}
+    text {{fill:#f4f0ff}}
+  }}
+</style>
+<defs><pattern id="lines" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+  <rect width="3" height="3" class="ink"/><path d="M1 0V3" stroke="currentColor" stroke-width=".65" opacity=".68"/>
+</pattern></defs>
+<rect x=".5" y=".5" width="{w-1}" height="{h-1}" rx="12" class="face"/>
+<g fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="translate({art_x} {h//2}) scale({.81 if compact else 1})">{"" if compact else left}
+    <g transform="translate({0 if compact else 28} 0)">{symbol}
+    </g>
+  </g>
+  <path transform="translate({w-(17 if compact else 27)} {h//2}) scale({.73 if compact else .9})" d="{arrow}" stroke-width="1.9"/>
+</g>
+<text x="{label_x}" y="{h//2+(5 if compact else 6)}">{label}</text>
+</svg>
+"""
+
+
 def files():
+    links = []
+    for method, target, name in INSTALL:
+        for layout in ("wide", "phone"):
+            yield ART / f"install-{method}-{layout}.svg", install_button(method, layout == "phone")
+        links.append(f'<a href="{target}"><picture>'
+                     f'<source media="{COMPACT}" srcset="{ART}/install-{method}-phone.svg">'
+                     f'<img src="{ART}/install-{method}-wide.svg" width="50%" alt="{name}"></picture></a>')
     for layout in ("wide", "phone"):
         yield ART / f"start-{layout}.svg", guide(layout == "phone")
     alt = " ".join(f"{title}. {' '.join(lines)}" for title, lines in STEPS).replace("*", "")
@@ -163,9 +239,10 @@ def files():
     text = (ROOT / path).read_text()
     heading = text.index("## Get started\n")
     boundary = text.index("\n## ", heading)
-    start = text.index("<picture>", heading, boundary)
-    end = text.index("</picture>", start, boundary) + len("</picture>")
-    yield path, text[:start] + image + text[end:]
+    start = text.index("\n\n", heading, boundary) + 2
+    end = text.index("<details>", start, boundary)
+    block = '<p align="center">\n' + "".join(links) + "<br>\n" + image + "\n</p>"
+    yield path, text[:start] + block + "\n\n" + text[end:]
 
 
 if __name__ == "__main__":

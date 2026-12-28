@@ -97,10 +97,11 @@ actions with no further result finish quietly. You still see questions,
 details and warnings.
 Each text reply shows the words you spoke or typed above it. A long
 request takes up to three lines. Hover over it to read the full text.
-Two results can stay on screen together. The next reply appears below the
-most recent one, even while you keep talking. Try “Why 700?”
-to keep the amount and see the calculation, then “Hide the first answer”.
-Say “Hide both cards” to clear them. Whytap handles these explicit card
+A new answer replaces the previous text, even while you keep talking. A
+screenshot, a draft, links or a card you clicked stays beside the next
+answer. Say “Hide the first answer” or “Hide both cards” to clear them.
+If you finish a sentence while the answer is already on its way, the Agent
+answers again only if your last words change something. Whytap handles these explicit card
 requests locally. A corrected answer can replace an earlier one. Closing
 a card leaves its saved answer in local Agent history.
 
@@ -130,7 +131,9 @@ Computer Use card is ready, say “Allow” or “Deny” as a separate phrase.
 top row to show or hide the details. **Deny** and **Allow** stay in
 the second row. Hold **⌥** to see **⌥N** and **⌥Y** in their place.
 Service sends use the buttons or these shortcuts. Ordinary clicks
-and text entry proceed immediately.
+and text entry proceed immediately. For a message, one card shows the text and
+the field. After **Allow** the Agent types it and presses Return. If you
+speak before that, the text stays in the field and is not sent.
 Buttons without a label can be misidentified.
 Stay at your Mac. Close private windows on the display where Whytap
 appears. A speech recognition error or misleading page can affect a step.
@@ -144,8 +147,10 @@ appears. A speech recognition error or misleading page can affect a step.
 3. Keep holding to add “Use the December invoice” or ask to submit the form.
    Say “Wait” to interrupt pending work. An action already performed cannot
    be undone this way.
-4. The automatic share ends with the task and the ring resumes its usual
-   appearance. Follow up in the same conversation.
+4. Computer Use stays on for your next request in the same app. The ring
+   stays blue, also after you release the key, and each phrase includes a
+   current picture of the display. It ends when you say “stop”, switch to
+   another app, open the text field or say nothing for 60 seconds.
 
 The Agent can show a short checklist under the request. A blue circle
 marks the current step. Completed steps keep their names and get a check

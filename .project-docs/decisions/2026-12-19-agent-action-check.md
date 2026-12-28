@@ -50,6 +50,8 @@ as “Done”, a copy card, an approval or a missing reply proves nothing.
 The receipt confirms tool completion. It cannot verify another app’s later
 state or the accuracy of a conversion. Keep failures and requested details
 visible and never retry actions just to obtain a completion signal.
+A step that was [cancelled before it happened](2026-12-28-agent-live-speed.md)
+is open until a later action succeeds. It is not a failure by itself.
 
 Voice and text share the same completion event. When a verified action
 has no other result, the native Agent also treats a bare English or Russian

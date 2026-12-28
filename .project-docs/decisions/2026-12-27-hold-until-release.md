@@ -44,7 +44,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-27
-related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md]
+related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-28-agent-live-speed.md]
 ---
 
 # Voice input and text replies run together
@@ -80,8 +80,8 @@ even a direct presence check look unanswered.
   accepts a decision while answer shortcuts wait for release. Releasing
   cannot approve anything.
 - Drive the Orb from the Live mic. Computer Use keeps its blue tint.
-  The visible transcript joins the end of confirmed speech and the latest
-  hypotheses in microphone order. It never serves as an instruction.
+  The visible transcript shows [the current phrase](2026-12-28-agent-live-speed.md).
+  It never serves as an instruction.
 
 Release or the second tap closes the microphone and drains pending speech once.
 If the model was waiting for an unfinished request, it can now finish
@@ -95,7 +95,8 @@ the end of a packet does not erase a short syllable.
 ## How the model knows
 
 The last line of a spoken message is `[Voice key: held]` or `[Voice key:
-released]`. These markers describe the input in either shortcut mode.
+released]`. A line above it can mark
+[words that began before the last reply](2026-12-28-agent-live-speed.md). These markers describe the input in either shortcut mode.
 After the last phrase drains, the next ordinary model step
 updates this line in place. Provider continuations stay intact. The state
 never enters saved history or the visible query.

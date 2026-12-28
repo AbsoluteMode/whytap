@@ -53,7 +53,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentMacTests.swift
     confirmed_at: 2026-12-26
-related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md]
+related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-28-agent-live-speed.md]
 ---
 
 # Let the user interrupt an open native Agent conversation
@@ -95,8 +95,9 @@ The existing Agent routes accept [image content blocks](https://developers.opena
 when the chosen model supports vision. Preserve the selected model and
 provider. Emit an earlier distinct frame when useful and the frame at
 the end of speech or typed submission. A later step can see one fresh
-view. Automatic control supplies one current image per decision. A
-completed task releases that stream before another gesture. This keeps a disappearing menu available and avoids network work
+view. Automatic control supplies one current image per decision. The stream
+[stays for follow-ups](2026-12-28-agent-live-speed.md) in the same app.
+This keeps a disappearing menu available and avoids network work
 between turns. Keep images out of saved prompts and conversation pairs.
 Treat visible instructions as untrusted evidence. An explicit Shot can use
 a command frame or a later view, then keep its own editable copy. Revoke
@@ -141,13 +142,13 @@ A different app, route or share discards that continuation. Key-up
 to the Agent. An aside contributes no text. Delay the answer reset and history row until
 a material event arrives. Never suppress a tool failure or a permission.
 
-During a hold the recording ticker owns partial speech. Keep completed
-answers beside it in two separate cards as they arrive. The app owns their IDs, conversation
+During a hold the recording ticker owns partial speech. Show the completed
+answer beside it. A Shot, draft, links or a card the user opened can stay
+[next to it](2026-12-28-agent-live-speed.md). The app owns their IDs, conversation
 scope, ordering and presentation. The model can retire a result on a
 valid terminal call, including a silent acknowledgement. A view on
 screen is evidence of presentation only. Never infer reading from time.
-A third answer uses the slot freed by the model, falling back to the
-oldest slot. A new version of one Shot replaces that Shot. Card dismissal
+A new version of one Shot replaces that Shot. Card dismissal
 does not delete local history, release a permission or operate the Mac.
 Preserve only the rendered answer and a reference to the expiring Shot.
 Do not copy the screenshot, microphone buffer or action authority.

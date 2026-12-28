@@ -28,6 +28,9 @@ struct FeaturesEnvironment {
     var volumeDuck: VolumeDuckConfig
     var autoStop: DropAutoStopPreferences
     var dropEdit: DropEditPreferences
+    /// Adaptive Dictation's switch and the Replace rules it saved.
+    var adaptive: AdaptiveDictation
+    var replacements: DropReplacementStore
     /// Shows an island panel (the Vocab and Filler editors live there).
     var openHoverPanel: (HoverInlinePanel) -> Void
     var openTranslation: (TranslationWindowController.Mode) -> Void
@@ -71,6 +74,8 @@ struct FeaturesEnvironment {
          volumeDuck: VolumeDuckConfig? = nil,
          autoStop: DropAutoStopPreferences? = nil,
          dropEdit: DropEditPreferences? = nil,
+         adaptive: AdaptiveDictation? = nil,
+         replacements: DropReplacementStore = DropReplacementStore(),
          openHoverPanel: @escaping (HoverInlinePanel) -> Void = { _ in },
          openTranslation: @escaping (TranslationWindowController.Mode) -> Void = { _ in },
          agentOn: @escaping () -> Bool = { false },
@@ -114,6 +119,8 @@ struct FeaturesEnvironment {
         self.volumeDuck = volumeDuck ?? VolumeDuckConfig()
         self.autoStop = autoStop ?? .shared
         self.dropEdit = dropEdit ?? .shared
+        self.adaptive = adaptive ?? .shared
+        self.replacements = replacements
         self.openHoverPanel = openHoverPanel
         self.openTranslation = openTranslation
         self.setAgent = setAgent

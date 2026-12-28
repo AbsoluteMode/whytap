@@ -162,6 +162,10 @@ final class AppState: ObservableObject {
     /// and squares its bottom edge, as for a Case prompt. It takes no Escape.
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     @Published var layoutSwitchCardAttached: Bool = false
+    /// Adaptive Dictation's chip is beside Edge. It wakes a dimmed light and
+    /// holds back other questions, but never the tools.
+    // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+    @Published var adaptiveCardAttached: Bool = false
     /// Height of the agent answer card below the island (0 when none); the Case
     /// prompt goes under it so both stay readable.
     @Published var agentAnswerCardHeight: CGFloat = 0

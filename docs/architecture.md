@@ -1842,9 +1842,34 @@ Vocab budget: Vocab is one list of up to 1,000 terms x 50 chars;
   an open Vocab editor reloads. WHY:
   .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
 
-Shelved data (ShelvedDropLearningData): the Vocabulary backup section still
-  accepts sidekey.drop.replacements.v1 so older archives restore (restored,
-  never read), and at launch and hourly the hidden calibration journal
+Adaptive Dictation (Sources/Sidekey/AdaptiveDictation): learns Vocab, Replace
+  and Filler entries from the user's own edits of a dictated text. Nothing is
+  saved without a Yes; no model, no network. AppDelegate reports the start of a
+  take, captures the focused field right before the paste (metadata only) and
+  hands over what was pasted. AdaptiveTakeWatcher then reads that one field
+  (AX notifications, a 0.5 s poll, Return) until it is sent, left, 2 minutes
+  pass or a new take starts. AdaptiveFieldGate is fail-closed: no secure
+  fields, terminals, password managers or Whytap's own editors. Electron and
+  web apps get their accessibility tree turned on for the take and off again.
+  AdaptiveDictationRules turns the last text into candidates and
+  AdaptiveDictationLedger counts them (salted hashes and day numbers in
+  sidekey.adaptiveDictation.ledger.v1, 30 days, outside backup and sync).
+  AdaptiveDictation holds the question: one per take, Vocab first, shown by
+  AdaptiveDictationPanel as a 52 pt chip beside Edge, only while Edge is quiet;
+  it steps back for a take, an agent run or another question and returns within
+  2 minutes. EdgePopupCoordinator places it (.adaptive) clear of the open tools,
+  which stay usable. It shares ⌥Y and ⌥N with Agent requests and frees them as
+  soon as one appears. AppState.adaptiveCardAttached keeps a dimmed light awake
+  and holds back the Type Helper question. DropWords applies the lists in both
+  modes after Smart: Replace, Filler everywhere, then Filler between pauses.
+  FillerTermsStore keeps the last kind in sidekey.filler.betweenPauses.v1,
+  outside backup, so another Mac never cuts such a word inside a sentence.
+  Edit's added text is watched too, a rewritten draft is not. WHY:
+  .project-docs/decisions/2026-12-28-adaptive-dictation.md
+
+Shelved data (ShelvedDropLearningData): the Vocabulary backup section carries
+  sidekey.drop.replacements.v1, the Replace rules Adaptive Dictation reads and
+  writes again, and at launch and hourly the hidden calibration journal
   (drop-learning/calibration.jsonl) and its keys are deleted once calibration
   is off or 14 days old; nothing is read or collected. FillerTermsStore posts
   a change notification and every Filler editor reloads. WHY:

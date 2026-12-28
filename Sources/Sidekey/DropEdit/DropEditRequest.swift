@@ -286,7 +286,7 @@ struct DropEditRequest {
 
     /// The fixed tuple rejects conflicting or duplicate action fields. In
     /// particular the model cannot replace the old text by choosing append.
-    func decode(_ reply: String, fillerTerms: [String],
+    func decode(_ reply: String, fillerTerms: DropWords,
                 onAction: (Action) -> Void = { _ in }) async throws -> Result {
         if live, Self.isWaiting(reply) { throw Failure.waiting }
         guard reply.utf8.count <= 256_000,

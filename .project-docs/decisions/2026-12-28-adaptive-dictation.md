@@ -1,0 +1,156 @@
+---
+id: adaptive-dictation-2026-12-28
+type: decision
+title: Adaptive Dictation offers Vocab, Replace and Filler changes with proof that matches the cost of a mistake
+summary: Adaptive Dictation watches what the user fixes or deletes in a dictated text and offers, in a one-line question beside Edge, to add the word to Vocab, Replace or Filler. Filler means words the user deletes, whatever they are; Whytap does not judge them and has no word lists. Vocab and Filler need two takes, Replace three to five and only after Vocab failed or cannot help. Nothing is saved without a Yes.
+status: observed
+tags: [drop, vocab, filler, replace, privacy]
+canonical_for: [adaptive-dictation]
+verified_at: 2026-12-28
+sources:
+  - type: user-confirmed
+    reference: On 2026-12-28 the user asked for the look of the chip on Edge because the notch is being abandoned, saw the pictures and asked to move the feature to Edge (translated).
+    confirmed_at: 2026-12-28
+  - type: user-confirmed
+    reference: On 2026-12-28 the user asked to put the detector into the app with a chip that offers to add the detected word to the matching list, and corrected the idea of Filler - not parasite words but the words the user deletes before sending; Whytap does not decide which word suits the sentence, it only helps with three actions (replace, add, delete) behind an accept (translated).
+    confirmed_at: 2026-12-28
+  - type: user-confirmed
+    reference: On 2026-12-28 the user questioned why a filler needs so many repeats and said a short list of filler words looks poor in a multi-language app (translated), and asked which suggestions would fire on their own dictations.
+    confirmed_at: 2026-12-28
+  - type: user-confirmed
+    reference: On 2026-12-28 the user asked for automatic improvements in the next update (offer Vocab first, Replace when one word keeps being heard as another, Filler for speech noise the user keeps cutting), asked to think the feature through and test it, and named it Adaptive Dictation.
+    confirmed_at: 2026-12-28
+  - type: repository
+    reference: Sources/Sidekey/AdaptiveDictation/AdaptiveDictationRules.swift
+    confirmed_at: 2026-12-28
+  - type: repository
+    reference: Tests/SidekeyTests/AdaptiveDictation/AdaptiveDictationRulesTests.swift
+    confirmed_at: 2026-12-28
+related: [2026-11-23-drop-learning-shelved.md]
+---
+
+## Context
+
+Drop learning did this in November and was shelved as too raw
+([record](2026-11-23-drop-learning-shelved.md)). Its known faults were the
+Y/N keys, a broken animation and a one-word take that taught nothing. Running
+its rules on typical edits showed a larger one: any spoken word cut in two
+takes became a Filler suggestion, including common pronouns and negations, and
+"15" changed to "16" twice became the Vocab term "16".
+
+## Decision
+
+- **The bar follows the cost of a mistake.** Vocab is a hint to the provider;
+  Replace and Filler rewrite every later take without asking.
+
+  | Suggestion | Takes with the fix | Left as it was, at most |
+  |---|---|---|
+  | Vocab | 2 | not counted |
+  | Replace, heard is no dictionary word | 3 | 34 % of edited takes |
+  | Replace, another form of an accepted rule | 1 | 34 % of edited takes |
+  | Replace, ordinary word for a foreign name | 4 on 2 days | 10 % of all takes |
+  | Replace, ordinary word for another | 5 on 3 days | 10 % of all takes |
+  | Filler, one or two words the user deletes | 2 | 25 % of edited takes |
+  | Filler, made-up closing sentence, up to 6 words | 2 | 10 % of all takes |
+  | Undo of a rule, term or filler | 2 | not counted |
+
+  The window is 30 days.
+- **Vocab, then Replace.** Replace is offered only when the term is already in
+  Vocab and still comes out wrong, or when Vocab cannot reach the model
+  (a full list, an unsupported term, an error Smart made). On this Mac,
+  Parakeet applies Vocab in its final pass for terms with at least three
+  non-space characters. Recovery and Retry use the original speech route to
+  judge whether an entry can help the next take.
+- **Filler is what the user deletes.** Any word they delete themselves before
+  sending counts; Whytap does not judge whether it is a good or a bad word and
+  offers it after two takes. The only brake is their own behaviour: a word they
+  leave in more often than they delete is not offered.
+- **Cut where the user cut.** The provider marks pauses with punctuation.
+  Deleting "well" from "We could, well, meet later" teaches
+  `AdaptiveFillerFilter` to cut it only between pauses. "It works well"
+  and the entire sentence "Well." both stay intact. A word deleted inside a sentence is cut
+  everywhere, and a word learned between pauses can later be widened the same
+  way. The question says which. The manual Filler list keeps cutting everywhere.
+- **The question.** One per take, one line beside the light: what to do, the
+  word or both words, and Option-Y or Option-N, the same keycaps as an Agent
+  request. The surface and the 52 pt height are those of the meeting question.
+  Option-N is remembered for good; silence for 8 s starts the count again; a
+  Yes shows Undo for 3 s. Bare Y and N always reach the text field. A question
+  that meets a busy Edge waits up to 2 minutes and is then dropped, so no
+  waiting list keeps the words on disk.
+- **An offer, not a request.** The chip does not give the light its waiting
+  state and does not close the tools, unlike an Agent, meeting or Type Helper
+  question: nothing stops while it is unanswered. It keeps a dimmed light awake
+  and yields to a take, an Agent run and every request that does wait.
+- **Edge only.** The first version sat under the notch island in the Switch
+  card's look. It was finished and tested there, then moved the same day,
+  because the notch is being abandoned.
+- **On by default,** as the user decided for Drop learning in November; the
+  switch and the Replace rules are on the Drop screen in Settings.
+- **No word lists.** From the first take the user edits, the ledger counts how
+  often each one- or two-word phrase was left alone. A word they normally keep
+  ("not", "nicht", "the") is known before its first cut, so meaning is protected
+  in any language. Takes without an edit say nothing about fillers: they may
+  not have been read.
+- **Never offered:** Filler for a repeated word; anything from a changed number,
+  a changed prefix ("enable", "disable"), a grammar ending or the user's own typo.
+- **Sound.** One script needs a close spelling. Another script heard for a
+  Latin name compares consonants, and as many short words as a Latin
+  abbreviation has letters match it (three spoken letters for LLM). Of several words removed
+  in one place, the ones that sound like the typed text are the error and the
+  rest are cuts.
+- **Short takes.** Up to six words may be corrected as a whole; only
+  sound-alike substitutions count there.
+- **Storage:** salted hashes with day numbers and counts in local defaults,
+  outside backup and sync. New against Drop learning: hashes of the phrases
+  kept in edited takes, up to 10,000 per 15-day period. New key
+  `sidekey.adaptiveDictation.ledger.v1`; the old ledger is not read.
+
+## What we tested
+
+The local evaluation used a read-only sample of dictation history.
+Only aggregate results are included here.
+
+- History did not record edits after pasting, so this experiment used Smart
+  corrections as a proxy. The first version applied every approved deletion
+  everywhere. Five suggestions broke the surrounding sentences.
+- With the pause rule none of those five is offered: 11 Vocab, 4 Replace and 43
+  Filler suggestions over 147 days, a median of 2 a week, at most 7. Smart cuts
+  more than a person would, so this is an upper estimate.
+- Of 60 random cuts, judged by the agent, 3 broke the sentence and 7 changed
+  its meaning.
+- 1,284 random edits of meaning on the real text: 0.7 unwanted Filler
+  suggestions over the whole history, none of them a function word.
+- Asking for 3 or 4 cuts instead of 2 offered nearly the same words.
+
+On synthetic data, with the real system dictionary:
+
+| | Old rules | New rules |
+|---|---|---|
+| Vocab, Replace and must-stay-silent cases | 38 of 67 | 66 of 67 |
+
+The simulation and the nine filler cases were written without punctuation, so they no
+longer say anything about fillers; the history above replaces them.
+
+The history run above used 5 cuts for a word inside a sentence; the rule is
+now 2 for every word. An earlier run with 2 cuts everywhere gave 4.7 unwanted
+suggestions over the 147 days, about one a month, each only a question.
+
+The existing Filler step also left a comma before a full stop in some sentences. A regression test covers this fix.
+
+On Edge the first test run showed the panel 1 pt high: its host leaves the
+window's size alone and so reports none. The chip is now measured by a host of
+its own, and the test checks the panel's size on all four sides. A second fix:
+an Agent request takes Option-Y and Option-N the moment it appears, so the
+chip frees them in the same step; macOS gives a key to one owner.
+
+Known misses: a name corrected only in its last letters looks like a grammar
+fix. Languages written without spaces (Chinese, Japanese, Thai) are read as one
+long word, so only whole short takes can teach there.
+
+## Open
+
+- A trial on real edits: no real deletion by the user has been measured yet,
+  because History does not keep them.
+- Word segmentation for languages without spaces.
+- An add-by-hand editor for Replace rules; Settings only lists and removes them.

@@ -436,7 +436,8 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     func ask(_ asked: SwitchSuggestion) {
-        guard suggestion == nil, !AppState.shared.caseApprovalActive, !AppState.shared.agentApprovalActive else { return }
+        guard suggestion == nil, !AppState.shared.caseApprovalActive, !AppState.shared.agentApprovalActive,
+              !AppState.shared.adaptiveCardAttached else { return }
         questionToken += 1
         confirmed = nil
         suggestion = asked

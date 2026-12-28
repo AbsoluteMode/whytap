@@ -101,6 +101,9 @@ final class CarbonHotkeyMonitor {
     static let agentAcceptHotKeyID: UInt32 = 21
     static let agentDeclineHotKeyID: UInt32 = 22
     static let openEdgeHotKeyID: UInt32 = 23
+    /// Adaptive Dictation's Yes and No, registered only while it asks.
+    static let adaptiveYesHotKeyID: UInt32 = 24
+    static let adaptiveNoHotKeyID: UInt32 = 25
 
     /// kVK_Escape from Carbon HIToolbox/Events.h. Consumed by
     /// `EscapeCloseEventMonitor`'s bare-Escape predicate.

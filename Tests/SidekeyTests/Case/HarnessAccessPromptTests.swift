@@ -183,7 +183,7 @@ final class HarnessAccessPromptTests: XCTestCase {
             }
             if file.lastPathComponent == "IslandPanel.swift" {
                 // A Case alert waits for free space below the island, including during confirmation.
-                XCTAssertTrue(text.contains(#/private var spaceBelowIslandBusy: Bool \{[^{}]*\bstate\.caseCardAttached\b/#))
+                XCTAssertTrue(text.contains(#/var spaceBelowIslandBusy: Bool \{[^{}]*\bstate\.caseCardAttached\b/#))
                 XCTAssertEqual(text.components(separatedBy: "caseCardAttached").count - 1, 1)
                 XCTAssertTrue(text.contains("while !Task.isCancelled, self?.spaceBelowIslandBusy == true"))
                 XCTAssertEqual(text.components(separatedBy: "spaceBelowIslandBusy").count - 1, 2)

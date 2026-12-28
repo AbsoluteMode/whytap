@@ -139,6 +139,8 @@ struct FeaturesFixture {
             volumeDuck: VolumeDuckConfig(defaults: defaults),
             autoStop: DropAutoStopPreferences(defaults: defaults),
             dropEdit: DropEditPreferences(defaults: defaults),
+            adaptive: AdaptiveDictation(dependencies: .init(defaults: defaults, watcher: .init(fields: AXAdaptiveFieldAccess()))),
+            replacements: DropReplacementStore(defaults: defaults),
             agentOn: { usual }, meetingsOn: { false }, googleOn: { usual },
             supportsOnDevice: state != .freshIntel,
             onDevice: controller,

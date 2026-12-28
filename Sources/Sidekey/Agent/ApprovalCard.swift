@@ -138,6 +138,7 @@ struct ApprovalCard<Icon: View, Footer: View>: View {
 }
 
 struct ApprovalChoices: View {
+    static let spacing: CGFloat = 2
     let accept: [KeycapContent]
     let decline: [KeycapContent]
     let allowTitle: String
@@ -151,7 +152,7 @@ struct ApprovalChoices: View {
     let choose: (Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: Self.spacing) {
             ForEach([true, false], id: \.self) { allow in
                 DecisionButton(title: allow ? allowTitle : denyTitle, affirmative: allow,
                                contents: allow ? accept : decline, request: request,

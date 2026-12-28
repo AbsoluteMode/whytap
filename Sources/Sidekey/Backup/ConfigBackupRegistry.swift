@@ -63,11 +63,12 @@ enum ConfigBackupRegistry {
             "usefulLinksPreviousCombo", "usefulLinksPreviousShortcut", "hoverSlot1Shortcut", "hoverSlot2Shortcut",
             "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut", "openEdgeShortcut",
             "googleSearchTextShortcut", "googleSearchVoiceShortcut", "googleSearchVoiceGesture"].map { "hotkeys." + $0 })
-        // The shelved Drop learning's Replace rules stay readable so older
-        // archives and settings history restore; nothing applies them.
-        // WHY: .project-docs/decisions/2026-11-23-drop-learning-shelved.md
+        // Vocab, the Filler words cut everywhere and the Replace rules.
+        // Fillers cut only between pauses stay on this Mac: a version without
+        // them would cut the word inside sentences.
+        // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
         add(.vocabulary, .strings, [VocabularyCache.defaultsKey, "sidekey.replace.terms",
-            ShelvedDropLearningData.replacementsKey])
+            DropReplacementStore.key])
         add(.toolbox, .strings, [HoverLayoutStore.defaultsKey, HoverLayoutStore.edgeKey])
         add(.other, .bool, ["sidekey.privacy.screenshotProtectionEnabled", "sidekey.preferences.hideHelpers",
             "sidekey.preferences.hideIslandHoverWidgets", "sidekey.preferences.agentEnabled", "sidekey.preferences.meetingsEnabled",

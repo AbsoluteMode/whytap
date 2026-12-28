@@ -691,7 +691,18 @@ here»; «What it needs» — речевая модель (на Apple Silicon п
 Microphone и «Your shortcut is heard»; настройки Mode, Language you speak,
 Language Drop writes in (язык вывода Smart, как Output Lang в Edge; As spoken —
 без перевода), Lower other audio while speaking, Stop Drop automatically (только с
-Toggle); Vocab и Filler открывают свои редакторы в Edge.
+Toggle); Vocab и Filler открывают свои редакторы в Edge; Adaptive Dictation
+включает подсказки по правкам, ниже — сохранённые правила Replace с кнопкой Remove.
+
+**Adaptive Dictation:** Whytap замечает, что пользователь правит в надиктованном
+тексте до отправки, и предлагает одно из трёх действий: Vocab — слово
+распознаётся неверно, Replace — слово из Vocab всё равно пишется иначе (или Vocab
+не доходит до модели), Filler — слово пользователь сам удаляет. Whytap не судит,
+хорошее ли слово: считаются только действия пользователя, списков слов нет ни для
+одного языка. Для Vocab и Filler хватает двух диктовок, для Replace нужно от трёх.
+Вопрос приходит рядом с полоской Edge, ⌥Y добавляет, ⌥N больше не спрашивает про это слово,
+без ответа вопрос уходит сам; без «да» ничего не меняется, после «да» есть Undo.
+Включено по умолчанию, выключается на экране Drop.
 
 **History, Display и Calendar** в Settings → Features показывают описание,
 сочетание клавиш и кнопку открытия инструмента в Edge.

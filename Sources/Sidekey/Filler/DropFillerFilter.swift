@@ -73,6 +73,8 @@ enum DropFillerFilter {
         s = s.replacingOccurrences(of: "[ \\t]+([,.!?;:])", with: "$1", options: .regularExpression)
         // Doubled separator left by removal -> single.
         s = s.replacingOccurrences(of: "([,;:])\\1+", with: "$1", options: .regularExpression)
+        // A comma left before the end of the sentence: "отчёт, короче." -> "отчёт."
+        s = s.replacingOccurrences(of: "[,;:]+(?=[.!?…])", with: "", options: .regularExpression)
         // Runs of spaces/tabs -> one.
         s = s.replacingOccurrences(of: "[ \\t]{2,}", with: " ", options: .regularExpression)
         // Orphan leading punctuation/space.

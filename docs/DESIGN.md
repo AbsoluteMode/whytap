@@ -1197,9 +1197,8 @@ Click the top row to see the recipient, draft and other details below the button
 Only the body scrolls. Keep links inert and commands and changes in a
 monospaced font. Deny works immediately. Allow waits half a second.
 Both buttons and the top row have hover, press and keyboard focus states.
-The graphite Deny button shows ⌥N beside its label. The blue to lilac
-Allow button shows ⌥Y. Holding Option lights the modifier keys in place.
-Both shortcuts work while another app has focus.
+Holding Option replaces Deny and Allow with ⌥N and ⌥Y in place. Both
+shortcuts work while another app has focus.
 
 In Live, the rim moves when voice approval is ready and acknowledges the
 choice on the card itself. Reduce Motion keeps it still. Outside Live,

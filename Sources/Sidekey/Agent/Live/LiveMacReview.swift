@@ -5,7 +5,12 @@ import WhytapCaseKit
 /// The model sees icons and the app can read native labels. Either can
 /// require review. A model's "navigate" must never override a Send button.
 enum LiveMacIntent: String, Sendable {
-    case navigate, send, publish
+    case navigate, send, publish, pay, delete
+
+    /// Intents that need the user's decision on the final control.
+    static let reviewed: [Self] = [.send, .publish, .pay, .delete]
+    /// The first word of the card.
+    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 
     static func label(_ raw: String) -> Self? {
         let label = AgentLiveSession.normalized(raw)
@@ -15,7 +20,15 @@ enum LiveMacIntent: String, Sendable {
              "sendmessage", "sendbutton", "sendmessagebutton", "submitbutton", "отправь": return .send
         case "опубликовать", "публикация", "разместить", "publish", "post", "publishbutton",
              "publishpost", "postbutton", "postmessage": return .publish
-        default: return nil
+        // Only words that name the final step. The model classifies the rest.
+        // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+        case "оплатить", "заплатить", "pay", "purchase", "paynow", "paybutton", "buynow", "buybutton",
+             "placeorder", "purchasebutton": return .pay
+        case "удалить", "стереть", "delete", "erase", "deletebutton", "deleteaccount": return .delete
+        default:
+            return ["buy", "buy now", "купить", "купить сейчас", "place order", "place your order", "оформить заказ",
+                    "confirm payment", "confirm purchase", "confirm order", "подтвердить оплату", "подтвердить покупку",
+                    "подтвердить заказ"].contains(label) ? .pay : nil
         }
     }
 
@@ -36,7 +49,10 @@ enum LiveMacIntent: String, Sendable {
         var draft: String?
         var submission: LiveMacIntent? {
             guard !["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role) else { return nil }
-            if let action = LiveMacIntent.label(label) ?? LiveMacIntent.label(identifier) { return action }
+            if let action = LiveMacIntent.label(label) ?? LiveMacIntent.label(identifier) {
+                // A chat called "Pay rent" or a "Delete account" tab only opens.
+                return navigates && (action == .pay || action == .delete) ? nil : action
+            }
             // App namespaces commonly precede an action ID, e.g.
             // "chat.sendMessageButton". Never scan arbitrary message text.
             for part in identifier.split(whereSeparator: { !$0.isLetter }) {
@@ -113,7 +129,7 @@ extension AgentWorkTurn {
             macNavigation = target?.navigates == true || call.macIntent == .navigate
             return false
         }
-        var details: [String: String] = ["Confirmation": decision == .publish ? "Publish" : "Send"]
+        var details: [String: String] = ["Confirmation": decision.title]
         if let bound, bound.app == app, !bound.title.isEmpty { details["Window"] = bound.title }
         if let target, !target.label.isEmpty { details["Control"] = target.label }
         if let draft = target?.draft, !LiveMacTyping.plain(draft).isEmpty { details[types ? "Already in the field" : "Draft"] = draft }

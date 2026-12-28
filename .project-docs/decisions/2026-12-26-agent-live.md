@@ -123,7 +123,8 @@ Stop cancels pending work. A locked or sleeping Mac must not resume listening.
 An active session counts as activity for replacement and backup gates.
 
 Use the native Whytap operation or a configured connector when possible.
-Opening an app uses its exact installed name. To manipulate a control use
+Opening an app uses its installed name or
+[the name it declares](2026-12-28-agent-initiative.md). To manipulate a control use
 an inspected front window and one-use reference. Check the application,
 window, element and relevant state again at execution. Outside Computer Use,
 show a card for a control action, including any replacement value. Discard

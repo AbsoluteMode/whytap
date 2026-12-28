@@ -140,7 +140,7 @@ enum AgentWorkCommand: String, CaseIterable {
         case .clipboardRead: return "{kind:image|text,read?:none|text|image} Current Mac clipboard only when asked. For screenshots choose kind:image and read:text (OCR) or image (visual layout). Returns editable Shot or draft."
         case .permissions: return "{} Read only Whytap’s own permissions and valid pane ids. Cannot report or grant another app's permissions."
         case .permissionOpen: return "{pane} Open that macOS privacy pane when asked. Does not grant access."
-        case .macOpen: return "{name} Use name:browser for the user's default browser. Never guess Safari or Chrome. For a named app use its exact application name (Notes, Finder, Safari, etc.)."
+        case .macOpen: return "{name} Use name:browser for the user's default browser. Never guess Safari or Chrome. For a named app pass the name the user said (Notes, Finder, Codex). An app is also found by the name of its product."
         case .macInspect: return "{app?:exact name or bundle id,match?:label filter,text?:bool} Read the front window's controls. Use text:true only when the user asks to read the content. Returns one-use control ids."
         case .macAction: return "{id,action:press|focus|set_text|increment|decrement,text?:string} Use a current mac_inspect control. set_text replaces its contents. Each action invalidates the snapshot. Review rules and any extra actions come from the current session."
         case .appLocate: return "{name,host?:string,reveal?:bool} Locate one installed app, e.g. name Skydive inside host ChatGPT, for permission setup. reveal shows the exact app in Finder, only on request. No permission changes."

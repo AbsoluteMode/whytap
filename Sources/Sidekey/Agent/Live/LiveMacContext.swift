@@ -14,6 +14,9 @@ final class LiveMacContext {
     private var order: [String] = []
     private(set) var shown: LiveScreenFrame?
     private var recent = [AgentFields]()
+    /// The last window whose text the Agent read. A follow-up can refer to it
+    /// after another app came to the front. Never saved, gone with the share.
+    private(set) var page: AgentMacAccess.Page?
     weak var work: AgentWorkTurn?
     private let editorShare = UUID()
 
@@ -80,6 +83,10 @@ final class LiveMacContext {
         while order.count > 256 { values.removeValue(forKey: order.removeFirst()) }
     }
 
+    func keep(_ page: AgentMacAccess.Page) {
+        if !closed, !page.text.isEmpty { self.page = page }
+    }
+
     func text(_ id: String) throws -> String {
         guard !closed, let value = values[id] else {
             throw AgentWorkError.issue("missing_value", "That text was not read in this share or was shortened. Read the original field again.")
@@ -94,6 +101,7 @@ final class LiveMacContext {
         work = nil
         Task { [editorShare] in await LiveEditorAccess.shared.end(editorShare) }
         shown = nil
+        page = nil
         recent.removeAll()
         values.removeAll()
         order.removeAll()

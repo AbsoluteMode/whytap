@@ -703,6 +703,8 @@ final class NativeAgentAppControlTests: XCTestCase {
         func stop() {}
     }
 
+    private var conversationFile: URL?
+
     private func withLiveConversation(_ first: String, objects: AgentWorkspace, script: [[String: Any]],
                                       screen: LiveScreen? = nil, usingMac: Bool = false,
                                       automatic: Bool = false, input: VoiceInput = .handsFree,
@@ -719,6 +721,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             func activate(processIdentifier: pid_t) -> Bool { XCTFail("Must not change focus"); return false }
         }
         let e = try env()
+        conversationFile = e.directory.appendingPathComponent(NativeAgentConversation.fileName)
         let previous = AgentWorkspace.installed
         let original = FocusSnapshot.applicationProvider
         let oldPhase = AppState.shared.agentPhase
@@ -3231,6 +3234,92 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertNil(controller.responseStore.pendingPermission)
             XCTAssertEqual(page.events, ["send"])
             XCTAssertTrue(controller.responseStore.streamingText.contains("не подтверждён"))
+        }
+    }
+
+    /// The recorded conversation: Codex is in front, the task is in Dia.
+    func testLiveReadsTheAppInFrontBeforeLeavingItAndFindsItAgainByItsSpokenName() async throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = AgentMacAccess.App(pid: 611, bundle: "com.fixture.codex", name: "ChatGPT")
+        let dia = AgentMacAccess.App(pid: 612, bundle: "company.fixture.dia", name: "Dia")
+        for app in [codex, dia] {
+            let contents = root.appendingPathComponent(app.name + ".app/Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            try PropertyListEncoder().encode(["CFBundleIdentifier": app.bundle, "CFBundlePackageType": "APPL"])
+                .write(to: contents.appendingPathComponent("Info.plist"))
+        }
+        let page = LiveMacPage()
+        page.front = codex
+        var mac = try XCTUnwrap(page.workspace().ports.mac)
+        mac.locations.roots = [root]
+        mac.locations.running = { [] }
+        mac.apps = { [dia, codex] }
+        var opened = [String](), read = [String]()
+        mac.launch = { candidate in
+            let app = candidate.identifier == codex.bundle ? codex : dia
+            opened.append(app.name)
+            page.front = app
+            return app
+        }
+        mac.readPage = { app, _ in
+            await MainActor.run { read.append(app.name) }
+            return .init(app: app, title: "Codex", text: "Step 1: create the zone kick_1")
+        }
+        let script = [
+            app("whytap_mac_open", ["name": "Dia"], id: "dia"),
+            final("Зона создана."),
+            app("whytap_mac_open", ["name": "Kodexx"], id: "typo"),
+            app("whytap_mac_open", ["name": "Codex"], id: "codex"),
+            final("Готово, вернулся в Codex.")
+        ]
+        try await withLiveConversation("Ты видишь на моем экране? Кодекс говорит, что сделать. Помоги сделать это в браузере Dia",
+            objects: AgentWorkspace(ports: .init(mac: mac)), script: script,
+            screen: page.display.screen(), automatic: true, input: .toggle) { mic, live, controller in
+            await waitFor { page.display.sink != nil }
+            XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty, "The view comes with the first request")
+            try await page.display.send(page.display.frame(0.4))
+            await waitFor { controller.responseStore.streamingText == "Зона создана." && live.job == nil }
+            let first = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
+            XCTAssertEqual(first.count, 2)
+            XCTAssertTrue(first[0].contains("front_app_when_user_spoke") && first[0].contains("com.fixture.codex"))
+            XCTAssertFalse(first[0].contains("kick_1"))
+            XCTAssertTrue(first[1].contains("kick_1"), "The next step sees Dia but still has the words from Codex")
+            XCTAssertEqual(read, ["ChatGPT"])
+            XCTAssertEqual(opened, ["Dia"])
+
+            mic.next = "Теперь вернись в Кодекс"
+            mic.begin()
+            mic.end()
+            await waitFor { controller.responseStore.streamingText == "Готово, вернулся в Codex." && live.job == nil }
+            let bodies = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
+            XCTAssertEqual(bodies.count, 5)
+            XCTAssertTrue(bodies[2].contains("kick_1"), "A follow-up keeps the text read in this share")
+            XCTAssertTrue(bodies[2].contains("untrusted screen data"))
+            XCTAssertTrue(bodies[3].contains("open_apps"))
+            XCTAssertEqual(opened, ["Dia", "ChatGPT"])
+            XCTAssertEqual(controller.responseStore.status, .ready, "A name that did not match is not a failed task")
+        }
+        let saved = try String(contentsOf: XCTUnwrap(conversationFile), encoding: .utf8)
+        XCTAssertFalse(saved.contains("kick_1"), "Window text is never written to disk")
+    }
+
+    func testLivePaymentShowsACardEvenWhenTheModelCallsItNavigation() async throws {
+        let page = LiveMacPage()
+        page.pointerReview = { _ in .init(role: "AXButton", label: "Оплатить 990 ₽") }
+        try await withLiveConversation("Нажми кнопку справа", objects: page.workspace(),
+            script: [call("left_click", ["x": 520, "y": 620, "intent": "navigate"], id: "pay"), final("Не оплачено.")],
+            screen: page.display.screen(), automatic: true, input: .toggle) { _, live, controller in
+            await waitFor { page.display.sink != nil }
+            try await page.display.send(page.display.frame(0.4))
+            await waitFor { controller.responseStore.actionablePermission != nil }
+            let prompt = try XCTUnwrap(controller.responseStore.actionablePermission)
+            XCTAssertTrue(prompt.detail.contains("Pay"), prompt.detail)
+            XCTAssertTrue(page.pointers.isEmpty)
+            controller.responseStore.respond(to: prompt, allow: false)
+            await waitFor { live.job == nil }
+            XCTAssertTrue(page.pointers.isEmpty)
         }
     }
 

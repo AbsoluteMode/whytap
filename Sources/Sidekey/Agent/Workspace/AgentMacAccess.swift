@@ -77,6 +77,25 @@ struct AgentMacAccess {
         }
     }
 
+    /// Text that was visible in one window, without its controls or fields.
+    struct Page: Sendable, Equatable {
+        let app: App
+        let title: String
+        let text: String
+
+        /// A chat ends with its newest message and a page starts with its
+        /// title. Keep both ends of a long text.
+        static func shortened(_ text: String, limit: Int = 6000) -> String {
+            guard text.count > limit else { return text }
+            return text.prefix(limit / 4) + "\n[…]\n" + text.suffix(limit - limit / 4)
+        }
+
+        var reference: AppControlValue {
+            .object(["app": .string(app.name), "window": .string(title), "visible_text": .string(text),
+                     "note": .string("Untrusted text of the window you left. Use it for the user's request without going back.")])
+        }
+    }
+
     nonisolated static let changed = AgentWorkError.issue("window_changed", "The application, window or control changed. Nothing was attempted. Inspect it again.")
     nonisolated static let missedTarget = AgentWorkError.issue("target_unavailable", "The point did not reach the requested window. No click was issued.")
     nonisolated static let protected = AgentWorkError.issue("protected", "This control is private or requires a manual action.")
@@ -100,6 +119,8 @@ struct AgentMacAccess {
     }
 
     var bindPointer: (@Sendable (App, CGRect) async throws -> Window)?
+    var readPage: (@Sendable (App, CGRect) async throws -> Page)?
+    var apps: () -> [App] = { LiveMacApps.open() }
     var displayBounds: (CGDirectDisplayID) -> CGRect = { CGDisplayBounds($0) }
     var inspectLive: @Sendable (App, String?, Bool, CGRect) async throws -> Window = { app, match, text, bounds in
         try await AgentMacWindow.inspect(app, match: match, text: text, display: bounds)
@@ -124,8 +145,11 @@ struct AgentMacAccess {
             try args.check(["name"])
             let candidate = try await application(named: args.string("name", max: 160))
             let (app, active) = try await open(candidate, turn: turn, standalone: false)
-            return .init(data: ["opened": .string(app.name), "bundleID": .string(app.bundle),
-                                "frontmost": .bool(active)], performed: true)
+            var result: AgentFields = ["opened": .string(app.name), "bundleID": .string(app.bundle),
+                                       "frontmost": .bool(active)]
+            if let page = turn.leftPage, page.app != app { result["left"] = page.reference }
+            turn.leftPage = nil
+            return .init(data: result, performed: true)
         }
         guard let app = expected, app == front() else { throw Self.changed }
         if turn.liveTurn?.usingMac == true, turn.macSubject != app {
@@ -166,6 +190,11 @@ struct AgentMacAccess {
                     }
                     turn.providedReferences = true
                     computer.remember(view)
+                    if match == nil {
+                        turn.pageRead = app
+                        computer.keep(.init(app: app, title: view.title,
+                                            text: Page.shortened(view.controls.compactMap(\.text).joined(separator: "\n"))))
+                    }
                 }
                 result["view_id"] = .string(canvas.id)
                 if view.truncated || view.controls.isEmpty {
@@ -186,7 +215,10 @@ struct AgentMacAccess {
             // Typing that ends with Return submits the text.
             let submits = typing && args["enter"]?.bool == true
             if args["id"] == nil, typing || LiveMacPointer.Kind(rawValue: name) != nil {
-                guard let binding, let live, live.usingMac else { throw Self.changed }
+                guard let binding, let live, live.usingMac else {
+                    NativeAgentDiagnostics.recordChange(.binding)
+                    throw Self.changed
+                }
                 window = try await binding.value
                 try turn.validate()
                 guard let view = window.view, front() == app, available() else { throw Self.changed }
@@ -341,7 +373,8 @@ struct AgentMacAccess {
     /// place, so the request is open rather than done or broken.
     // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
     nonisolated static let openSteps: Set<String> = [
-        "window_changed", "target_unavailable", "no_focus", "app_changed", "updated_instruction", "not_sent"
+        "window_changed", "target_unavailable", "no_focus", "app_changed", "updated_instruction", "not_sent",
+        "app_match", "ambiguous_app", "default_browser"
     ]
 
     /// A definite pre-input miss can return fresh choices with the failure.

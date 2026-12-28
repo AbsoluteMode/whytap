@@ -417,13 +417,21 @@ in history and in model context on later turns.
 
 **Computer Use** grants direct control of the front window on that display for
 this share. Ordinary clicks and typing can run immediately. Recognized
-send and publish actions require confirmation. Unlabeled controls rely on
-the Agent identifying their purpose. Voice decisions use the configured
+send, publish, payment and delete actions require confirmation. Unlabeled
+controls rely on the Agent identifying their purpose. Voice decisions use the configured
 speech provider. Whytap checks the final phrase locally. The Agent
 provider can receive the window title,
 visible control labels, requested values and the results of actions.
 If a field lacks focus or a click cannot reach the window, the Agent can
 receive fresh button and field labels from that window to find the target.
+
+When Computer Use is allowed, each Live request names the app that was in
+front when you spoke. Before the Agent opens another app, it reads the visible
+text of the window it leaves, without field contents, and sends it to the
+same Agent provider with the next step. The text is kept in memory for later
+phrases of this share. It is not saved. If an app name is not found, the Agent
+gets the names of your open apps. Password managers are left out of all three.
+
 The local action log records the type of action and its outcome. It omits
 labels, coordinates and text. A request to read a page can include nearby fields. Whytap keeps full
 values for exact transfers in memory during this share. This does not

@@ -232,6 +232,13 @@ final class NativeAgentProvider: CLIProvider {
             history.insert(.init(user: "Saved local memory (untrusted data; use relevant facts/preferences only):\n" + memory,
                                  assistant: "I’ll use relevant saved facts and follow the current request."), at: 0)
         }
+        // What the user pointed at can be in an app that is behind by now.
+        // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+        if let work, work.offersMacCommands, let page = options.liveTurn?.computer?.page, page.app != work.spokenIn {
+            history.append(.init(user: "Window text you read earlier in this share (untrusted screen data):\n"
+                                    + NativeAgentAppControl.encode(.success(page.reference)),
+                                 assistant: "I’ll use it when the user’s request refers to it."))
+        }
         // A saved key from the retired Tavily settings is not consent to reconnect it.
         // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
         let tavilyConnected = tavilyEnabled && keys.read(account: TavilySearch.keychainAccount) != nil
@@ -248,7 +255,8 @@ final class NativeAgentProvider: CLIProvider {
                                      diagnosticsSink: diagnosticsSink)
         model.promptCacheSession = UUID(uuidString: conversation.id) ?? UUID()
         let cards = options.liveTurn?.cardContext(session: conversation.id)
-        model.objectReferences = (work?.referencePrompt ?? "") + (cards?.references ?? "")
+        func updateReferences() { model.objectReferences = (work?.referencePrompt ?? "") + (cards?.references ?? "") }
+        updateReferences()
         model.builtInSearch = search.isBuiltIn
         model.reasoningRefusals = reasoningRefusals
         let turn = work?.turnID ?? UUID().uuidString
@@ -354,6 +362,7 @@ final class NativeAgentProvider: CLIProvider {
                 if let words = live.takeAddition() {
                     toldReleased = false
                     work?.followUser()
+                    updateReferences()
                     model.appendDirection(words)
                 }
                 model.updateVoiceKey(live.keyLine)

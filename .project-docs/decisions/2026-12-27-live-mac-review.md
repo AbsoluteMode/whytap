@@ -46,7 +46,8 @@ below both rows so the buttons stay in place. Keep the original content
 in its own language.
 Use the model's click intent together with the local control label and
 identifier. A submission label overrides a navigation hint. Return also
-requires review. A message is typed and sent
+requires review. So does a final click that
+[pays or deletes](2026-12-28-agent-initiative.md). A message is typed and sent
 [after a single card](2026-12-28-agent-live-speed.md). A custom control with no label still depends on the
 model identifying its purpose correctly.
 

@@ -21,6 +21,15 @@ enum LiveComputerUse {
         guard user.rangeOfCharacter(from: .newlines) == nil else { return false }
         let start = #"^(?:(?:please|пожалуйста)[, ]+)?(?:сделай(?:те)? (?:скриншот|снимок экрана)|take (?:a )?screenshot|нажми(?:те)?|кликни(?:те)?|щ[её]лкни(?:те)?|(?:прокрути|пролистай|листай|листани|(?:про)?скролл?(?:ь|и|ьни))(?:те)?|введи(?:те)? в поле|заполни(?:те)? (?:эту )?форму|посмотри на (?:мой )?экран|(?:left[- ]|right[- ])?click|scroll|look at (?:my |the )?screen)\b"#
         if user.range(of: start, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        // The user asks the Agent to look at their screen, then goes on.
+        // Not a mention of a screen, a quotation or a refusal.
+        let looking = [
+            #"^[^«»"“”]{0,80}(?<!не )(?<!not )\b(?:"#,
+            #"(?:видишь|посмотри(?:те)?|глянь(?:те)?|взгляни(?:те)?)[, ]+(?:(?:у меня|сейчас|пожалуйста|вот|что)[, ]+){0,3}"#,
+            #"(?:на )?(?:мо(?:й|[её]м) )?экране?"#,
+            #"|(?:see|look at) (?:what(?:'s| is) on )?my screen)\b"#
+        ].joined()
+        if user.range(of: looking, options: [.regularExpression, .caseInsensitive]) != nil { return true }
         // Skip the routing call only for a standalone request. Keep questions
         // about scrolling, quotations and corrections with the full Agent.
         let scroll = [

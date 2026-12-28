@@ -54,7 +54,8 @@ struct AgentFeatureActions {
                 }
             },
             clipboard: { NSPasteboard.general },
-            mac: AgentMacAccess(bindPointer: { try await AgentMacWindow.pointerWindow($0, display: $1) }),
+            mac: AgentMacAccess(bindPointer: { try await AgentMacWindow.pointerWindow($0, display: $1) },
+                                readPage: { try await AgentMacWindow.page($0, display: $1) }),
             feature: { try await self.perform($0, $1, $2) }
         ))
         work.clearOnSleep()

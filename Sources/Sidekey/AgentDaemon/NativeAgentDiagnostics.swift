@@ -33,7 +33,10 @@ enum NativeAgentDiagnostics {
     }
     /// How text was entered, and what no longer matched the shown window.
     enum MacTyping: String { case keys, selection, value }
-    enum MacChange: String { case title, document, frame, focus, value, selection, pixels }
+    enum MacChange: String {
+        case title, document, frame, focus, value, selection, pixels, window, binding, covered
+        case hit_none, hit_window, hit_disabled, hit_protected, hit_replaced
+    }
     private static let macLog = OSLog(subsystem: "com.rootwise.sidekey", category: "agent.mac")
 
     static func recordMac(_ action: MacAction, outcome: MacOutcome) {

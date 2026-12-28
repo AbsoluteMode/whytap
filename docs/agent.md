@@ -125,7 +125,14 @@ won't start.
 Allow Whytap to use Accessibility and Screen Recording in macOS. If macOS
 asks for access during a request, grant it and try the request again.
 
-**Review each send or publication.** When the microphone is open and the
+**Say it briefly.** The Agent knows which app is in front when you speak.
+With instructions open in one app, say “Help me do this in the browser”. It
+keeps the text of the window it leaves and works through the steps. It asks
+only when it can't find the answer itself. Name apps the way you say
+them: “Codex” opens the app even if its file has another name. Say “stop” if it
+starts the wrong thing.
+
+**Review each send, publication, payment or deletion.** When the microphone is open and the
 Computer Use card is ready, say “Allow” or “Deny” as a separate phrase.
 “Confirm”, “Cancel”, “Подтверждаю” and “Отмена” also work. Click the
 top row to show or hide the details. **Deny** and **Allow** stay in
@@ -198,7 +205,7 @@ happen without an approval card. Check a preview before exporting it.
 ## Work in an app on the Mac
 
 Ask “Open Notes”, then “Find the New Note button in Notes and press it”.
-The Agent can open an installed app by name. For other steps, it can inspect
+The Agent can open an installed app by its name. For other steps, it can inspect
 the front window using macOS Accessibility. It can press or focus supported
 controls, change a value or replace the text of an editable field. Check
 the app, window, control and any replacement text on the approval card.

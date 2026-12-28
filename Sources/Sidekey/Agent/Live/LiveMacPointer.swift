@@ -91,19 +91,58 @@ struct LiveMacPointer: Sendable {
     struct Target: Equatable, Sendable {
         let number: Int
         let frame: CGRect
+        /// A Whytap window lies above this point.
+        var covered = false
     }
 
     /// Ask the window server which window takes a click here. It skips
     /// click-through overlays and finds an open menu above its window.
     @MainActor static func target(at point: CGPoint, pid: pid_t) -> Target? {
         let place = CGPoint(x: point.x, y: CGDisplayBounds(CGMainDisplayID()).height - point.y)
-        let number = NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: 0)
-        guard number > 0, let id = CGWindowID(exactly: number),
-              let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
-              info[kCGWindowOwnerPID as String] as? pid_t == pid,
-              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-              let frame = CGRect(dictionaryRepresentation: bounds), frame.contains(point) else { return nil }
-        return Target(number: number, frame: frame)
+        return target(at: point, pid: pid, own: getpid(), below: { above in
+            NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: above)
+        }, info: { number in
+            guard let id = CGWindowID(exactly: number),
+                  let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+                  let owner = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return (owner, frame)
+        })
+    }
+
+    /// The shared picture leaves Whytap's own windows out, so the model aims
+    /// at the page under an answer card. Look through those windows only.
+    /// Any other app above the target still stops the click.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static func target(at point: CGPoint, pid: pid_t, own: pid_t, below: (Int) -> Int,
+                       info: (Int) -> (owner: pid_t, frame: CGRect)?) -> Target? {
+        var above = 0
+        for _ in 0..<12 {
+            let number = below(above)
+            guard number > 0, let window = info(number) else { return nil }
+            if window.owner == own, own != pid { above = number; continue }
+            guard window.owner == pid, window.frame.contains(point) else { return nil }
+            return Target(number: number, frame: window.frame, covered: above != 0)
+        }
+        return nil
+    }
+
+    /// A page that was just opened can answer a hit test before its elements
+    /// belong to the window. Look again for a moment before any input.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static let settling = [0, 50, 100, 160]
+    static func settled<Value>(isolation: isolated (any Actor)? = #isolation, pause: (Int) async throws -> Void,
+                               probe: () throws -> Value) async throws -> Value {
+        var last: any Error = AgentMacAccess.missedTarget
+        for delay in settling {
+            if delay > 0 { try await pause(delay) }
+            do { return try probe() } catch let issue as AgentWorkError {
+                guard issue == AgentMacAccess.changed || issue == AgentMacAccess.missedTarget else { throw issue }
+                last = issue
+            }
+        }
+        throw last
     }
 
     /// Events sent to a process skip the window server, so nobody fills in

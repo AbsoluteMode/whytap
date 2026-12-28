@@ -2158,7 +2158,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    func testLiveMacAgentCanEnterMidTurnAndKeepsTheViewForAFollowUp() async throws {
+    func testLiveMacAgentCanEnterMidTurnAndReturnsToTextWithHistoryAndNoImages() async throws {
         let page = LiveMacPage()
         page.afterInput = { [weak page] in
             guard let page else { return }
@@ -2182,13 +2182,18 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(controller.responseStore.streamingText, "Вкладка открыта.")
             XCTAssertEqual(page.pointers.map(\.kind), [.click])
             XCTAssertEqual(page.display.stops, 0)
-            XCTAssertTrue(live.usingMac)
+            XCTAssertTrue(live.usingMac, "The view stays while the user is in this app")
+            page.front = .init(pid: 994, bundle: "fixture.another", name: "Another")
+            live.frontAppChanged()
+            XCTAssertEqual(page.display.stops, 1)
+            XCTAssertFalse(live.usingMac)
+            XCTAssertNil(live.screen.identity)
             mic.next = "Что это было?"
             mic.begin()
             mic.end()
             await waitFor { controller.responseStore.streamingText == "Это была вкладка формы." }
             let bodies = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
-            XCTAssertEqual(try liveImageCounts(), [0, 1, 1, 1])
+            XCTAssertEqual(try liveImageCounts(), [0, 1, 1, 0])
             XCTAssertTrue(bodies.last?.contains("Вкладка открыта.") == true)
             XCTAssertEqual(page.display.starts, 1)
         }

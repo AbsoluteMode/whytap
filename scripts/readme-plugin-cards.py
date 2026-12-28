@@ -15,7 +15,7 @@ Usage (icons come from Lucide, ISC, see docs/assets/readme/tool-icons.LICENSE.tx
     npm pack lucide-static@0.460.0 && tar xzf lucide-static-0.460.0.tgz
     python3 scripts/readme-plugin-cards.py package/icons
 
-The section goes after "## Tools". When a card changes, rename the file
+The fallback inserts this after "## Features". When a card changes, rename the file
 prefix: GitHub caches README images for several minutes under the same URL.
 """
 # WHY: .project-docs/decisions/2026-10-21-app-control-plugin.md
@@ -172,10 +172,10 @@ def updated(readme):
     new = section()
     if HEADING in readme:
         start = readme.index(HEADING)
-    else:  # right after the Tools section
-        tools = readme.index("## Tools")
-        nxt = re.search(r"^## ", readme[tools + 3:], re.M)
-        start = tools + 3 + nxt.start() if nxt else len(readme)
+    else:  # right after the Features section
+        features = readme.index("## Features")
+        nxt = re.search(r"^## ", readme[features + 3:], re.M)
+        start = features + 3 + nxt.start() if nxt else len(readme)
         if not nxt:
             return readme.rstrip("\n") + "\n\n" + new
         return readme[:start] + new + "\n" + readme[start:]

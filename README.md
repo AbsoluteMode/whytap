@@ -18,206 +18,25 @@
 
 <p align="center"><sub>⭐ <b>Star this repo</b> to help more people discover Whytap.</sub></p>
 
-## Tools
+## Features
 
-Hover over the light to open **Edge**. Search for a tool or drag it into place.
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/drop-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/drop-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/drop-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/drop-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/drop-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/drop-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/drop-wide.svg" width="97.5%">
-<img alt="Drop — Hold Space to dictate. Release to paste." src="docs/assets/readme/edge/drop-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/drop-still.webp"><img src="docs/assets/readme/edge/drop.webp" loading="lazy" width="96%" alt="Whytap types a spoken reply into Mail."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/edit-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/edit-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/edit-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/edit-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/edit-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/edit-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/edit-wide.svg" width="97.5%">
-<img alt="Edit — Hold Space again within 10 seconds to edit by voice." src="docs/assets/readme/edge/edit-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/edit-still.webp"><img src="docs/assets/readme/edge/edit.webp" loading="lazy" width="96%" alt="A second dictation turns a sentence into a question and changes the meeting day."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/agent-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/agent-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/agent-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/agent-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/agent-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/agent-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/agent-wide.svg" width="97.5%">
-<img alt="Agent — Tap Right Command to type. Hold it to talk." src="docs/assets/readme/edge/agent-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/agent-still.webp"><img src="docs/assets/readme/edge/agent.webp" loading="lazy" width="96%" alt="The Agent lists tasks and key names in two replies beside Edge."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/meetings-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/meetings-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/meetings-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/meetings-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/meetings-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/meetings-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/meetings-wide.svg" width="97.5%">
-<img alt="Meeting Notes — Turn a call into a transcript, decisions and action items." src="docs/assets/readme/edge/meetings-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/meetings-still.webp"><img src="docs/assets/readme/edge/meetings.webp" loading="lazy" width="96%" alt="Whytap offers to take notes on a call and opens the summary afterwards."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/type-helper-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/type-helper-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/type-helper-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/type-helper-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/type-helper-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/type-helper-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/type-helper-wide.svg" width="97.5%">
-<img alt="Type Helper (beta) — Fix keyboard layouts, typos and punctuation as you type." src="docs/assets/readme/edge/type-helper-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/type-helper-still.webp"><img src="docs/assets/readme/edge/type-helper.webp" loading="lazy" width="96%" alt="Type Helper corrects a keyboard layout and a typo. Backspace restores a name."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/case-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/case-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/case-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/case-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/case-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/case-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/case-wide.svg" width="97.5%">
-<img alt="Case — Store API keys and spot leaks in supported AI chats." src="docs/assets/readme/edge/case-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/case-still.webp"><img src="docs/assets/readme/edge/case.webp" loading="lazy" width="96%" alt="Case Protect flags a saved key in a local Codex chat while the vault is unlocked."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/dash-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/dash-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/dash-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/dash-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/dash-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/dash-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/dash-wide.svg" width="97.5%">
-<img alt="Dash — Track live metrics on custom dashboards." src="docs/assets/readme/edge/dash-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/dash-still.webp"><img src="docs/assets/readme/edge/dash.webp" loading="lazy" width="96%" alt="A sample dashboard traces a spike in API latency to the slowest route."></picture></p>
-
-</details>
-
-<details>
-<summary><b>5 more demos</b></summary>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/shot-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/shot-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/shot-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/shot-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/shot-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/shot-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/shot-wide.svg" width="97.5%">
-<img alt="Shot — Capture, annotate and redact screenshots." src="docs/assets/readme/edge/shot-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/shot-still.webp"><img src="docs/assets/readme/edge/shot.webp" loading="lazy" width="96%" alt="The screenshot editor highlights details on a train ticket."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/subtitles-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/subtitles-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/subtitles-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/subtitles-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/subtitles-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/subtitles-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/subtitles-wide.svg" width="97.5%">
-<img alt="Subtitles — Translate audio playing on your Mac in real time." src="docs/assets/readme/edge/subtitles-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/subtitles-still.webp"><img src="docs/assets/readme/edge/subtitles.webp" loading="lazy" width="96%" alt="English narration appears alongside French subtitles."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/history-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/history-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/history-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/history-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/history-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/history-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/history-wide.svg" width="97.5%">
-<img alt="History — Reuse clipboard items, dictations and Agent replies." src="docs/assets/readme/edge/history-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/history-still.webp"><img src="docs/assets/readme/edge/history.webp" loading="lazy" width="96%" alt="A saved address goes from clipboard history into Messages."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/notes-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/notes-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/notes-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/notes-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/notes-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/notes-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/notes-wide.svg" width="97.5%">
-<img alt="To Do — Turn a follow-up from a meeting into a task." src="docs/assets/readme/edge/notes-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/notes-still.webp"><img src="docs/assets/readme/edge/notes.webp" loading="lazy" width="96%" alt="A task from Meeting Notes appears in To Do."></picture></p>
-
-</details>
-
-<details name="tool-demo">
-<summary><picture>
-<source media="(max-width: 400px)" srcset="docs/assets/readme/edge/calendar-small.svg" width="92%">
-<source media="(max-width: 640px)" srcset="docs/assets/readme/edge/calendar-small.svg" width="94%">
-<source media="(max-width: 767px)" srcset="docs/assets/readme/edge/calendar-wide.svg" width="96%">
-<source media="(max-width: 930px)" srcset="docs/assets/readme/edge/calendar-small.svg" width="95%">
-<source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/calendar-wide.svg" width="95%">
-<source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/calendar-wide.svg" width="96.5%">
-<source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/calendar-wide.svg" width="97.5%">
-<img alt="Calendar — See today’s events across your Mac calendars." src="docs/assets/readme/edge/calendar-wide.svg" width="92%" align="absmiddle"></picture></summary>
-
-<p></p>
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/calendar-still.webp"><img src="docs/assets/readme/edge/calendar.webp" loading="lazy" width="96%" alt="One day includes events from Google, Outlook and iCloud."></picture></p>
-
-</details>
-
-</details>
+<p align="center">
+<a href="https://whytap.ai/learn/#drop"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/drop-small.svg" width="100%"><img src="docs/assets/readme/edge/drop-wide.svg" width="32.5%" alt="Drop — Speak and your words appear at the cursor."></picture></a>
+<a href="https://whytap.ai/learn/#notes"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/meetings-small.svg" width="100%"><img src="docs/assets/readme/edge/meetings-wide.svg" width="32.5%" alt="Meeting Notes — Get a transcript, decisions and next steps."></picture></a>
+<a href="docs/feature-demos.md#agent"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/agent-small.svg" width="100%"><img src="docs/assets/readme/edge/agent-wide.svg" width="32.5%" alt="Agent — Give your agent a task by voice or text."></picture></a>
+<a href="docs/feature-demos.md#edit"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/edit-small.svg" width="48.8%"><img src="docs/assets/readme/edge/edit-wide.svg" width="32.5%" alt="Edit — Revise by voice"></picture></a>
+<a href="https://whytap.ai/?still=outputLang#output-lang"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/translate-small.svg" width="48.8%"><img src="docs/assets/readme/edge/translate-wide.svg" width="32.5%" alt="Translate — Translate as you dictate"></picture></a>
+<a href="docs/feature-demos.md#type-helper"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/type-helper-small.svg" width="48.8%"><img src="docs/assets/readme/edge/type-helper-wide.svg" width="32.5%" alt="Type Helper (beta) — Fix typos and layouts"></picture></a>
+<a href="https://whytap.ai/?still=calendar#calendar"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/calendar-small.svg" width="48.8%"><img src="docs/assets/readme/edge/calendar-wide.svg" width="32.5%" alt="Calendar — See today’s events"></picture></a>
+<a href="https://whytap.ai/?still=tasks#todo"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/notes-small.svg" width="48.8%"><img src="docs/assets/readme/edge/notes-wide.svg" width="32.5%" alt="To Do — Save meeting tasks"></picture></a>
+<a href="https://whytap.ai/?still=notifs#notify"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/notify-small.svg" width="48.8%"><img src="docs/assets/readme/edge/notify-wide.svg" width="32.5%" alt="Notify — Custom notifications"></picture></a>
+<a href="https://whytap.ai/?still=screenshot#shot"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/shot-small.svg" width="48.8%"><img src="docs/assets/readme/edge/shot-wide.svg" width="32.5%" alt="Shot — Mark up screenshots"></picture></a>
+<a href="https://whytap.ai/?still=subtitles#subtitles"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/subtitles-small.svg" width="48.8%"><img src="docs/assets/readme/edge/subtitles-wide.svg" width="32.5%" alt="Subtitles — Translate Mac audio"></picture></a>
+<a href="https://whytap.ai/?still=clipboard#history"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/history-small.svg" width="48.8%"><img src="docs/assets/readme/edge/history-wide.svg" width="32.5%" alt="History — Reuse text and replies"></picture></a>
+<a href="https://whytap.ai/?still=caseVault#case"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/case-small.svg" width="48.8%"><img src="docs/assets/readme/edge/case-wide.svg" width="32.5%" alt="Case — Protect API keys"></picture></a>
+<a href="docs/feature-demos.md#dash"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/dash-small.svg" width="48.8%"><img src="docs/assets/readme/edge/dash-wide.svg" width="32.5%" alt="Dash — Track live metrics"></picture></a>
+<a href="#plugins"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/plugins-small.svg" width="48.8%"><img src="docs/assets/readme/edge/plugins-wide.svg" width="32.5%" alt="Plugins — For your agents"></picture></a>
+</p>
 
 ## Get started
 

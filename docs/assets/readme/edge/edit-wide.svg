@@ -1,23 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="830" height="76" viewBox="0 0 830 76">
-  <style>
-    svg { color: #1e61b5 } .panel { fill: #f7f8fb; stroke: #dfe2eb } .title { fill: #161923 } .caption { fill: #515967 }
-    @media (prefers-color-scheme: dark) {
-      svg { color: #87bcff } .panel { fill: #151922; stroke: #2c313e } .title { fill: #f4f5fa } .caption { fill: #b6bdcb }
-    }
-  </style>
-  <rect class="panel" x=".5" y=".5" width="829" height="75" rx="15"/>
-  <g transform="translate(17 38) scale(1)">
-    <rect y="-22" width="44" height="44" rx="14" fill="currentColor" fill-opacity=".12"/>
-    <g transform="translate(10 -12)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9" />
-  <path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z" />
-  <path d="m15 5 3 3" /></g>
-  </g>
-  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">
-    <text class="title" x="78" y="31" font-weight="650" font-size="19">Edit</text>
-    <text class="caption" y="32" font-size="15"><tspan x="78" dy="22">Hold Space again within 10 seconds to edit by voice.</tspan></text>
-    <text x="734" y="44" font-size="16" font-weight="550" text-anchor="end" fill="currentColor">Tuesday → Friday</text>
-  </g>
-  <g transform="translate(791 38) scale(1)" fill="currentColor">
-    <circle r="16" fill-opacity=".11"/><path d="M-4 -5.7 Q-4 -7.6 -2.4 -6.7 L6.6 -1 Q8 0 6.6 1 L-2.4 6.7 Q-4 7.6 -4 5.7Z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="228" height="76" viewBox="0 0 228 76">
+<style>
+  svg { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif }
+  .panel { fill:#faf9fc; stroke:#e0dfe8 }
+  .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
+  .desc { fill:#535e6d; letter-spacing:-.1px }
+  .arrow { stroke:#707987 }
+  .mark { stroke:#38304f }
+  .accent { stroke:#8168b9 }
+  .beta { fill:#eee8fb }
+  .badge { fill:#6543ce }
+  @media (prefers-color-scheme:dark) {
+    .panel { fill:#161720; stroke:#2b2d3e }
+    .name { fill:#f0f4f8 }
+    .desc { fill:#afb9c8 }
+    .arrow { stroke:#8994a4 }
+    .mark { stroke:#e7e2fa }
+    .accent { stroke:#aea5dc }
+    .beta { fill:#2d2941 }
+    .badge { fill:#c6b4fb }
+  }
+</style>
+  <rect class="panel" x="2.5" y="2.5" width="223" height="71" rx="12"/>
+  <g transform="translate(15 20)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 32 C7 25 16 16 24 11 M9.5 23 C10 10 22 5 32 4 C31 9 30 12 27 15 L21 17 L25 17.7 C21 22 16 24 9.5 23 Z"/><path class="accent" stroke-width="1.7" d="M10 28 Q16 25 20 28 T32 28"/></g>
+  <text class="name" font-size="15" x="64" y="33">Edit</text>
+  <text class="desc" font-size="12.6"><tspan x="64" y="53">Revise by voice</tspan></text>
+  <path transform="translate(205 28)" class="arrow" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M-4 4L4 -4 M-3.5 -4H4V3.5"/>
 </svg>

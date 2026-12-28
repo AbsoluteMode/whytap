@@ -1,13 +1,16 @@
 ---
 id: readme-tool-accordion-2026-11-20
 type: decision
-title: README tool demos are an exclusive accordion of card images
-summary: The README "Tools" section shows one card per tool as the summary of a details element sharing one name, so a click opens that tool's motion video and closes the previous one without leaving the page; the per-tool Markdown pages of the earlier grid were removed.
+title: README feature cards and demos
+summary: The Edge release replaces the inline accordion with a linked feature map. The demos remain in one guide.
 status: confirmed
 tags: [readme, github, demos, documentation]
 canonical_for: [readme-tool-demos]
-verified_at: 2026-11-20
+verified_at: 2026-12-28
 sources:
+  - type: user-confirmed
+    reference: The maintainer chose a compact showcase with three illustrated features and twelve smaller cards, including Translate, Notify and Plugins.
+    confirmed_at: 2026-12-28
   - type: user-confirmed
     reference: On 2026-11-20 the user asked for a click that changes the picture and shows only the selected tool, rejected the per-tool page grid as unsatisfactory, chose to try the accordion, then asked for full-width cards that open to the video only, a short description inside the card, no duplicate subtitle, a gap before the video and the section name Tools.
     confirmed_at: 2026-11-20
@@ -19,6 +22,16 @@ sources:
     confirmed_at: 2026-11-20
 related: []
 ---
+
+## Edge release
+
+Each card links to the corresponding website section where the instructions
+match the release. Agent, Edit, Type Helper and Dash link to their sections
+in `docs/feature-demos.md`. Plugins links to setup in the README. Keep the link
+on the entire image because GitHub disables interaction inside SVGs.
+
+Run `python3 scripts/readme-tool-cards.py` to regenerate both layouts.
+The original accordion decision follows for reference.
 
 ## Context
 

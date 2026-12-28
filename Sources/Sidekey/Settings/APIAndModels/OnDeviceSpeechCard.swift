@@ -1,15 +1,13 @@
 import SwiftUI
 
-/// Dictation on this Mac has its own block above the key tiles: it is not a
-/// key, and its one action (Download, Cancel or Remove) sits in the card
-/// itself instead of in a form under a tile. The download belongs to the
-/// shared controller, so it survives leaving the tab.
+/// Each local model keeps its own controls and progress above the key
+/// tiles. Only Use changes the selection. Downloads survive leaving the tab.
 // WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md
 @MainActor
 struct OnDeviceSpeechCard: View {
     @ObservedObject var viewModel: APIAndModelsViewModel
     @ObservedObject var model: OnDeviceSpeechModelController
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var changingModel = false
 
     /// What the card shows for a status. Pure, so the copy is tested without
     /// a view.
@@ -18,12 +16,15 @@ struct OnDeviceSpeechCard: View {
         let title: String
         let detail: String
         let action: String
+        let language: String
+        let summary: String
 
         /// What the bar's VoiceOver value says.
         let accessibilityValue: String
 
         init(_ status: OnDeviceSpeechModelStatus, timeLeft: OnDeviceSpeechTimeLeft? = nil,
-             model: OnDeviceSpeechModel = .current, upgrading: Bool = false) {
+             model: OnDeviceSpeechModel = .current, upgrading: Bool = false, active: Bool = true) {
+            language = model == .gigaAMV4 ? "RU" : "EN"
             let left = timeLeft ?? .estimating
             switch status {
             case .downloading(let fraction) where !Self.isStarting(fraction):
@@ -42,6 +43,7 @@ struct OnDeviceSpeechCard: View {
                 detail = "Speech is recognized on this Mac: no account, and audio never leaves it. "
                     + "\(model.displayName), \(model.approximateSize)."
                 action = "Download"
+                summary = "Works offline · \(model.approximateSize)"
             case .downloading(let fraction):
                 symbol = "arrow.down"
                 title = "Downloading \(model.displayName)"
@@ -51,6 +53,7 @@ struct OnDeviceSpeechCard: View {
                     ? "Starting… \(model.approximateSize). You can leave this tab."
                     : "\(Self.percent(fraction))% of \(model.approximateSize) · \(OnDeviceSpeechProgressText.timeLeft(left))"
                 action = "Cancel"
+                summary = detail
             case .preparing:
                 symbol = "cpu"
                 title = "Preparing \(model.displayName)"
@@ -58,23 +61,31 @@ struct OnDeviceSpeechCard: View {
                 // never a percentage.
                 detail = "\(OnDeviceSpeechProgressText.timeLeft(left)). You can leave this tab."
                 action = "Remove"
+                summary = "Preparing · \(OnDeviceSpeechProgressText.timeLeft(left))"
             case .ready:
                 symbol = "checkmark"
                 title = "\(model.displayName) is on this Mac"
-                detail = upgrading && model == .parakeetTdtV3
-                    ? "Updating to Parakeet Ultra in the background. You can keep dictating."
-                    : "Works offline. Choose On this Mac for Drop in Models."
+                if upgrading && model == .parakeetTdtV3 {
+                    detail = "Updating to Parakeet Ultra in the background. You can keep dictating."
+                    summary = "Updating to Parakeet Ultra…"
+                } else {
+                    detail = active ? "Works offline. Choose On this Mac for Drop in Models."
+                        : "Use this model for all features set to On this Mac."
+                    summary = model == .gigaAMV4 ? "Russian" : "English and other languages"
+                }
                 action = "Remove"
             case .failed:
                 symbol = "exclamationmark.triangle"
                 title = "The download didn't finish"
                 detail = "Check your connection and try again."
                 action = "Download"
+                summary = "Download failed"
             case .loadFailed:
                 symbol = "exclamationmark.triangle"
                 title = "\(model.displayName) didn't load"
                 detail = "Try again. If it keeps failing, remove the model and download it again."
                 action = "Try Again"
+                summary = "Couldn’t load model"
             }
         }
 
@@ -87,134 +98,167 @@ struct OnDeviceSpeechCard: View {
         static func isStarting(_ fraction: Double) -> Bool { percent(fraction) == 0 }
     }
 
-    private var presentation: Presentation {
-        Presentation(model.status, timeLeft: model.timeLeft, upgrading: model.upgradingLegacyModel)
-    }
-
-    private var tint: Color {
-        switch model.status {
-        case .notDownloaded, .downloading, .preparing: return MacSettingsTheme.accent
-        case .ready: return MacSettingsTheme.green
-        case .failed, .loadFailed: return MacSettingsTheme.orange
-        }
-    }
-
-    /// The bar's fill; the preparation has none and shows a moving
-    /// highlight instead, so the bar never freezes at 99%.
-    private var fraction: Double? {
-        if case .downloading(let fraction) = model.status { return fraction }
-        if model.status == .preparing { return 0 }
-        return nil
-    }
-
-    private var barIsIndeterminate: Bool {
-        if case .downloading(let fraction) = model.status { return Presentation.isStarting(fraction) }
-        return model.status == .preparing
-    }
-
-    /// The kind of state, without the download fraction: what the card
-    /// animates between.
-    private var stage: Int {
-        switch model.status {
-        case .notDownloaded: return 0
-        case .downloading: return 1
-        case .ready: return 2
-        case .failed: return 3
-        case .preparing: return 4
-        case .loadFailed: return 5
-        }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 14) {
-                icon
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(presentation.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(MacSettingsTheme.text)
-                    Text(presentation.detail)
-                        .font(.system(size: 12))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.numericText())
-                }
-                Spacer(minLength: 12)
-                actionButton
-            }
-            if let fraction {
-                OnDeviceDownloadBar(
-                    fraction: fraction, starting: barIsIndeterminate, animated: !reduceMotion)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                    .accessibilityLabel(model.status == .preparing ? "Preparation progress" : "Download progress")
-                    .accessibilityValue(presentation.accessibilityValue)
+        VStack(spacing: 5) {
+            if let other = model.alternative {
+                // Keep RU and EN in fixed positions when the controllers
+                // exchange their stores after a successful switch.
+                let russianActive = model.speechModel == .gigaAMV4
+                row(russianActive ? model : other)
+                Divider()
+                row(russianActive ? other : model)
+            } else {
+                row(model)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
         .background(MacSettingsTheme.fieldBg, in: RoundedRectangle(cornerRadius: 12))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(stage == 2 ? tint.opacity(0.45) : MacSettingsTheme.sep, lineWidth: stage == 2 ? 1 : 0.5)
+            RoundedRectangle(cornerRadius: 12).strokeBorder(MacSettingsTheme.sep, lineWidth: 0.5)
+                .allowsHitTesting(false)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: stage)
+        .task { await model.alternative?.inspect() }
         .task { await model.refresh() }
-        .accessibilityElement(children: .contain)
     }
 
-    private var icon: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 11)
-                .fill(tint.opacity(0.13))
-            symbol
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(tint)
+    private func row(_ displayed: OnDeviceSpeechModelController) -> some View {
+        ModelRow(active: model, model: displayed, changingModel: $changingModel,
+                 onChange: viewModel.onDeviceModelChanged)
+    }
+
+    @MainActor
+    private struct ModelRow: View {
+        @ObservedObject var active: OnDeviceSpeechModelController
+        @ObservedObject var model: OnDeviceSpeechModelController
+        @Binding var changingModel: Bool
+        let onChange: () -> Void
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        private var isActive: Bool { model === active }
+
+        private var presentation: Presentation {
+            Presentation(model.status, timeLeft: model.timeLeft, model: model.speechModel,
+                         upgrading: model.upgradingLegacyModel, active: isActive)
         }
-        .frame(width: 44, height: 44)
-        .accessibilityHidden(true)
-    }
 
-    /// The symbol replaces itself between states; the arrow pulses while the
-    /// download runs and the checkmark bounces once when it lands. With
-    /// Reduce Motion the symbol only changes.
-    @ViewBuilder private var symbol: some View {
-        let image = Image(systemName: presentation.symbol)
-        if reduceMotion {
-            image
-        } else {
-            image
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.pulse, options: .repeating, isActive: stage == 1 || stage == 4)
-                .symbolEffect(.bounce, value: stage == 2)
+        private var tint: Color {
+            switch model.status {
+            case .notDownloaded, .downloading, .preparing: return MacSettingsTheme.accent
+            case .ready: return isActive ? MacSettingsTheme.green : MacSettingsTheme.text2
+            case .failed, .loadFailed: return MacSettingsTheme.orange
+            }
         }
-    }
 
-    @ViewBuilder private var actionButton: some View {
-        switch model.status {
-        case .notDownloaded, .failed:
-            MacButton(title: presentation.action, style: .primary, action: download)
-        case .downloading:
-            MacButton(title: presentation.action, action: remove)
-        case .preparing, .ready:
-            MacButton(title: presentation.action, style: .danger, action: remove)
-        case .loadFailed:
-            MacButton(title: presentation.action, style: .primary, action: prepare)
+        private var progress: Double? {
+            if case .downloading(let fraction) = model.status { return fraction }
+            return model.status == .preparing ? 0 : nil
         }
-    }
 
-    private func download() {
-        Task {
-            if await model.download() { viewModel.onDeviceModelChanged() }
+        var body: some View {
+            HStack(spacing: 10) {
+                Text(presentation.language)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(MacSettingsTheme.text)
+                    .frame(width: 32, height: 22)
+                    .background(MacSettingsTheme.controlBg, in: RoundedRectangle(cornerRadius: 5))
+                    .accessibilityLabel(model.speechModel == .gigaAMV4 ? "Russian" : "English and other languages")
+                Text(model.speechModel.displayName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(MacSettingsTheme.text)
+                    .fixedSize()
+                    .frame(minWidth: 116, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Image(systemName: presentation.symbol)
+                            .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && progress != nil)
+                            .foregroundStyle(tint)
+                            .accessibilityHidden(true)
+                        Text(presentation.summary)
+                            .foregroundStyle(MacSettingsTheme.text2)
+                            .contentTransition(.numericText())
+                    }
+                    .font(.system(size: 12))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(presentation.title)
+                    .accessibilityValue(presentation.detail)
+                    .help(presentation.detail)
+                    if let progress {
+                        OnDeviceDownloadBar(fraction: progress,
+                            starting: model.status == .preparing || Presentation.isStarting(progress),
+                            animated: !reduceMotion)
+                            .accessibilityLabel(model.status == .preparing ? "Preparation progress" : "Download progress")
+                            .accessibilityValue(presentation.accessibilityValue)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                actions.fixedSize().disabled(changingModel)
+            }
+            .frame(minHeight: 26)
+            .accessibilityElement(children: .contain)
         }
-    }
 
-    private func prepare() {
-        Task { await model.prepare() }
-    }
+        private var actions: some View {
+            HStack(spacing: 4) {
+                switch model.status {
+                case .notDownloaded, .failed:
+                    MacButton(title: presentation.action, style: .primary, action: download)
+                        .accessibilityLabel("Download \(model.speechModel.displayName)")
+                case .downloading:
+                    MacButton(title: presentation.action, action: remove)
+                        .accessibilityLabel("Cancel \(model.speechModel.displayName) download")
+                case .preparing, .ready, .loadFailed:
+                    if model.status == .loadFailed {
+                        MacButton(title: presentation.action, style: .primary, action: prepare)
+                            .accessibilityLabel("Retry loading \(model.speechModel.displayName)")
+                    } else if model.status == .ready {
+                        if isActive {
+                            Text("Active")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(MacSettingsTheme.green)
+                                .padding(.horizontal, 8)
+                                .accessibilityLabel("\(model.speechModel.displayName) is active")
+                        } else {
+                            MacButton(title: "Use", style: .primary, isEnabled: active.canActivateAlternative,
+                                      action: activate)
+                                .accessibilityLabel("Use \(model.speechModel.displayName)")
+                                .accessibilityHint(presentation.detail)
+                                .help(presentation.detail)
+                        }
+                    }
+                    MacButton(title: "Remove", style: .danger, action: remove)
+                        .accessibilityLabel("Remove \(model.speechModel.displayName)")
+                }
+            }
+        }
 
-    private func remove() {
-        Task {
-            if await model.remove() { viewModel.onDeviceModelChanged() }
+        private func download() {
+            Task {
+                if await model.download(), isActive { onChange() }
+            }
+        }
+
+        private func prepare() {
+            Task { await model.prepare() }
+        }
+
+        private func remove() {
+            let clearRoutes = isActive && OnDeviceSpeechModelController.filesInPlace(model.status)
+            changingModel = true
+            Task {
+                defer { changingModel = false }
+                if await model.remove(), clearRoutes { onChange() }
+            }
+        }
+
+        private func activate() {
+            let offerSetup = !OnDeviceSpeechModelController.filesInPlace(active.status)
+            changingModel = true
+            Task {
+                defer { changingModel = false }
+                if await active.activateAlternative(), offerSetup { onChange() }
+            }
         }
     }
 }

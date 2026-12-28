@@ -18,7 +18,9 @@ final class OnDeviceComparisonTests: XCTestCase {
         let suite = UUID().uuidString
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { prefs.removePersistentDomain(forName: suite) }
-        for version in OnDeviceSpeechModel.allCases {
+        let versions: [OnDeviceSpeechModel] = ProcessInfo.processInfo.environment["WHYTAP_GIGAAM_REPLAY"] == "1"
+            ? [.gigaAMV4] : [.parakeetTdtV3, .parakeetUltra]
+        for version in versions {
             XCTAssertTrue(OnDeviceSpeechModelStore.modelFilesExist(version, root: models))
             let history = UserDefaultsPreparationHistory(defaults: prefs) { version }
             let store = OnDeviceSpeechModelStore(model: version, rootDirectory: models, history: history)
@@ -27,7 +29,7 @@ final class OnDeviceComparisonTests: XCTestCase {
             XCTAssertTrue(ready)
             guard ready else { continue }
             print("REPLAY \(version) load \(OnDeviceSpeechModelStore.milliseconds(since: start)) ms")
-            let decoder = ParakeetSpeechDecoder(store: store)
+            let decoder = OnDeviceSpeechDecoder(store: store)
             let batch = OnDeviceBatchTranscriber(readiness: .ready, decoder: decoder)
             for url in files {
                 let name = url.deletingPathExtension().lastPathComponent
@@ -105,7 +107,7 @@ final class OnDeviceComparisonTests: XCTestCase {
             XCTAssertEqual(store.snapshot.model, .parakeetTdtV3)
             let ready = await store.prepare()
             guard ready else { return XCTFail("Could not load v3") }
-            let decoder = ParakeetSpeechDecoder(store: store)
+            let decoder = OnDeviceSpeechDecoder(store: store)
             let batch = OnDeviceBatchTranscriber(readiness: .ready, decoder: decoder)
             let original = try await batch.transcribe(audio: wav, language: "ru")
             XCTAssertFalse(original.isEmpty)
@@ -141,7 +143,7 @@ final class OnDeviceComparisonTests: XCTestCase {
         XCTAssertEqual(restarted.snapshot.model, .parakeetUltra)
         let ready = await restarted.prepare()
         guard ready else { return XCTFail("Could not reload Ultra from disk") }
-        let batch = OnDeviceBatchTranscriber(readiness: .ready, decoder: ParakeetSpeechDecoder(store: restarted))
+        let batch = OnDeviceBatchTranscriber(readiness: .ready, decoder: OnDeviceSpeechDecoder(store: restarted))
         let restored = try await batch.transcribe(audio: wav, language: "ru")
         XCTAssertTrue(restored == upgradedText, "Reloaded Ultra must match the in-place upgrade")
     }

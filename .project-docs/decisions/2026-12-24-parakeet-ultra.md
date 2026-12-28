@@ -14,18 +14,20 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Streaming/OnDevice/OnDeviceComparisonTests.swift
     confirmed_at: 2026-12-24
-related: [2026-11-19-on-device-dictation.md, 2026-11-28-on-device-model-preparation.md]
+related: [2026-11-19-on-device-dictation.md, 2026-11-28-on-device-model-preparation.md, 2026-12-28-gigaam-local-speech.md]
 ---
 
 ## Model choice
 
 [Moondream's Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)
 retains the 25 languages of NVIDIA Parakeet TDT v3. In the
-[FluidAudio comparison](https://github.com/FluidInference/FluidAudio/blob/7e73ea3099706a21cf06e478c4440d1e9cdd0830/Documentation/ASR/ParakeetUltra.md)
+[FluidAudio comparison][fluidaudio-comparison]
 mean word error rate fell from 14.81% to 11.67% on 100 FLEURS examples
 per language across 24 languages. The [Core ML package](https://huggingface.co/FluidInference/parakeet-ultra-coreml)
 takes about 630 MB. The speech and VAD paths use FluidAudio 0.18.8 without
 the optional speech synthesis, diarization or NeMo binaries.
+
+[fluidaudio-comparison]: https://github.com/FluidInference/FluidAudio/blob/7e73ea3099706a21cf06e478c4440d1e9cdd0830/Documentation/ASR/ParakeetUltra.md
 
 ## Transition for existing installations
 

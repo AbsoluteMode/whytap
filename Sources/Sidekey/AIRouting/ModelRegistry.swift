@@ -176,11 +176,13 @@ extension ModelRegistry {
         switch OnDeviceSpeechModel.current {
         case .parakeetTdtV3: return legacyModels
         case .parakeetUltra: return ultraModels
+        case .gigaAMV4: return gigaAMModels
         }
     }
 
     private static let legacyModels = catalog(speech: .parakeetTdtV3)
     private static let ultraModels = catalog(speech: .parakeetUltra)
+    private static let gigaAMModels = catalog(speech: .gigaAMV4)
 
     private static func catalog(speech: OnDeviceSpeechModel) -> [RegistryModel] {
         [

@@ -4,8 +4,7 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// The On this Mac block of API keys: its own card above the key tiles, with
-/// the one action in the card. No model is downloaded or loaded.
+/// The On this Mac block of API keys. No model is downloaded or loaded.
 @MainActor
 final class OnDeviceSpeechCardTests: XCTestCase {
     private struct NoModel: Error {}
@@ -98,6 +97,53 @@ final class OnDeviceSpeechCardTests: XCTestCase {
         XCTAssertEqual(Presentation.percent(7), 100)
     }
 
+    func test_russian_and_multilingual_choices_identify_their_own_download_and_selection() {
+        typealias Presentation = OnDeviceSpeechCard.Presentation
+        let russian = Presentation(.notDownloaded, model: .gigaAMV4, active: false)
+        XCTAssertEqual(russian.language, "RU")
+        XCTAssertTrue(russian.summary.contains(OnDeviceSpeechModel.gigaAMV4.approximateSize))
+        XCTAssertTrue(russian.detail.contains(OnDeviceSpeechModel.gigaAMV4.displayName))
+        let pending = Presentation(.downloading(0.42), model: .gigaAMV4, active: false)
+        XCTAssertTrue(pending.summary.contains("42%"))
+        XCTAssertTrue(pending.summary.contains(OnDeviceSpeechModel.gigaAMV4.approximateSize))
+        XCTAssertEqual(pending.action, "Cancel")
+        let installed = Presentation(.ready, model: .gigaAMV4, active: false)
+        XCTAssertEqual(installed.summary, "Russian")
+        XCTAssertTrue(installed.detail.contains("all features set to On this Mac"))
+        for model in [OnDeviceSpeechModel.parakeetTdtV3, .parakeetUltra] {
+            let english = Presentation(.ready, model: model)
+            XCTAssertEqual(english.language, "EN")
+            XCTAssertTrue(english.summary.contains("English"))
+            XCTAssertTrue(english.detail.contains("Works offline"))
+        }
+    }
+
+    private func localChoices(_ status: OnDeviceSpeechModelStatus, russianActive: Bool = false) async
+        -> OnDeviceSpeechModelController {
+        let other = OnDeviceSpeechModelController(
+            store: FixedStore(russianActive ? .ready : status),
+            speechModel: russianActive ? .parakeetUltra : .gigaAMV4)
+        let current = OnDeviceSpeechModelController(
+            store: FixedStore(russianActive ? status : .ready),
+            speechModel: russianActive ? .gigaAMV4 : .parakeetUltra,
+            alternative: other)
+        await other.inspect()
+        await current.refresh()
+        return current
+    }
+
+    func test_both_languages_fit_the_existing_card_height_at_minimum_settings_width() async throws {
+        let viewModel = try makeViewModel()
+        for russianActive in [false, true] {
+            for state in [OnDeviceSpeechModelStatus.ready, .notDownloaded, .loadFailed, .downloading(0.42)] {
+                let controller = await localChoices(state, russianActive: russianActive)
+                let host = NSHostingView(rootView: OnDeviceSpeechCard(viewModel: viewModel, model: controller)
+                    .frame(width: 640))
+                XCTAssertLessThanOrEqual(host.fittingSize.height, 80, "\(state), ru=\(russianActive)")
+            }
+        }
+    }
+
     // MARK: - Placement
 
     /// The tile looked like a key and its "Download model" line looked like a
@@ -132,13 +178,13 @@ final class OnDeviceSpeechCardTests: XCTestCase {
         let viewModel = try makeViewModel()
         let states: [(String, OnDeviceSpeechModelStatus)] = [
             ("1-fresh", .notDownloaded), ("2-downloading", .downloading(0.42)), ("3-ready", .ready), ("4-failed", .failed),
-            ("5-preparing", .preparing), ("6-load-failed", .loadFailed),
+            ("5-preparing", .preparing), ("6-load-failed", .loadFailed), ("7-russian-active", .ready),
         ]
         for dark in [false, true] {
             for (name, status) in states {
-                let controller = OnDeviceSpeechModelController(store: FixedStore(status), tickInterval: nil)
-                await controller.refresh()
+                let controller = await localChoices(status, russianActive: name == "7-russian-active" || status == .preparing)
                 await controller.tick()
+                await controller.alternative?.tick()
                 let content = VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 0) {
                         MacGroupTitle(title: "On this Mac")

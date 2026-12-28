@@ -107,13 +107,16 @@ Voice flow (Drop / dictation):
             Drop Smart, Agent voice, Voice search, Meetings; no text feature;
             Subtitles run on Soniox or OpenAI live translation). The API
             keys tab has an On this Mac card above the key tiles
-            (OnDeviceSpeechCard, not a tile: its Download, Cancel or Remove
-            button is in the card, with an animated progress bar and symbol
-            that respect Reduce Motion; before the first whole percent it
-            says Starting… instead of 0%) that downloads or removes
-            Moondream's Parakeet Ultra (about 630 MB from Hugging Face).
-            OnDeviceSpeechModelStore keeps Ultra and NVIDIA Parakeet TDT v3
-            in separate directories under
+            (OnDeviceSpeechCard). On macOS 15+ it shows RU for GigaAM v4
+            RNN-T (483 MB, formatted Core ML head) and EN for multilingual
+            Parakeet Ultra (630 MB, FluidAudio). Earlier supported Macs
+            retain Parakeet. Each row has its own download and preparation.
+            Use loads the new selection before persisting it on this Mac.
+            In-flight streams keep their original store. GigaAMMel uses
+            Accelerate and GigaAMRecognizer runs the encoder with CPU and
+            Neural Engine and the predictor and joint networks on CPU.
+            WHY: .project-docs/decisions/2026-12-28-gigaam-local-speech.md
+            OnDeviceSpeechModelStore keeps the packages separately under
             Application Support/Sidekey/OnDeviceSpeechModels, outside
             backups and LegacyLocalModelCleanup.
             With v3 installed, Whytap starts the Ultra update in the
@@ -122,14 +125,16 @@ Voice flow (Drop / dictation):
             a successful local Core ML load. If the Mac is offline or the
             update fails, v3 stays available and Whytap retries at next launch.
             AIRoutingStore resolves either saved thisMac model ID to the active
-            package without rewriting the synced choice or changing providers.
+            package for legacy Parakeet routes. A saved GigaAM ID follows
+            the same rule. No synced choice or provider is rewritten.
             A first install requires the user to choose On this Mac during
             setup or click Download in Settings.
             OnDeviceSpeechReadiness treats the active package as the account's
             credential. Without it the route throws .missingKey and the row
             shows Not set. The Settings download offers local speech for
-            unconfigured features. Remove deletes both versions and clears
-            their feature assignments. Neither operation picks a provider.
+            unconfigured features. Remove deletes only that row's package
+            (both versions for Parakeet). Removing the selected model clears
+            local assignments. No operation silently changes providers.
             The factory builds OnDeviceTranscriptionSession without a socket.
             It keeps every audio chunk while one preview at a time decodes
             the latest 14 s. The first preview needs 480 ms of audio, then

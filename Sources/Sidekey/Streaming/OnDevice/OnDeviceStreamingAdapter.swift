@@ -6,7 +6,7 @@ import os.log
 /// session: Subtitles audio (system audio, live) and Meetings (the finished
 /// recording fed in chunks). No socket, no key, no network.
 ///
-/// Parakeet decodes whole buffers, not a token stream, so the session cuts
+/// Both local engines decode whole buffers, not a token stream, so the session cuts
 /// the stream into phrases at pauses (`OnDevicePhraseSegmenter`), decodes
 /// each phrase once as a `.final` and, when asked, re-decodes the phrase in
 /// progress about once a second as a `.partial` for live text.
@@ -20,11 +20,12 @@ struct OnDeviceStreamingAdapter: BYOKTranscriptionAdapter {
     /// No wait limit: phrases queue while the model loads (the first load
     /// after a download can take minutes) instead of ending the meeting's
     /// stream. WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
-    var decoder: any OnDeviceSpeechDecoding = ParakeetSpeechDecoder(preparationWait: nil)
+    var decoder: (any OnDeviceSpeechDecoding)? = nil
 
     func open(language: String?, terms: [String]) async throws -> BYOKUpstreamSession {
         // The downloaded model is the credential: without it nothing opens.
         guard readiness.isReady() else { throw FeatureRouteError.missingKey(feature) }
+        let decoder = self.decoder ?? OnDeviceSpeechDecoder(preparationWait: nil)
         return OnDeviceStreamingSession(decoder: decoder, language: language, livePartials: livePartials,
                                         pin: await decoder.pinModel())
     }

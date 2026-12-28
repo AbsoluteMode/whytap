@@ -71,7 +71,7 @@ final class OnDeviceSpeechUpgradeTests: XCTestCase {
             return new
         })
         let adapter = OnDeviceStreamingAdapter(feature: .meetings, livePartials: false, readiness: .ready,
-                                               decoder: ParakeetSpeechDecoder(store: store))
+                                               decoder: OnDeviceSpeechDecoder(store: store))
         let stream = try await adapter.open(language: "ru", terms: [])
         let job = Task { await store.upgradeLegacyModelIfNeeded() }
         await fulfillment(of: [prepared], timeout: 3)

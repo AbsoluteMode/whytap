@@ -17,7 +17,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Streaming/OnDevice/OnDeviceModelPreparationTests.swift
     confirmed_at: 2026-11-28
-related: [2026-11-19-on-device-dictation.md, 2026-11-21-on-device-everywhere.md, 2026-11-19-provider-failure-reasons.md, 2026-11-28-shot-ocr-warmup.md]
+related: [2026-11-19-on-device-dictation.md, 2026-11-21-on-device-everywhere.md, 2026-11-19-provider-failure-reasons.md, 2026-11-28-shot-ocr-warmup.md, 2026-12-24-parakeet-ultra.md]
 ---
 
 ## Context

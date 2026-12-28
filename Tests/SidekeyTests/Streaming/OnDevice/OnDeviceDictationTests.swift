@@ -555,12 +555,12 @@ final class OnDeviceDictationTests: XCTestCase {
     // MARK: - Script filter
 
     func test_cyrillic_languages_keep_latin_terms_and_latin_languages_keep_their_filter() {
-        XCTAssertNil(ParakeetSpeechDecoder.scriptFilter(for: nil))
-        XCTAssertNil(ParakeetSpeechDecoder.scriptFilter(for: "ru"), "a Russian take may contain GitHub")
-        XCTAssertNil(ParakeetSpeechDecoder.scriptFilter(for: "uk-UA"))
-        XCTAssertNil(ParakeetSpeechDecoder.scriptFilter(for: "ja"), "a language the model has no filter for")
-        XCTAssertEqual(ParakeetSpeechDecoder.scriptFilter(for: "en-US")?.rawValue, "en")
-        XCTAssertEqual(ParakeetSpeechDecoder.scriptFilter(for: "pl")?.rawValue, "pl")
+        XCTAssertNil(OnDeviceSpeechDecoder.scriptFilter(for: nil))
+        XCTAssertNil(OnDeviceSpeechDecoder.scriptFilter(for: "ru"), "a Russian take may contain GitHub")
+        XCTAssertNil(OnDeviceSpeechDecoder.scriptFilter(for: "uk-UA"))
+        XCTAssertNil(OnDeviceSpeechDecoder.scriptFilter(for: "ja"), "a language the model has no filter for")
+        XCTAssertEqual(OnDeviceSpeechDecoder.scriptFilter(for: "en-US")?.rawValue, "en")
+        XCTAssertEqual(OnDeviceSpeechDecoder.scriptFilter(for: "pl")?.rawValue, "pl")
     }
 
     // MARK: - Batch (recovery, Retry, agent batch voice)

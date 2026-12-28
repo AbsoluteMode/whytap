@@ -521,7 +521,7 @@ final class OnDeviceModelPreparationTests: XCTestCase {
     }
 
     func test_batch_waits_less_than_the_recovery_deadline() {
-        XCTAssertLessThan(ParakeetSpeechDecoder.batchPreparationWait, .seconds(30),
+        XCTAssertLessThan(OnDeviceSpeechDecoder.batchPreparationWait, .seconds(30),
                           "the model's reason must arrive before BatchRecoveryDeadline")
     }
 

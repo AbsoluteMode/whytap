@@ -746,8 +746,16 @@ Realtime и batch используют одну
 открывает Settings → Keys & models, пока пользователь не выберет провайдера или
 On this Mac.
 
-**On this Mac** распознаёт речь на Apple Silicon через FluidAudio. В следующей
-версии Whytap загружает с Hugging Face [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)
+**On this Mac** распознаёт речь на Apple Silicon. В Settings → Keys & models →
+API keys → On this Mac на macOS 15 и новее доступны две строки. В RU можно
+скачать [GigaAM v4 RNN-T](https://huggingface.co/smkrv/gigaam-v4-e2e-rnnt-coreml)
+с пунктуацией и заглавными буквами (около 483 МБ). EN предлагает многоязычную
+Parakeet. Обе модели можно оставить на диске. Кнопка Use меняет модель для
+следующей записи во всех функциях с провайдером On this Mac. Выбор сохраняется
+на этом Маке. Язык ввода и облачные провайдеры остаются прежними.
+[Как устроено распознавание GigaAM](../.project-docs/decisions/2026-12-28-gigaam-local-speech.md).
+
+Для EN Whytap загружает с Hugging Face [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)
 (около 630 МБ). Moondream дообучила Parakeet TDT v3 от NVIDIA.
 [FluidInference адаптировала Ultra для Core ML](https://huggingface.co/FluidInference/parakeet-ultra-coreml).
 Веса распространяются по [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
@@ -762,11 +770,13 @@ Ultra в фоне. Пока Core ML не загрузит Ultra на этом М
 пользователя. При первой настройке для этого нужно выбрать On this Mac,
 позже — нажать Download в Settings → Keys & models → API keys → On this Mac.
 Кнопка Remove там же удаляет обе версии и сбрасывает выбор модели для
-функций, которые использовали On this Mac. Whytap сам провайдера не выбирает.
+функций с On this Mac, если активна Parakeet и удаляется строка EN.
+В строке RU она удаляет только GigaAM. Удаление неактивной модели
+сохраняет назначения. Whytap сам провайдера не выбирает.
 [Решение о переходе на Ultra](../.project-docs/decisions/2026-12-24-parakeet-ultra.md).
 
-Обе модели работают для Drop Fast/Smart, Agent voice, Voice search и
-Meetings (без разделения по спикерам). Они поддерживают 25 европейских языков:
+Локальные модели работают для Drop Fast/Smart, Agent voice, Voice search и
+Meetings (без разделения по спикерам). Обе версии Parakeet поддерживают 25 европейских языков:
 болгарский, хорватский, чешский, датский, нидерландский, английский,
 эстонский, финский, французский, немецкий, греческий, венгерский, итальянский,
 латышский, литовский, мальтийский, польский, португальский, румынский,

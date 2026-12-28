@@ -4,7 +4,17 @@ import Foundation
 /// download, so closing the form or the window does not stop it.
 @MainActor
 final class OnDeviceSpeechModelController: ObservableObject {
-    static let shared = OnDeviceSpeechModelController()
+    static let shared: OnDeviceSpeechModelController = {
+        typealias Store = OnDeviceSpeechModelStore
+        let selected = Store.shared
+        let other = selected === Store.multilingual ? Store.russian : Store.multilingual
+        let alternative = Store.supportsGigaAM
+            ? OnDeviceSpeechModelController(store: other, speechModel: other.snapshot.model) : nil
+        return OnDeviceSpeechModelController(
+            store: selected, speechModel: selected.snapshot.model, alternative: alternative,
+            saveSelection: { UserDefaults.standard.set($0.rawValue, forKey: Store.selectionKey) }
+        )
+    }()
     static let upgraded = Notification.Name("WhytapOnDeviceSpeechUpgraded")
 
     @Published private(set) var upgradingLegacyModel = false
@@ -15,9 +25,13 @@ final class OnDeviceSpeechModelController: ObservableObject {
         guard OnDeviceSpeechModelStore.isSupportedHost, OnDeviceSpeechModel.current == .parakeetTdtV3 else { return }
         let controller = shared
         controller.upgradingLegacyModel = true
-        defer { controller.upgradingLegacyModel = false }
-        if await OnDeviceSpeechModelStore.shared.upgradeLegacyModelIfNeeded() {
-            await controller.refresh()
+        let multilingual = OnDeviceSpeechModelStore.multilingual
+        let changed = await multilingual.upgradeLegacyModelIfNeeded()
+        let owner = controller.speechModel == .gigaAMV4 ? controller.alternative : controller
+        owner?.upgradingLegacyModel = false
+        if changed {
+            owner?.speechModel = multilingual.snapshot.model
+            await owner?.refresh()
             NotificationCenter.default.post(name: upgraded, object: nil)
         }
     }
@@ -30,7 +44,10 @@ final class OnDeviceSpeechModelController: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
     @Published private(set) var timeLeft: OnDeviceSpeechTimeLeft?
 
-    private let store: any OnDeviceSpeechModelManaging
+    @Published private(set) var speechModel: OnDeviceSpeechModel
+    let alternative: OnDeviceSpeechModelController?
+    private let saveSelection: (OnDeviceSpeechModel) -> Void
+    private var store: any OnDeviceSpeechModelManaging
     private let now: @MainActor () -> TimeInterval
     private let tickInterval: Duration?
     private var rate = OnDeviceDownloadRateEstimator()
@@ -39,12 +56,53 @@ final class OnDeviceSpeechModelController: ObservableObject {
     /// `tickInterval` nil: no timer; tests call `tick()`.
     init(
         store: any OnDeviceSpeechModelManaging = OnDeviceSpeechModelStore.shared,
+        speechModel: OnDeviceSpeechModel = .current,
+        alternative: OnDeviceSpeechModelController? = nil,
+        saveSelection: @escaping (OnDeviceSpeechModel) -> Void = { _ in },
         now: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         tickInterval: Duration? = .seconds(1)
     ) {
         self.store = store
+        self.speechModel = speechModel
+        self.alternative = alternative
+        self.saveSelection = saveSelection
         self.now = now
         self.tickInterval = tickInterval
+    }
+
+    /// Inspect a second downloaded model without warming it on every visit.
+    func inspect() async {
+        let state = await store.status()
+        if state == .preparing, status == .preparing { return }
+        status = state == .preparing ? .ready : state
+    }
+
+    var canActivateAlternative: Bool {
+        guard alternative?.status == .ready else { return false }
+        switch status {
+        case .downloading, .preparing: return false
+        default: return true
+        }
+    }
+
+    /// Keep the active controller stable for already open feature screens.
+    /// Until preparation succeeds, all new takes still use the previous store.
+    @discardableResult
+    func activateAlternative() async -> Bool {
+        guard canActivateAlternative, let other = alternative else { return false }
+        let candidate = other.speechModel
+        other.status = .preparing
+        guard await other.prepare(), canActivateAlternative,
+              other.speechModel == candidate else { return false }
+        let previous = (store, speechModel, status, upgradingLegacyModel)
+        store = other.store
+        speechModel = candidate
+        status = .ready
+        upgradingLegacyModel = other.upgradingLegacyModel
+        (other.store, other.speechModel, other.status, other.upgradingLegacyModel) = previous
+        saveSelection(candidate)
+        NotificationCenter.default.post(name: Self.upgraded, object: nil)
+        return true
     }
 
     /// Recomputes `timeLeft` from the clock: a stalled download or a long
@@ -145,6 +203,7 @@ final class OnDeviceSpeechModelController: ObservableObject {
             status = await store.status()
             return false
         }
+        if speechModel == .parakeetTdtV3 { speechModel = .parakeetUltra }
         status = await store.status()
         return true
     }

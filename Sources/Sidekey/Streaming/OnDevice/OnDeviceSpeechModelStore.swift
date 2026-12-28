@@ -8,10 +8,23 @@ import os.log
 enum OnDeviceSpeechModel: String, CaseIterable, Sendable {
     case parakeetTdtV3 = "parakeet-tdt-v3"
     case parakeetUltra = "parakeet-ultra"
+    case gigaAMV4 = "gigaam-v4-rnnt"
 
-    var displayName: String { self == .parakeetUltra ? "Parakeet Ultra" : "Parakeet v3" }
-    var approximateSize: String { self == .parakeetUltra ? "about 630 MB" : "about 470 MB" }
-    var directoryName: String { repo.folderName }
+    var displayName: String {
+        switch self {
+        case .gigaAMV4: "GigaAM v4 RNN-T"
+        case .parakeetUltra: "Parakeet Ultra"
+        case .parakeetTdtV3: "Parakeet v3"
+        }
+    }
+    var approximateSize: String {
+        switch self {
+        case .gigaAMV4: "about 483 MB"
+        case .parakeetUltra: "about 630 MB"
+        case .parakeetTdtV3: "about 470 MB"
+        }
+    }
+    var directoryName: String { self == .gigaAMV4 ? "gigaam-v4-e2e-rnnt-coreml" : repo.folderName }
     var version: AsrModelVersion { self == .parakeetUltra ? .ultra : .v3 }
     var encoderPrecision: ParakeetEncoderPrecision { .int8 }
     var repo: Repo { self == .parakeetUltra ? .parakeetUltra : .parakeetV3 }
@@ -64,9 +77,9 @@ struct OnDeviceSpeechReadiness: Sendable {
     /// the developer downloaded cannot change what the tests see; tests that
     /// need it pass `.ready`.
     static let live = OnDeviceSpeechReadiness {
-        !isTestRun && OnDeviceSpeechModelStore.isSupportedHost
-            && !OnDeviceSpeechModelStore.shared.snapshot.isDownloading
-            && OnDeviceSpeechModelStore.modelFilesExist(.current)
+        guard !isTestRun, OnDeviceSpeechModelStore.isSupportedHost else { return false }
+        let snapshot = OnDeviceSpeechModelStore.shared.snapshot
+        return !snapshot.isDownloading && OnDeviceSpeechModelStore.modelFilesExist(snapshot.model)
     }
     fileprivate static let isTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         || NSClassFromString("XCTestCase") != nil
@@ -74,41 +87,25 @@ struct OnDeviceSpeechReadiness: Sendable {
     static let unavailable = OnDeviceSpeechReadiness { false }
 }
 
-/// What the transcription session and the batch path need from the store.
+/// Download and preparation controls shared by Settings and onboarding.
 /// Tests inject a fake so no Core ML model is loaded.
 protocol OnDeviceSpeechModelManaging: Sendable {
     func status() async -> OnDeviceSpeechModelStatus
     /// Downloads the files. Preparation starts on its own when they are in place.
     func download(progress: (@Sendable (Double) -> Void)?) async throws
     func delete() async throws
-    /// The loaded model for one decode. Every `acquire` is paired with a
-    /// `release`: the model is never unloaded while a decode holds it, and is
-    /// released once nothing has used it for `idleEviction`.
-    func acquire() async throws -> AsrManager
-    /// `acquire` that waits at most `limit` for a preparation in progress
-    /// (`nil`: no limit) and then throws `OnDeviceSpeechError.modelPreparing`;
-    /// the preparation itself goes on.
-    func acquire(within limit: Duration?) async throws -> AsrManager
-    func release() async
     /// Starts the model's preparation, or joins the one in progress, and
     /// returns whether the model is loaded afterwards.
     @discardableResult
     func prepare() async -> Bool
-    /// Whether a decode can start without loading the model first.
-    func isLoaded() async -> Bool
-    /// Keep a live stream on one model even between two preview decodes.
-    func pinModel() async -> OnDeviceSpeechPin?
     /// Time left for the running preparation; nil when none runs.
     func preparationTimeLeft() async -> OnDeviceSpeechTimeLeft?
 }
 
 extension OnDeviceSpeechModelManaging {
     func preparationTimeLeft() async -> OnDeviceSpeechTimeLeft? { nil }
-    func acquire(within limit: Duration?) async throws -> AsrManager { try await acquire() }
     @discardableResult
     func prepare() async -> Bool { await status() == .ready }
-    func isLoaded() async -> Bool { await status() == .ready }
-    func pinModel() async -> OnDeviceSpeechPin? { nil }
 }
 
 /// A stream can end with Stop, Escape, failure, or its caller going away.
@@ -169,7 +166,23 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     typealias LoadModel = @Sendable (URL, OnDeviceSpeechModel) async throws -> AsrManager
     typealias Sleep = @Sendable (Duration) async throws -> Void
 
-    static let shared = OnDeviceSpeechModelStore(
+    // A stream captures the selected store at creation and keeps it until
+    // the final pass. A new selection affects the next stream.
+    static var shared: OnDeviceSpeechModelStore {
+        if supportsGigaAM, !OnDeviceSpeechReadiness.isTestRun,
+           UserDefaults.standard.string(forKey: selectionKey) == OnDeviceSpeechModel.gigaAMV4.rawValue {
+            return russian
+        }
+        return multilingual
+    }
+
+    static var supportsGigaAM: Bool {
+        if #available(macOS 15, *) { return isSupportedHost }
+        return false
+    }
+    static let selectionKey = "onDeviceSpeech.selectedModel"
+    static let russian = OnDeviceSpeechModelStore(model: .gigaAMV4)
+    static let multilingual = OnDeviceSpeechModelStore(
         model: OnDeviceSpeechReadiness.isTestRun ? .parakeetUltra : .preferred(in: defaultRootDirectory())
     )
     static let folderName = "OnDeviceSpeechModels"
@@ -190,7 +203,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     private let uptime: @Sendable () -> TimeInterval
     nonisolated let estimator: OnDeviceSpeechPreparationEstimator
     private let idleEviction: Duration
-    private var cachedManager: AsrManager?
+    private var cachedManager: (any OnDeviceRecognizer)?
     private var downloadTask: Task<Void, Error>?
     private var downloadProgress: Double = 0
     private var failed = false
@@ -259,6 +272,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(pendingName).path) else {
             return false
         }
+        if model == .gigaAMV4 { return GigaAMPackage.filesExist(at: directory) }
         return AsrModels.modelsExist(at: directory, version: model.version, encoderPrecision: model.encoderPrecision)
     }
 
@@ -472,22 +486,26 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         // An active decode keeps its reference to the loaded model.
         let manager = cachedManager
         cachedManager = nil
-        // Remove covers the single local speech slot. Leaving either package
-        // behind would make it reappear at the next launch.
+        // v3 and Ultra share a slot. Never delete the other language.
         let cleanManager = inUse == 0
-        let folders = [upgradeRoot] + OnDeviceSpeechModel.allCases.map { Self.modelDirectory($0, root: rootDirectory) }
+        let folders = model == .gigaAMV4 ? [directory] : [
+            upgradeRoot, Self.modelDirectory(.parakeetTdtV3, root: rootDirectory),
+            Self.modelDirectory(.parakeetUltra, root: rootDirectory)
+        ]
         for folder in folders where FileManager.default.fileExists(atPath: folder.path) {
             try FileManager.default.removeItem(at: folder)
         }
-        snapshot.model = .parakeetUltra
+        if model != .gigaAMV4 { snapshot.model = .parakeetUltra }
         if cleanManager { await manager?.cleanup() }
     }
 
-    func acquire() async throws -> AsrManager {
+    /// Each acquisition holds the selected network until release, even if
+    /// the user switches model, removes files or the idle timer fires.
+    func acquire() async throws -> any OnDeviceRecognizer {
         try await acquire(within: nil)
     }
 
-    func acquire(within limit: Duration?) async throws -> AsrManager {
+    func acquire(within limit: Duration?) async throws -> any OnDeviceRecognizer {
         inUse += 1
         evictionTask?.cancel()
         do {
@@ -520,7 +538,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         return cachedManager != nil
     }
 
-    private func loadedManager(within limit: Duration?) async throws -> AsrManager {
+    private func loadedManager(within limit: Duration?) async throws -> any OnDeviceRecognizer {
         if let cachedManager { return cachedManager }
         guard downloadTask == nil, filesExist else { throw OnDeviceSpeechError.modelNotDownloaded }
         startPreparationIfNeeded(reason: "decode")
@@ -542,9 +560,19 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         os_log("on-device model: preparing reason=%{public}@ first_in_launch=%{public}@ kind=%{public}@ expected_s=%{public}d",
                log: Self.log, type: .info, reason, preparedOnce ? "false" : "true", kind.rawValue,
                Int(estimator.expectedSeconds(kind)))
+        if model == .gigaAMV4, #available(macOS 15, *), Self.isSupportedHost {
+            // The network owns its buffers and releases them on deinit.
+            // A stale load needs no FluidAudio cleanup or cache publication.
+            preparationTask = Task.detached(priority: .userInitiated) { [weak self] in
+                let result = Result<any OnDeviceRecognizer, Error> { try GigaAMRecognizer(directory: directory) }
+                await self?.publishPreparation(result, generation: generation, started: started, kind: kind)
+            }
+            return
+        }
         preparationTask = Task(priority: .userInitiated) { [weak self] in
             let result: Result<AsrManager, Error>
             do {
+                guard model != .gigaAMV4 else { throw OnDeviceSpeechError.modelLoadFailed }
                 result = .success(try await loadModel(directory, model))
             } catch {
                 result = .failure(error)
@@ -557,12 +585,20 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         _ result: Result<AsrManager, Error>, generation: Int, started: ContinuousClock.Instant,
         kind: OnDeviceSpeechPreparationKind
     ) async {
-        let elapsed = Self.milliseconds(since: started)
         guard generation == preparationGeneration else {
             // The files were removed meanwhile.
             if case .success(let manager) = result { await manager.cleanup() }
             return
         }
+        publishPreparation(result.map { $0 }, generation: generation, started: started, kind: kind)
+    }
+
+    private func publishPreparation(
+        _ result: Result<any OnDeviceRecognizer, Error>, generation: Int, started: ContinuousClock.Instant,
+        kind: OnDeviceSpeechPreparationKind
+    ) {
+        guard generation == preparationGeneration else { return }
+        let elapsed = Self.milliseconds(since: started)
         preparationTask = nil
         snapshot.setPreparation(nil)
         switch result {

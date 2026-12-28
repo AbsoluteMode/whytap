@@ -1,3 +1,4 @@
+import CryptoKit
 import FluidAudio
 import Foundation
 import os.log
@@ -9,16 +10,34 @@ import os.log
 /// `URLSession.download(for:)`, which never calls `didWriteData`. Recorded on
 /// 2026-11-28: 23 files, one encoder weight file of about 445 MB of 483 MB,
 /// so the bar sat at 4.9% for the whole big file and then jumped to 97%.
-/// This downloader lists and selects exactly the files FluidAudio would (its
-/// public registry, the model's required folders plus root .json/.txt
-/// files), skips files already in place and fetches the rest with a
-/// delegate-based download task, so every received chunk moves the bar.
-/// Same host, same files, no other network traffic.
+/// Parakeet uses FluidAudio's public registry and file selection. GigaAM
+/// uses a pinned manifest. Both skip files already in place and fetch the
+/// rest with a delegate-based task so each received chunk moves the bar.
 // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
 struct OnDeviceModelDownloader: Sendable {
     struct RemoteFile: Equatable, Sendable {
         let path: String
         let size: Int64
+        let sha256: String?
+
+        func hasExpectedSize(at url: URL) -> Bool {
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true, let actual = values.fileSize else { return false }
+            return Int64(actual) == size
+        }
+
+        func verify(at url: URL) throws {
+            guard hasExpectedSize(at: url) else { throw OnDeviceModelDownloadError.invalidSize }
+            guard let sha256 else { return }
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            var hash = SHA256()
+            while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+                hash.update(data: chunk)
+            }
+            let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
+            guard digest == sha256 else { throw OnDeviceModelDownloadError.invalidDigest }
+        }
     }
 
     typealias Progress = @Sendable (_ bytesDone: Int64, _ totalBytes: Int64) -> Void
@@ -30,28 +49,32 @@ struct OnDeviceModelDownloader: Sendable {
     /// A resumed update must use the same validated Core ML export as the
     /// first request, including the listing and the large encoder weights.
     var revision: String {
-        model == .parakeetUltra ? "95eaa59a39d4394f047a4dc5cce480388a60d1b6" : "main"
+        switch model {
+        case .parakeetUltra: "95eaa59a39d4394f047a4dc5cce480388a60d1b6"
+        case .parakeetTdtV3: "main"
+        case .gigaAMV4: GigaAMPackage.revision
+        }
     }
 
-    private static func matchesSize(_ file: RemoteFile, at url: URL) -> Bool {
-        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true, let size = values.fileSize else { return false }
-        return Int64(size) == file.size
+    var remotePath: String {
+        model == .gigaAMV4 ? GigaAMPackage.remotePath : model.repo.remotePath
     }
 
     /// Downloads into `parent/<repo folder>`; `progress` gets the bytes in
     /// place (files already on disk count from the first call) and the total.
     func download(to parent: URL, progress: @escaping Progress) async throws {
-        let repoPath = parent.appendingPathComponent(model.repo.folderName, isDirectory: true)
+        let repoPath = parent.appendingPathComponent(model.directoryName, isDirectory: true)
         try FileManager.default.createDirectory(at: repoPath, withIntermediateDirectories: true)
         let files = try await listFiles()
         let total = files.reduce(Int64(0)) { $0 + max(0, $1.size) }
         var done: Int64 = 0
         var missing: [RemoteFile] = []
         for file in files {
-            if Self.matchesSize(file, at: repoPath.appendingPathComponent(file.path)) {
+            try Task.checkCancellation()
+            do {
+                try file.verify(at: repoPath.appendingPathComponent(file.path))
                 done += max(0, file.size)
-            } else {
+            } catch {
                 missing.append(file)
             }
         }
@@ -70,27 +93,27 @@ struct OnDeviceModelDownloader: Sendable {
             }
             let base = done
             try await ByteProgressDownload.run(
-                request: try Self.request(Self.url("\(model.repo.remotePath)/resolve/\(revision)/\(Self.encoded(file.path))")),
+                request: try Self.request(Self.url("\(remotePath)/resolve/\(revision)/\(Self.encoded(file.path))")),
+                file: file,
                 destination: destination,
                 onBytes: { written in progress(min(total, base + min(written, file.size)), total) }
             )
-            guard Self.matchesSize(file, at: destination) else {
-                throw OnDeviceModelDownloadError.invalidSize
-            }
+            guard file.hasExpectedSize(at: destination) else { throw OnDeviceModelDownloadError.invalidSize }
             done += file.size
             progress(done, total)
         }
     }
 
-    /// FluidAudio's selection: folders of the model's required Core ML
-    /// bundles, plus `.json` and `.txt` files outside them.
+    /// GigaAM has a local manifest. For Parakeet use FluidAudio's required
+    /// Core ML bundles and JSON and text files outside them.
     func listFiles() async throws -> [RemoteFile] {
+        if model == .gigaAMV4 { return GigaAMPackage.files }
         let required = ModelNames.ASR.requiredModelsV3(precision: model.encoderPrecision)
         let patterns = required.map { "\($0)/" }
         var files: [RemoteFile] = []
         func list(_ path: String) async throws {
             let apiPath = path.isEmpty ? "tree/\(revision)" : "tree/\(revision)/\(path)"
-            let url = try Self.url("api/models/\(model.repo.remotePath)/\(apiPath)")
+            let url = try Self.url("api/models/\(remotePath)/\(apiPath)")
             let (data, response) = try await ModelHub.fetchWithAuth(from: url)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 throw OnDeviceModelDownloadError.httpStatus(http.statusCode)
@@ -115,7 +138,7 @@ struct OnDeviceModelDownloader: Sendable {
                         guard let size = item["size"] as? Int, size >= 0 else {
                             throw OnDeviceModelDownloadError.invalidListing
                         }
-                        files.append(RemoteFile(path: itemPath, size: Int64(size)))
+                        files.append(RemoteFile(path: itemPath, size: Int64(size), sha256: nil))
                     }
                 }
             }
@@ -154,11 +177,13 @@ enum OnDeviceModelDownloadError: Error, Equatable {
     case httpStatus(Int)
     case invalidListing
     case invalidSize
+    case invalidDigest
 }
 
 /// One file over a delegate-based download task: `didWriteData` reports
 /// every chunk, unlike the async convenience API.
 private final class ByteProgressDownload: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let file: OnDeviceModelDownloader.RemoteFile
     private let destination: URL
     private let onBytes: @Sendable (Int64) -> Void
     private let lock = NSLock()
@@ -166,13 +191,15 @@ private final class ByteProgressDownload: NSObject, URLSessionDownloadDelegate, 
     private var moveError: Error?
     private var lastReport: TimeInterval = 0
 
-    private init(destination: URL, onBytes: @escaping @Sendable (Int64) -> Void) {
+    private init(file: OnDeviceModelDownloader.RemoteFile, destination: URL, onBytes: @escaping @Sendable (Int64) -> Void) {
+        self.file = file
         self.destination = destination
         self.onBytes = onBytes
     }
 
-    static func run(request: URLRequest, destination: URL, onBytes: @escaping @Sendable (Int64) -> Void) async throws {
-        let download = ByteProgressDownload(destination: destination, onBytes: onBytes)
+    static func run(request: URLRequest, file: OnDeviceModelDownloader.RemoteFile, destination: URL,
+                    onBytes: @escaping @Sendable (Int64) -> Void) async throws {
+        let download = ByteProgressDownload(file: file, destination: destination, onBytes: onBytes)
         let session = URLSession(configuration: ModelHub.session.configuration,
                                  delegate: download, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
@@ -206,6 +233,10 @@ private final class ByteProgressDownload: NSObject, URLSessionDownloadDelegate, 
             if let http = downloadTask.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 throw OnDeviceModelDownloadError.httpStatus(http.statusCode)
             }
+            // A cancelled download or a bad response must never publish
+            // an unverified file under its final model name.
+            try file.verify(at: location)
+            guard downloadTask.state != .canceling else { throw CancellationError() }
             if FileManager.default.fileExists(atPath: destination.path) {
                 try FileManager.default.removeItem(at: destination)
             }

@@ -3,7 +3,7 @@ import FluidAudio
 import Foundation
 import os.log
 
-/// Decode seam over FluidAudio's Parakeet `AsrManager`, so the session and the
+/// Decode seam over the local networks, so the session and the
 /// batch path can be driven (and tested) without the Core ML model.
 ///
 /// `decode` is a self-contained pass over `samples` with a fresh decoder
@@ -25,13 +25,35 @@ extension OnDeviceSpeechDecoding {
     func pinModel() async -> OnDeviceSpeechPin? { nil }
 }
 
+protocol OnDeviceRecognizer: AnyObject, Sendable {
+    func recognize(_ samples: [Float], language: String?) async throws -> String
+    func cleanup() async
+}
+
+@available(macOS 15, *)
+extension GigaAMRecognizer: OnDeviceRecognizer {
+    // Dropping the store's last reference releases Core ML and the DFT plan.
+    func cleanup() {}
+}
+
+extension AsrManager: OnDeviceRecognizer {
+    func recognize(_ samples: [Float], language: String?) async throws -> String {
+        var state = TdtDecoderState.make(decoderLayers: decoderLayerCount)
+        try Task.checkCancellation()
+        let result = try await transcribe(
+            samples, decoderState: &state, language: OnDeviceSpeechDecoder.scriptFilter(for: language)
+        )
+        return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 /// Production decoder: one stateless full-buffer pass per call. An `actor`, so
 /// Core ML inference runs off the main actor. The session serialises calls.
 ///
 /// Ultra decodes fixed-size windows. FluidAudio's batch reuse cache is for
 /// identical, completed windows, not the changing tail shown during speech.
 // WHY: .project-docs/decisions/2026-12-24-parakeet-ultra.md
-actor ParakeetSpeechDecoder: OnDeviceSpeechDecoding {
+actor OnDeviceSpeechDecoder: OnDeviceSpeechDecoding {
     /// How long a take waits, after the key is released, for a model that is
     /// still loading. Past it the take ends with Retry and the load goes on.
     // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
@@ -40,12 +62,12 @@ actor ParakeetSpeechDecoder: OnDeviceSpeechDecoding {
     /// the take ends with the model's own reason, not a generic timeout.
     static let batchPreparationWait: Duration = .seconds(20)
 
-    private let store: any OnDeviceSpeechModelManaging
+    private let store: OnDeviceSpeechModelStore
     private let preparationWait: Duration?
 
     init(
-        store: any OnDeviceSpeechModelManaging = OnDeviceSpeechModelStore.shared,
-        preparationWait: Duration? = ParakeetSpeechDecoder.takePreparationWait
+        store: OnDeviceSpeechModelStore = OnDeviceSpeechModelStore.shared,
+        preparationWait: Duration? = OnDeviceSpeechDecoder.takePreparationWait
     ) {
         self.store = store
         self.preparationWait = preparationWait
@@ -65,13 +87,10 @@ actor ParakeetSpeechDecoder: OnDeviceSpeechDecoding {
     func decode(samples: [Float], language: String?) async throws -> String {
         let manager = try await store.acquire(within: preparationWait)
         do {
-            var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
             try Task.checkCancellation()
-            let result = try await manager.transcribe(
-                samples, decoderState: &state, language: Self.scriptFilter(for: language)
-            )
+            let text = try await manager.recognize(samples, language: language)
             await store.release()
-            return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text
         } catch {
             await store.release()
             throw error
@@ -99,7 +118,7 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     // WHY: .project-docs/decisions/2026-11-24-drop-live-for-dictation-clients.md
     var onTranscriptWindow: ((String, Bool) -> Void)?
     /// The key was released and the model is still loading: the take waits
-    /// for it (at most `ParakeetSpeechDecoder.takePreparationWait`). Lets the
+    /// for it (at most `OnDeviceSpeechDecoder.takePreparationWait`). Lets the
     /// island say so instead of showing "listening…".
     // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
     var onPreparingModel: (() -> Void)?
@@ -182,7 +201,7 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
 
     init(
         audioEngine: any StreamingAudioSourcing = StreamingAudioEngine(),
-        decoder: any OnDeviceSpeechDecoding = ParakeetSpeechDecoder(),
+        decoder: any OnDeviceSpeechDecoding = OnDeviceSpeechDecoder(),
         language: String?
     ) {
         self.audioEngine = audioEngine

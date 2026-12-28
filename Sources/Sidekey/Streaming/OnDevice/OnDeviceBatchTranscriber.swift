@@ -10,13 +10,11 @@ struct OnDeviceBatchTranscriber: BatchTranscribing {
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "on-device-speech")
 
     private let readiness: OnDeviceSpeechReadiness
-    private let decoder: any OnDeviceSpeechDecoding
+    private let decoder: (any OnDeviceSpeechDecoding)?
 
     init(
         readiness: OnDeviceSpeechReadiness = .live,
-        decoder: any OnDeviceSpeechDecoding = ParakeetSpeechDecoder(
-            preparationWait: ParakeetSpeechDecoder.batchPreparationWait
-        )
+        decoder: (any OnDeviceSpeechDecoding)? = nil
     ) {
         self.readiness = readiness
         self.decoder = decoder
@@ -32,6 +30,10 @@ struct OnDeviceBatchTranscriber: BatchTranscribing {
         // Parakeet rejects takes under 0.3 s; that little audio holds no word.
         guard samples.count >= 4_800 else { return "" }
         let started = ContinuousClock.now
+        // The provider batch transcriber can outlive a model selection.
+        let decoder = self.decoder ?? OnDeviceSpeechDecoder(
+            preparationWait: OnDeviceSpeechDecoder.batchPreparationWait
+        )
         let text = try await decoder.decode(samples: samples, language: language)
         let elapsed = ContinuousClock.now - started
         os_log("on-device batch ok chars=%{public}d samples=%{public}d ms=%{public}d",

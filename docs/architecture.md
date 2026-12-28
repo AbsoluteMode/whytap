@@ -1842,18 +1842,26 @@ Vocab budget: Vocab is one list of up to 1,000 terms x 50 chars;
   an open Vocab editor reloads. WHY:
   .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
 
-Adaptive Dictation (Sources/Sidekey/AdaptiveDictation): learns Vocab, Replace
-  and Filler entries from the user's own edits of a dictated text. Nothing is
-  saved without a Yes; no model, no network. AppDelegate reports the start of a
+Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
+  and Filler entries from edits to submitted dictation. It changes the lists
+  only on Yes and runs locally without a model. AppDelegate reports the start of a
   take, captures the focused field right before the paste (metadata only) and
   hands over what was pasted. AdaptiveTakeWatcher then reads that one field
-  (AX notifications, a 0.5 s poll, Return) until it is sent, left, 2 minutes
-  pass or a new take starts. AdaptiveFieldGate is fail-closed: no secure
-  fields, terminals, password managers or Whytap's own editors. Electron and
-  web apps get their accessibility tree turned on for the take and off again.
-  AdaptiveDictationRules turns the last text into candidates and
+  using AX notifications and a 0.5 s poll. AdaptiveSendGesture detects Return
+  or Enter (including Command, excluding Shift, Option and repeats) or a click
+  on a recognized English or Russian Send button in the same foreground app.
+  Submission requires two blank readings at least 80 ms apart. The gesture
+  expires after 1.5 s and can arrive up to 120 ms after the first blank.
+  If Send takes focus, only the original editor's character count is checked.
+  Clearing alone, leaving the field, losing access, field removal, a new take
+  or the 2-minute limit ends observation without learning. AdaptiveFieldGate
+  excludes secure fields, terminals, password managers and Whytap's own
+  editors. Electron and web apps get their accessibility tree turned on for
+  the take and off again.
+  AdaptiveDictationRules turns the last text before submission into candidates and
   AdaptiveDictationLedger counts them (salted hashes and day numbers in
   sidekey.adaptiveDictation.ledger.v1, 30 days, outside backup and sync).
+  Counts that may include drafts are ignored. Declines and saved rules survive.
   AdaptiveDictation holds the question: one per take, Vocab first, shown by
   AdaptiveDictationPanel as a 52 pt chip beside Edge, only while Edge is quiet;
   it steps back for a take, an agent run or another question and returns within

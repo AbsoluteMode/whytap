@@ -7,6 +7,15 @@ import Carbon.HIToolbox
 struct AdaptiveFieldHandle {
     let pid: pid_t
     let element: AXUIElement
+    fileprivate let processIdentity: String?
+    fileprivate let capturedFacts: AdaptiveFieldFacts?
+
+    init(pid: pid_t, element: AXUIElement, processIdentity: String? = nil, capturedFacts: AdaptiveFieldFacts? = nil) {
+        self.pid = pid
+        self.element = element
+        self.processIdentity = processIdentity
+        self.capturedFacts = capturedFacts
+    }
 }
 
 /// Captures, watches and reads the field a take went into. Every check runs
@@ -28,6 +37,9 @@ protocol AdaptiveFieldAccess: AnyObject {
     /// same field is still focused but cannot be read now (an AX failure,
     /// changed security metadata, a field over the transfer bound).
     func read(_ handle: AdaptiveFieldHandle) -> AdaptiveFieldRead
+    /// Send can take keyboard focus. Check only the original editor's length
+    /// in the same frontmost app, without reading any text or selection.
+    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int?
     /// Tells when the field's value changes, when focus leaves it and when it
     /// goes away. Carries no text. nil when the app offers no notifications:
     /// the observation then polls.
@@ -41,6 +53,7 @@ protocol AdaptiveFieldAccess: AnyObject {
 
 extension AdaptiveFieldAccess {
     var lastRefusal: String? { nil }
+    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int? { nil }
 }
 
 enum AdaptiveFieldRead: Equatable {
@@ -143,6 +156,7 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
     func capture(pid: pid_t) -> AdaptiveFieldHandle? {
         lastRefusal = nil
         guard system.frontmostPID() == pid else { lastRefusal = "notFrontmost"; return nil }
+        let identity = system.processIdentity(pid)
         let element: AXUIElement
         switch lookupFocus() {
         case .failed: lastRefusal = "axError"; return nil
@@ -154,11 +168,12 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
             }
             element = focused
         }
-        if let refusal = AdaptiveFieldGate.refusal(system.facts(element, pid)) {
+        let facts = system.facts(element, pid)
+        if let refusal = AdaptiveFieldGate.refusal(facts) {
             lastRefusal = refusal
             return nil
         }
-        return AdaptiveFieldHandle(pid: pid, element: element)
+        return AdaptiveFieldHandle(pid: pid, element: element, processIdentity: identity, capturedFacts: facts)
     }
 
     /// The same element still has keyboard focus: its app is frontmost, the
@@ -210,8 +225,9 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         // keyboard focus and the gate again right before the transfer.
         if let stop = stop(handle) { return stop }
         if length == 0 { return .text("") }
+        // A partial response to a nonempty range cannot confirm a clear.
         guard let text = system.string(handle.element, CFRange(location: 0, length: length)),
-              (text as NSString).length <= AdaptiveFieldLimits.maxFieldLength
+              text.utf16.count == length
         else { return stop(handle) ?? .unreadable }
         // Where the caret is tells a new paste from an identical older draft.
         // Only a collapsed selection (a caret, no selected text) inside the
@@ -223,6 +239,25 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         // A field that lost focus during the transfer is not used.
         if let stop = stop(handle) { return stop }
         return .text(text, caret: caret)
+    }
+
+    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int? {
+        guard let identity = handle.processIdentity, let captured = handle.capturedFacts else { return nil }
+        let pid = handle.pid
+        func sameApp() -> Bool {
+            system.isRunning(pid) && system.processIdentity(pid) == identity
+                && system.frontmostPID() == pid && system.secureInput?() != true
+        }
+        // Both metadata and count can block. Recheck the process and gate
+        // around the count, without ever following focus to a new element.
+        func sameEditor() -> Bool {
+            guard sameApp(), system.elementPID(handle.element) == pid else { return false }
+            let facts = system.facts(handle.element, pid)
+            return facts == captured && AdaptiveFieldGate.allowsRead(facts) && sameApp()
+        }
+        guard sameEditor(), let count = system.characterCount(handle.element),
+              (0...AdaptiveFieldLimits.maxFieldLength).contains(count), sameEditor() else { return nil }
+        return count
     }
 
     func watch(_ handle: AdaptiveFieldHandle,

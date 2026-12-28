@@ -24,6 +24,7 @@ final class AdaptiveDictationLedger {
 
     private struct Stored: Codable {
         var salt: Data
+        var submittedOnly: Bool? = true
         var fixes: [String: [Int]] = [:]
         /// Only for phrases that were corrected at least once.
         var kept: [String: Uses] = [:]
@@ -45,7 +46,9 @@ final class AdaptiveDictationLedger {
         self.defaults = defaults
         self.now = now
         if let data = defaults.data(forKey: Self.key), let decoded = try? JSONDecoder().decode(Stored.self, from: data) {
-            stored = decoded
+            // Older counts include unsent drafts. Keep explicit answers and
+            // their salt so the same declined rules remain suppressed.
+            stored = decoded.submittedOnly == true ? decoded : Stored(salt: decoded.salt, declined: decoded.declined)
         } else {
             stored = Stored(salt: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
         }

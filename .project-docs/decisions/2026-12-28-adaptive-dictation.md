@@ -2,7 +2,7 @@
 id: adaptive-dictation-2026-12-28
 type: decision
 title: Adaptive Dictation offers Vocab, Replace and Filler changes with proof that matches the cost of a mistake
-summary: Adaptive Dictation watches what the user fixes or deletes in a dictated text and offers, in a one-line question beside Edge, to add the word to Vocab, Replace or Filler. Filler means words the user deletes, whatever they are; Whytap does not judge them and has no word lists. Vocab and Filler need two takes, Replace three to five and only after Vocab failed or cannot help. Nothing is saved without a Yes.
+summary: Adaptive Dictation counts edits only when a send gesture and two blank readings of the original field indicate submission. A one-line question beside Edge offers to add a word to Vocab, Replace or Filler. Only a Yes changes the lists.
 status: observed
 tags: [drop, vocab, filler, replace, privacy]
 canonical_for: [adaptive-dictation]
@@ -19,6 +19,9 @@ sources:
     confirmed_at: 2026-12-28
   - type: user-confirmed
     reference: On 2026-12-28 the user asked for automatic improvements in the next update (offer Vocab first, Replace when one word keeps being heard as another, Filler for speech noise the user keeps cutting), asked to think the feature through and test it, and named it Adaptive Dictation.
+    confirmed_at: 2026-12-28
+  - type: repository
+    reference: Sources/Sidekey/AdaptiveDictation/AdaptiveTakeWatcher.swift
     confirmed_at: 2026-12-28
   - type: repository
     reference: Sources/Sidekey/AdaptiveDictation/AdaptiveDictationRules.swift
@@ -40,6 +43,16 @@ takes became a Filler suggestion, including common pronouns and negations, and
 
 ## Decision
 
+- **Count only likely submissions.** A user may switch windows or start
+  another take while still composing. Require Return or Enter (including
+  Command, excluding Shift, Option and repeats) or a click on a recognized
+  English or Russian Send button in the same foreground app. The original
+  field must also read blank twice at least 80 ms apart. The gesture expires
+  after 1.5 s. Accessibility can report the first blank before the passive
+  event arrives, so allow 120 ms for that event. If Send takes focus, check
+  only the character count of the original editor. Clearing alone, leaving
+  the editor, losing access, field removal, a new take or the 2-minute limit
+  discards the observation. Apps that keep the text after sending may be missed.
 - **The bar follows the cost of a mistake.** Vocab is a hint to the provider;
   Replace and Filler rewrite every later take without asking.
 
@@ -104,7 +117,9 @@ takes became a Filler suggestion, including common pronouns and negations, and
 - **Storage:** salted hashes with day numbers and counts in local defaults,
   outside backup and sync. New against Drop learning: hashes of the phrases
   kept in edited takes, up to 10,000 per 15-day period. New key
-  `sidekey.adaptiveDictation.ledger.v1`; the old ledger is not read.
+  `sidekey.adaptiveDictation.ledger.v1`. Ignore earlier Adaptive Dictation
+  counts because they may include drafts. Keep explicit declines and accepted
+  rules. The separate Drop learning ledger remains unused.
 
 ## What we tested
 

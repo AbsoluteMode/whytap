@@ -285,6 +285,20 @@ final class AdaptiveDictationRulesTests: XCTestCase {
         for _ in 0..<5 { XCTAssertEqual(send("Позвони клоду", "Позвони Claude"), []) }
     }
 
+    func testDraftEraCountersAreIgnoredButExplicitDeclinesSurvive() throws {
+        let candidate = AdaptiveCandidate(suggestion: .vocabAdd(term: "Claude"), bar: .vocab, countKey: "fix|claude")
+        AdaptiveDictationLedger(defaults: defaults).decline(candidate)
+        send("Вайтап", "whytap")
+        let key = AdaptiveDictationLedger.key
+        let data = try XCTUnwrap(defaults.data(forKey: key))
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNotNil(legacy.removeValue(forKey: "submittedOnly"))
+        defaults.set(try JSONSerialization.data(withJSONObject: legacy), forKey: key)
+        XCTAssertEqual(send("Вайтап", "whytap"), [])
+        XCTAssertEqual(send("Вайтап", "whytap"), [.vocabAdd(term: "whytap")])
+        for _ in 0..<3 { XCTAssertEqual(send("Позвони клоду", "Позвони Claude"), []) }
+    }
+
     func testTheLedgerKeepsNoWords() throws {
         send("Позвони клоду завтра", "Позвони Claude завтра")
         send("Типа я приду", "Я приду")

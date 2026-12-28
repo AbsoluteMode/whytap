@@ -7,7 +7,7 @@ enum LiveComputerUse {
     static let name = "use_computer"
     static var definition: [String: Any] {
         ["name": name, "strict": true,
-         "description": "Get the current display to work on a visible Mac task. Call alone if no image is attached. Use only for the user's requested on-screen work. Ends automatically with the reply.",
+         "description": "Get the current display to work on a visible Mac task. Call alone if no image is attached. Use only for the user's requested on-screen work. Stays on for follow-ups in the same app.",
          "parameters": ["type":"object", "properties":[String: Any](), "required":[String](), "additionalProperties":false]]
     }
 
@@ -30,6 +30,12 @@ enum LiveComputerUse {
             #"(?: до [\p{L}\p{N}_-]+)?(?:,? пожалуйста)?[.!? ]*$"#
         ].joined()
         return user.range(of: scroll, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Asks for a picture only. Nothing suggests that a follow-up needs the screen.
+    static func onlyShot(_ prompt: String) -> Bool {
+        let start = #"^User request:\n(?:(?:please|пожалуйста)[, ]+)?(?:сделай(?:те)? (?:скриншот|снимок экрана)|take (?:a )?screenshot)\b"#
+        return prompt.range(of: start, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// A spoken navigation command in the already-frontmost chat app.
@@ -66,12 +72,16 @@ enum LiveComputerUse {
 extension AgentWorkTurn {
     /// The first frame can arrive asynchronously. Check the job, input,
     /// front application and permissions again before exposing it.
-    func enterComputer(options: AgentRunOptions) async throws -> String {
+    /// `stays` is false when only a picture was asked for.
+    func enterComputer(options: AgentRunOptions, stays: Bool = true) async throws -> String {
         try validate()
         guard let live = liveTurn, live.automatic, live.canOperate, live == options.liveTurn,
               allowActions, options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
               let mac = store.ports.mac else { return "Computer Use is off. No action was performed." }
-        if live.usingMac { return "Computer Use is already active. Check the current view." }
+        if live.usingMac {
+            live.stayInComputer()
+            return "Computer Use is already active. Check the current view."
+        }
         if let computerStartFailure { throw NativeAgentError.message(computerStartFailure) }
         func unavailable(_ reason: String) -> String {
             computerStartFailure = reason
@@ -84,7 +94,7 @@ extension AgentWorkTurn {
         else { return unavailable("The target app changed or is protected. Bring the requested window to the front and try again.") }
         guard mac.available() else { return unavailable("Computer Use needs Accessibility. Check System Settings → Privacy & Security → Accessibility and exit secure input.") }
         do {
-            try live.enterComputer(app: app)
+            try live.enterComputer(app: app, stays: stays)
             live.computer?.work = self
             followsDisplay = true
             try await live.waitForScreen()

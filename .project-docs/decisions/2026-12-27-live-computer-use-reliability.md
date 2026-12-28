@@ -38,7 +38,7 @@ sources:
   - type: url
     reference: https://openrouter.ai/api/v1/models
     confirmed_at: 2026-12-27
-related: [2026-12-26-live-mac.md, 2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-hold-until-release.md]
+related: [2026-12-26-live-mac.md, 2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md]
 ---
 
 # Make Computer Use finish what it starts and say what it is doing
@@ -83,7 +83,9 @@ been “stop”, so everything still ends. Releasing the key after half a
 request hands it to the Agent, see
 [Key-up ends the request](2026-12-27-hold-until-release.md).
 
-Closing a task's own share keeps the beginning of the user's next phrase.
+Closing an automatic share keeps the beginning of the user's next phrase.
+A step cancelled before any input [stays open](2026-12-28-agent-live-speed.md)
+and does not fail a task that is finished later.
 
 ## Protected apps
 

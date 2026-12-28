@@ -151,9 +151,13 @@ final class NativeAgentProvider: CLIProvider {
         AsyncStream { continuation in
             let task = Task { @MainActor [self] in
                 defer { continuation.finish() }
+                let memo = NativeAgentTurnMemo()
+                @MainActor func remember() {
+                    if let id = memo.save(prompt, live: options.liveTurn) { lock.withLock { sessionID = id } }
+                }
                 do {
                     try await withThrowingTaskGroup(of: Void.self) { group in
-                        group.addTask { try await self.runTurn(prompt: prompt, resumeSessionID: resumeSessionID, options: options, continuation: continuation) }
+                        group.addTask { try await self.runTurn(prompt: prompt, resumeSessionID: resumeSessionID, options: options, continuation: continuation, memo: memo) }
                         group.addTask {
                             try await Self.timeLimit {
                                 options.liveTurn?.waitingForDictation == true || options.liveTurn?.waitingForVisibleApproval == true
@@ -162,6 +166,7 @@ final class NativeAgentProvider: CLIProvider {
                         defer { group.cancelAll() }
                         _ = try await group.next()
                     }
+                    if memo.unconfirmed { remember() }
                 } catch is CancellationError {
                     // A revoked window or share also throws CancellationError.
                     // A user who ended the turn needs no error. Otherwise the
@@ -169,10 +174,12 @@ final class NativeAgentProvider: CLIProvider {
                     // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
                     let ended = await options.liveTurn?.ended ?? false
                     if !ended, !Task.isCancelled {
+                        remember()
                         continuation.yield(.error(code: "native_agent", message: "The request stopped before it finished. Check the result, then ask again.", retryable: true))
                     }
                 }
                 catch {
+                    remember()
                     guard !Task.isCancelled else { return }
                     let message = (error as? NativeAgentError)?.localizedDescription
                         ?? "Couldn’t complete the request. Check your connection, provider settings and workspace permissions."
@@ -185,7 +192,8 @@ final class NativeAgentProvider: CLIProvider {
 
     @MainActor
     private func runTurn(prompt: String, resumeSessionID: String?, options: AgentRunOptions,
-                         continuation: AsyncStream<AgentSSEEvent>.Continuation) async throws {
+                         continuation: AsyncStream<AgentSSEEvent>.Continuation,
+                         memo: NativeAgentTurnMemo) async throws {
         try Task.checkCancellation()
         guard let modelID = options.model, !modelID.isEmpty else {
             throw NativeAgentError.message("Choose a model in Settings → Features → Agent → Harness.")
@@ -295,6 +303,7 @@ final class NativeAgentProvider: CLIProvider {
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
         let receipt = AgentActionReceipt()
+        memo.begin(conversation, directory: directory) { (tainted, actionsAttempted) }
         // Resolve a standalone launch before the first visual model request.
         // Keep the same answer, history and follow-up lifecycle.
         // WHY: .project-docs/decisions/2026-12-26-live-mac.md
@@ -327,7 +336,7 @@ final class NativeAgentProvider: CLIProvider {
         if !tainted, let work, work.offersMacCommands, work.liveTurn?.automatic == true,
            LiveComputerUse.direct(prompt) || (work.liveTurn?.typed == false &&
                LiveComputerUse.opensChat(prompt, in: work.macSubject)) {
-            _ = try await work.enterComputer(options: options)
+            _ = try await work.enterComputer(options: options, stays: !LiveComputerUse.onlyShot(prompt))
             if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
         }
         var requestedView = false
@@ -461,7 +470,7 @@ final class NativeAgentProvider: CLIProvider {
                live.automatic, !live.usingMac, calls.count == 1, let first = calls.first,
                first.name == "capture_screen" || NativeAgentAppControl.operation(of: first)?.name == AgentWorkCommand.shotCapture.name {
                 requestedView = true
-                _ = try await work.enterComputer(options: options)
+                _ = try await work.enterComputer(options: options, stays: false)
                 if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
                 if live.hasAddition {
                     append([(first, .init(text: "Apply the user's updated request first."))])
@@ -560,6 +569,7 @@ final class NativeAgentProvider: CLIProvider {
                     && changes.isEmpty && model.searchSources.isEmpty
                     && ["готово", "готово.", "готово!", "done", "done.", "done!", "✓", "✔", "✅"].contains(final.answer.lowercased())
                 if final.status == .done || acknowledgement {
+                    memo.unconfirmed = calls.count != 1 || !receipt.confirmed
                     guard calls.count == 1, receipt.confirmed, !tainted else {
                         throw NativeAgentError.message(AgentActionReceipt.unconfirmedMessage)
                     }
@@ -692,7 +702,7 @@ final class NativeAgentProvider: CLIProvider {
                                        action: AgentActionReceipt.command(call.arguments["command"] as? String))
                     }
                 } else if let operation = NativeAgentAppControl.operation(of: call), AgentWorkCommand.named(operation.name) != nil {
-                    receipt.record(success: result.workspaceSucceeded == true, action: result.actionSucceeded)
+                    receipt.record(success: result.workspaceSucceeded == true, action: result.actionSucceeded, skipped: result.skipped)
                 } else if call.name == "write_file" || NativeAgentAppControl.operation(of: call)?.writes == true {
                     receipt.record(success: result.actionSucceeded, action: true)
                 }

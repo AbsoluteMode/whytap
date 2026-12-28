@@ -144,6 +144,7 @@ extension AgentMacAccess {
         let app = try await launch(candidate)
         if let live = turn.liveTurn, live.canOperate {
             turn.macSubject = app
+            live.follow(app)
             if !standalone && live.usingMac {
                 turn.followsDisplay = true
                 try await live.settle(after: issuedAt)

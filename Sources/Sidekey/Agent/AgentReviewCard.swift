@@ -28,7 +28,13 @@ struct AgentReviewSummary {
             if let operation = args.take(["Confirmation"]), ["Send", "Publish"].contains(operation) {
                 if args.values["Control"] as? String == operation { args.values["Control"] = nil }
                 let destination = [operation, args.take(["Window"])].compactMap { $0 }.joined(separator: " · ")
-                let draft = args.take(["Draft"]) ?? ""
+                var draft = args.take(["Draft"]) ?? ""
+                if args.values["action"] as? String == LiveMacCommand.textPC.rawValue {
+                    // Send already says that Return follows this text.
+                    args.values["action"] = nil
+                    args.values["enter"] = nil
+                    draft = args.take(["text"]) ?? draft
+                }
                 details = ApprovalFields.sections(destination, draft, args.lines)
             } else {
                 details = ApprovalFields.sections(prompt.title, prompt.subtitle, prompt.detail)

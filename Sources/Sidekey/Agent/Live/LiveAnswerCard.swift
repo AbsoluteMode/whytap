@@ -27,6 +27,11 @@ final class LiveAnswerCard: Identifiable {
 
     func noteInteraction() { interacted = true }
 
+    /// Something the user can still work with beside the next answer: a Shot,
+    /// a draft, links or a card they opened. Plain text gives way.
+    // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+    var staysBesideNext: Bool { shot != nil || !content.blocks.isEmpty || interacted }
+
     /// A corrected answer replaces the unresolved one only when it arrives.
     /// Do not infer dismissal from elapsed time, activity or word overlap alone.
     func superseded(by next: LiveAnswerCard) -> Bool {
@@ -123,7 +128,7 @@ struct LiveCardContext {
                   var required = schema["required"] as? [String] else { continue }
             properties["close_cards"] = [
                 "type": "array", "items": ["type": "string"],
-                "description": "Dismiss the stale card ID when correcting or replacing an answer. Keep independent results and comparisons. Otherwise []."
+                "description": "Dismiss the ID of a visible Shot, draft or links card that this answer corrects or replaces. Plain text answers are replaced by the app. Otherwise []."
             ]
             required.append("close_cards")
             schema["properties"] = properties

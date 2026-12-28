@@ -19,7 +19,7 @@ enum LiveMacCommand: String, CaseIterable {
         case .scroll:
             return "Scroll vertically inside the requested pane at x,y (0...999 from top left of the latest full display). dy is a nonzero distance in points, +down or -up, up to \(LiveMacPointer.maxScroll). Use one step and inspect the new view."
         case .textPC:
-            return "Insert this exact text at the current caret or replace the selection in the focused Mac field. No Return or submit. Focus the field first. Never use for a reply."
+            return "Insert this exact text at the current caret or replace the selection in the focused Mac field. Focus the field first. submit none only types. To send a message or post now, use submit send or publish: the user confirms once, then the text is typed and Return is pressed. Do not click Send afterwards. Never use for a reply to the user."
         case .textUser:
             return "End this turn with a brief answer or necessary question to the user in Whytap. Does not type into any app. Use alone, after checking the result."
         }
@@ -39,7 +39,10 @@ enum LiveMacCommand: String, CaseIterable {
                 params["intent"] = ["type": "string", "enum": ["navigate", "send", "publish"]]
             }
             properties = params
-        case .textPC, .textUser:
+        case .textPC:
+            properties = ["text": ["type": "string"],
+                          "submit": ["type": "string", "enum": ["none", "send", "publish"]]]
+        case .textUser:
             properties = ["text": ["type": "string"]]
         }
         return ["name": rawValue, "description": description, "strict": true,
@@ -63,7 +66,15 @@ enum LiveMacCommand: String, CaseIterable {
             guard Set(input.keys) == ["x", "y", "dy"] else { return call }
             input["action"] = command.rawValue
         case .textPC:
-            guard input.count == 1, input["text"] is String else { return call }
+            // One reviewed action, so a message needs one step and one card.
+            // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+            if let value = input.removeValue(forKey: "submit") {
+                guard let word = value as? String, word == "none" || LiveMacIntent(rawValue: word) != nil,
+                      word != LiveMacIntent.navigate.rawValue else { return call }
+                intent = LiveMacIntent(rawValue: word)
+                if intent != nil { input["enter"] = true }
+            }
+            guard input["text"] is String, input.count == (intent == nil ? 1 : 2) else { return call }
             input["action"] = command.rawValue
         case .textUser:
             guard input.count == 1, let text = input["text"] as? String else { return call }

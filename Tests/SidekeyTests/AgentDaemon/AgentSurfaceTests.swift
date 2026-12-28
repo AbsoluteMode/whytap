@@ -50,7 +50,8 @@ final class AgentSurfaceTests: XCTestCase {
         let blue = try XCTUnwrap(tint())
         XCTAssertEqual(blue, Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1))
         XCTAssertEqual(tint(.agentVoice), blue)
-        for mode in [VoiceOrbMode.idle, .dropVoice, .dropProcessing, .googleVoice,
+        XCTAssertEqual(tint(.idle), blue, "Computer Use can wait for a follow-up")
+        for mode in [VoiceOrbMode.dropVoice, .dropProcessing, .googleVoice,
                      .googleTextInputActive, .agentTextInputActive] {
             XCTAssertNil(tint(mode))
         }

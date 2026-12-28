@@ -2979,7 +2979,7 @@ ignores tagged clicks and keystrokes from the Agent. A held key alone
 does not block actions. The text shortcut uses the same native turn machinery. TranscriptionSessionFactory.makeLive uses the selected
 Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
 IslandAgentFlowStore keeps a separate recording surface while listening.
-Its ticker follows the last 140 characters of the ordered transcript.
+Its ticker shows up to 140 characters of the current phrase or request.
 Confirmed greetings and questions go to the Agent while the mic is open.
 The response store presents text, plans and clarification questions as
 they arrive. The answer panel can be visible while answerControlsActive
@@ -3004,9 +3004,10 @@ only within the same input, route, share and app. NativeAgentProvider can
 end spoken input with keep_listening before any tool or search. A silent
 turn neither starts a local history row nor appends a conversation pair.
 AskResponseStore defers replacing a result until the first material event.
-LiveAnswerStack keeps two saved cards during tool activity. The first
-visible content of a new answer or checklist immediately takes the lower
-slot. Each saved card retains its own selection and request.
+LiveAnswerStack keeps the saved cards during tool activity. The first
+visible content of a new answer or checklist replaces plain text at once.
+A Shot, draft, links or an opened card stays beside that one answer.
+LiveAnswerCard.staysBesideNext holds this rule. Each saved card retains its own selection and request.
 Each card keeps its submitted display text in AskResponseStore.chatTitle.
 The three-line request header and its full-text tooltip use that snapshot.
 The rolling transcript, selected text and model instructions stay out of it.
@@ -3022,9 +3023,16 @@ With Computer Use allowed, a direct UI instruction or the use_computer
 tool can attach the display during this same job. AgentLiveSession verifies
 the setting, route, target app and permissions. NativeAgentProvider keeps
 the conversation ID, object scope, tool results and additional utterances.
-A correction disarms stale tool proposals. An automatic share expires at
-completion. Further gestures can resume the same text conversation and
-editable objects without reusing the previous display grant.
+A correction disarms stale tool proposals. An automatic share stays for
+follow-ups in the same app. It ends on stop, another front app, typing or
+60 seconds of silence (Ports.computerSilence). With the key up the session
+waits in the standby phase without a microphone. A single Shot or screen
+read ends its share with the answer. Further gestures can resume the same
+text conversation and editable objects after that.
+NativeAgentTurnMemo saves a failed Live request for the next one. A request
+whose words began before the last reply carries LiveSilence.overlaps, so
+the Agent does not give the same answer twice.
+WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
 
 LiveDisplayStream owns the video-only SCStream. LiveScreenRequest builds
 a transient request with the current Computer Use view or the manual
@@ -3042,10 +3050,13 @@ Launch Services and check the running application's identity.
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
 one-use controls. Computer Use focuses a web input, checks the live
 request and the field again, then writes once. Only the readback can
-repeat. Before any input, a missing caret or a blocked point can return
+repeat. LiveMacTyping types into Chromium and Electron pages with keys,
+since they can ignore an Accessibility write. text_pc with submit types and
+presses Return after one approval. AgentActionReceipt treats a step that was
+cancelled before input as open until a later action succeeds. Before any input, a missing caret or a blocked point can return
 fresh control labels with the failure. The next action needs an explicit
 target and the same live authorization. The local agent.mac log records
-only action and outcome enums. Outside Computer Use, acting on a control
+only action and outcome enums, including which part of a window changed. Outside Computer Use, acting on a control
 requires review.
 LiveMacContext retains exact field values and the frame shown to the
 model during this share. For left_click, right_click, scroll and text_pc,

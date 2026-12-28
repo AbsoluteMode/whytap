@@ -31,7 +31,15 @@ actor AgentMacWindow {
     private var focusedValue: String?
     private var selection: NSRange?
     private var issued = false
-    private var boundClick: (element: AXUIElement, target: LiveMacIntent.Target)?
+    private let inspectedAt = ProcessInfo.processInfo.systemUptime
+    private struct Click {
+        let point: CGPoint
+        let top: LiveMacPointer.Target
+        let element: AXUIElement
+        let control: LiveMacPointer.Control
+        let passiveFocus: AXUIElement?
+    }
+    private var boundClick: Click?
     private var editing: String?
     private var scanNode: AXUIElement?
     private var scanValues: [String: CFTypeRef] = [:]
@@ -65,6 +73,46 @@ actor AgentMacWindow {
     /// stops before walking the controls on the page.
     static func pointerWindow(_ app: AgentMacAccess.App, display: CGRect) async throws -> AgentMacAccess.Window {
         try await AgentMacWindow(app: app).scan(match: nil, text: false, display: display, pointerOnly: true)
+    }
+
+    /// Words on view, without fields, controls or handles. Runs while the
+    /// user waits, so it stops early and returns what it has.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static func page(_ app: AgentMacAccess.App, display: CGRect) async throws -> AgentMacAccess.Page {
+        try await AgentMacWindow(app: app).visibleText(display)
+    }
+
+    private func visibleText(_ display: CGRect) throws -> AgentMacAccess.Page {
+        AXUIElementSetMessagingTimeout(root, 0.15)
+        guard let window = focusedWindow(), let frame = frame(window), display.intersects(frame) else { throw AgentMacAccess.changed }
+        self.window = window
+        self.display = display
+        windowFrame = frame
+        var lines = [String](), nodes = [window], visited = Set<AXUIElement>()
+        let limit = ContinuousClock.now.advanced(by: .milliseconds(500))
+        while let node = nodes.popLast(), visited.count < 1500, ContinuousClock.now < limit {
+            try Task.checkCancellation()
+            guard visited.insert(node).inserted, owned(node) else { continue }
+            AXUIElementSetMessagingTimeout(node, 0.1)
+            defer { scanNode = nil; scanValues.removeAll(keepingCapacity: true) }
+            preload(node, [kAXRoleAttribute, kAXSubroleAttribute, "AXProtectedContent", "AXHidden", kAXPositionAttribute,
+                           kAXSizeAttribute, kAXVisibleChildrenAttribute, kAXValueAttribute])
+            let role = string(node, kAXRoleAttribute)
+            // A field holds the user's own draft. It was not asked for.
+            guard !protected(node), ![kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role) else { continue }
+            if role == kAXStaticTextRole {
+                guard visible(node), let line = read(node, kAXValueAttribute) as? String else { continue }
+                let words = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !words.isEmpty, words != lines.last { lines.append(String(words.prefix(4000))) }
+                continue
+            }
+            let children = read(node, kAXVisibleChildrenAttribute) as? [AXUIElement]
+                ?? read(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            nodes += children.prefix(400).reversed()
+        }
+        guard let last = focusedWindow(), CFEqual(window, last) else { throw AgentMacAccess.changed }
+        return .init(app: app, title: string(window, kAXTitleAttribute, limit: 280),
+                     text: AgentMacAccess.Page.shortened(lines.joined(separator: "\n")))
     }
 
     private func scan(match: String?, text: Bool, display: CGRect?, pointerOnly: Bool = false,
@@ -196,8 +244,9 @@ actor AgentMacWindow {
             LiveMacView(bounds: bounds, target: { [self] point in try await reviewTarget(point) },
                         caret: controls["caret"].map { .init(role: $0.role, label: $0.name, identifier: $0.identifier, draft: $0.value) },
                         insert: { [self] value, beforeReturn in try await insertAtCaret(value, beforeReturn: beforeReturn) },
-                        controlsAfterMiss: { [self] in try await controlsAfterMiss() }) { [self] input in
-                try await point(input)
+                        controlsAfterMiss: { [self] in try await controlsAfterMiss() },
+                        navigate: { [self] input, recheck in try await point(input, recheck: recheck) }) { [self] input in
+                _ = try await point(input)
             }
         }
         return .init(app: app, title: title, controls: values, truncated: partial, view: view)
@@ -227,14 +276,17 @@ actor AgentMacWindow {
     }
 
     private func unchanged(_ node: AXUIElement) -> Bool {
-        let change: NativeAgentDiagnostics.MacChange?
-        if string(node, kAXTitleAttribute, limit: 280) != title { change = .title }
-        else if display == nil { change = nil }
-        else if document(node) != documentAtInspection { change = .document }
-        else if frame(node) != windowFrame { change = .frame }
-        else { change = focusChange() }
+        let change = windowChange(node) ?? (display == nil ? nil : focusChange(focusedElement()))
         if let change { NativeAgentDiagnostics.recordChange(change) }
         return change == nil
+    }
+
+    private func windowChange(_ node: AXUIElement) -> NativeAgentDiagnostics.MacChange? {
+        if string(node, kAXTitleAttribute, limit: 280) != title { return .title }
+        guard display != nil else { return nil }
+        if document(node) != documentAtInspection { return .document }
+        if frame(node) != windowFrame { return .frame }
+        return nil
     }
 
     private func frame(_ node: AXUIElement) -> CGRect? {
@@ -255,15 +307,65 @@ actor AgentMacWindow {
         return true
     }
 
-    private func hitElement(_ input: LiveMacPointer, in current: AXUIElement) throws -> AXUIElement {
+    private func hitElement(_ input: LiveMacPointer, in current: AXUIElement, covered: Bool) throws -> AXUIElement {
         var hit: AXUIElement?
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.18)
-        guard AXUIElementCopyElementAtPosition(system, Float(input.point.x), Float(input.point.y), &hit) == .success,
-              let hit, owned(hit) else { throw AgentMacAccess.missedTarget }
-        guard !protected(hit), belongs(hit, to: current, at: input.point),
-              read(hit, kAXEnabledAttribute) as? Bool != false else { throw AgentMacAccess.changed }
+        // Under a Whytap card ask the app itself. The window server has
+        // already confirmed that no other app is in between.
+        let source = covered ? root : AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(source, 0.18)
+        guard AXUIElementCopyElementAtPosition(source, Float(input.point.x), Float(input.point.y), &hit) == .success,
+              let hit, owned(hit) else {
+            NativeAgentDiagnostics.recordChange(.hit_none)
+            throw AgentMacAccess.missedTarget
+        }
+        let change: NativeAgentDiagnostics.MacChange? = protected(hit) ? .hit_protected
+            : !belongs(hit, to: current, at: input.point) ? .hit_window
+            : read(hit, kAXEnabledAttribute) as? Bool == false ? .hit_disabled : nil
+        if let change {
+            NativeAgentDiagnostics.recordChange(change)
+            throw AgentMacAccess.changed
+        }
         return hit
+    }
+
+    /// The window that was shown is still in front and nothing in it moved.
+    private func shownWindow(_ point: CGPoint, allowSettling: Bool) throws -> (window: AXUIElement, passiveFocus: AXUIElement?) {
+        guard !issued, let window, display?.contains(point) == true else { throw AgentMacAccess.changed }
+        guard let current = focusedWindow(), CFEqual(current, window) else {
+            NativeAgentDiagnostics.recordChange(.window)
+            throw AgentMacAccess.changed
+        }
+        if let change = windowChange(current) {
+            NativeAgentDiagnostics.recordChange(change)
+            throw AgentMacAccess.changed
+        }
+        let focus = focusedElement()
+        guard let change = focusChange(focus) else { return (current, nil) }
+        guard allowSettling, change == .focus, focusedValue == nil, selection == nil,
+              let observedFocus, let focus, !CFEqual(observedFocus, focus),
+              passive(observedFocus, in: current), passive(focus, in: current), noInterveningInput() else {
+            NativeAgentDiagnostics.recordChange(change)
+            throw AgentMacAccess.changed
+        }
+        // This is a provisional observation for a click only. Never replace
+        // the original focus, caret or field value of this view.
+        return (current, focus)
+    }
+
+    private func passive(_ node: AXUIElement, in window: AXUIElement) -> Bool {
+        guard owned(node), !protected(node), visible(node),
+              CFEqual(node, window) || element(node, kAXWindowAttribute).map({ CFEqual($0, window) }) == true,
+              ["AXWindow", "AXWebArea", "AXScrollArea", "AXGroup"].contains(string(node, kAXRoleAttribute)),
+              read(node, "AXEditable") as? Bool != true, selectedRange(node) == nil,
+              !settable(node, kAXValueAttribute), !settable(node, kAXSelectedTextAttribute) else { return false }
+        return true
+    }
+
+    private func noInterveningInput() -> Bool {
+        let age = ProcessInfo.processInfo.systemUptime - inspectedAt
+        let input: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                                    .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
+        return input.allSatisfy { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) > age }
     }
 
     private func describe(_ hit: AXUIElement) -> LiveMacIntent.Target {
@@ -300,46 +402,96 @@ actor AgentMacWindow {
                      identifier: string(node, kAXIdentifierAttribute), draft: focusedValue)
     }
 
-    private func reviewTarget(_ input: LiveMacPointer) throws -> LiveMacIntent.Target {
+    private func reviewTarget(_ input: LiveMacPointer) async throws -> LiveMacIntent.Target {
         try Task.checkCancellation()
-        guard !issued, let window, let current = focusedWindow(), CFEqual(current, window),
-              display?.contains(input.point) == true, unchanged(current) else { throw AgentMacAccess.changed }
-        let hit = try hitElement(input, in: current)
-        let target = describe(hit)
-        boundClick = (hit, target)
-        return target
+        let (hit, top, focus) = try await settledHit(input)
+        let control = LiveMacPointer.Control(target: describe(hit), rect: frame(hit))
+        guard focus == nil || control.canSettle(at: input.point) else { throw AgentMacAccess.changed }
+        boundClick = Click(point: input.point, top: top, element: hit, control: control, passiveFocus: focus)
+        return control.target
     }
 
-    private func point(_ input: LiveMacPointer) async throws {
-        // Suspend before the checks, so nothing can change between them and
-        // the click.
-        let target = await LiveMacPointer.target(at: input.point, pid: app.pid)
-        try Task.checkCancellation()
-        guard !issued, let display, let window, display.contains(input.point),
-              app.bundle != "com.apple.systempreferences",
-              let current = focusedWindow(), CFEqual(current, window), unchanged(current) else { throw AgentMacAccess.changed }
-        // A different app, overlay or modal may now cover the requested
-        // point. System-wide hit testing checks the actual topmost target.
-        guard let target else { throw AgentMacAccess.missedTarget }
-        let hit = try hitElement(input, in: current)
+    private func settledHit(_ input: LiveMacPointer) async throws -> (AXUIElement, LiveMacPointer.Target, AXUIElement?) {
+        let top = await LiveMacPointer.target(at: input.point, pid: app.pid)
+        _ = try shownWindow(input.point, allowSettling: input.kind == .click)
+        guard let top else {
+            NativeAgentDiagnostics.recordChange(.covered)
+            throw AgentMacAccess.missedTarget
+        }
+        return try await LiveMacPointer.settled(pause: { try await Task.sleep(for: .milliseconds($0)) }) {
+            let current = try shownWindow(input.point, allowSettling: input.kind == .click)
+            let hit = try hitElement(input, in: current.window, covered: top.covered)
+            return (hit, top, current.passiveFocus)
+        }
+    }
+
+    private enum PreparedPointer {
+        case press(AXUIElement)
+        case post([CGEvent])
+    }
+
+    private func point(_ input: LiveMacPointer, recheck: LiveMacView.Recheck? = nil) async throws -> ContinuousClock.Instant {
+        guard app.bundle != "com.apple.systempreferences" else { throw AgentMacAccess.changed }
+        let click = input.kind == .click ? boundClick : nil
         if input.kind == .click {
-            guard let boundClick, CFEqual(boundClick.element, hit), describe(hit) == boundClick.target
-            else { throw AgentMacAccess.changed }
+            guard let click, click.point == input.point else { throw AgentMacAccess.changed }
+        } else {
+            _ = try await settledHit(input)
+        }
+        let canSettle = recheck != nil && click?.control.canSettle(at: input.point) == true
+        guard canSettle || click?.passiveFocus == nil else { throw AgentMacAccess.changed }
+        var passiveFocus = click?.passiveFocus
+        let prepared = try await LiveMacPointer.confirmed(recheck: canSettle ? recheck : nil,
+            pause: { try await Task.sleep(for: .milliseconds($0)) },
+            top: { await LiveMacPointer.target(at: input.point, pid: app.pid) }) { top, delayed in
+                try prepare(input, click: click, top: top, canSettle: canSettle, delayed: delayed, passiveFocus: &passiveFocus)
+        }
+        try Task.checkCancellation()
+        guard !issued else { throw AgentMacAccess.changed }
+        let issuedAt = ContinuousClock.now
+        issued = true
+        switch prepared {
+        case .press(let hit):
+            guard AXUIElementPerformAction(hit, kAXPressAction as CFString) == .success else { throw AgentMacAccess.unknown }
+        case .post(let events):
+            try LiveMacPointer.post(events, to: app.pid)
+        }
+        return issuedAt
+    }
+
+    /// Keep the reviewed hit throughout. Only a provisional focus change or
+    /// a momentary replacement can return nil, and neither can issue input.
+    private func prepare(_ input: LiveMacPointer, click: Click?, top: LiveMacPointer.Target,
+                         canSettle: Bool, delayed: Bool, passiveFocus: inout AXUIElement?) throws -> PreparedPointer? {
+        let current = try shownWindow(input.point, allowSettling: canSettle)
+        let hit = try hitElement(input, in: current.window, covered: top.covered)
+        if let click {
+            guard click.top.number == top.number, click.top.frame == top.frame else { throw AgentMacAccess.changed }
+            let now = LiveMacPointer.Control(target: describe(hit), rect: frame(hit))
+            let settling = delayed || current.passiveFocus != nil || passiveFocus != nil
+            if settling {
+                guard canSettle, noInterveningInput() else { throw AgentMacAccess.changed }
+            }
+            if !click.control.matches(now, sameElement: CFEqual(click.element, hit), settling: settling) {
+                NativeAgentDiagnostics.recordChange(.hit_replaced)
+                guard canSettle, now.target.submission == nil, Self.prefersPress(role: now.target.role),
+                      noInterveningInput() else { throw AgentMacAccess.changed }
+                return nil
+            }
+            guard try LiveMacPointer.stableFocus(current.passiveFocus, expected: &passiveFocus, delayed: delayed) else { return nil }
         }
         // A browser combo box may implement AXPress as opening the menu.
         // The requested click must instead place the insertion point.
         let role = string(hit, kAXRoleAttribute)
         let press = input.kind == .click && Self.prefersPress(role: role)
             && available(hit, role: role).contains(.press)
-        let events = press ? [] : try input.events(in: target)
-        guard let last = focusedWindow(), CFEqual(last, current), unchanged(last) else { throw AgentMacAccess.changed }
-        try Task.checkCancellation()
-        issued = true
-        if press {
-            guard AXUIElementPerformAction(hit, kAXPressAction as CFString) == .success else { throw AgentMacAccess.unknown }
-        } else {
-            try LiveMacPointer.post(events, to: app.pid)
+        let prepared: PreparedPointer = press ? .press(hit) : .post(try input.events(in: top))
+        let last = try shownWindow(input.point, allowSettling: canSettle)
+        guard current.passiveFocus == last.passiveFocus else { return nil }
+        if delayed || passiveFocus != nil {
+            guard noInterveningInput() else { throw AgentMacAccess.changed }
         }
+        return prepared
     }
 
     /// An open menu can reach past its window and names no window at all.
@@ -632,10 +784,10 @@ actor AgentMacWindow {
         return field
     }
 
-    private func sameFocus() -> Bool { focusChange() == nil }
+    private func sameFocus() -> Bool { focusChange(focusedElement()) == nil }
 
-    private func focusChange() -> NativeAgentDiagnostics.MacChange? {
-        switch (observedFocus, focusedElement()) {
+    private func focusChange(_ focus: AXUIElement?) -> NativeAgentDiagnostics.MacChange? {
+        switch (observedFocus, focus) {
         case (nil, nil): return nil
         case let (.some(old), .some(current)):
             guard CFEqual(old, current), !protected(current) else { return .focus }

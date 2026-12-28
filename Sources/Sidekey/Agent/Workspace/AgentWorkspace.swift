@@ -184,6 +184,13 @@ final class AgentWorkTurn {
     var macNavigation = false
     var pointerBinding: Task<AgentMacAccess.Window, Error>?
     var macSubject: AgentMacAccess.App?
+    /// Where the user was when they spoke. The Agent's own app switches
+    /// do not change it.
+    private(set) var spokenIn: AgentMacAccess.App?
+    /// The window the Agent is about to leave, for the result of the switch.
+    var leftPage: AgentMacAccess.Page?
+    /// The model already has the text of this app's window in this request.
+    var pageRead: AgentMacAccess.App?
     var computerStartFailure: String?
     var followsDisplay = false
     var visualClickAt: ContinuousClock.Instant?
@@ -201,6 +208,7 @@ final class AgentWorkTurn {
         self.liveTurn = liveTurn
         if liveTurn?.canOperate == true {
             macSubject = liveTurn?.commandApp ?? store.ports.mac?.front()
+            spokenIn = macSubject
             if allowActions { liveTurn?.computer?.work = self }
         }
     }
@@ -214,6 +222,7 @@ final class AgentWorkTurn {
         visualClickAt = nil
         if macSubject != app { window = nil }
         macSubject = app
+        spokenIn = app
     }
 
     // The full workspace context still includes the active IDs. The native
@@ -226,7 +235,14 @@ final class AgentWorkTurn {
     }
 
     var referencePrompt: String {
-        let summary = NativeAgentAppControl.encode(.success(.object(store.metadata)))
+        var values = store.metadata
+        // Only the app's name. Without it the model has to guess whether the
+        // thing the user talks about is already in front of them.
+        // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+        if offersMacCommands, let app = spokenIn, app.pid != getpid(), !AgentMacAccess.sensitive(app.bundle) {
+            values["front_app_when_user_spoke"] = app.reference
+        }
+        let summary = NativeAgentAppControl.encode(.success(.object(values)))
         return "\nLive object references (metadata only): \(summary)"
     }
 
@@ -347,7 +363,15 @@ final class AgentWorkTurn {
                 default: message = "Couldn’t complete step"
                 }
                 liveTurn?.progress(message)
-                if command == .macAction, AgentMacAccess.openSteps.contains(code) {
+                if command == .macOpen, code == "app_match", offersMacCommands, let mac = store.ports.mac {
+                    // The name can be close to an app that is already open.
+                    // Let the model compare before it asks the user.
+                    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+                    let hint = " open_apps lists the apps that are open, the front one first. If one is clearly the app the user means, open it by that name. Otherwise ask once and name the likely ones."
+                    return .init(text: NativeAgentAppControl.encode(.failure(code, reason + hint,
+                                     details: .object(["open_apps": mac.openAppNames(front: mac.front())]))), skipped: true)
+                }
+                if command != .macInspect, AgentMacAccess.openSteps.contains(code) {
                     return .init(text: NativeAgentAppControl.encode(failure.response), skipped: true)
                 }
             }

@@ -3046,6 +3046,22 @@ request. NativeAgentProvider checks the action policy before taking this
 local path. It records the reply in the same conversation. Both this path
 and the model's app tool use AgentMacAccess to resolve a browser through
 Launch Services and check the running application's identity.
+LiveMacApps finds an app by the names it declares when no file has the
+spoken name. Without a match the model gets the names of the open apps.
+
+For a UI task, use_computer accepts an app name or an empty string for the
+current window. NativeAgentProvider routes a named request through mac_open
+and preserves the tool call ID. LiveMacContext awaits the first window
+binding before sending the view. An unavailable foreground target leaves
+the named route open within the same job.
+
+LiveInitiative holds the instructions about acting on a short request.
+AgentWorkTurn.spokenIn is the app in front when the user spoke. Before
+mac_open leaves a shared window, AgentMacWindow.page reads its visible
+static text. LiveMacContext keeps it until the share ends and
+NativeAgentProvider adds it as untrusted window text, outside saved history.
+LiveMacIntent requires a card for send, publish, pay and delete.
+WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
 
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
 one-use controls. Computer Use focuses a web input, checks the live
@@ -3064,7 +3080,11 @@ Whytap prepares a one-use window reference while the model processes
 the image. text_user ends the turn in Whytap. A click goes through the same
 authorization and result checks as an inspected control. LiveMacPointer
 checks a proposed point against that image and the current shared display
-before a system-wide hit test. Scroll sends a wheel event at the selected
+before a system-wide hit test. The test looks through Whytap's own windows,
+which the image leaves out, and repeats briefly while a page redraws.
+For unreviewed navigation a passive focus change or a transient replacement
+can trigger a local check of the original control before the single click.
+Scroll sends a wheel event at the selected
 point and checks the next frame for a visible change. Positive dy moves
 down the document and negative dy moves up.
 LiveMacPointer addresses the event to the window under the point. An event

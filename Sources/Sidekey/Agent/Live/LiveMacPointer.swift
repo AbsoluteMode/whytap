@@ -8,6 +8,8 @@ import Foundation
 /// was actually shown to the model. These are Quartz coordinates, including
 /// negative display origins, not AppKit view coordinates or Retina pixels.
 struct LiveMacView: Sendable {
+    typealias Recheck = @MainActor @Sendable () async throws -> Void
+    typealias Navigate = @Sendable (LiveMacPointer, @escaping Recheck) async throws -> ContinuousClock.Instant
     let id: String
     let bounds: CGRect
     let target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
@@ -17,6 +19,8 @@ struct LiveMacView: Sendable {
     /// runs after the text is verified, to recheck the user's request.
     let insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)?
     let controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)?
+    /// The caller supplies a fresh grant check for this action only.
+    let navigate: Navigate?
     let perform: @Sendable (LiveMacPointer) async throws -> Void
 
     init(bounds: CGRect, id: String = UUID().uuidString,
@@ -24,6 +28,7 @@ struct LiveMacView: Sendable {
          caret: LiveMacIntent.Target? = nil,
          insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)? = nil,
          controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
+         navigate: Navigate? = nil,
          perform: @escaping @Sendable (LiveMacPointer) async throws -> Void) {
         self.id = id
         self.bounds = bounds
@@ -31,6 +36,7 @@ struct LiveMacView: Sendable {
         self.caret = caret
         self.insert = insert
         self.controlsAfterMiss = controlsAfterMiss
+        self.navigate = navigate
         self.perform = perform
     }
 }
@@ -91,19 +97,113 @@ struct LiveMacPointer: Sendable {
     struct Target: Equatable, Sendable {
         let number: Int
         let frame: CGRect
+        /// A Whytap window lies above this point.
+        var covered = false
     }
 
     /// Ask the window server which window takes a click here. It skips
     /// click-through overlays and finds an open menu above its window.
     @MainActor static func target(at point: CGPoint, pid: pid_t) -> Target? {
         let place = CGPoint(x: point.x, y: CGDisplayBounds(CGMainDisplayID()).height - point.y)
-        let number = NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: 0)
-        guard number > 0, let id = CGWindowID(exactly: number),
-              let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
-              info[kCGWindowOwnerPID as String] as? pid_t == pid,
-              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-              let frame = CGRect(dictionaryRepresentation: bounds), frame.contains(point) else { return nil }
-        return Target(number: number, frame: frame)
+        return target(at: point, pid: pid, own: getpid(), below: { above in
+            NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: above)
+        }, info: { number in
+            guard let id = CGWindowID(exactly: number),
+                  let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+                  let owner = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return (owner, frame)
+        })
+    }
+
+    /// The shared picture leaves Whytap's own windows out, so the model aims
+    /// at the page under an answer card. Look through those windows only.
+    /// Any other app above the target still stops the click.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static func target(at point: CGPoint, pid: pid_t, own: pid_t, below: (Int) -> Int,
+                       info: (Int) -> (owner: pid_t, frame: CGRect)?) -> Target? {
+        var above = 0
+        for _ in 0..<12 {
+            let number = below(above)
+            guard number > 0, let window = info(number) else { return nil }
+            if window.owner == own, own != pid { above = number; continue }
+            guard window.owner == pid, window.frame.contains(point) else { return nil }
+            return Target(number: number, frame: window.frame, covered: above != 0)
+        }
+        return nil
+    }
+
+    /// A page that was just opened can answer a hit test before its elements
+    /// belong to the window. Look again for a moment before any input.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static let settling = [0, 50, 100, 160]
+    static func settled<Value>(isolation: isolated (any Actor)? = #isolation, pause: (Int) async throws -> Void,
+                               probe: () throws -> Value) async throws -> Value {
+        var last: any Error = AgentMacAccess.missedTarget
+        for delay in settling {
+            if delay > 0 { try await pause(delay) }
+            do { return try probe() } catch let issue as AgentWorkError {
+                guard issue == AgentMacAccess.changed || issue == AgentMacAccess.missedTarget else { throw issue }
+                last = issue
+            }
+        }
+        throw last
+    }
+
+    struct Control: Equatable {
+        let target: LiveMacIntent.Target
+        let rect: CGRect?
+
+        func matches(_ current: Self, sameElement: Bool, settling: Bool) -> Bool {
+            guard target == current.target else { return false }
+            // After a discrepancy insist on the actual original hit. A
+            // different row can have the same title in the same position.
+            if settling { return sameElement && rect != nil && rect == current.rect }
+            return sameElement || (!target.label.isEmpty && target.submission == nil && rect != nil && rect == current.rect)
+        }
+
+        /// A passive page transition cannot establish a new field or authorize
+        /// a submission. Keep the original point and a named control under it.
+        func canSettle(at point: CGPoint) -> Bool {
+            ["AXButton", "AXRow", "AXLink", "AXTabButton", "AXRadioButton"].contains(target.role)
+                && !target.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && target.draft == nil && target.submission == nil
+                && LiveMacIntent.label(target.label) == nil && LiveMacIntent.label(target.identifier) == nil
+                && rect?.contains(point) == true
+        }
+    }
+
+    /// A different passive container must stay focused across two reads.
+    /// A second redirect is not a stable transition.
+    static func stableFocus<Node: Equatable>(_ current: Node?, expected: inout Node?, delayed: Bool) throws -> Bool {
+        guard let current else { return true }
+        guard let prior = expected else { expected = current; return false }
+        guard prior == current else { throw AgentMacAccess.changed }
+        return delayed
+    }
+
+    /// Only the explicit "still settling" result permits another read. An
+    /// error from the live grant, window or AX checks always ends the action.
+    /// Dispatch happens outside this loop, even when its result is unknown.
+    static func confirmed<Value>(isolation: isolated (any Actor)? = #isolation,
+                                 recheck: LiveMacView.Recheck?, pause: (Int) async throws -> Void,
+                                 top: () async -> Target?, probe: (Target, Bool) throws -> Value?) async throws -> Value {
+        for delay in settling {
+            if delay > 0 {
+                guard let recheck else { break }
+                try await pause(delay)
+                try await recheck()
+            }
+            try Task.checkCancellation()
+            guard let target = await top() else {
+                NativeAgentDiagnostics.recordChange(.covered)
+                throw AgentMacAccess.missedTarget
+            }
+            try Task.checkCancellation()
+            if let result = try probe(target, delay > 0) { return result }
+        }
+        throw AgentMacAccess.changed
     }
 
     /// Events sent to a process skip the window server, so nobody fills in

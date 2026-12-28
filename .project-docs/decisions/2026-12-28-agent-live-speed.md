@@ -35,7 +35,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveSpeedTests.swift
     confirmed_at: 2026-12-28
-related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-27-hold-until-release.md, 2026-12-19-agent-action-check.md]
+related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-initiative.md]
 ---
 
 # Follow-ups without re-entering Computer Use
@@ -102,8 +102,8 @@ after typing always needs the card, also with Bypass.
 
 A step cancelled before any input is open: the window moved, the target or
 focus was missing, or the user spoke first. So is a failed window read. A
-later successful action closes it. The task cannot end quietly while a step
-is open. An input whose effect is unknown still fails the whole request.
+later successful action closes it. A task with an open step cannot earn a
+[completion check](2026-12-19-agent-action-check.md). An input whose effect is unknown still fails the whole request.
 
 A Live request that ends in an error leaves the user's words and one
 app-owned line in the conversation, so “try again” has a meaning. It holds

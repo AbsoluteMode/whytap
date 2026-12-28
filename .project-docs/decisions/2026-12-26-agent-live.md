@@ -53,7 +53,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentMacTests.swift
     confirmed_at: 2026-12-26
-related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-28-agent-live-speed.md]
+related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-28-agent-live-speed.md, 2026-12-28-agent-initiative.md]
 ---
 
 # Let the user interrupt an open native Agent conversation
@@ -123,7 +123,8 @@ Stop cancels pending work. A locked or sleeping Mac must not resume listening.
 An active session counts as activity for replacement and backup gates.
 
 Use the native Whytap operation or a configured connector when possible.
-Opening an app uses its exact installed name. To manipulate a control use
+Opening an app uses its installed name or
+[the name it declares](2026-12-28-agent-initiative.md). To manipulate a control use
 an inspected front window and one-use reference. Check the application,
 window, element and relevant state again at execution. Outside Computer Use,
 show a card for a control action, including any replacement value. Discard

@@ -90,7 +90,8 @@ extension AgentMacAccess {
             let namedBrowser = app.lowercased().hasPrefix(prefix)
             let target = namedBrowser ? LiveMacLaunch.application(String(app.dropFirst(prefix.count))) : app
             let name = try AgentPermissionAccess.name(target)
-            let matches = await AgentPermissionAccess.candidates(name: name, host: nil, roots: roots, running: running)
+            var matches = await AgentPermissionAccess.candidates(name: name, host: nil, roots: roots, running: running)
+            if matches.isEmpty { matches = await declared(target, roots: roots, running: running) }
             if namedBrowser {
                 let registered = Set(locations.browsers().map { $0.standardizedFileURL.path })
                 apps = matches.filter { registered.contains($0.url.path) }
@@ -101,15 +102,27 @@ extension AgentMacAccess {
             }
         }
         guard !apps.isEmpty else {
-            throw AgentWorkError.issue("app_match", "No installed application matched that name. For an unspecified browser use name:browser. Never substitute another application.")
+            throw AgentWorkError.issue("app_match", "No installed application has that name. For an unspecified browser use name:browser.")
         }
         guard apps.count == 1, let candidate = apps.first else {
-            throw AgentWorkError.issue("ambiguous_app", "More than one application matches this name. Ask which one.")
+            let names = apps.prefix(5).map { $0.url.deletingPathExtension().lastPathComponent }.joined(separator: ", ")
+            throw AgentWorkError.issue("ambiguous_app", "More than one application matches this name: \(names). Use one exact name or ask which one.")
         }
         guard candidate.identifier != Bundle.main.bundleIdentifier else {
             throw AgentWorkError.issue("whytap", "Use whytap_show to open Whytap.")
         }
         return candidate
+    }
+
+    /// The same checks as for an exact name, on the bundle that declares it.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    private func declared(_ name: String, roots: [URL], running: [URL]) async -> [AgentPermissionAccess.Candidate] {
+        var found = [AgentPermissionAccess.Candidate]()
+        for url in await LiveMacApps.find(name, roots: roots, running: running) {
+            found += await AgentPermissionAccess.candidates(name: url.lastPathComponent, host: nil,
+                roots: [url.deletingLastPathComponent()], running: running).filter { $0.url.path == url.path }
+        }
+        return found
     }
 
     // Discord's /Applications launcher and its versioned, already running
@@ -133,11 +146,30 @@ extension AgentMacAccess {
         }.value
     }
 
+    /// The next step sees the new app only. Keep the words of the window that
+    /// the model was just shown, so it need not come back for them.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    private func readBeforeLeaving(_ turn: AgentWorkTurn, for candidate: AgentPermissionAccess.Candidate) async {
+        turn.leftPage = nil
+        guard let readPage, let live = turn.liveTurn, live.usingMac, let computer = live.computer, computer.shown != nil,
+              let app = turn.macSubject, app == front(), app.bundle != candidate.identifier, turn.pageRead != app,
+              available(), app.pid != getpid(), !Self.sensitive(app.bundle), app.bundle != "com.apple.systempreferences",
+              let page = try? await readPage(app, displayBounds(computer.display)), page.app == app, !page.text.isEmpty,
+              !computer.closed, live.computer === computer, (try? turn.validate()) != nil else { return }
+        turn.leftPage = page
+        turn.pageRead = app
+        computer.keep(page)
+    }
+
     func open(_ candidate: AgentPermissionAccess.Candidate, turn: AgentWorkTurn, standalone: Bool) async throws -> (App, Bool) {
         try turn.validate()
         guard turn.allowActions else { throw AgentWorkError.unavailable }
+        if !standalone { await readBeforeLeaving(turn, for: candidate) }
         try await turn.liveTurn?.beforeEffect(waitForSpeech: false)
         try turn.validate()
+        guard turn.liveTurn?.hasAddition != true else {
+            throw AgentWorkError.issue("updated_instruction", "Nothing was opened. Apply the user's latest direction first.")
+        }
         let title = candidate.url.deletingPathExtension().lastPathComponent
         turn.liveTurn?.progress("Opening \(title)…")
         let issuedAt = ContinuousClock.now
@@ -154,7 +186,8 @@ extension AgentMacAccess {
         // The launch completion and foreground transition are independent.
         // Never report a background process as the new front window.
         let limit = ContinuousClock.now.advanced(by: .milliseconds(750))
-        while front() != app, .now < limit, standalone || turn.liveTurn?.usingMac == true {
+        while front() != app, .now < limit, standalone || turn.liveTurn?.canOperate == true {
+            if turn.liveTurn?.hasAddition == true { break }
             try await Task.sleep(for: .milliseconds(30))
             try turn.validate()
         }

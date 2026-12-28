@@ -65,7 +65,7 @@ enum LiveScreenRequest {
         try Task.checkCancellation()
         try await options.checkLiveTurn()
         if let frame = update ?? command.last {
-            await token.computer?.present(frame)
+            try await token.computer?.prepareForRequest(frame)
         }
         return result
     }

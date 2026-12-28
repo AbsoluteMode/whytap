@@ -25,7 +25,7 @@ struct AgentReviewSummary {
             }
             label = appName.map { "Action in " + $0 } ?? "Computer Use"
             var args = ApprovalFields(values: fields)
-            if let operation = args.take(["Confirmation"]), ["Send", "Publish"].contains(operation) {
+            if let operation = args.take(["Confirmation"]), LiveMacIntent.reviewed.map(\.title).contains(operation) {
                 if args.values["Control"] as? String == operation { args.values["Control"] = nil }
                 let destination = [operation, args.take(["Window"])].compactMap { $0 }.joined(separator: " · ")
                 var draft = args.take(["Draft"]) ?? ""

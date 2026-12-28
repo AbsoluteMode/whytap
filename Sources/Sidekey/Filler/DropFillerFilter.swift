@@ -23,9 +23,11 @@ enum DropFillerFilter {
         // Replace from the end so earlier ranges stay valid.
         for match in matches.reversed() {
             let initial = isSentenceInitial(ns, location: match.range.location)
+            // Deleting both pause commas in "word,э-э,word" must leave a word boundary.
+            let separator = UnicodeScalar(ns.character(at: match.range.location)) == "," ? " " : ""
             result = (result as NSString).replacingCharacters(
                 in: match.range,
-                with: initial ? String(capMarker) : ""
+                with: initial ? String(capMarker) : separator
             )
         }
         result = normalize(result)
@@ -34,14 +36,30 @@ enum DropFillerFilter {
 
     private static func makeRegex(_ terms: [String]) -> NSRegularExpression? {
         // Longest-first so multi-word phrases win over their substrings.
-        let alternation = terms
-            .sorted { $0.count > $1.count }
-            .map { NSRegularExpression.escapedPattern(for: $0) }
-            .joined(separator: "|")
-        return try? NSRegularExpression(
-            pattern: "\\b(?:\(alternation))\\b",
-            options: [.caseInsensitive]
-        )
+        var pauses: [String] = []
+        let alternation = terms.sorted { $0.count > $1.count }.map { term in
+            let literal = NSRegularExpression.escapedPattern(for: term)
+            // Only a configured repetition of one letter ("э-э") can
+            // consume more copies of that same hyphenated sound.
+            let parts = term.lowercased().split(separator: "-", omittingEmptySubsequences: false)
+            guard parts.count > 1, let first = parts.first, first.count == 1,
+                  first.first?.isLetter == true, parts.allSatisfy({ $0 == first })
+            else { return literal }
+            let letter = NSRegularExpression.escapedPattern(for: String(first))
+            let run = literal + "(?:-\(letter))*+"
+            pauses.append(run)
+            return run
+        }.joined(separator: "|")
+
+        // ICU treats a hyphen as a word boundary, including in "как-то".
+        // Exclude the inside edges of compounds on both sides.
+        var pattern = #"(?<!\w[-\u2010\u2011])\b(?:\#(alternation))\b(?![-\u2010\u2011]\w)"#
+        if !pauses.isEmpty {
+            // A pause can carry its own pair of commas or a comma before a full stop.
+            let pause = #",[ \t]*+(?:\#(pauses.joined(separator: "|")))[ \t]*+(?:,|(?=[.!?]))"#
+            pattern = pause + "|" + pattern
+        }
+        return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }
 
     /// True when only whitespace separates `location` from the start of

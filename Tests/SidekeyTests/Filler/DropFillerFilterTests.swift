@@ -29,6 +29,53 @@ final class DropFillerFilterTests: XCTestCase {
     func testHyphenatedTerm() {
         XCTAssertEqual(DropFillerFilter.apply("э-э понятно", removing: ["э-э"]), "Понятно")
     }
+    func testRepeatedLetterFillerRemovesWholeHyphenatedRun() {
+        let terms = ["э-э", "м-м-м"]
+        XCTAssertEqual(DropFillerFilter.apply("Э-э-Э, открой макет.", removing: terms), "Открой макет.")
+        XCTAssertEqual(DropFillerFilter.apply("Нужен м-м-м-м-м чертёж.", removing: terms), "Нужен чертёж.")
+        XCTAssertEqual(DropFillerFilter.apply("Готово, э-э-э-э.", removing: terms), "Готово.")
+        XCTAssertEqual(DropFillerFilter.apply("План:\n- э-э-э, проверить.", removing: terms), "План:\n- Проверить.")
+    }
+
+    func testRepeatedPauseCommasKeepWordsSeparated() {
+        XCTAssertEqual(DropFillerFilter.apply("Пришли,э-э-э,чертёж.", removing: ["э-э"]), "Пришли чертёж.")
+        XCTAssertEqual(DropFillerFilter.apply("Э-э-э, пришли, э-э-э, чертёж!", removing: ["э-э"]), "Пришли чертёж!")
+    }
+
+    func testLongRunDoesNotBacktrackIntoTheNextWord() {
+        let run = String(repeating: "э-", count: 4_000)
+        let compound = run + "экран"
+        XCTAssertEqual(DropFillerFilter.apply(compound, removing: ["э-э"]), compound)
+        XCTAssertEqual(DropFillerFilter.apply(run + "э, экран", removing: ["э-э"]), "Экран")
+    }
+
+    func testHyphenatedWordsAreNeverPartlyStripped() {
+        let text = "Э-э-электронный, м-м-модель, план-э-э и как-то. X-ray, x-y-z, x‐ray, x‑ray."
+        XCTAssertEqual(DropFillerFilter.apply(text, removing: ["э-э", "м-м", "как", "то", "x", "y"]), text)
+        XCTAssertEqual(DropFillerFilter.apply("Привет как-то всем.", removing: ["как-то"]), "Привет всем.")
+    }
+
+    func testHyphenatedRunsDoNotEnableFuzzyOrUnconfiguredRemoval() {
+        let text = "Э-э-э, ммм, м-м, аааааа."
+        XCTAssertEqual(DropFillerFilter.apply(text, removing: []), text)
+        XCTAssertEqual(DropFillerFilter.apply(text, removing: ["э-э-э-э", "м-м-м", "мм", "ааа"]), text)
+    }
+
+    @MainActor
+    func testRepeatDropFiltersTheAdditionInFastAndSmart() async throws {
+        for mode in [TranscriptionMode.fast, .smart] {
+            let previous = "Метка «э-э-э»."
+            let request = DropEditRequest(
+                previous: previous, speech: "Можешь, э-э-э, прислать файл ?",
+                mode: mode, outputLanguage: nil, formatting: .plain
+            )
+            let reply = mode == .fast ? #"["append",[],""]"# : #"["append",[],"<WHYTAP_PASS>"]"#
+            let result = try await request.decode(reply, fillerTerms: ["э-э"])
+            XCTAssertEqual(result.chunk, "Можешь прислать файл?")
+            XCTAssertEqual(result.text, previous + " Можешь прислать файл?")
+        }
+    }
+
     func testWhitespaceOnlyTermsIgnored() {
         XCTAssertEqual(DropFillerFilter.apply("привет мир", removing: ["   "]), "привет мир")
     }

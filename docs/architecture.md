@@ -1958,6 +1958,15 @@ Edge placement:
   one navigation row, the list viewport and the footer together. Image rows
   use embedded thumbnails. HistoryHoverImageLoader downsamples a hovered
   original away from the main actor and falls back to the thumbnail.
+  A visible Agent reply can share the display with an active recording.
+  The fan keeps the Orb and transcript while the existing answer window
+  uses the space outside the input strip. Its close control waits for release.
+  LiveAgentOrb samples the live microphone independently of Drop's volume
+  calibration. While an Agent job runs, VoiceOrbThreads adds rotation and
+  a low pulse so speech can still drive the amplitude. Review uses a
+  stronger pulse. Edge keeps the passive indicator at the input ring's
+  center and excludes it from button dispatch. Reduce Motion keeps
+  the static render path.
   EdgePopupLayout centers measured cards on the light or ring and chooses
   the nearest free position around the fan, active answer and drawer. Only
   active input reserves the transcript strip. EdgeCommandLayout and replies

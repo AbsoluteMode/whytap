@@ -82,10 +82,13 @@ final class StateErrorContrastTests: XCTestCase {
                 let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 if edge {
-                    // A second panel used to extend below the red rim on short errors.
+                    // A second panel used to extend below the rim on short
+                    // errors. Both edges must have the same, neutral stroke.
                     for y in [0, bitmap.pixelsHigh - 1] {
                         let rim = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: y)?.usingColorSpace(.sRGB))
-                        XCTAssertGreaterThan(rim.redComponent, rim.greenComponent + 0.1)
+                        XCTAssertGreaterThan(rim.alphaComponent, 0.95)
+                        XCTAssertGreaterThan(rim.greenComponent, 0.20)
+                        XCTAssertEqual(rim.redComponent, rim.greenComponent, accuracy: 0.07)
                     }
                 }
                 if let output = ProcessInfo.processInfo.environment["WHYTAP_ACCEPT_PREVIEWS"] {
@@ -104,6 +107,33 @@ final class StateErrorContrastTests: XCTestCase {
             if let scroll = findScrollView(in: subview) { return scroll }
         }
         return nil
+    }
+
+    func testTelegramNoticesAtEdgeWidth() async throws {
+        for issue in [AgentActionIssue.deliveryUnconfirmed, .connectorError] {
+            let store = AskResponseStore()
+            store.showTitle("Напиши в Telegram")
+            await store.consume(AsyncStream { stream in
+                stream.yield(issue.event)
+                stream.finish()
+            })
+            let width = EdgeAnchor.answerWidth
+            let view = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: width)
+                .environment(\.islandEdgeStyle, true)
+                .frame(width: width)
+            let host = NSHostingView(rootView: view)
+            host.setFrameSize(host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(host.bounds.width, width, accuracy: 1)
+            XCTAssertTrue((55...170).contains(host.bounds.height))
+            XCTAssertNil(findScrollView(in: host))
+            if let output = ProcessInfo.processInfo.environment["WHYTAP_ACCEPT_PREVIEWS"] {
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                    .write(to: URL(fileURLWithPath: output).appendingPathComponent(issue.rawValue + ".png"))
+            }
+        }
     }
 
     func testErrorTextIsReadableOverLightAndDarkDesktops() throws {

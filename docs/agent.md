@@ -244,11 +244,10 @@ needs approval, a card beside Edge shows the file and proposed change,
 the command and working directory, the Whytap setting to change, or the
 recipient and content of a Telegram message or file.
 
-Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
-app, and the card does not take your keyboard. Clicking the keycaps does the
-same. Hold Option to see both Option keys light up. Your decision goes through
-immediately. The card fades away. Edge shows a check
-for allow or a cross for decline for 3.25 seconds. You can still press Escape.
+Click the name to review the details. Choose **Allow** (**⌥Y**) for this
+action or **Deny** (**⌥N**) to refuse. Both shortcuts work from any app.
+The card gives way to the next answer. Outside Live, Edge
+shows a check or cross for your decision. You can still press Escape.
 This confirms your choice. The Agent reports the outcome separately.
 A refusal applies to that action. Closing the answer refuses what is
 waiting and stops the request.

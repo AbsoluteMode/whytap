@@ -906,6 +906,9 @@ private struct EdgeFanControl: View {
         let iconFirst = side != .right
         let tool: HoverTool? = { if case .tool(let value) = target { return value }; return nil }()
         let voiceControl = center && status.voice != nil
+        // During review the ring reports microphone/work state. It has
+        // no action, but must not pick up a disabled button's double fade.
+        let indicator = voiceControl && status.hasRequest && !expanded
         let title = voiceControl ? (expanded ? "Close tools" : "Open tools")
             : tool.flatMap { layout.labels[$0]?.title }
         let disabled = tool?.isComingSoon == true || (status.hasRequest && !closing && !passive)
@@ -998,7 +1001,7 @@ private struct EdgeFanControl: View {
             }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EdgeControlButtonStyle(indicator: indicator))
         .focusEffectDisabled(closeOnly)
         .disabled(disabled)
         // The waiting light is a passive indicator. Keep it independent
@@ -1043,7 +1046,7 @@ private struct EdgeFanControl: View {
                 if layout.window.offset < layout.window.maxOffset { Button("Next commands") { model.scroll(1) } }
             }
         }
-        .opacity(disabled && !showLight ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
+        .opacity(indicator ? 1 : disabled && !showLight ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(reduceMotion ? 1 : lifted ? 1.035 : center && down ? 0.96 : 1)
         .shadow(color: .black.opacity(showLight ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
@@ -1055,6 +1058,14 @@ private struct EdgeFanControl: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: lifted)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: highlighted)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: down)
+    }
+}
+
+private struct EdgeControlButtonStyle: PrimitiveButtonStyle {
+    let indicator: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if indicator { configuration.label }
+        else { Button(configuration).buttonStyle(.plain) }
     }
 }
 

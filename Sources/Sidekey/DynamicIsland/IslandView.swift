@@ -517,9 +517,20 @@ struct IslandView: View {
         islandState == .listening || islandState == .thinking
     }
 
+    // A passive reply needs the answer frame, but the held microphone
+    // keeps the ring, transcript and access to the tools.
+    static func answerOwnsWing(visible: Bool, wing: IslandAgentFlowStore.Wing, mode: VoiceOrbMode) -> Bool {
+        if mode == .agentVoice, case .recording = wing { return false }
+        return visible
+    }
+
+    private var answerOwnsWing: Bool {
+        Self.answerOwnsWing(visible: agentFlow.answerPanelVisible, wing: visibleWing, mode: orbMode)
+    }
+
     private var canShareProgress: Bool {
         if visibleWing == .actionCompleted { return holdsHoverMenu }
-        guard working, !agentFlow.answerPanelVisible else { return false }
+        guard working, !answerOwnsWing else { return false }
         switch visibleWing {
         case .recording, .acting, .hidden: return true
         default: return false
@@ -529,14 +540,15 @@ struct IslandView: View {
     private var edgePresentation: EdgePresentation {
         let request = appState.meetingSuggestionActive || appState.caseCardAttached
             || appState.caseApprovalActive || appState.layoutSwitchCardAttached
-            || (agentFlow.answerPanelVisible && !canShareAnswer)
+            || agentFlow.responseStoreForViews.actionablePermission != nil
+            || (answerOwnsWing && !canShareAnswer)
         let busy = agentSurfaceActive || islandState != .idle || appState.phase == .deliveryFailed
             || appState.meetingImportStatus != nil || appState.updateAvailable != nil
             || appState.justUpdatedVersion != nil
         let active = isHoverExpanded || busy || visibleCaseDecision != nil
         let standaloneAnswer = canShareAnswer && !isHoverExpanded
         let dictating = orbMode == .dropVoice || orbMode == .dropProcessing
-        let agentVoice = !agentFlow.answerPanelVisible && (islandState == .listening
+        let agentVoice = !answerOwnsWing && (islandState == .listening
             || appState.agentPhase == .transcribing || agentFlow.agentActing)
         let composing = visibleWing == .composing && !isCasePinned
         let inputMode = dictating || agentVoice || composing ? orbMode : nil

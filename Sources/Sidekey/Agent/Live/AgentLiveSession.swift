@@ -45,7 +45,9 @@ final class AgentLiveSession: ObservableObject {
     /// Display only. Only the ordered, confirmed phrases below reach the agent.
     private var heldPhrase = ""
     @Published private(set) var level = 0.0
-    @Published private(set) var muted = false
+    @Published private(set) var muted = false {
+        didSet { if muted != oldValue { updateReviewInput(owner?.responseStore.pendingPermission) } }
+    }
     @Published private(set) var active = false
     @Published fileprivate(set) var macStep: String?
     private(set) var job: UUID? {
@@ -289,7 +291,7 @@ final class AgentLiveSession: ObservableObject {
         restartSilence()
         // The request may have arrived just after key-up. Reopening the
         // microphone is not a decision. A new instruction still revokes it.
-        if reviewing && computerReview == nil { interrupt() }
+        if reviewing && voiceReview == nil { interrupt() }
         pushToTalk = true
         muted = false
         held = true
@@ -404,12 +406,12 @@ final class AgentLiveSession: ObservableObject {
         }
     }
 
-    /// Only a voice-capable Computer Use prompt can be waiting for an
-    /// answer on the microphone. Other proposals lose their ticket as
-    /// soon as speech begins, before a correction has been transcribed.
-    private var computerReview: PermissionPrompt? {
-        guard reviewing, !isTypedTurn, usingMac,
-              let review = owner?.responseStore.actionablePermission, review.isComputerAction else { return nil }
+    // WHY: .project-docs/decisions/2026-12-27-live-mac-review.md
+    /// The microphone belongs to the Live job, including connector sends
+    /// that never opened a display. Reopening it cannot grant or revoke a card.
+    private var voiceReview: PermissionPrompt? {
+        guard reviewing, job != nil, !isTypedTurn, !typing, let store = owner?.responseStore,
+              let review = store.actionablePermission, store.approvalKeys.spokenRequestID == review.id else { return nil }
         return review
     }
 
@@ -426,7 +428,7 @@ final class AgentLiveSession: ObservableObject {
                 restartSilence()
                 // Snapshot the visible card at *onset*. Silence or a word
                 // already being spoken when the card opens cannot approve it.
-                let review = computerReview
+                let review = voiceReview
                 if reviewing && review == nil { interrupt() }
                 screen.beginInput()
                 let take: LiveTake
@@ -439,6 +441,8 @@ final class AgentLiveSession: ObservableObject {
                 take.cards = cards.filter { $0.isVisible() }.map(\.id)
                 if let review, let keys = owner?.responseStore.approvalKeys {
                     take.reviewID = review.id
+                    take.reviewJob = job
+                    take.reviewIntent = review.reviewIntent
                     if keys.prompt == review, keys.armed, keys.voiceRequestID == review.id,
                        !AppState.shared.caseKeyApprovalActive {
                         take.reviewTicket = keys.presentation
@@ -523,28 +527,28 @@ final class AgentLiveSession: ObservableObject {
         if Self.isStop(text) { stop(); return }
         guard take.share == screen.identity else {
             draining.removeAll { $0 === take }
-            rest()
+            deliverTranscripts()
             return
         }
         // A complete, standalone decision is local UI input. It must
         // never go through the model or become part of a later request.
         // WHY: .project-docs/decisions/2026-12-27-live-mac-review.md
-        if (reviewing || take.reviewID != nil), let allow = LiveReviewVoice.choice(text) {
+        if (reviewing || take.reviewID != nil),
+           let allow = LiveReviewVoice.choice(text, intent: take.reviewIntent ?? voiceReview?.reviewIntent) {
             let isolated = current == nil && draining.count == 1 && draining.first === take && addition == nil
             draining.removeAll { $0 === take }
-            if let store = owner?.responseStore, let prompt = store.actionablePermission,
-               reviewing, take.reviewID == prompt.id, !AppState.shared.caseKeyApprovalActive {
+            if let store = owner?.responseStore, let prompt = voiceReview,
+               take.reviewJob == job, take.reviewID == prompt.id, !AppState.shared.caseKeyApprovalActive {
                 let keys = store.approvalKeys
                 if !allow {
                     if keys.prompt == prompt { keys.choose(false, for: keys.presentation) }
                     else { interrupt() }
                 } else if isolated, let ticket = take.reviewTicket, keys.prompt == prompt,
-                          ticket == keys.presentation, keys.armed, usingMac, screen.computer?.closed == false {
-                    keys.choose(true, for: ticket)
+                          ticket == keys.presentation, keys.armed, !usingMac || screen.computer?.closed == false {
+                    keys.confirmSpoken(prompt, for: ticket)
                 }
             }
-            if held { refreshHeldTranscript() } else if current == nil { partial = "" }
-            rest()
+            deliverTranscripts()
             return
         }
         // A later correction wins even if its provider returned first.
@@ -559,7 +563,12 @@ final class AgentLiveSession: ObservableObject {
         // "No" stops work when there is some. Otherwise it answers the Agent.
         let halts = LiveDirection.isPause(text) && (take.stopped || !LiveDirection.isRefusal(text))
         take.confirmed = halts ? "" : text
-        // Deliver in microphone order, not socket callback order.
+        deliverTranscripts()
+    }
+
+    /// A discarded decision may have been holding up an already transcribed
+    /// correction. Always drain in microphone order, including on that path.
+    private func deliverTranscripts() {
         while active, let head = draining.first, let phrase = head.confirmed, let snapshot = head.snapshot {
             draining.removeFirst()
             if holds(head.input), let words = head.recognized, !words.isEmpty {
@@ -832,7 +841,8 @@ final class AgentLiveSession: ObservableObject {
         guard let store = owner?.responseStore else { return }
         let live = active && job != nil && !isTypedTurn && !typing
         store.liveReviewID = live ? prompt?.id : nil
-        store.approvalKeys.voiceRequestID = live && !micPaused && usingMac && prompt?.isComputerAction == true ? prompt?.id : nil
+        store.approvalKeys.spokenRequestID = store.liveReviewID
+        store.approvalKeys.voiceRequestID = live && !micPaused ? prompt?.id : nil
     }
 
     func review(_ show: Bool) {
@@ -980,6 +990,8 @@ private final class LiveTake {
     var confirmed: String?
     var reviewTicket: UUID?
     var reviewID: String?
+    var reviewJob: UUID?
+    var reviewIntent: LiveMacIntent?
     var cards: [String] = []
     /// This phrase already stopped something, so it is not an answer.
     var stopped = false
@@ -1217,8 +1229,9 @@ extension AgentRunOptions {
         set app to the name they gave. This opens the app and shares the display in one step.
         Use app:"" for the current window, including when you need to read it before leaving.
         A missing command or unrelated local statistics do not rule out the app's own UI.
-        Open it yourself and continue to the requested result. Never call use_computer while
-        an image is attached. Switch apps then with whytap_mac_open.
+        Open it yourself and continue to the requested result. With a frame attached work on
+        that view directly. To switch to another app for this task, use whytap_mac_open or
+        use_computer with the requested app name. Do not reopen the current app.
         For ordinary conversation, files, commands, opening apps, or requests that Whytap
         can handle directly, skip screen access. When a display image is attached, the
         user is present. For a task on their visible page, act there directly
@@ -1233,7 +1246,8 @@ extension AgentRunOptions {
         from_id of the source. This transfers exact text without changing the clipboard.
         For text from a previous turn look at earlier_text. For transformations use text.
         Secure the requested value before leaving the source. If the page is loading or the
-        controls are partial, inspect again or use the latest view. After window_changed,
+        controls are partial, check the latest view and continue independent steps while it loads.
+        Avoid repeating identical reads. After window_changed,
         recheck the intended page and obtain fresh IDs. After a failed or uncertain edit,
         verify the actual field contents before submitting. Never guess a missing value.
         For visual work, prefer the short tools. Take one screen action per step. You will
@@ -1241,7 +1255,9 @@ extension AgentRunOptions {
         Call left_click(x,y,intent) or right_click(x,y) directly for a clear target. Aim at the center.
         Always mark the final click that sends, replies, submits or shares as send, a public post as
         publish, the last step of a payment, order or paid plan as pay, and removal as delete,
-        including icon-only buttons. Use navigate for ordinary clicks.
+        including icon-only buttons. For any other final commitment that cannot be undone, grants
+        access or accepts terms, use irreversible. Include the same intent on a named control press.
+        Use navigate for ordinary clicks.
         Both coordinates are thousandths of the latest full display from top left, 0...999.
         Use scroll(x,y,dy) over the content that should move, inside the requested list, pane
         or page, away from fixed headers and sidebars. Positive dy moves down the document,

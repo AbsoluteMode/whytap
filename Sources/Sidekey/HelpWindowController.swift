@@ -89,7 +89,7 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: configuration.agentCloseShortcut.contents
             ),
-            HelpHotkeyRowSpec(title: "Agent — allow", detail: "Allow the action once. Hold Option to see both shortcuts.",
+            HelpHotkeyRowSpec(title: "Agent — allow", detail: "Allow once for a typed request. For voice, say “Confirm”.",
                               iconName: "checkmark.circle", prefix: nil, contents: HotkeyConfiguration.agentAccept.contents),
             HelpHotkeyRowSpec(title: "Agent — deny", detail: "Deny the action on the card.",
                               iconName: "xmark.circle", prefix: nil, contents: HotkeyConfiguration.agentDecline.contents),
@@ -195,7 +195,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Useful Links — open",
-                detail: "Open the selected link in the default browser.",
+                detail: "Open the selected link in your browser or a meeting note in Whytap.",
                 iconName: "arrow.up.right.square",
                 prefix: nil,
                 contents: configuration.usefulLinksOpenShortcut.contents

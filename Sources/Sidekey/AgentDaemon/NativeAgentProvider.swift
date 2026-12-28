@@ -71,6 +71,14 @@ final class NativeAgentProvider: CLIProvider {
             let submit = command == .macAction ? try await work.prepareMacReview(call) : false
             if !submit && (!shell || !options.asksBeforeActions) { return true }
         }
+        if let live = options.liveTurn, !live.typed, let work = tools.work, work.liveTurn == live,
+           let operation, let command = AgentWorkCommand.named(operation.name),
+           command.immediateInVoice(call.arguments["arguments"]) {
+            guard options.allowActions, work.allowActions, options.onlyTools == nil, options.codexReadOnly == nil else { return false }
+            try live.checkDelivery(route: .init(options))
+            try work.validate()
+            return true
+        }
         let tool: String
         var input = call.arguments
         switch call.name {
@@ -493,7 +501,7 @@ final class NativeAgentProvider: CLIProvider {
             if !tainted, let work, work.offersMacCommands, let live = work.liveTurn, live.automatic,
                calls.contains(where: { $0.name == LiveComputerUse.name || (!live.usingMac && LiveComputerUse.needsView($0)) }) {
                 if calls.count == 1, let first = calls.first, let open = LiveComputerUse.opening(first),
-                   !live.usingMac, work.computerStartFailure == nil, options.imageSupport != false {
+                   work.computerStartFailure == nil, options.imageSupport != false {
                     // Dispatch through the ordinary mac_open authorization below.
                     // Only that exact launch may supply the app for the first frame.
                     guard work.store.ports.mac?.available() == true else {
@@ -501,7 +509,9 @@ final class NativeAgentProvider: CLIProvider {
                         append([(first, .init(text: LiveComputerUse.needsAccess))])
                         continue
                     }
-                    openingForView = true
+                    // A named app is also how the model switches routes within
+                    // an existing share. mac_open already follows that window.
+                    openingForView = !live.usingMac
                     calls = [open]
                 } else {
                     let message: String
@@ -563,6 +573,12 @@ final class NativeAgentProvider: CLIProvider {
                 completion = nil
             }
             if let final = completion {
+                if !tainted, let work, work.offersMacCommands, work.computerStartFailure == nil, work.liveTurn?.hasAddition == false,
+                   !work.macNeedsObservation, calls.count == 1, final.status != .needs_clarification,
+                   let next = work.routeRecovery.nextRoute() {
+                    append([(calls[0], .init(text: next))])
+                    continue
+                }
                 // A clarification is a real reply. Only explicit keep_listening
                 // leaves an unfinished thought to join with later speech.
                 let prompt = prompt + (options.liveTurn?.consumed ?? "")
@@ -661,6 +677,10 @@ final class NativeAgentProvider: CLIProvider {
                 let label = call.name == NativeAgentSources.toolName ? NativeAgentSources.label(call, catalog: catalog)
                     : appOperation.map { NativeAgentAppControl.label($0.name) } ?? Self.label(call.name)
                 continuation.yield(.toolExecuting(tool: call.name, label: label))
+                if appOperation?.name != AgentWorkCommand.macAction.name &&
+                   appOperation?.name != AgentWorkCommand.macInspect.name {
+                    work?.routeRecovery.reset()
+                }
                 try options.checkLiveTurn()
                 let appWrite = appOperation?.writes == true
                 let refused = tainted && NativeAgentSources.blockedAfterSourceRead(
@@ -672,6 +692,7 @@ final class NativeAgentProvider: CLIProvider {
                 if !refused, appWrite || call.name == "write_file" || call.name == "run_command" {
                     guard try await authorize(call, operation: appOperation, tools: tools, options: options,
                                               events: continuation) else {
+                        work?.routeRecovery.reset()
                         if work?.macReview != nil {
                             // Refusal is terminal for this submission. Never
                             // let a sibling, retry or connector work around it.

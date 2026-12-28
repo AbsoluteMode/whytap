@@ -192,6 +192,7 @@ final class AgentWorkTurn {
     /// The model already has the text of this app's window in this request.
     var pageRead: AgentMacAccess.App?
     var computerStartFailure: String?
+    var routeRecovery = LiveInitiative.Recovery()
     var followsDisplay = false
     var visualClickAt: ContinuousClock.Instant?
     var macNeedsObservation = false
@@ -216,6 +217,7 @@ final class AgentWorkTurn {
     /// A user follow-up may refer to a newly selected app. A model request
     /// alone cannot retarget a running action after an app switch.
     func followUser() {
+        routeRecovery.reset()
         guard liveTurn?.canOperate == true else { return }
         let app = liveTurn?.commandApp ?? store.ports.mac?.front()
         followsDisplay = false
@@ -309,6 +311,7 @@ final class AgentWorkTurn {
                 guard let mac = store.ports.mac else { throw AgentWorkError.unavailable }
                 if command != .macOpen { liveTurn?.stayInComputer() }
                 result = try await mac.perform(self, command, args)
+                routeRecovery.reset()
                 if command == .macAction {
                     NativeAgentDiagnostics.recordMac(.init(args), outcome: result.performed ? .performed : .unchanged)
                 }
@@ -328,6 +331,8 @@ final class AgentWorkTurn {
             let failure = (error as? AgentWorkError) ?? (Task.isCancelled ? .cancelled : .unavailable)
             if command == .macAction || command == .macInspect || command == .macOpen,
                case .issue(let code, let reason) = failure {
+                // A named app may be missing before the first display is shared.
+                if offersMacCommands { routeRecovery.missed(code) }
                 if command == .macAction {
                     NativeAgentDiagnostics.recordMac(.init(args), outcome: .init(rawValue: code) ?? .other)
                 }
@@ -367,7 +372,7 @@ final class AgentWorkTurn {
                     // The name can be close to an app that is already open.
                     // Let the model compare before it asks the user.
                     // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
-                    let hint = " open_apps lists the apps that are open, the front one first. If one is clearly the app the user means, open it by that name. Otherwise ask once and name the likely ones."
+                    let hint = " open_apps lists the apps that are open, the front one first. If one is clearly the app the user means, open it by that name. If this app was only a route to the goal, try another available route. Ask once if the destination itself is unclear."
                     return .init(text: NativeAgentAppControl.encode(.failure(code, reason + hint,
                                      details: .object(["open_apps": mac.openAppNames(front: mac.front())]))), skipped: true)
                 }

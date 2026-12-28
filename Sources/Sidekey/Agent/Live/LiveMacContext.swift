@@ -61,7 +61,7 @@ final class LiveMacContext {
               (try? work.validate()) != nil, let mac = work.store.ports.mac,
               let bind = mac.bindPointer, mac.available(),
               let app = work.macSubject, app == mac.front(), app.pid != getpid(),
-              !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences" else { return }
+              !AgentMacAccess.sensitive(app.bundle) else { return }
         let bounds = mac.displayBounds(display)
         guard !bounds.isEmpty, !bounds.isInfinite else { return }
         // A new image gives the model an observation. A repeated frame or

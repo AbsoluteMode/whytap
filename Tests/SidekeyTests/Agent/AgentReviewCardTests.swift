@@ -13,6 +13,8 @@ final class AgentReviewCardTests: XCTestCase {
 
     func testOnlyTheApplicationIsNamedUntilTheUserOpensDetails() {
         let message = AgentReviewSummary(chat)
+        XCTAssertEqual(chat.reviewIntent, .send)
+        XCTAssertEqual(message.spokenLabel(for: chat), "Send in Telegram?")
         XCTAssertEqual(message.label, "Action in Telegram")
         XCTAssertTrue(message.details.contains("Анна Волкова"))
         XCTAssertTrue(message.details.contains("Буду через пятнадцать минут."))
@@ -20,6 +22,8 @@ final class AgentReviewCardTests: XCTestCase {
         XCTAssertTrue(message.details.contains("12"))
         XCTAssertTrue(message.details.contains("Connector: Telegram"))
         let publish = AgentReviewSummary(computer)
+        XCTAssertEqual(computer.reviewIntent, .publish)
+        XCTAssertEqual(publish.spokenLabel(for: computer), "Publish in Discord?")
         XCTAssertEqual(publish.label, "Action in Discord")
         XCTAssertEqual(publish.bundleID, "com.hnc.Discord")
         XCTAssertTrue(publish.details.hasPrefix("Publish · #команда"))
@@ -129,6 +133,22 @@ final class AgentReviewCardTests: XCTestCase {
             try await layout()
             let size = host.fittingSize
             XCTAssertEqual(size.height, 90, accuracy: 1)
+            // Switching to a spoken card must remove both first-mouse targets,
+            // including when the user releases the voice key to read it.
+            keys.spokenRequestID = prompt.id
+            keys.voiceRequestID = prompt.id
+            try await layout()
+            XCTAssertNil(bridge.targetFrame(approve, in: window))
+            XCTAssertNil(bridge.targetFrame(cancel, in: window))
+            XCTAssertNotNil(bridge.targetFrame(details, in: window))
+            XCTAssertEqual(host.fittingSize, size)
+            try capture("spoken")
+            keys.voiceRequestID = nil
+            try await layout()
+            XCTAssertNil(bridge.targetFrame(approve, in: window))
+            try capture("paused")
+            keys.spokenRequestID = nil
+            try await layout()
             let allowFrame = try XCTUnwrap(bridge.targetFrame(approve, in: window))
             let denyFrame = try XCTUnwrap(bridge.targetFrame(cancel, in: window))
             XCTAssertGreaterThan(allowFrame.minX, denyFrame.maxX)

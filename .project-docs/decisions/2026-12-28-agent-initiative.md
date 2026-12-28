@@ -9,6 +9,9 @@ canonical_for: [agent-initiative, agent-app-names, agent-left-window-text, agent
 verified_at: 2026-12-28
 sources:
   - type: user-confirmed
+    reference: On 2026-12-28 the user requested Computer Use in System Settings and continuation through another available interface when the first route fails.
+    confirmed_at: 2026-12-28
+  - type: user-confirmed
     reference: On 2026-12-28 the user requested app-independent opening and same-turn recovery for named tasks, plus local rechecks of cancelled navigation clicks.
     confirmed_at: 2026-12-28
   - type: repository
@@ -45,6 +48,17 @@ related: [2026-12-28-agent-live-speed.md, 2026-12-26-agent-live.md, 2026-12-26-l
 ---
 
 # Let the Agent act on a short request
+
+## Continuing after a missed step
+
+Apply the usual target and secure-field checks in System Settings. A
+bundle-wide exclusion prevented ordinary tasks such as choosing a browser.
+When a missing app, inaccessible window, missed target or repeated pre-input failure
+is followed by an early completion, give the model one opportunity to try
+a different route to the same goal. It can switch apps in the current
+share. A refusal, uncertain result or change of instruction clears the
+pending suggestion. Do not infer a missing macOS permission from a
+missing window.
 
 ## Context
 

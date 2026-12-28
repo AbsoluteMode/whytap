@@ -5,12 +5,14 @@ import WhytapCaseKit
 /// The model sees icons and the app can read native labels. Either can
 /// require review. A model's "navigate" must never override a Send button.
 enum LiveMacIntent: String, Sendable {
-    case navigate, send, publish, pay, delete
+    case navigate, send, publish, pay, delete, irreversible
 
     /// Intents that need the user's decision on the final control.
-    static let reviewed: [Self] = [.send, .publish, .pay, .delete]
+    static let reviewed: [Self] = [.send, .publish, .pay, .delete, .irreversible]
     /// The first word of the card.
-    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var title: String {
+        self == .irreversible ? "Irreversible action" : rawValue.prefix(1).uppercased() + rawValue.dropFirst()
+    }
 
     static func label(_ raw: String) -> Self? {
         let label = AgentLiveSession.normalized(raw)
@@ -25,7 +27,15 @@ enum LiveMacIntent: String, Sendable {
         case "оплатить", "заплатить", "pay", "purchase", "paynow", "paybutton", "buynow", "buybutton",
              "placeorder", "purchasebutton": return .pay
         case "удалить", "стереть", "delete", "erase", "deletebutton", "deleteaccount": return .delete
+        case "destroy", "purge", "уничтожить": return .irreversible
         default:
+            if ["permanently delete", "delete permanently", "empty trash", "empty bin", "очистить корзину",
+                "удалить навсегда", "удалить безвозвратно"].contains(label) { return .delete }
+            if ["factory reset", "reset to factory settings", "сбросить до заводских настроек",
+                "revoke access", "отозвать доступ", "merge pull request", "confirm merge",
+                "grant access", "предоставить доступ", "accept terms", "принять условия"].contains(label) {
+                return .irreversible
+            }
             return ["buy", "buy now", "купить", "купить сейчас", "place order", "place your order", "оформить заказ",
                     "confirm payment", "confirm purchase", "confirm order", "подтвердить оплату", "подтвердить покупку",
                     "подтвердить заказ"].contains(label) ? .pay : nil
@@ -38,7 +48,7 @@ enum LiveMacIntent: String, Sendable {
         guard ["click", "press", "enter"].contains(action) else { return nil }
         if let local = target?.submission { return local }
         if let intent, intent != .navigate { return intent }
-        if action == "enter" { return .send }
+        if action == "enter" && target?.role != "AXSearchField" { return .send }
         return nil
     }
 
@@ -51,7 +61,7 @@ enum LiveMacIntent: String, Sendable {
             guard !["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role) else { return nil }
             if let action = LiveMacIntent.label(label) ?? LiveMacIntent.label(identifier) {
                 // A chat called "Pay rent" or a "Delete account" tab only opens.
-                return navigates && (action == .pay || action == .delete) ? nil : action
+                return navigates && (action == .pay || action == .delete || action == .irreversible) ? nil : action
             }
             // App namespaces commonly precede an action ID, e.g.
             // "chat.sendMessageButton". Never scan arbitrary message text.
@@ -123,7 +133,8 @@ extension AgentWorkTurn {
             macClickFailure = AgentMacAccess.changed
             return false
         }
-        guard let decision = LiveMacIntent.decision(action: action, intent: call.macIntent, target: target) else {
+        let intent = call.macIntent ?? args["intent"]?.string.flatMap(LiveMacIntent.init(rawValue:))
+        guard let decision = LiveMacIntent.decision(action: action, intent: intent, target: target) else {
             // Explicit navigation may proceed while the user is describing
             // the next step. An unclassified click still waits for a pause.
             macNavigation = target?.navigates == true || call.macIntent == .navigate
@@ -140,13 +151,18 @@ extension AgentWorkTurn {
 
 enum LiveReviewVoice {
     /// No ordinary "yes", questions, quotation marks or embedded decisions.
-    static func choice(_ phrase: String) -> Bool? {
+    static func choice(_ phrase: String, intent: LiveMacIntent? = nil) -> Bool? {
         let text = phrase.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !text.hasSuffix("?") else { return nil }
         let command = text.last == "." || text.last == "!" ? String(text.dropLast()) : text
         switch command {
         case "подтверждаю", "allow", "confirm", "i confirm": return true
-        case "отмена", "отмени", "не отправляй", "нет", "deny", "cancel", "no", "don't send": return false
+        case "отмена", "отмени", "не отправляй", "не публикуй", "не удаляй", "не оплачивай",
+             "нет", "deny", "cancel", "no", "don't send": return false
+        case "отправляй", "да, отправляй", "да отправляй", "send it": return intent == .send ? true : nil
+        case "публикуй", "опубликуй", "publish it": return intent == .publish ? true : nil
+        case "удаляй", "delete it": return intent == .delete ? true : nil
+        case "оплачивай", "pay now": return intent == .pay ? true : nil
         default: return nil
         }
     }

@@ -198,7 +198,11 @@ struct AgentMacAccess {
                 }
                 result["view_id"] = .string(canvas.id)
                 if view.truncated || view.controls.isEmpty {
-                    result["next"] = .string("The controls may still be loading. If the target is missing, inspect again or check the shared view. Verify the source and fields before proceeding.")
+                    let repeated = prior?.app == app && prior?.title == view.title &&
+                        prior?.controls.map(\.label) == view.controls.map(\.label)
+                    result["next"] = .string(repeated
+                        ? "The same partial controls were returned twice. Check the image, try another route to this goal or work on the next independent requested item while this loads. Do not repeat an effect."
+                        : "The controls may still be loading. If the target is missing, inspect again or check the shared view. Verify the source and fields before proceeding.")
                 }
                 turn.visualClickAt = nil
                 turn.macNeedsObservation = false
@@ -229,7 +233,6 @@ struct AgentMacAccess {
                 window = prior
             }
             guard window.app == app, window.created.duration(to: .now) < .seconds(90) else { throw Self.changed }
-            guard app.bundle != "com.apple.systempreferences" else { throw Self.protected }
             let label: String
             let issuedAt: ContinuousClock.Instant
             var pointerOrigin: LiveScreenFrame?
@@ -303,7 +306,11 @@ struct AgentMacAccess {
                 }
                 label = window.title
             } else {
-                try args.check(["id", "action", "text", "from_id"])
+                try args.check(["id", "action", "text", "from_id", "intent"])
+                if let intent = args["intent"] {
+                    guard live?.usingMac == true, name == "press", let value = intent.string,
+                          let kind = LiveMacIntent(rawValue: value), kind == .navigate || reviewed else { throw AgentWorkError.invalid }
+                }
                 guard let target = window.controls.first(where: { $0.id == id }) else { throw Self.changed }
                 guard let action = Operation(rawValue: name), target.actions.contains(action) else { throw AgentWorkError.invalid }
                 let text: String?

@@ -124,7 +124,7 @@ final class HelpWindowControllerTests: XCTestCase {
         )))
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Useful Links — open",
-            detail: "Open the selected link in the default browser.",
+            detail: "Open the selected link in your browser or a meeting note in Whytap.",
             iconName: "arrow.up.right.square",
             prefix: nil,
             contents: [.text(HotkeyGlyph.option), .text("/")]

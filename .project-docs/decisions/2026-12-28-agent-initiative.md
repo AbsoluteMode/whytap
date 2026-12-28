@@ -122,8 +122,8 @@ cancels the click.
 The other two came within about 30 ms of a page change. The likely cause is
 that the page had redrawn its elements. Look again after 50, 100 and 160 ms
 before giving up. A redrawn control is accepted when its role, label and
-frame are the same. A control that submits or has no label must be the same
-element. These are reads before the input. An input is never repeated.
+frame are the same. A control without a label, or whose label names a send, a
+payment or a deletion, must be the same element. These are reads before the input. An input is never repeated.
 
 The cause is likely and not proven. The local log now records which check
 stopped a click, without labels, coordinates or text.

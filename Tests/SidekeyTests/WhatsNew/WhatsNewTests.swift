@@ -233,28 +233,21 @@ final class WhatsNewTests: XCTestCase {
         shownWindows.first?.close()
     }
 
-    /// REV 1 (Maxim, build 1746): opened from Settings the window lay under
-    /// it, because Settings sits at the island's overlay level. What's New
-    /// takes that level, so ordered front after Settings it is on top, and
-    /// it shows on the Space the person is in.
-    func testTheWindowSitsAtTheSettingsLevelAndTakesTheKeyboard() throws {
+    /// What's New stays above Settings when opened from its update link.
+    func testTheWindowSitsAboveSettingsAndTakesTheKeyboard() throws {
         let controller = WhatsNewWindowController(request: .init(releases: catalog.releases, since: nil),
                                                   onLink: { _ in }, onClosed: {})
         defer { controller.close() }
         let window = try XCTUnwrap(controller.window)
-        let settings = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
-        settings.isReleasedWhenClosed = false
-        SidekeyWindowChrome.configureHoverOverlayPolicy(settings)
-        XCTAssertGreaterThanOrEqual(window.level.rawValue, settings.level.rawValue, "not under Settings")
+        let settingsController = SettingsWindowController()
+        defer { settingsController.close() }
+        let settings = try XCTUnwrap(settingsController.window)
+        XCTAssertGreaterThan(window.level.rawValue, settings.level.rawValue)
         XCTAssertGreaterThan(window.level.rawValue, NSWindow.Level.normal.rawValue, "not under other apps' windows")
         XCTAssertTrue(window.collectionBehavior.contains(.canJoinAllSpaces))
         XCTAssertTrue(window.collectionBehavior.contains(.fullScreenAuxiliary))
         XCTAssertTrue(window.canBecomeKey)
         let root = Self.resources.deletingLastPathComponent()
-        let settingsSource = try String(contentsOf: root.appendingPathComponent(
-            "Sources/Sidekey/Settings/SettingsWindowController.swift"), encoding: .utf8)
-        XCTAssertTrue(settingsSource.contains("SidekeyWindowChrome.configureHoverOverlayPolicy(window)"),
-                      "Settings still uses the level this test compares with")
         let source = try String(contentsOf: root.appendingPathComponent(
             "Sources/Sidekey/WhatsNew/WhatsNewWindowController.swift"), encoding: .utf8)
         let show = try XCTUnwrap(source.range(of: "func show()").map { String(source[$0.lowerBound...].prefix(600)) })

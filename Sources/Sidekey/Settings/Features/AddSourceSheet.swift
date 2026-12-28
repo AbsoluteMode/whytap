@@ -43,6 +43,13 @@ enum ConnectorPage: Hashable {
         }
     }
 
+    var usesBrowser: Bool {
+        switch self {
+        case .custom, .telegramServer, .service(.telegram): return false
+        default: return true
+        }
+    }
+
     var navigationLabel: String { parent == nil ? "Cancel" : "Back" }
 }
 
@@ -52,6 +59,8 @@ struct AddSourceSheet: View {
     @ObservedObject var controller: SourcesController
     let close: () -> Void
 
+    @StateObject private var presenter = ConnectorSheetPresenter()
+    @State private var browser = ConnectorBrowser.system
     @State private var ghAvailable: Bool?
     @State private var pending: Task<Void, Never>?
     @State private var connecting: ConnectorService?
@@ -86,6 +95,18 @@ struct AddSourceSheet: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(MacSettingsTheme.text)
                 Spacer()
+                if page.usesBrowser, presenter.browsers.count > 1,
+                   page != .service(.github) || ghAvailable == false {
+                    HStack(spacing: 6) {
+                        Text("Browser").font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+                            .accessibilityHidden(true)
+                        MacPopup(items: presenter.browsers.map { .init(value: $0.browser, label: $0.name) },
+                                 selection: $browser, minWidth: 88, maxWidth: 208, showsFeedback: true)
+                            .accessibilityLabel("Browser for this connection")
+                            .disabled(pending != nil)
+                    }
+                    .fixedSize()
+                }
                 if page.parent == nil { navigationButton }
             }
             if let loginProblem {
@@ -106,6 +127,7 @@ struct AddSourceSheet: View {
         .padding(20)
         .frame(width: 600)
         .background(MacSettingsTheme.bgContent)
+        .background(ConnectorSheetAnchor(presenter: presenter))
         .onDisappear { stopSignIn() }
         .task(id: page) {
             guard controller.isEnabled, page == .service(.github), ghAvailable == nil else { return }
@@ -142,8 +164,8 @@ struct AddSourceSheet: View {
             .disabled(pending != nil)
         case .service(let item):
             VStack(alignment: .leading, spacing: 10) {
-                ConnectorServiceLogin(service: item, pending: $pending) { id, label in
-                    try await controller.connectService(item, clientID: id, label: label)
+                ConnectorServiceLogin(service: item, pending: $pending, browser: browser) { id, label in
+                    try await controller.connectService(item, clientID: id, label: label, browser: browser)
                 } close: { close() }
                 if item == .jira {
                     MacCard {
@@ -225,15 +247,16 @@ struct AddSourceSheet: View {
             }
             do {
                 if item.usesGoogleClient {
-                    let signedIn = try await GoogleConnectorLogin.connect(
-                        item, choose: GoogleConnectorLogin.chooseClient
-                    ) { id, secret in
-                        try await controller.connectService(item, clientID: id, clientSecret: secret)
+                    let signedIn = try await GoogleConnectorLogin.connect(item) { service in
+                        guard let window = presenter.anchor?.window else { throw ConnectorOAuthError.browser }
+                        return await GoogleConnectorLogin.chooseClient(for: service, browser: browser, in: window)
+                    } authorize: { id, secret in
+                        try await controller.connectService(item, clientID: id, clientSecret: secret, browser: browser)
                     }
                     guard signedIn else { return }
                 } else {
                     try Task.checkCancellation()
-                    try await controller.connectService(item)
+                    try await controller.connectService(item, browser: browser)
                 }
                 if !Task.isCancelled { close() }
             } catch {
@@ -305,7 +328,12 @@ struct AddSourceSheet: View {
             }
             HStack(spacing: 8) {
                 MacButton(title: "Create token ↗") {
-                    if !NSWorkspace.shared.open(item.tokenURL) { presetProblem = "Couldn’t open the token page." }
+                    presetProblem = nil
+                    Task { @MainActor [page] in
+                        if !(await browser.open(item.tokenURL)), page == self.page {
+                            presetProblem = "Couldn’t open the token page."
+                        }
+                    }
                 }.fixedSize()
                 MacField(placeholder: item == .github ? "Personal access token" : "API token", text: $token, isSecure: true)
                     .modifier(ConnectorFieldFeedback())
@@ -489,4 +517,21 @@ struct AddSourceSheet: View {
         if started || !current.isEmpty { words.append(current) }
         return words
     }
+}
+
+/// Keep the file picker attached to this sheet even if another window becomes key.
+@MainActor
+private final class ConnectorSheetPresenter: ObservableObject {
+    weak var anchor: NSView?
+    let browsers = ConnectorBrowser.installed()
+}
+
+private struct ConnectorSheetAnchor: NSViewRepresentable {
+    let presenter: ConnectorSheetPresenter
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        presenter.anchor = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
 }

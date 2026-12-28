@@ -49,9 +49,14 @@ search. Choose **Add connector** and select a service. Whytap needs its
 own access even if you are signed in elsewhere. **Back** returns one level.
 **Cancel** closes the service list. Escape follows the visible button.
 
+If your account is in another browser, choose it in **Browser** before
+connecting. Setup links and sign-in use that browser until you close the
+sheet. Your Mac keeps its default browser. Click Whytap in the Dock to
+return to the same step, including the Google file picker.
+
 | Service | How to connect | What you can ask for |
 | --- | --- | --- |
-| Gmail | Click **Connect**, choose your Google Desktop client JSON and sign in as the project owner | Search threads, read mail and send plain-text email with explicit recipients |
+| Gmail | Click **Connect**, choose your Google Desktop client JSON and sign in with the Google account that created the client | Search threads, read mail and send plain-text email with explicit recipients |
 | Google Calendar | Click **Connect**, choose your Google Desktop client JSON and sign in separately | Read events and check availability |
 | Slack | Copy the manifest, create an internal app from it in your workspace, paste its public Client ID and sign in | Search, read threads and send a message to an existing conversation |
 | Telegram | Use **Copy prompt** with Claude Code or Codex, or choose **Set up manually** | Read chats and send messages or files if the server supports them |
@@ -63,7 +68,9 @@ own access even if you are signed in elsewhere. **Back** returns one level.
 If you need a Google client, click **Get JSON from Google** in the file
 picker. In [Personal mode](https://developers.google.com/workspace/guides/configure-mcp-servers),
 create a Desktop app for an AI-powered agent. Download the JSON and select
-it in the picker. Browser sign-in starts automatically. Keep the file private.
+it in the picker. When Google asks, choose the account that created this
+client. A different account can cause a `client_user_mismatch` error.
+Keep the file private.
 
 Slack requires permission to install an internal app in your workspace.
 **Details** shows the redirect address, permissions and optional account

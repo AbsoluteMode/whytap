@@ -631,9 +631,12 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   AddSourceSheet offers browser authorization for Gmail, Google Calendar,
   Slack, Linear, Notion and Jira Cloud. ConnectorPage defines each setup
   page and its parent. Linear and Notion can start directly from the catalog.
-  ConnectorOAuth uses a short-lived
-  loopback listener, state and PKCE. GoogleConnectorLogin opens the file picker
-  directly from Connect and passes the selected Desktop client to sign-in.
+  ConnectorBrowser routes setup links, token pages and authorization to
+  the browser chosen for this sheet. An explicit launch failure ends the
+  attempt. ConnectorOAuth uses a short-lived loopback listener, state and
+  PKCE. GoogleConnectorLogin attaches the file picker to the connector
+  sheet and passes the selected Desktop client to sign-in. Google is asked
+  to show the account chooser for each attempt.
   Slack uses a workspace app and the other three register public clients.
   ConnectorCredentials binds tokens to a service and source in Keychain,
   serializes refresh and updates the active redaction mask. Personal services
@@ -1734,7 +1737,7 @@ Update flow (download-on-action):
   with nothing remembered sees the running version only, and the highest
   launched version is what is remembered (a rollback repeats nothing). It
   comes forward
-  with the keyboard at the Settings level (above Settings) and never returns by itself; the version in
+  above Settings with keyboard focus and never returns by itself. The version in
   the Settings footer reopens the list. The release script refuses a prod
   version without its entry (`scripts/whats-new.py check`). WHY:
   .project-docs/decisions/2026-11-24-whats-new-window.md
@@ -2348,11 +2351,13 @@ device. Key steps offer the sole saved provider up front and list saved accounts
 by name. Return checks the selected saved key. The step on screen is kept in
 `sidekey.onboarding.step.v1`, and a quit (System Settings' Quit & Reopen after a
 privacy switch) does not finish the onboarding (AppDelegate.isTerminating): the
-relaunch continues at that step, or the next one still on the way. Whytap is an
-`.accessory` app (no Dock icon), so ⌘Tab did not list it; while the onboarding is
-open it is `.regular` (in ⌘Tab and the Dock, a Dock click brings the window
-forward) and closing the onboarding hands back `.accessory`
-(OnboardingJourneyWindowController.inAppSwitcher). Only the
+relaunch continues at that step, or the next one still on the way.
+AppDelegate keeps Whytap in the Dock and ⌘Tab (`.regular`) while either
+onboarding or Settings is open, including when minimized. Closing the last
+one restores `.accessory`. Settings uses the normal window level in the
+current Space. A Dock reopen calls SettingsWindowController.bringForward
+to restore its current tab and active sheet without starting a new visit.
+Only the
 system's own check (polling and a return to the app) makes it granted, then
 the figure plays its click and the step moves on after 1.05 s. A return to the
 app with the switch still off shows one calm line and Allow again

@@ -13,7 +13,7 @@ final class PersonalConnectorTests: XCTestCase {
         let session = URLSession(configuration: config)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let controller = SourcesController(enabled: true, directory: dir, keys: keys, classifier: nil, session: session)
-        controller.signIn = { _ in
+        controller.signIn = { _, _ in
             ConnectorOAuthToken(accessToken: "example-access", refreshToken: "example-refresh", expiresAt: nil,
                                 clientID: "example-client", clientSecret: "example-secret")
         }
@@ -51,6 +51,27 @@ final class PersonalConnectorTests: XCTestCase {
             return (200, ["Content-Type": "application/json"],
                     try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": id, "result": result]))
         }
+    }
+
+    func testBrowserIsBoundToOneLoginAndNeverRetriedOrSavedAfterFailure() async throws {
+        let controller = fixture()
+        let selected = ConnectorBrowser(applicationURL: URL(fileURLWithPath: "/Applications/Fixture.app"))
+        var attempts: [ConnectorBrowser] = []
+        controller.signIn = { _, browser in
+            attempts.append(browser)
+            throw ConnectorOAuthError.browser
+        }
+        do {
+            try await controller.connectService(.gmail, clientID: "desktop", clientSecret: "fixture", browser: selected)
+            XCTFail("A failed launch must leave the connector unconfigured")
+        } catch ConnectorOAuthError.browser {}
+        XCTAssertEqual(attempts, [selected])
+        do {
+            try await controller.connectService(.linear)
+            XCTFail("A second login must not reuse the failed browser selection")
+        } catch ConnectorOAuthError.browser {}
+        XCTAssertEqual(attempts, [selected, .system])
+        XCTAssertTrue(controller.sources.isEmpty)
     }
 
     func testAccessNeverFallsThroughToReadsAndRevokesOldApprovals() async throws {

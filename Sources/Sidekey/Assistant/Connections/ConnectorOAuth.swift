@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// Endpoints come from the built-in service catalog, never an imported server
 /// or an OAuth response. Only the client credentials can be supplied by a user.
@@ -56,7 +56,7 @@ struct ConnectorOAuthToken: Codable, Sendable, Equatable, CustomStringConvertibl
 /// Only fixed text crosses the sign-in boundary. Provider replies, request
 /// parameters and URLSession error details can all contain credentials.
 enum ConnectorOAuthError: LocalizedError, Equatable {
-    case configuration, registration, browser, denied, expired, issuer, scopes, exchange, reconnect, network
+    case configuration, registration, browser, denied, googleAccountMismatch, expired, issuer, scopes, exchange, reconnect, network
 
     var errorDescription: String? {
         switch self {
@@ -64,6 +64,7 @@ enum ConnectorOAuthError: LocalizedError, Equatable {
         case .registration: return "The service couldn’t register Whytap for sign-in."
         case .browser: return "Couldn’t start browser sign-in. Close any other sign-in attempts and try again."
         case .denied: return "The service didn’t grant access."
+        case .googleAccountMismatch: return "Sign in with the Google Account that created this Personal mode app."
         case .expired: return "Sign-in timed out. Try connecting again."
         case .issuer: return "Whytap couldn’t verify which service answered. Try connecting again."
         case .scopes: return "The service didn’t grant all the requested permissions. Reconnect to review them."
@@ -80,14 +81,15 @@ enum ConnectorOAuth {
     typealias Send = @Sendable (URLRequest) async throws -> MCPValue
 
     @MainActor
-    static func signIn(_ config: ConnectorOAuthConfig) async throws -> ConnectorOAuthToken {
+    static func signIn(_ config: ConnectorOAuthConfig, browser: ConnectorBrowser = .system) async throws -> ConnectorOAuthToken {
         try await signIn(config, send: { try await ConnectorOAuthHTTP.send($0) },
-                         openBrowser: { NSWorkspace.shared.open($0) })
+                         openBrowser: { await browser.open($0) })
     }
 
     @MainActor
     static func signIn(_ config: ConnectorOAuthConfig, send: @escaping Send,
-                       openBrowser: @escaping (URL) -> Bool, timeout: TimeInterval = 180) async throws -> ConnectorOAuthToken {
+                       openBrowser: @escaping @MainActor (URL) async -> Bool,
+                       timeout: TimeInterval = 180) async throws -> ConnectorOAuthToken {
         try Task.checkCancellation()
         try config.validate()
         if let id = config.clientID {
@@ -164,7 +166,9 @@ enum ConnectorOAuth {
         }
         if config.kind == .google {
             fields["access_type"] = "offline"
-            fields["prompt"] = "consent"
+            // Personal mode accepts only the creator of the OAuth app, who
+            // may not be the active account in the selected browser.
+            fields["prompt"] = "select_account consent"
         }
         fields["resource"] = config.resource?.absoluteString
         var components = URLComponents(url: config.authorizationURL, resolvingAgainstBaseURL: false)

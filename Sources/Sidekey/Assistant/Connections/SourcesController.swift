@@ -114,7 +114,7 @@ final class SourcesController: ObservableObject {
     let fileURL: URL
     private let keyStore: ProviderKeyStore
     private let credentials: ConnectorCredentials
-    var signIn: @MainActor (ConnectorOAuthConfig) async throws -> ConnectorOAuthToken = ConnectorOAuth.signIn
+    var signIn: @MainActor (ConnectorOAuthConfig, ConnectorBrowser) async throws -> ConnectorOAuthToken = ConnectorOAuth.signIn
     /// Every Keychain access (read, write, delete, presence) goes through
     /// this: nil while the feature is gated off, so an off controller never
     /// reaches the store. WHY: .project-docs/decisions/2026-11-27-agent-sources-gated.md
@@ -272,7 +272,8 @@ final class SourcesController: ObservableObject {
 
     /// An import or plugin proposal can neither supply personal
     /// credentials nor select the host that receives them.
-    func connectService(_ service: ConnectorService, clientID: String? = nil, clientSecret: String? = nil, label: String = "") async throws {
+    func connectService(_ service: ConnectorService, clientID: String? = nil, clientSecret: String? = nil,
+                        label: String = "", browser: ConnectorBrowser = .system) async throws {
         guard isEnabled, let endpoint = service.endpoint,
               let config = service.configuration(clientID: clientID, clientSecret: clientSecret) else {
             throw ConnectorOAuthError.configuration
@@ -285,7 +286,7 @@ final class SourcesController: ObservableObject {
             throw SetupError(message: "Use a short account label such as Work. Keep credentials out of this field.")
         }
         let name = alias.isEmpty ? service.title : service.title + " · " + alias
-        let token = try await signIn(config)
+        let token = try await signIn(config, browser)
         try Task.checkCancellation()
         let id = Self.newID(name: service.rawValue, existing: Set(sources.map(\.id)))
         let record = SourceRecord(id: id, name: Self.uniqueName(name, existing: sources.map(\.name)),

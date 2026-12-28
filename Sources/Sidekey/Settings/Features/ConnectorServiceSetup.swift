@@ -113,6 +113,7 @@ struct ConnectorServicePicker: View {
 struct ConnectorServiceLogin: View {
     let service: ConnectorService
     @Binding var pending: Task<Void, Never>?
+    var browser: ConnectorBrowser = .system
     @State var details = false
     let connect: @MainActor (String?, String) async throws -> Void
     let close: () -> Void
@@ -235,7 +236,10 @@ struct ConnectorServiceLogin: View {
     @ViewBuilder private func setupLink(_ title: String) -> some View {
         if let url = service.setupURL {
             MacButton(title: title, style: .tinted) {
-                if !NSWorkspace.shared.open(url) { problem = "Couldn’t open the setup page. Check your default browser." }
+                problem = nil
+                Task { @MainActor in
+                    if !(await browser.open(url)) { problem = "Couldn’t open the setup page." }
+                }
             }.fixedSize()
         }
     }
@@ -265,11 +269,11 @@ struct ConnectorServiceLogin: View {
 @MainActor
 enum GoogleConnectorLogin {
     static func connect(_ service: ConnectorService,
-                        choose: (ConnectorService) -> URL?,
+                        choose: (ConnectorService) async throws -> URL?,
                         authorize: (String, String) async throws -> Void) async throws -> Bool {
         guard service.usesGoogleClient else { throw ConnectorOAuthError.configuration }
         try Task.checkCancellation()
-        guard let file = choose(service) else { return false }
+        guard let file = try await choose(service) else { return false }
         try Task.checkCancellation()
         guard let client = try? googleClient(at: file) else {
             throw ConnectorService.InvalidGoogleClient()
@@ -278,7 +282,7 @@ enum GoogleConnectorLogin {
         return true
     }
 
-    static func chooseClient(for service: ConnectorService) -> URL? {
+    static func chooseClient(for service: ConnectorService, browser: ConnectorBrowser, in window: NSWindow) async -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Connect \(service.title)"
         panel.message = "Choose your Google Desktop client JSON."
@@ -287,12 +291,18 @@ enum GoogleConnectorLogin {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        let accessory = NSHostingView(rootView: GoogleClientAccessory(service: service))
+        let accessory = NSHostingView(rootView: GoogleClientAccessory(service: service, browser: browser))
         accessory.setFrameSize(accessory.fittingSize)
         panel.accessoryView = accessory
         panel.isAccessoryViewDisclosed = true
-        guard panel.runModal() == .OK else { return nil }
-        return panel.url
+        // A document-modal sheet follows Settings behind the browser while
+        // the user creates their client, and comes back with it from the Dock.
+        return await withTaskCancellationHandler {
+            guard !Task.isCancelled, await panel.beginSheetModal(for: window) == .OK else { return nil }
+            return panel.url
+        } onCancel: {
+            Task { @MainActor [weak panel] in panel?.cancel(nil) }
+        }
     }
 
     static func googleClient(at url: URL) throws -> (clientID: String, clientSecret: String) {
@@ -312,17 +322,18 @@ enum GoogleConnectorLogin {
 @MainActor
 struct GoogleClientAccessory: View {
     let service: ConnectorService
+    var browser: ConnectorBrowser = .system
     @State private var failed = false
 
     var body: some View {
         VStack(spacing: 6) {
             if let url = service.setupURL {
                 MacButton(title: "Get JSON from Google ↗", style: .tinted) {
-                    failed = !NSWorkspace.shared.open(url)
+                    Task { @MainActor in failed = !(await browser.open(url)) }
                 }
                 .help("Create a Desktop client for an AI-powered agent in Google Personal mode.")
             }
-            Text(failed ? "Couldn’t open Google. Check your default browser."
+            Text(failed ? "Couldn’t open Google. Check your browser."
                  : service == .gmail ? "Use a model provider that won’t train on your email."
                  : "Use a model provider that won’t train on your calendar data.")
                 .font(.system(size: 11.5))

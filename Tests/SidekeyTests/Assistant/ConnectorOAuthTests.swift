@@ -86,6 +86,7 @@ final class ConnectorOAuthTests: XCTestCase {
         XCTAssertEqual(registration["redirect_uris"], .array([.string(redirect)]))
         XCTAssertEqual(registration["token_endpoint_auth_method"], .string("none"))
         XCTAssertEqual(registration["grant_types"], .array([.string("authorization_code"), .string("refresh_token")]))
+        XCTAssertNil(params["prompt"])
         XCTAssertEqual(params["scope"], "read write")
         XCTAssertEqual(params["client_id"], "registered")
         XCTAssertEqual(params["resource"], resource.absoluteString)
@@ -107,7 +108,7 @@ final class ConnectorOAuthTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(token.expiresAt).timeIntervalSinceNow, 3500)
     }
 
-    func testGoogleUsesOfflineConsentAndKeepsClientSecretOutOfURLsAndDescriptions() async throws {
+    func testGoogleRequestsAccountSelectionAndOfflineConsentWithoutExposingClientSecret() async throws {
         let secret = "secret+&=/value"
         let config = ConnectorOAuthConfig(authorizationURL: authorizationURL, tokenURL: tokenURL,
                                           clientID: "installed", clientSecret: secret, scopes: ["read"], kind: .google)
@@ -116,7 +117,8 @@ final class ConnectorOAuthTests: XCTestCase {
         let (token, url) = try await approve(config, provider: provider)
         let params = try fields(url)
         XCTAssertEqual(params["access_type"], "offline")
-        XCTAssertEqual(params["prompt"], "consent")
+        XCTAssertEqual(params["prompt"], "select_account consent")
+        XCTAssertNil(params["login_hint"])
         XCTAssertNil(params["client_secret"])
         XCTAssertFalse(url.absoluteString.contains("secret"))
         let requests = await provider.requests
@@ -235,6 +237,29 @@ final class ConnectorOAuthTests: XCTestCase {
         }
     }
 
+    func testPersonalModeMismatchRequiresGoogleAndAValidCallbackAndNeverEchoesDetails() throws {
+        let google = try XCTUnwrap(ConnectorService.gmail.configuration())
+        func result(_ endpoint: URL, state: String = "nonce",
+                    extra: String = "") -> Result<ConnectorOAuthBrowser.Grant, Error>? {
+            let host = "127.0.0.1:50001"
+            let callback = ConnectorOAuthBrowser.Callback(host: host, clientID: "installed", state: "nonce",
+                                                          issuer: nil, authorizationURL: endpoint)
+            let query = "state=\(state)&error=client_user_mismatch&error_description=private-value\(extra)"
+            return callback.result(for: "GET /callback?\(query) HTTP/1.1\r\nHost: \(host)\r\n\r\n")
+        }
+        XCTAssertNil(result(google.authorizationURL, state: "wrong"))
+        XCTAssertThrowsError(try result(google.authorizationURL)?.get()) {
+            XCTAssertEqual($0 as? ConnectorOAuthError, .googleAccountMismatch)
+            XCTAssertFalse($0.localizedDescription.contains("private-value"))
+        }
+        XCTAssertThrowsError(try result(authorizationURL)?.get()) {
+            XCTAssertEqual($0 as? ConnectorOAuthError, .denied)
+        }
+        XCTAssertThrowsError(try result(google.authorizationURL, extra: "&iss=https://other.example")?.get()) {
+            XCTAssertEqual($0 as? ConnectorOAuthError, .issuer)
+        }
+    }
+
     func testRejectedScopesAndMalformedTokensDoNotEchoProviderContent() {
         let config = ConnectorOAuthConfig(authorizationURL: authorizationURL, tokenURL: tokenURL,
                                           clientID: "app", scopes: ["read", "write"], kind: .google)
@@ -262,6 +287,12 @@ final class ConnectorOAuthTests: XCTestCase {
                     return .null
                 }, openBrowser: { _ in
                     opened.fulfill()
+                    if expected == nil {
+                        // Cancellation must terminate the attempt even during application launch.
+                        try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    } else {
+                        await Task.yield()
+                    }
                     return expected != .browser
                 }, timeout: expected == .expired ? 0.35 : 5)
             }

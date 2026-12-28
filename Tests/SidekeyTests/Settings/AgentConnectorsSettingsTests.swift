@@ -127,8 +127,14 @@ final class AgentConnectorsSettingsTests: XCTestCase {
     func testOneExitPerConnectorPageAndDirectBrowserRoutes() {
         XCTAssertEqual(ConnectorPage.catalog.navigationLabel, "Cancel")
         XCTAssertNil(ConnectorPage.catalog.parent)
+        XCTAssertTrue(ConnectorPage.catalog.usesBrowser)
+        XCTAssertFalse(ConnectorPage.telegramServer.usesBrowser)
+        XCTAssertFalse(ConnectorPage.custom.usesBrowser)
+        XCTAssertTrue(ConnectorPage.jiraToken.usesBrowser)
+        XCTAssertTrue(ConnectorPage.githubToken.usesBrowser)
         XCTAssertEqual(ConnectorService.allCases.filter(\.connectsDirectly), [.gmail, .googleCalendar, .notion, .linear])
         for service in ConnectorService.allCases {
+            XCTAssertEqual(ConnectorPage.service(service).usesBrowser, service != .telegram)
             XCTAssertEqual(ConnectorPage.service(service).navigationLabel, "Back")
             XCTAssertEqual(ConnectorPage.service(service).parent, .catalog)
         }

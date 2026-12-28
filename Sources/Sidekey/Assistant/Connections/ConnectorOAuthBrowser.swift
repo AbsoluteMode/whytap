@@ -11,7 +11,7 @@ final class ConnectorOAuthBrowser {
         let clientID: String
     }
 
-    private let openBrowser: (URL) -> Bool
+    private let openBrowser: @MainActor (URL) async -> Bool
     private let timeout: TimeInterval
     private var listener: NWListener?
     private var continuation: CheckedContinuation<Grant, Error>?
@@ -20,7 +20,7 @@ final class ConnectorOAuthBrowser {
     private var connections: [UUID: NWConnection] = [:]
     private var callback: Callback?
 
-    init(openBrowser: @escaping (URL) -> Bool, timeout: TimeInterval) {
+    init(openBrowser: @escaping @MainActor (URL) async -> Bool, timeout: TimeInterval) {
         self.openBrowser = openBrowser
         self.timeout = timeout
     }
@@ -52,7 +52,9 @@ final class ConnectorOAuthBrowser {
                                     self.callback = Callback(host: host, clientID: id, state: state,
                                                              issuer: config.issuer?.absoluteString,
                                                              authorizationURL: config.authorizationURL)
-                                    if !self.openBrowser(url) { self.finish(.failure(ConnectorOAuthError.browser)) }
+                                    let opened = await self.openBrowser(url)
+                                    try Task.checkCancellation()
+                                    if !opened { self.finish(.failure(ConnectorOAuthError.browser)) }
                                 } catch { self.finish(.failure(error)) }
                             }
                         case .failed, .waiting: self.finish(.failure(ConnectorOAuthError.browser))
@@ -143,7 +145,10 @@ final class ConnectorOAuthBrowser {
                 let code = try CalendarPKCE.callback(String(line[1]), expectedState: state)
                 result = .success(Grant(code: code, redirect: "http://\(host)/callback", clientID: clientID))
             } catch CalendarConnectionError.denied {
-                result = .failure(ConnectorOAuthError.denied)
+                let errors = items.filter { $0.name == "error" }
+                let mismatchedAccount = authorizationURL.host == "accounts.google.com"
+                    && errors.count == 1 && errors.first?.value == "client_user_mismatch"
+                result = .failure(mismatchedAccount ? ConnectorOAuthError.googleAccountMismatch : .denied)
             } catch { return nil }
             let issuers = items.filter { $0.name == "iss" }
             if issuer != nil || !issuers.isEmpty {

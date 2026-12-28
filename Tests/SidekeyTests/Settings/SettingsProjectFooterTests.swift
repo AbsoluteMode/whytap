@@ -40,28 +40,28 @@ final class SettingsProjectFooterTests: XCTestCase {
         }
 
         layout()
-        XCTAssertEqual(cursorViews(in: host), 3, "no update: only the Whytap, GitHub and Help links")
+        XCTAssertEqual(cursorViews(in: host), 0, "External links live in Help")
 
         controller.handleDiscovered(version: "2.2.27", build: "2000")
         layout()
-        XCTAssertEqual(cursorViews(in: host), 4, "the three links and enabled Update")
+        XCTAssertEqual(cursorViews(in: host), 1, "Enabled Update")
 
         controller.updateFromSettings()
         layout()
         XCTAssertEqual(controller.settingsOffer?.action, .downloading)
-        XCTAssertEqual(cursorViews(in: host), 3, "disabled Updating… has no pointing hand")
+        XCTAssertEqual(cursorViews(in: host), 0, "disabled Updating… has no pointing hand")
 
         AppState.shared.screenshotActive = true
         controller.applyDriverStage(.readyToInstall)
         layout()
         XCTAssertEqual(controller.settingsOffer?.action, .restart)
-        XCTAssertEqual(cursorViews(in: host), 4, "enabled Restart has the pointing hand again")
+        XCTAssertEqual(cursorViews(in: host), 1, "enabled Restart has the pointing hand again")
     }
-    /// The three links sit one per row in the narrow sidebar, left-aligned and
+    /// The three links sit one per row in the narrowest column, left-aligned and
     /// wide enough for their whole labels (a row of three truncated "Whytap"
     /// and "GitHub"). Set WHYTAP_FOOTER_SNAPSHOT to a path to also write a PNG.
     func test_linksAreStackedVerticallyWithFullLabels() throws {
-        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current)
+        let host = NSHostingView(rootView: SettingsProjectLinks()
             .frame(width: 200).background(Color(nsColor: .windowBackgroundColor)))
         host.frame = NSRect(x: 0, y: 0, width: 200, height: 160)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)

@@ -110,8 +110,8 @@ enum FeatureHotkey: Hashable {
     var label: String {
         switch self {
         case .dropVoice: return "Dictate"
-        case .agentText: return "Type to the Agent"
-        case .agentVoice: return "Talk to the Agent"
+        case .agentText: return "Type a question"
+        case .agentVoice: return "Speak to Whytap"
         case .agentClose: return "Close the answer"
         case .googleText: return "Type a search"
         case .googleVoice: return "Say a search"
@@ -371,6 +371,9 @@ struct FeatureSetupSnapshot: Equatable {
     var keyboardNeedsRestart = false
     /// macOS 27.3: the current step of keyboard control; nil on older macOS.
     var keyboardSetup: PermissionsSettingsViewModel.KeyboardSetup?
+    var outputLanguageSet = false
+    var brightnessKeysUnavailable = false
+    var microphoneDenied = false
     var microphoneGranted = false
     var screenRecordingGranted = false
     var screenNeedsRestart = false

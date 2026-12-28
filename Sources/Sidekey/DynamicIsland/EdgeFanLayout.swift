@@ -13,11 +13,13 @@ final class EdgeFanPreferences: ObservableObject {
     private let defaults: UserDefaults
     private let center: NotificationCenter
     private static let positionKey = "sidekey.dynamicIsland.position"
+    private static let freeKey = "sidekey.dynamicIsland.freePosition"
     private static let fractionKey = "sidekey.dynamicIsland.edgeFraction"
     private static let lastEdgeKey = "sidekey.dynamicIsland.lastEdge"
 
     @Published private(set) var position: IslandPosition
     private(set) var fraction: CGFloat
+    private(set) var freePosition: EdgePanelPosition?
 
     init(defaults: UserDefaults = .standard, center: NotificationCenter = .default) {
         self.defaults = defaults
@@ -31,11 +33,30 @@ final class EdgeFanPreferences: ObservableObject {
         let saved = defaults.object(forKey: Self.fractionKey) as? Double
         fraction = saved.flatMap { $0.isFinite ? min(1, max(0, CGFloat($0))) : nil }
             ?? EdgeAnchor.defaultPosition.fraction
+        if let saved = defaults.array(forKey: Self.freeKey) as? [Double], saved.count == 2,
+           saved.allSatisfy({ $0.isFinite && (0...1).contains($0) }) {
+            let location = EdgePanelPosition(x: saved[0], y: saved[1])
+            freePosition = location
+            position = location.anchor.side
+            fraction = location.y
+        }
     }
 
     func set(_ side: IslandPosition, fraction value: CGFloat? = nil) {
         let next = value.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? fraction
-        guard side != position || next != fraction else { return }
+        set(EdgeAnchor(side: side, fraction: next))
+    }
+
+    func set(_ anchor: EdgeAnchor) {
+        guard anchor != edge else { return }
+        let side = anchor.side
+        let next = anchor.fraction
+        freePosition = anchor.freePosition
+        if let freePosition {
+            defaults.set([Double(freePosition.x), Double(freePosition.y)], forKey: Self.freeKey)
+        } else {
+            defaults.removeObject(forKey: Self.freeKey)
+        }
         fraction = next
         position = side
         defaults.set(side.rawValue, forKey: Self.lastEdgeKey)
@@ -45,7 +66,7 @@ final class EdgeFanPreferences: ObservableObject {
     }
 
     var edge: EdgeAnchor {
-        EdgeAnchor(side: position, fraction: fraction)
+        EdgeAnchor(side: position, fraction: fraction, freePosition: freePosition)
     }
 }
 
@@ -53,6 +74,7 @@ struct EdgeAnchor: Equatable {
     static let defaultPosition = EdgeAnchor(side: .right, fraction: 0.47)
     let side: IslandPosition
     let fraction: CGFloat
+    var freePosition: EdgePanelPosition? = nil
 
     /// Direction with more room for the answer, previews and secondary cards.
     var alignsToBottom: Bool { side == .bottom || (!side.horizontal && fraction < 0.5) }
@@ -76,6 +98,12 @@ struct EdgeAnchor: Equatable {
     func fanFrame(in area: CGRect, size proposed: CGSize? = nil) -> CGRect {
         let span = proposed ?? fanSize
         let size = CGSize(width: min(area.width, span.width), height: min(area.height, span.height))
+        if let freePosition {
+            let point = freePosition.boundary(in: area)
+            return CGRect(x: min(area.maxX - size.width, max(area.minX, side == .left ? point.x : point.x - size.width)),
+                          y: min(area.maxY - size.height, max(area.minY, point.y - size.height / 2)),
+                          width: size.width, height: size.height)
+        }
         let x = area.minX + (area.width * fraction).rounded()
         let y = area.minY + (area.height * fraction).rounded()
         if side.horizontal {
@@ -94,6 +122,7 @@ struct EdgeAnchor: Equatable {
     // The panel has room for all tools. Only the ring needs to
     // clear the corner, so its center can travel inside the clamped panel.
     func orbCenter(in area: CGRect) -> CGPoint {
+        if let freePosition { return freePosition.boundary(in: area) }
         let x = area.minX + (area.width * fraction).rounded()
         let y = area.minY + (area.height * fraction).rounded()
         if side.horizontal {
@@ -197,6 +226,7 @@ struct EdgeFanLayout: Equatable {
     let motionGroup: [EdgeFanTarget: Int]
     let targets: [EdgeFanTarget]
     private(set) var menuBounds = CGRect.zero
+    private(set) var gripRects: [CGRect] = []
 
     @MainActor
     init(anchor: EdgeAnchor, slots: [HoverTool], recording: Bool = false, in area: CGRect? = nil,
@@ -367,6 +397,7 @@ struct EdgeFanLayout: Equatable {
         if let emptyResult { hull = hull.union(emptyResult) }
         menuBounds = hull.union(rect(.orb, open: true)).union(rect(.search, open: true, magnified: true))
             .insetBy(dx: -10, dy: -10).intersection(bounds)
+        gripRects = makeGripRects()
     }
 
     // The trigger and voice input stay anchored to the screen boundary.

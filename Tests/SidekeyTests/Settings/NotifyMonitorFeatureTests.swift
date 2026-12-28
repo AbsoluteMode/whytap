@@ -212,7 +212,7 @@ final class NotifyMonitorFeatureTests: XCTestCase {
         try Data(snapshot.utf8).write(to: dashboards.appendingPathComponent("queue.json"))
         await fixture.monitor.reloadFiles()
         try FeaturesFixture.render(
-            MonitorFeatureView(selection: selection, environment: fixture.environment)
+            MonitorFeatureView(context: fixture.context(selection))
                 .background(MacSettingsTheme.bgContent),
             size: NSSize(width: 760, height: 900), dark: false,
             to: FeaturesFixture.renderDirectory?.appendingPathComponent("monitor-connected-light.png"))

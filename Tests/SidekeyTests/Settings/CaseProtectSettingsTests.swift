@@ -35,9 +35,12 @@ final class CaseProtectSettingsTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
         }
-        func send(_ type: NSEvent.EventType, x: CGFloat = 596) throws {
+        // MacRow's trailing inset is 14 pt. Case now uses the compact switch.
+        let track = MacSwitch.Size.compact.track.width
+        let middle = host.bounds.width - 14 - track / 2
+        func send(_ type: NSEvent.EventType, x: CGFloat? = nil) throws {
             window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: NSPoint(x: x, y: 29), modifierFlags: [],
+                with: type, location: NSPoint(x: x ?? middle, y: 29), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
             settle()
@@ -46,9 +49,9 @@ final class CaseProtectSettingsTests: XCTestCase {
         try send(.leftMouseDown)
         try send(.leftMouseUp)
         XCTAssertFalse(protection.isEnabled)
-        try send(.leftMouseDown, x: 585)
-        try send(.leftMouseDragged, x: 607)
-        try send(.leftMouseUp, x: 607)
+        try send(.leftMouseDown, x: middle - 8)
+        try send(.leftMouseDragged, x: middle + 8)
+        try send(.leftMouseUp, x: middle + 8)
         XCTAssertTrue(protection.isEnabled)
         host.rootView = card.disabled(true)
         settle()

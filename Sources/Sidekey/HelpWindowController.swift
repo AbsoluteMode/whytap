@@ -262,6 +262,13 @@ enum HelpWindowContent {
                 iconName: "arrow.up",
                 prefix: nil,
                 contents: configuration.usefulLinksPreviousShortcut.contents
+            ),
+            HelpHotkeyRowSpec(
+                title: "Find a setting",
+                detail: "Search inside Settings. Press Return to open the first result.",
+                iconName: "magnifyingglass",
+                prefix: nil,
+                contents: [.text(HotkeyGlyph.command), .text("F")]
             )
         ] + edgeHotkeyRows(for: configuration) + toolHotkeyRows(for: configuration) + screenshotEditorRows(for: configuration)
         guard !includeAgent else { return rows }

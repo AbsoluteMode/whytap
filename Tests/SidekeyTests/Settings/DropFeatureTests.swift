@@ -198,35 +198,25 @@ final class DropFeatureTests: XCTestCase {
 
     // MARK: - Words on the screen
 
-    func testNeedsBoxSaysWhatDoesNotWorkAndHowManyMore() async throws {
-        let snapshot = try await fixture(.freshInstall).snapshot
-        let missing = FeatureCatalog.status(for: .drop, snapshot: snapshot).missing
-        XCTAssertEqual(
-            FeatureNeedsBox.text(consequence: FeatureCatalog.consequence(of: missing[0], for: .drop, snapshot: snapshot), more: missing.count - 1),
-            "Drop can’t type what you say until it has a speech-to-text model. 2 more below.")
-        XCTAssertEqual(FeatureNeedsBox.buttonTitle(.downloadOnDeviceModel(.dropFast), modelSize: "about 470 MB"),
-                       "Download the free model · 470 MB")
-        XCTAssertEqual(FeatureNeedsBox.text(consequence: "x.", more: 0), "x.")
+    func testOnlyUnmetActionableChecksAppear() async throws {
+        let page = SettingsPage.feature(.drop)
+        let fresh = try await fixture(.freshInstall).snapshot
+        let problems = page.problems(in: fresh)
+        XCTAssertEqual(problems.count, 3, "Do not duplicate a shortcut waiting on permissions")
+        XCTAssertEqual(problems.first?.requirement.kind, .model(.dropFast))
+        let usual = try await fixture(.usual).snapshot
+        XCTAssertTrue(page.problems(in: usual).isEmpty)
+        let smart = try await fixture(.usual, dropMode: .smart).snapshot
+        XCTAssertEqual(page.problems(in: smart).map(\.requirement.kind), [.model(.dropSmart), .model(.dropSmartCleanup)])
+        XCTAssertFalse(page.checks(in: smart).contains { $0.requirement.kind == .model(.dropFast) })
     }
 
-    func testRequirementCounterCountsOnlyRequiredSteps() async throws {
-        let fresh = FeatureCatalog.checks(for: .drop, snapshot: try await fixture(.freshInstall).snapshot)
-        XCTAssertEqual(DropFeatureView.requiredSummary(fresh), "0 of 4 required")
-        let usual = FeatureCatalog.checks(for: .drop, snapshot: try await fixture(.usual).snapshot)
-        XCTAssertEqual(DropFeatureView.requiredSummary(usual), "All required are set")
-        let smart = FeatureCatalog.checks(for: .drop, snapshot: try await fixture(.usual, dropMode: .smart).snapshot)
-        XCTAssertEqual(DropFeatureView.requiredSummary(smart), "3 of 5 required",
-                       "Fast's model is optional in Smart and is not counted")
-    }
-
-    func testRowButtonsAreShortAndDoneStatesAreWords() {
+    func testRowButtonsAreShortAndShowDownloadProgress() {
         typealias Row = FeatureRequirementRow<EmptyView>
         XCTAssertEqual(Row.rowTitle(.allow(.keyboard)), "Allow")
         XCTAssertEqual(Row.rowTitle(.restartWhytap), "Restart Whytap")
         XCTAssertEqual(Row.rowTitle(.downloadOnDeviceModel(.dropFast)), "Download free model")
         XCTAssertEqual(Row.rowTitle(.fixKey(.dropFast)), "Fix the key", "a refused key with nothing else to pick")
-        XCTAssertEqual(Row.doneWord(.permission(.microphone)), "Allowed")
-        XCTAssertEqual(Row.doneWord(.dropShortcut), "Heard")
         XCTAssertEqual(Row.downloadText(0), "Starting the download…")
         XCTAssertEqual(Row.downloadText(0.42), "Downloading… 42%")
     }

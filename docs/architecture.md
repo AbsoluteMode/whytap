@@ -2394,7 +2394,7 @@ Meeting Notes, Google search and Agent use their own feature screens.
 AgentOtherSection supplies shared switch logic and wording. WHY:
 .project-docs/decisions/2026-11-20-other-feature-videos.md
 
-Settings is being rebuilt around features, in steps. FeatureCatalog
+Settings uses a native SwiftUI overview. FeatureCatalog
 (Settings/Features) is the list of features as data: for each AppFeature (Drop,
 Agent, Meeting Notes, Google search, Translate & Subtitles, Screenshots,
 History, Display, Tasks, Calendar, Case, Hover, Notify, Dash) its
@@ -2402,24 +2402,19 @@ name, one phrase, bundled clip if any, shortcuts (FeatureHotkey, keys read live
 from HotkeyConfiguration), how it is turned on, where its settings are shown
 today, and its requirements (a model route, a macOS permission, the OpenAI key
 of Subtitles, Drop's shortcut being delivered). Readiness is computed from
-FeatureSetupSnapshot, plain values without stores, and reported in words:
-Ready, Off (a feature with a switch that is off), Needs setup (on, a required
-step missing, with the first reason and the count of the rest) and Not set up
-(an island tool without a switch; quiet). System audio is never shown as
-allowed or missing: macOS cannot be asked in advance. A missing speech model
-offers the model on this Mac first, where the Mac (Apple Silicon) and the
-feature can use it; "Choose a model" only when another model would work
-(modelAlternatives), otherwise "Fix the key" for a refused key or "Add a key".
-Translate & Subtitles is Ready with "Translate only" or "Subtitles only" when
-one tool works, Not set up when neither does. On macOS 27.3 the Input
-Monitoring stage of keyboard control (KeyboardSetup.inputMonitoring) is one
-step, on Keyboard control's row, not counted again for the shortcut. A
-sentence about an optional part names only what it stops. No catalog text
-names a key. Settings opens on the
-Features tab (SettingsWindowTab.features, whytap://settings/features):
-SettingsFeaturesView lists the catalog with each status and icon
-(AppFeature.symbol: the island tool's icon, else the one its Hotkeys row
-carries; FeatureIcon, also in each screen's header), read through
+FeatureSetupSnapshot, a value with no stores. SettingsPage.checks scopes
+requirements to the active route. Text translation, Output Language and
+Live subtitles use independent checks. FeatureNeedsGroup draws only unmet
+requirements and keeps configured model controls accessible. Check again
+refreshes permissions, uses checkSavedKey for affected providers without
+paid probes and checks the local speech model where available. System audio
+is unknown until an actual capture hears sound.
+
+SettingsWindowTab.features and whytap://settings/features open Overview.
+SettingsPage maps sidebar search, the four Overview groups and Edge links
+to the same destinations. SettingsWindowSelection.visit starts navigation,
+follow records a parent, and returnToParent unwinds the stack. The
+SettingsFeaturesView host reads
 FeatureSetupSnapshot.live from the same APIAndModelsViewModel and
 PermissionsSettingsViewModel the older tabs show. The snapshot is built in
 SettingsFeaturesView's body, so on every redraw (also when the island switches
@@ -2456,13 +2451,10 @@ but presents it only while the window is open: closed, a UserDefaults write
 reread every key on the main thread mid-animation, and `show` always
 recomputes it once before the first frame (keys can change with no
 notification, e.g. a credential-only Settings Sync round)
-(.project-docs/decisions/2026-11-27-settings-models-recompute-while-hidden.md). A row opens the feature's
-own screen (SettingsWindowSelection.shownFeature) or, until it has one, its
-present place. Every feature has its own screen now. The sidebar
-(SettingsWindowTab.sidebarCases) is Features, Keys & models, Permissions,
-Hotkeys and General. Meeting notes open from Meeting Notes. Backup
-and Integrations open from General's More group
-(SettingsOtherView.moreRows). Each keeps its identifier and link, its
+(.project-docs/decisions/2026-11-27-settings-models-recompute-while-hidden.md).
+The sidebar lists Overview, Shortcuts, General, Models & keys and Permissions.
+Meeting notes opens saved notes. General opens Backup & sync and Connected
+apps. Help is in the footer. Each keeps its identifier and link, its
 sidebarHome row stays selected, and SettingsBackBar above it leads back
 (SettingsWindowSelection.backLink). SettingsBackButton shows the destination
 in SettingsBackBar, FeatureScreenHeader, meeting History and NotesTopBar.
@@ -2473,38 +2465,26 @@ for links and What's new, and opens the Notify screen
 (SettingsWindowTab.featureScreen). WHY:
 .project-docs/decisions/2026-11-26-notifications-in-notify.md
 
-Drop has its own screen (DropFeatureView): the
-lead follows Hold or Toggle; a Needs setup box names what does not work and
-carries the first action; the shortcut is recorded in place with the shared
-HotkeyRecordingSession and saved at once (FeatureShortcutEditor: a key another
-action uses is not saved and recording stays open; Space stays hold-only);
-"Try it here" is the onboarding's native text field; "What it needs" lists the
-catalog's checks with the Keys & models ModelMenu in place (on Translate &
-Subtitles also SubtitlesModelMenu, the same Subtitles engine choice), Download free model
-or Use the model on this Mac (APIAndModelsViewModel.useOnDeviceModel: that one
-feature, no Assign window; after a download only if the feature's route is
-still the one it had when the download began, so a model picked meanwhile
-stays), Add a key and Fix the key (SettingsWindowSelection.showAPIKeys opens
-Keys & models on API keys; the sidebar entry still opens Models), Allow,
-Restart Whytap and Retry. The back link to Features uses SettingsBackButton.
-Settings holds Mode, Language you speak, Language Drop writes in (Smart's
-output language,
-PrivacyPreferences.targetLanguage through FeaturesEnvironment.targetLanguage,
-the island's Output Lang), Lower other audio and Stop Drop automatically (off
-and disabled unless the shortcut is Toggle); Vocab and Filler open their
-island editors. The same switches remain in the island. Every
-feature screen is built from Features/FeatureScreen.swift: FeatureScreenContext
-(snapshot, view models, environment, the setup actions and the per-check
-notes), FeatureScreenHeader, FeatureSwitchCard (status in words), the Needs
-setup box, FeatureVideoStrip (a frame of the bundled clip at
-FeatureVideo.posterSeconds with a play mark, read once by FeatureVideoPoster;
-the clip plays in place on click). Every Features screen has a bundled
-clip, and Translate & Subtitles has one for each tool. If the bundle is
-missing a clip, the strip still shows its caption. The remaining sections are
-FeatureShortcutsGroup (one recording session shared by the shortcut rows),
-FeatureNeedsGroup, the feature's own settings and FeatureExamplesGroup. FeatureScreens maps each
-feature with place .screen to its screen. Drop keeps DropFeatureView around
-the same parts. The Agent,
+DropFeatureView edits the real shortcut, recording behavior, processing
+mode, languages, audio and optional voice edits. OnboardingTryField accepts
+dictation. DictationWordsSettings reuses Edge's vocabulary and filler view
+models. TranslationSettings observes the same text and subtitle models as
+the floating windows. Dictated output uses PrivacyPreferences.targetLanguage
+and requires Smart. Visiting never changes the route, starts audio, invokes
+a tool or sends an example to a model.
+
+FeatureEdgeAccess observes HoverLayoutStore.edgeTools and HotkeyPreferences.
+The feature page and Edge shortcuts use the same membership, ordering,
+optional tool recorder (IslandHoverHotkeyEditor) and conflict rules. The
+primary Record shortcut remains separate. EdgePositionPreview and
+EdgeFanPanel save a normalized position through EdgeFanPreferences. The
+legacy side and fraction stay valid until a drag. EdgeGripDrag uses
+display-relative deltas and commits on mouse-up. Escape cancels. A grip
+never picks up a tool.
+
+FeatureScreenHeader offers bundled videos on demand. FeatureSwitchCard
+writes a real capability switch. SettingsDisclosure keeps secondary editors
+out of the initial reading order. The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):
 the switch (FeatureSwitchModel) writes the same flag as Other and the island
 through FeaturesEnvironment.setAgent/setMeetings/setGoogle. Turning on
@@ -2513,16 +2493,13 @@ Allow file edits and commands and things to ask. Its shortcuts include the four 
 links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
 and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode opens
-the Agent screen (SettingsWindowTab.agentMode resolves to Features). Translate & Subtitles, Screenshots, To-do (AppFeature.todo) and
-Case (AppFeature.caseVault, raw value "case") are island tools with their own
-screens too: no switch (the card points to Hover), their tool shortcuts, what
-they need, and a "Use it" group (IslandToolActions) that opens the tool:
-Translate and Subtitles in their floating windows, Shot's capture
-(FeaturesEnvironment.openScreenshot), Tasks and Case in the island. Tasks and
-Case need nothing and read Ready. WHY:
-.project-docs/decisions/2026-11-24-settings-around-features.md
+the Agent screen (SettingsWindowTab.agentMode resolves to Overview).
+Screenshots, Clipboard history, To Do and Case expose the actual open action
+separately from examples and configuration. Embedded examples are local to
+the current settings page. WHY:
+.project-docs/decisions/2026-12-28-settings-overview.md
 
-Type Helper (Settings → Features → Type Helper, formerly Switch) keeps the
+Type Helper (Settings → Overview → Typing corrections, formerly Switch) keeps the
 `AppFeature.layoutSwitch` identifier and existing preferences. It is off by
 default. **Turn on all** enables automatic keyboard layout switching, typo
 correction and punctuation together. Each option can start independently.

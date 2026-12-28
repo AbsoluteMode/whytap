@@ -26,9 +26,10 @@ final class IslandToolScreensTests: XCTestCase {
             XCTAssertFalse(info.about.isEmpty)
             XCTAssertEqual(info.hotkeys.count, feature == .translateSubtitles ? 2 : 1)
         }
-        XCTAssertEqual(FeatureSwitchCard.subtitle(FeatureCatalog.info(for: .caseVault), isOn: true),
-                       "Show or hide it in Hover. Its shortcut works either way.")
-        XCTAssertTrue(FeatureSwitchCard.subtitle(FeatureCatalog.info(for: .translateSubtitles), isOn: true)
+        XCTAssertEqual(SettingsPage.feature(.caseVault).tools, [.caseVault])
+        XCTAssertEqual(SettingsPage.feature(.translateSubtitles).tools, [.translate])
+        XCTAssertEqual(SettingsPage.subtitles.tools, [.subtitles])
+        XCTAssertTrue(FeatureEdgeAccess.groupHint
             .hasPrefix("Show or hide them"))
         XCTAssertEqual(FeatureHotkey.tool(.tasks).label, "Open Tasks")
         XCTAssertEqual(FeatureHotkey.tool(.caseVault).label, "Open Case")

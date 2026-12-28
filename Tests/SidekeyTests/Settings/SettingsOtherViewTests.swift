@@ -23,7 +23,7 @@ final class SettingsOtherViewTests: XCTestCase {
     /// only what belongs to no feature.
     func test_generalHoldsEdgeAndPrivacyWithoutAPlacementMode() throws {
         let s = try source()
-        for title in ["\"Edge\"", "\"Privacy\"", "Dim edge light when idle", "Show edge light on", "Show tools on hover", "Screenshot protection"] {
+        for title in ["\"Edge tools\"", "\"On this Mac\"", "Dim edge light when idle", "Show Edge on", "Show tools on hover", "Screenshot protection"] {
             XCTAssertTrue(s.contains(title), title)
         }
         XCTAssertFalse(s.contains("IslandPlacementControl"))

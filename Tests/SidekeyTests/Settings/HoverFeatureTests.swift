@@ -149,7 +149,7 @@ final class HoverFeatureTests: XCTestCase {
         // Every tool in the island, nothing left in More tools.
         fixture.hoverStore.replaceEditableSlots(with: HoverTool.allCases)
         try FeaturesFixture.render(
-            HoverFeatureView(selection: selection, environment: fixture.environment)
+            HoverFeatureView(context: fixture.context(selection))
                 .background(MacSettingsTheme.bgContent),
             size: NSSize(width: 760, height: 1400), dark: false,
             to: FeaturesFixture.renderDirectory?.appendingPathComponent("hover-all-on-light.png"))

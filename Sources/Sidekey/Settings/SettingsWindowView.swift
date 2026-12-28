@@ -31,6 +31,7 @@ struct SettingsWindowView: View {
     @StateObject private var displayPickerViewModel = DisplayPickerViewModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedSidebarControl: String?
+    @FocusState private var finding: Bool
 
     /// The `otherVolumeDuckConfig` parameter is optional so callers without a
     /// pre-built config can pass `nil` and let `SettingsOtherView` construct its
@@ -71,7 +72,7 @@ struct SettingsWindowView: View {
 
     /// The live environment: this window's own switches and Drop mode.
     private var liveFeaturesEnvironment: FeaturesEnvironment {
-        FeaturesEnvironment(
+        var environment = FeaturesEnvironment(
             dropMode: toolboxDeps.currentDropMode,
             // The island owns the mode switch; Settings asks it to flip.
             setDropMode: { [toolboxDeps] mode in
@@ -97,6 +98,13 @@ struct SettingsWindowView: View {
             setSwitch: { LayoutSwitchController.shared.setEnabled($0) },
             openScreenshot: toolboxDeps.openScreenshot
         )
+        environment.capturePrivacy = privacyPreferences
+        environment.applyCapturePrivacy = screenshotProtectionChanged
+        environment.translationModels = { [toolboxDeps] in
+            guard let owner = toolboxDeps.translationController() else { return nil }
+            return TranslationSettingsModels(text: owner.text, subtitles: owner.subtitles)
+        }
+        return environment
     }
 
     var body: some View {
@@ -136,17 +144,47 @@ struct SettingsWindowView: View {
     @ViewBuilder
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Scrollable tab list
+            SettingsSearchField(query: $selection.query, focused: $finding) {
+                if let destination = SettingsPage.results(selection.query).first {
+                    selection.visit(destination)
+                    finding = false
+                }
+            }
+            .padding(.top, 17)
+            .padding(.horizontal, 12)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: SettingsSidebarStyle.rowSpacing) {
-                    ForEach(SettingsWindowTab.sidebarCases) { tab in
-                        sidebarTabButton(tab)
+                    if selection.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        ForEach(SettingsWindowTab.sidebarCases) { tab in
+                            if tab == .apiAndModels { Divider().padding(.vertical, 9).padding(.horizontal, 9) }
+                            sidebarTabButton(tab)
+                        }
+                    } else {
+                        SettingsSearchResults(query: selection.query) { destination in
+                            selection.visit(destination)
+                            finding = false
+                        }
                     }
                 }
                 .padding(.horizontal, SettingsSidebarStyle.horizontalPadding)
                 .padding(.vertical, SettingsSidebarStyle.verticalPadding)
             }
             .frame(maxHeight: .infinity, alignment: .top)
+            Button {
+                selection.visit(.help)
+                finding = false
+            } label: {
+                Label("Help", systemImage: "questionmark.circle")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                    .foregroundStyle(selection.detail == .help ? MacSettingsTheme.accent : MacSettingsTheme.text)
+                    .padding(.horizontal, 10)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(MacButtonInteractionStyle(focused: focusedSidebarControl == "help"))
+            .focused($focusedSidebarControl, equals: "help")
+            .padding(.horizontal, 10)
+            .padding(.bottom, 5)
 
             // Pinned project footer and Quit row stay visible even when the settings
             // tab list grows beyond the available window height.
@@ -174,12 +212,18 @@ struct SettingsWindowView: View {
             if case .tab(let t) = selection.highlightedTarget, t.sidebarHome == tab { return true }
             return false
         }()
-        let isSelected = selection.selectedTab.sidebarHome == tab
+        let isSelected = selection.selectedTab.sidebarHome == tab && selection.detail != .help
 
         Button {
+            finding = false
             selection.select(tab)
         } label: {
-            HStack(spacing: 0) {
+            HStack(spacing: 9) {
+                Image(systemName: tab.fallbackSystemImageName)
+                    .font(.system(size: 14))
+                    .frame(width: 17)
+                    .foregroundStyle(isSelected ? MacSettingsTheme.accent : MacSettingsTheme.text2)
+                    .accessibilityHidden(true)
                 Text(tab.title)
                     .font(.system(size: SettingsSidebarStyle.labelFontSize, weight: .medium))
                     .lineLimit(1)
@@ -187,7 +231,7 @@ struct SettingsWindowView: View {
                     .layoutPriority(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(isSelected && !isHighlighted ? Color.white : MacSettingsTheme.text)
+            .foregroundStyle(isSelected && !isHighlighted ? MacSettingsTheme.accent : MacSettingsTheme.text)
             .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding)
             .frame(height: SettingsSidebarStyle.rowHeight)
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -196,7 +240,7 @@ struct SettingsWindowView: View {
                     .fill(isHighlighted
                           ? MacSettingsTheme.selection
                           : (isSelected
-                             ? MacSettingsTheme.accentFill
+                             ? MacSettingsTheme.accent.opacity(0.14)
                              : Color.clear))
             )
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isHighlighted)
@@ -252,9 +296,10 @@ struct SettingsWindowView: View {
         case .apiAndModels:
             APIAndModelsView(viewModel: apiAndModelsViewModel, focusedFeature: $selection.focusedFeature,
                              initialSection: selection.requestedAPISection ?? .models)
+                .id(selection.modelRequest)
                 .onAppear { selection.requestedAPISection = nil }
         case .hotkeys:
-            HotkeysSettingsView()
+            HotkeysSettingsView(preferences: featuresEnvironment?.hotkeys, typing: featuresEnvironment?.layoutSwitch)
         case .permissions:
             SettingsPermissionsView(viewModel: permissionsViewModel)
         case .notes:
@@ -269,19 +314,20 @@ struct SettingsWindowView: View {
             SettingsOtherView(
                 displayPicker: displayPickerViewModel,
                 privacyPreferences: privacyPreferences,
+                hoverStore: featuresEnvironment?.hoverStore,
+                openEdge: { selection.follow(.feature(.hover)) },
                 screenshotProtectionChanged: screenshotProtectionChanged,
-                open: { selection.select($0) }
+                open: { selection.follow(.tab($0)) }
             )
         case .integrations:
             SettingsIntegrationsView(codingTools: codingTools ?? .shared)
         case .backup:
-            SettingsBackupView(openIntegrations: { selection.select(.integrations) })
+            SettingsBackupView(openIntegrations: { selection.follow(.tab(.integrations)) })
         }
     }
 }
 
-/// Compact rows retain full-area hover, press and keyboard-focus feedback.
-// WHY: docs/DESIGN.md — Text-only Settings sidebar.
+/// Sidebar rows retain full-area hover, press and keyboard-focus feedback.
 struct SettingsSidebarButtonStyle: ButtonStyle {
     var isSelected = false
     var focused = false
@@ -302,7 +348,7 @@ struct SettingsSidebarButtonStyle: ButtonStyle {
             configuration.label
                 .overlay {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(isSelected ? (configuration.isPressed ? Color.black.opacity(0.12) : Color.white.opacity(0.10))
+                        .fill(isSelected ? (configuration.isPressed ? MacSettingsTheme.accent.opacity(0.2) : MacSettingsTheme.accent.opacity(0.09))
                               : (configuration.isPressed ? MacSettingsTheme.selection : MacSettingsTheme.hover.opacity(0.85)))
                         .opacity(isEnabled && (hovered || configuration.isPressed) ? 1 : 0)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
@@ -310,7 +356,7 @@ struct SettingsSidebarButtonStyle: ButtonStyle {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(isSelected ? Color.white : MacSettingsTheme.accent, lineWidth: 2)
+                        .strokeBorder(MacSettingsTheme.accent, lineWidth: 2)
                         .opacity(isEnabled && focused ? 1 : 0)
                         .allowsHitTesting(false)
                 }
@@ -359,6 +405,50 @@ private struct SettingsNotesUnavailableView: View {
 @MainActor
 final class SettingsWindowSelection: ObservableObject {
     @Published var selectedTab: SettingsWindowTab
+    @Published var query = ""
+    @Published var detail: SettingsPage?
+    @Published var modelRequest = 0
+    private var history: [SettingsPage] = []
+
+    var page: SettingsPage {
+        if selectedTab != .features { return .tab(selectedTab) }
+        return detail ?? shownFeature.map(SettingsPage.feature) ?? .tab(.features)
+    }
+
+    func visit(_ destination: SettingsPage) {
+        switch destination {
+        case .tab(let tab): select(tab)
+        case .models(let section):
+            select(.apiAndModels)
+            requestedAPISection = section
+            modelRequest += 1
+        case .feature(let feature): open(feature)
+        default:
+            select(.features)
+            shownFeature = destination.feature
+            detail = destination
+        }
+    }
+
+    /// Only deliberate drill-downs push history. Explicit sidebar and URL
+    /// navigation never inherits a different page's parent or search string.
+    func follow(_ destination: SettingsPage) {
+        let from = page
+        guard from != destination else { return }
+        let path = history
+        visit(destination)
+        history = path + [from]
+    }
+
+    var parentTitle: String { history.last?.title ?? "Overview" }
+
+    func returnToParent() {
+        let target = history.popLast() ?? .tab(.features)
+        let remaining = history
+        visit(target)
+        history = remaining
+    }
+
     @Published var notesController: MeetingsContentController?
     @Published private var notesAtOverview = true
     /// The requested model row. Its screen clears the request after scrolling.
@@ -390,7 +480,11 @@ final class SettingsWindowSelection: ObservableObject {
     }
 
     func select(_ tab: SettingsWindowTab) {
-        if focusedFeature == .agent { focusedFeature = nil }
+        query = ""
+        history.removeAll()
+        detail = nil
+        focusedFeature = nil
+        requestedAPISection = nil
         let resolvedTab = tab.resolved
         let availableTab = resolvedTab.isAvailable ? resolvedTab : SettingsWindowTab.defaultAvailable
         if availableTab == .notes {
@@ -425,6 +519,9 @@ final class SettingsWindowSelection: ObservableObject {
     /// opened from (Meeting Notes for the notes) or General.
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     var backLink: (title: String, tab: SettingsWindowTab, feature: AppFeature?)? {
+        if selectedTab != .features, selectedTab != .notes, let from = history.last {
+            return (from.title, .features, from.feature)
+        }
         switch selectedTab {
         case .notes: return notesAtOverview ? ("Meeting Notes", .features, .meetings) : nil
         case .integrations, .backup: return ("General", .other, nil)
@@ -433,6 +530,7 @@ final class SettingsWindowSelection: ObservableObject {
     }
 
     func goBack() {
+        if !history.isEmpty { returnToParent(); return }
         guard let back = backLink else { return }
         if let feature = back.feature { open(feature) } else { select(back.tab) }
     }
@@ -447,17 +545,23 @@ final class SettingsWindowSelection: ObservableObject {
     /// "Add a key" and "Fix the key" on a feature's screen.
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     func showAPIKeys() {
-        requestedAPISection = .keys
-        select(.apiAndModels)
+        if selectedTab == .features && shownFeature != nil {
+            follow(.models(.keys))
+        } else {
+            visit(.models(.keys))
+        }
     }
 
     /// A link shows a tool's settings and never invokes its action.
     func focus(_ tool: HoverTool) {
         select(.features)
-        if let feature = HoverFeatureView.feature(for: tool) {
+        if tool == .subtitles || tool == .outputLang || tool == .vocab || tool == .filler {
+            if let destination = SettingsPage.destination(for: tool) { visit(destination) }
+        } else if let feature = HoverFeatureView.feature(for: tool) {
             shownFeature = feature
         } else {
             shownFeature = .hover
+            detail = .edgeShortcuts
             focusedTool = tool
         }
     }
@@ -494,17 +598,17 @@ final class SettingsWindowSelection: ObservableObject {
 enum SettingsSidebarStyle {
     static let width: CGFloat = 220
     static let horizontalPadding: CGFloat = 10
-    static let verticalPadding: CGFloat = 10
+    static let verticalPadding: CGFloat = 18
     static let buttonHorizontalPadding: CGFloat = 10
-    static let rowHeight: CGFloat = 30
-    static let rowSpacing: CGFloat = 4
+    static let rowHeight: CGFloat = 36
+    static let rowSpacing: CGFloat = 3
     static let labelFontSize: CGFloat = 13
     static let labelMinimumScaleFactor: CGFloat = 0.88
 
     static var labelAvailableWidth: CGFloat {
         width
             - horizontalPadding * 2
-            - buttonHorizontalPadding * 2
+            - buttonHorizontalPadding * 2 - 26
     }
 }
 

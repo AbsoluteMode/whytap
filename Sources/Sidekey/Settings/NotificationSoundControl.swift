@@ -29,15 +29,19 @@ struct NotificationSoundControl: View {
                 }
             }
         } label: {
-            Image(systemName: Self.symbolName(for: current))
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(current == .none ? MacSettingsTheme.text3 : MacSettingsTheme.text)
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
-                .opacity(isEnabled ? 1 : 0.42)
+            HStack(spacing: 6) {
+                Image(systemName: Self.symbolName(for: current))
+                Text(current == .none ? "Silent" : current.title)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(current == .none ? MacSettingsTheme.text2 : MacSettingsTheme.text)
+            .padding(.horizontal, 9).frame(height: 28)
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.42)
         }
         .menuStyle(.button)
-        .buttonStyle(MacButtonInteractionStyle(focused: focused))
+        .buttonStyle(MacButtonInteractionStyle(background: MacSettingsTheme.fieldBg, focused: focused))
         .menuIndicator(.hidden)
         .fixedSize()
         .focused($focused)

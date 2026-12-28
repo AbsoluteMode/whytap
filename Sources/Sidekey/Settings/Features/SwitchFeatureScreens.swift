@@ -129,14 +129,16 @@ struct AgentFeatureSettings: View {
     @ObservedObject var settings: AgentSettingsStore
     var models: APIAndModelsViewModel?
     var onAddKey: () -> Void = {}
+    var showModel = true
 
     /// Settings, plugin and native Agent use the same connector availability.
     static var showsSources: Bool { AgentSourcesGate.isEnabled }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let models {
+            if showModel, let models {
                 AgentModelSection(model: models.agentModel, models: models, onAddKey: onAddKey)
+                    .id(AIFeature.agent)
                     .padding(.bottom, 18)
             }
             MacGroupTitle(title: "Settings")
@@ -178,11 +180,11 @@ struct MeetingsFeatureSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Settings")
+            MacGroupTitle(title: "After a call")
             MacCard {
                 MacRow(title: "Tell me when a note is ready",
-                       subtitle: "A notification by the island; clicking it opens the note. Its sound is in Notify.") {
-                    MacSwitch(isOn: $notifications.enabled, label: "Tell me when a note is ready")
+                       subtitle: "Click the notification to open your notes.") {
+                    MacSwitch(isOn: $notifications.enabled, size: .compact, label: "Tell me when a note is ready")
                 }
                 MacRowSeparator()
                 MacRow(title: "Note instructions", subtitle: "Choose the focus and style of future notes.") {
@@ -191,7 +193,7 @@ struct MeetingsFeatureSettings: View {
                         .accessibilityLabel("Edit note instructions")
                 }
                 MacRowSeparator()
-                MacRow(title: "Your notes", subtitle: "Every note and its transcript, kept on this Mac.") {
+                MacRow(title: "Past meetings", subtitle: "Notes and transcripts on this Mac.") {
                     MacButton(title: "Open notes", action: openNotes).fixedSize()
                 }
             }

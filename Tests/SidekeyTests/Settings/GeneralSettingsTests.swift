@@ -19,9 +19,9 @@ final class GeneralSettingsTests: XCTestCase {
     /// opens from where it belongs, with that row selected.
     func testSidebarIsTheMockupsAndEveryOtherTabHasAHome() {
         XCTAssertEqual(SettingsWindowTab.sidebarCases.map(\.title),
-                       ["Features", "Keys & models", "Permissions", "Hotkeys", "General"])
+                       ["Overview", "Shortcuts", "General", "Models & keys", "Permissions"])
         XCTAssertEqual(SettingsWindowTab.sidebarCases.map(\.rawValue),
-                       ["features", "apiAndModels", "permissions", "hotkeys", "other"])
+                       ["features", "hotkeys", "other", "apiAndModels", "permissions"])
         for tab in SettingsWindowTab.allCases {
             XCTAssertTrue(tab.sidebarHome.isInSidebar, "\(tab) has a sidebar row to stay on")
             XCTAssertEqual(tab.isInSidebar, tab.sidebarHome == tab)

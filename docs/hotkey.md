@@ -6,11 +6,12 @@ Single source of truth for how Whytap renders hotkey hints in its UI.
 
 The table shows default shortcuts. Approval keys, app connection keys, Help
 and Escape are fixed. To change other shortcuts or assign one to a tool, use
-**Settings → Hotkeys**. Drop's shortcut and its Hold or Toggle can also be
-changed on **Settings → Features → Drop**, where a recorded key is saved at
+**Settings → Shortcuts**. In Settings, ⌘F focuses search and Return opens the first match.
+Drop's shortcut and its Hold or Toggle can also be
+changed on **Settings → Overview → Dictate text**, where a recorded key is saved at
 once (a key another action uses is refused and recording stays open).
 
-Use **Settings → Features** to change the Agent, Meeting Notes or Google search
+Use **Settings → Overview** to change the Agent, Meeting Notes or Google search
 shortcuts on their own screens. Google text and voice keep the Right Option
 tap/hold split until remapped. A remapped voice shortcut uses its saved Hold or
 Toggle setting. The Help window shows the saved shortcuts and gestures.
@@ -360,14 +361,17 @@ Carbon combos and hold-Space are not covered.
 
 ## Tool hotkeys
 
-Settings → Hotkeys → Tools lists the complete `HoverTool` catalog. Record a
-shortcut beside a named function and Save; remove it with the clear button and
-Save. Escape cancels recording, Revert discards the draft, and Reset to defaults
-clears optional tool bindings. New installs do not reserve Option 1–5.
-In Settings → Features → Hover, expand a tool’s row to set, change or remove
-its shortcut. The change is saved immediately through the same
-`HotkeyPreferences.apply` path, conflict check and recorder
-(`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
+Settings → Shortcuts → Edge tools lists the complete tool catalog. Record or
+clear a binding there and use Save. Revert discards the draft. Escape cancels
+recording. New installs do not reserve Option 1–5.
+
+On an individual feature page, click the keycaps or keyboard icon next to
+**Show in Edge**. The inline editor uses the same recorder and conflict check
+as the panel's **Edge shortcuts** list. Clear removes only the optional
+binding. Unchecking a tool hides it from Edge and keeps its shortcut. The
+primary recording shortcut remains available under Meeting notes.
+Open Edge lives under Shortcuts → Edge tools. Earlier versions call this tab
+Hotkeys.
 
 Assign **Open Edge** in **Settings → Hotkeys** and click **Save**.
 The shortcut starts unassigned. A saved shortcut works on all four sides,

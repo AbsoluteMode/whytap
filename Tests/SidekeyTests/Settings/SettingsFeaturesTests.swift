@@ -68,7 +68,7 @@ final class SettingsFeaturesTests: XCTestCase {
         XCTAssertEqual(SettingsWindowTab.allCases.first, .features)
         XCTAssertEqual(SettingsWindowTab.defaultAvailable, .features)
         XCTAssertEqual(SettingsWindowSelection().selectedTab, .features)
-        XCTAssertEqual(SettingsWindowTab.features.title, "Features")
+        XCTAssertEqual(SettingsWindowTab.features.title, "Overview")
     }
 
     func testOlderTabsKeepTheirIdentifiersWithoutExtraDestinations() {
@@ -107,14 +107,15 @@ final class SettingsFeaturesTests: XCTestCase {
 
     // MARK: - Rows
 
-    func testRowAccessibilitySaysStatusReasonAndWhatTheFeatureDoes() async throws {
+    func testRowAccessibilityReadsActualIssuesWithoutAnnouncingReadyOrUnused() async throws {
         let snapshot = try await fixture(.freshInstall).snapshot
-        let info = FeatureCatalog.info(for: .drop)
-        let value = FeatureListRow.accessibilityValue(info: info, status: FeatureCatalog.status(for: .drop, snapshot: snapshot))
-        XCTAssertTrue(value.hasPrefix("Needs setup. No speech-to-text model +2. Dictation."), value)
-        let unused = FeatureListRow.accessibilityValue(info: FeatureCatalog.info(for: .screenshots),
-                                                       status: FeatureCatalog.status(for: .screenshots, snapshot: snapshot))
-        XCTAssertTrue(unused.hasPrefix("Not set up. Allow Screen Recording."), unused)
+        let drop = SettingsPage.feature(.drop)
+        let value = FeatureListRow.accessibilityValue(page: drop, issue: drop.overviewIssue(in: snapshot))
+        XCTAssertTrue(value.hasPrefix("Set up. Dictation."), value)
+        let shot = SettingsPage.feature(.screenshots)
+        XCTAssertEqual(FeatureListRow.accessibilityValue(page: shot, issue: shot.overviewIssue(in: snapshot)),
+                       FeatureCatalog.info(for: .screenshots).line)
+        XCTAssertEqual(FeatureListRow.accessibilityValue(page: .subtitles, issue: nil), "Show subtitles for a call or video.")
     }
 
     // MARK: - Offscreen pictures

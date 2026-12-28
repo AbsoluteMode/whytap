@@ -153,6 +153,11 @@ struct FeaturesFixture {
             monitor: monitor,
             notifyRoot: notifyRoot,
             copyText: { clipboard.texts.append($0) })
+        let translation = TranslationSettingsModels(text: TextTranslationModel(), subtitles: LiveSubtitleModel())
+        environment.translationModels = { translation }
+        environment.vocabulary = VocabularyCache(defaults: defaults)
+        environment.filler = FillerTermsStore(defaults: defaults)
+        environment.edgePlacement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         environment.calendarConnections = calendars
         if let layoutSwitch {
             environment.layoutSwitch = layoutSwitch
@@ -168,6 +173,11 @@ struct FeaturesFixture {
         try? FileManager.default.removeItem(at: catalogURL)
         notifySupervisor.stop()
         try? FileManager.default.removeItem(at: files)
+    }
+
+    func context(_ selection: SettingsWindowSelection) -> FeatureScreenContext {
+        FeatureScreenContext(snapshot: snapshot, selection: selection, models: models,
+                             permissions: permissions, environment: environment)
     }
 
     var snapshot: FeatureSetupSnapshot {

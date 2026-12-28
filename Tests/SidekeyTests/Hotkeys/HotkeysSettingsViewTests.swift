@@ -22,8 +22,8 @@ final class HotkeysSettingsViewTests: XCTestCase {
     func testUsefulLinksInsertAndOpenAreEditableRows() throws {
         let source = try hotkeysSettingsViewSource()
 
-        XCTAssertTrue(source.contains("title: \"Links insert\""))
-        XCTAssertTrue(source.contains("title: \"Links open\""))
+        XCTAssertTrue(source.contains("title: \"Paste selected link\""))
+        XCTAssertTrue(source.contains("title: \"Open selected link\""))
         XCTAssertTrue(source.contains("case usefulLinksInsert"))
         XCTAssertTrue(source.contains("case usefulLinksOpen"))
     }
@@ -35,7 +35,7 @@ final class HotkeysSettingsViewTests: XCTestCase {
         // combos. `resetDropToHoldSpace()` is gone from the view source.
         let source = try hotkeysSettingsViewSource()
 
-        XCTAssertTrue(source.contains("title: \"Drop voice\""))
+        XCTAssertTrue(source.contains("title: \"Dictate\""))
         // Drop still starts the recorder.
         XCTAssertTrue(source.contains("onRecord: { startRecording(.dropVoice) }"))
         XCTAssertTrue(source.contains("isRecording: recordingTarget == .dropVoice"))

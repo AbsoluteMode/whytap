@@ -113,10 +113,10 @@ final class SettingsWindowTabTests: XCTestCase {
     }
 
     func test_api_and_models_tab_metadata() {
-        XCTAssertEqual(SettingsWindowTab.apiAndModels.title, "Keys & models")
+        XCTAssertEqual(SettingsWindowTab.apiAndModels.title, "Models & keys")
         XCTAssertEqual(SettingsWindowTab.apiAndModels.id, "apiAndModels")
         XCTAssertNil(SettingsWindowTab.apiAndModels.pdfResourceName)
-        XCTAssertEqual(SettingsWindowTab.apiAndModels.fallbackSystemImageName, "cpu")
+        XCTAssertEqual(SettingsWindowTab.apiAndModels.fallbackSystemImageName, "key.horizontal")
     }
 
     func test_no_models_tab_left() {
@@ -125,13 +125,13 @@ final class SettingsWindowTabTests: XCTestCase {
     }
 
     func test_hotkeys_tab_metadata_uses_hover_icon() {
-        XCTAssertEqual(SettingsWindowTab.hotkeys.title, "Hotkeys")
+        XCTAssertEqual(SettingsWindowTab.hotkeys.title, "Shortcuts")
         XCTAssertNil(SettingsWindowTab.hotkeys.pdfResourceName)
         XCTAssertEqual(SettingsWindowTab.hotkeys.fallbackSystemImageName, "keyboard")
     }
 
     func test_notes_tab_metadata_uses_notes_icon() {
-        XCTAssertEqual(SettingsWindowTab.notes.title, "Meetings")
+        XCTAssertEqual(SettingsWindowTab.notes.title, "Past meetings")
         XCTAssertNil(SettingsWindowTab.notes.pdfResourceName)
         XCTAssertEqual(SettingsWindowTab.notes.fallbackSystemImageName, "note.text")
     }
@@ -139,7 +139,7 @@ final class SettingsWindowTabTests: XCTestCase {
     func test_permissions_tab_metadata_uses_permissions_icon() {
         XCTAssertEqual(SettingsWindowTab.permissions.title, "Permissions")
         XCTAssertNil(SettingsWindowTab.permissions.pdfResourceName)
-        XCTAssertEqual(SettingsWindowTab.permissions.fallbackSystemImageName, "checkmark.shield.fill")
+        XCTAssertEqual(SettingsWindowTab.permissions.fallbackSystemImageName, "checkmark.shield")
     }
 
     func test_agent_mode_tab_metadata() {

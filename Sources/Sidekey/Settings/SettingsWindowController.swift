@@ -101,7 +101,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Bring the window forward and refresh the selected tab.
-    func show(tab: SettingsWindowTab = .apiAndModels, feature: AIFeature? = nil) {
+    func show(tab: SettingsWindowTab = .features, feature: AIFeature? = nil) {
         endReturn()
         rememberPreviousApp(NSWorkspace.shared.frontmostApplication)
         if activationObservation == nil {

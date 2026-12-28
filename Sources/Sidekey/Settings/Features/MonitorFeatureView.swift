@@ -7,20 +7,15 @@ import SwiftUI
 // WHY: .project-docs/decisions/2026-11-24-hover-notify-monitor-screens.md
 @MainActor
 struct MonitorFeatureView: View {
-    @ObservedObject var selection: SettingsWindowSelection
+    let context: FeatureScreenContext
     @ObservedObject private var store: MonitorStore
-    @StateObject private var shortcut: FeatureShortcutEditor
-    private let environment: FeaturesEnvironment
+    private var environment: FeaturesEnvironment { context.environment }
     private let now: () -> Date
 
-    init(selection: SettingsWindowSelection, environment: FeaturesEnvironment,
-         now: @escaping () -> Date = Date.init) {
-        self.selection = selection
-        self.environment = environment
-        self.store = environment.monitor
+    init(context: FeatureScreenContext, now: @escaping () -> Date = Date.init) {
+        self.context = context
+        self.store = context.environment.monitor
         self.now = now
-        _shortcut = StateObject(wrappedValue: FeatureShortcutEditor(hotkey: .tool(.monitor),
-                                                                    preferences: environment.hotkeys))
     }
 
     static let about = "Open a report from a task or keep an eye on live numbers. "
@@ -32,25 +27,26 @@ struct MonitorFeatureView: View {
     private var isEmpty: Bool { store.dashboards.isEmpty && !store.serverStatusListed }
 
     var body: some View {
-        let info = FeatureCatalog.info(for: .monitor)
         FeatureScreenScaffold {
-            FeatureScreenHeader(info: info, about: Self.about) {
-                selection.shownFeature = nil
-            }
-            FeatureVideoStrip(info: info)
-            shortcutGroup
+            FeatureScreenHeader(page: .feature(.monitor), selection: context.selection)
+            FeatureEdgeAccess(.feature(.monitor), context: context)
+            dashboards
             if isEmpty {
                 promptCard
-                dashboards
+                SettingsDisclosure(title: "See an example") {
+                    DashboardPractice()
+                }
             } else {
-                dashboards
-                promptCard
+                shortcutGroup
+                SettingsDisclosure(title: "Create another dashboard") {
+                    promptCard
+                }
+                Text("To remove a dashboard, open Dash and click × on its row. "
+                     + "Stop its collector separately if it should stop running.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text("To delete a dashboard, open Dash and click × on its row. "
-                 + "Whytap never stops or deletes a collector: turn it off yourself if it should stop running.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(MacSettingsTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .task {
             while !Task.isCancelled {
@@ -59,20 +55,13 @@ struct MonitorFeatureView: View {
                 catch { break }
             }
         }
-        .onDisappear { shortcut.cancel() }
     }
 
     private var shortcutGroup: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Shortcut")
-            MacCard {
-                FeatureShortcutRow(editor: shortcut, detail: "Opens your board list.")
-                MacRowSeparator()
-                MacRow(title: "Dash", subtitle: "Choose a board to open.") {
-                    MacButton(title: "Open") { environment.openHoverPanel(.monitor) }
-                        .fixedSize()
-                        .accessibilityLabel("Open Dash")
-                }
+        MacCard {
+            MacRow(title: "Open a dashboard") {
+                MacButton(title: "Open") { environment.openHoverPanel(.monitor) }
+                    .accessibilityLabel("Open a dashboard")
             }
         }
     }

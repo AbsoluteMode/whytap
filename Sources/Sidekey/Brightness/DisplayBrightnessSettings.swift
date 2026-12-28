@@ -25,20 +25,20 @@ struct DisplayBrightnessSettings: View {
         VStack(alignment: .leading, spacing: 14) {
             MacCard {
                 MacRow(title: "Hold brightness", subtitle: "Restores this level. Adjust with Whytap's slider or Brightness keys. Uses more battery.") {
-                    MacSwitch(isOn: Binding(get: { controller.isHoldingLevel }, set: { controller.setHoldingLevel($0) }))
+                    MacSwitch(isOn: Binding(get: { controller.isHoldingLevel }, set: { controller.setHoldingLevel($0) }), size: .compact)
                         .disabled(!controller.isAvailable)
                         .accessibilityLabel("Hold brightness")
                 }
                 MacRowSeparator()
                 if controller.supportsExtra {
                     MacRow(title: "Extra", subtitle: "First decrease only turns Extra off. Uses more battery.") {
-                        MacSwitch(isOn: Binding(get: { controller.isExtraOn }, set: { controller.setExtra($0) }))
+                        MacSwitch(isOn: Binding(get: { controller.isExtraOn }, set: { controller.setExtra($0) }), size: .compact)
                             .accessibilityLabel("Extra brightness")
                     }
                     MacRowSeparator()
                 }
                 MacRow(title: "Brightness keys", subtitle: keysSubtitle) {
-                    MacSwitch(isOn: Binding(get: { keys.isEnabled }, set: { keys.setEnabled($0) }))
+                    MacSwitch(isOn: Binding(get: { keys.isEnabled }, set: { keys.setEnabled($0) }), size: .compact)
                         .accessibilityLabel("Brightness keys")
                 }
             }

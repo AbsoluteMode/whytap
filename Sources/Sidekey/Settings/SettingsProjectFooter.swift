@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// App identity and browser destinations share a type scale, but separate rows.
+/// Version history and available updates stay in the sidebar.
 struct SettingsProjectFooter: View {
     let identity: AppBuildIdentity
     /// Nil only in previews and tests without an app delegate: no button.
@@ -35,25 +35,26 @@ struct SettingsProjectFooter: View {
             .padding(.leading, SettingsSidebarStyle.buttonHorizontalPadding)
             .padding(.trailing, SettingsSidebarStyle.buttonHorizontalPadding - 6)
 
-            Rectangle()
-                .fill(MacSettingsTheme.sep)
-                .frame(height: 1)
-                .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding)
-                .accessibilityHidden(true)
-
-            // One link per row: three in a row truncated their labels in the
-            // narrow sidebar. WHY: .project-docs/decisions/2026-11-27-footer-links-vertical.md
-            VStack(alignment: .leading, spacing: 0) {
-                SettingsFooterLink(title: "Whytap", destination: BuildConfig.websiteURL)
-                SettingsFooterLink(title: "GitHub", destination: BuildConfig.landingURL, brand: "github")
-                // Help is last, as in most macOS apps and menus (owner, 2026-11-27).
-                SettingsFooterLink(title: "Help", destination: BuildConfig.helpCenterURL, symbol: "questionmark.circle")
-            }
-            .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding - 6)
         }
         .font(.system(size: 11, weight: .medium))
         .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// External destinations are grouped under Help.
+struct SettingsProjectLinks: View {
+    var body: some View {
+        // One link per row: three in a row truncated their labels in the
+        // narrow sidebar. WHY: .project-docs/decisions/2026-11-27-footer-links-vertical.md
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsFooterLink(title: "Whytap", destination: BuildConfig.websiteURL)
+            SettingsFooterLink(title: "GitHub", destination: BuildConfig.landingURL, brand: "github")
+            // Help is last, as in most macOS apps and menus (owner, 2026-11-27).
+            SettingsFooterLink(title: "Help", destination: BuildConfig.helpCenterURL, symbol: "questionmark.circle")
+        }
+        .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding - 6)
+        .font(.system(size: 13, weight: .medium))
     }
 }
 

@@ -24,15 +24,7 @@ struct IslandFillerEditorPanel: View {
 
     @Environment(\.islandEdgeStyle) private var edge
 
-    private var rejection: String? {
-        switch viewModel.lastRejection {
-        case .empty: "Enter a filler word."
-        case .duplicate: "This word is already on the list."
-        case .tooLong: "Use up to \(FillerTermsStore.maxTermLength) characters."
-        case .tooMany: "The list is full. Remove an entry to add another."
-        case nil: nil
-        }
-    }
+    private var rejection: String? { viewModel.rejectionMessage }
 
     @State private var inputFocused = false
 

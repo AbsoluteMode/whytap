@@ -42,11 +42,9 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
         featureScreen == nil ? self : .features
     }
 
-    /// The sidebar, as in the approved mockup: Features, Keys & models,
-    /// Permissions, Hotkeys, General. The other tabs keep their ids and links
-    /// and open from where they belong (`sidebarHome`).
-    // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
-    static let sidebarCases: [SettingsWindowTab] = [.features, .apiAndModels, .permissions, .hotkeys, .other]
+    /// The common actions come first. Links keep their existing raw identifiers.
+    // WHY: .project-docs/decisions/2026-12-28-settings-overview.md
+    static let sidebarCases: [SettingsWindowTab] = [.features, .hotkeys, .other, .apiAndModels, .permissions]
 
     /// Meetings and former tabs belong to Features. Integrations and Backup
     /// belong to General.
@@ -71,18 +69,18 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .features:
-            return "Features"
+            return "Overview"
         // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
         // Keep the case and return adjacent for the landing catalog parser.
         // The raw id `apiAndModels` stays: links and saved selections use it.
         case .apiAndModels:
-            return "Keys & models"
+            return "Models & keys"
         case .hotkeys:
-            return "Hotkeys"
+            return "Shortcuts"
         case .permissions:
             return "Permissions"
         case .notes:
-            return "Meetings"
+            return "Past meetings"
         case .agentMode:
             return "Agents"
         case .toolbox:
@@ -91,9 +89,9 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
         case .notifications:
             return "Notify"
         case .integrations:
-            return "Integrations"
+            return "Connected apps"
         case .backup:
-            return "Backup"
+            return "Backup & sync"
         // The raw id stays `other` for links (and the landing's catalog
         // parser, which wants `case` and `return` together); what is left is
         // general.
@@ -125,13 +123,13 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
     var fallbackSystemImageName: String {
         switch self {
         case .features:
-            return "sparkles"
+            return "square.grid.2x2"
         case .apiAndModels:
-            return "cpu"
+            return "key.horizontal"
         case .hotkeys:
             return "keyboard"
         case .permissions:
-            return "checkmark.shield.fill"
+            return "checkmark.shield"
         case .notes:
             return "note.text"
         case .agentMode:
@@ -145,7 +143,7 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
         case .backup:
             return "externaldrive.badge.timemachine"
         case .other:
-            return "gearshape"
+            return "slider.horizontal.3"
         }
     }
 

@@ -51,12 +51,15 @@ final class CloudRemovalTests: XCTestCase {
         XCTAssertEqual(BuildConfig.landingURL.host, "github.com")
     }
 
-    /// Agent sources reach only servers the user configured. The only
-    /// addresses in that code are GitHub's MCP server and the token pages the
-    /// GitHub and Jira tiles open. WHY: .project-docs/decisions/2026-11-26-agent-sources.md
+    /// New service hosts belong only to the catalog and Slack adapter.
     func testAgentSourcesContainNoOtherHosts() throws {
         let allowed: Set<String> = ["api.githubcopilot.com", "github.com", "id.atlassian.com", "docs.github.com",
                                     "your-team.atlassian.net", "example.com"]
+        let services: Set<String> = [
+            "gmailmcp.googleapis.com", "calendarmcp.googleapis.com", "slack.com", "mcp.notion.com",
+            "mcp.linear.app", "mcp.atlassian.com", "console.cloud.google.com", "api.slack.com",
+            "accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "auth.atlassian.com"
+        ]
         let expression = try NSRegularExpression(pattern: #"https?://([A-Za-z0-9.-]+)"#)
         let files = try appSourceFiles().filter {
             $0.path.contains("/Assistant/") || $0.lastPathComponent == "NativeAgentSources.swift"
@@ -67,7 +70,10 @@ final class CloudRemovalTests: XCTestCase {
             let source = try String(contentsOf: url, encoding: .utf8)
             for match in expression.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
                 let host = (source as NSString).substring(with: match.range(at: 1))
-                XCTAssertTrue(allowed.contains(host) || host == "localhost" || host == "127.0.0.1",
+                let serviceHost = (url.lastPathComponent == "ConnectorService.swift" && services.contains(host))
+                    || (url.lastPathComponent == "GmailAction.swift" && host == "developers.google.com")
+                    || (url.lastPathComponent == "SlackConnectorTransport.swift" && host == "slack.com")
+                XCTAssertTrue(allowed.contains(host) || serviceHost || host == "localhost" || host == "127.0.0.1",
                               "\(url.lastPathComponent): \(host)")
             }
         }

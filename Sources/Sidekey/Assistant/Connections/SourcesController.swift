@@ -113,6 +113,8 @@ final class SourcesController: ObservableObject {
 
     let fileURL: URL
     private let keyStore: ProviderKeyStore
+    private let credentials: ConnectorCredentials
+    var signIn: @MainActor (ConnectorOAuthConfig, ConnectorBrowser) async throws -> ConnectorOAuthToken = ConnectorOAuth.signIn
     /// Every Keychain access (read, write, delete, presence) goes through
     /// this: nil while the feature is gated off, so an off controller never
     /// reaches the store. WHY: .project-docs/decisions/2026-11-27-agent-sources-gated.md
@@ -159,6 +161,7 @@ final class SourcesController: ObservableObject {
          environment: SourceProcessEnvironment = .live) {
         isEnabled = enabled
         fileURL = directory.appendingPathComponent("sources.json")
+        credentials = ConnectorCredentials(keys: keys)
         self.keyStore = keys; self.classifier = classifier; self.session = session; self.environment = environment
     }
 
@@ -240,6 +243,11 @@ final class SourcesController: ObservableObject {
     func mask(_ id: String) -> SourceSecretMask {
         if let mask = masks[id] { return mask }
         guard let record = record(id) else { return SourceSecretMask([]) }
+        if let service = record.service, isEnabled {
+            let mask = credentials.mask(id, service)
+            masks[id] = mask
+            return mask
+        }
         let mask = SourceSecretMask(record.secretNames.compactMap {
             keys?.read(account: SourceRecord.keychainAccount(source: id, name: $0))
         })
@@ -249,7 +257,10 @@ final class SourcesController: ObservableObject {
 
     /// The one way an error reaches a status line: known values masked.
     private func message(_ error: Error, id: String) -> String {
-        mask(id).error(error as? MCPError ?? .notConnected).message
+        if record(id)?.service != nil, case .unauthorized = error as? MCPError {
+            return "Access was refused. Check your permissions or remove this connector and sign in again."
+        }
+        return mask(id).error(error as? MCPError ?? .notConnected).message
     }
 
     /// The source still exists, is on, and nothing revoked it since `generation`.
@@ -258,6 +269,44 @@ final class SourcesController: ObservableObject {
     }
 
     // MARK: - Settings actions
+
+    /// An import or plugin proposal can neither supply personal
+    /// credentials nor select the host that receives them.
+    func connectService(_ service: ConnectorService, clientID: String? = nil, clientSecret: String? = nil,
+                        label: String = "", browser: ConnectorBrowser = .system) async throws {
+        guard isEnabled, let endpoint = service.endpoint,
+              let config = service.configuration(clientID: clientID, clientSecret: clientSecret) else {
+            throw ConnectorOAuthError.configuration
+        }
+        loadIfNeeded()
+        guard hasLoadedManifest else { throw SetupError(message: error ?? "Couldn’t read your connectors.") }
+        let alias = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard alias.count <= 40, alias.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
+              !SourceCredentialPolicy.isSecretLooking(alias) else {
+            throw SetupError(message: "Use a short account label such as Work. Keep credentials out of this field.")
+        }
+        let name = alias.isEmpty ? service.title : service.title + " · " + alias
+        let token = try await signIn(config, browser)
+        try Task.checkCancellation()
+        let id = Self.newID(name: service.rawValue, existing: Set(sources.map(\.id)))
+        let record = SourceRecord(id: id, name: Self.uniqueName(name, existing: sources.map(\.name)),
+                                  kind: .custom, transport: .http(url: endpoint.absoluteString), service: service)
+        do { try credentials.save(token, id: id, service: service) }
+        catch { throw SetupError(message: "Couldn’t save the sign-in in Keychain.") }
+        sources.append(record)
+        guard save() else {
+            sources.removeAll { $0.id == id }
+            try? credentials.remove(id, service)
+            throw SetupError(message: error ?? "Couldn’t save this connector.")
+        }
+        statuses[id] = .connecting
+        Task { await check(id) }
+    }
+
+    private struct SetupError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
 
     /// Adds a source, stores its secrets in Keychain and checks it. A draft
     /// that breaks the credential policy is refused here too.
@@ -341,12 +390,16 @@ final class SourcesController: ObservableObject {
         masks[id] = nil
         exits[id] = nil
         save()
+        if let service = record.service {
+            do { try credentials.remove(id, service) }
+            catch { self.error = "Couldn’t remove the sign-in from Keychain." }
+        }
         await stop(id)
         for name in record.secretNames { try? keys?.delete(account: SourceRecord.keychainAccount(source: id, name: name)) }
     }
 
     func setSecret(_ value: String, name: String, id: String) async {
-        guard isEnabled, let record = record(id), record.secretNames.contains(name) else { return }
+        guard isEnabled, let record = record(id), record.service == nil, record.secretNames.contains(name) else { return }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             if trimmed.isEmpty { try keys?.delete(account: SourceRecord.keychainAccount(source: id, name: name)) }
@@ -432,6 +485,7 @@ final class SourcesController: ObservableObject {
     /// or stops).
     private func classify(_ id: String, _ tools: [MCPToolInfo], client: MCPClient, generation: Int) async throws -> Classified? {
         guard let record = record(id) else { throw MCPError.cancelled }
+        if record.service != nil { return Classified(value: nil) }
         let fresh = tools.filter { tool in record.decisions[tool.name]?.pinHash != tool.pinHash }
         let undecided = SourceToolClassifier.undecided(fresh, presets: [:])
         var suggestion: SourceToolModelClassifier.Suggestion?
@@ -455,6 +509,11 @@ final class SourcesController: ObservableObject {
         update(id) { record in
             var decisions: [String: SourceToolDecision] = [:]
             for tool in tools {
+                if let service = record.service {
+                    decisions[tool.name] = SourceToolDecision(toolClass: service.canRead(tool) ? .read : .outward,
+                                                              origin: .preset, pinHash: tool.pinHash)
+                    continue
+                }
                 if var old = record.decisions[tool.name], old.pinHash == tool.pinHash {
                     old.needsReview = false
                     decisions[tool.name] = old
@@ -475,6 +534,9 @@ final class SourcesController: ObservableObject {
 
     private func runProof(_ id: String, client: MCPClient, generation: Int) async -> ProofOutcome {
         guard let record = record(id) else { return .none }
+        // Discovery authenticates the service. Don't read email, calendars
+        // or workspace content until the user asks a question.
+        if record.service != nil { return .none }
         let readable = record.readTools
         var call = record.proof.flatMap { proof in readable.contains { $0.name == proof.tool } ? proof : nil }
         if call == nil, let simple = readable.first(where: { ($0.inputSchema["required"]?.array ?? []).isEmpty }) {
@@ -498,8 +560,8 @@ final class SourcesController: ObservableObject {
         func allowedPin() -> String? {
             guard let approvedSend else { return approvedPin(id, tool: tool) }
             guard approvedSend.generation == generation, approvedSend.tool.sourceID == id,
-                  approvedSend.tool.tool == tool, let action = ConnectorAction(name: tool),
-                  action != .download, action.accepts(arguments),
+                  approvedSend.tool.tool == tool, approvedSend.service == record(id)?.service,
+                  approvedSend.accepts(arguments),
                   let current = record(id)?.sendTools.first(where: { $0.name == tool }),
                   current.pinHash == approvedSend.pin else { return nil }
             return current.pinHash
@@ -514,7 +576,7 @@ final class SourcesController: ObservableObject {
         do {
             result = try await client.callTool(tool, arguments: arguments, timeout: timeout, maxCharacters: limit,
                                                lease: lease, epoch: validation.epoch, expectedPin: pin,
-                                               requireSendReceipt: approvedSend != nil)
+                                               requireSendReceipt: approvedSend != nil, creationService: approvedSend?.service)
         } catch let error as MCPError { throw mask.error(error) }
         // Revoked or reclassified while the server answered: discard it.
         // The client returned it only under the approved list; the controller
@@ -576,7 +638,10 @@ final class SourcesController: ObservableObject {
     }
 
     func missingSecrets(_ record: SourceRecord) -> [String] {
-        record.secretNames.filter { !(keys?.hasKey(account: SourceRecord.keychainAccount(source: record.id, name: $0)) ?? false) }
+        if let service = record.service {
+            return isEnabled && credentials.contains(record.id, service) ? [] : ["sign-in (remove and reconnect)"]
+        }
+        return record.secretNames.filter { !(keys?.hasKey(account: SourceRecord.keychainAccount(source: record.id, name: $0)) ?? false) }
     }
 
     /// "header.Authorization" → "the Authorization header".
@@ -633,6 +698,16 @@ final class SourcesController: ObservableObject {
         return client
     }
 
+    private func bearer(_ id: String, _ service: ConnectorService) async throws -> String {
+        guard isEnabled, let source = record(id), source.enabled, source.service == service else {
+            throw MCPError.notAllowed
+        }
+        let current = generation(id)
+        let token = try await credentials.bearer(id, service, mask: mask(id))
+        guard isCurrent(id, current) else { throw MCPError.notAllowed }
+        return token
+    }
+
     /// Every await here can resume after a revocation; nothing is launched
     /// unless the source is still current right before the process or session starts.
     private func makeClient(_ record: SourceRecord, generation: Int) async throws -> MCPClient {
@@ -644,53 +719,76 @@ final class SourcesController: ObservableObject {
         }
         let transport: MCPTransport
         let timeout: TimeInterval
-        switch record.transport {
-        case .folder: throw MCPError.notConnected
-        case .stdio(let command, let arguments, let directory):
-            // The same policy as at setup: no secret on the command line.
-            guard SourceCredentialPolicy.problem(record.transport, sendsSecrets: false) == nil else { throw MCPError.notAllowed }
-            guard let executable = await environment.resolve(command) else { throw MCPError.commandNotFound(command) }
-            try stillCurrent()
-            var workingDirectory = FileManager.default.homeDirectoryForCurrentUser
-            if let directory {
-                var isDirectory: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory), isDirectory.boolValue else {
-                    throw MCPError.commandNotFound((directory as NSString).lastPathComponent + " (its working folder)")
+        if let service = record.service {
+            guard let url = service.endpoint, record.transport == .http(url: url.absoluteString),
+                  record.environment.isEmpty, record.headers.isEmpty, record.kind == .custom else {
+                throw MCPError.notAllowed
+            }
+            let id = record.id
+            let bearer: @Sendable () async throws -> String = { [weak self] in
+                guard let self else { throw MCPError.notAllowed }
+                return try await self.bearer(id, service)
+            }
+            if service == .slack {
+                transport = SlackConnectorTransport(token: bearer)
+            } else {
+                var headers = [String: String]()
+                if service == .gmail || service == .googleCalendar {
+                    headers["Accept-Language"] = Locale.preferredLanguages.first ?? "en-US"
                 }
-                workingDirectory = URL(fileURLWithPath: directory, isDirectory: true)
+                transport = MCPHTTPTransport(url: url, headers: headers, session: session, bearer: bearer)
             }
-            var values = await environment.base()
-            try stillCurrent()
-            var secrets: [String] = []
-            for item in record.environment {
-                if item.secret {
-                    guard let value = secret(item.name) else { throw MCPError.missingSecret(item.name) }
-                    values[item.name] = value
-                    secrets.append(value)
-                } else if let value = item.value { values[item.name] = value }
-            }
-            transport = MCPStdioTransport(launch: MCPStdioLaunch(executable: executable, arguments: arguments,
-                                                                 environment: values, directory: workingDirectory,
-                                                                 secrets: secrets))
-            // A first `npx -y` or `uvx` run downloads the server.
-            timeout = 90
-        case .http(let address):
-            let sendsSecrets = record.headers.contains(where: \.secret)
-            guard SourceCredentialPolicy.problem(record.transport, sendsSecrets: sendsSecrets) == nil,
-                  let url = URL(string: address) else { throw MCPError.insecureURL }
-            var headers: [String: String] = [:]
-            for item in record.headers {
-                if item.secret {
-                    guard let value = secret("header." + item.name) else { throw MCPError.missingSecret(Self.displayName("header." + item.name)) }
-                    headers[item.name] = value
-                } else if let value = item.value { headers[item.name] = value }
-            }
-            transport = MCPHTTPTransport(url: url, headers: headers, session: session)
             timeout = 20
+        } else {
+            switch record.transport {
+            case .folder: throw MCPError.notConnected
+            case .stdio(let command, let arguments, let directory):
+                // The same policy as at setup: no secret on the command line.
+                guard SourceCredentialPolicy.problem(record.transport, sendsSecrets: false) == nil else { throw MCPError.notAllowed }
+                guard let executable = await environment.resolve(command) else { throw MCPError.commandNotFound(command) }
+                try stillCurrent()
+                var workingDirectory = FileManager.default.homeDirectoryForCurrentUser
+                if let directory {
+                    var isDirectory: ObjCBool = false
+                    guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory), isDirectory.boolValue else {
+                        throw MCPError.commandNotFound((directory as NSString).lastPathComponent + " (its working folder)")
+                    }
+                    workingDirectory = URL(fileURLWithPath: directory, isDirectory: true)
+                }
+                var values = await environment.base()
+                try stillCurrent()
+                var secrets: [String] = []
+                for item in record.environment {
+                    if item.secret {
+                        guard let value = secret(item.name) else { throw MCPError.missingSecret(item.name) }
+                        values[item.name] = value
+                        secrets.append(value)
+                    } else if let value = item.value { values[item.name] = value }
+                }
+                transport = MCPStdioTransport(launch: MCPStdioLaunch(executable: executable, arguments: arguments,
+                                                                     environment: values, directory: workingDirectory,
+                                                                     secrets: secrets))
+                // A first `npx -y` or `uvx` run downloads the server.
+                timeout = 90
+            case .http(let address):
+                let sendsSecrets = record.headers.contains(where: \.secret)
+                guard SourceCredentialPolicy.problem(record.transport, sendsSecrets: sendsSecrets) == nil,
+                      let url = URL(string: address) else { throw MCPError.insecureURL }
+                var headers: [String: String] = [:]
+                for item in record.headers {
+                    if item.secret {
+                        guard let value = secret("header." + item.name) else { throw MCPError.missingSecret(Self.displayName("header." + item.name)) }
+                        headers[item.name] = value
+                    } else if let value = item.value { headers[item.name] = value }
+                }
+                transport = MCPHTTPTransport(url: url, headers: headers, session: session)
+                timeout = 20
+            }
         }
         try stillCurrent()
         // Server text is masked with this source's values when decoded.
-        let client = MCPClient(transport: transport, mask: mask(record.id))
+        let client = MCPClient(transport: transport, mask: mask(record.id),
+                               gmail: record.service == .gmail, googleCalendar: record.service == .googleCalendar)
         // A failed connect retires its own transport; nobody waits for it to close.
         try await client.connect(timeout: timeout)
         return client
@@ -702,6 +800,8 @@ final class SourcesController: ObservableObject {
         bump(id)
         validated[id] = nil
         invalidateLiveStatus(id)
+        credentials.cancel(id)
+        masks[id] = nil
         connecting.removeValue(forKey: id)?.cancel()
         guard let client = clients.removeValue(forKey: id) else { return }
         await client.close()
@@ -739,6 +839,7 @@ final class SourcesController: ObservableObject {
             validated[id] = nil
             if statuses[id] == .connecting { statuses[id] = .notChecked }
             invalidateLiveStatus(id)
+            credentials.cancel(id)
             connecting.removeValue(forKey: id)?.cancel()
             if let client = clients.removeValue(forKey: id) { closing.append(client) }
         }
@@ -749,7 +850,7 @@ final class SourcesController: ObservableObject {
 
     private func scheduleIdleStop() {
         guard idle == nil else { return }
-        idle = Task { @MainActor [weak self] in
+        idle = Task.detached { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
                 guard let self else { return }
@@ -783,7 +884,8 @@ final class SourcesController: ObservableObject {
                 while used.contains(id) { id = String(id.prefix(60)) + "_\(suffix)"; suffix += 1 }
                 used.insert(id)
                 return .init(id: id, sourceID: record.id, sourceName: record.name, tool: tool.name,
-                             signature: tool.signature, description: tool.description)
+                             signature: tool.signature, description: tool.description,
+                             transient: record.service == .slack && tool.name == "search_messages")
             }
             for tool in record.queryTools {
                 let item = entry(tool)
@@ -791,7 +893,7 @@ final class SourcesController: ObservableObject {
                 tools.append(item)
             }
             for tool in record.sendTools {
-                sends.append(.init(tool: entry(tool), pin: tool.pinHash, generation: generation(record.id)))
+                sends.append(.init(tool: entry(tool), pin: tool.pinHash, generation: generation(record.id), service: record.service))
             }
         }
         guard !tools.isEmpty || !sends.isEmpty else { return nil }
@@ -802,6 +904,19 @@ final class SourcesController: ObservableObject {
             return try await self.callRead(sourceID: tool.sourceID, tool: tool.tool, arguments: arguments)
         }
         catalog.sends = sends
+        catalog.slackDestination = { [weak self] item, channel in
+            let id = item.tool.sourceID
+            guard let self, item.service == .slack, self.record(id)?.service == .slack,
+                  self.isCurrent(id, item.generation),
+                  self.record(id)?.sendTools.contains(where: { $0.pinHash == item.pin }) == true else {
+                throw MCPError.notAllowed
+            }
+            let client = try await self.client(for: id, generation: item.generation)
+            let lease = self.lease(id)
+            let destination = try await client.slackDestination(channel, lease: lease)
+            guard lease.isValid, self.isCurrent(id, item.generation) else { throw MCPError.notAllowed }
+            return self.mask(id).text(destination)
+        }
         catalog.send = { [weak self] item, arguments in
             guard let self else { throw MCPError.notConnected }
             return try await self.sendConfirmed(item, arguments: arguments)
@@ -815,7 +930,7 @@ final class SourcesController: ObservableObject {
         let id = item.tool.sourceID
         let name = item.tool.tool
         guard isEnabled, isCurrent(id, item.generation),
-              let action = ConnectorAction(name: name), action != .download, action.accepts(arguments),
+              item.service == record(id)?.service, item.accepts(arguments),
               record(id)?.sendTools.contains(where: { $0.name == name && $0.pinHash == item.pin }) == true else {
             throw MCPError.notAllowed
         }
@@ -846,7 +961,7 @@ final class SourcesController: ObservableObject {
                 : readyStatus(current, proof: .worked("Works"))
             return result
         } catch {
-            if isCurrent(sourceID, generation), !Task.isCancelled {
+            if !(error is ConnectorActionDeclined), isCurrent(sourceID, generation), !Task.isCancelled {
                 switch error as? MCPError {
                 case .cancelled: break
                 case .notAllowed: statuses[sourceID] = .notChecked

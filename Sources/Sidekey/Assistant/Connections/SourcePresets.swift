@@ -1,7 +1,6 @@
 import Foundation
 
-/// Service tiles in Add source: the easiest route that exists today without
-/// Whytap servers (plan §1.1). Browser sign-in (OAuth) is a later iteration.
+/// Read-only token setups. ConnectorService handles browser sign-in.
 enum SourcePreset: String, CaseIterable, Identifiable, Sendable {
     case github, jira
 

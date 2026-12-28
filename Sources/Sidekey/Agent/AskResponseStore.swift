@@ -234,6 +234,10 @@ final class AskResponseStore: ObservableObject {
                     isErrorRetryable = false
                     status = .ready
                 }
+                // Declining one Google read can cancel sibling requests
+                // while their cards are queued. Retire them after checking
+                // for an outstanding approval above, before the UI completes.
+                denyAllPending()
                 streamCompleted = true
                 onCompletionEvent()
             case .error(let code, let message, let retryable):

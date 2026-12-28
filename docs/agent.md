@@ -45,9 +45,47 @@ answering. It can still see the screen when your question requires it.
 ## Connectors
 
 Open **Settings → Features → Agent → Connectors** to see what the Agent can
-search. Choose **Add connector** for GitHub, Jira, a folder on this Mac or an
-MCP server. You can import a compatible server from a coding client. Whytap
-needs its own access to the service, even if you're signed in elsewhere.
+search. Choose **Add connector** and select a service. Whytap needs its
+own access even if you are signed in elsewhere. **Back** returns one level.
+**Cancel** closes the service list. Escape follows the visible button.
+
+If your account is in another browser, choose it in **Browser** before
+connecting. Setup links and sign-in use that browser until you close the
+sheet. Your Mac keeps its default browser. Click Whytap in the Dock to
+return to the same step, including the Google file picker.
+
+| Service | How to connect | What you can ask for |
+| --- | --- | --- |
+| Gmail | Click **Connect**, choose your Google Desktop client JSON and sign in with the Google account that created the client | Search threads, read mail and send plain-text email with explicit recipients |
+| Google Calendar | Click **Connect**, choose your Google Desktop client JSON and sign in separately | Read events and check availability |
+| Slack | Copy the manifest, create an internal app from it in your workspace, paste its public Client ID and sign in | Search, read threads and send a message to an existing conversation |
+| Telegram | Use **Copy prompt** with Claude Code or Codex, or choose **Set up manually** | Read chats and send messages or files if the server supports them |
+| Notion | Click **Connect** and choose your workspace in the browser | Search, read and create a single page in a parent page or data source |
+| Linear | Click **Connect** and authorize Linear in your browser | Find issues, projects and teams, or create an issue |
+| Jira Cloud | Sign in with Atlassian | Search and create issues. The separate API-token option remains read-only |
+| GitHub | Use your GitHub CLI login or a fine-grained token | Read issues, pull requests and code |
+
+If you need a Google client, click **Get JSON from Google** in the file
+picker. In [Personal mode](https://developers.google.com/workspace/guides/configure-mcp-servers),
+create a Desktop app for an AI-powered agent. Download the JSON and select
+it in the picker. When Google asks, choose the account that created this
+client. A different account can cause a `client_user_mismatch` error.
+Keep the file private.
+
+Slack requires permission to install an internal app in your workspace.
+**Details** shows the redirect address, permissions and optional account
+label. Before sending, Whytap shows the Slack destination name and ID.
+For Notion or Linear, right-click the service and choose **Connect with
+account label** to name the connection. The Agent can see these labels.
+
+Choose **Custom MCP server** to enter a command or server address.
+Local commands run with your Mac permissions. Check the command before
+connecting. Existing connections keep their settings.
+Review the [data sent to your model](privacy.md) before connecting.
+
+Your browser may request permission to send or create items. Whytap starts
+with read access even when the service grants more. To change accounts,
+remove the connection and sign in again.
 
 For a custom connector, choose **Copy prompt** and paste it into Claude Code
 or Codex. If the [Whytap plugin](customization/app-control.md#propose-an-agent-connector)
@@ -67,11 +105,15 @@ Choose access on each connector's row.
 - **Read only** lets the Agent search and read without asking each time.
   New connections start here. Previously enabled connectors also start
   here, and disabled ones stay off.
-- **Ask before sending** is available for compatible Telegram servers.
-  The Agent can list chats, read and search messages, and download media
-  without asking. For each message or file, Whytap shows the recipient
-  and the text or file for your approval. Turning off **Allow file edits
-  and commands** limits the Agent to reads.
+- **Ask before sending** allows one outgoing action per request on
+  supported connectors. Review the destination and exact content. Press
+  **⌥Y** to approve it once or **⌥N** to decline. Google may ask again.
+  Telegram media downloads are also available in this mode.
+  Turning off **Allow file edits and commands** limits the Agent to reads.
+
+If an action is unconfirmed, check the service before repeating it.
+For example, ask “Create an issue in Linear for the Mobile team titled
+Fix the sign-in button.” Verify the team and title before approving.
 
 Whytap applies your choice when the server changes its tools. Use the
 **…** menu on the row to check the connection, change saved credentials
@@ -80,8 +122,8 @@ or remove the connector.
 Once both Telegram and GitHub are connected, press **Right Command** and ask
 “Which fixes did we announce in the release chat, and which ones merged on
 GitHub?” The Agent can compare results from several services in one answer.
-Results go to your selected model. A question that reads only Telegram can
-also send through that same connector with your approval. A question that
+Results go to your selected model. After reading one service the Agent can
+act only through that connector with your approval. A question that
 combines sources can only return an answer. After a connector returns
 content, the next question starts fresh. Include the topic again in follow-ups.
 
@@ -106,7 +148,7 @@ take images.
 Whytap Agent can read files and web pages without asking. When an action
 needs approval, a card in the island shows the file and proposed change,
 the command and working directory, the Whytap setting to change, or the
-recipient and content of a Telegram message or file.
+destination and content of a message, file, page or issue.
 
 Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
 app, and the card does not take your keyboard. Clicking the keycaps does the
@@ -128,7 +170,7 @@ settings normally ask.
 **Settings → Features → Agent → Bypass mode** is off by default. The switch
 appears when **Allow file edits and commands** is on. Turning on Bypass lets
 the Agent edit files and run commands without showing its usual action
-cards. Telegram connectors still ask before each send. Case keeps its own
+cards. Connectors still ask before each outgoing action. Case keeps its own
 access rules and always asks before deleting projects.
 
 ## Answers and actions

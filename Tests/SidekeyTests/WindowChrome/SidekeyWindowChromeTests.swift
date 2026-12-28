@@ -138,23 +138,23 @@ final class SidekeyWindowChromeTests: XCTestCase {
         }
     }
 
-    func test_hoverOpenedWindowsUseFullscreenOverlayPolicy() throws {
+    func test_hoverOpenedWindowsUseTheirFullscreenPolicies() throws {
         let root = try projectRoot()
-        let relativePaths = [
-            "Sources/Sidekey/Settings/SettingsWindowController.swift",
-            "Sources/Sidekey/HelpWindowController.swift",
-            "Sources/Sidekey/WindowChrome/SidekeyQuitConfirmationController.swift"
+        let policies = [
+            ("Sources/Sidekey/Settings/SettingsWindowController.swift", "configureSettingsPolicy"),
+            ("Sources/Sidekey/HelpWindowController.swift", "configureHoverOverlayPolicy"),
+            ("Sources/Sidekey/WindowChrome/SidekeyQuitConfirmationController.swift", "configureHoverOverlayPolicy")
         ]
 
-        for relativePath in relativePaths {
+        for (relativePath, policy) in policies {
             let source = try String(
                 contentsOf: root.appendingPathComponent(relativePath),
                 encoding: .utf8
             )
 
             XCTAssertTrue(
-                source.contains("SidekeyWindowChrome.configureHoverOverlayPolicy(window)"),
-                "\(relativePath) should use the shared hover overlay fullscreen policy."
+                source.contains("SidekeyWindowChrome.\(policy)(window)"),
+                "\(relativePath) should use \(policy)."
             )
             XCTAssertFalse(
                 source.contains("window.level = .floating"),

@@ -25,7 +25,7 @@ final class SettingsWindowControllerTests: XCTestCase {
         XCTAssertEqual(window?.backgroundColor, .clear)
         XCTAssertFalse(window?.isOpaque ?? true)
         XCTAssertFalse(window?.hasShadow ?? true)
-        XCTAssertEqual(window?.level.rawValue, NSWindow.Level.statusBar.rawValue)
+        XCTAssertEqual(window?.level.rawValue, NSWindow.Level.normal.rawValue)
         XCTAssertTrue(window?.collectionBehavior.contains(.canJoinAllSpaces) ?? false)
         XCTAssertFalse(window?.collectionBehavior.contains(.stationary) ?? true)
         XCTAssertFalse(window?.collectionBehavior.contains(.ignoresCycle) ?? true)
@@ -33,6 +33,90 @@ final class SettingsWindowControllerTests: XCTestCase {
         XCTAssertFalse(window?.collectionBehavior.contains(.fullScreenNone) ?? true)
         // Reuse the same window across menu activations.
         XCTAssertFalse(window?.isReleasedWhenClosed ?? true)
+    }
+
+    func testDockMembershipLastsUntilBothSettingsAndOnboardingAreClosed() throws {
+        var windows = AppDelegate.AppSwitcherWindows()
+        let controller = SettingsWindowController(inAppSwitcher: { windows.settings = $0 })
+        let window = try XCTUnwrap(controller.window)
+        defer { window.orderOut(nil) }
+        // Titled windows snap back on screen. Keep this one transparent and
+        // borderless so AppKit can order it in again for the second close.
+        window.styleMask = .borderless
+        func closeVisit() {
+            window.orderOut(nil)
+            XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+            XCTAssertTrue(window.delegate === controller)
+            controller.close()
+        }
+        XCTAssertEqual(windows.activationPolicy, .accessory, "The controller is constructed at launch")
+
+        windows.onboarding = true
+        XCTAssertEqual(windows.activationPolicy, .regular)
+        controller.show(tab: .hotkeys)
+        windows.onboarding = false
+        XCTAssertEqual(windows.activationPolicy, .regular)
+        closeVisit()
+        XCTAssertEqual(windows.activationPolicy, .accessory)
+
+        controller.show(tab: .hotkeys)
+        XCTAssertEqual(windows.activationPolicy, .regular)
+        windows.onboarding = true
+        closeVisit()
+        XCTAssertFalse(windows.settings)
+        XCTAssertEqual(windows.activationPolicy, .regular)
+        windows.onboarding = false
+        XCTAssertEqual(windows.activationPolicy, .accessory)
+    }
+
+    func testDockReopenKeepsCurrentSettingsVisitAndContent() throws {
+        var membership: [Bool] = []
+        let controller = SettingsWindowController(inAppSwitcher: { membership.append($0) })
+        controller.show(tab: .hotkeys)
+        let window = try XCTUnwrap(controller.window)
+        let content = try XCTUnwrap(window.contentViewController)
+        window.orderOut(nil)
+        XCTAssertEqual(membership, [true])
+        controller.bringForward()
+
+        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(window === controller.window)
+        XCTAssertTrue(content === window.contentViewController)
+        XCTAssertEqual(controller.selectedTab, .hotkeys)
+        XCTAssertEqual(membership, [true], "Reopen must not start another visit")
+        controller.close()
+        XCTAssertEqual(membership, [true, false])
+    }
+
+    func testDockReopenRestoresMinimizedSettingsAndTargetsTheActiveSheet() {
+        // AppKit does not attach real sheets to offscreen test windows.
+        final class Window: NSWindow {
+            var minimized = false
+            var sheetToShow: NSWindow?
+            var orderedFront = false
+            var requestedKey = false
+            override var isMiniaturized: Bool { minimized }
+            override var attachedSheet: NSWindow? { sheetToShow }
+            override func deminiaturize(_ sender: Any?) { minimized = false }
+            override func orderFront(_ sender: Any?) { orderedFront = true }
+            override func makeKeyAndOrderFront(_ sender: Any?) { requestedKey = true }
+        }
+        let controller = SettingsWindowController()
+        let window = Window()
+        let sheet = Window()
+        let nestedSheet = Window()
+        controller.window = window
+        window.minimized = true
+        window.sheetToShow = sheet
+        sheet.sheetToShow = nestedSheet
+        controller.bringForward()
+
+        XCTAssertFalse(window.minimized)
+        XCTAssertTrue(window.orderedFront)
+        XCTAssertTrue(sheet.orderedFront)
+        XCTAssertFalse(window.requestedKey)
+        XCTAssertFalse(sheet.requestedKey)
+        XCTAssertTrue(nestedSheet.requestedKey)
     }
 
     func test_window_controller_opens_features_by_default() {
@@ -50,6 +134,7 @@ final class SettingsWindowControllerTests: XCTestCase {
 
         controller.show(tab: .apiAndModels, feature: .dropSmart)
 
+        XCTAssertEqual(controller.window?.level, NSWindow.Level.normal)
         XCTAssertEqual(controller.selectedTab, .apiAndModels)
         XCTAssertTrue(published.contains(.dropSmart), "published: \(published)")
         subscription.cancel()

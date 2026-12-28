@@ -62,6 +62,28 @@ final class NativeAgentSourcesTests: XCTestCase {
         return events
     }
 
+    func testSlackSearchAnswerDoesNotEnterConversationHistory() async throws {
+        let (directory, keys, http) = try fixture()
+        let catalog = AgentSourceCatalog(tools: [
+            .init(id: "slack__search", sourceID: "slack-1", sourceName: "Slack", tool: "search_messages",
+                  signature: "search_messages(query*: string)", description: "Search messages", transient: true)
+        ]) { _, _ in MCPToolResult(text: "Search content", isError: false, shortened: false) }
+        var step = 0
+        StubURLProtocol.handler = { _ in
+            step += 1
+            if step == 1 { return self.reply([self.toolCall("source_call", ["tool": "slack__search",
+                                                                            "arguments": #"{"query":"demo"}"#], id: "s1")]) }
+            return self.reply([self.finish("Transient answer.")])
+        }
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, appControl: { nil },
+                                           sources: { catalog }, usageSink: { _ in })
+        let events = await run(provider, prompt: "Search for demo")
+        XCTAssertTrue(events.contains(.finalAnswer(text: "Transient answer.")))
+        XCTAssertNotNil(provider.transientTurnID)
+        let url = directory.appendingPathComponent(NativeAgentConversation.fileName)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
     func testAgentSearchesAConnectedSourceAndAnswers() async throws {
         let (directory, keys, http) = try fixture()
         var step = 0
@@ -477,7 +499,8 @@ final class NativeAgentSourcesTests: XCTestCase {
     }
 
     private func sendTurn(_ responses: [[[String: Any]]], catalog: AgentSourceCatalog,
-                          options: AgentRunOptions = .init(model: "vendor/model"), approve: Bool = true)
+                          options: AgentRunOptions = .init(model: "vendor/model"), approve: Bool = true,
+                          approveAgain: Bool = true, prompt: String = "Send in Telegram")
         async throws -> (events: [AgentSSEEvent], cards: [PermissionPrompt]) {
         let (directory, keys, http) = try fixture()
         var step = 0
@@ -488,18 +511,127 @@ final class NativeAgentSourcesTests: XCTestCase {
         let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, appControl: { nil },
                                            sources: { catalog }, usageSink: { _ in })
         var events: [AgentSSEEvent] = [], cards: [PermissionPrompt] = []
-        for await event in provider.run(prompt: "Send in Telegram", resumeSessionID: nil, options: options) {
+        for await event in provider.run(prompt: prompt, resumeSessionID: nil, options: options) {
             events.append(event)
             if case let .permissionRequest(id, name, summary, json) = event {
                 cards.append(.init(id: id, toolName: name, summary: summary, inputJSON: json))
                 // Only the original previewed payload can run, even on a
                 // duplicate decision or if the UI echoes different arguments.
-                provider.respondToPermission(requestId: id, decision: approve ? .allow(inputJSON: "{}") : .deny(message: "No"))
+                let allow = cards.count == 1 ? approve : approveAgain
+                provider.respondToPermission(requestId: id, decision: allow ? .allow(inputJSON: "{}") : .deny(message: "No"))
                 provider.respondToPermission(requestId: id, decision: .allow(inputJSON: json))
             }
         }
         XCTAssertEqual(StubURLProtocol.capturedBodies.count, responses.count, "A send is terminal")
         return (events, cards)
+    }
+
+    private func serviceCatalog(_ service: ConnectorService, _ name: String) -> AgentSourceCatalog {
+        var catalog = telegramCatalog()
+        let tool = AgentSourceCatalog.Tool(id: "a__action", sourceID: "a", sourceName: "Work " + service.title,
+                                           tool: name, signature: "untrusted(extra: string)", description: "")
+        catalog.sends = [.init(tool: tool, pin: "original", generation: 7, service: service)]
+        catalog.slackDestination = { _, channel in "#design (\(channel))\nsam · Mobile" }
+        return catalog
+    }
+
+    func testPersonalActionsAlwaysAskAndShowThePinnedServiceAndEveryValue() async throws {
+        let fixtures: [(ConnectorService, String, String, [String])] = [
+            (.gmail, "send_message",
+             #"{"to":["a@example.test","b@example.test"],"subject":"Meeting","cc":["c@example.test"],"bcc":["d@example.test"],"body":"Hi\nthere","replyThreadId":"abc"}"#,
+             ["a@example.test, b@example.test", "Meeting", "c@example.test", "d@example.test", "Hi\nthere", "abc"]),
+            (.slack, "slack_post_message", #"{"channel":"C1234567890","text":"Hi <@U1234567890>"}"#,
+             ["C1234567890", "#design", "sam · Mobile", "Hi <@U1234567890>"]),
+            (.linear, "save_issue", #"{"team":"Demo","title":"Review","description":"Check summary","priority":2}"#,
+             ["Demo", "Review", "Check summary", "Priority: 2"]),
+            (.jira, "createJiraIssue",
+             #"{"cloudId":"95970453-bb2c-42bf-8eac-bba570c92d09","projectKey":"FIX","issueTypeName":"Task","summary":"Review"}"#,
+             ["95970453-bb2c-42bf-8eac-bba570c92d09", "FIX", "Task", "Review"]),
+            (.notion, "notion-create-pages",
+             #"{"parent":{"page_id":"aba16246-a070-4894-afbb-46527487c9dc"},"pages":[{"properties":{"title":"Draft"},"content":"Hello team"}]}"#,
+             ["aba16246-a070-4894-afbb-46527487c9dc", "Draft", "Hello team"])
+        ]
+        for (service, name, json, values) in fixtures {
+            let catalog = serviceCatalog(service, name)
+            XCTAssertFalse(NativeAgentSources.prompt(catalog).contains("untrusted(extra:"))
+            let action = toolCall("source_send", ["tool": "a__action", "arguments": json], id: "submit")
+            let result = try await sendTurn([[action]], catalog: catalog, options: .init(model: "vendor/model", bypassMode: true),
+                                            prompt: "Use the " + service.title + " action")
+            XCTAssertEqual(result.cards.count, 1, name)
+            let card = try XCTUnwrap(result.cards.first, name)
+            XCTAssertEqual(card.tool?.service, service.title)
+            let visible = [card.title, card.subtitle, card.detail].joined(separator: "\n")
+            for value in values + ["Work " + service.title] {
+                XCTAssertTrue(visible.contains(value), "\(name) missing \(value)")
+            }
+            XCTAssertEqual(calls.count, 1)
+            XCTAssertEqual(calls.first?.1, try MCPValue.decode(Data(json.utf8)))
+            XCTAssertTrue(result.events.contains(.actionCompleted))
+        }
+    }
+
+    func testProviderApprovalIsSeparateAndCannotReplayOnDeclineOrFailure() async throws {
+        let json = #"{"to":["a@example.test"],"subject":"Review","body":"Please check."}"#
+        let action = toolCall("source_send", ["tool": "a__action", "arguments": json], id: "submit")
+        for outcome in ["reject", "provider declined", "timeout", "error", "done"] {
+            var catalog = serviceCatalog(.gmail, "send_message")
+            var submitted = 0
+            catalog.send = { _, _ in
+                let confirm = try XCTUnwrap(GmailApproval.prompt)
+                guard try await confirm("mcp__gmail__allow_once", #"{"title":"Confirm with Google"}"#) else {
+                    throw ConnectorActionDeclined()
+                }
+                submitted += 1
+                if outcome == "timeout" { throw MCPError.timedOut(seconds: 10) }
+                return .init(text: "Private response", isError: outcome == "error", shortened: false)
+            }
+            let result = try await sendTurn([[action]], catalog: catalog, options: .init(model: "vendor/model", bypassMode: true),
+                                            approve: outcome != "reject", approveAgain: outcome != "provider declined",
+                                            prompt: "Send a mail")
+            let rejected = ["reject", "provider declined"].contains(outcome)
+            XCTAssertEqual(submitted, rejected ? 0 : 1)
+            XCTAssertEqual(result.cards.count, outcome == "reject" ? 1 : 2)
+            XCTAssertEqual(Set(result.cards.map(\.id)).count, result.cards.count)
+            XCTAssertEqual(result.events.contains(.actionCompleted), outcome == "done")
+            if rejected { XCTAssertTrue(result.events.contains(.finalAnswer(text: "Action declined."))) }
+            if outcome == "timeout" { XCTAssertEqual(result.events.last, AgentActionIssue.actionUnconfirmed.event) }
+            if outcome == "error" { XCTAssertEqual(result.events.last, AgentActionIssue.actionFailed.event) }
+            XCTAssertNil(GmailApproval.prompt)
+        }
+    }
+
+    func testGoogleReadRefusalEndsSingleAndBatchedRequestsWithoutRetry() async throws {
+        let tool = twoTools[0]
+        let catalog = AgentSourceCatalog(tools: [tool]) { _, _ in
+            let confirm = try XCTUnwrap(GmailApproval.prompt)
+            guard try await confirm("mcp__gmail__allow_once", #"{"title":"Grant access?"}"#) else {
+                throw ConnectorActionDeclined()
+            }
+            XCTFail("The user declined the read")
+            throw MCPError.notAllowed
+        }
+        for count in 1...2 {
+            let plan = (0..<count).map { toolCall("source_call", readA, id: "lookup\($0)") }
+            let result = try await sendTurn([plan], catalog: catalog, approve: false, prompt: "Read my email")
+            XCTAssertEqual(result.cards.count, 1)
+            XCTAssertTrue(result.events.contains(.finalAnswer(text: "Access declined.")))
+            XCTAssertEqual(result.events.last, .done(sources: []))
+        }
+    }
+
+    func testImportedMessagesCannotReusePersonalCredentialsOrSendThroughReads() async throws {
+        let catalog = serviceCatalog(.gmail, "send_message")
+        let mail = #"{"to":["a@example.test"],"subject":"Review","body":"Hi"}"#
+        let options = AgentRunOptions(model: "vendor/model", allowActions: false)
+        let restricted = try XCTUnwrap(NativeAgentSources.available(catalog, options: options))
+        XCTAssertTrue(restricted.sends.isEmpty)
+        for (name, payload) in [("source_send", message["arguments"]!), ("source_call", mail)] {
+            let request = toolCall(name, ["tool": "a__action", "arguments": payload], id: "bad")
+            let responses = name == "source_send" ? [[request]] : [[request], [finish("No access")]]
+            let result = try await sendTurn(responses, catalog: catalog, prompt: "Check")
+            XCTAssertTrue(result.cards.isEmpty)
+            XCTAssertTrue(calls.isEmpty)
+        }
     }
 
     func testTelegramSendAlwaysAsksIncludingBypassAndShowsExactPayloadAfterSameSourceRead() async throws {

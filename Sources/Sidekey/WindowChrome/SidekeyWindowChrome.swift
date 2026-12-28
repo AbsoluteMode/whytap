@@ -24,12 +24,17 @@ enum SidekeyWindowChrome {
         window.standardWindowButton(.zoomButton)?.isHidden = false
     }
 
+    /// Settings opens in the current Space, including a full-screen Space.
+    /// Let other apps come to the front for browser sign-in and setup.
+    @MainActor
+    static func configureSettingsPolicy(_ window: NSWindow) {
+        window.level = .normal
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    }
+
     @MainActor
     static func configureHoverOverlayPolicy(_ window: NSWindow) {
-        // Windows opened from the hover island are part of the app's
-        // overlay surface, not normal document windows. Match the
-        // clipboard/history layer so they stay visible from another
-        // app's full-screen Space, while onboarding deliberately opts out.
+        // Dedicated overlays share the clipboard and history layer.
         window.level = .statusBar
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     }

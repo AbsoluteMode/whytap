@@ -9,7 +9,8 @@ struct ApprovalFields {
         "action", "operation", "audience", "permission", "role", "access", "anyone at company", "visibility",
         "delete", "permanent", "overwrite", "replace all", "recursive", "force", "public",
         "from", "from address", "to", "recipient", "recipients", "channel", "cc", "bcc", "user email",
-        "repository full name", "project key", "project id", "branch", "head", "base", "name", "filename", "path", "url",
+        "connector", "team", "project", "cloud id", "parent", "repository full name", "project key", "project id",
+        "branch", "head", "base", "name", "filename", "path", "url",
         "start date", "start time", "end date", "end time", "timezone str", "attendees",
         "assignee", "priority", "due date", "notify", "attachments", "attachment files", "attachment urls"
     ]
@@ -18,7 +19,10 @@ struct ApprovalFields {
         "timezone str": "Time zone", "repository full name": "Repository", "from address": "From",
         "attachment urls": "Attachment URLs", "attachment files": "Attachments", "mime type": "MIME type",
         "body ru": "Text (RU)", "body en": "Text (EN)", "title en": "Title (EN)", "title ru": "Title (RU)",
-        "cwd": "Working directory", "argv": "Arguments", "args": "Arguments"
+        "cwd": "Working directory", "argv": "Arguments", "args": "Arguments",
+        "cloud id": "Cloud ID", "page id": "Page ID", "data source id": "Data source ID",
+        "assignee account id": "Assignee account ID", "reply thread id": "Reply thread ID",
+        "reply to message id": "Reply to message ID"
     ]
 
     mutating func take(_ keys: [String]) -> String? {

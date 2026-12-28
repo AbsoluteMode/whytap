@@ -178,7 +178,8 @@ the same one-time approval as for meetings to change the speech profile.
 characters each; Vocab holds 1,000. A term already there in any letter case
 is `existing` with its saved spelling. Each speech route sends the part of
 Vocab its model supports, so a saved term is not a promise that a given
-model uses it (On this Mac dictation uses no Vocab).
+model uses it. On this Mac dictation uses spellings with at least three
+non-space characters on the final pass. Retry reads the current list.
 
 `whytap_filler_add` takes `terms` (1–20, at most 50 characters; the list
 holds 100): words Drop removes from dictation, Fast and Smart (`um`, `ну`).

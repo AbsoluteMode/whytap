@@ -639,7 +639,7 @@ final class OnDeviceModelPreparationTests: XCTestCase {
             resolver: FeatureRouteResolver(routing: routing, keys: keys, onDevice: .ready),
             vocab: VocabularyCache(defaults: UserDefaults(suiteName: "vocab.\(UUID().uuidString)")!),
             makeAdapter: { _ in throw AdapterReached() },
-            makeOnDeviceSession: { language in
+            makeOnDeviceSession: { language, _ in
                 onDeviceSessions += 1
                 return OnDeviceTranscriptionSession(
                     audioEngine: CapturingStubAudioSource(captured: Data()),

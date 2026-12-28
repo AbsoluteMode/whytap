@@ -17,7 +17,7 @@ enum VocabularyTransport: Equatable, Sendable {
     /// Terms in the transcription `prompt` or `keywords` (OpenAI and compatible
     /// servers, live and recorded).
     case openAIPrompt
-    /// No vocabulary reaches the model (On this Mac).
+    /// No provider transport. Parakeet applies Vocab locally on the final pass.
     case none
 
     /// The realtime transport of a speech account.

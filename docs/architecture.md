@@ -154,7 +154,11 @@ Voice flow (Drop / dictation):
             It keeps every audio chunk while one preview at a time decodes
             the latest 14 s. The first preview needs 480 ms of audio, then
             each needs 800 ms of new audio, or 1.6 s after a pass over 400 ms.
-            Digital silence alone triggers no preview. Slow inference skips
+            Two unchanged or empty previews with steady frame power also
+            raise the threshold to 1.6 s. Changed text or a twofold change
+            in frame power restores the normal cadence. These thresholds
+            round up to the next audio packet. Digital silence alone triggers
+            no preview. Slow inference skips
             stale windows. Only a changed ending counts as new live text for
             Drop auto-stop.
             On release the session cancels previews and drains the tail while
@@ -166,7 +170,13 @@ Voice flow (Drop / dictation):
             skips audio shorter than 0.3 s. Each decode holds the model
             (acquire/release) through idle eviction or Remove.
             Batch recovery, Retry and agent batch voice use
-            OnDeviceBatchTranscriber and stay on this Mac. FluidAudio's
+            OnDeviceBatchTranscriber and stay on this Mac. Final dictation
+            uses the Vocab snapshot from the start of the take. Each batch
+            request uses its own current snapshot. A biased pass gets a
+            private AsrManager sharing the loaded Core ML models. Previews
+            and local meetings keep using the plain manager.
+            WHY: .project-docs/decisions/2026-12-28-ultra-dictation.md
+            FluidAudio's
             language is a script filter: kept for Latin-script languages,
             none for Cyrillic ones. The loaded model is released after five
             idle minutes. No Costs rows. WHY:
@@ -1809,7 +1819,8 @@ Vocab budget: Vocab is one list of up to 1,000 terms x 50 chars;
   Soniox ~7,000 tokens, OpenAI prompt or keywords ~800 tokens, ElevenLabs
   recorded keyterms unchanged, query terms within 8 KB encoded with `+` as
   %2B (URLComponents.setProviderQuery). Live, recorded, batch recovery and
-  Retry requests all carry it; On this Mac speech recognition does not.
+  Retry requests all carry it. On this Mac dictation uses Vocab for the
+  final pass, including Retry, for terms with at least three non-space characters.
   VocabularyCache posts a change notification and
   an open Vocab editor reloads. WHY:
   .project-docs/decisions/2026-11-23-vocabulary-route-budget.md

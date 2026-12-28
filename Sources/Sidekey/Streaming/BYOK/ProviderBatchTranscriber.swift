@@ -172,7 +172,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
     private let pollInterval: Duration
     private let jobTimeout: Duration
     private let usageSink: (AIUsageEvent) -> Void
-    private let onDevice: any BatchTranscribing
+    private let onDevice: OnDeviceBatchTranscriber
 
     /// `jobTimeout` bounds Soniox polling on the paths without the recovery
     /// deadline (recorder fallback, agent voice) and the retried deletion of
@@ -185,7 +185,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
         pollInterval: Duration = .milliseconds(500),
         jobTimeout: Duration = .seconds(30),
         usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record,
-        onDevice: any BatchTranscribing = OnDeviceBatchTranscriber()
+        onDevice: OnDeviceBatchTranscriber = OnDeviceBatchTranscriber()
     ) {
         self.route = { route().map { Selection(route: $0, usage: nil) } }
         self.terms = terms
@@ -198,7 +198,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
 
     private init(resolvedRoute: @escaping @MainActor @Sendable () -> ResolvedRoute?,
                  vocab: VocabularyCache?, session: URLSession,
-                 pollInterval: Duration, onDevice: any BatchTranscribing,
+                 pollInterval: Duration, onDevice: OnDeviceBatchTranscriber,
                  usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record) {
         self.route = {
             guard let resolved = resolvedRoute(), let route = ProviderBatchRoute.make(for: resolved) else { return nil }
@@ -258,7 +258,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
                 result = try await selfHosted(wav, apiKey: apiKey, endpoint: ProviderBatchRoute.openAIEndpoint,
                                               model: model, language: language, terms: terms, openAI: true)
             case .onDevice:
-                result = try await onDevice.transcribe(audio: audio, language: language)
+                result = try await onDevice.transcribe(audio: audio, language: language, terms: terms)
             }
             let text = result.trimmingCharacters(in: .whitespacesAndNewlines)
             if let context = selection.usage {
@@ -537,7 +537,7 @@ extension ProviderBatchTranscriber {
         vocab: VocabularyCache? = nil,
         session: URLSession = .shared,
         pollInterval: Duration = .milliseconds(500),
-        onDevice: any BatchTranscribing = OnDeviceBatchTranscriber(),
+        onDevice: OnDeviceBatchTranscriber = OnDeviceBatchTranscriber(),
         usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record
     ) -> ProviderBatchTranscriber {
         let take = take ?? .shared
@@ -565,7 +565,7 @@ extension ProviderBatchTranscriber {
         vocab: VocabularyCache? = nil,
         session: URLSession = .shared,
         pollInterval: Duration = .milliseconds(500),
-        onDevice: any BatchTranscribing = OnDeviceBatchTranscriber()
+        onDevice: OnDeviceBatchTranscriber = OnDeviceBatchTranscriber()
     ) -> ProviderBatchTranscriber {
         ProviderBatchTranscriber(
             resolvedRoute: {

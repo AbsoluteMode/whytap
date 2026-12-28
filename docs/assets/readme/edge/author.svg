@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="146" height="46" viewBox="0 0 146 46" fill="none">
+  <style>
+    rect { fill: #f6f5fc; stroke: #dcd8ec; }
+    text { fill: #272379; }
+    .icon { stroke: #6947de; }
+    @media (prefers-color-scheme: dark) {
+      rect { fill: #1b1a29; stroke: #39364e; }
+      text { fill: #f1efff; }
+      .icon { stroke: #b6a2ff; }
+    }
+  </style>
+  <rect x="1" y="1" width="144" height="44" rx="22"/>
+  <!-- Lucide user-round, ISC. See ../tool-icons.LICENSE.txt. -->
+  <g class="icon" transform="translate(18 14) scale(.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="8" r="5" />
+    <path d="M20 21a8 8 0 0 0-16 0" />
+  </g>
+  <text x="44" y="28" font-family="system-ui, sans-serif" font-size="14.5" font-weight="550">Max Butorin</text>
+</svg>

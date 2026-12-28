@@ -103,9 +103,10 @@ Modifier glyphs and their VoiceOver pronunciations live on
   chip — the Tool hotkey hints above the tiles) and `.bare` (loose
   glyphs, an API option with no production callsites today). Both
   still route through `HotkeyHintView`. The Edit legend uses `.graphite`.
-  In the Agent card, holding Option temporarily replaces Deny and Allow
-  with ⌥N and ⌥Y. Use `.flat` to show filled keys without borders
-  inside the second row of buttons. Releasing Option alone decides nothing.
+  In the Agent card, show ⌥N beside Deny and ⌥Y beside Allow even before
+  the user presses a key. Use `.flat` for filled keys without borders.
+  Holding Option highlights the modifier on enabled buttons. Releasing
+  Option alone decides nothing.
 - **Every hotkey must appear in the Help window**
   (`Sources/Sidekey/HelpWindowController.swift`). The Help window
   is the canonical place where the user sees every available

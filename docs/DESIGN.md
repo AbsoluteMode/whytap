@@ -251,9 +251,13 @@ the transcript. The decision stays in the card and clears promptly.
 Use two rows. The first shows the app icon when available, a short
 English label and a chevron if there are details. Clicking anywhere on
 this row reveals the details below the controls. The second row has
-two equal buttons, Deny and Allow. Use a quiet gray fill and a light
-fill with no outlines except for keyboard focus. Hold Option to replace
-the labels with ⌥N and ⌥Y without moving or resizing the buttons.
+two equal buttons with round outer ends and softer corners at the gap.
+Use graphite for Deny and an ice blue to lilac tint for Allow. Keep ⌥N
+and ⌥Y next to their labels in flat keycaps. Only the Option caps light
+up when the modifier is held. Keep each label, key and hit area fixed.
+Hover brightens the face and a soft reflection follows the pointer.
+Pressing reverses the light. Reserve outlines for keyboard focus.
+Reduce Motion keeps hover feedback still. Disabled buttons stay dim.
 Animate the rim when voice confirmation is ready. Reduce Motion keeps
 the rim still.
 

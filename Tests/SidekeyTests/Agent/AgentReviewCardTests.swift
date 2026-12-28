@@ -69,6 +69,27 @@ final class AgentReviewCardTests: XCTestCase {
         XCTAssertTrue(summary.details.contains("1234.56"))
     }
 
+    func testBothButtonsShowTheActionAndItsShortcutBeforeOptionIsPressed() {
+        for allow in [false, true] {
+            let combo = allow ? HotkeyConfiguration.agentAccept : HotkeyConfiguration.agentDecline
+            let idle = ReviewDecisionLabel(allow: allow, optionHeld: false)
+            let held = ReviewDecisionLabel(allow: allow, optionHeld: true)
+            XCTAssertEqual(idle.title, allow ? "Allow" : "Deny")
+            XCTAssertEqual(idle.hint.contents, combo.contents)
+            XCTAssertTrue(idle.hint.highlightedCaps.isEmpty)
+            XCTAssertEqual(held.title, idle.title)
+            XCTAssertEqual(held.hint.contents, combo.contents)
+            XCTAssertEqual(held.hint.highlightedCaps, [.text(HotkeyGlyph.option)])
+
+            let label = NSHostingView(rootView: idle).fittingSize
+            let keys = NSHostingView(rootView: idle.hint).fittingSize
+            XCTAssertGreaterThan(label.width, keys.width + 25)
+            XCTAssertLessThanOrEqual(label.width, 110)
+            XCTAssertLessThanOrEqual(label.height, 32)
+            XCTAssertEqual(NSHostingView(rootView: held).fittingSize, label)
+        }
+    }
+
     func testApprovalHitAreasAndDisclosureStayInsideTheCard() async throws {
         let long = PermissionPrompt(id: "long", toolName: chat.toolName, summary: chat.summary,
             inputJSON: chat.inputJSON.replacingOccurrences(of: "Буду", with: String(repeating: "Много текста. ", count: 90)))
@@ -187,7 +208,8 @@ final class AgentReviewCardTests: XCTestCase {
             try await layout()
             XCTAssertEqual(host.fittingSize.height, size.height, accuracy: 1)
             XCTAssertEqual(result, [])
-            try click(prompt.isComputerAction ? approve : cancel)
+            // A click on the visible letter key chooses the same action as the title.
+            try click(prompt.isComputerAction ? approve : cancel, insetFromRight: allowFrame.width / 2 - 35)
             keys.choose(false, for: ticket)
             XCTAssertEqual(result, [prompt.isComputerAction])
         }

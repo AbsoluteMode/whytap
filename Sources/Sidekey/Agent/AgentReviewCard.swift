@@ -119,7 +119,7 @@ struct AgentReviewCard: View {
         let summary = AgentReviewSummary(prompt)
         let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            // Keep both rows still when the details open or the Option hints appear.
+            // Keep both rows still during disclosure and keyboard feedback.
             VStack(spacing: Layout.gap) {
                 heading(summary, ticket)
                 HStack(spacing: 8) {
@@ -210,31 +210,50 @@ struct AgentReviewCard: View {
     private func decision(_ allow: Bool, _ ticket: UUID) -> some View {
         let action = { keys.choose(allow, for: ticket) }
         let enabled = active && (!allow || keys.armed)
-        let title = allow ? "Allow" : "Deny"
-        let shortcut = allow ? HotkeyConfiguration.agentAccept.contents : HotkeyConfiguration.agentDecline.contents
+        let label = ReviewDecisionLabel(allow: allow, optionHeld: enabled && keys.optionHeld)
         let button = Button(action: action) {
-            Group {
-                if active && keys.optionHeld {
-                    HotkeyHintView(contents: shortcut, style: .flat, size: .regular)
-                        .environment(\.colorScheme, allow ? .light : .dark)
-                        .fixedSize()
-                        .accessibilityHidden(true)
-                } else {
-                    Text(verbatim: title)
-                        .font(.system(size: 13, weight: .semibold))
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: Layout.button)
-            .contentShape(Rectangle())
+            label
+                .frame(maxWidth: .infinity)
+                .frame(height: Layout.button)
+                .contentShape(Rectangle())
         }
         .buttonStyle(ReviewButtonStyle(kind: allow ? .allow : .deny, focused: focus == (allow ? .allow : .deny),
                                        chosen: feedback?.allow == allow))
         .focused($focus, equals: allow ? .allow : .deny)
-        .accessibilityLabel(title)
-        .accessibilityHint(shortcut.map(\.spokenName).joined(separator: " "))
+        .accessibilityLabel(label.title)
+        .accessibilityHint(label.shortcut.map(\.spokenName).joined(separator: " "))
         .disabled(!enabled)
         return target(button, id: .init(approval: ticket.uuidString, affirmative: allow), enabled: enabled, action: action)
+    }
+}
+
+struct ReviewDecisionLabel: View {
+    let allow: Bool
+    let optionHeld: Bool
+
+    var title: String { allow ? "Allow" : "Deny" }
+    var shortcut: [KeycapContent] {
+        allow ? HotkeyConfiguration.agentAccept.contents : HotkeyConfiguration.agentDecline.contents
+    }
+
+    var hint: HotkeyHintView {
+        var hint = HotkeyHintView(contents: shortcut, style: .flat, size: .regular)
+        if optionHeld {
+            hint.highlightedCaps = [.text(HotkeyGlyph.option)]
+            hint.highlightColor = .white
+        }
+        return hint
+    }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Text(verbatim: title)
+                .font(.system(size: 13, weight: .semibold))
+            hint
+                .environment(\.colorScheme, allow ? .light : .dark)
+                .accessibilityHidden(true)
+        }
+        .fixedSize()
     }
 }
 
@@ -246,25 +265,82 @@ private struct ReviewButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.islandHoverNativePressed) private var nativePressed
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hover = false
+    @State private var hoverX: CGFloat?
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = enabled && (nativePressed || configuration.isPressed)
-        let active = enabled && hover
+        let active = enabled && hoverX != nil
         let primary = kind == .allow
-        let fill = primary ? Color(white: pressed ? 0.72 : active ? 1 : 0.92)
-            : Color.white.opacity(pressed ? 0.24 : active ? 0.17 : kind == .heading ? 0 : 0.095)
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let leading: CGFloat = kind == .deny ? 16 : 10
+        let trailing: CGFloat = primary ? 16 : 10
+        let shape = UnevenRoundedRectangle(topLeadingRadius: leading, bottomLeadingRadius: leading,
+                                            bottomTrailingRadius: trailing, topTrailingRadius: trailing)
         configuration.label
-            .foregroundStyle(primary ? Color(white: 0.07) : .white)
-            .background(fill, in: shape)
-            .overlay {
-                if enabled && focused { shape.strokeBorder(.cyan, lineWidth: 2) }
+            .foregroundStyle(primary ? Color(red: 0.09, green: 0.08, blue: 0.18) : .white)
+            .background {
+                if kind == .heading {
+                    shape.fill(.white.opacity(pressed ? 0.24 : active ? 0.17 : 0))
+                } else {
+                    ReviewButtonSurface(shape: shape, primary: primary, hover: active, pressed: pressed,
+                                        reflectionX: active && !reduceMotion ? hoverX : nil)
+                }
             }
-            .opacity(enabled || chosen ? 1 : 0.45)
+            .overlay {
+                if enabled && focused {
+                    shape.strokeBorder(primary ? Color(red: 0.28, green: 0.22, blue: 0.74) : .cyan, lineWidth: 2)
+                }
+            }
+            .compositingGroup()
+            .opacity(enabled || chosen ? 1 : 0.48)
             .focusEffectDisabled()
-            .onHover { hover = $0 }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point):
+                    hoverX = enabled && !reduceMotion && kind != .heading ? point.x.rounded() : 0
+                case .ended:
+                    hoverX = nil
+                }
+            }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: active)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.07), value: pressed)
+    }
+}
+
+private struct ReviewButtonSurface: View {
+    let shape: UnevenRoundedRectangle
+    let primary: Bool
+    let hover: Bool
+    let pressed: Bool
+    let reflectionX: CGFloat?
+
+    var body: some View {
+        let colors = primary
+            ? [Color(red: 0.76, green: 0.89, blue: 1), Color(red: 0.87, green: 0.86, blue: 1),
+               Color(red: 0.80, green: 0.72, blue: 1)]
+            : [Color(red: 0.23, green: 0.24, blue: 0.30), Color(red: 0.17, green: 0.17, blue: 0.22),
+               Color(red: 0.19, green: 0.18, blue: 0.25)]
+        let light = primary ? Color.white : Color(red: 0.52, green: 0.61, blue: 1)
+        shape.fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+            .overlay {
+                shape.fill(LinearGradient(colors: [.white.opacity(pressed ? 0.04 : hover ? 0.22 : 0.13),
+                                                   .clear, .black.opacity(pressed ? 0.28 : 0.08)],
+                                          startPoint: pressed ? .bottom : .top, endPoint: pressed ? .top : .bottom))
+            }
+            .overlay {
+                shape.fill(light.opacity(hover && !pressed ? 0.09 : 0))
+            }
+            .overlay {
+                // The light follows the pointer. The keys and their hit areas never move.
+                if let reflectionX, !pressed {
+                    RadialGradient(colors: [light.opacity(primary ? 0.6 : 0.16), .clear],
+                                   center: .center, startRadius: 0, endRadius: 47)
+                        .frame(width: 94, height: 94)
+                        .position(x: reflectionX, y: -10)
+                        .clipShape(shape)
+                        .allowsHitTesting(false)
+                }
+            }
+            .shadow(color: .black.opacity(pressed ? 0 : 0.18), radius: 1.5, y: 1.5)
     }
 }
 

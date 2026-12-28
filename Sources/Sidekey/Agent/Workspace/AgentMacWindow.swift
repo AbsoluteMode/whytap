@@ -15,6 +15,8 @@ actor AgentMacWindow {
         let value: String?
         let actions: [Op]
         let rect: CGRect?
+        /// A Chromium page. Type into it, do not write its attributes.
+        var typed = false
     }
 
     private let app: AgentMacAccess.App
@@ -98,9 +100,11 @@ actor AgentMacWindow {
             if let focus = observedFocus, let value = focusedValue, visible(focus) {
                 let role = string(focus, kAXRoleAttribute)
                 let actions = available(focus, role: role)
-                if actions.contains(.insert) || actions.contains(.setText) {
+                let typed = isChromiumPage(focus)
+                if actions.contains(.insert) || actions.contains(.setText) || typed {
                     controls["caret"] = Target(node: focus, role: role, name: name(focus),
-                        identifier: string(focus, kAXIdentifierAttribute), value: value, actions: actions, rect: frame(focus))
+                        identifier: string(focus, kAXIdentifierAttribute), value: value, actions: actions, rect: frame(focus),
+                        typed: typed)
                 }
             }
             return try result([], partial: false)
@@ -165,7 +169,8 @@ actor AgentMacWindow {
             // Only retain the pre-edit value to reject a stale replacement.
             let oldText = actions.contains(where: { [.setText, .insert, .enter].contains($0) }) ? read(node, kAXValueAttribute) as? String : nil
             controls[id] = Target(node: node, role: role, name: label, identifier: string(node, kAXIdentifierAttribute),
-                                  value: oldText, actions: actions, rect: display == nil ? nil : frame(node))
+                                  value: oldText, actions: actions, rect: display == nil ? nil : frame(node),
+                                  typed: display != nil && web && editable && isChromium(node))
             var control = AgentMacAccess.Control(id: id, role: role, label: label, text: value,
                                                  actions: actions, truncated: truncated, perform: { [self] action, proposed in
                 try await perform(id, action, proposed)
@@ -189,7 +194,8 @@ actor AgentMacWindow {
         }
         let view = display.map { bounds in
             LiveMacView(bounds: bounds, target: { [self] point in try await reviewTarget(point) },
-                        insert: { [self] value in try await insertAtCaret(value) },
+                        caret: controls["caret"].map { .init(role: $0.role, label: $0.name, identifier: $0.identifier, draft: $0.value) },
+                        insert: { [self] value, beforeReturn in try await insertAtCaret(value, beforeReturn: beforeReturn) },
                         controlsAfterMiss: { [self] in try await controlsAfterMiss() }) { [self] input in
                 try await point(input)
             }
@@ -221,9 +227,14 @@ actor AgentMacWindow {
     }
 
     private func unchanged(_ node: AXUIElement) -> Bool {
-        guard string(node, kAXTitleAttribute, limit: 280) == title else { return false }
-        if display == nil { return true }
-        return document(node) == documentAtInspection && frame(node) == windowFrame && sameFocus()
+        let change: NativeAgentDiagnostics.MacChange?
+        if string(node, kAXTitleAttribute, limit: 280) != title { change = .title }
+        else if display == nil { change = nil }
+        else if document(node) != documentAtInspection { change = .document }
+        else if frame(node) != windowFrame { change = .frame }
+        else { change = focusChange() }
+        if let change { NativeAgentDiagnostics.recordChange(change) }
+        return change == nil
     }
 
     private func frame(_ node: AXUIElement) -> CGRect? {
@@ -444,16 +455,90 @@ actor AgentMacWindow {
         actions.contains(.setText) && (role == kAXTextFieldRole || (role == kAXComboBoxRole && value.isEmpty))
     }
 
-    private func insertAtCaret(_ text: String) async throws {
+    /// Typing and Return are one reviewed action on one field. The caller
+    /// rechecks the user's request between them.
+    // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+    private func insertAtCaret(_ text: String, beforeReturn: (@Sendable () async throws -> Void)?) async throws {
         guard let target = controls["caret"], let value = target.value else {
             throw AgentWorkError.issue("no_focus", "Focus the requested editable field first. No text was entered.")
         }
         guard hasFocus(target.node) else { throw AgentMacAccess.changed }
+        if target.typed {
+            _ = try checked("caret", .enter)
+            guard editing == nil else { throw AgentMacAccess.changed }
+            issued = true
+            try await type(text, into: target, selection: selection)
+        } else {
+            try await write(text, at: target, value: value)
+        }
+        guard let beforeReturn else { return }
+        let entered = read(target.node, kAXValueAttribute) as? String
+        do { try await beforeReturn() }
+        catch AgentWorkError.issue { throw LiveMacTyping.notSent }
+        guard entered != nil, holds(target), read(target.node, kAXValueAttribute) as? String == entered else {
+            throw LiveMacTyping.notSent
+        }
+        try Task.checkCancellation()
+        try pressReturn()
+    }
+
+    /// The bound field is still the one that receives keys.
+    private func holds(_ target: Target) -> Bool {
+        guard let window, let current = focusedWindow(), CFEqual(window, current), owned(target.node),
+              !protected(target.node), hasFocus(target.node),
+              let parent = element(target.node, kAXWindowAttribute) else { return false }
+        return CFEqual(parent, current)
+    }
+
+    private func type(_ text: String, into target: Target, selection: NSRange?) async throws {
+        guard CGPreflightPostEventAccess() else {
+            throw AgentWorkError.issue("post_access", "Check Whytap’s Accessibility permission and the target field.")
+        }
+        try Task.checkCancellation()
+        NativeAgentDiagnostics.recordTyping(.keys)
+        try await LiveMacTyping.enter(text, into: target.value ?? "", selection: selection,
+            ready: { holds(target) },
+            read: { read(target.node, kAXValueAttribute) as? String },
+            post: { DropUnicodeInput.post($0, to: app.pid) },
+            pause: { try await Task.sleep(for: .milliseconds($0)) })
+    }
+
+    private func pressReturn() throws {
+        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Return), keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Return), keyDown: false)
+        else { throw AgentWorkError.unavailable }
+        LiveMacPointer.prepare(down)
+        LiveMacPointer.prepare(up)
+        try LiveMacPointer.post([down, up], to: app.pid)
+    }
+
+    // Chromium names its own node id on every element. The address bar has
+    // it too, so also require a page above the field.
+    private func isChromium(_ node: AXUIElement) -> Bool {
+        var raw: CFTypeRef?
+        return AXUIElementCopyAttributeValue(node, "ChromeAXNodeId" as CFString, &raw) == .success
+    }
+
+    private func isChromiumPage(_ node: AXUIElement) -> Bool {
+        guard isChromium(node) else { return false }
+        var node = node
+        for _ in 0..<64 {
+            guard let parent = element(node, kAXParentAttribute), owned(parent), !CFEqual(parent, node) else { return false }
+            let role = string(parent, kAXRoleAttribute)
+            if role == "AXWebArea" { return true }
+            if role == kAXWindowRole { return false }
+            node = parent
+        }
+        return false
+    }
+
+    private func write(_ text: String, at target: Target, value: String) async throws {
         let result = try Self.inserting(text, into: value, selection: selection)
         // WKWebView advertises AXSelectedText even on a plain input where
         // the write can succeed without changing the value. Send exactly
         // one checked AXValue replacement there, preserving both sides.
         let plainField = Self.useValueWrite(role: target.role, value: value, actions: target.actions)
+        NativeAgentDiagnostics.recordTyping(target.actions.contains(.insert) && !plainField ? .selection : .value)
         if target.actions.contains(.insert) && !plainField {
             try await perform("caret", .insert, text)
             try await confirm(target, action: .insert, text: result)
@@ -491,6 +576,12 @@ actor AgentMacWindow {
         }
         try Task.checkCancellation()
         issued = true
+        // A rich editor in Chromium ignores both writes. Existing text is
+        // still replaced through its value, never by selecting everything.
+        if target.typed, let text, hasFocus(target.node),
+           action == .insert || (action == .setText && LiveMacTyping.plain(target.value ?? "").isEmpty) {
+            return try await type(text, into: target, selection: action == .insert ? selection : nil)
+        }
         let outcome: AXError
         switch action {
         case .focus:
@@ -502,12 +593,7 @@ actor AgentMacWindow {
             guard let text else { throw AgentWorkError.invalid }
             outcome = AXUIElementSetAttributeValue(target.node, kAXSelectedTextAttribute as CFString, text as CFString)
         case .enter:
-            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Return), keyDown: true),
-                  let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Return), keyDown: false)
-            else { throw AgentWorkError.unavailable }
-            LiveMacPointer.prepare(down)
-            LiveMacPointer.prepare(up)
-            try LiveMacPointer.post([down, up], to: app.pid)
+            try pressReturn()
             return
         case .press, .increment, .decrement:
             let op = action == .press ? kAXPressAction : action == .increment ? kAXIncrementAction : kAXDecrementAction
@@ -546,14 +632,17 @@ actor AgentMacWindow {
         return field
     }
 
-    private func sameFocus() -> Bool {
+    private func sameFocus() -> Bool { focusChange() == nil }
+
+    private func focusChange() -> NativeAgentDiagnostics.MacChange? {
         switch (observedFocus, focusedElement()) {
-        case (nil, nil): return true
+        case (nil, nil): return nil
         case let (.some(old), .some(current)):
-            guard CFEqual(old, current), !protected(current) else { return false }
-            guard let focusedValue else { return true }
-            return read(current, kAXValueAttribute) as? String == focusedValue && selection == selectedRange(current)
-        default: return false
+            guard CFEqual(old, current), !protected(current) else { return .focus }
+            guard let focusedValue else { return nil }
+            guard read(current, kAXValueAttribute) as? String == focusedValue else { return .value }
+            return selection == selectedRange(current) ? nil : .selection
+        default: return .focus
         }
     }
 

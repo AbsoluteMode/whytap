@@ -29,9 +29,19 @@ final class AgentActionReceipt {
     private var pending: [String: Bool] = [:]
     var confirmed: Bool { succeeded && !failed && pending.isEmpty }
 
-    func record(success: Bool, action: Bool) {
+    /// A click that was cancelled before it happened is an open step, not a
+    /// failure: the next successful action closes it. An effect that could
+    /// not be verified still fails the whole request.
+    // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+    private static let openStep = "whytap:open-step"
+
+    func record(success: Bool, action: Bool, skipped: Bool = false) {
+        if skipped { pending[Self.openStep] = true; return }
         if !success { failed = true }
-        if action && success { succeeded = true }
+        if action && success {
+            succeeded = true
+            pending[Self.openStep] = nil
+        }
     }
 
     private func start(_ id: String, action: Bool) {

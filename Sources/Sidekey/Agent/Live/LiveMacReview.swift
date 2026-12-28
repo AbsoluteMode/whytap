@@ -20,6 +20,8 @@ enum LiveMacIntent: String, Sendable {
     }
 
     static func decision(action: String, intent: Self?, target: Target?) -> Self? {
+        // Return after typing is always a submission of that text.
+        if action == LiveMacCommand.textPC.rawValue { return intent == .publish ? .publish : .send }
         guard ["click", "press", "enter"].contains(action) else { return nil }
         if let local = target?.submission { return local }
         if let intent, intent != .navigate { return intent }
@@ -63,16 +65,29 @@ extension AgentWorkTurn {
         else if let dict = input as? [String: Any] { data = try JSONSerialization.data(withJSONObject: dict) }
         else { return false }
         guard let args = try? JSONDecoder().decode(AgentFields.self, from: data),
-              let action = args["action"]?.string, ["click", "press", "enter"].contains(action) else { return false }
+              let action = args["action"]?.string else { return false }
+        let types = action == LiveMacCommand.textPC.rawValue && args["enter"]?.bool == true
+        guard types || ["click", "press", "enter"].contains(action) else { return false }
         let bound: AgentMacAccess.Window?
         var target: LiveMacIntent.Target?
         let id = args["id"]?.string
         // The executor awaits the same binding. Let its normal tool-error
         // path report unavailable windows instead of failing the whole turn.
-        if id == nil, action == "click" { bound = try? await pointerBinding?.value }
+        if id == nil, action == "click" || types { bound = try? await pointerBinding?.value }
         else { bound = window }
+        if types, bound == nil {
+            macClickFailure = AgentMacAccess.changed
+            return false
+        }
         if let bound, bound.app == app {
-            if action == "click", let view = bound.view, id == nil || id == view.id, let inspect = view.target {
+            if types {
+                guard let caret = bound.view?.caret else {
+                    // Nothing to approve yet. The executor returns the fields.
+                    macClickFailure = AgentWorkError.issue("no_focus", "Focus the requested editable field first. No text was entered.")
+                    return false
+                }
+                target = caret
+            } else if action == "click", let view = bound.view, id == nil || id == view.id, let inspect = view.target {
                 do {
                     let point = try LiveMacPointer(kind: .click, args: args, bounds: view.bounds)
                     target = try await inspect(point)
@@ -101,7 +116,7 @@ extension AgentWorkTurn {
         var details: [String: String] = ["Confirmation": decision == .publish ? "Publish" : "Send"]
         if let bound, bound.app == app, !bound.title.isEmpty { details["Window"] = bound.title }
         if let target, !target.label.isEmpty { details["Control"] = target.label }
-        if let draft = target?.draft, !draft.isEmpty { details["Draft"] = draft }
+        if let draft = target?.draft, !LiveMacTyping.plain(draft).isEmpty { details[types ? "Already in the field" : "Draft"] = draft }
         macReview = details
         return true
     }

@@ -93,8 +93,12 @@ final class LiveMacPage {
 
     private func binding(_ app: AgentMacAccess.App, _ rect: CGRect) -> AgentMacAccess.Window {
         let focus = activeField
-        let view = LiveMacView(bounds: rect, id: "first", target: pointerReview, insert: { [self] text in
+        let caret = focus.isEmpty ? nil : LiveMacIntent.Target(role: "AXTextField", label: fieldName, draft: field)
+        let view = LiveMacView(bounds: rect, id: "first", target: pointerReview, caret: caret, insert: { [self] text, beforeReturn in
             try await type(text, focus: focus)
+            guard let beforeReturn else { return }
+            do { try await beforeReturn() } catch AgentWorkError.issue { throw LiveMacTyping.notSent }
+            await send()
         }, controlsAfterMiss: { [self] in
             try await read(app, false, rect)
         }) { [self] event in

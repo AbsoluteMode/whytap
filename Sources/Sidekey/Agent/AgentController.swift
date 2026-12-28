@@ -1068,7 +1068,7 @@ final class AgentController: ObservableObject {
             setAgentPhase(.idle)
             state = .idle
         }
-        if responseStore.streamCompleted, phase == .off {
+        if responseStore.streamCompleted, phase == .off || phase == .standby {
             islandAgentFlow?.refreshFromResponseStore()
         }
     }
@@ -1342,6 +1342,7 @@ final class AgentController: ObservableObject {
         prepareHarness()
         // No agent telemetry: nothing about a turn leaves the machine — only
         // audio goes through the user's STT path.
+        liveSession?.endStandby()
         if let liveSession, liveSession.active {
             liveSession.beginTyping()
         } else {

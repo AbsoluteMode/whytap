@@ -116,6 +116,7 @@ struct AgentMacAccess {
         let reviewFailure = turn.macClickFailure
         turn.macClickFailure = nil
         turn.macNavigation = false
+        let reviewed = turn.macReview != nil
         turn.macReview = nil
         let expected = turn.pendingMac
         turn.pendingMac = nil
@@ -177,11 +178,13 @@ struct AgentMacAccess {
             return .init(data: result)
         case .macAction:
             let name = try args.string("action")
-            if name != "click", let reviewFailure { throw reviewFailure }
+            let typing = name == LiveMacCommand.textPC.rawValue
+            if name != "click", !typing, let reviewFailure { throw reviewFailure }
             let live = turn.liveTurn
             let window: Window
             let id: String
-            let typing = name == LiveMacCommand.textPC.rawValue
+            // Typing that ends with Return submits the text.
+            let submits = typing && args["enter"]?.bool == true
             if args["id"] == nil, typing || LiveMacPointer.Kind(rawValue: name) != nil {
                 guard let binding, let live, live.usingMac else { throw Self.changed }
                 window = try await binding.value
@@ -199,21 +202,29 @@ struct AgentMacAccess {
             let issuedAt: ContinuousClock.Instant
             var pointerOrigin: LiveScreenFrame?
             if typing {
-                try args.check(["action", "text"])
+                try args.check(["action", "text", "enter"])
                 let value = try args.string("text", max: 8192)
                 guard let live, let computer = live.computer, let view = window.view, view.id == id,
                       let insert = view.insert, computer.shown != nil else { throw Self.changed }
-                try await live.beforeEffect(waitForSpeech: false)
+                if let reviewFailure {
+                    if case .issue("no_focus", _) = reviewFailure {
+                        try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
+                    }
+                    throw reviewFailure
+                }
+                // Return follows only the text the user has just approved.
+                guard !submits || reviewed else { throw Self.changed }
+                try await live.beforeEffect(waitForSpeech: submits)
                 try turn.validate()
                 guard app == front(), available(), view.bounds == displayBounds(computer.display) else { throw Self.changed }
                 issuedAt = .now
                 do {
-                    try await insert(value)
+                    try await insert(value, submits ? recheck(turn, live: live, app: app) : nil)
                 } catch AgentWorkError.issue("no_focus", let message) {
                     try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
                     throw AgentWorkError.issue("no_focus", message)
                 }
-                live.progress("Text entered · \(app.name)")
+                live.progress((submits ? "Text entered, Return pressed · " : "Text entered · ") + app.name)
                 label = window.title
             } else if let kind = LiveMacPointer.Kind(rawValue: name) {
                 guard let live, let computer = live.computer, let view = window.view, view.id == id,
@@ -227,8 +238,11 @@ struct AgentMacAccess {
                 }
                 try await live.beforeEffect(waitForSpeech: kind != .scroll && !navigation)
                 try turn.validate()
-                guard app == front(), available(), pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds)
-                else { throw Self.changed }
+                guard app == front(), available() else { throw Self.changed }
+                guard pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds) else {
+                    NativeAgentDiagnostics.recordChange(.pixels)
+                    throw Self.changed
+                }
                 issuedAt = .now
                 let x = Int((pointer.point.x - view.bounds.minX).rounded(.down))
                 let y = Int((pointer.point.y - view.bounds.minY).rounded(.down))
@@ -282,10 +296,10 @@ struct AgentMacAccess {
             }
             if let live, live.usingMac {
                 turn.followsDisplay = true
-                if ["click", "right_click", "press", "enter"].contains(name) {
+                if submits || ["click", "right_click", "press", "enter"].contains(name) {
                     turn.macNeedsObservation = true
                     turn.macReminded = false
-                    turn.visualClickAt = ["click", "right_click"].contains(name) && args["id"] == nil ? issuedAt : nil
+                    turn.visualClickAt = (submits || ["click", "right_click"].contains(name)) && args["id"] == nil ? issuedAt : nil
                 }
                 // A frame queued just before the click can arrive after it.
                 // Give the requested change a chance to reach the next step.
@@ -313,6 +327,22 @@ struct AgentMacAccess {
         default: throw AgentWorkError.invalid
         }
     }
+
+    /// The user can speak or switch apps while the text is being typed.
+    private func recheck(_ turn: AgentWorkTurn, live: AgentLiveTurn, app: App) -> @Sendable () async throws -> Void {
+        { @MainActor in
+            try await live.beforeEffect(waitForSpeech: true)
+            try turn.validate()
+            guard app == front(), available() else { throw Self.changed }
+        }
+    }
+
+    /// Codes that prove the step had no effect. `not_sent` leaves the text in
+    /// place, so the request is open rather than done or broken.
+    // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+    nonisolated static let openSteps: Set<String> = [
+        "window_changed", "target_unavailable", "no_focus", "app_changed", "updated_instruction", "not_sent"
+    ]
 
     /// A definite pre-input miss can return fresh choices with the failure.
     /// Uncertain writes and clicks never enter this path.

@@ -20,17 +20,33 @@ enum NativeAgentDiagnostics {
     // The request shape cannot distinguish two whytap calls or tell
     // whether a local edit reached the field. Only log closed enums.
     enum MacAction: String {
-        case click, right_click, scroll, text_pc, set_text, insert, focus, press, enter, increment, decrement, other
+        case click, right_click, scroll, text_pc, text_pc_return, set_text, insert, focus, press, enter, increment, decrement, other
+
+        init(_ args: AgentFields) {
+            let action = Self(rawValue: args["action"]?.string ?? "") ?? .other
+            self = action == .text_pc && args["enter"]?.bool == true ? .text_pc_return : action
+        }
     }
     enum MacOutcome: String {
         case performed, unchanged, no_focus, target_unavailable, window_changed, app_changed, protected
-        case unconfirmed, wrong_display, accessibility, post_access, updated_instruction, cancelled, other
+        case unconfirmed, not_sent, unsupported_text, wrong_display, accessibility, post_access, updated_instruction, cancelled, other
     }
+    /// How text was entered, and what no longer matched the shown window.
+    enum MacTyping: String { case keys, selection, value }
+    enum MacChange: String { case title, document, frame, focus, value, selection, pixels }
     private static let macLog = OSLog(subsystem: "com.rootwise.sidekey", category: "agent.mac")
 
     static func recordMac(_ action: MacAction, outcome: MacOutcome) {
         os_log("action=%{public}@ outcome=%{public}@", log: macLog, type: .default,
                action.rawValue, outcome.rawValue)
+    }
+
+    static func recordTyping(_ method: MacTyping) {
+        os_log("typing=%{public}@", log: macLog, type: .default, method.rawValue)
+    }
+
+    static func recordChange(_ part: MacChange) {
+        os_log("changed=%{public}@", log: macLog, type: .default, part.rawValue)
     }
 
     struct ErrorShape: Codable {

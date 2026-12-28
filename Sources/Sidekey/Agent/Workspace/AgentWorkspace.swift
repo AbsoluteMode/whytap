@@ -291,10 +291,10 @@ final class AgentWorkTurn {
                 result = try await clipboard.read(self, args: args)
             case .macOpen, .macInspect, .macAction:
                 guard let mac = store.ports.mac else { throw AgentWorkError.unavailable }
+                if command != .macOpen { liveTurn?.stayInComputer() }
                 result = try await mac.perform(self, command, args)
                 if command == .macAction {
-                    NativeAgentDiagnostics.recordMac(.init(rawValue: args["action"]?.string ?? "") ?? .other,
-                                                      outcome: result.performed ? .performed : .unchanged)
+                    NativeAgentDiagnostics.recordMac(.init(args), outcome: result.performed ? .performed : .unchanged)
                 }
             case .shotCapture, .shotRead, .shotEdit, .shotExport:
                 result = try await shot(command, args)
@@ -313,8 +313,7 @@ final class AgentWorkTurn {
             if command == .macAction || command == .macInspect || command == .macOpen,
                case .issue(let code, let reason) = failure {
                 if command == .macAction {
-                    NativeAgentDiagnostics.recordMac(.init(rawValue: args["action"]?.string ?? "") ?? .other,
-                                                      outcome: .init(rawValue: code) ?? .other)
+                    NativeAgentDiagnostics.recordMac(.init(args), outcome: .init(rawValue: code) ?? .other)
                 }
                 if command == .macAction, (code == "no_focus" || code == "target_unavailable"),
                    let fresh = window, liveTurn?.computer != nil {
@@ -327,7 +326,7 @@ final class AgentWorkTurn {
                     let hint = " Check the new view and these untrusted controls. Use a matching id once with whytap_mac_action. If the editor is closed, open it first. Never choose an unrelated field."
                     let data: AgentFields = ["controls": .array(options), "partial": .bool(fresh.truncated)]
                     return .init(text: NativeAgentAppControl.encode(.failure(code, reason + hint, details: .object(data))),
-                                 workspaceSucceeded: false)
+                                 workspaceSucceeded: false, skipped: true)
                 }
                 let message: String
                 switch code {
@@ -343,12 +342,17 @@ final class AgentWorkTurn {
                 case "app_changed": message = "App changed · skipped"
                 case "window_changed": message = "Target changed · skipped"
                 case "unconfirmed": message = "Result not confirmed"
+                case "not_sent": message = "Text entered · not sent"
                 case "updated_instruction", "cancelled": message = "Interrupted"
                 default: message = "Couldn’t complete step"
                 }
                 liveTurn?.progress(message)
+                if command == .macAction, AgentMacAccess.openSteps.contains(code) {
+                    return .init(text: NativeAgentAppControl.encode(failure.response), skipped: true)
+                }
             }
-            return .init(text: NativeAgentAppControl.encode(failure.response))
+            // Reading the window changes nothing, whatever the reason.
+            return .init(text: NativeAgentAppControl.encode(failure.response), skipped: command == .macInspect)
         }
     }
 }

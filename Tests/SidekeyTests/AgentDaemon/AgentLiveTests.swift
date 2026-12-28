@@ -41,6 +41,7 @@ final class LiveFixtures: LiveMicrophone {
     var automatic = false
     var badRoute = false
     var micOpens = 0
+    var silence = Duration.seconds(60)
     var next = "Открой Заметки"
 
     func start() throws -> AsyncThrowingStream<Data, Error> {
@@ -67,7 +68,8 @@ final class LiveFixtures: LiveMicrophone {
             automaticControl: { self.automatic },
             submit: { self.heard.append(($0, $1, $2)) },
             cancel: { self.cancelled.append($0) },
-            activity: { self.activity.append($0) }
+            activity: { self.activity.append($0) },
+            computerSilence: silence
         ), screen: screen)
     }
     func begin() { output?.yield(Self.frames(10, amplitude: 4800)) }

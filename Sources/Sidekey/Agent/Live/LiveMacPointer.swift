@@ -11,18 +11,24 @@ struct LiveMacView: Sendable {
     let id: String
     let bounds: CGRect
     let target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
-    let insert: (@Sendable (String) async throws -> Void)?
+    /// The editable field that had the caret in this view, for the approval.
+    let caret: LiveMacIntent.Target?
+    /// With a second argument Return follows the text in the same field. It
+    /// runs after the text is verified, to recheck the user's request.
+    let insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)?
     let controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)?
     let perform: @Sendable (LiveMacPointer) async throws -> Void
 
     init(bounds: CGRect, id: String = UUID().uuidString,
          target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
-         insert: (@Sendable (String) async throws -> Void)? = nil,
+         caret: LiveMacIntent.Target? = nil,
+         insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)? = nil,
          controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
          perform: @escaping @Sendable (LiveMacPointer) async throws -> Void) {
         self.id = id
         self.bounds = bounds
         self.target = target
+        self.caret = caret
         self.insert = insert
         self.controlsAfterMiss = controlsAfterMiss
         self.perform = perform

@@ -235,7 +235,8 @@ struct VoiceOrbView: View {
     // A control grant is independent of the preference and a read-only share.
     // The extra blue gain keeps the dimmer strands visible after desaturation.
     static func controlTint(for mode: VoiceOrbMode, screen: LiveScreen) -> Color? {
-        guard mode == .agentProcessing || mode == .agentVoice, screen.computer != nil else { return nil }
+        // The resting ring stays blue too: Computer Use waits for a follow-up.
+        guard mode == .agentProcessing || mode == .agentVoice || mode == .idle, screen.computer != nil else { return nil }
         return Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1)
     }
 
@@ -282,8 +283,9 @@ struct VoiceOrbView: View {
             let referenceTime = timeReference ?? absoluteTime
             let time = reduceMotion ? 0 : (absoluteTime - referenceTime)
             let energy = Self.displayEnergy(levels: levels, time: time, mode: mode)
-            let palette = Self.paletteFlavor(for: mode, isDarkBackground: isDarkBackground)
             let tint = Self.controlTint(for: mode, screen: liveScreen)
+            // A black ring cannot take the tint on a light background.
+            let palette = Self.paletteFlavor(for: mode, isDarkBackground: isDarkBackground || tint != nil)
 
             // Throttled animation probe (DEBUG only).
             let _ = debugProbe(time: time, energy: energy)

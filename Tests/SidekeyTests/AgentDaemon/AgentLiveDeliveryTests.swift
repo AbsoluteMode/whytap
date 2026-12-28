@@ -87,14 +87,13 @@ final class AgentLiveDeliveryTests: XCTestCase {
             mic.begin()
             await wait { !stub.sent.isEmpty }
             stub.deliverText(#"{"message_type":"partial_transcript","text":"Черновик"}"#)
-            let prefix = commands.prefix(i).map { $0 + " " }.joined()
-            await wait { live.partial == prefix + "Черновик" }
+            await wait { live.partial == "Черновик" }
             mic.end()
             await wait { self.hasCommit(stub) }
             XCTAssertEqual(mic.heard.count, i)
             stub.deliverText(#"{"message_type":"committed_transcript","text":"\#(commands[i])"}"#)
             await wait { live.job != nil }
-            XCTAssertEqual(live.partial, prefix + commands[i])
+            XCTAssertEqual(live.partial, commands[i])
             XCTAssertTrue(live.held)
             XCTAssertNotNil(mic.output)
             live.complete(try XCTUnwrap(live.job))

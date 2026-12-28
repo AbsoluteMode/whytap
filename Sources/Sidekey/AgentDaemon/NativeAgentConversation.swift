@@ -35,6 +35,14 @@ struct NativeAgentConversation: Codable {
         try data.write(to: directory.appendingPathComponent(Self.fileName), options: .atomic)
     }
 
+    /// What a turn that ended in an error leaves for the next one. Only the
+    /// user's own words and an app-owned line, never tool output.
+    static func unfinished(acted: Bool) -> String {
+        "That request did not finish: the app showed an error instead of an answer. "
+            + (acted ? "Some steps may have taken effect. I will check the current state before acting, and never repeat a send."
+                     : "No action was taken.")
+    }
+
     private mutating func trim() {
         // A long selection or answer used to evict even the newest pair,
         // leaving a follow-up with no context. Retain a bounded head and tail
@@ -58,5 +66,35 @@ struct NativeAgentConversation: Codable {
         let available = limit - marker.count
         let prefixCount = available / 2
         return String(text.prefix(prefixCount)) + marker + String(text.suffix(available - prefixCount))
+    }
+}
+
+/// In Live, a follow-up such as "try again" needs to know what failed. A turn
+/// that read a connected source is left out. Outside Live nothing is saved.
+// WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+@MainActor
+final class NativeAgentTurnMemo {
+    private var conversation: NativeAgentConversation?
+    private var directory: URL?
+    private var state: () -> (sourced: Bool, acted: Bool) = { (false, false) }
+    /// The turn ended normally but its action could not be confirmed.
+    var unconfirmed = false
+
+    func begin(_ conversation: NativeAgentConversation, directory: URL, state: @escaping () -> (sourced: Bool, acted: Bool)) {
+        self.conversation = conversation
+        self.directory = directory
+        self.state = state
+    }
+
+    /// The conversation to resume, or nil when nothing was saved.
+    func save(_ prompt: String, live: AgentLiveTurn?) -> String? {
+        guard let live, !Task.isCancelled, var conversation, let directory else { return nil }
+        self.conversation = nil
+        let (sourced, acted) = state()
+        guard !sourced, conversation.sourceReads?.isEmpty != false,
+              (try? conversation.append(user: prompt + live.consumed,
+                                        assistant: NativeAgentConversation.unfinished(acted: acted), directory: directory)) != nil
+        else { return nil }
+        return conversation.id
     }
 }

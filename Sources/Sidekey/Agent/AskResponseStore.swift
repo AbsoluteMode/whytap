@@ -391,7 +391,7 @@ final class AskResponseStore: ObservableObject {
 
     var visibleLiveCards: [LiveAnswerCard] {
         guard displayedPermission == nil, status != .failed else { return [] }
-        return showsPendingAnswer ? Array(liveCards.suffix(1)) : liveCards
+        return showsPendingAnswer ? liveCards.suffix(1).filter(\.staysBesideNext) : liveCards
     }
 
     var currentLiveCard: LiveAnswerCard? {
@@ -441,6 +441,9 @@ final class AskResponseStore: ObservableObject {
                 for card in liveCards where card.session == session {
                     if let age = card.turnsAgo { card.turnsAgo = age + 1 }
                 }
+                // The first action often uses the answer above it. By the
+                // second one plain text is history.
+                liveCards.removeAll { $0.session == session && !$0.staysBesideNext && ($0.turnsAgo ?? 0) > 1 }
             }
             return nil
         }
@@ -448,11 +451,13 @@ final class AskResponseStore: ObservableObject {
         let snapshot = AskResponseStore()
         snapshot.showAnswer(from: self)
         let next = LiveAnswerCard(session: session, turn: turn, shot: shot, content: snapshot, local: local)
-        // A new revision takes the place of the old Shot. With two existing
-        // answers the model can keep either one by retiring its sibling.
-        let previous = liveCards.last {
-            $0.session == session && !closing.contains($0.id) && $0.turn != turn
-                && (shot == nil || $0.shot != shot) && !$0.superseded(by: next)
+        // A new answer replaces the last one, and a new revision replaces its
+        // old Shot. Only the last card can stay. Closing it never brings an
+        // older one back.
+        // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+        let previous = liveCards.last { $0.session == session && $0.turn != turn }.flatMap {
+            $0.staysBesideNext && !closing.contains($0.id)
+                && (shot == nil || $0.shot != shot) && !$0.superseded(by: next) ? $0 : nil
         }
         if !local, let previous, let age = previous.turnsAgo { previous.turnsAgo = age + 1 }
         liveCards = [previous, next].compactMap { $0 }

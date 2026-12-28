@@ -19,6 +19,8 @@ struct NativeAgentToolResult {
     var createdFile: Bool?
     /// True for a successful read too. A read alone never earns an action receipt.
     var workspaceSucceeded: Bool?
+    /// The step was stopped before any effect. A later success can complete it.
+    var skipped = false
 }
 
 extension NativeAgentToolResult {

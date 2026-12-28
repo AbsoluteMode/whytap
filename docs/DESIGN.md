@@ -1186,16 +1186,19 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
 
 ### Agent confirmation in the island — 2026-12-13
 
-Keep the 50 pt row quiet. Show the real app icon when available, a
-short English label such as “Action in Discord”, then Deny and Allow.
+Use a 90 pt card with two rows. The top row shows the real app icon
+when available, a short English label such as “Action in Discord” and
+a disclosure chevron when there are details. The second row has two
+equal buttons, Deny and Allow. Reserve outlines for keyboard focus.
 Commands, file changes and destructive operations keep explicit names.
 Use the same English controls for every request language.
 
-Click the name to review the original recipient, draft and other details.
+Click the top row to see the recipient, draft and other details below the buttons.
 Only the body scrolls. Keep links inert and commands and changes in a
 monospaced font. Deny works immediately. Allow waits half a second.
-Both buttons and the name have hover, press and keyboard focus states.
-⌥Y and ⌥N work from another app without shortcut badges on the card.
+Both buttons and the top row have hover, press and keyboard focus states.
+Holding Option replaces Deny and Allow with ⌥N and ⌥Y in place. Both
+shortcuts work while another app has focus.
 
 In Live, the rim moves when voice approval is ready and acknowledges the
 choice on the card itself. Reduce Motion keeps it still. Outside Live,

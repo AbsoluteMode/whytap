@@ -14,7 +14,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Streaming/OnDevice/OnDeviceComparisonTests.swift
     confirmed_at: 2026-12-24
-related: [2026-11-19-on-device-dictation.md, 2026-11-28-on-device-model-preparation.md]
+related: [2026-11-19-on-device-dictation.md, 2026-11-28-on-device-model-preparation.md, 2026-12-28-ultra-dictation.md]
 ---
 
 ## Model choice

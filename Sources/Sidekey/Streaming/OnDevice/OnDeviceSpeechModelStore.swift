@@ -89,6 +89,7 @@ protocol OnDeviceSpeechModelManaging: Sendable {
     /// (`nil`: no limit) and then throws `OnDeviceSpeechError.modelPreparing`;
     /// the preparation itself goes on.
     func acquire(within limit: Duration?) async throws -> AsrManager
+    func acquire(within limit: Duration?, vocabulary: [CustomVocabularyTerm]) async throws -> AsrManager
     func release() async
     /// Starts the model's preparation, or joins the one in progress, and
     /// returns whether the model is loaded afterwards.
@@ -105,6 +106,9 @@ protocol OnDeviceSpeechModelManaging: Sendable {
 extension OnDeviceSpeechModelManaging {
     func preparationTimeLeft() async -> OnDeviceSpeechTimeLeft? { nil }
     func acquire(within limit: Duration?) async throws -> AsrManager { try await acquire() }
+    func acquire(within limit: Duration?, vocabulary: [CustomVocabularyTerm]) async throws -> AsrManager {
+        try await acquire(within: limit)
+    }
     @discardableResult
     func prepare() async -> Bool { await status() == .ready }
     func isLoaded() async -> Bool { await status() == .ready }
@@ -186,14 +190,30 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     private var model: OnDeviceSpeechModel { snapshot.model }
     private let rootDirectory: URL
     private let downloadFiles: DownloadFiles
-    private let loadModel: LoadModel
+    private let loadModel: @Sendable (URL, OnDeviceSpeechModel) async throws -> LoadedModel
     private let discardModel: DiscardModel
     private let sleep: Sleep
     private let filesPresent: (@Sendable () -> Bool)?
     private let uptime: @Sendable () -> TimeInterval
     nonisolated let estimator: OnDeviceSpeechPreparationEstimator
     private let idleEviction: Duration
-    private var cachedManager: AsrManager?
+    private var cachedModel: LoadedModel?
+
+    // A worker owns its mutable vocabulary. It shares the Core ML objects
+    // with the unmodified manager used for previews and other sessions.
+    // WHY: .project-docs/decisions/2026-12-28-ultra-dictation.md
+    private struct LoadedModel: Sendable {
+        let manager: AsrManager
+        let models: AsrModels?
+
+        func recognizer(for vocabulary: [CustomVocabularyTerm]) async -> AsrManager {
+            guard !vocabulary.isEmpty, let models else { return manager }
+            let worker = AsrManager(config: .default, models: models)
+            await worker.setCustomVocabulary(vocabulary)
+            return worker
+        }
+    }
+
     private var downloadTask: Task<Void, Error>?
     private var downloadProgress: Double = 0
     private var failed = false
@@ -225,7 +245,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         history: (any OnDeviceSpeechPreparationHistory)? = nil,
         downloadFiles: @escaping DownloadFiles = OnDeviceSpeechModelStore.defaultDownloadFiles,
         discardModel: @escaping DiscardModel = OnDeviceSpeechModelStore.defaultDiscard,
-        loadModel: @escaping LoadModel = OnDeviceSpeechModelStore.defaultLoad
+        loadModel: LoadModel? = nil
     ) {
         let snapshot = OnDeviceSpeechStoreSnapshot(model: model)
         self.snapshot = snapshot
@@ -238,7 +258,13 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             machine: machine, history: history ?? UserDefaultsPreparationHistory { snapshot.model }
         )
         self.downloadFiles = downloadFiles
-        self.loadModel = loadModel
+        if let loadModel {
+            self.loadModel = { url, model in
+                LoadedModel(manager: try await loadModel(url, model), models: nil)
+            }
+        } else {
+            self.loadModel = { try await Self.defaultLoad(directory: $0, model: $1) }
+        }
         self.discardModel = discardModel
     }
 
@@ -273,12 +299,12 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     func status() -> OnDeviceSpeechModelStatus {
         if downloadTask != nil { return .downloading(downloadProgress) }
         guard filesExist else { return failed ? .failed : .notDownloaded }
-        if cachedManager != nil || preparedOnce { return .ready }
+        if cachedModel != nil || preparedOnce { return .ready }
         if lastLoadFailed, preparationTask == nil { return .loadFailed }
         return .preparing
     }
 
-    func isLoaded() async -> Bool { cachedManager != nil }
+    func isLoaded() async -> Bool { cachedModel != nil }
 
     func preparationTimeLeft() async -> OnDeviceSpeechTimeLeft? { currentPreparationTimeLeft() }
 
@@ -419,7 +445,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             }
             let started = ContinuousClock.now
             let prepared = try await loadModel(target, next)
-            candidate = prepared
+            candidate = prepared.manager
             let elapsed = Self.milliseconds(since: started)
             // Serialised with pinModel/acquire. A preview finishing does not
             // end its take, and a recording can span many meeting phrases.
@@ -430,8 +456,8 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             try Task.checkCancellation()
             guard model == .parakeetTdtV3 else { throw CancellationError() }
             try fm.removeItem(at: pending)
-            let previous = cachedManager
-            cachedManager = prepared
+            let previous = cachedModel?.manager
+            cachedModel = prepared
             snapshot.model = next
             preparedOnce = true
             lastLoadFailed = false
@@ -480,8 +506,8 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         preparedOnce = false
         lastLoadFailed = false
         // An active decode keeps its reference to the loaded model.
-        let manager = cachedManager
-        cachedManager = nil
+        let manager = cachedModel?.manager
+        cachedModel = nil
         // Remove covers the single local speech slot. Leaving either package
         // behind would make it reappear at the next launch.
         let cleanManager = inUse == 0
@@ -498,10 +524,16 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     func acquire(within limit: Duration?) async throws -> AsrManager {
+        try await acquire(within: limit, vocabulary: [])
+    }
+
+    func acquire(within limit: Duration?, vocabulary: [CustomVocabularyTerm]) async throws -> AsrManager {
         inUse += 1
         evictionTask?.cancel()
         do {
-            return try await loadedManager(within: limit)
+            let loaded = try await loadedModel(within: limit)
+            try Task.checkCancellation()
+            return await loaded.recognizer(for: vocabulary)
         } catch {
             inUse -= 1
             resumeUpgradeIfIdle()
@@ -518,7 +550,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
 
     @discardableResult
     func prepare() async -> Bool {
-        if cachedManager != nil { return true }
+        if cachedModel != nil { return true }
         guard downloadTask == nil, filesExist else { return false }
         startPreparationIfNeeded(reason: "request")
         do {
@@ -526,21 +558,21 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         } catch {
             return false
         }
-        if cachedManager != nil, inUse == 0 { scheduleEviction() }
-        return cachedManager != nil
+        if cachedModel != nil, inUse == 0 { scheduleEviction() }
+        return cachedModel != nil
     }
 
-    private func loadedManager(within limit: Duration?) async throws -> AsrManager {
-        if let cachedManager { return cachedManager }
+    private func loadedModel(within limit: Duration?) async throws -> LoadedModel {
+        if let cachedModel { return cachedModel }
         guard downloadTask == nil, filesExist else { throw OnDeviceSpeechError.modelNotDownloaded }
         startPreparationIfNeeded(reason: "decode")
         try await waitForPreparation(within: limit)
-        if let cachedManager { return cachedManager }
+        if let cachedModel { return cachedModel }
         throw filesExist ? OnDeviceSpeechError.modelLoadFailed : OnDeviceSpeechError.modelNotDownloaded
     }
 
     private func startPreparationIfNeeded(reason: String) {
-        guard preparationTask == nil, cachedManager == nil, downloadTask == nil else { return }
+        guard preparationTask == nil, cachedModel == nil, downloadTask == nil else { return }
         lastLoadFailed = false
         let generation = preparationGeneration
         let directory = self.directory
@@ -553,7 +585,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
                log: Self.log, type: .info, reason, preparedOnce ? "false" : "true", kind.rawValue,
                Int(estimator.expectedSeconds(kind)))
         preparationTask = Task(priority: .userInitiated) { [weak self] in
-            let result: Result<AsrManager, Error>
+            let result: Result<LoadedModel, Error>
             do {
                 result = .success(try await loadModel(directory, model))
             } catch {
@@ -564,20 +596,20 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     private func finishPreparation(
-        _ result: Result<AsrManager, Error>, generation: Int, started: ContinuousClock.Instant,
+        _ result: Result<LoadedModel, Error>, generation: Int, started: ContinuousClock.Instant,
         kind: OnDeviceSpeechPreparationKind
     ) async {
         let elapsed = Self.milliseconds(since: started)
         guard generation == preparationGeneration else {
             // The files were removed meanwhile.
-            if case .success(let manager) = result { await discardModel(manager) }
+            if case .success(let loaded) = result { await discardModel(loaded.manager) }
             return
         }
         preparationTask = nil
         snapshot.setPreparation(nil)
         switch result {
-        case .success(let manager):
-            cachedManager = manager
+        case .success(let loaded):
+            cachedModel = loaded
             estimator.history.record(kind, seconds: Double(elapsed) / 1000)
             estimator.history.setCompiled(true)
             preparedOnce = true
@@ -590,7 +622,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             os_log("on-device model: preparation failed ms=%{public}d files_present=%{public}@ error=%{public}@",
                    log: Self.log, type: .error, elapsed, filesExist ? "true" : "false", Self.describe(error))
         }
-        finishWaiters(loaded: cachedManager != nil)
+        finishWaiters(loaded: cachedModel != nil)
         resumeUpgradeIfIdle()
         if inUse == 0 { scheduleEviction() }
     }
@@ -652,8 +684,8 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     private func evictIfIdle() async {
-        guard inUse == 0, let manager = cachedManager else { return }
-        cachedManager = nil
+        guard inUse == 0, let manager = cachedModel?.manager else { return }
+        cachedModel = nil
         os_log("on-device model: unloaded after idle", log: Self.log, type: .info)
         await manager.cleanup()
     }
@@ -698,14 +730,14 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     // A take must never repair its model over the network.
     // Keep the synchronous Core ML compile
     // off the store actor so a cancelled caller or deadline can still return.
-    private nonisolated static func defaultLoad(directory: URL, model: OnDeviceSpeechModel) async throws -> AsrManager {
+    private nonisolated static func defaultLoad(directory: URL, model: OnDeviceSpeechModel) async throws -> LoadedModel {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
                     let models = try AsrModels.loadLocal(
                         from: directory, version: model.version, encoderPrecision: model.encoderPrecision
                     )
-                    return AsrManager(config: .default, models: models)
+                    return LoadedModel(manager: AsrManager(config: .default, models: models), models: models)
                 })
             }
         }

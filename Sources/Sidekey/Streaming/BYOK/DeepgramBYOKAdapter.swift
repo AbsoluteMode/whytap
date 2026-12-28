@@ -20,7 +20,7 @@ enum DeepgramRealtimeURL {
         items.append(URLQueryItem(name: "language", value: language))
         // WHY: .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
         for term in VocabularyBudget.terms(terms, for: .deepgram) { items.append(URLQueryItem(name: "keyterm", value: term)) }
-        comps.queryItems = items
+        comps.setProviderQuery(items)
         return comps.url!
     }
 }

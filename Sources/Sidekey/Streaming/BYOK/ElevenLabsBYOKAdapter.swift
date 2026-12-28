@@ -46,7 +46,7 @@ enum ElevenLabsRealtimeURL {
         // ElevenLabs expects one `keyterms` query param per term (repeated), not
         // a comma-joined string — same shape as Deepgram's `keyterm`.
         for term in VocabularyBudget.terms(terms, for: .elevenLabsRealtime) { items.append(URLQueryItem(name: "keyterms", value: term)) }
-        comps.queryItems = items
+        comps.setProviderQuery(items)
         return comps.url!
     }
 }

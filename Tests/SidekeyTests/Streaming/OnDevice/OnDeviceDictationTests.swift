@@ -297,14 +297,20 @@ final class OnDeviceDictationTests: XCTestCase {
         env.routing.setRoute(FeatureRoute(account: .thisMac, model: model), for: .dropFast)
         var adapters = 0
         var languages: [String?] = []
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vocab = VocabularyCache(defaults: defaults)
+        var snapshots = [[String]]()
         let factory = TranscriptionSessionFactory(
             resolver: FeatureRouteResolver(routing: env.routing, keys: env.keys, onDevice: .ready),
-            vocab: VocabularyCache(defaults: UserDefaults(suiteName: "vocab.\(UUID().uuidString)")!),
+            vocab: vocab,
             makeAdapter: { route in
                 adapters += 1
                 return try RealtimeAdapterFactory.make(route)
             },
-            makeOnDeviceSession: { language in
+            makeOnDeviceSession: { language, terms in
+                snapshots.append(terms)
                 languages.append(language)
                 return OnDeviceTranscriptionSession(
                     audioEngine: CapturingStubAudioSource(captured: Data()), decoder: FakeDecoder(), language: language
@@ -312,11 +318,15 @@ final class OnDeviceDictationTests: XCTestCase {
             }
         )
 
+        vocab.setTerms(["SQLite"])
         let session = try factory.make(feature: .dropFast, language: "ru", resilient: true)
 
         XCTAssertTrue(session is OnDeviceTranscriptionSession)
         XCTAssertEqual(adapters, 0, "nothing may be built toward a provider")
         XCTAssertEqual(languages, ["ru"])
+        vocab.setTerms(["Whytap"])
+        _ = try factory.make(feature: .dropFast, language: nil)
+        XCTAssertEqual(snapshots, [["SQLite"], ["Whytap"]])
     }
 
     func test_factory_without_the_model_opens_nothing() {
@@ -327,7 +337,7 @@ final class OnDeviceDictationTests: XCTestCase {
             resolver: FeatureRouteResolver(routing: env.routing, keys: env.keys, onDevice: .unavailable),
             vocab: VocabularyCache(defaults: UserDefaults(suiteName: "vocab.\(UUID().uuidString)")!),
             makeAdapter: { built += 1; return try RealtimeAdapterFactory.make($0) },
-            makeOnDeviceSession: { _ in built += 1; return OnDeviceTranscriptionSession(decoder: FakeDecoder(), language: nil) }
+            makeOnDeviceSession: { _, _ in built += 1; return OnDeviceTranscriptionSession(decoder: FakeDecoder(), language: nil) }
         )
 
         XCTAssertThrowsError(try factory.make(feature: .dropFast, language: nil)) {

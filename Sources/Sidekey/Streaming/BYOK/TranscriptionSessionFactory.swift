@@ -9,7 +9,7 @@ struct TranscriptionSessionFactory {
     private let resolver: FeatureRouteResolver
     private let vocab: VocabularyCache
     private let makeAdapter: (ResolvedRoute) throws -> BYOKTranscriptionAdapter
-    private let makeOnDeviceSession: @MainActor (String?) -> StreamingSessionRunning
+    private let makeOnDeviceSession: @MainActor (String?, [String]) -> StreamingSessionRunning
 
     /// `vocab` defaults to the shared cache, looked up when the session is
     /// built: a literal `.shared` default does not compile for a main-actor
@@ -18,8 +18,8 @@ struct TranscriptionSessionFactory {
         resolver: FeatureRouteResolver = FeatureRouteResolver(),
         vocab: VocabularyCache? = nil,
         makeAdapter: @escaping (ResolvedRoute) throws -> BYOKTranscriptionAdapter = RealtimeAdapterFactory.makeMetered,
-        makeOnDeviceSession: @escaping @MainActor (String?) -> StreamingSessionRunning = {
-            OnDeviceTranscriptionSession(language: $0)
+        makeOnDeviceSession: @escaping @MainActor (String?, [String]) -> StreamingSessionRunning = {
+            OnDeviceTranscriptionSession(language: $0, vocabulary: $1)
         }
     ) {
         self.resolver = resolver
@@ -47,7 +47,9 @@ struct TranscriptionSessionFactory {
     // utterances. It must not open a second input tap or change providers.
     func makeLive(audio: any StreamingAudioSourcing, language: String?) throws -> StreamingSessionRunning {
         let route = try resolveSpeech(feature: .agentVoice, language: language)
-        if route.account == .thisMac { return OnDeviceTranscriptionSession(audioEngine: audio, language: language) }
+        if route.account == .thisMac {
+            return OnDeviceTranscriptionSession(audioEngine: audio, language: language, vocabulary: vocab.terms)
+        }
         return DirectProviderStreamingSession(audioEngine: audio, adapter: try makeAdapter(route),
             language: language, terms: vocab.terms, resilient: false, requiresConfirmedInput: true)
     }
@@ -71,7 +73,7 @@ struct TranscriptionSessionFactory {
         // audio itself, so it never resolves `.degraded`.
         // WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md
         if resolved.account == .thisMac {
-            return makeOnDeviceSession(language)
+            return makeOnDeviceSession(language, vocab.terms)
         }
         let adapter = try makeAdapter(resolved)
         return DirectProviderStreamingSession(

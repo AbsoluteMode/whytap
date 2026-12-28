@@ -11,6 +11,7 @@ import os.log
 /// trailing window) both use it, so a partial can never corrupt the final.
 protocol OnDeviceSpeechDecoding: Sendable {
     func decode(samples: [Float], language: String?) async throws -> String
+    func decodeFinal(samples: [Float], language: String?, terms: [String]) async throws -> String
     /// Starts loading the model (or joins the load in progress) without
     /// waiting for it.
     func prepareModel() async
@@ -20,6 +21,9 @@ protocol OnDeviceSpeechDecoding: Sendable {
 }
 
 extension OnDeviceSpeechDecoding {
+    func decodeFinal(samples: [Float], language: String?, terms: [String]) async throws -> String {
+        try await decode(samples: samples, language: language)
+    }
     func prepareModel() async {}
     func modelIsLoaded() async -> Bool { true }
     func pinModel() async -> OnDeviceSpeechPin? { nil }
@@ -63,7 +67,12 @@ actor ParakeetSpeechDecoder: OnDeviceSpeechDecoding {
     }
 
     func decode(samples: [Float], language: String?) async throws -> String {
-        let manager = try await store.acquire(within: preparationWait)
+        try await decodeFinal(samples: samples, language: language, terms: [])
+    }
+
+    func decodeFinal(samples: [Float], language: String?, terms: [String]) async throws -> String {
+        let vocabulary = Self.vocabulary(terms)
+        let manager = try await store.acquire(within: preparationWait, vocabulary: vocabulary)
         do {
             var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
             try Task.checkCancellation()
@@ -75,6 +84,19 @@ actor ParakeetSpeechDecoder: OnDeviceSpeechDecoding {
         } catch {
             await store.release()
             throw error
+        }
+    }
+
+    /// Skip entries the TDT decoder cannot use. FluidAudio emits aliases
+    /// as written, so pass only the user's preferred spelling.
+    nonisolated static func vocabulary(_ terms: [String]) -> [CustomVocabularyTerm] {
+        var seen = Set<String>()
+        return terms.prefix(VocabularyCache.maxTermCount).compactMap { raw in
+            let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard term.count <= VocabularyCache.maxTermLength,
+                  term.filter({ !$0.isWhitespace }).count >= 3,
+                  seen.insert(term.lowercased()).inserted else { return nil }
+            return CustomVocabularyTerm(text: term)
         }
     }
 
@@ -113,8 +135,8 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     /// non-trivial (a padded-to-15 s encoder pass); ~800 ms gives that decode
     /// comfortable headroom to finish before the next tick on Apple Silicon.
     /// A slow decoder skips intermediate ticks and reads the newest window.
-    /// Four 120 ms chunks give the first words a head start. Keep the
-    /// steady cadence for subsequent passes, even if a preview was empty.
+    /// Four 120 ms chunks give the first words a head start. A steady
+    /// background can defer one pass after two unchanged previews.
     private static let firstPreviewBytes = 15_360
     private nonisolated static let partialByteStride = 25_600  // ~800 ms @ 16 kHz PCM16
 
@@ -150,6 +172,7 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     private let audioEngine: any StreamingAudioSourcing
     private let decoder: any OnDeviceSpeechDecoding
     private let languageCode: String?
+    private let vocabulary: [String]
 
     private var drainTask: Task<Void, Never>?
     private var partialTask: Task<Void, Never>?
@@ -176,6 +199,14 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     private var bytesSinceLastDecode = 0
     private var hasNewSignal = false
     private var nextPreviewBytes = firstPreviewBytes
+    private var previewActivity = OnDevicePreviewActivity()
+
+    // Both forms of backoff wait for 1.6 s of new audio, rounded up to a packet.
+    private var previewDue: Bool {
+        let minimum = previewActivity.canDefer ? 2 * Self.partialByteStride : nextPreviewBytes
+        return hasNewSignal && bytesSinceLastDecode >= minimum
+    }
+
     /// Set by `stop()`: chunks still in the stream are kept, but no further
     /// partial is decoded, so the final pass starts at once.
     private var stopping = false
@@ -183,8 +214,10 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     init(
         audioEngine: any StreamingAudioSourcing = StreamingAudioEngine(),
         decoder: any OnDeviceSpeechDecoding = ParakeetSpeechDecoder(),
-        language: String?
+        language: String?,
+        vocabulary: [String] = []
     ) {
+        self.vocabulary = vocabulary
         self.audioEngine = audioEngine
         self.decoder = decoder
         self.languageCode = language
@@ -342,7 +375,8 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         if !hasNewSignal {
             hasNewSignal = chunk.withUnsafeBytes { $0.contains { $0 != 0 } }
         }
-        guard hasNewSignal, bytesSinceLastDecode >= nextPreviewBytes, partialTask == nil else { return }
+        previewActivity.observe(chunk)
+        guard previewDue, partialTask == nil else { return }
         partialTask = Task(priority: .utility) { [weak self] in
             await self?.runPartials()
         }
@@ -355,7 +389,7 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
             partialTask = nil
             if stopping && !cancelRequested { signal(.stop) }
         }
-        while !Task.isCancelled, hasNewSignal, bytesSinceLastDecode >= nextPreviewBytes {
+        while !Task.isCancelled, previewDue {
             let ready = await decoder.modelIsLoaded()
             bytesSinceLastDecode = 0
             nextPreviewBytes = Self.partialByteStride
@@ -390,15 +424,17 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
             // ticker and holds Drop auto-stop (it waits for the transcript to
             // stop changing). New speech always changes the tail. Length is
             // not compared: a scrolled window is often shorter.
-            guard !trimmed.isEmpty,
-                  trimmed.suffix(Self.stableTailLength) != lastEmittedPartial.suffix(Self.stableTailLength)
-            else { return }
+            let changed = !trimmed.isEmpty &&
+                trimmed.suffix(Self.stableTailLength) != lastEmittedPartial.suffix(Self.stableTailLength)
+            previewActivity.decoded(textChanged: changed)
+            guard changed else { return }
             lastEmittedPartial = trimmed
             onTranscriptUpdate?(trimmed)
             onTranscriptWindow?(trimmed, shifted)
         } catch {
             // Partials are best-effort; the final decode on stop is the
             // authority. Never surface a partial failure to the user.
+            previewActivity = OnDevicePreviewActivity()
         }
     }
 
@@ -411,7 +447,8 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
             onPreparingModel?()
         }
         return try await Self.decodePCM(
-            pcm, decoder: decoder, language: languageCode, final: true, checkEmptyResult: !modelLoadedAtStart
+            pcm, decoder: decoder, language: languageCode,
+            finalVocabulary: vocabulary, checkEmptyResult: !modelLoadedAtStart
         )
     }
 
@@ -419,16 +456,23 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     /// that returned nothing can reuse the same samples for the speech check.
     private nonisolated static func decodePCM(
         _ pcm: Data, decoder: any OnDeviceSpeechDecoding, language: String?,
-        final: Bool = false, checkEmptyResult: Bool = false
+        finalVocabulary: [String]? = nil, checkEmptyResult: Bool = false
     ) async throws -> String {
         try Task.checkCancellation()
         let samples = floatSamples(fromPCM16LittleEndian: pcm)
         try Task.checkCancellation()
         // Parakeet rejects audio shorter than 0.3 s.
         let started = ContinuousClock.now
-        let text = samples.count >= 4_800 ? try await decoder.decode(samples: samples, language: language) : ""
+        let text: String
+        if samples.count < 4_800 {
+            text = ""
+        } else if let finalVocabulary {
+            text = try await decoder.decodeFinal(samples: samples, language: language, terms: finalVocabulary)
+        } else {
+            text = try await decoder.decode(samples: samples, language: language)
+        }
         os_log("on-device decode: final=%{public}d samples=%{public}d ms=%{public}d",
-               log: Self.log, type: .debug, final ? 1 : 0, samples.count,
+               log: Self.log, type: .debug, finalVocabulary == nil ? 0 : 1, samples.count,
                OnDeviceSpeechModelStore.milliseconds(since: started))
         try Task.checkCancellation()
         // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md

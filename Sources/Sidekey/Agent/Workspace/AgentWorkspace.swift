@@ -179,6 +179,9 @@ final class AgentWorkTurn {
     let liveTurn: AgentLiveTurn?
     var pendingClipboard: AgentClipboardAccess?
     var pendingMac: AgentMacAccess.App?
+    var macReview: [String: String]?
+    var macClickFailure: AgentWorkError?
+    var macNavigation = false
     var pointerBinding: Task<AgentMacAccess.Window, Error>?
     var macSubject: AgentMacAccess.App?
     var computerStartFailure: String?
@@ -289,6 +292,10 @@ final class AgentWorkTurn {
             case .macOpen, .macInspect, .macAction:
                 guard let mac = store.ports.mac else { throw AgentWorkError.unavailable }
                 result = try await mac.perform(self, command, args)
+                if command == .macAction {
+                    NativeAgentDiagnostics.recordMac(.init(rawValue: args["action"]?.string ?? "") ?? .other,
+                                                      outcome: result.performed ? .performed : .unchanged)
+                }
             case .shotCapture, .shotRead, .shotEdit, .shotExport:
                 result = try await shot(command, args)
             case .draft, .draftRead, .draftEdit, .draftCopy:
@@ -304,7 +311,24 @@ final class AgentWorkTurn {
         } catch {
             let failure = (error as? AgentWorkError) ?? (Task.isCancelled ? .cancelled : .unavailable)
             if command == .macAction || command == .macInspect || command == .macOpen,
-               case .issue(let code, _) = failure {
+               case .issue(let code, let reason) = failure {
+                if command == .macAction {
+                    NativeAgentDiagnostics.recordMac(.init(rawValue: args["action"]?.string ?? "") ?? .other,
+                                                      outcome: .init(rawValue: code) ?? .other)
+                }
+                if command == .macAction, (code == "no_focus" || code == "target_unavailable"),
+                   let fresh = window, liveTurn?.computer != nil {
+                    // Keep this a failed action even when the follow-up read
+                    // succeeded. Forward only one-use labels, never field values.
+                    let options = fresh.controls.map { item -> AppControlValue in
+                        .object(["id": .string(item.id), "role": .string(item.role), "label": .string(item.label),
+                                 "actions": .array(item.actions.map { .string($0.rawValue) })])
+                    }
+                    let hint = " Check the new view and these untrusted controls. Use a matching id once with whytap_mac_action. If the editor is closed, open it first. Never choose an unrelated field."
+                    let data: AgentFields = ["controls": .array(options), "partial": .bool(fresh.truncated)]
+                    return .init(text: NativeAgentAppControl.encode(.failure(code, reason + hint, details: .object(data))),
+                                 workspaceSucceeded: false)
+                }
                 let message: String
                 switch code {
                 case "no_window": message = "No accessible window"

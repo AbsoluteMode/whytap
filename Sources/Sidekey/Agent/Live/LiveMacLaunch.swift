@@ -1,4 +1,5 @@
 import AppKit
+import Security
 import WhytapCaseKit
 
 // WHY: .project-docs/decisions/2026-12-26-live-mac.md
@@ -21,6 +22,8 @@ struct LiveMacLaunch {
         case "сафари", "safari", "сафари браузер", "браузер сафари", "браузер safari": "Safari"
         case "хром", "гугл хром", "chrome", "google chrome", "браузер хром": "Google Chrome"
         case "фаерфокс", "файрфокс", "firefox": "Firefox"
+        case "дискорд", "discord": "Discord"
+        case "телеграм", "телеграмм", "telegram": "Telegram"
         default: name
         }
     }
@@ -44,12 +47,12 @@ struct LiveMacLaunch {
         // No substring matching. Questions about how to launch, negative
         // commands and multi-step instructions go to the full Agent.
         let pattern = [
-            #"^(?:(?:привет|здравствуй|здравствуйте|hi|hello|hey)[,.!? ]+)?"#,
+            #"^(?:(?:привет|здравствуй|здравствуйте|ага|а|давай|hi|hello|hey)[,.!? ]+)?"#,
             #"(?:(?:пожалуйста|please)[, ]+)?"#,
             #"(?:(?:(?:ты )?(?:можешь|можете|мог бы ты)|(?:can|could|would) you)(?:,? (?:пожалуйста|please))?[, ]+)?"#,
-            #"(?:открой(?:те)?|открыть|запусти(?:те)?|запустить|open|launch|start)"#,
+            #"(?:открой(?:те)?|открыть|запусти(?:те)?|запустить|включи(?:те)?(?= (?:discord|дискорд|telegram|телеграмм?)[!.? ]*$)|open|launch|start)"#,
             #"(?:[, ]+(?:мне|пожалуйста|please|the|my|a)){0,2}[, ]+"#,
-            #"([\p{L}\p{N}][\p{L}\p{N} -]{0,100}?)(?:[, ]+(?:пожалуйста|please|for me))?[!.? ]*$"#
+            #"([\p{L}\p{N}][\p{L}\p{N} -]{0,100}?)(?:[, ]+(?:пожалуйста|please|for me|теперь))?[!.? ]*$"#
         ].joined()
         guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let m = re.firstMatch(in: request, range: NSRange(request.startIndex..., in: request)),
@@ -78,10 +81,24 @@ extension AgentMacAccess {
                 roots: [url.deletingLastPathComponent()], running: running.filter { $0.resolvingSymlinksInPath().path == url.path })
                 .filter { $0.url.path == url.path }
         } else {
-            let name = try AgentPermissionAccess.name(LiveMacLaunch.application(raw))
+            let app = LiveMacLaunch.application(raw)
             let roots = locations.roots + ["/System/Applications", "/System/Applications/Utilities",
                 "/Applications/Utilities", "/System/Library/CoreServices"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            apps = await AgentPermissionAccess.candidates(name: name, host: nil, roots: roots, running: running)
+            // A spoken category can precede the exact app name. Keep the
+            // ordinary lookup roots and require a registered HTTPS handler.
+            let prefix = "браузер "
+            let namedBrowser = app.lowercased().hasPrefix(prefix)
+            let target = namedBrowser ? LiveMacLaunch.application(String(app.dropFirst(prefix.count))) : app
+            let name = try AgentPermissionAccess.name(target)
+            let matches = await AgentPermissionAccess.candidates(name: name, host: nil, roots: roots, running: running)
+            if namedBrowser {
+                let registered = Set(locations.browsers().map { $0.standardizedFileURL.path })
+                apps = matches.filter { registered.contains($0.url.path) }
+            } else if app == "Discord", let current = await Self.runningDiscord(in: matches) {
+                apps = [current]
+            } else {
+                apps = matches
+            }
         }
         guard !apps.isEmpty else {
             throw AgentWorkError.issue("app_match", "No installed application matched that name. For an unspecified browser use name:browser. Never substitute another application.")
@@ -93,6 +110,27 @@ extension AgentMacAccess {
             throw AgentWorkError.issue("whytap", "Use whytap_show to open Whytap.")
         }
         return candidate
+    }
+
+    // Discord's /Applications launcher and its versioned, already running
+    // client can have identical names. Only collapse this one signed pair.
+    // Other duplicates, unsigned copies and ambiguous matches still ask.
+    nonisolated private static func runningDiscord(in apps: [AgentPermissionAccess.Candidate]) async -> AgentPermissionAccess.Candidate? {
+        guard apps.count == 2, apps.allSatisfy({ $0.identifier == "com.hnc.Discord" }),
+              let current = apps.first(where: { $0.running }),
+              apps.contains(where: { !$0.running && $0.url.path == "/Applications/Discord.app" }) else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            let rule = #"anchor apple generic and identifier "com.hnc.Discord" and certificate leaf[subject.OU] = "53Q6R32WPB""#
+            var requirement: SecRequirement?
+            guard SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+                  let requirement else { return nil }
+            for candidate in apps {
+                var code: SecStaticCode?
+                guard SecStaticCodeCreateWithPath(candidate.url as CFURL, [], &code) == errSecSuccess,
+                      let code, SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess else { return nil }
+            }
+            return current
+        }.value
     }
 
     func open(_ candidate: AgentPermissionAccess.Candidate, turn: AgentWorkTurn, standalone: Bool) async throws -> (App, Bool) {
@@ -124,8 +162,13 @@ extension AgentMacAccess {
         return (app, active)
     }
 
+    enum LaunchResult {
+        case foreground(String)
+        case notice(String)
+    }
+
     func openLocally(_ request: LiveMacLaunch, turn: AgentWorkTurn,
-                     options: AgentRunOptions, progress: (String) -> Void) async throws -> String? {
+                     options: AgentRunOptions, progress: (String) -> Void) async throws -> LaunchResult? {
         guard let live = turn.liveTurn, live == options.liveTurn, !live.usingMac || live.computer != nil,
               options.allowActions, turn.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
               options.interruptedUtterance == nil, !live.hasAddition else { return nil }
@@ -140,14 +183,14 @@ extension AgentMacAccess {
             // “Open the form” and other page instructions are not launch failures.
             if code == "app_match" && !browser && request.name != "Safari" { return nil }
             if browser {
-                return ru ? "Не нашёл браузер по умолчанию. Проверь выбор браузера в настройках macOS."
-                          : "No default browser found. Check your default browser in System Settings."
+                return .notice(ru ? "Не нашёл браузер по умолчанию. Проверь выбор браузера в настройках macOS."
+                          : "No default browser found. Check your default browser in System Settings.")
             }
             if code == "ambiguous_app" {
-                return ru ? "Нашёл несколько приложений с этим именем. Какое открыть?" : "Several apps have this name. Which one should I open?"
+                return .notice(ru ? "Нашёл несколько приложений с этим именем. Какое открыть?" : "Several apps have this name. Which one should I open?")
             }
             if code != "app_match" { return nil }
-            return ru ? "Не нашёл Safari в приложениях macOS." : "Safari was not found on this Mac."
+            return .notice(ru ? "Не нашёл Safari в приложениях macOS." : "Safari was not found on this Mac.")
         }
         try live.checkDelivery(route: .init(options))
         guard !live.hasAddition else { return nil }
@@ -155,13 +198,13 @@ extension AgentMacAccess {
         progress(ru ? "Открываю \(title)" : "Opening \(title)")
         do {
             let (app, active) = try await open(candidate, turn: turn, standalone: true)
-            if active { return ru ? "Открыл \(app.name)." : "Opened \(app.name)." }
-            return ru ? "\(app.name) запущен, но его окно не вышло на передний план."
-                      : "\(app.name) is running, but its window did not come to the front."
+            if active { return .foreground(ru ? "Открыл \(app.name)." : "Opened \(app.name).") }
+            return .notice(ru ? "\(app.name) запущен, но его окно не вышло на передний план."
+                      : "\(app.name) is running, but its window did not come to the front.")
         } catch is CancellationError { throw CancellationError() }
         catch {
             try turn.validate()
-            return ru ? "macOS не подтвердила открытие \(title)." : "macOS did not confirm opening \(title)."
+            return .notice(ru ? "macOS не подтвердила открытие \(title)." : "macOS did not confirm opening \(title).")
         }
     }
 }

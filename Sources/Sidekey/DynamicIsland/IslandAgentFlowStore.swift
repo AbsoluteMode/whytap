@@ -64,6 +64,9 @@ final class IslandAgentFlowStore: ObservableObject {
     }
     @Published private var recordingTextWidth: CGFloat = 0
     @Published private(set) var answerPanelVisible = false
+    /// A visible reply can share the screen with the mic. While the key is
+    /// held, the recording keeps its controls and the reply takes no keys.
+    @Published private(set) var answerControlsActive = false
     /// True only while the `.acting` wing belongs to an AGENT execution
     /// (`phase != .idle`), never a Drop's `.finishing`/`.verifying`/`.inserting`
     /// `.acting` (those run with the agent `phase == .idle`). Drop and agent
@@ -173,6 +176,27 @@ final class IslandAgentFlowStore: ObservableObject {
     private var phase: AgentPhase = .idle
     private var transcript: String = ""
 
+    // The shortcut owns the visible input independently of the running job.
+    // A nil value means key-up. An empty string means the mic is listening.
+    // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+    private var heldTranscript: String?
+
+    func liveHoldChanged(_ held: Bool) {
+        guard held != (heldTranscript != nil) else { return }
+        heldTranscript = held ? "" : nil
+        if held {
+            activeSourceIsGoogle = false
+            recordingTextWidth = 0
+        }
+        refreshFromResponseStore()
+    }
+
+    func liveTranscriptUpdated(_ text: String) {
+        guard let previous = heldTranscript, previous != text else { return }
+        heldTranscript = text
+        recompute()
+    }
+
     /// Drop flow (hold-Space dictation) phase + live transcript. The island
     /// wing mirrors the agent's recording→thinking arc for drop too, but only
     /// while the agent flow itself is idle — agent surfaces take priority.
@@ -254,7 +278,7 @@ final class IslandAgentFlowStore: ObservableObject {
             // through idle.) A Live voice follow-up is the same conversation.
             // Leave the close control and the prior query attached while
             // the existing ring indicates that the microphone is active.
-            if newPhase != .voiceRecording || responseStore.currentLiveCard == nil {
+            if heldTranscript == nil && (newPhase != .voiceRecording || responseStore.currentLiveCard == nil) {
                 answerPanelVisible = false
                 queryText = ""
             }
@@ -359,7 +383,10 @@ final class IslandAgentFlowStore: ObservableObject {
 
     /// STT failed or produced no speech: show a short notice in the wing,
     /// then auto-collapse. `autoDismissDelay` is injectable for tests.
-    func sttFailed(message: String, autoDismissDelay: Duration = .seconds(2)) {
+    /// `keepingAnswer`: a failed follow-up hides the previous answer only
+    /// while the notice is up.
+    func sttFailed(message: String, keepingAnswer: Bool = false, autoDismissDelay: Duration = .seconds(2)) {
+        let answer = keepingAnswer && answerPanelVisible
         phase = .idle
         answerPanelVisible = false
         recordingProviderBrand = nil
@@ -369,43 +396,47 @@ final class IslandAgentFlowStore: ObservableObject {
             guard let self, case .failed = self.wing else { return }
             self.activeSourceIsGoogle = false
             self.wing = .hidden
+            if answer, self.phase == .idle { self.refreshFromResponseStore() }
         }
     }
 
     /// True when the response store carries something the answer panel should
-    /// render: streamed text, blocks, or a terminal error message.
+    /// render: streamed text, blocks, a task's plan, or a terminal error message.
     private var hasAnswerContent: Bool {
-        !responseStore.streamingText.isEmpty
-            || !responseStore.blocks.isEmpty
-            || responseStore.errorMessage != nil
-            || !responseStore.liveCards.isEmpty
+        responseStore.hasAnswerContent || !responseStore.liveCards.isEmpty
     }
 
     /// Re-reads the response store (also wired to objectWillChange).
     func refreshFromResponseStore() {
-        if responseStore.displayedPermission != nil || hasAnswerContent {
+        if heldTranscript != nil {
+            // Review occupies the answer slot. The voice shortcut continues
+            // to own the Orb and can never count as permission.
+            let show = hasAnswerContent || responseStore.displayedPermission != nil
+            if answerPanelVisible != show { answerPanelVisible = show }
+        } else if responseStore.displayedPermission != nil || hasAnswerContent {
             // A terminal event (`done` / `error`) drives the controller
             // to `.idle` synchronously, so the deferred refresh that carries
             // the final content runs with `phase == .idle`; still open the
             // panel then so a completed turn's answer (or error) is visible.
-            answerPanelVisible = true
+            if !answerPanelVisible { answerPanelVisible = true }
         } else if phase == .idle && answerPanelVisible {
             // An empty terminal reply may have reached idle during feedback.
             answerPanelVisible = false
             queryText = ""
-        } else if phase == .executing, responseStore.currentToolLabel != nil {
+        } else if phase == .executing, answerPanelVisible, responseStore.currentToolLabel != nil {
             // A tool can retract an early preview. Restore the progress wing.
             answerPanelVisible = false
         }
-        activityLabel = AgentActivityCategorizer.label(
-            toolLabel: responseStore.currentToolLabel,
-            status: responseStore.status
-        )
+        // The Orb indicates work. A visible plan belongs to the Agent,
+        // never to the implementation details of the latest tool.
+        if !activityLabel.isEmpty { activityLabel = "" }
         recompute()
     }
 
     private var completionTask: Task<Void, Never>?
 
+    // An explicit request to show a mark is independent of an internal
+    // completion receipt. AgentController does not request one.
     func showActionCompletion(autoDismissDelay: Duration = .milliseconds(1600)) {
         guard phase == .idle, dropPhase == .idle, responseStore.actionCompleted,
               !hasAnswerContent, responseStore.displayedPermission == nil else { return }
@@ -419,9 +450,18 @@ final class IslandAgentFlowStore: ObservableObject {
     }
 
     private func recompute() {
+        let controls = answerPanelVisible && heldTranscript == nil
+        if answerControlsActive != controls { answerControlsActive = controls }
         if completionTask != nil, phase != .idle || dropPhase != .idle || answerPanelVisible || !responseStore.actionCompleted {
             completionTask?.cancel()
             completionTask = nil
+        }
+        if let heldTranscript {
+            if agentActing { agentActing = false }
+            recordingProviderBrand = agentProviderBrand()
+            let input = Wing.recording(transcript: heldTranscript)
+            if wing != input { wing = input }
+            return
         }
         if case .failed = wing {
             // The transient failure notice is cleared only by its own

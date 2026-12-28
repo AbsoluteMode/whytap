@@ -13,7 +13,23 @@ struct LiveSpeech {
 
     private var fragment: (text: String, context: Context)?
 
+    /// The start of a request is still waiting for its other half.
+    var waiting: Bool { fragment != nil }
+    /// The hold those words were spoken in.
+    var input: UUID? { fragment?.context.input }
+
     mutating func clear() { fragment = nil }
+
+    mutating func take() -> (text: String, context: Context)? {
+        defer { fragment = nil }
+        return fragment
+    }
+
+    /// The new words after the ones already waiting in the same context.
+    mutating func joined(_ words: String, in context: Context) -> String {
+        guard let prior = take(), prior.context == context else { return words }
+        return prior.text + " " + words
+    }
 
     mutating func remember(_ words: String, in context: Context) {
         // Never replay the tail of a truncated request without its negation.
@@ -33,13 +49,27 @@ struct LiveSpeech {
         }
     }
 
+    private static let greetings: Set<String> = [
+        "привет", "приветик", "здравствуй", "здравствуйте", "хай", "эй", "алло", "добрый", "доброе", "доброго",
+        "слушай", "слушайте", "послушай", "смотри", "короче", "итак", "ну", "так",
+        "hi", "hello", "hey", "listen", "so", "well", "good"
+    ]
+    private static let greetingTails: Set<String> = [
+        "день", "дня", "утро", "вечер", "агент", "whytap", "вайтап",
+        "morning", "afternoon", "evening", "there", "agent"
+    ]
+
+    /// How many words at the start only greet or call for attention.
+    private static func greeting(_ tokens: [Substring]) -> Int {
+        guard let first = tokens.first, greetings.contains(String(first)) || ["агент", "whytap", "вайтап", "agent"].contains(first)
+        else { return 0 }
+        return tokens.prefix { greetings.contains(String($0)) || greetingTails.contains(String($0)) }.count
+    }
+
     mutating func request(_ words: String, in context: Context) -> String? {
-        let prior = fragment
-        clear()
-        let text: String
-        if let prior, prior.context == context { text = prior.text + " " + words }
-        else { text = words }
-        let line = AgentLiveSession.normalized(text)
+        let text = joined(words, in: context)
+        let tokens = AgentLiveSession.normalized(text).split(separator: " ")
+        let line = tokens.dropFirst(Self.greeting(tokens)).joined(separator: " ")
         // Leave punctuation, quoted content, trailing conjunctions after a
         // viable first step, and all context-sensitive answers to the Agent.
         if !text.hasSuffix("?"), !text.contains(where: { $0.isNewline }) {
@@ -66,29 +96,46 @@ enum LiveSilence: String, CaseIterable {
     static let name = "keep_listening"
     static var definition: [String: Any] {
         ["name": name, "strict": true,
-         "description": "Stay silent before doing any work. Use unfinished to hear the rest of this thought, aside to discard it. Call alone, without an acknowledgement.",
+         "description": "Stay silent before doing any work. Use unfinished for a fragment that needs more words, aside for unrelated speech. Call alone. Never use unfinished after key release.",
          "parameters": ["type": "object", "additionalProperties": false,
                         "properties": ["reason": ["type": "string", "enum": allCases.map(\.rawValue)]],
                         "required": ["reason"]]]
     }
 
+    /// The words stay in the model's message only, never in saved history.
+    static let held = "\n\n[Voice key: held]"
+    static let released = "\n\n[Voice key: released]"
+    static let finished = "The voice key is up. Finish only outstanding work, answer, or ask one short question. If there is nothing left to do, use aside. Never repeat a completed action or call keep_listening with unfinished again."
+
     static let instructions = """
-    You are hearing live speech. A pause can occur mid-thought. Decide from the conversation
-    whether there is a request for you. Start a clear task or answer a question immediately,
-    even if the user may continue. A short correction, value or reply to your question counts.
-    If there is no actionable request yet, call keep_listening ALONE before using any other tool.
-    For an unfinished thought or context still being dictated use reason unfinished. The app
-    will join the original words to the next phrase. For an aside, thinking aloud, a simple
-    acknowledgement or speech addressed elsewhere use aside. Stay silent in both cases.
-    Examples: "я хочу взять данные вот из" → unfinished. "Ага, я пока думаю вслух" → aside.
+    You are in a live conversation. Respond as soon as you understand the user, even while
+    they keep talking. Reply briefly to greetings and presence checks. Answer questions,
+    start clear tasks and ask one short question if a complete request lacks an essential
+    detail. Follow-ups, corrections and short replies belong to the same conversation.
+    The last line of a spoken message tells you whether voice input is open.
+    It has the same meaning for a held key and a microphone toggled on or off.
+    Held means the microphone stays open while you answer or act. Never wait for release
+    just to reply. A pause may also fall in the middle of a thought.
+    Use keep_listening ALONE before any work for a genuinely incomplete thought (unfinished)
+    or an aside, thinking aloud or speech addressed elsewhere (aside). Stay silent then.
+    Only unfinished joins these words to the next phrase. Opening the display alone is
+    preparation. If a later phrase is incomplete, still do earlier clear steps that apply.
+    Released means the user has finished speaking. Check what remains against the work
+    already done. Never repeat completed actions. Finish any outstanding request, answer,
+    or ask a necessary question. With nothing left to do and no work this turn, use aside.
+    Never use unfinished after release.
+    "Ты здесь?" → reply now. "Напиши другу" → ask what to write if it's unclear.
+    "я хочу взять данные вот из" while held → unfinished. "Я пока думаю вслух" → aside.
     "Открой браузер" → act now. "А сколько это в долларах?" → answer using the conversation.
     Never drop an outstanding task just because the user pauses or adds a filler. After using
-    tools, report the result. Complete real requests with finish_answer alone with status,
-    answer, sources and actions.
+    tools, report the result with finish_answer. For a verified action with no other
+    requested output, use status done with empty answer, insert_text, actions and sources.
+    Preserve requested details, questions and failures.
 
     Manage Whytap result cards through close_cards on your single terminal call.
-    Use [] unless the user dismisses a result, acknowledges it and moves on, or
-    your new answer supersedes it. Keep useful references and comparisons together.
+    Retire a wrong or superseded answer when you correct it, including an unverified
+    claim you just checked. Close results the user dismisses or acknowledges before
+    moving on. Keep independent references and comparisons together. Otherwise use [].
     The app can show two cards. When adding a third, close the less relevant one.
     The first card is on top. replies_since=0 refers to the latest assistant reply.
     A local_only card has no matching reply in your history. Never guess its contents.

@@ -154,7 +154,7 @@ struct AgentFeatureSettings: View {
                 MacRow(title: AgentOtherSection.actionsTitle, subtitle: hint) {
                     MacSwitch(isOn: $settings.allowActions, label: AgentOtherSection.actionsTitle)
                 }
-                AgentComputerUseRow(settings: settings, provider: .shared)
+                AgentComputerUseRow(settings: settings, provider: .shared, models: models, onAddKey: onAddKey)
                 // Without actions there is nothing to bypass.
                 // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
                 if settings.allowActions {

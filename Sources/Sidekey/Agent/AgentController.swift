@@ -525,14 +525,11 @@ final class AgentController: ObservableObject {
 
     // MARK: - Island answer-panel hotkey lifecycle (Task 10)
 
-    /// Mirrors the flow store's `answerPanelVisible` into the answer-panel
-    /// hotkeys (⌥Q close + useful-links family). Registered when the panel
-    /// appears, torn down when it goes away — exactly the show/close
-    /// lifecycle `AgentResponsePanel` ran, but keyed off the store so the
-    /// island answer view needs no NSPanel host. No-op without an island flow.
+    /// Register close and link shortcuts only when the reply owns controls.
+    /// A reply alongside ongoing speech leaves the recording in control.
     private func bindAnswerPanelHotkeyLifecycle() {
         guard let islandAgentFlow else { return }
-        answerPanelVisibleCancellable = islandAgentFlow.$answerPanelVisible
+        answerPanelVisibleCancellable = islandAgentFlow.$answerControlsActive
             .removeDuplicates()
             .sink { [weak self] visible in
                 guard let self else { return }
@@ -562,7 +559,7 @@ final class AgentController: ObservableObject {
                                                recordingShortcut: flags.3, pinned: pin != nil)
         }
         escapeCloseLifecycleCancellable = Publishers.CombineLatest(
-            islandAgentFlow.$answerPanelVisible, answerOwnsEscape
+            islandAgentFlow.$answerControlsActive, answerOwnsEscape
         )
             .map { answerVisible, ownsEscape in answerVisible && ownsEscape }
             .removeDuplicates()
@@ -921,27 +918,11 @@ final class AgentController: ObservableObject {
         handleTap()
     }
 
-    /// External trigger for the voice flow normally driven by the
-    /// Right Cmd hold gesture. Routes through `handleHoldStart()` so
-    /// snapshot capture, voice-session start, telemetry and AppState
-    /// transitions run identically to a real hold. Since a click is
-    /// point-in-time (no key-up event to bracket the recording), the
-    /// turn closes via `AgentVoiceSession.onAutoStop` at max duration —
-    /// same path the Carbon hold uses when the user keeps the key
-    /// down past the cap. Wired by the Dynamic Island toolbar's
-    /// voice-agent slot.
+    /// An explicit start and stop bracket the same input as a shortcut.
     func triggerVoiceAgent() {
-        handleHoldStart(keyHeld: false)
+        handleHoldStart()
     }
 
-    /// External trigger for the voice-flow termination normally driven
-    /// by the Right Cmd hold release. Routes through `handleHoldEnd()`
-    /// so the stop -> transcribe -> agent path runs identically to
-    /// a real hold release. Lets the Dynamic Island agent mini-orb act
-    /// as a toggle: first click starts the session via
-    /// `triggerVoiceAgent()`, second click ends + submits via this
-    /// method (without waiting for `AgentVoiceSession.onAutoStop`'s
-    /// max-duration cap).
     func triggerVoiceAgentEnd() {
         Task { @MainActor in
             await handleHoldEnd()
@@ -1056,12 +1037,20 @@ final class AgentController: ObservableObject {
     func displayLiveInput(_ phase: AgentLiveSession.Phase) {
         guard liveTurn == nil, !textInputActive, let liveSession else { return }
         if case .problem(let message) = phase {
-            islandAgentFlow?.sttFailed(message: message)
+            islandAgentFlow?.sttFailed(message: message, keepingAnswer: responseStore.streamCompleted)
             return
         }
         if liveSession.pushToTalk, liveSession.job == nil {
             switch phase {
-            case .connecting, .listening, .hearing:
+            case .transcribing where !liveSession.held:
+                // A reply may have arrived midway through this follow-up.
+                // Only switch an existing recording UI to transcription.
+                guard state == .voiceRecording else { return }
+                if !responseStore.streamCompleted { responseStore.markLocalStatus(.transcribing) }
+                setAgentPhase(.transcribing)
+                return
+            // Keep the recording visible across pauses in either shortcut mode.
+            case .connecting, .listening, .hearing, .transcribing:
                 // The ring follows the live mic. The answer's own status
                 // stays ready, so the renderer keeps both results in place.
                 if state != .voiceRecording || AppState.shared.agentPhase == .transcribing {
@@ -1070,42 +1059,62 @@ final class AgentController: ObservableObject {
                     state = .voiceRecording
                 }
                 return
-            case .transcribing:
-                // A reply may have arrived midway through this follow-up.
-                // Only switch an existing recording UI to transcription.
-                guard state == .voiceRecording else { return }
-                if !responseStore.streamCompleted { responseStore.markLocalStatus(.transcribing) }
-                setAgentPhase(.transcribing)
-                return
             default: break
             }
         }
+        // The Agent may stay silent about this phrase and keep listening.
+        if liveSession.held, phase == .working, state == .voiceRecording { return }
         if state == .voiceRecording {
             setAgentPhase(.idle)
             state = .idle
         }
-        if responseStore.streamCompleted, phase == .off { islandAgentFlow?.refreshFromResponseStore() }
+        if responseStore.streamCompleted, phase == .off {
+            islandAgentFlow?.refreshFromResponseStore()
+        }
+    }
+
+    func displayLiveHold(_ held: Bool) {
+        islandAgentFlow?.liveHoldChanged(held)
+    }
+
+    /// Expose the actual work phase without changing an active recording surface.
+    func displayLiveWork() {
+        guard liveTurn != nil, pendingLiveQuery != nil, state == .voiceRecording else { return }
+        if !responseStore.streamCompleted { responseStore.markLocalStatus(.thinking) }
+        setAgentPhase(.executing)
+        state = .executing
     }
 
     func displayLiveTranscript(_ text: String) {
-        // Live words share the existing query line. The actual title and
-        // response stay intact, including when a reply lands during speech.
-        let partial = liveSession?.held == true ? text : ""
-        if responseStore.currentLiveCard != nil || (liveTurn != nil && pendingLiveQuery == nil) {
-            responseStore.showLiveTranscript(partial)
-        } else if state == .voiceRecording, !partial.isEmpty {
-            islandAgentFlow?.transcriptUpdated(partial)
-        }
+        islandAgentFlow?.liveTranscriptUpdated(text)
+    }
+
+    /// Ordinals refer to the cards visible when this phrase started.
+    /// A late transcript cannot hide a newer reply, or dismiss a review.
+    func dismissSpokenCards(_ ids: Set<String>) {
+        guard responseStore.displayedPermission == nil else { return }
+        let visible = responseStore.visibleLiveCards.filter { ids.contains($0.id) && $0.isVisible() }
+        guard !visible.isEmpty else { return }
+        responseStore.dismissLiveCards(Set(visible.map(\.id)))
+        islandAgentFlow?.querySubmitted(responseStore.chatTitle ?? "")
+        islandAgentFlow?.refreshFromResponseStore()
+    }
+
+    /// Progress and problems that must not end the running task.
+    func liveNotice(_ text: String) {
+        guard liveTurn != nil else { return }
+        responseStore.showActivity(text)
     }
 
     func appendLiveInstruction(_ id: UUID, text: String) {
         guard liveTurn == id else { return }
+        let request = AgentShortcuts(text).historyTitle
         if pendingLiveQuery != nil {
-            pendingLiveQuery = text
+            pendingLiveQuery = request
             return
         }
         updateActiveRowQueryText(text)
-        responseStore.showTitle(text)
+        responseStore.showTitle(request)
     }
 
     var liveScreenRoute: LiveScreen.Route? {
@@ -1116,8 +1125,9 @@ final class AgentController: ObservableObject {
     func submitLive(_ text: String, id: UUID, interrupted: String?) throws {
         guard let token = AgentLiveTurn(liveSession, job: id), agentEnabled(),
               let provider = resolveProvider(), provider.id == .native else { throw LiveFailure.agent }
-        guard AppState.shared.phase != .recording, !textInputActive, liveTurn == nil,
-              AppState.shared.agentPhase == .idle else { throw LiveFailure.busy }
+        // A Drop take may be recording: this phrase was finished before it.
+        guard !textInputActive, liveTurn == nil,
+              AppState.shared.agentPhase == .idle || (!token.typed && recordingUnderHeldKey) else { throw LiveFailure.busy }
         // Do not inject a new selection, or synthesize Copy on every new sentence.
         guard let app = FocusSnapshot.applicationProvider.frontmostApplication() else { throw LiveFailure.focus }
         let snapshot = FocusSnapshot(targetPID: app.processIdentifier, bundleID: app.bundleIdentifier,
@@ -1126,6 +1136,8 @@ final class AgentController: ObservableObject {
         continueSubmit(AgentShortcuts(text, screenTool: "capture_screen"), snapshot: snapshot,
                        mode: token.typed ? .text : .voice, provider: provider, live: token, interrupted: interrupted)
     }
+
+    private var recordingUnderHeldKey: Bool { liveSession?.held == true && state == .voiceRecording }
 
     func interruptLive(_ id: UUID) {
         guard liveTurn == id else { return }
@@ -1151,17 +1163,16 @@ final class AgentController: ObservableObject {
                 // The older card keeps its own items. Keyboard shortcuts
                 // belong to the newest card, just like a single answer.
                 card.selection.onInsertItem = { [weak self, weak card] item in
-                    guard let self, let card, self.responseStore.previousLiveCard === card else { return }
+                    guard let self, let card, self.responseStore.isVisibleSnapshot(card) else { return }
                     card.noteInteraction()
                     self.handleActionInsert(item)
                 }
                 card.selection.onOpenItem = { [weak self, weak card] item in
-                    guard let self, let card, self.responseStore.previousLiveCard === card else { return }
+                    guard let self, let card, self.responseStore.isVisibleSnapshot(card) else { return }
                     card.noteInteraction()
                     self.handleActionOpen(item)
                 }
             }
-            displayLiveTranscript(liveSession.partial)
             islandAgentFlow?.refreshFromResponseStore()
         }
         liveTurn = nil
@@ -1177,17 +1188,22 @@ final class AgentController: ObservableObject {
         activeTurnProvider = nil
         resetTurnTelemetryState()
         if !responseStore.streamCompleted { responseStore.reset() }
-        setAgentPhase(.idle)
-        state = .idle
+        if recordingUnderHeldKey {
+            if !responseStore.streamCompleted { responseStore.markLocalStatus(.recording) }
+        } else {
+            setAgentPhase(.idle)
+            state = .idle
+        }
         completeLive(silence: silence)
     }
 
     private func presentQuery(_ visibleQuery: String, mode: HistoryQueryMode) {
+        if state != .executing {
+            setAgentPhase(.executing)
+            state = .executing
+        }
         responseStore.reset(keepingLiveCards: pendingLiveQuery != nil)
         pendingLiveQuery = nil
-        if mode == .voice, let liveSession, liveSession.held {
-            responseStore.showLiveTranscript(liveSession.partial)
-        }
         startActiveRow(queryText: visibleQuery, mode: mode)
         responseStore.markLocalStatus(.thinking)
         // Pill 1 shows the user's own query (their "drop") for this turn rather
@@ -1366,11 +1382,12 @@ final class AgentController: ObservableObject {
         submitTextQuery(text, snapshot: snapshot)
     }
 
-    private func handleHoldStart(triggerGesture: String = "hold", keyHeld: Bool = true) {
-        // Only an actual hold has a matching hardware release. Orb and tap
-        // toggles keep their own stop gestures. Never reset a running job
-        // when the user holds the key to add a direction.
-        if keyHeld, triggerGesture == "hold", let liveSession, canUseLive, !textInputActive {
+    // A gesture decides when the microphone opens and closes. All native
+    // voice input delivers confirmed phrases while the mic is still open.
+    // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+    private func handleHoldStart() {
+        guard !textInputActive else { return }
+        if let liveSession, canUseLive {
             if !liveSession.active {
                 invalidateCurrentStream()
                 if responseStore.currentLiveCard?.session != agentSessionStore.sessionID(for: .native)
@@ -1520,7 +1537,13 @@ final class AgentController: ObservableObject {
         case noop
     }
 
-    static func agentVoiceTapRoute(state: AgentControllerState) -> AgentVoiceTapRoute {
+    static func agentVoiceTapRoute(state: AgentControllerState, liveInputOpen: Bool? = nil) -> AgentVoiceTapRoute {
+        // An answer, a tool or a pending approval can put the controller in
+        // .executing while the microphone is still listening. The next tap
+        // always closes that input, leaving the work to finish.
+        if state != .textInput, let liveInputOpen {
+            return liveInputOpen ? .stopVoiceCapture : .startVoiceCapture
+        }
         switch state {
         case .voiceRecording: return .stopVoiceCapture
         case .idle:           return .startVoiceCapture
@@ -1529,10 +1552,13 @@ final class AgentController: ObservableObject {
         }
     }
 
-    private func handleVoiceTap() async {
-        switch Self.agentVoiceTapRoute(state: state) {
+    func handleVoiceTap() async {
+        // A completed reply can leave .executing on the controller after
+        // the Live session ends. The next tap must still open the mic.
+        let inputOpen = liveSession.flatMap { $0.active || canUseLive ? $0.held : nil }
+        switch Self.agentVoiceTapRoute(state: state, liveInputOpen: inputOpen) {
         case .startVoiceCapture:
-            handleHoldStart(triggerGesture: "tap")
+            handleHoldStart()
         case .stopVoiceCapture:
             await handleHoldEnd()
         case .noop:
@@ -1705,6 +1731,8 @@ final class AgentController: ObservableObject {
         invalidateCurrentStream()
         currentSnapshot = snapshot
         snapshotStore.snapshot = snapshot
+        // The ring keeps recording until there is something to show.
+        guard !recordingUnderHeldKey else { return }
         setAgentPhase(.executing)
         state = .executing
     }
@@ -1740,9 +1768,6 @@ final class AgentController: ObservableObject {
                     guard self.consumeGeneration == generation, !Task.isCancelled else { return }
                     if AppState.shared.agentPhase == .executing {
                         self.setAgentPhase(.idle)
-                        if self.responseStore.actionCompleted {
-                            self.islandAgentFlow?.showActionCompletion()
-                        }
                     }
                     // Persist the CLI session id for native resume / auto-compact
                     // continuity on the next turn. Nil means "keep the previous

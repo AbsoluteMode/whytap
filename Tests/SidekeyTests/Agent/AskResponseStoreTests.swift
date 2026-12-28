@@ -291,9 +291,6 @@ final class AskResponseStoreTests: XCTestCase {
             await Task.yield()
             if store.status == .thinking { break }
         }
-        // Typewriter drains the label one char per 40 ms — flush so the
-        // assertion sees the final value without sleeping.
-        store.flushTypewritersForTesting()
 
         XCTAssertEqual(store.status, .thinking)
         XCTAssertEqual(store.currentToolLabel, "Checking Linear")
@@ -450,7 +447,6 @@ final class AskResponseStoreTests: XCTestCase {
             .toolExecuting(tool: "slack.search", label: "Searching"),
             .toolExecuting(tool: "slack.search", label: "Searching Slack for PR-345")
         ]))
-        store.flushTypewritersForTesting()
 
         XCTAssertEqual(store.currentToolLabel, "Searching Slack for PR-345")
         XCTAssertEqual(store.status, .thinking)
@@ -533,9 +529,6 @@ final class AskResponseStoreTests: XCTestCase {
             c.finish()
         }
         await store.consume(s, onToolEvent: { toolEvents.append($0) })
-        // Typewriter drains the label lazily — flush so assertions see the
-        // final value immediately (same pattern as toolExecuting tests above).
-        store.flushTypewritersForTesting()
         XCTAssertEqual(store.currentToolLabel, "Сначала запущу тесты.")
         XCTAssertEqual(store.status, .thinking)
         XCTAssertTrue(toolEvents.isEmpty)

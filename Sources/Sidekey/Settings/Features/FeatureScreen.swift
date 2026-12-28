@@ -308,7 +308,9 @@ struct FeatureShortcutsGroup: View {
                                                   shortcut: configuration.dropVoiceShortcut)
         case .agentVoice where hotkey.gesture(in: configuration) == .hold:
             return "Hold to speak. Whytap Agent acts on pauses."
-        case .agentVoice, .googleVoice:
+        case .agentVoice:
+            return "Press to speak. Whytap Agent acts on pauses. Press again to stop listening."
+        case .googleVoice:
             return hotkey.gesture(in: configuration) == .hold
                 ? "Hold to speak; let go to send." : "Press to start speaking, press again to send."
         case .agentText: return "Opens a field to type to the Agent."

@@ -202,7 +202,15 @@ struct VoiceOrbView: View {
     }
 
     let mode: VoiceOrbMode
-    let levels: [Float]
+    private let suppliedLevels: [Float]
+
+    /// Read on the existing animation ticks. A Live hold owns a separate
+    /// microphone, so a stale Drop sample cannot drive its Orb or vice versa.
+    var levels: [Float] { levels(for: AgentLiveSession.shared) }
+
+    func levels(for live: AgentLiveSession) -> [Float] {
+        mode == .agentVoice && live.held ? [Float(live.level)] : suppliedLevels
+    }
     let isDarkBackground: Bool
 
     /// Existing call sites pass only `mode:` and `levels:` — keep the
@@ -216,7 +224,7 @@ struct VoiceOrbView: View {
         isDarkBackground: Bool = false
     ) {
         self.mode = mode
-        self.levels = levels
+        self.suppliedLevels = levels
         self.isDarkBackground = isDarkBackground
     }
 
@@ -227,7 +235,7 @@ struct VoiceOrbView: View {
     // A control grant is independent of the preference and a read-only share.
     // The extra blue gain keeps the dimmer strands visible after desaturation.
     static func controlTint(for mode: VoiceOrbMode, screen: LiveScreen) -> Color? {
-        guard mode == .agentProcessing, screen.computer != nil else { return nil }
+        guard mode == .agentProcessing || mode == .agentVoice, screen.computer != nil else { return nil }
         return Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1)
     }
 

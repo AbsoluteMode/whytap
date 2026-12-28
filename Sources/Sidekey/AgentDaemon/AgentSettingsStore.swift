@@ -150,7 +150,8 @@ final class AgentSettingsStore: ObservableObject {
                                    lowEffortSupport: selectedCatalogEntry?.supportsLowEffort,
                                    openRouterReasoning: selectedOpenCodeProvider == .openRouter
                                        ? selectedCatalogEntry?.reasoning : nil,
-                                   outputTokenLimit: selectedCatalogEntry?.maxOutputTokens.flatMap { $0 > 0 ? $0 : nil })
+                                   outputTokenLimit: selectedCatalogEntry?.maxOutputTokens.flatMap { $0 > 0 ? $0 : nil },
+                                   imageSupport: selectedImageSupport)
         case .opencode:
             return AgentRunOptions(model: selectedOpenCodeModel, allowActions: allowActions,
                                    openCodeModelSpec: selectedOpenCodeModelSpec,
@@ -256,6 +257,16 @@ final class AgentSettingsStore: ObservableObject {
     /// of whether the catalog gives token limits (the Search row and the next
     /// turn must agree). WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
     var selectedWebSearchSupport: Bool? { selectedCatalogEntry?.supportsWebSearch }
+
+    /// Whether the Agent model can look at the screen for Computer Use.
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    var selectedImageSupport: Bool? {
+        guard let id = selectedOpenCodeModel, let account = selectedOpenCodeProvider?.account else { return nil }
+        let names = ModelStatusResolver.openRouterCounterpartIDs(of: id, account: account)
+        let listed = names.isEmpty ? [] : catalogs.snapshot(for: .openRouter)?.models ?? []
+        let listing = names.lazy.compactMap { name in listed.first { $0.id == name } }.first
+        return ModelVision.support(model: id, account: account, entry: selectedCatalogEntry, listing: listing)
+    }
 
     /// The Agent model's entry in its route provider's catalog snapshot.
     var selectedCatalogEntry: CatalogModel? {

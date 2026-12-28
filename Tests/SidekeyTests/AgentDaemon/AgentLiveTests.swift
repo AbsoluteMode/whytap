@@ -110,9 +110,18 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
         mic.begin()
         await wait("listening") { live.phase == .hearing && mic.turns.first?.onTranscriptUpdate != nil }
+        let orb = VoiceOrbView(mode: .agentVoice, levels: [0.05])
+        let drop = VoiceOrbView(mode: .dropVoice, levels: [0.05])
+        let loud = try XCTUnwrap(orb.levels(for: live).last)
+        XCTAssertGreaterThan(loud, 0.5)
+        mic.output?.yield(LiveFixtures.frames(4, amplitude: 500))
+        await wait("quieter voice") { (orb.levels(for: live).last ?? 1) < loud }
+        XCTAssertGreaterThan(try XCTUnwrap(orb.levels(for: live).last), 0)
+        XCTAssertEqual(drop.levels(for: live), [0.05])
         mic.turns.first?.onTranscriptUpdate?("Открой вкладку")
         await wait("Agent transcript") { flow.wing == .recording(transcript: "Открой вкладку") }
         controller.cancelAgentFlowFromIsland()
+        XCTAssertEqual(orb.levels(for: live), [0.05])
         XCTAssertNil(mic.output)
         XCTAssertEqual(live.phase, .off)
         XCTAssertEqual(flow.wing, .hidden)
@@ -327,6 +336,18 @@ final class AgentLiveTests: XCTestCase {
                 live.beginHold()
                 await wait("new input") { mic.micOpens == 2 }
                 if reset != "release" { live.complete(id, silence: .unfinished) }
+                // Key-up finished that request. It goes to the Agent whole,
+                // and words from the next hold only follow it.
+                XCTAssertEqual(mic.heard.map(\.0), ["Перешли документ к", "Перешли документ к"])
+                let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+                XCTAssertNotEqual(turn.id, id)
+                XCTAssertTrue(turn.keyReleased)
+                mic.begin()
+                mic.end()
+                await wait("follow-up") { turn.hasAddition }
+                XCTAssertEqual(turn.takeAddition(), mic.next)
+                XCTAssertTrue(turn.keyHeld)
+                continue
             }
             mic.begin()
             mic.end()
@@ -435,6 +456,19 @@ final class AgentLiveTests: XCTestCase {
         upstream.cont.yield(.done("Открой Whytap"))
         await wait("committed request") { !response.isEmpty }
         XCTAssertEqual(response, ["Открой Whytap"])
+    }
+
+    func testOrbKeepsVoicePeakFromTheWholePacketWithoutChangingSpeechBoundaries() {
+        var gate = LiveSpeechGate()
+        let syllable = LiveFixtures.frames(3, amplitude: 2_000) + LiveFixtures.frames(2)
+        XCTAssertEqual(gate.accept(syllable).first, .began)
+        let peak = gate.level
+        XCTAssertGreaterThan(peak, 0.5)
+        XCTAssertTrue(gate.inSpeech)
+        XCTAssertTrue(gate.accept(Data([0, 0])).isEmpty)
+        XCTAssertEqual(gate.level, peak)
+        XCTAssertEqual(gate.accept(LiveFixtures.frames(34)).last, .end)
+        XCTAssertEqual(gate.level, 0)
     }
 
     func testGateIncludesStartAndRequiresEndSilenceWithIrregularChunks() {

@@ -53,7 +53,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentMacTests.swift
     confirmed_at: 2026-12-26
-related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md]
+related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md]
 ---
 
 # Let the user interrupt an open native Agent conversation
@@ -113,7 +113,7 @@ boundary. A failed audio write invalidates that utterance. The usage meter
 forwards the same evidence. On failure Live closes the microphone and offers
 a new attempt. This cannot detect words misheard by a speech model.
 
-Speech during a permission card, a correction such as “wait” or opening the
+A new instruction during review, a correction such as “wait” or opening the
 text field interrupts a job. Other speech extends the task as described in
 [Computer Use](2026-12-26-live-mac.md). Bind authorization to a session and job.
 Treat an interrupted request as quoted context for the next correction.
@@ -136,12 +136,13 @@ finished a thought. Skip common fillers locally and hold an unmistakable
 sentence start. For ambiguous speech use the same model call that can
 answer or start work. Accept keep_listening alone before any work.
 Remember only confirmed words for an unfinished thought, up to 16 KiB.
-A different hold, app, route or share discards that continuation. An
-aside contributes no text. Delay the answer reset and history row until
+A different app, route or share discards that continuation. Key-up
+[ends the request](2026-12-27-hold-until-release.md): the waiting words go
+to the Agent. An aside contributes no text. Delay the answer reset and history row until
 a material event arrives. Never suppress a tool failure or a permission.
 
-Reuse the existing question line for partial speech. Keep completed
-answers in two separate cards. The app owns their IDs, conversation
+During a hold the recording ticker owns partial speech. Keep completed
+answers beside it in two separate cards as they arrive. The app owns their IDs, conversation
 scope, ordering and presentation. The model can retire a result on a
 valid terminal call, including a silent acknowledgement. A view on
 screen is evidence of presentation only. Never infer reading from time.

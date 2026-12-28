@@ -2,6 +2,8 @@ import Foundation
 
 enum AgentSSEEvent: Decodable, Equatable {
     case toolExecuting(tool: String, label: String)
+    /// Local native Live only: the whole plan of the running request.
+    case taskSteps([AgentTaskStep])
     case summaryDelta(text: String)
     /// Replaceable in-flight text. Never persisted or parsed for actions.
     case answerPreview(text: String)

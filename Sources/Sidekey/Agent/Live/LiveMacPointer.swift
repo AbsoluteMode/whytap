@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 import Foundation
@@ -9,15 +10,21 @@ import Foundation
 struct LiveMacView: Sendable {
     let id: String
     let bounds: CGRect
+    let target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
     let insert: (@Sendable (String) async throws -> Void)?
+    let controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)?
     let perform: @Sendable (LiveMacPointer) async throws -> Void
 
     init(bounds: CGRect, id: String = UUID().uuidString,
+         target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
          insert: (@Sendable (String) async throws -> Void)? = nil,
+         controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
          perform: @escaping @Sendable (LiveMacPointer) async throws -> Void) {
         self.id = id
         self.bounds = bounds
+        self.target = target
         self.insert = insert
+        self.controlsAfterMiss = controlsAfterMiss
         self.perform = perform
     }
 }
@@ -26,6 +33,7 @@ struct LiveMacPointer: Sendable {
     enum Kind: String, Sendable { case click, rightClick = "right_click", scroll }
 
     static let maxScroll = 900
+    private static let caretWidth = 3
     let kind: Kind
     let point: CGPoint
     let delta: Int32
@@ -58,35 +66,80 @@ struct LiveMacPointer: Sendable {
         defer { withExtendedLifetime((da, db)) {} }
         let x = Int((point.x - bounds.minX) * CGFloat(a.width) / bounds.width)
         let y = Int((point.y - bounds.minY) * CGFloat(a.height) / bounds.height)
+        let columns = max(0, x - 32)..<min(a.width, x + 33)
+        guard !columns.isEmpty else { return false }
+        // A blinking caret in the target field is the only change allowed.
+        var changed: ClosedRange<Int>?
         for row in max(0, y - 20)..<min(a.height, y + 21) {
-            let start = max(0, x - 32) * 4, count = min(a.width, x + 33) * 4 - start
-            guard count > 0, memcmp(pa + row * a.bytesPerRow + start, pb + row * b.bytesPerRow + start, count) == 0
-            else { return false }
+            let left = pa + row * a.bytesPerRow, right = pb + row * b.bytesPerRow
+            if memcmp(left + columns.lowerBound * 4, right + columns.lowerBound * 4, columns.count * 4) == 0 { continue }
+            for column in columns where memcmp(left + column * 4, right + column * 4, 4) != 0 {
+                changed = min(changed?.lowerBound ?? column, column)...max(changed?.upperBound ?? column, column)
+                if let changed, changed.count > Self.caretWidth { return false }
+            }
         }
         return true
     }
 
-    func events() throws -> [CGEvent] {
-        switch kind {
-        case .click, .rightClick:
-            let right = kind == .rightClick
-            let button: CGMouseButton = right ? .right : .left
-            guard let down = CGEvent(mouseEventSource: nil, mouseType: right ? .rightMouseDown : .leftMouseDown,
-                                     mouseCursorPosition: point, mouseButton: button),
-                  let up = CGEvent(mouseEventSource: nil, mouseType: right ? .rightMouseUp : .leftMouseUp,
-                                   mouseCursorPosition: point, mouseButton: button)
+    /// The window the click lands in, in Quartz coordinates.
+    struct Target: Equatable, Sendable {
+        let number: Int
+        let frame: CGRect
+    }
+
+    /// Ask the window server which window takes a click here. It skips
+    /// click-through overlays and finds an open menu above its window.
+    @MainActor static func target(at point: CGPoint, pid: pid_t) -> Target? {
+        let place = CGPoint(x: point.x, y: CGDisplayBounds(CGMainDisplayID()).height - point.y)
+        let number = NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: 0)
+        guard number > 0, let id = CGWindowID(exactly: number),
+              let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+              info[kCGWindowOwnerPID as String] as? pid_t == pid,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds), frame.contains(point) else { return nil }
+        return Target(number: number, frame: frame)
+    }
+
+    /// Events sent to a process skip the window server, so nobody fills in
+    /// their window. AppKit, WebKit and Chromium drop such events. Name the
+    /// window and the point inside it without moving the user's cursor.
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    func events(in target: Target) throws -> [CGEvent] {
+        // For a window of another process AppKit flips the point over the
+        // height of the primary display, not over the height of the window.
+        let place = CGPoint(x: point.x - target.frame.minX,
+                            y: CGDisplayBounds(CGMainDisplayID()).height - (point.y - target.frame.minY))
+        func mouse(_ type: NSEvent.EventType, pressure: Float = 0) throws -> CGEvent {
+            guard let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: target.number, context: nil, eventNumber: 0,
+                                                 clickCount: type == .mouseMoved ? 0 : 1, pressure: pressure)?.cgEvent
             else { throw AgentWorkError.unavailable }
-            for event in [down, up] {
-                Self.prepare(event)
-                event.setIntegerValueField(.mouseEventClickState, value: 1)
+            Self.prepare(event)
+            return event
+        }
+        switch kind {
+        case .click: return try [mouse(.leftMouseDown, pressure: 1), mouse(.leftMouseUp)]
+        case .rightClick:
+            return try [mouse(.rightMouseDown, pressure: 1), mouse(.rightMouseUp)].map { event in
+                event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(CGMouseButton.right.rawValue))
+                return event
             }
-            return [down, up]
         case .scroll:
             guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)
             else { throw AgentWorkError.unavailable }
-            Self.prepare(wheel)
-            wheel.location = point
-            return [wheel]
+            // Setting a location erases the window. Carry the distance over
+            // to an event that already has both.
+            let event = try mouse(.mouseMoved)
+            event.type = .scrollWheel
+            for field in [CGEventField.scrollWheelEventIsContinuous, .scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1] {
+                event.setIntegerValueField(field, value: wheel.getIntegerValueField(field))
+            }
+            event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1,
+                                      value: wheel.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1))
+            event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1,
+                                       value: wheel.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
+            return [event]
         }
     }
 

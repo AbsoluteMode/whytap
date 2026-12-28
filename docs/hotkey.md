@@ -21,7 +21,8 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Revise or extend a verified dictation with Edit enabled | start another Drop within 10 seconds using the same shortcut. The island shows the Drop keys beside Edit, with Hold for hold bindings |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
 | Allow the Agent action on the card, once | <kbd>⌥</kbd> <kbd>Y</kbd> |
-| Refuse the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
+| Deny the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
+| Show both shortcuts on the Agent buttons | Hold <kbd>⌥</kbd> while the card is open |
 | Case — allow one use of a key / decline | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 | Case — allow for the displayed minutes, when available | <kbd>⌥</kbd> <kbd>A</kbd> |
 | Case — delete the selected projects / cancel | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
@@ -91,17 +92,20 @@ Modifier glyphs and their VoiceOver pronunciations live on
   recording and decoding, so existing saved Russian titles also display in
   English without rebinding. Live recorder caps, Help, hints and VoiceOver use
   the same title; modifiers and activation behavior are unchanged.
-- **Outer chip is part of the standard.** Every `HotkeyHintView`
+- **Use the standard chip by default.** The standard `HotkeyHintView`
   renders inside an `.ultraThinMaterial` capsule with a subtle
   black overlay and white border. The chip is built into
   `HotkeyHintView` itself — callers don't add their own background,
   padding, or capsule overlay. The floating Keybindings hint, the
   response panel close row, and every Help window row look
-  identical at the chip level for this reason. Two styles opt out
+  identical at the chip level for this reason. These styles opt out
   of the outer capsule: `.keycaps` (each cap draws its own mini
   chip — the Tool hotkey hints above the tiles) and `.bare` (loose
   glyphs, an API option with no production callsites today). Both
-  still route through `HotkeyHintView`.
+  still route through `HotkeyHintView`. The Edit legend uses `.graphite`.
+  In the Agent card, holding Option temporarily replaces Deny and Allow
+  with ⌥N and ⌥Y. Use `.flat` to show filled keys without borders
+  inside the second row of buttons. Releasing Option alone decides nothing.
 - **Every hotkey must appear in the Help window**
   (`Sources/Sidekey/HelpWindowController.swift`). The Help window
   is the canonical place where the user sees every available
@@ -129,12 +133,14 @@ Modifier glyphs and their VoiceOver pronunciations live on
 
 ## Agent input
 
-Hold the voice shortcut to talk to Whytap Agent. Pause briefly after
-each command. It can run while you keep holding the key. Speak again to
-steer the task or continue the conversation. You can read two answers
-while still talking. Say “Hide the first answer” to dismiss just that
-card. An aside can pass without a reply. Releasing closes the mic
-and finishes only the last unfinished phrase. Work can continue.
+Use the voice shortcut to talk to Whytap Agent. In Hold mode, press
+and hold to speak and release to stop listening. In Toggle mode, press
+once to start and again to stop. In both modes a short pause lets the
+Agent answer or act while you keep talking. Speak again to steer the
+task. The Orb and transcript stay visible. You can read two answers
+together. Say “Hide the first answer” to dismiss just that
+card. An aside can pass without a reply. Stopping input closes the mic
+and sends any remaining words once. Work can continue.
 Tap the text shortcut to type without opening a microphone. Both default
 to Right Command. Return submits. Escape cancels.
 

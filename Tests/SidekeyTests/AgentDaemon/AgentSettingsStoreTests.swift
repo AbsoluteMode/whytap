@@ -300,6 +300,31 @@ final class AgentSettingsStoreTests: XCTestCase {
         XCTAssertNil(live.options(for: .native).serviceTier)
     }
 
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    func testTheAgentKnowsWhetherItsModelSeesTheScreen() throws {
+        let routes = routing(#function)
+        let settings = AgentSettingsStore(defaults: freshDefaults(#function + ".settings"), codexConfig: .init(), routing: routes,
+                                          catalogs: try catalogs([.init(id: "a/sees", supportsImages: true),
+                                                                  .init(id: "a/reads", supportsImages: false),
+                                                                  .init(id: "a/silent"),
+                                                                  .init(id: "openai/gpt-6.2-cyber", supportsImages: false),
+                                                                  .init(id: "openai/gpt-next", supportsImages: true)]))
+        XCTAssertNil(settings.selectedImageSupport)
+        for (account, model, expected) in [
+            (ProviderAccount.openRouter, "a/sees", true as Bool?), (.openRouter, "a/reads", false), (.openRouter, "a/silent", nil),
+            (.openAI, "gpt-next", true), (.openAI, "gpt-6.2-cyber", false), (.openAI, "gpt-6.2-sol", true),
+            (.openAI, "o3-mini", false), (.openAI, "ft:gpt-4.1:team::id", true), (.openAI, "gpt-unheard", nil),
+            (.anthropic, "claude-opus-5-6", true)] {
+            routes.setRoute(.init(account: account, model: model), for: .agent)
+            XCTAssertEqual(settings.options(for: .native).imageSupport, expected, model)
+        }
+        XCTAssertFalse(AgentComputerUseModelRow.status(hasModel: true, seesImages: true).warns)
+        for sees in [false, nil] as [Bool?] {
+            XCTAssertTrue(AgentComputerUseModelRow.status(hasModel: true, seesImages: sees).warns)
+        }
+        XCTAssertTrue(AgentComputerUseModelRow.status(hasModel: false, seesImages: nil).text.hasPrefix("Choose a model"))
+    }
+
     func testAnthropicEffortChoicesFollowCatalogFlags() throws {
         let models = try ModelCatalogFetcher.parseAnthropicPage(Data(#"""
         {"data":[{"id":"claude-new","capabilities":{"effort":{"supported":true,"low":{"supported":true},

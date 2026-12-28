@@ -11,11 +11,12 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var streamingText: String = ""
     @Published private(set) var blocks: [UIBlock] = []
     @Published private(set) var sources: [Source] = []
-    @Published private(set) var currentToolLabel: String?
+    private(set) var currentToolLabel: String?
+    /// The running request's plan, kept beside its answer.
+    @Published private(set) var taskSteps: [AgentTaskStep] = []
     private(set) var answerTurnID: String?
     @Published private(set) var liveCards: [LiveAnswerCard] = []
-    @Published private(set) var liveTranscript: String?
-    // Dormant seam: the chat.title namer was removed (pivot); a future change repopulates this with the user's prompt.
+    /// The submitted request for this answer, copied with the card when a later turn starts.
     @Published private(set) var chatTitle: String?
     @Published private(set) var errorCode: String?
     @Published private(set) var errorMessage: String?
@@ -28,6 +29,7 @@ final class AskResponseStore: ObservableObject {
     /// queue mutators below; the UI only reads it.
     @Published var pendingPermission: PermissionPrompt?
     let approvalKeys = AgentApprovalKeys()
+    var liveReviewID: String?
     // A reply can synchronously unblock the next request or finish the turn.
     // Keep the choice visible, but never let the hidden queue head accept input.
     @Published private(set) var approvalFeedback: ApprovalFeedback?
@@ -61,34 +63,17 @@ final class AskResponseStore: ObservableObject {
     private var narrationBuffer = ""
     private var pendingFinalAnswer = ""
 
-    // Typewriter streams smooth out Pill 2 tool action labels: those arrive
-    // as single short bursts and would otherwise flash on screen in one frame.
-    // The agent's streaming answer text is NOT typewriter-smoothed — it's
-    // piped directly from `summary.delta` events into `streamingText` at
-    // whatever pace the CLI emits them. Removing per-tick typewriter drain
-    // cuts the MarkdownBlockParser re-parse rate from 80-160/sec down to the
-    // CLI's own delta rate, which is the dominant perf cost during a streaming
-    // answer with a long markdown body.
-    //
-    // Both typewriters are created lazily so unit tests that drive the store
-    // via the `markLocalStatus` / `consume` API don't need to wire timers
-    // manually, and so the real Task-based drain never starts in a
-    // non-MainActor test runner.
-    private lazy var toolLabelTypewriter = TypewriterStream { [weak self] text in
-        self?.currentToolLabel = text.isEmpty ? nil : text
-    }
-    private lazy var chatTitleTypewriter = TypewriterStream { [weak self] text in
-        self?.chatTitle = text.isEmpty ? nil : text
+    // A label can retract a preview. Keep only the latest value for that
+    // decision, with no per-character timer or visible activity card.
+    private func recordActivity(_ text: String) {
+        currentToolLabel = text.isEmpty ? nil : text
     }
 
-    /// Populates Pill 1 (the title pill) with the user's prompt for the
-    /// in-flight turn — the provider-agnostic replacement for the removed
-    /// chat.title namer. Set DIRECTLY (not via the typewriter) so it shows on
-    /// the very first frame; truncated to keep the pill compact (the user's
-    /// own query, not a generated title).
+    /// Keep the user's complete display text. The view bounds the header, so
+    /// a correction near the end of a long request is still available.
     func showTitle(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        chatTitle = trimmed.isEmpty ? nil : String(trimmed.prefix(80))
+        chatTitle = trimmed.isEmpty ? nil : trimmed
     }
 
     func consume(
@@ -158,15 +143,20 @@ final class AskResponseStore: ObservableObject {
                     log: Self.log, type: .info,
                     tool, label.count
                 )
-                toolLabelTypewriter.replace(label)
+                recordActivity(label)
                 status = .thinking
                 onToolEvent(tool)
+            case .taskSteps(let steps):
+                pendingAction = false
+                clearPreview()
+                status = .thinking
+                if taskSteps != steps { taskSteps = steps }
             case .summaryDelta(let text):
                 status = .thinking
                 summary += text
                 streamingText += text
             case .narrationDelta(let text):
-                // Hidden during the turn so the pill stays on tool-step labels.
+                // Keep internal narration separate from the visible answer.
                 // Only surfaced at `done` as a fallback if no finalAnswer landed.
                 status = .thinking
                 narrationBuffer += text
@@ -232,7 +222,7 @@ final class AskResponseStore: ObservableObject {
             case .done(let sources):
                 clearPreview()
                 self.sources = sources
-                toolLabelTypewriter.clear()
+                currentToolLabel = nil
                 if !didFireError {
                     actionCompleted = pendingAction && !declinedAction && pendingPermission == nil
                         && pendingFinalAnswer.isEmpty && streamingText.isEmpty && blocks.isEmpty && sources.isEmpty
@@ -262,7 +252,9 @@ final class AskResponseStore: ObservableObject {
                 // The native turn deadline can expire while a card is open.
                 if code == "native_agent" { denyAllPending() }
                 didFireError = true
-                toolLabelTypewriter.clear()
+                currentToolLabel = nil
+                // The plan stays and shows where the work stopped.
+                taskSteps = taskSteps.map { $0.state == .active ? .init(title: $0.title, state: .failed) : $0 }
                 errorCode = code
                 errorMessage = message
                 isErrorRetryable = retryable
@@ -306,7 +298,7 @@ final class AskResponseStore: ObservableObject {
                     "sse status.narration label_chars=%{public}d",
                     log: Self.log, type: .info, text.count
                 )
-                toolLabelTypewriter.replace(text)
+                recordActivity(text)
                 status = .thinking
             }
         }
@@ -318,16 +310,27 @@ final class AskResponseStore: ObservableObject {
     /// which writes the `control_response` line to the child's stdin.
     func respond(to prompt: PermissionPrompt, allow: Bool) {
         guard approvalFeedback == nil, permissionQueue.first == prompt else { return }
-        let feedback = ApprovalFeedback(allow: allow)
+        let feedback = ApprovalFeedback(allow: allow, inline: liveReviewID == prompt.id,
+                                        voice: approvalKeys.voiceRequestID == prompt.id)
         answeredPermission = prompt
         approvalFeedback = feedback
-        feedbackTask = feedback.animate { [weak self, id = feedback.id] next in
-            guard let self, self.approvalFeedback?.id == id else { return }
-            if next == nil {
-                self.feedbackTask = nil
-                self.answeredPermission = nil
+        // A Live reply or the next question should never sit behind the
+        // separate, long-lived result indicator used by a closed microphone.
+        if feedback.inline {
+            feedbackTask = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(360)) } catch { return }
+                guard self?.approvalFeedback?.id == feedback.id else { return }
+                self?.clearApprovalFeedback()
             }
-            self.approvalFeedback = next
+        } else {
+            feedbackTask = feedback.animate { [weak self, id = feedback.id] next in
+                guard let self, self.approvalFeedback?.id == id else { return }
+                if next == nil {
+                    self.feedbackTask = nil
+                    self.answeredPermission = nil
+                }
+                self.approvalFeedback = next
+            }
         }
         decide(allow ? .allow(inputJSON: prompt.inputJSON) : .deny(message: "User declined in Whytap"))
     }
@@ -374,10 +377,33 @@ final class AskResponseStore: ObservableObject {
     }
 
     // WHY: .project-docs/decisions/2026-12-26-agent-live.md
+    /// The question is the heading of a result. It never creates a card by
+    /// itself. Internal tool names and action receipts are not user replies.
+    var hasAnswerContent: Bool {
+        !streamingText.isEmpty || !blocks.isEmpty || !taskSteps.isEmpty || errorMessage != nil
+    }
+
+    /// A real new result takes the lower slot immediately, even before the
+    /// turn finishes. A tool call alone leaves both previous results intact.
+    var showsPendingAnswer: Bool {
+        currentLiveCard == nil && (hasAnswerContent || displayedPermission != nil)
+    }
+
+    var visibleLiveCards: [LiveAnswerCard] {
+        guard displayedPermission == nil, status != .failed else { return [] }
+        return showsPendingAnswer ? Array(liveCards.suffix(1)) : liveCards
+    }
+
     var currentLiveCard: LiveAnswerCard? {
         guard displayedPermission == nil, streamCompleted, status == .ready,
               let last = liveCards.last, last.turn == answerTurnID else { return nil }
         return last
+    }
+
+    // A new turn can have two saved results while its own tools are
+    // running. Keep both interactive until a visible result displaces one.
+    func isVisibleSnapshot(_ card: LiveAnswerCard) -> Bool {
+        card !== currentLiveCard && visibleLiveCards.contains { $0 === card }
     }
 
     var previousLiveCard: LiveAnswerCard? {
@@ -385,28 +411,39 @@ final class AskResponseStore: ObservableObject {
         return currentLiveCard == nil ? liveCards.last : liveCards.dropLast().last
     }
 
-    func showLiveTranscript(_ text: String) {
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let next = words.isEmpty ? nil : String(words.suffix(80))
-        if next != liveTranscript { liveTranscript = next }
+    /// Internal activity only. A tool cannot replace an answer.
+    func showActivity(_ text: String) {
+        guard !streamCompleted, status != .ready, status != .failed, streamingText.isEmpty else { return }
+        recordActivity(text)
     }
 
     /// Only completed presentation data moves between slots. Never copy
-    /// action authority, permission queues, typewriters or a nested registry.
+    /// action authority, permission queues or a nested registry.
     private func showAnswer(from source: AskResponseStore) {
         answerTurnID = source.answerTurnID
         summary = source.summary
         streamingText = source.streamingText
         blocks = source.blocks
         sources = source.sources
+        taskSteps = source.taskSteps
         chatTitle = source.chatTitle
         streamCompleted = true
     }
 
     @discardableResult
     func saveLiveAnswer(session: String, closing: Set<String>, local: Bool = false) -> LiveAnswerCard? {
-        guard streamCompleted, status == .ready, pendingPermission == nil, let turn = answerTurnID,
-              !streamingText.isEmpty || !blocks.isEmpty else { return nil }
+        guard streamCompleted, status == .ready, pendingPermission == nil, let turn = answerTurnID else { return nil }
+        // A verified action adds a reply to the conversation without a
+        // new card. Existing cards must still refer to their own replies.
+        guard hasAnswerContent else {
+            if actionCompleted, !local {
+                if !closing.isEmpty { liveCards.removeAll { $0.session == session && closing.contains($0.id) } }
+                for card in liveCards where card.session == session {
+                    if let age = card.turnsAgo { card.turnsAgo = age + 1 }
+                }
+            }
+            return nil
+        }
         let shot = AgentWorkspace.installed?.preview.flatMap { $0.turn == turn ? $0.id : nil }
         let snapshot = AskResponseStore()
         snapshot.showAnswer(from: self)
@@ -415,7 +452,7 @@ final class AskResponseStore: ObservableObject {
         // answers the model can keep either one by retiring its sibling.
         let previous = liveCards.last {
             $0.session == session && !closing.contains($0.id) && $0.turn != turn
-                && (shot == nil || $0.shot != shot)
+                && (shot == nil || $0.shot != shot) && !$0.superseded(by: next)
         }
         if !local, let previous, let age = previous.turnsAgo { previous.turnsAgo = age + 1 }
         liveCards = [previous, next].compactMap { $0 }
@@ -423,9 +460,10 @@ final class AskResponseStore: ObservableObject {
     }
 
     func dismissLiveCards(_ ids: Set<String>) {
-        guard !ids.isEmpty, let currentLiveCard, displayedPermission == nil else { return }
+        guard !ids.isEmpty, displayedPermission == nil else { return }
+        let removesCurrent = currentLiveCard.map { ids.contains($0.id) } == true
         liveCards.removeAll { ids.contains($0.id) }
-        guard ids.contains(currentLiveCard.id) else { return }
+        guard removesCurrent else { return }
         restoreLiveAnswers()
     }
 
@@ -436,7 +474,6 @@ final class AskResponseStore: ObservableObject {
 
     func reset(keepingLiveCards: Bool = false) {
         if !keepingLiveCards && !liveCards.isEmpty { liveCards = [] }
-        showLiveTranscript("")
         answerTurnID = nil
         clearApprovalFeedback()
         clearPreview()
@@ -454,8 +491,8 @@ final class AskResponseStore: ObservableObject {
         pendingFinalAnswer = ""
         blocks = []
         sources = []
-        toolLabelTypewriter.clear()
-        chatTitleTypewriter.clear()
+        if !taskSteps.isEmpty { taskSteps = [] }
+        currentToolLabel = nil
         chatTitle = nil
         errorCode = nil
         errorMessage = nil
@@ -470,13 +507,7 @@ final class AskResponseStore: ObservableObject {
         }
         self.status = status
         streamingText = ""
-        // Do not seed Pill 2 here. Pill 1 already shows the "Thinking"
-        // shimmer placeholder while the request is in flight; Pill 2 must
-        // stay hidden until Nano's first `tool.executing` (action label) or
-        // Sonnet's first `block.complete` actually arrives. Seeding made
-        // Pill 2 surface synchronously with Pill 1 and then flicker on the
-        // real `tool.executing` swap.
-        toolLabelTypewriter.clear()
+        currentToolLabel = nil
         errorCode = nil
         errorMessage = nil
         isErrorRetryable = false
@@ -486,7 +517,7 @@ final class AskResponseStore: ObservableObject {
     func markError(_ error: AgentClientError, code: String? = nil) {
         status = .failed
         streamingText = ""
-        toolLabelTypewriter.clear()
+        currentToolLabel = nil
         errorCode = code ?? error.code
         errorMessage = error.description
         isErrorRetryable = error.retryable
@@ -498,7 +529,7 @@ final class AskResponseStore: ObservableObject {
         streamingText = ""
         blocks = [.stateError(block)]
         sources = []
-        toolLabelTypewriter.clear()
+        currentToolLabel = nil
         errorCode = block.code
         errorMessage = block.message
         isErrorRetryable = block.retryable
@@ -511,16 +542,6 @@ final class AskResponseStore: ObservableObject {
     func markStreamCompletedForTesting() {
         status = .ready
         streamCompleted = true
-    }
-
-    /// Synchronously snap the Nano-driven typewriters to their target so
-    /// unit tests can assert `currentToolLabel` / `chatTitle` immediately
-    /// after `consume(_:)` returns without waiting for the drain ticks.
-    /// `streamingText` no longer needs flushing — it mutates directly from
-    /// `summary.delta` events at the CLI's own pace.
-    func flushTypewritersForTesting() {
-        toolLabelTypewriter.flush()
-        chatTitleTypewriter.flush()
     }
 
     /// Strips a trailing fenced JSON code block (`​```json …`​) from `text`,

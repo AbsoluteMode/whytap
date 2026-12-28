@@ -13,11 +13,11 @@ enum LiveMacCommand: String, CaseIterable {
     private var description: String {
         switch self {
         case .leftClick:
-            return "Left click a requested target once. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
+            return "Left click once. Set intent to send for a message, reply, share or form submission, publish for a post, otherwise navigate. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
         case .rightClick:
             return "Right click once to open the requested target's context menu. x,y are thousandths from top left (0...999). Look at the new view before choosing an item."
         case .scroll:
-            return "Scroll vertically inside the requested pane at x,y (0...999 from top left of the latest full display). dy is a nonzero distance in points, +down or -up, up to 900. Use one step and inspect the new view."
+            return "Scroll vertically inside the requested pane at x,y (0...999 from top left of the latest full display). dy is a nonzero distance in points, +down or -up, up to \(LiveMacPointer.maxScroll). Use one step and inspect the new view."
         case .textPC:
             return "Insert this exact text at the current caret or replace the selection in the focused Mac field. No Return or submit. Focus the field first. Never use for a reply."
         case .textUser:
@@ -29,12 +29,16 @@ enum LiveMacCommand: String, CaseIterable {
         let properties: [String: Any]
         switch self {
         case .leftClick, .rightClick, .scroll:
-            let axis: [String: Any] = ["type": "integer", "minimum": 0, "maximum": 999]
-            var coords: [String: Any] = ["x": axis, "y": axis]
-            if self == .scroll {
-                coords["dy"] = ["type": "integer", "minimum": -LiveMacPointer.maxScroll, "maximum": LiveMacPointer.maxScroll]
+            // Anthropic answers 400 to numeric limits in a strict schema. The
+            // descriptions state them and LiveMacPointer checks them.
+            // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+            let axis = ["type": "integer"]
+            var params: [String: Any] = ["x": axis, "y": axis]
+            if self == .scroll { params["dy"] = axis }
+            if self == .leftClick {
+                params["intent"] = ["type": "string", "enum": ["navigate", "send", "publish"]]
             }
-            properties = coords
+            properties = params
         case .textPC, .textUser:
             properties = ["text": ["type": "string"]]
         }
@@ -46,8 +50,13 @@ enum LiveMacCommand: String, CaseIterable {
     static func normalize(_ call: NativeAgentToolCall) -> NativeAgentToolCall {
         guard let command = Self(rawValue: call.name) else { return call }
         var input = call.arguments
+        var intent: LiveMacIntent?
         switch command {
         case .leftClick, .rightClick:
+            if command == .leftClick, let value = input.removeValue(forKey: "intent") {
+                guard let word = value as? String, let kind = LiveMacIntent(rawValue: word) else { return call }
+                intent = kind
+            }
             guard Set(input.keys) == ["x", "y"] else { return call }
             input["action"] = command == .leftClick ? LiveMacPointer.Kind.click.rawValue : LiveMacPointer.Kind.rightClick.rawValue
         case .scroll:
@@ -61,7 +70,7 @@ enum LiveMacCommand: String, CaseIterable {
             return .init(id: call.id, name: NativeAgentFinalAnswer.toolName,
                          arguments: ["status": "answered", "answer": text, "sources": [], "actions": []])
         }
-        return .init(id: call.id, name: NativeAgentAppControl.toolName,
+        return .init(id: call.id, name: NativeAgentAppControl.toolName, macIntent: intent,
                      arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": input])
     }
 }

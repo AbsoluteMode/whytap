@@ -243,11 +243,29 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 
 ## Live and editable screenshots — 2026-12-26
 
+During a hold, keep the Orb and the scrolling transcript visible across
+pauses, work, approvals and replies. Use the Live microphone level for
+movement. Show answers and plans alongside the input as they arrive.
+Keep answer shortcuts off until release. Present approval controls beside
+the transcript. The decision stays in the card and clears promptly.
+Use two rows. The first shows the app icon when available, a short
+English label and a chevron if there are details. Clicking anywhere on
+this row reveals the details below the controls. The second row has
+two equal buttons, Deny and Allow. Use a quiet gray fill and a light
+fill with no outlines except for keyboard focus. Hold Option to replace
+the labels with ⌥N and ⌥Y without moving or resizing the buttons.
+Animate the rim when voice confirmation is ready. Reduce Motion keeps
+the rim still.
+
 Computer Use changes one thing on screen. The existing Agent ring turns
 blue while the Agent has control of the Mac. It keeps its size, position,
 motion and hit area. Keep the standard Agent colors while listening, during
 an ordinary reply and after control ends. The composer stays text-only.
 Use the existing Agent surface for progress, answers, errors and approvals.
+
+A task's plan sits between its title and the current action, on the same
+material. Each state has its own symbol, not only a color. The running step
+is bold. A finished plan folds into one line so the answer keeps the room.
 
 A Shot preview fits the answer width. Enlarge opens a popover. Undo and
 Redo sit on the left, Copy and Save on the right. Narrow cards retain

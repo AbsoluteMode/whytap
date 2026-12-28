@@ -30,6 +30,9 @@ struct PickerOption: Equatable {
     /// A list price: per audio minute for a speech model, OpenRouter's per
     /// token price for an LLM. Display only, never part of search or routing.
     var priceLabel: String? = nil
+    /// Whether the Agent's model accepts images; `nil` for other features and
+    /// when nobody says. See `ModelVision`.
+    var seesImages: Bool? = nil
 }
 
 /// One provider account's block in a feature's model picker.
@@ -262,13 +265,17 @@ struct ModelStatusResolver {
                 // the row itself there, its counterpart for a direct route.
                 let listing = account == .openRouter ? entry
                     : Self.openRouterCounterpart(of: id, account: account, in: openRouterModels)
+                let sees = feature == .agent
+                    ? ModelVision.support(model: id, account: account, entry: entry, listing: listing) : nil
                 options.append(PickerOption(
                     model: id, state: state, isSelected: isSelected(id),
-                    hint: hint(model: id, account: account, feature: feature, use: use, listing: listing),
+                    hint: sees == false ? ModelVision.hint
+                        : hint(model: id, account: account, feature: feature, use: use, listing: listing),
                     dateLabel: dateLabel,
                     catalogDate: dateLabel == nil ? nil : date,
                     priceLabel: Self.speechPriceLabel(ModelRegistry.speechListPrice(id, kind: account.kind, use: use))
-                        ?? Self.catalogPriceLabel(listing?.tokenPrice)
+                        ?? Self.catalogPriceLabel(listing?.tokenPrice),
+                    seesImages: sees
                 ))
             }
             return PickerSection(

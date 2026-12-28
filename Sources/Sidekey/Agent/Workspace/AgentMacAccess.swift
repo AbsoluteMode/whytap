@@ -42,6 +42,9 @@ struct AgentMacAccess {
         let text: String?
         let actions: [Operation]
         var truncated = false
+        // For the local approval only. Omit identifiers and focused draft
+        // from the model's control list unless explicitly read.
+        var reviewTarget: LiveMacIntent.Target?
         // Web editors can apply AXValue to the current editor. Focus the exact
         // input first, then recheck the user's live request before writing.
         var prepareEdit: (@Sendable () async throws -> Void)? = nil
@@ -75,6 +78,7 @@ struct AgentMacAccess {
     }
 
     nonisolated static let changed = AgentWorkError.issue("window_changed", "The application, window or control changed. Nothing was attempted. Inspect it again.")
+    nonisolated static let missedTarget = AgentWorkError.issue("target_unavailable", "The point did not reach the requested window. No click was issued.")
     nonisolated static let protected = AgentWorkError.issue("protected", "This control is private or requires a manual action.")
     nonisolated static let unknown = AgentWorkError.issue("unconfirmed", "Could not verify the result. Do not retry automatically. Read the current state or ask.")
 
@@ -108,6 +112,11 @@ struct AgentMacAccess {
         let binding = turn.pointerBinding
         if command != .macInspect { turn.pointerBinding = nil }
         defer { if command != .macInspect { binding?.cancel() } }
+        let navigation = turn.macNavigation
+        let reviewFailure = turn.macClickFailure
+        turn.macClickFailure = nil
+        turn.macNavigation = false
+        turn.macReview = nil
         let expected = turn.pendingMac
         turn.pendingMac = nil
         if command == .macOpen {
@@ -168,6 +177,7 @@ struct AgentMacAccess {
             return .init(data: result)
         case .macAction:
             let name = try args.string("action")
+            if name != "click", let reviewFailure { throw reviewFailure }
             let live = turn.liveTurn
             let window: Window
             let id: String
@@ -187,7 +197,7 @@ struct AgentMacAccess {
             guard app.bundle != "com.apple.systempreferences" else { throw Self.protected }
             let label: String
             let issuedAt: ContinuousClock.Instant
-            var scrollOrigin: LiveScreenFrame?
+            var pointerOrigin: LiveScreenFrame?
             if typing {
                 try args.check(["action", "text"])
                 let value = try args.string("text", max: 8192)
@@ -197,26 +207,42 @@ struct AgentMacAccess {
                 try turn.validate()
                 guard app == front(), available(), view.bounds == displayBounds(computer.display) else { throw Self.changed }
                 issuedAt = .now
-                try await insert(value)
+                do {
+                    try await insert(value)
+                } catch AgentWorkError.issue("no_focus", let message) {
+                    try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
+                    throw AgentWorkError.issue("no_focus", message)
+                }
                 live.progress("Text entered · \(app.name)")
                 label = window.title
             } else if let kind = LiveMacPointer.Kind(rawValue: name) {
                 guard let live, let computer = live.computer, let view = window.view, view.id == id,
                       view.bounds == displayBounds(computer.display), let shown = computer.shown else { throw Self.changed }
                 let pointer = try LiveMacPointer(kind: kind, args: args, bounds: view.bounds)
-                try await live.beforeEffect(waitForSpeech: kind != .scroll)
+                if let reviewFailure {
+                    if case .issue("target_unavailable", _) = reviewFailure {
+                        try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
+                    }
+                    throw reviewFailure
+                }
+                try await live.beforeEffect(waitForSpeech: kind != .scroll && !navigation)
                 try turn.validate()
                 guard app == front(), available(), pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds)
                 else { throw Self.changed }
                 issuedAt = .now
                 let x = Int((pointer.point.x - view.bounds.minX).rounded(.down))
                 let y = Int((pointer.point.y - view.bounds.minY).rounded(.down))
-                try await view.perform(pointer)
+                do {
+                    try await view.perform(pointer)
+                } catch AgentWorkError.issue("target_unavailable", _) where kind == .click {
+                    try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
+                    throw Self.missedTarget
+                }
+                pointerOrigin = shown
                 switch kind {
                 case .click: live.progress("Clicked · \(x), \(y) pt")
                 case .rightClick: live.progress("Right click · \(x), \(y) pt")
                 case .scroll:
-                    scrollOrigin = shown
                     live.progress("Scrolling \(app.name)…")
                 }
                 label = window.title
@@ -234,7 +260,7 @@ struct AgentMacAccess {
                 guard (action == .setText || action == .insert) == (text != nil),
                       (action != .enter && action != .insert) || live?.computer != nil else { throw AgentWorkError.invalid }
                 let navigate = ["AXLink", "AXTabButton", "AXPopUpButton", "AXRadioButton"].contains(target.role)
-                try await live?.beforeEffect(waitForSpeech: action == .enter || (action == .press && !navigate))
+                try await live?.beforeEffect(waitForSpeech: action == .enter || (action == .press && !navigate && !navigation))
                 try turn.validate()
                 guard app == front(), available() else { throw Self.changed }
                 if action == .setText, live?.usingMac == true, let prepare = target.prepareEdit {
@@ -261,8 +287,10 @@ struct AgentMacAccess {
                     turn.macReminded = false
                     turn.visualClickAt = ["click", "right_click"].contains(name) && args["id"] == nil ? issuedAt : nil
                 }
-                try await live.settle(after: issuedAt, changedFrom: scrollOrigin)
-                if let scrollOrigin {
+                // A frame queued just before the click can arrive after it.
+                // Give the requested change a chance to reach the next step.
+                try await live.settle(after: issuedAt, changedFrom: pointerOrigin)
+                if name == "scroll", let scrollOrigin = pointerOrigin {
                     try turn.validate()
                     let frame = try live.latestFrame()
                     let changed = frame.time > issuedAt && frame.differs(from: scrollOrigin)
@@ -286,10 +314,46 @@ struct AgentMacAccess {
         }
     }
 
+    /// A definite pre-input miss can return fresh choices with the failure.
+    /// Uncertain writes and clicks never enter this path.
+    private func controlsAfterMiss(_ turn: AgentWorkTurn, app: App, view: LiveMacView,
+                                   computer: LiveMacContext) async throws {
+        guard let read = view.controlsAfterMiss else { return }
+        func validate() throws {
+            try turn.validate()
+            guard let live = turn.liveTurn, live.computer === computer, !computer.closed,
+                  !live.hasAddition, turn.macSubject == app, front() == app, available(),
+                  view.bounds == displayBounds(computer.display) else { throw Self.changed }
+            _ = try live.latestFrame()
+        }
+        try validate()
+        let snapshot = try await read()
+        try validate()
+        guard snapshot.app == app, snapshot.view?.bounds == view.bounds else { throw Self.changed }
+        turn.window = snapshot
+        turn.followsDisplay = true
+    }
+
+    /// Never read or operate these, whatever the user's action settings are.
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
     nonisolated static func sensitive(_ bundle: String) -> Bool {
         let name = bundle.lowercased()
         return ["com.apple.securityagent", "com.apple.loginwindow", "com.apple.passwords",
                 "com.apple.keychainaccess", "com.apple.localauthentication.uiagent",
                 "com.apple.coreauthui"].contains(name)
+            || ["com.1password.", "com.agilebits.onepassword", "com.bitwarden.", "com.dashlane.", "com.lastpass.",
+                "org.keepassxc.", "in.sinew.enpass", "com.nordpass.", "com.nordsec.nordpass", "me.proton.pass.",
+                "com.callpod.", "com.keepersecurity.", "com.markmcguill.strongbox",
+                "com.outercorner.secrets"].contains { name.hasPrefix($0) }
+    }
+
+    /// Text and clicks here run commands. While actions still need a review,
+    /// a shared screen must not become a way around the command card.
+    nonisolated static func runsCommands(_ bundle: String) -> Bool {
+        let name = bundle.lowercased()
+        return ["com.apple.terminal", "com.apple.scripteditor2", "com.apple.automator", "com.googlecode.iterm2",
+                "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty",
+                "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby"].contains(name)
+            || name.hasPrefix("dev.warp.")
     }
 }

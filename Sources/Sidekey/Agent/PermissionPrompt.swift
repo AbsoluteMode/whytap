@@ -24,6 +24,13 @@ struct PermissionPrompt: Equatable, Identifiable {
     let attachmentPath: String?
     let tool: ApprovalTool?
     var isGmail: Bool { tool?.service == "Gmail" }
+    var isComputerAction: Bool { toolName == "mcp__whytap__" + AgentWorkCommand.macAction.name }
+    // A tool such as delete_message also has kind .message. Preserve
+    // its explicit verb in the heading.
+    var isMessageDelivery: Bool {
+        guard kind == .message, let action = SourceToolClassifier.words(verb).first else { return false }
+        return ["send", "forward", "reply", "publish", "post"].contains(action)
+    }
     var detailIsProse: Bool { kind == .message }
 
     init(id: String, toolName: String, summary: String, inputJSON: String) {
@@ -179,6 +186,7 @@ struct PermissionPrompt: Equatable, Identifiable {
 /// One synchronous choice shared by Carbon, keyboard fallback and first-mouse clicks.
 @MainActor
 final class AgentApprovalKeys: ObservableObject {
+    @Published var voiceRequestID: String?
     @Published private(set) var optionHeld = false
     @Published private(set) var armed = false
     private var commit: ((Bool) -> Void)?
@@ -197,7 +205,10 @@ final class AgentApprovalKeys: ObservableObject {
         // modifier state while visible, without installing a keyboard tap.
         sampling = Task { [weak self] in
             while !Task.isCancelled, self != nil {
-                let held = flags().contains(.option)
+                // Only advertise the shortcuts when the same modifiers would work.
+                let held = HotkeyConfiguration.agentDecision(
+                    keyCode: HotkeyConfiguration.agentAccept.keyCode, flags: flags()
+                ) == true
                 if self?.optionHeld != held { self?.optionHeld = held }
                 if self?.armed == false, start.duration(to: .now) >= .milliseconds(500) {
                     self?.armed = true

@@ -27,10 +27,66 @@ final class LiveAnswerCard: Identifiable {
 
     func noteInteraction() { interacted = true }
 
+    /// A corrected answer replaces the unresolved one only when it arrives.
+    /// Do not infer dismissal from elapsed time, activity or word overlap alone.
+    func superseded(by next: LiveAnswerCard) -> Bool {
+        guard session == next.session, turnsAgo == 0, next.turnsAgo == 0,
+              shot == nil, next.shot == nil,
+              content.blocks.isEmpty, next.content.blocks.isEmpty,
+              content.taskSteps.isEmpty, next.content.taskSteps.isEmpty,
+              !content.streamingText.isEmpty, !next.content.streamingText.isEmpty,
+              let old = content.chatTitle, let new = next.content.chatTitle else { return false }
+        let request = AgentLiveSession.normalized(new)
+        let previous = AgentLiveSession.normalized(old)
+        let words = Set(previous.split(separator: " ").filter { $0.count > 2 })
+        guard words.count >= 3 else { return false }
+        if request == previous { return true }
+        let markers = ["я же у тебя спрашиваю", "я же спрашиваю", "я же спросил", "я же спросила",
+                       "я спрашивал", "я спрашивала", "я просил проверить", "i asked you", "i was asking"]
+        let keep = ["сравни", "оставь", "сохрани", "не закрывай", "покажи оба", "compare", "keep both", "don't close"]
+        guard markers.contains(where: request.contains), !keep.contains(where: request.contains) else { return false }
+        // Spoken restatements may reorder the subject and verb. Require
+        // every significant word of the earlier request in the correction.
+        return words.isSubset(of: Set(request.split(separator: " ")))
+    }
+
     func noteInteraction(at point: NSPoint, in window: NSWindow) {
         guard !interacted, let surface, surface.window === window, isVisible(),
               surface.bounds.intersection(surface.visibleRect).contains(surface.convert(point, from: nil)) else { return }
         noteInteraction()
+    }
+}
+
+/// Only complete commands naming a Whytap reply/card. "Close the window",
+/// "close the first tab" and text being dictated into another app stay out.
+enum LiveCardDismissal {
+    case first, second, last, all
+
+    init?(_ phrase: String) {
+        let words = AgentLiveSession.normalized(phrase).split(separator: " ")
+        guard let verb = words.first,
+              ["закрой", "убери", "скрой", "close", "hide", "dismiss"].contains(verb) else { return nil }
+        var target = words.dropFirst()
+        if target.first == "the" { target = target.dropFirst() }
+        switch target.joined(separator: " ") {
+        case "первый ответ", "верхний ответ", "первую карточку", "верхнюю карточку",
+             "first answer", "first card", "top answer", "top card": self = .first
+        case "второй ответ", "вторую карточку", "second answer", "second card": self = .second
+        case "ответ", "карточку", "нижний ответ", "нижнюю карточку", "последний ответ", "последнюю карточку",
+             "answer", "card", "last answer", "last card", "bottom answer", "bottom card": self = .last
+        case "оба ответа", "обе карточки", "все ответы", "все карточки", "ответы", "карточки",
+             "both answers", "both cards", "all answers", "all cards": self = .all
+        default: return nil
+        }
+    }
+
+    func ids(in captured: [String]) -> Set<String> {
+        switch self {
+        case .first: return Set(captured.prefix(1))
+        case .second: return Set(captured.dropFirst().prefix(1))
+        case .last: return Set(captured.suffix(1))
+        case .all: return Set(captured)
+        }
     }
 }
 
@@ -67,7 +123,7 @@ struct LiveCardContext {
                   var required = schema["required"] as? [String] else { continue }
             properties["close_cards"] = [
                 "type": "array", "items": ["type": "string"],
-                "description": "Use [] by default. Only IDs of Whytap results to dismiss now."
+                "description": "Dismiss the stale card ID when correcting or replacing an answer. Keep independent results and comparisons. Otherwise []."
             ]
             required.append("close_cards")
             schema["properties"] = properties

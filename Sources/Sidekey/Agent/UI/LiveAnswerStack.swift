@@ -22,38 +22,43 @@ struct LiveAnswerStack: View {
     }
 
     var body: some View {
-        let older = store.previousLiveCard
-        let current = store.currentLiveCard
-        let height = older == nil ? contentMaxHeight : room(beside: topHeight)
+        let cards = store.visibleLiveCards
+        let pending = store.showsPendingAnswer
+        let split = cards.count + (pending ? 1 : 0) > 1
+        let height = split ? room(beside: topHeight) : contentMaxHeight
+        let whole = !cards.isEmpty
+            || (store.displayedPermission == nil && store.streamCompleted && store.status != .failed)
         VStack(alignment: .leading, spacing: Self.gap) {
-            ForEach([older, current].compactMap { $0 }) { card in
-                let latest = card === current
+            ForEach(cards) { card in
+                let latest = card === store.currentLiveCard
+                let bottom = !pending && card === cards.last
                 AgentAnswerBodyView(
                     store: latest ? store : card.content,
                     usefulLinksSelectionState: latest ? usefulLinksSelectionState : card.selection,
                     contentMaxWidth: contentMaxWidth,
-                    contentMaxHeight: latest ? height : room(beside: bottomHeight)
+                    contentMaxHeight: bottom ? height : room(beside: bottomHeight)
                 )
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured in
-                    if latest { bottomHeight = measured } else { topHeight = measured }
+                    if bottom { bottomHeight = measured } else { topHeight = measured }
                 }
                 .background { LiveCardSurface(card: card).allowsHitTesting(false) }
             }
-            if current == nil {
+            if pending {
                 AgentAnswerBodyView(
                     store: store,
                     usefulLinksSelectionState: usefulLinksSelectionState,
                     contentMaxWidth: contentMaxWidth,
                     contentMaxHeight: height
                 )
+                .id(store.answerTurnID)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomHeight = $0 }
             }
         }
         // The native bridge stores one region per surface. A second text
         // viewport must not unregister the first card's Shot controls.
-        .environment(\.hasLiveAnswerRegion, older != nil || current != nil)
+        .environment(\.hasLiveAnswerRegion, whole)
         .background {
-            if let bridge, older != nil || current != nil {
+            if let bridge, whole {
                 Color.clear.islandHoverHitRegion(bridge: bridge, surface: .agentAnswer)
             }
         }

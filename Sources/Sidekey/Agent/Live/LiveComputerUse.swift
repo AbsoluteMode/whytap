@@ -20,7 +20,40 @@ enum LiveComputerUse {
         let user = String(prompt.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         guard user.rangeOfCharacter(from: .newlines) == nil else { return false }
         let start = #"^(?:(?:please|пожалуйста)[, ]+)?(?:сделай(?:те)? (?:скриншот|снимок экрана)|take (?:a )?screenshot|нажми(?:те)?|кликни(?:те)?|щ[её]лкни(?:те)?|(?:прокрути|пролистай|листай|листани|(?:про)?скролл?(?:ь|и|ьни))(?:те)?|введи(?:те)? в поле|заполни(?:те)? (?:эту )?форму|посмотри на (?:мой )?экран|(?:left[- ]|right[- ])?click|scroll|look at (?:my |the )?screen)\b"#
-        return user.range(of: start, options: [.regularExpression, .caseInsensitive]) != nil
+        if user.range(of: start, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        // Skip the routing call only for a standalone request. Keep questions
+        // about scrolling, quotations and corrections with the full Agent.
+        let scroll = [
+            #"^(?:(?:ага|а|так|ну|теперь|давай)[, ]+){0,2}"#,
+            #"(?:(?:ты )?(?:можешь|можете)[, ]+(?:пожалуйста[, ]+)?(?:прокрутить|пролистать)"#,
+            #"|(?:пожалуйста[, ]+)?(?:прокрути|пролистай)(?:те)?) (?:вниз|вверх)"#,
+            #"(?: до [\p{L}\p{N}_-]+)?(?:,? пожалуйста)?[.!? ]*$"#
+        ].joined()
+        return user.range(of: scroll, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// A spoken navigation command in the already-frontmost chat app.
+    /// An address in another app, a send, a search or an informational
+    /// question still goes through the ordinary tool selection.
+    static func opensChat(_ prompt: String, in app: AgentMacAccess.App?) -> Bool {
+        guard let app, prompt.hasPrefix("User request:\n"), prompt.utf8.count <= 384 else { return false }
+        let service: String
+        switch app.bundle.lowercased() {
+        case "ru.keepcoder.telegram", "org.telegram.desktop": service = #"(?:telegram|телеграм(?:м)?(?:е)?)"#
+        case "com.hnc.discord": service = #"(?:discord|дискорд(?:е)?)"#
+        default: return false
+        }
+        let words = String(prompt.dropFirst("User request:\n".count)).trimmingCharacters(in: .whitespaces)
+        guard !words.contains(where: \.isNewline),
+              !words.lowercased().split(whereSeparator: { !$0.isLetter }).contains(where: {
+                  ["не","или","если","но","и","потом","затем","отправь","напиши","нет","стоп","кроме","пришли"].contains($0)
+              }) else { return false }
+        let start = #"^(?:(?:да|а|так|теперь|давай|ну)[, ]+)?(?:открой(?:те)?|(?:ты )?можешь открыть) (?:мне )?"#
+        let chat = #"(?:личный )?чат(?: с)?"#
+        let name = #"[\p{L}\p{N}@_&\-]+(?: [\p{L}\p{N}@_&\-]+){0,3}"#
+        let pattern = start + "(?:в " + service + " " + chat + " " + name + "|" +
+            chat + " " + name + " в " + service + "|" + chat + " с ним|" + chat + " с ней)[ .!?]*$"
+        return words.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     @MainActor static func needsView(_ call: NativeAgentToolCall) -> Bool {
@@ -44,6 +77,7 @@ extension AgentWorkTurn {
             computerStartFailure = reason
             return reason
         }
+        guard options.imageSupport != false else { return unavailable(ModelVision.unavailable) }
         guard !live.hasAddition else { return "Follow the new instruction before requesting the display." }
         guard let app = macSubject, app == mac.front(), app.pid != getpid(),
               !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences"
@@ -56,7 +90,12 @@ extension AgentWorkTurn {
             try await live.waitForScreen()
             try validate()
             try live.checkDelivery(route: .init(options))
-            guard app == mac.front(), live.computer?.closed == false else { throw CancellationError() }
+            guard live.computer?.closed == false else { throw CancellationError() }
+            // The user can switch apps while the first frame or a dictation
+            // is pending. That is an answer for the model, not a dead turn.
+            guard app == mac.front() else {
+                return "Computer Use is active, but the user brought another app to the front. Nothing was attempted. Open only an app the user asked for, or ask them to return to it."
+            }
             return "Computer Use is active. Use the latest attached image. No click or typing has happened yet."
         } catch is CancellationError { throw CancellationError() }
         catch LiveFailure.accessibility {

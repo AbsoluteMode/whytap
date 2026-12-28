@@ -60,6 +60,53 @@ final class ModelStatusResolverTests: XCTestCase {
         ])
     }
 
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    func test_computer_use_lists_only_models_that_see_the_screen_and_use_tools() throws {
+        let tools: Set<ModelUse> = [.chat, .chatWithTools]
+        let env = try makeEnv(snapshots: [
+            .openRouter: fresh([
+                CatalogModel(id: "a/sees", uses: tools, supportsTools: true, supportsImages: true),
+                CatalogModel(id: "a/reads", uses: tools, supportsTools: true, supportsImages: false),
+                CatalogModel(id: "a/no-tools", uses: [.chat], supportsTools: false, supportsImages: true),
+                CatalogModel(id: "a/silent", uses: tools, supportsTools: true),
+                CatalogModel(id: "openai/gpt-next", uses: tools, supportsTools: true, supportsImages: true),
+                CatalogModel(id: "openai/gpt-6-text", uses: tools, supportsTools: true, supportsImages: false)]),
+            // OpenAI lists names only.
+            .openAI: fresh(["gpt-6.2-sol", "gpt-next", "gpt-6-text", "gpt-3.5-turbo", "gpt-unheard"].map {
+                CatalogModel(id: $0, uses: tools)
+            }),
+            .anthropic: fresh([CatalogModel(id: "claude-sonnet-5-5", uses: tools, supportsTools: true),
+                               CatalogModel(id: "claude-blind", uses: tools, supportsTools: true, supportsImages: false)]),
+        ], keyed: [.openRouter, .openAI, .anthropic])
+        env.routing.setRoute(.init(account: .openRouter, model: "a/reads"), for: .agent)
+        let all = env.resolver.sections(for: .agent)
+        func ids(_ sections: [PickerSection], _ account: ProviderAccount) -> [String] {
+            (sections.first { $0.account == account }?.options ?? []).map(\.model)
+        }
+        XCTAssertTrue(ids(all, .openRouter).contains("a/silent"), "The Agent itself still offers every tool model")
+        XCTAssertFalse(ids(all, .openRouter).contains("a/no-tools"))
+        let hints = Dictionary(uniqueKeysWithValues: all.flatMap(\.options).map { ($0.model, $0.hint) })
+        XCTAssertEqual(hints["a/reads"], ModelVision.hint)
+        XCTAssertEqual(hints["gpt-6-text"], ModelVision.hint)
+        XCTAssertEqual(hints["a/sees"], .some(nil))
+
+        let listed = ModelVision.computerUse(all)
+        let router = ids(listed, .openRouter)
+        XCTAssertTrue(router.contains("a/sees"))
+        XCTAssertTrue(router.contains("a/reads"), "The model in use stays visible with its reason")
+        XCTAssertFalse(router.contains("a/silent"))
+        XCTAssertEqual(Set(ids(listed, .openAI)).intersection(["gpt-6.2-sol", "gpt-next", "gpt-6-text", "gpt-3.5-turbo", "gpt-unheard"]),
+                       ["gpt-6.2-sol", "gpt-next"])
+        XCTAssertTrue(ids(listed, .anthropic).contains("claude-sonnet-5-5"))
+        XCTAssertFalse(ids(listed, .anthropic).contains("claude-blind"))
+        let own = PickerSection(account: .server(UUID()), title: "Lab", options: [
+            PickerOption(model: "qwen-vl", state: .new, isSelected: false, hint: nil)], refreshFailed: false)
+        XCTAssertEqual(ModelVision.computerUse([own]), [own], "Nobody describes the user's own server")
+        XCTAssertTrue(env.resolver.sections(for: .dropSmartCleanup).flatMap(\.options).allSatisfy {
+            $0.seesImages == nil && $0.hint != ModelVision.hint
+        })
+    }
+
     func test_picker_keeps_provider_date_meanings_and_hides_unknown_dates() throws {
         let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-21T00:00:00Z"))
         let dated = CatalogModel(id: "gpt-date-test", uses: [.chat, .chatWithTools], catalogDate: date)

@@ -7,10 +7,11 @@ import XCTest
 final class LiveAnswerCardTests: XCTestCase {
     @discardableResult
     private func answer(_ text: String, in store: AskResponseStore, session: String = "a",
-                        closing: Set<String> = [], local: Bool = false) async throws -> LiveAnswerCard {
+                        closing: Set<String> = [], local: Bool = false,
+                        request: String? = nil) async throws -> LiveAnswerCard {
         let id = UUID().uuidString
         store.reset(keepingLiveCards: true)
-        store.showTitle("Question \(id)")
+        store.showTitle(request ?? "Question \(id)")
         await store.consume(AsyncStream { stream in
             stream.yield(.started(turnId: id, requestId: id, sessionId: session))
             stream.yield(.finalAnswer(text: text))
@@ -18,6 +19,172 @@ final class LiveAnswerCardTests: XCTestCase {
             stream.finish()
         })
         return try XCTUnwrap(store.saveLiveAnswer(session: session, closing: closing, local: local))
+    }
+
+    func testEachAnswerKeepsItsOwnRequestAcrossFollowUpsAndDismissal() async throws {
+        let store = AskResponseStore()
+        let question = "Сравни две версии отчёта и скажи, сколько заявок осталось после проверки за ноябрь." +
+            "\nИсправление, за декабрь."
+        let first = try await answer("Семь.", in: store, request: question)
+        let second = try await answer("Two were duplicates.", in: store, request: "Why seven?")
+        func view(_ content: AskResponseStore) -> AgentAnswerBodyView {
+            AgentAnswerBodyView(store: content, usefulLinksSelectionState: .init(), contentMaxHeight: 220)
+        }
+        let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
+        flow.liveHoldChanged(true)
+        flow.liveTranscriptUpdated("Следующий вопрос")
+        XCTAssertTrue(store.previousLiveCard === first)
+        XCTAssertEqual(view(first.content).chatTitlePillText, "You")
+        XCTAssertEqual(view(first.content).displayedRequest, question)
+        XCTAssertEqual(view(store).chatTitlePillText, "You")
+        XCTAssertEqual(view(store).displayedRequest, "Why seven?")
+        store.dismissLiveCards([second.id])
+        XCTAssertEqual(view(store).displayedRequest, question)
+        XCTAssertEqual(store.streamingText, "Семь.")
+        store.reset()
+        XCTAssertNil(view(store).displayedRequest)
+    }
+
+    func testCorrectionRetiresOnlyTheSupersededPlainAnswerWhenTheReplacementIsReady() async throws {
+        let store = AskResponseStore()
+        let reference = try await answer("Цена за месяц.", in: store, request: "Сколько это стоит?")
+        let question = "А у тебя есть доступ к моему гиту?"
+        let first = try await answer("Доступ не проверял.", in: store, request: question)
+        let correction = "Так а я же у тебя спрашиваю: есть у тебя доступ к моему гиту? А ты говоришь: «Я не проверял»."
+        store.reset(keepingLiveCards: true)
+        store.showTitle(correction)
+        XCTAssertEqual(store.visibleLiveCards.map(\.id), [reference.id, first.id])
+        let replacement = try await answer("Проверил доступ.", in: store, request: correction)
+        XCTAssertEqual(store.liveCards.map(\.id), [reference.id, replacement.id])
+        XCTAssertEqual(reference.turnsAgo, 2)
+        XCTAssertEqual(store.chatTitle, correction)
+        let latest = try await answer("Перепроверил.", in: store, request: correction)
+        XCTAssertEqual(store.liveCards.map(\.id), [reference.id, latest.id])
+        let comparison = try await answer("Обе версии.", in: store, request: "Сравни эти ответы. " + correction)
+        XCTAssertEqual(store.liveCards.map(\.id), [latest.id, comparison.id])
+    }
+
+    func testVoiceDismissalNamesRepliesAndDoesNotGuessAnAppTarget() {
+        let ids = ["top", "bottom"]
+        XCTAssertEqual(LiveCardDismissal("Скрой оба ответа.")?.ids(in: ids), Set(ids))
+        XCTAssertEqual(LiveCardDismissal("Закрой верхнюю карточку.")?.ids(in: ids), ["top"])
+        XCTAssertEqual(LiveCardDismissal("Убери второй ответ.")?.ids(in: ["single"]), [])
+        XCTAssertEqual(LiveCardDismissal("Dismiss the last card")?.ids(in: ids), ["bottom"])
+        for phrase in ["Закрой первое окно", "Убери первый ответ и закрой чат",
+                       "Напиши: закрой оба ответа", "Не закрывай карточки", "Close the first tab"] {
+            XCTAssertNil(LiveCardDismissal(phrase))
+        }
+    }
+
+    func testVerifiedActionLeavesThePreviousAnswerWithoutAddingACard() async throws {
+        let store = AskResponseStore()
+        let first = try await answer("Да, я тут.", in: store)
+        store.reset(keepingLiveCards: true)
+        store.showTitle("Открой настройки")
+        await store.consume(AsyncStream { stream in
+            stream.yield(.started(turnId: "next", requestId: "q", sessionId: "a"))
+            stream.yield(.actionCompleted)
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        let view = AgentAnswerBodyView(store: store, usefulLinksSelectionState: UsefulLinksSelectionState(),
+                                       contentMaxHeight: 240)
+        XCTAssertTrue(view.chatTitlePillText.isEmpty)
+        XCTAssertFalse(store.showsPendingAnswer)
+        XCTAssertNil(view.displayedRequest)
+        XCTAssertTrue(store.previousLiveCard === first)
+        XCTAssertEqual(first.content.streamingText, "Да, я тут.")
+        XCTAssertEqual(store.chatTitle, "Открой настройки")
+        XCTAssertTrue(store.streamingText.isEmpty)
+        XCTAssertNil(store.saveLiveAnswer(session: "a", closing: []))
+        XCTAssertEqual(first.turnsAgo, 1)
+        XCTAssertEqual(store.liveCards.map { $0.id }, [first.id])
+    }
+
+    func testThirdReplyReachesTheScreenWithoutClosingEitherCardOrMicrophone() async throws {
+        let store = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
+        flow.liveHoldChanged(true)
+        let first = try await answer("Уточни адрес.", in: store)
+        let second = try await answer("Поле не в фокусе.", in: store, request: "Что произошло?")
+        store.reset(keepingLiveCards: true)
+        store.showTitle("Алло!")
+        await store.consume(AsyncStream { sink in
+            sink.yield(.started(turnId: "third", requestId: "q", sessionId: "a"))
+            sink.yield(.toolExecuting(tool: "whytap", label: "Clicked · 1159, 191 pt"))
+            sink.finish()
+        })
+        flow.refreshFromResponseStore()
+        XCTAssertFalse(store.showsPendingAnswer)
+        XCTAssertEqual(store.visibleLiveCards.map(\.id), [first.id, second.id])
+        XCTAssertTrue(store.isVisibleSnapshot(first))
+        XCTAssertTrue(store.isVisibleSnapshot(second))
+        XCTAssertTrue(flow.activityLabel.isEmpty)
+        XCTAssertTrue(flow.answerPanelVisible)
+        await store.consume(AsyncStream { sink in
+            sink.yield(.answerPreview(text: "Да, я здесь."))
+            sink.yield(.finalAnswer(text: "Да, я здесь."))
+            sink.yield(.done(sources: []))
+            sink.finish()
+        })
+        XCTAssertTrue(store.showsPendingAnswer)
+        XCTAssertFalse(store.isVisibleSnapshot(first))
+        XCTAssertTrue(store.isVisibleSnapshot(second))
+        XCTAssertEqual(store.visibleLiveCards.map(\.id), [second.id])
+        let third = try XCTUnwrap(store.saveLiveAnswer(session: "a", closing: []))
+        flow.liveTranscriptUpdated("Ещё вопрос")
+        flow.refreshFromResponseStore()
+        XCTAssertEqual(store.visibleLiveCards.map(\.id), [second.id, third.id])
+        XCTAssertEqual(third.content.streamingText, "Да, я здесь.")
+        XCTAssertEqual(third.content.chatTitle, "Алло!")
+        XCTAssertEqual(flow.wing, .recording(transcript: "Ещё вопрос"))
+        XCTAssertFalse(flow.answerControlsActive)
+    }
+
+    func testCompletedChecklistReplacesToolFeedbackAndRemainsWithItsRequest() async throws {
+        let store = AskResponseStore()
+        let prior = try await answer("A previous answer", in: store)
+        store.reset(keepingLiveCards: true)
+        store.showTitle("Закрой вкладки")
+        let steps = [AgentTaskStep(title: "Закрыть вкладку с ценами", state: .done),
+                     AgentTaskStep(title: "Закрыть вкладку сайта", state: .done)]
+        await store.consume(AsyncStream { sink in
+            sink.yield(.started(turnId: "close", requestId: "q", sessionId: "a"))
+            sink.yield(.taskSteps(steps))
+            sink.yield(.toolExecuting(tool: "whytap", label: "Reading window controls"))
+            sink.yield(.actionCompleted)
+            sink.yield(.done(sources: []))
+            sink.finish()
+        })
+        let card = try XCTUnwrap(store.saveLiveAnswer(session: "a", closing: []))
+        XCTAssertEqual(prior.turnsAgo, 1)
+        XCTAssertEqual(card.content.taskSteps, steps)
+        XCTAssertEqual(card.content.chatTitle, "Закрой вкладки")
+        XCTAssertTrue(card.content.streamingText.isEmpty)
+        XCTAssertEqual(store.visibleLiveCards.map(\.id), [prior.id, card.id])
+    }
+
+    func testSilentCompletionDismissesOnlyTheRequestedSnapshotAndTheNextReplyAppears() async throws {
+        let store = AskResponseStore()
+        let first = try await answer("First", in: store)
+        let second = try await answer("Second", in: store)
+        store.reset(keepingLiveCards: true)
+        await store.consume(AsyncStream { sink in
+            sink.yield(.started(turnId: "action", requestId: "q", sessionId: "a"))
+            sink.yield(.actionCompleted)
+            sink.yield(.done(sources: []))
+            sink.finish()
+        })
+        XCTAssertNil(store.saveLiveAnswer(session: "a", closing: [first.id]))
+        XCTAssertEqual(store.visibleLiveCards.map(\.id), [second.id])
+        XCTAssertTrue(store.isVisibleSnapshot(second))
+        XCTAssertTrue(store.actionCompleted)
+        store.dismissLiveCards([second.id])
+        XCTAssertTrue(store.visibleLiveCards.isEmpty)
+        XCTAssertFalse(store.showsPendingAnswer)
+        let third = try await answer("Still here", in: store)
+        XCTAssertTrue(store.currentLiveCard === third)
+        XCTAssertFalse(store.isVisibleSnapshot(third))
     }
 
     func testLocalShortcutsDoNotShiftTheModelHistory() async throws {
@@ -110,8 +277,9 @@ final class LiveAnswerCardTests: XCTestCase {
     func testTwoLongAnswersScrollIndependentlyWithoutTakingMoreSpaceOrReportingVisibilityOffscreen() async throws {
         let store = AskResponseStore()
         let text = String(repeating: "Расчёт для длинного ответа. Подробности.\n\n", count: 40)
-        let first = try await answer(text, in: store)
-        try await answer(text, in: store)
+        let question = String(repeating: "Длинная строка запроса ", count: 10)
+        let first = try await answer(text, in: store, request: question + "за апрель?")
+        try await answer(text, in: store, request: question + "за май?")
         let width: CGFloat = 292
         let bridge = IslandHoverHitBridge()
         let view = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: width)
@@ -150,7 +318,12 @@ final class LiveAnswerCardTests: XCTestCase {
         top.reflectScrolledClipView(top.contentView)
         XCTAssertEqual(top.contentView.bounds.minY, 35, accuracy: 1)
         XCTAssertEqual(bottom.contentView.bounds.origin, origin)
-        store.showLiveTranscript("И ещё вопрос")
+        let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
+        flow.liveHoldChanged(true)
+        flow.liveTranscriptUpdated("И ещё вопрос")
+        XCTAssertTrue(flow.answerPanelVisible)
+        XCTAssertFalse(flow.answerControlsActive)
+        XCTAssertEqual(flow.wing, .recording(transcript: "И ещё вопрос"))
         XCTAssertTrue(store.previousLiveCard === first)
         XCTAssertTrue(store.liveCards.allSatisfy { !$0.isVisible() })
         XCTAssertFalse(window.isVisible || window.isKeyWindow)

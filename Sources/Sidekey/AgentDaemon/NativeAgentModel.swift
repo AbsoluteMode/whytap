@@ -3,6 +3,7 @@ import Foundation
 struct NativeAgentToolCall {
     let id: String
     let name: String
+    var macIntent: LiveMacIntent? = nil
     let arguments: [String: Any]
 }
 
@@ -89,10 +90,23 @@ struct NativeAgentModel {
         messages.append(["role": "user", "content": prompt])
     }
 
+    private var voiceKeyLine = ""
+
     mutating func appendDirection(_ words: String) {
         promptIndex = messages.count
+        voiceKeyLine = ""
         messages.append(["role": "user", "content": "User continued while you were working:\n" + words])
         providerTurnBase = searchesUsed
+    }
+
+    /// Key-up updates the latest spoken message on the next ordinary model
+    /// step. Preserve the prompt index used for screen evidence, the tool
+    /// results and the user's actual words, even if they end in a key label.
+    mutating func updateVoiceKey(_ line: String) {
+        guard !line.isEmpty, line != voiceKeyLine,
+              let text = messages[promptIndex]["content"] as? String else { return }
+        messages[promptIndex]["content"] = String(text.dropLast(voiceKeyLine.count)) + line
+        voiceKeyLine = line
     }
 
     mutating func next(tools: [[String: Any]], structuredCompletion: Bool = false) async throws -> (String, [NativeAgentToolCall]) {
@@ -541,6 +555,14 @@ struct NativeAgentModel {
     }
 
     mutating func append(results: [(NativeAgentToolCall, NativeAgentToolResult)]) {
+        // A text-only model rejects the whole request over one picture.
+        let results = options.imageSupport != false ? results : results.map { call, result in
+            guard result.image != nil else { return (call, result) }
+            var plain = result
+            plain.image = nil
+            plain.text += "\n[The picture is not attached: this model can’t see images. " + ModelVision.unavailable + "]"
+            return (call, plain)
+        }
         func modelText(_ result: NativeAgentToolResult) -> String {
             if result.text.isEmpty { return "[Empty tool result]" }
             if result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

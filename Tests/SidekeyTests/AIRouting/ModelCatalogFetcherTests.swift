@@ -254,6 +254,30 @@ final class ModelCatalogFetcherTests: XCTestCase {
         }
     }
 
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    func test_catalogs_say_which_models_accept_images_and_odd_shapes_stay_unknown() throws {
+        let router = try ModelCatalogFetcher.parseOpenRouter(Data(#"""
+        {"data":[
+          {"id":"a/sees","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},
+          {"id":"a/reads","architecture":{"input_modalities":["text"],"output_modalities":["text"]}},
+          {"id":"a/odd","architecture":{"input_modalities":"text+image","output_modalities":["text"]}},
+          {"id":"a/silent"}
+        ]}
+        """#.utf8))
+        XCTAssertEqual(router.map(\.id), ["a/sees", "a/reads", "a/odd", "a/silent"])
+        XCTAssertEqual(router.map(\.supportsImages), [true, false, nil, nil])
+        let claude = try ModelCatalogFetcher.parseAnthropicPage(Data(#"""
+        {"data":[{"id":"claude-a","capabilities":{"image_input":{"supported":true}}},
+                 {"id":"claude-b","capabilities":{"image_input":{"supported":false},"thinking":{"supported":true}}},
+                 {"id":"claude-c","capabilities":{"image_input":"yes","thinking":{"supported":true}}},
+                 {"id":"claude-d"}],"has_more":false}
+        """#.utf8)).models
+        XCTAssertEqual(claude.map(\.supportsImages), [true, false, nil, nil])
+        XCTAssertEqual(claude.map(\.supportsReasoning), [nil, true, true, nil])
+        let cached = try JSONDecoder().decode([CatalogModel].self, from: JSONEncoder().encode(router))
+        XCTAssertEqual(cached, router)
+    }
+
     func test_openrouter_prices_are_per_million_and_unknown_amounts_stay_unknown() throws {
         let body = """
         {"data":[

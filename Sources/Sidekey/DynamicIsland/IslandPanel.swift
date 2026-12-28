@@ -962,7 +962,7 @@ final class IslandPanel: NSPanel {
     }
 
     /// Install / remove the local Cmd+C / Cmd+A monitor in lockstep with the
-    /// flow store's `answerPanelVisible`. The island panel hosts the answer
+    /// flow store's `answerControlsActive`. The island panel hosts the answer
     /// body now (the legacy `AgentResponsePanel.performKeyEquivalent`
     /// override is gone from the live path), so copy / select-all on the
     /// streamed answer text dispatch through the responder chain here while
@@ -972,7 +972,7 @@ final class IslandPanel: NSPanel {
             .combineLatest(agentFlow.responseStoreForViews.$approvalFeedback, agentFlow.$answerPanelVisible)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncApproval() }
-        agentAnswerVisibleCancellable = agentFlow.$answerPanelVisible
+        agentAnswerVisibleCancellable = agentFlow.$answerControlsActive
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] visible in
@@ -1003,13 +1003,16 @@ final class IslandPanel: NSPanel {
             self.syncAgentSurfaces()
         }
         let ticket = approvalKeys.presentation
-        let listening = approvalHotkeys.start { [weak self] allow in
+        let registered = approvalHotkeys.start { [weak self] allow in
             guard let self, self.allowsAnswerPointerDispatch, self.agentFlow.answerPanelVisible else { return }
             // Recheck after Carbon's asynchronous hop. The key-use prompt
             // owns shortcuts even before arming and while editing its minutes.
             guard !AppState.shared.caseKeyApprovalActive else { return }
             self.approvalKeys.choose(allow, for: ticket)
         }
+        // Live keeps listening through the microphone and the card's
+        // buttons even if Carbon refuses a shortcut. Keep the editor key.
+        let listening = registered || store.liveReviewID == prompt.id
         // The global shortcut needs no focus. Clear stale modifier feedback
         // when switching apps, including when the panel was never key.
         approvalFocusObservation = NSWorkspace.shared.notificationCenter
@@ -1248,7 +1251,7 @@ final class IslandPanel: NSPanel {
                 wingGap: IslandFrameLayout.agentWingGap,
                 answerSize: host.agentAnswerSize
             )
-            if zones.answerCloseHotspot.contains(event.locationInWindow) {
+            if agentFlow.answerControlsActive, zones.answerCloseHotspot.contains(event.locationInWindow) {
                 agentCancelFlow()
                 return
             }

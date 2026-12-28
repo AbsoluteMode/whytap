@@ -6,9 +6,9 @@
 </p>
 
 <p align="center">
-  <a href="https://whytap.ai/"><picture><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/website-phone.svg" width="66"><source media="(max-width: 619px)" srcset="docs/assets/readme/edge/website-phone.svg"><img src="docs/assets/readme/edge/website.svg" alt="Whytap website"></picture></a>&nbsp;
-  <a href="https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"><picture><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/download-phone.svg" width="99"><source media="(max-width: 619px)" srcset="docs/assets/readme/edge/download-phone.svg"><img src="docs/assets/readme/edge/download.svg" alt="Download Whytap for Mac"></picture></a>&nbsp;
-  <a href="https://maxbutorin.dev/"><picture><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/author-phone.svg" width="66"><source media="(max-width: 619px)" srcset="docs/assets/readme/edge/author-phone.svg"><img src="docs/assets/readme/edge/author.svg" alt="Max Butorin, author of Whytap"></picture></a>
+  <a href="https://whytap.ai/"><picture><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/website-phone.svg" width="66"><source media="(max-width: 619px), (min-width: 768px) and (max-width: 887px)" srcset="docs/assets/readme/edge/website-phone.svg"><img src="docs/assets/readme/edge/website.svg" alt="Whytap website"></picture></a>&nbsp;
+  <a href="https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"><picture><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/download-phone.svg" width="99"><source media="(max-width: 619px), (min-width: 768px) and (max-width: 887px)" srcset="docs/assets/readme/edge/download-phone.svg"><img src="docs/assets/readme/edge/download.svg" alt="Download Whytap for Mac"></picture></a>&nbsp;
+  <a href="https://maxbutorin.dev/"><picture><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/author-phone.svg" width="66"><source media="(max-width: 619px), (min-width: 768px) and (max-width: 887px)" srcset="docs/assets/readme/edge/author-phone.svg"><img src="docs/assets/readme/edge/author.svg" alt="Max Butorin, author of Whytap"></picture></a>
 </p>
 
 <p align="center">

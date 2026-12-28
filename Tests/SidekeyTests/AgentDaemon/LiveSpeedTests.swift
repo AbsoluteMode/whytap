@@ -406,6 +406,14 @@ final class LiveSpeedTests: XCTestCase {
             XCTAssertEqual(mic.heard.last?.0, "Выделенный текст на экране.")
             let second = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
             XCTAssertEqual(second.keyLine, LiveSilence.overlaps + LiveSilence.held)
+            if finishesLate {
+                mic.next = "и цвет"
+                mic.begin()
+                mic.end()
+                await wait { second.hasAddition }
+                XCTAssertEqual(second.takeAddition(), "и цвет")
+                XCTAssertEqual(second.keyLine, LiveSilence.held, "Newer words need an answer")
+            }
             live.complete(second.id, silence: .aside)
             try await say("А для кнопки?", mic, live)
             let third = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))

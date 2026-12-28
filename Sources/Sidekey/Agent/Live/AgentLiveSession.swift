@@ -679,6 +679,8 @@ final class AgentLiveSession: ObservableObject {
         follow(addition.snapshot.app, for: id)
         if jobContext != addition.context { jobContext = nil }
         jobInput = addition.context.input
+        // Newer words are not covered by the reply that the first ones met.
+        jobOverlaps = false
         screen.updateTurn(id, snapshot: addition.snapshot)
         consumed += "\n" + addition.text
         previous = (previous ?? "") + "\n" + addition.text

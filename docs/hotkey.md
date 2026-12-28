@@ -92,17 +92,20 @@ Modifier glyphs and their VoiceOver pronunciations live on
   recording and decoding, so existing saved Russian titles also display in
   English without rebinding. Live recorder caps, Help, hints and VoiceOver use
   the same title; modifiers and activation behavior are unchanged.
-- **Outer chip is part of the standard.** Every `HotkeyHintView`
+- **Use the standard chip by default.** The standard `HotkeyHintView`
   renders inside an `.ultraThinMaterial` capsule with a subtle
   black overlay and white border. The chip is built into
   `HotkeyHintView` itself — callers don't add their own background,
   padding, or capsule overlay. The floating Keybindings hint, the
   response panel close row, and every Help window row look
-  identical at the chip level for this reason. Two styles opt out
+  identical at the chip level for this reason. These styles opt out
   of the outer capsule: `.keycaps` (each cap draws its own mini
   chip — the Tool hotkey hints above the tiles) and `.bare` (loose
   glyphs, an API option with no production callsites today). Both
-  still route through `HotkeyHintView`.
+  still route through `HotkeyHintView`. The Edit legend uses `.graphite`.
+  In the Agent card, holding Option temporarily replaces Deny and Allow
+  with ⌥N and ⌥Y. Use `.flat` to show filled keys without borders
+  inside the second row of buttons. Releasing Option alone decides nothing.
 - **Every hotkey must appear in the Help window**
   (`Sources/Sidekey/HelpWindowController.swift`). The Help window
   is the canonical place where the user sees every available

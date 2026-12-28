@@ -248,11 +248,14 @@ pauses, work, approvals and replies. Use the Live microphone level for
 movement. Show answers and plans alongside the input as they arrive.
 Keep answer shortcuts off until release. Present approval controls beside
 the transcript. The decision stays in the card and clears promptly.
-Keep one row with the app icon when available, a short English label,
-Deny and Allow. Hold Option to replace the labels with ⌥N and ⌥Y
-without moving or resizing the buttons. Click the name to see details.
-Animate the rim when voice confirmation is
-ready. Reduce Motion keeps the rim still.
+Use two rows. The first shows the app icon when available, a short
+English label and a chevron if there are details. Clicking anywhere on
+this row reveals the details below the controls. The second row has
+two equal buttons, Deny and Allow. Use a quiet gray fill and a light
+fill with no outlines except for keyboard focus. Hold Option to replace
+the labels with ⌥N and ⌥Y without moving or resizing the buttons.
+Animate the rim when voice confirmation is ready. Reduce Motion keeps
+the rim still.
 
 Computer Use changes one thing on screen. The existing Agent ring turns
 blue while the Agent has control of the Mac. It keeps its size, position,

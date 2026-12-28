@@ -25,6 +25,7 @@ enum KeycapSize {
 enum KeycapChrome: Equatable {
     case automatic
     case chip
+    case flat
     case graphite
 }
 
@@ -258,7 +259,10 @@ struct KeycapView: View {
 
     var body: some View {
         ZStack {
-            if chrome == .graphite {
+            if chrome == .flat {
+                RoundedRectangle(cornerRadius: activeCorner, style: .continuous)
+                    .fill(highlight ?? Color.primary.opacity(0.09))
+            } else if chrome == .graphite {
                 let cap = RoundedRectangle(cornerRadius: min(6.5, activeCorner), style: .continuous)
                 cap.fill(Self.graphite.shadow(.inner(color: .white.opacity(0.10), radius: 0.3, y: 0.8)))
                     .overlay(cap.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.55))

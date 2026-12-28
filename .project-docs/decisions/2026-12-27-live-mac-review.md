@@ -6,7 +6,7 @@ summary: Preview sends and publications, bind the decision to one visible reques
 status: observed
 tags: [agent, speech, approvals, computer-use, macos]
 canonical_for: [live-mac-review]
-verified_at: 2026-12-27
+verified_at: 2026-12-28
 sources:
   - type: user-confirmed
     reference: On 2026-12-27 the user asked for one voice confirmation before a send or publication through the UI. Ordinary clicks and typing should proceed immediately. Existing review rules still apply.
@@ -17,6 +17,12 @@ sources:
   - type: user-confirmed
     reference: On 2026-12-27 the user requested English controls, real app icons only, a short app label and Allow and Deny.
     confirmed_at: 2026-12-27
+  - type: user-confirmed
+    reference: On 2026-12-28 the user requested two rows with details available from the first and buttons in the second.
+    confirmed_at: 2026-12-28
+  - type: repository
+    reference: Sources/Sidekey/Agent/AgentReviewCard.swift
+    confirmed_at: 2026-12-28
   - type: repository
     reference: Sources/Sidekey/Agent/Live/LiveMacReview.swift
     confirmed_at: 2026-12-27
@@ -33,9 +39,11 @@ related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md]
 
 ## Decision
 
-Keep recording while a decision is pending. Show the app name, its icon
-when available, and Deny and Allow. The name opens the window, action
-and any available draft. Keep the original content in its own language.
+Keep recording while a decision is pending. Show the app name and its
+icon when available in the first row. Keep Deny and Allow in the second
+row. Clicking the first row reveals the window, action and any draft
+below both rows so the buttons stay in place. Keep the original content
+in its own language.
 Use the model's click intent together with the local control label and
 identifier. A submission label overrides a navigation hint. Return also
 requires review. A custom control with no label still depends on the

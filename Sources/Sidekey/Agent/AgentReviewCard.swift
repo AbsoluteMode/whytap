@@ -100,23 +100,35 @@ struct AgentReviewCard: View {
     @FocusState private var focus: Control?
 
     private enum Control: Hashable { case details, allow, deny }
+    private enum Layout {
+        static let header: CGFloat = 34
+        static let button: CGFloat = 32
+        static let gap: CGFloat = 6
+        static let top: CGFloat = 8
+        static let inset: CGFloat = 10
+        static let bottom: CGFloat = 14
+        static let controls = top + header + gap + button + inset
+    }
 
     private var voice: Bool { feedback?.voice ?? (keys.voiceRequestID == prompt.id && keys.prompt == prompt) }
     private var active: Bool { keys.prompt == prompt && feedback == nil }
-    private var limit: CGFloat { max(40, min(300, maxHeight - 80)) }
+    private var limit: CGFloat { max(1, min(300, maxHeight - Layout.controls - Layout.bottom)) }
 
     var body: some View {
         let ticket = keys.presentation
         let summary = AgentReviewSummary(prompt)
-        let shape = RoundedRectangle(cornerRadius: expanded ? 18 : 24, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 5) {
+            // Keep both rows still when the details open or the Option hints appear.
+            VStack(spacing: Layout.gap) {
                 heading(summary, ticket)
-                decision(false, ticket)
-                decision(true, ticket)
+                HStack(spacing: 8) {
+                    decision(false, ticket)
+                    decision(true, ticket)
+                }
             }
-            .padding(.vertical, 9)
-            .padding(.horizontal, 8)
+            .padding(.top, Layout.top)
+            .padding([.horizontal, .bottom], Layout.inset)
             .onAppear { icon = AgentReviewIcon.image(for: summary, prompt: prompt) }
             if expanded && !summary.details.isEmpty {
                 ScrollView(.vertical) {
@@ -131,7 +143,7 @@ struct AgentReviewCard: View {
                 .frame(height: min(limit, ceil(measured) + 1))
                 .scrollBounceBehavior(.basedOnSize)
                 .padding(.horizontal, 15)
-                .padding(.bottom, 14)
+                .padding(.bottom, Layout.bottom)
                 .foregroundStyle(Color(white: 0.85))
                 .transition(.opacity)
             }
@@ -154,25 +166,29 @@ struct AgentReviewCard: View {
     }
 
     @ViewBuilder private func heading(_ summary: AgentReviewSummary, _ ticket: UUID) -> some View {
-        let label = HStack(spacing: 5) {
+        let label = HStack(spacing: 7) {
             if let icon {
                 Image(nsImage: icon).resizable().scaledToFit()
                     .frame(width: 27, height: 27)
                     .accessibilityHidden(true)
             }
-            ViewThatFits(in: .horizontal) {
-                Text(verbatim: summary.label)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .fixedSize()
-                Text(verbatim: summary.label)
-                    .font(.system(size: 11, weight: .medium))
-                    .allowsTightening(true)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+            Text(verbatim: summary.label)
+                .font(.system(size: 13.5, weight: .medium))
+                .lineLimit(2)
+                .minimumScaleFactor(0.9)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !summary.details.isEmpty {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .rotationEffect(.degrees(expanded ? 180 : 0))
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 3)
-        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .frame(height: Layout.header)
         .contentShape(Rectangle())
         if summary.details.isEmpty {
             label
@@ -199,17 +215,18 @@ struct AgentReviewCard: View {
         let button = Button(action: action) {
             Group {
                 if active && keys.optionHeld {
-                    HotkeyHintView(contents: shortcut, style: .keycaps, size: .compact)
+                    HotkeyHintView(contents: shortcut, style: .flat, size: .regular)
                         .environment(\.colorScheme, allow ? .light : .dark)
                         .fixedSize()
                         .accessibilityHidden(true)
                 } else {
                     Text(verbatim: title)
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                 }
             }
-            .frame(width: allow ? 52 : 46, height: 32)
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity)
+            .frame(height: Layout.button)
+            .contentShape(Rectangle())
         }
         .buttonStyle(ReviewButtonStyle(kind: allow ? .allow : .deny, focused: focus == (allow ? .allow : .deny),
                                        chosen: feedback?.allow == allow))
@@ -237,12 +254,13 @@ private struct ReviewButtonStyle: ButtonStyle {
         let primary = kind == .allow
         let fill = primary ? Color(white: pressed ? 0.72 : active ? 1 : 0.92)
             : Color.white.opacity(pressed ? 0.24 : active ? 0.17 : kind == .heading ? 0 : 0.095)
-        let shape = RoundedRectangle(cornerRadius: kind == .heading ? 10 : 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         configuration.label
             .foregroundStyle(primary ? Color(white: 0.07) : .white)
             .background(fill, in: shape)
-            .overlay(shape.strokeBorder(enabled && focused ? .cyan : Color.white.opacity(active ? 0.25 : 0),
-                                        lineWidth: enabled && focused ? 2 : 1))
+            .overlay {
+                if enabled && focused { shape.strokeBorder(.cyan, lineWidth: 2) }
+            }
             .opacity(enabled || chosen ? 1 : 0.45)
             .focusEffectDisabled()
             .onHover { hover = $0 }

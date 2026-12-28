@@ -72,7 +72,8 @@ final class AgentReviewCardTests: XCTestCase {
     func testApprovalHitAreasAndDisclosureStayInsideTheCard() async throws {
         let long = PermissionPrompt(id: "long", toolName: chat.toolName, summary: chat.summary,
             inputJSON: chat.inputJSON.replacingOccurrences(of: "Буду", with: String(repeating: "Много текста. ", count: 90)))
-        for (prompt, width) in [(chat, CGFloat(291)), (computer, 260), (computer, 291), (computer, 336), (long, 291)] {
+        for (prompt, width) in [(chat, CGFloat(291)), (computer, 260), (computer, 291), (computer, 336), (long, 291), (long, 260)] {
+            let maxHeight: CGFloat = prompt == long && width == 260 ? 210 : 380
             let keys = AgentApprovalKeys()
             let bridge = IslandHoverHitBridge()
             var result = [Bool]()
@@ -83,7 +84,7 @@ final class AgentReviewCardTests: XCTestCase {
             let approve = IslandHoverHitTargetID(approval: ticket.uuidString, affirmative: true)
             let cancel = IslandHoverHitTargetID(approval: ticket.uuidString, affirmative: false)
             let details = IslandHoverHitTargetID(agentControl: ticket)
-            let view = PermissionPromptView(prompt: prompt, keys: keys)
+            let view = PermissionPromptView(prompt: prompt, keys: keys, maxHeight: maxHeight)
                 .frame(width: width)
                 .environment(\.islandAnswerHitBridge, bridge)
                 .transaction { $0.disablesAnimations = true }
@@ -101,7 +102,7 @@ final class AgentReviewCardTests: XCTestCase {
                     try await Task.sleep(for: .milliseconds(18))
                 }
                 XCTAssertEqual(host.fittingSize.width, width, accuracy: 1)
-                XCTAssertLessThanOrEqual(host.fittingSize.height, 380)
+                XCTAssertLessThanOrEqual(host.fittingSize.height, maxHeight)
                 XCTAssertFalse(window.isVisible || window.isKeyWindow)
             }
             func capture(_ state: String) throws {
@@ -112,11 +113,11 @@ final class AgentReviewCardTests: XCTestCase {
                 try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
                     .write(to: URL(fileURLWithPath: path).appendingPathComponent(name))
             }
-            func click(_ target: IslandHoverHitTargetID) throws {
+            func click(_ target: IslandHoverHitTargetID, insetFromRight: CGFloat? = nil) throws {
                 let frame = try XCTUnwrap(bridge.targetFrame(target, in: window))
                 XCTAssertGreaterThanOrEqual(frame.height, 23)
                 XCTAssertTrue(host.bounds.insetBy(dx: -1, dy: -1).contains(frame))
-                let point = CGPoint(x: frame.midX, y: frame.midY)
+                let point = CGPoint(x: insetFromRight.map { frame.maxX - $0 } ?? frame.midX, y: frame.midY)
                 XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: false, allowsAnswer: true))
                 bridge.mouseUp(at: point, in: window, allowed: false, allowsAnswer: true)
             }
@@ -127,12 +128,17 @@ final class AgentReviewCardTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(550))
             try await layout()
             let size = host.fittingSize
-            XCTAssertEqual(size.height, 50, accuracy: 1)
+            XCTAssertEqual(size.height, 90, accuracy: 1)
             let allowFrame = try XCTUnwrap(bridge.targetFrame(approve, in: window))
             let denyFrame = try XCTUnwrap(bridge.targetFrame(cancel, in: window))
             XCTAssertGreaterThan(allowFrame.minX, denyFrame.maxX)
             XCTAssertEqual(allowFrame.midY, denyFrame.midY, accuracy: 1)
-            XCTAssertLessThan(try XCTUnwrap(bridge.targetFrame(details, in: window)).maxX, denyFrame.minX)
+            let header = try XCTUnwrap(bridge.targetFrame(details, in: window))
+            XCTAssertGreaterThan(header.minY, allowFrame.maxY)
+            XCTAssertEqual(header.minX, denyFrame.minX, accuracy: 1)
+            XCTAssertEqual(header.maxX, allowFrame.maxX, accuracy: 1)
+            XCTAssertEqual(allowFrame.width, denyFrame.width, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(denyFrame.width, 110)
             try capture("collapsed")
             flags = .option
             try await layout()
@@ -152,10 +158,14 @@ final class AgentReviewCardTests: XCTestCase {
             XCTAssertEqual(bridge.targetFrame(approve, in: window), allowFrame)
             XCTAssertEqual(bridge.targetFrame(cancel, in: window), denyFrame)
             XCTAssertTrue(result.isEmpty)
-            try click(details)
+            try click(details, insetFromRight: 14) // chevron
             try await layout()
+            let growth = host.fittingSize.height - size.height
+            for (target, frame) in [(details, header), (approve, allowFrame), (cancel, denyFrame)] {
+                XCTAssertEqual(bridge.targetFrame(target, in: window), frame.offsetBy(dx: 0, dy: growth))
+            }
             if prompt == long {
-                XCTAssertGreaterThan(host.fittingSize.height, size.height + 180)
+                XCTAssertEqual(host.fittingSize.height, maxHeight, accuracy: 1)
                 func scrollView(_ view: NSView) -> NSScrollView? {
                     if let scroll = view as? NSScrollView { return scroll }
                     return view.subviews.compactMap(scrollView).first
@@ -166,6 +176,13 @@ final class AgentReviewCardTests: XCTestCase {
                 XCTAssertGreaterThan(host.fittingSize.height, size.height + 10)
             }
             try capture("expanded")
+            flags = .option
+            try await layout()
+            XCTAssertTrue(keys.optionHeld)
+            XCTAssertEqual(host.fittingSize.height, size.height + growth, accuracy: 1)
+            XCTAssertEqual(bridge.targetFrame(approve, in: window), allowFrame.offsetBy(dx: 0, dy: growth))
+            XCTAssertTrue(result.isEmpty)
+            flags = []
             try click(details)
             try await layout()
             XCTAssertEqual(host.fittingSize.height, size.height, accuracy: 1)

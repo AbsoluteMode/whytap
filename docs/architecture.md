@@ -2983,13 +2983,16 @@ Its ticker shows up to 140 characters of the current phrase or request.
 Confirmed greetings and questions go to the Agent while the mic is open.
 The response store presents text, plans and clarification questions as
 they arrive. The answer panel can be visible while answerControlsActive
-is false. Close and link shortcuts wait for release. An approval uses
-its own buttons and keys. AgentReviewCard keeps Deny and Allow visible
-while the user opens or scrolls the details. The name comes from the
+is false. Close and link shortcuts wait for release. A canonical meeting
+URL becomes an Open and Insert action even when returned as copyable text
+or restored from an older actions block. Other custom schemes stay closed.
+AgentReviewCard keeps the voice prompt or the typed request's Deny and
+Allow buttons visible while the user checks details. The name comes from the
 Mac target or the registered tool. AgentReviewIcon uses the app icon
 or a bundled service mark and leaves unknown apps unillustrated.
-LiveReviewVoice checks a complete decision
-against the presentation captured at speech onset. LiveMacIntent combines
+LiveReviewVoice checks a complete decision against the job, request and
+presentation captured at speech onset. The voice requirement survives key-up
+and applies to connector requests without a display. LiveMacIntent combines
 the model's click intent with the local target before a submission.
 See the [review rules](../.project-docs/decisions/2026-12-27-live-mac-review.md).
 VoiceOrbView reads the Live microphone level on animation ticks and tints
@@ -3074,6 +3077,10 @@ fresh control labels with the failure. The next action needs an explicit
 target and the same live authorization. The local agent.mac log records
 only action and outcome enums, including which part of a window changed. Outside Computer Use, acting on a control
 requires review.
+System Settings uses the same window and field checks as other apps.
+A named use_computer call can switch apps inside the current share.
+LiveInitiative.Recovery can return an early completion to the model once
+after a definite miss. It never replays the failed command.
 LiveMacContext retains exact field values and the frame shown to the
 model during this share. For left_click, right_click, scroll and text_pc,
 Whytap prepares a one-use window reference while the model processes

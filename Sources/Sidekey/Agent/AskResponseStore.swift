@@ -311,7 +311,7 @@ final class AskResponseStore: ObservableObject {
     func respond(to prompt: PermissionPrompt, allow: Bool) {
         guard approvalFeedback == nil, permissionQueue.first == prompt else { return }
         let feedback = ApprovalFeedback(allow: allow, inline: liveReviewID == prompt.id,
-                                        voice: approvalKeys.voiceRequestID == prompt.id)
+                                        voice: approvalKeys.spokenRequestID == prompt.id)
         answeredPermission = prompt
         approvalFeedback = feedback
         // A Live reply or the next question should never sit behind the

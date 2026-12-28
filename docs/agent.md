@@ -94,7 +94,9 @@ the sentence in the same app. The Agent considers both parts together.
 It can answer, show a plan or ask for details while you speak. Review an action
 while speaking. Answer shortcuts become available when voice input ends. Verified
 actions with no further result finish quietly. You still see questions,
-details and warnings.
+details and warnings. Ask for a link to your latest meeting. Once you release
+the voice key, **Open** (default **→**) shows the note in Whytap. **Insert**
+(default **←**) pastes the same link into the previous field.
 Each text reply shows the words you spoke or typed above it. A long
 request takes up to three lines. Hover over it to read the full text.
 A new answer replaces the previous text, even while you keep talking. A
@@ -135,15 +137,21 @@ only when it can't find the answer itself. Name apps the way you say
 them: “Codex” opens the app even if its file has another name. Say “stop” if it
 starts the wrong thing.
 
-**Review each send, publication, payment or deletion.** When the microphone is open and the
-Computer Use card is ready, say “Allow” or “Deny” as a separate phrase.
-“Confirm”, “Cancel”, “Подтверждаю” and “Отмена” also work. Click the
-top row to show or hide the details. **Deny** and **Allow** stay in
-the second row. Hold **⌥** to see **⌥N** and **⌥Y** in their place.
-Service sends use the buttons or these shortcuts. Ordinary clicks
-and text entry proceed immediately. For a message, one card shows the text and
-the field. After **Allow** the Agent types it and presses Return. If you
-speak before that, the text stays in the field and is not sent.
+If an app cannot complete a step, the Agent can switch to another app for
+the same task. For example, it can try the browser's own **Make Default**
+control when the setting is unavailable in System Settings. Handle system
+permission and authentication requests yourself.
+
+**Confirm by voice.** Ordinary clicks, form entry and local edits proceed
+immediately. Whytap asks before sending, publishing, paying, deleting or
+making another irreversible change. Click the top row to check the details.
+Wait for the voice prompt, then say “Confirm” or “Cancel” as a separate phrase.
+“Подтверждаю” and “Отмена” also work. For a send you can say “Send it”
+or “Отправляй”. This also applies to requests sent through a connected service.
+If you released the voice shortcut, use it again to answer the same request.
+The key alone and a casual “yes” cannot approve it. You can still cancel with **⌥N**.
+When typing and sending together, one confirmation covers the text and
+Return. If interrupted after typing, check the draft before continuing.
 Buttons without a label can be misidentified.
 Stay at your Mac. Close private windows on the display where Whytap
 appears. A speech recognition error or misleading page can affect a step.
@@ -223,7 +231,7 @@ and open a privacy pane so you can grant access yourself. After a submission,
 the Agent checks the visible result. A button press alone cannot establish
 that a message reached its destination.
 
-## The Agent asks before it acts
+## Approval buttons for typed requests
 
 Whytap normally lets the Agent read files, web pages and messages without
 asking. For an action that needs your approval, the island shows a card.

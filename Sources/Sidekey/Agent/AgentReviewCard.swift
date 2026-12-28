@@ -9,6 +9,11 @@ struct AgentReviewSummary {
     let bundleID: String?
     let details: String
 
+    func spokenLabel(for prompt: PermissionPrompt) -> String {
+        guard let intent = prompt.reviewIntent else { return label }
+        return intent.title + (appName.map { " in " + $0 } ?? "") + "?"
+    }
+
     init(_ prompt: PermissionPrompt) {
         // Only a native Mac tool supplies this field. Do not let arguments
         // on a connector choose a different application's name or icon.
@@ -117,6 +122,7 @@ struct AgentReviewCard: View {
     }
 
     private var voice: Bool { feedback?.voice ?? (keys.voiceRequestID == prompt.id && keys.prompt == prompt) }
+    private var spoken: Bool { feedback?.voice ?? (keys.spokenRequestID == prompt.id) }
     private var active: Bool { keys.prompt == prompt && feedback == nil }
     private var limit: CGFloat { max(1, min(300, maxHeight - Layout.controls - Layout.bottom)) }
 
@@ -128,9 +134,18 @@ struct AgentReviewCard: View {
             // Keep both rows still when the details open or the Option hints appear.
             VStack(spacing: Layout.gap) {
                 heading(summary, ticket)
-                HStack(spacing: 8) {
-                    decision(false, ticket)
-                    decision(true, ticket)
+                if spoken {
+                    Text(verbatim: spokenHint)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(voice ? 0.95 : 0.7))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .frame(height: Layout.button)
+                } else {
+                    HStack(spacing: 8) {
+                        decision(false, ticket)
+                        decision(true, ticket)
+                    }
                 }
             }
             .padding(.top, Layout.top)
@@ -164,6 +179,12 @@ struct AgentReviewCard: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: expanded)
     }
 
+    private var spokenHint: String {
+        if let feedback { return feedback.allow ? "Confirmed" : "Cancelled" }
+        if !voice { return "Resume voice to confirm" }
+        return keys.armed ? "Say “Confirm” or “Cancel”" : "Listening…"
+    }
+
     @ViewBuilder private func target<V: View>(_ button: V, id: IslandHoverHitTargetID,
                                              enabled: Bool, action: @escaping () -> Void) -> some View {
         if let bridge, enabled {
@@ -178,7 +199,7 @@ struct AgentReviewCard: View {
                     .frame(width: 27, height: 27)
                     .accessibilityHidden(true)
             }
-            Text(verbatim: summary.label)
+            Text(verbatim: spoken ? summary.spokenLabel(for: prompt) : summary.label)
                 .font(.system(size: 13.5, weight: .medium))
                 .lineLimit(2)
                 .minimumScaleFactor(0.9)

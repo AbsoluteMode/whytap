@@ -710,6 +710,8 @@ final class NativeAgentAppControlTests: XCTestCase {
                                       automatic: Bool = false, input: VoiceInput = .handsFree,
                                       gesture: LiveGestureFixture = .init(), history: ChatStackStore? = nil,
                                       flow: IslandAgentFlowStore? = nil,
+                                      links: UsefulLinksSelectionState? = nil,
+                                      linkMonitor: UsefulLinksHotkeyController.MonitorFactory? = nil,
                                       holdResponse: DispatchSemaphore? = nil, at responseIndex: Int = 0,
                                       imageSupport: Bool? = nil,
                                       beforeSpeech: (AgentLiveSession) async throws -> Void = { _ in },
@@ -771,8 +773,9 @@ final class NativeAgentAppControlTests: XCTestCase {
             resolveProvider: { provider }, resolveRunOptions: { _ in .init(model: "vendor/agent-model", imageSupport: imageSupport) },
             agentSessionStore: AgentSessionStore(fileURL: e.directory.appendingPathComponent("sessions.json")),
             responseStore: flow?.responseStoreForViews, chatStackStore: history, agentEnabled: { true },
-            islandAgentFlow: flow, closeHotkeyFactory: { LiveShortcut() }, escapeCloseHotkeyFactory: { LiveShortcut() },
-            usefulLinksHotkeyFactory: { UsefulLinksHotkeyController(monitorFactory: { _, _ in LiveShortcut() }) })
+            islandAgentFlow: flow, agentLinksSelection: links,
+            closeHotkeyFactory: { LiveShortcut() }, escapeCloseHotkeyFactory: { LiveShortcut() },
+            usefulLinksHotkeyFactory: { UsefulLinksHotkeyController(monitorFactory: linkMonitor ?? { _, _ in LiveShortcut() }) })
         let fixture = LiveFixtures()
         fixture.next = first
         fixture.automatic = automatic
@@ -1385,6 +1388,27 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveMeetingLinkRegistersOpenAndInsertOnlyAfterRelease() async throws {
+        let gesture = LiveGestureFixture(), links = UsefulLinksSelectionState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+        let raw = AppControlMeetings.link(UUID())
+        let reply = call("finish_answer", ["status": "answered", "answer": "Latest meeting.", "sources": [],
+            "actions": [["type": "copy", "text": raw, "description": "Copy link"]], "insert_text": raw], id: "meeting")
+        var registered = Set<UInt32>()
+        try await withLiveConversation("Give me the link to the last meeting", objects: AgentWorkspace(ports: .init()),
+            script: [reply], input: .hold, gesture: gesture, flow: flow, links: links,
+            linkMonitor: { _, id in registered.insert(id); return LiveShortcut() }) { _, live, controller in
+            await waitFor { !controller.responseStore.blocks.isEmpty && live.job == nil }
+            XCTAssertFalse(flow.answerControlsActive)
+            XCTAssertTrue(registered.isEmpty)
+            gesture.up?()
+            await waitFor { flow.answerControlsActive && links.selectedItemSupportsOpen }
+            XCTAssertEqual(links.selectedItem?.openTarget?.absoluteString, raw)
+            XCTAssertEqual(registered, [CarbonHotkeyMonitor.usefulLinksOpenHotKeyID,
+                                        CarbonHotkeyMonitor.usefulLinksInsertHotKeyID])
+        }
+    }
+
     func testLivePresenceAnswerArrivesWhileTheNextPhraseIsStillBeingSpoken() async throws {
         let page = LiveMacPage(), gesture = LiveGestureFixture(), gate = DispatchSemaphore(value: 0)
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
@@ -1534,7 +1558,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertTrue(token.waitingForVisibleApproval)
             XCTAssertTrue(flow.answerPanelVisible)
             XCTAssertFalse(flow.answerControlsActive)
-            XCTAssertNil(store.approvalKeys.voiceRequestID)
+            XCTAssertEqual(store.approvalKeys.voiceRequestID, prompt.id)
             XCTAssertEqual(flow.wing, .recording(transcript: "Посмотри сумму"))
             XCTAssertNotNil(mic.output)
             gesture.up?()
@@ -1940,15 +1964,38 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveCopyAndLocalPreferencesDoNotWaitForAnotherRequest() async throws {
+        var copies = [String](), actions = [AgentWorkCommand]()
+        let objects = AgentWorkspace(ports: .init(copy: { copies.append($0) }, feature: { _, command, _ in
+            actions.append(command)
+            return .init(data: [:], performed: true)
+        }))
+        let script = [
+            app("whytap_draft", ["text": "Draft"], id: "draft"),
+            app("whytap_draft_copy", ["id": "__draft__", "revision": 1], id: "copy"),
+            app("whytap_change_preference", ["key": "brightness", "expected": 40, "value": 50], id: "light"),
+            final("Copied.")
+        ]
+        try await withLiveConversation("Copy the draft and increase brightness", objects: objects, script: script) { _, live, controller in
+            await waitFor { live.job == nil && !controller.responseStore.streamingText.isEmpty || live.phase == .review }
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertEqual(copies, ["Draft"])
+            XCTAssertEqual(actions, [.changePreference])
+        }
+    }
+
     func testLiveOpeningKeyboardCancelsPendingActionAndEscapeRestoresMicButNotApproval() async throws {
-        var copies = 0
-        let objects = AgentWorkspace(ports: .init(copy: { _ in copies += 1 }))
+        var searches = 0
+        let objects = AgentWorkspace(ports: .init(feature: { _, _, _ in
+            searches += 1
+            return .init(data: [:], performed: true)
+        }))
         let script: [[String: Any]] = [
             app("whytap_draft", ["text": "Текст"], id: "draft"),
-            app("whytap_draft_copy", ["id": "__draft__", "revision": 1], id: "copy"),
+            app("whytap_google", ["query": "Текст"], id: "search"),
             final("Текст остался здесь.")
         ]
-        try await withLiveConversation("Скопируй", objects: objects, script: script) { fixture, live, controller in
+        try await withLiveConversation("Найди этот текст в Google", objects: objects, script: script) { fixture, live, controller in
             let store = controller.responseStore
             await waitFor { live.phase == .review }
             let card = try XCTUnwrap(store.pendingPermission)
@@ -1956,14 +2003,14 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(live.phase, .typing)
             XCTAssertNil(store.pendingPermission)
             store.respond(to: card, allow: true)
-            fixture.next = "Не копируй"
+            fixture.next = "Не ищи"
             controller.cancelAgentFlowFromIsland()
             await waitFor { live.phase == .listening }
             XCTAssertNotNil(fixture.output)
             fixture.begin()
             fixture.end()
             await waitFor { store.streamingText == "Текст остался здесь." && live.phase == .listening }
-            XCTAssertEqual(copies, 0)
+            XCTAssertEqual(searches, 0)
             live.toggleMute()
             XCTAssertTrue(controller.openTextComposer())
             live.stop()
@@ -1974,16 +2021,19 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     func testLiveBargeInRevokesActualNativeCardAndKeepsFirstUnsavedDraft() async throws {
-        var copies = 0
-        let objects = AgentWorkspace(ports: .init(copy: { _ in copies += 1 }))
+        var searches = 0
+        let objects = AgentWorkspace(ports: .init(feature: { _, _, _ in
+            searches += 1
+            return .init(data: [:], performed: true)
+        }))
         let script: [[String: Any]] = [
             app("whytap_draft", ["text": "Отчёт утром"], id: "create"),
-            app("whytap_draft_copy", ["id": "__draft__", "revision": 1], id: "pending"),
+            app("whytap_google", ["query": "Отчёт утром"], id: "pending"),
             app("whytap_draft_edit", ["id": "__draft__", "revision": 1, "op": "replace",
                                        "find": "утром", "text": "вечером"], id: "replace"),
             final("Поменял время.")
         ]
-        try await withLiveConversation("Создай текст и скопируй", objects: objects, script: script) { fixture, live, controller in
+        try await withLiveConversation("Создай текст и найди его в Google", objects: objects, script: script) { fixture, live, controller in
             await waitFor { live.phase == .review }
             let previousJob = try XCTUnwrap(live.job)
             let previousTurn = try XCTUnwrap(AgentLiveTurn(live, job: previousJob))
@@ -1991,15 +2041,17 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertNotNil(controller.responseStore.pendingPermission)
             let draft = try XCTUnwrap(objects.drafts.first)
             XCTAssertEqual(draft.text, "Отчёт утром")
-            fixture.next = "Нет, вечером. Не копируй."
+            fixture.next = "Нет, вечером. Не ищи."
             fixture.begin()
             await waitFor { live.phase == .hearing }
-            XCTAssertNil(controller.responseStore.pendingPermission)
-            XCTAssertFalse(previousTurn.current)
+            XCTAssertNotNil(controller.responseStore.pendingPermission)
+            XCTAssertTrue(previousTurn.current)
             fixture.end()
             await waitFor { live.phase == .listening && live.job == nil }
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertFalse(previousTurn.current)
             XCTAssertEqual(controller.responseStore.streamingText, "Поменял время.")
-            XCTAssertEqual(copies, 0)
+            XCTAssertEqual(searches, 0)
             XCTAssertEqual(objects.drafts.count, 1)
             XCTAssertEqual(objects.drafts.first?.id, draft.id)
             XCTAssertEqual(objects.drafts.first?.text, "Отчёт вечером")
@@ -3014,6 +3066,66 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveSpokenConnectorDecisionBelongsToOneRequestEvenAfterKeyUp() async throws {
+        let gesture = LiveGestureFixture()
+        let pause = DispatchSemaphore(value: 0)
+        try await withLiveConversation("Send the draft", objects: AgentWorkspace(ports: .init()),
+            script: [final("Checked.")], input: .hold, gesture: gesture, holdResponse: pause) { mic, live, controller in
+            defer { pause.signal() }
+            await waitFor { !StubURLProtocol.capturedBodies.isEmpty }
+            let store = controller.responseStore
+            let job = try XCTUnwrap(live.job)
+            let id = UUID().uuidString
+            // This is the event emitted by the connector once its destination
+            // has been resolved. Neither a real connector nor a Mac is attached.
+            let event = AgentSSEEvent.permissionRequest(id: id, toolName: "mcp__telegram__send_message",
+                summary: "Test\nID 42", inputJSON: #"{"chat":"42","text":"Test message"}"#)
+            await store.consume(AsyncStream { $0.yield(event); $0.finish() })
+            let card = try XCTUnwrap(store.actionablePermission)
+            var choices = [Bool]()
+            let keys = store.approvalKeys
+            keys.present(card, flags: { [] }) { choices.append($0); store.respond(to: card, allow: $0) }
+            let ticket = keys.presentation
+            await waitFor { keys.armed }
+            XCTAssertFalse(live.usingMac)
+            XCTAssertEqual(keys.voiceRequestID, id)
+            XCTAssertTrue(keys.requiresSpeech)
+            keys.choose(true, for: ticket)
+            _ = keys.handle(keyCode: HotkeyConfiguration.agentAccept.keyCode, flags: .option, repeating: false)
+            XCTAssertTrue(choices.isEmpty)
+            gesture.up?()
+            await waitFor { !live.held && mic.output == nil }
+            XCTAssertNil(keys.voiceRequestID)
+            XCTAssertTrue(keys.requiresSpeech)
+            keys.choose(true, for: ticket)
+            XCTAssertTrue(choices.isEmpty)
+            // A new hold prewarms the first recognizer before speech onset.
+            mic.next = "Да."
+            gesture.snapshot()
+            gesture.down?()
+            await waitFor { mic.output != nil && live.held }
+            XCTAssertEqual(job, live.job)
+            mic.begin()
+            await waitFor { live.phase == .hearing }
+            mic.end()
+            await waitFor { live.phase == .review && !live.workingWhileListening }
+            XCTAssertTrue(choices.isEmpty)
+            XCTAssertEqual(store.actionablePermission, card)
+            mic.next = "Да, отправляй."
+            mic.begin()
+            await waitFor { live.workingWhileListening }
+            XCTAssertEqual(card, store.actionablePermission)
+            mic.end()
+            await waitFor { store.actionablePermission == nil }
+            keys.confirmSpoken(card, for: ticket)
+            XCTAssertEqual(choices, [true])
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
+            XCTAssertTrue(live.held)
+            pause.signal()
+            await waitFor { live.job == nil }
+        }
+    }
+
     func testLivePublishUsesOnlyOneArmedPromptAndNeverReplaysARefusal() async throws {
         let page = LiveMacPage()
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
@@ -3285,6 +3397,83 @@ final class NativeAgentAppControlTests: XCTestCase {
                 XCTAssertTrue(observed.contains("\"tool_call_id\":\"named\""))
                 XCTAssertEqual(page.reads, 1)
                 XCTAssertTrue(page.pointers.isEmpty)
+            }
+        }
+    }
+
+    func testLiveOrdinarySystemSettingsControlUsesTheSameBoundWindow() async throws {
+        XCTAssertEqual(LiveMacLaunch("User request:\nОткрой системные настройки")?.name, "System Settings")
+        let page = LiveMacPage()
+        page.front = .init(pid: 745, bundle: "com.apple.systempreferences", name: "System Settings")
+        let script = [
+            call("use_computer", ["app": ""], id: "settings"),
+            call("left_click", ["x": 400, "y": 300, "intent": "navigate"], id: "click"),
+            app("whytap_mac_inspect", [:], id: "check"), final("Checked.")
+        ]
+        try await withLiveConversation("Open the desktop pane", objects: page.workspace(), script: script,
+            screen: page.display.screen(), automatic: true) { _, live, controller in
+            try await page.open(live)
+            await waitFor { live.job == nil }
+            XCTAssertEqual(page.pointers.count, 1)
+            XCTAssertEqual(page.reads, 1)
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertEqual(controller.responseStore.streamingText, "Checked.")
+        }
+    }
+
+    func testLiveMissingAppCanTakeAnotherRouteBeforeTheFirstFrame() async throws {
+        try await withDefaultBrowser { page, workspace in
+            let script = [
+                call("use_computer", ["app": "Missing Settings Fixture"], id: "unavailable"),
+                final("Manual steps only."),
+                call("use_computer", ["app": "browser"], id: "browser"),
+                app("whytap_mac_inspect", [:], id: "check"), final("Found it.")
+            ]
+            try await withLiveConversation("Find the browser setting", objects: workspace,
+                script: script, screen: page.display.screen(), automatic: true) { _, live, controller in
+                try await page.open(live)
+                await waitFor { live.job == nil }
+                XCTAssertEqual(page.display.starts, 1)
+                XCTAssertEqual(page.front.bundle, "fixture.chosen.browser")
+                XCTAssertEqual(page.reads, 1)
+                XCTAssertEqual(controller.responseStore.streamingText, "Found it.")
+                XCTAssertTrue(page.pointers.isEmpty)
+                XCTAssertEqual(try liveImageCounts().prefix(3), [0, 0, 0])
+            }
+        }
+    }
+
+    func testLiveBlockedWindowCanSwitchToTheBrowserInTheSameShare() async throws {
+        try await withDefaultBrowser { page, workspace in
+            page.front = .init(pid: 745, bundle: "com.apple.systempreferences", name: "System Settings")
+            var mac = try XCTUnwrap(workspace.ports.mac)
+            let read = mac.inspectLive
+            mac.inspectLive = { app, match, text, rect in
+                if app.bundle == "com.apple.systempreferences" {
+                    throw AgentWorkError.issue("no_window", "No focused window.")
+                }
+                return try await read(app, match, text, rect)
+            }
+            let script = [
+                call("use_computer", ["app": ""], id: "settings"),
+                app("whytap_mac_inspect", [:], id: "read"),
+                final("Manual steps only."),
+                call("use_computer", ["app": "browser"], id: "alternate"),
+                app("whytap_mac_inspect", [:], id: "check"), final("Found the setting.")
+            ]
+            try await withLiveConversation("Find the setting for my browser", objects: AgentWorkspace(ports: .init(mac: mac)),
+                script: script, screen: page.display.screen(), automatic: true) { _, live, controller in
+                try await page.open(live)
+                await waitFor { live.job == nil }
+                XCTAssertEqual(page.display.starts, 1)
+                XCTAssertEqual(page.front.bundle, "fixture.chosen.browser")
+                XCTAssertEqual(page.reads, 1)
+                XCTAssertEqual(controller.responseStore.streamingText, "Found the setting.")
+                XCTAssertTrue(page.pointers.isEmpty)
+                let requests = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
+                XCTAssertEqual(requests.count, 6)
+                XCTAssertTrue(requests.last?.contains("try a different normal UI") == true)
+                XCTAssertTrue(requests.last?.contains("fixture.chosen.browser") == true)
             }
         }
     }

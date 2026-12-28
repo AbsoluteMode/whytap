@@ -120,7 +120,7 @@ actor AgentMacWindow {
         try Task.checkCancellation()
         AXUIElementSetMessagingTimeout(root, 0.18)
         guard let window = focusedWindow() else {
-            throw AgentWorkError.issue("no_window", "No readable focused window. Check the app and Whytap’s Accessibility access.")
+            throw AgentWorkError.issue("no_window", "No readable focused window. No input was issued. Try another available UI for the same goal. This does not establish a permission failure.")
         }
         self.window = window
         if let display {
@@ -224,7 +224,8 @@ actor AgentMacWindow {
                 try await perform(id, action, proposed)
             })
             if display != nil, actions.contains(.press) || actions.contains(.enter) {
-                control.reviewTarget = .init(role: role, label: label, identifier: controls[id]?.identifier ?? "",
+                let isSearch = role == kAXTextFieldRole && string(node, kAXSubroleAttribute) == "AXSearchField"
+                control.reviewTarget = .init(role: isSearch ? "AXSearchField" : role, label: label, identifier: controls[id]?.identifier ?? "",
                                              draft: focusedValue)
             }
             if display != nil, (web || afterMiss), actions.contains(.setText) {
@@ -431,7 +432,6 @@ actor AgentMacWindow {
     }
 
     private func point(_ input: LiveMacPointer, recheck: LiveMacView.Recheck? = nil) async throws -> ContinuousClock.Instant {
-        guard app.bundle != "com.apple.systempreferences" else { throw AgentMacAccess.changed }
         let click = input.kind == .click ? boundClick : nil
         if input.kind == .click {
             guard let click, click.point == input.point else { throw AgentMacAccess.changed }
@@ -799,7 +799,7 @@ actor AgentMacWindow {
     }
 
     private func available(_ node: AXUIElement, role: String) -> [Op] {
-        guard app.bundle != "com.apple.systempreferences", read(node, kAXEnabledAttribute) as? Bool != false else { return [] }
+        guard read(node, kAXEnabledAttribute) as? Bool != false else { return [] }
         var result = [Op]()
         var raw: CFArray?
         if AXUIElementCopyActionNames(node, &raw) == .success, let names = raw as? [String] {

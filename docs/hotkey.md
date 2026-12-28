@@ -20,7 +20,7 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Dictate into the focused field | hold <kbd>Space</kbd> |
 | Revise or extend a verified dictation with Edit enabled | start another Drop within 10 seconds using the same shortcut. The island shows the Drop keys beside Edit, with Hold for hold bindings |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
-| Allow the Agent action on the card, once | <kbd>⌥</kbd> <kbd>Y</kbd> |
+| Allow the Agent action once on a typed request | <kbd>⌥</kbd> <kbd>Y</kbd> |
 | Deny the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
 | Show both shortcuts on the Agent buttons | Hold <kbd>⌥</kbd> while the card is open |
 | Case — allow one use of a key / decline | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
@@ -103,7 +103,11 @@ Modifier glyphs and their VoiceOver pronunciations live on
   chip — the Tool hotkey hints above the tiles) and `.bare` (loose
   glyphs, an API option with no production callsites today). Both
   still route through `HotkeyHintView`. The Edit legend uses `.graphite`.
-  In the Agent card, holding Option temporarily replaces Deny and Allow
+  For a voice request, say “Confirm” after the prompt appears. Pressing
+  the voice key again resumes listening. Only a spoken decision can
+  approve the action. Option N can still deny it. With a meeting link
+  selected, the link shortcuts open the note or insert its URL.
+  On a typed Agent request, holding Option temporarily replaces Deny and Allow
   with ⌥N and ⌥Y. Use `.flat` to show filled keys without borders
   inside the second row of buttons. Releasing Option alone decides nothing.
 - **Every hotkey must appear in the Help window**

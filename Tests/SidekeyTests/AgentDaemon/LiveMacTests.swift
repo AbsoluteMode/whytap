@@ -579,6 +579,24 @@ final class LiveMacTests: XCTestCase {
     }
 
     func testMacReviewRecognizesLocalLabelsEvenIfModelSaysNavigation() {
+        for label in ["Factory reset", "Merge pull request", "Подписать", "Отозвать доступ"] {
+            let target = LiveMacIntent.Target(role: "AXButton", label: label)
+            let intent: LiveMacIntent = label == "Подписать" ? .irreversible : .navigate
+            XCTAssertEqual(LiveMacIntent.decision(action: "press", intent: intent, target: target), .irreversible)
+        }
+        XCTAssertNil(LiveMacIntent.decision(action: "enter", intent: nil, target: .init(role: "AXSearchField", label: "Search")))
+        XCTAssertEqual(LiveMacIntent.decision(action: "enter", intent: .send, target: .init(role: "AXSearchField", label: "Search")), .send)
+        for (phrase, intent) in [("Отправляй!", LiveMacIntent.send), ("Send it.", .send),
+                                 ("Публикуй.", .publish), ("Удаляй", .delete), ("Оплачивай", .pay)] {
+            XCTAssertEqual(LiveReviewVoice.choice(phrase, intent: intent), true)
+            for different in LiveMacIntent.reviewed where different != intent {
+                XCTAssertNil(LiveReviewVoice.choice(phrase, intent: different))
+            }
+            XCTAssertNil(LiveReviewVoice.choice(phrase))
+        }
+        for phrase in ["Да.", "Отправляй?", "Не сейчас, отправляй позже.", "Скажи отправляй", "«Отправляй»"] {
+            XCTAssertNil(LiveReviewVoice.choice(phrase, intent: .send))
+        }
         for name in ["Send", "Send message", "Отправить", "Отправить сообщение", "Submit", "send-button"] {
             let target = LiveMacIntent.Target(role: "AXButton", label: name)
             XCTAssertEqual(LiveMacIntent.decision(action: "click", intent: .navigate, target: target), .send)

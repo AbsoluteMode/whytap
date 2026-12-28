@@ -33,6 +33,18 @@ struct PermissionPrompt: Equatable, Identifiable {
     }
     var detailIsProse: Bool { kind == .message }
 
+    /// Only the app's own final-control metadata or a classified delivery
+    /// tool can enable a verb-specific voice command.
+    var reviewIntent: LiveMacIntent? {
+        if isComputerAction {
+            guard let fields = try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8)) as? [String: Any],
+                  let name = fields["Confirmation"] as? String else { return nil }
+            return LiveMacIntent.reviewed.first { $0.title == name }
+        }
+        guard isMessageDelivery else { return nil }
+        return ["publish", "post"].contains(SourceToolClassifier.words(verb).first ?? "") ? .publish : .send
+    }
+
     init(id: String, toolName: String, summary: String, inputJSON: String) {
         self.id = id
         self.toolName = toolName
@@ -186,7 +198,10 @@ struct PermissionPrompt: Equatable, Identifiable {
 /// One synchronous choice shared by Carbon, keyboard fallback and first-mouse clicks.
 @MainActor
 final class AgentApprovalKeys: ObservableObject {
+    /// This policy survives key-up. voiceRequestID only describes the mic.
+    @Published var spokenRequestID: String?
     @Published var voiceRequestID: String?
+    var requiresSpeech: Bool { spokenRequestID != nil && spokenRequestID == prompt?.id }
     @Published private(set) var optionHeld = false
     @Published private(set) var armed = false
     private var commit: ((Bool) -> Void)?
@@ -231,6 +246,16 @@ final class AgentApprovalKeys: ObservableObject {
     func clearModifier() { optionHeld = false }
 
     func choose(_ allow: Bool, for ticket: UUID) {
+        guard !allow || !requiresSpeech else { return }
+        resolve(allow, for: ticket)
+    }
+
+    func confirmSpoken(_ request: PermissionPrompt, for ticket: UUID) {
+        guard requiresSpeech, prompt == request, !AppState.shared.caseKeyApprovalActive else { return }
+        resolve(true, for: ticket)
+    }
+
+    private func resolve(_ allow: Bool, for ticket: UUID) {
         guard ticket == presentation, let action = commit, !allow || armed else { return }
         // Invalidate every other input route before a reentrant provider reply.
         dismiss()
@@ -265,11 +290,12 @@ final class AgentApprovalHotkeys {
     }
 
     /// False when macOS refused a shortcut (another app holds it).
-    func start(_ decide: @escaping @MainActor (Bool) -> Void) -> Bool {
+    func start(includeAccept: Bool = true, _ decide: @escaping @MainActor (Bool) -> Void) -> Bool {
         stop()
         let pairs = [(HotkeyConfiguration.agentAccept, CarbonHotkeyMonitor.agentAcceptHotKeyID, true),
                      (HotkeyConfiguration.agentDecline, CarbonHotkeyMonitor.agentDeclineHotKeyID, false)]
         for (combo, id, allow) in pairs {
+            if allow && !includeAccept { continue }
             let press = Press(down: CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(combo.keyCode)))
             let monitor = CarbonHotkeyMonitor(
                 keyCode: combo.keyCode, modifiers: combo.modifiers, hotKeyIDValue: id,

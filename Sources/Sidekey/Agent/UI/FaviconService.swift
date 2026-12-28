@@ -96,7 +96,8 @@ final class FaviconService {
     /// proxy stays a one-line change). `nonisolated` because it's a pure
     /// function over `URLComponents` — no actor state touched.
     nonisolated static func s2Endpoint(for url: URL) -> URL? {
-        guard let host = url.host, !host.isEmpty else { return nil }
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return nil }
         var components = URLComponents()
         components.scheme = "https"
         components.host = "www.google.com"

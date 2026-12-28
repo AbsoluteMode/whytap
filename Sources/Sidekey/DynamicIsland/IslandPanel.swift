@@ -1003,7 +1003,7 @@ final class IslandPanel: NSPanel {
             self.syncAgentSurfaces()
         }
         let ticket = approvalKeys.presentation
-        let registered = approvalHotkeys.start { [weak self] allow in
+        let registered = approvalHotkeys.start(includeAccept: !approvalKeys.requiresSpeech) { [weak self] allow in
             guard let self, self.allowsAnswerPointerDispatch, self.agentFlow.answerPanelVisible else { return }
             // Recheck after Carbon's asynchronous hop. The key-use prompt
             // owns shortcuts even before arming and while editing its minutes.

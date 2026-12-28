@@ -19,6 +19,7 @@ struct LiveMacLaunch {
 
     static func application(_ name: String) -> String {
         switch name.lowercased() {
+        case "системные настройки", "настройки системы", "system preferences": "System Settings"
         case "сафари", "safari", "сафари браузер", "браузер сафари", "браузер safari": "Safari"
         case "хром", "гугл хром", "chrome", "google chrome", "браузер хром": "Google Chrome"
         case "фаерфокс", "файрфокс", "firefox": "Firefox"
@@ -153,7 +154,7 @@ extension AgentMacAccess {
         turn.leftPage = nil
         guard let readPage, let live = turn.liveTurn, live.usingMac, let computer = live.computer, computer.shown != nil,
               let app = turn.macSubject, app == front(), app.bundle != candidate.identifier, turn.pageRead != app,
-              available(), app.pid != getpid(), !Self.sensitive(app.bundle), app.bundle != "com.apple.systempreferences",
+              available(), app.pid != getpid(), !Self.sensitive(app.bundle),
               let page = try? await readPage(app, displayBounds(computer.display)), page.app == app, !page.text.isEmpty,
               !computer.closed, live.computer === computer, (try? turn.validate()) != nil else { return }
         turn.leftPage = page

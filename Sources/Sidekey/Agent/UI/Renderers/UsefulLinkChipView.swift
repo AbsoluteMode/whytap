@@ -96,7 +96,9 @@ struct UsefulLinkChipView: View {
 
     @ViewBuilder
     private var iconView: some View {
-        if let favicon = faviconImage {
+        if WhytapLink.meetingURL(link.url.absoluteString) != nil, let icon = CalendarSourceLogo.image(for: .whytap) {
+            Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+        } else if let favicon = faviconImage {
             // Favicon overlay won — render the host-derived image.
             Image(nsImage: favicon)
                 .resizable()

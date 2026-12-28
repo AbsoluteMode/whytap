@@ -7,6 +7,25 @@ import XCTest
 /// text of a window it leaves, and clicks that are not lost.
 @MainActor
 final class LiveInitiativeTests: XCTestCase {
+    func testOnlyDefiniteMissesSuggestAnotherRouteAndOnlyOnce() {
+        for reason in ["unconfirmed", "not_sent", "accessibility", "protected", "cancelled",
+                       "app_changed", "updated_instruction", "denied", "unknown"] {
+            var recovery = LiveInitiative.Recovery()
+            recovery.missed("no_window")
+            recovery.missed(reason)
+            XCTAssertNil(recovery.nextRoute(), reason)
+        }
+        var recovery = LiveInitiative.Recovery()
+        recovery.missed("window_changed")
+        XCTAssertNil(recovery.nextRoute())
+        recovery.missed("window_changed")
+        XCTAssertNotNil(recovery.nextRoute())
+        recovery.missed("no_window")
+        XCTAssertNil(recovery.nextRoute())
+        XCTAssertTrue(LiveComputerUse.direct("User request:\nТы можешь сам нажать ?"))
+        XCTAssertFalse(LiveComputerUse.direct("User request:\nТы можешь сам нажать или нет? Не нажимай."))
+    }
+
     private var root: URL!
 
     override func setUp() async throws {
@@ -114,7 +133,7 @@ final class LiveInitiativeTests: XCTestCase {
     }
 
     func testClickIntentsAreClosedAndTypingNeverPays() {
-        for word in ["pay", "delete"] {
+        for word in ["pay", "delete", "irreversible"] {
             let click = LiveMacCommand.normalize(.init(id: "a", name: "left_click", arguments: ["x": 1, "y": 2, "intent": word]))
             XCTAssertEqual(click.macIntent?.rawValue, word)
             let typed = LiveMacCommand.normalize(.init(id: "b", name: "text_pc", arguments: ["text": "x", "submit": word]))
@@ -122,7 +141,7 @@ final class LiveInitiativeTests: XCTestCase {
         }
         let schema = LiveMacCommand.leftClick.definition["parameters"] as? [String: Any]
         let intent = (schema?["properties"] as? [String: Any])?["intent"] as? [String: Any]
-        XCTAssertEqual(intent?["enum"] as? [String], ["navigate", "send", "publish", "pay", "delete"])
+        XCTAssertEqual(intent?["enum"] as? [String], ["navigate", "send", "publish", "pay", "delete", "irreversible"])
         for kind in LiveMacIntent.reviewed {
             let prompt = PermissionPrompt(id: "p", toolName: "mcp__whytap__whytap_mac_action", summary: "", inputJSON:
                 #"{"Application":"Dia (fixture.dia)","Window":"Checkout","Confirmation":"\#(kind.title)","action":"click","Control":"Continue"}"#)

@@ -167,7 +167,7 @@ struct HotkeysSettingsView: View {
                         iconName: "arrow.up.right.square",
                         title: "Links open",
                         detail: Self.rowDetail(
-                            base: "Open the selected link in the default browser.",
+                            base: "Open the selected link in your browser or a meeting note in Whytap.",
                             for: draft.usefulLinksOpenShortcut
                         ),
                         gesture: .tap,

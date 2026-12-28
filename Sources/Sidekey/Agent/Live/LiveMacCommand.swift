@@ -13,7 +13,7 @@ enum LiveMacCommand: String, CaseIterable {
     private var description: String {
         switch self {
         case .leftClick:
-            return "Left click once. Set intent to send for a message, reply, share or form submission, publish for a post, pay for the final step of a payment, order or paid plan, delete for removing something, otherwise navigate. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
+            return "Left click once. Set intent to send for a message, reply, share or form submission, publish for a post, pay for a final payment or order, delete for deletion, irreversible for any other final commitment that cannot be undone, otherwise navigate. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
         case .rightClick:
             return "Right click once to open the requested target's context menu. x,y are thousandths from top left (0...999). Look at the new view before choosing an item."
         case .scroll:
@@ -36,7 +36,7 @@ enum LiveMacCommand: String, CaseIterable {
             var params: [String: Any] = ["x": axis, "y": axis]
             if self == .scroll { params["dy"] = axis }
             if self == .leftClick {
-                params["intent"] = ["type": "string", "enum": ["navigate", "send", "publish", "pay", "delete"]]
+                params["intent"] = ["type": "string", "enum": ([LiveMacIntent.navigate] + LiveMacIntent.reviewed).map(\.rawValue)]
             }
             properties = params
         case .textPC:

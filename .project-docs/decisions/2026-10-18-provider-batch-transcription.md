@@ -187,9 +187,9 @@ has already chosen one of them and stored its key.
   ended by the deadline would skip it.
 - Deepgram `detect_language` for Auto: the realtime request does not detect a
   language either, and the two paths should agree.
-- Vocabulary terms in batch requests: realtime sends them (Deepgram `keyterm`,
-  ElevenLabs `keyterms`, Soniox context terms), but batch v1 does not; left
-  as a follow-up.
+- Vocabulary terms in batch requests: left out of batch v1 as a follow-up;
+  sent since 2026-12-27
+  ([Vocab budget](2026-11-23-vocabulary-route-budget.md)).
 - A local fallback model: it was removed with the on-device models.
 
 ## Supersedes / superseded by

@@ -10,12 +10,43 @@ final class VocabularyBudgetTests: XCTestCase {
 
     // MARK: - Vocab budget per route
 
-    func testElevenLabsRealtimeSendsFiftyShortTermsInListOrder() {
-        let list = ["a-very-long-term-over-twenty"] + (1...60).map { "term\($0)" }
+    func testElevenLabsRealtimeSendsAHundredTermsInListOrder() {
+        let list = ["a-very-long-term-over-twenty"] + (1...120).map { "term\($0)" }
         let sent = VocabularyBudget.terms(list, for: .elevenLabsRealtime)
-        XCTAssertEqual(sent.count, 50)
-        XCTAssertEqual(sent.first, "term1")
-        XCTAssertEqual(VocabularyBudget.usage(list, on: .elevenLabsRealtime), .init(used: 50, limit: 50, unit: .terms))
+        XCTAssertEqual(sent, Array(list.prefix(100)))
+        XCTAssertEqual(VocabularyBudget.usage(list, on: .elevenLabsRealtime), .init(used: 100, limit: 100, unit: .terms))
+    }
+
+    /// 1,000 characters for the whole list; a shorter term further down still
+    /// takes the room a longer one could not.
+    func testElevenLabsRealtimeStopsAtItsCharacterTotal() {
+        let long = (10..<40).map { "\($0)" + String(repeating: "я", count: 46) }
+        let sent = VocabularyBudget.terms(long + ["Whytap"], for: .elevenLabsRealtime)
+        XCTAssertEqual(sent, Array(long.prefix(20)) + ["Whytap"])
+        XCTAssertEqual(sent.map(\.unicodeScalars.count).reduce(0, +), 966)
+        let url = ElevenLabsRealtimeURL.make(model: "scribe_v3_live", language: "ru", terms: long + ["Whytap"])
+        XCTAssertLessThanOrEqual(url.absoluteString.utf8.count, VocabularyBudget.queryByteBudget + 500)
+    }
+
+    func testElevenLabsRealtimeLeavesOutCharactersTheProviderRefuses() {
+        XCTAssertEqual(VocabularyBudget.terms(["List<T>", "a[0]", "{x}", "back\\slash", "R&D", "C++"], for: .elevenLabsRealtime),
+                       ["R&D", "C++"])
+    }
+
+    /// A bare `+` in a query reads as a space on the provider's side.
+    func testPlusIsEncodedInEveryQueryThatCarriesTerms() throws {
+        let terms = ["C++", "R&D", "Клод Код"]
+        let encoded = ["C%2B%2B", "R%26D", "%D0%9A%D0%BB%D0%BE%D0%B4%20%D0%9A%D0%BE%D0%B4"]
+        let urls = [
+            ("keyterms", ElevenLabsRealtimeURL.make(model: "scribe_v3_live", language: "ru", terms: terms)),
+            ("keyterm", try DeepgramRealtimeURL.make(model: "nova-3", language: "ru", terms: terms)),
+            ("keyterm", try RecordedMeetingTranscriber.deepgramURL(model: "nova-3", language: "ru", terms: terms)),
+        ]
+        for (name, url) in urls {
+            XCTAssertTrue(url.absoluteString.hasSuffix(encoded.map { "&\(name)=\($0)" }.joined()), url.absoluteString)
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            XCTAssertEqual(items.filter { $0.name == name }.map(\.value), terms)
+        }
     }
 
     func testDeepgramStopsAtItsTokenBudgetWithCyrillicCountedConservatively() {
@@ -44,7 +75,7 @@ final class VocabularyBudgetTests: XCTestCase {
     }
 
     func testAcceptsTellsWhetherANewTermWouldBeSent() {
-        let full = (1...50).map { "t\($0)" }
+        let full = (1...100).map { "t\($0)" }
         XCTAssertFalse(VocabularyBudget.accepts("Claude", appendedTo: full, on: .elevenLabsRealtime))
         XCTAssertTrue(VocabularyBudget.accepts("Claude", appendedTo: full, on: .deepgram))
         XCTAssertFalse(VocabularyBudget.accepts("Claude", appendedTo: [], on: .none))

@@ -157,13 +157,12 @@ struct RecordedMeetingTranscriber: MeetingRecordedTranscribing {
     /// never exceeds it.
     // WHY: .project-docs/decisions/2026-11-21-recorded-meeting-models.md
     static func elevenLabsKeyterms(_ terms: [String]) -> [String] {
-        let unsupported = CharacterSet(charactersIn: "<>{}[]\\")
         var seen = Set<String>()
         var accepted: [String] = []
         for raw in terms {
             let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !term.isEmpty, term.count <= 50,
-                  term.unicodeScalars.allSatisfy({ !unsupported.contains($0) }) else { continue }
+                  term.rangeOfCharacter(from: VocabularyBudget.elevenLabsUnsupportedCharacters) == nil else { continue }
             let words = term.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
             guard !words.isEmpty, words.count <= 5, seen.insert(term.lowercased()).inserted else { continue }
             accepted.append(term)
@@ -186,7 +185,7 @@ struct RecordedMeetingTranscriber: MeetingRecordedTranscribing {
             URLQueryItem(name: "language", value: language),
         ]
         for term in VocabularyBudget.terms(terms, for: .deepgram) { items.append(URLQueryItem(name: "keyterm", value: term)) }
-        components.queryItems = items
+        components.setProviderQuery(items)
         return components.url!
     }
 

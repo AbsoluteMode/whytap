@@ -7,15 +7,17 @@ import Foundation
 enum VocabularyTransport: Equatable, Sendable {
     /// `keyterm` query parameters: about 500 tokens for all terms (Nova-3).
     case deepgram
-    /// Realtime `keyterms` query parameters (Scribe Live): 50 terms.
+    /// Realtime `keyterms` query parameters (Scribe Live): 100 terms, 1,000
+    /// characters for all of them.
     case elevenLabsRealtime
     /// Recorded audio `keyterms` form fields: 1,000 terms, 50 characters, 5 words.
     case elevenLabsBatch
     /// `context.terms` in the start message: about 8,000 tokens for the context.
     case soniox
-    /// Terms joined into the transcription `prompt` (OpenAI Realtime protocol).
+    /// Terms in the transcription `prompt` or `keywords` (OpenAI and compatible
+    /// servers, live and recorded).
     case openAIPrompt
-    /// No vocabulary reaches the model (On this Mac, batch recovery, Retry).
+    /// No vocabulary reaches the model (On this Mac).
     case none
 
     /// The realtime transport of a speech account.
@@ -49,8 +51,12 @@ enum VocabularyBudget {
     /// Margin under the documented limits; an over-limit Deepgram request can
     /// fail mid-stream, which would cost the take.
     static let deepgramTokenBudget = 450
-    static let elevenLabsRealtimeTermLimit = 50
-    static let elevenLabsRealtimeTermLength = 20
+    /// ElevenLabs realtime: no limit per term, one total for the list (raised
+    /// from 50 terms on 2026-11-30).
+    static let elevenLabsRealtimeTermLimit = 100
+    static let elevenLabsRealtimeCharacterBudget = 1_000
+    /// Characters ElevenLabs refuses in a keyterm; one would fail the request.
+    static let elevenLabsUnsupportedCharacters = CharacterSet(charactersIn: "<>{}[]\\")
     static let sonioxTokenBudget = 7_000
     static let openAIPromptTokenBudget = 800
     /// Percent-encoded query bytes for terms; Cyrillic grows six times in a URL.
@@ -63,6 +69,7 @@ enum VocabularyBudget {
         var seen = Set<String>()
         var accepted: [String] = []
         var tokens = 0
+        var characters = 0
         var queryBytes = 0
         for raw in list {
             let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -75,10 +82,12 @@ enum VocabularyBudget {
                 tokens += cost; queryBytes += bytes
             case .elevenLabsRealtime:
                 let bytes = encodedQueryBytes(name: "keyterms", value: term)
-                guard term.count <= elevenLabsRealtimeTermLength,
+                let length = term.unicodeScalars.count
+                guard term.rangeOfCharacter(from: elevenLabsUnsupportedCharacters) == nil,
                       accepted.count < elevenLabsRealtimeTermLimit,
+                      characters + length <= elevenLabsRealtimeCharacterBudget,
                       queryBytes + bytes <= queryByteBudget else { continue }
-                queryBytes += bytes
+                characters += length; queryBytes += bytes
             case .soniox:
                 guard term.count <= 100, tokens + cost <= sonioxTokenBudget else { continue }
                 tokens += cost
@@ -126,7 +135,7 @@ enum VocabularyBudget {
 
     private static func encodedQueryBytes(name: String, value: String) -> Int {
         var components = URLComponents()
-        components.queryItems = [URLQueryItem(name: name, value: value)]
+        components.setProviderQuery([URLQueryItem(name: name, value: value)])
         return (components.percentEncodedQuery?.utf8.count ?? value.utf8.count * 6) + 1
     }
 }

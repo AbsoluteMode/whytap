@@ -155,8 +155,8 @@ enum ElevenLabsRefusal: String, Equatable, Sendable {
 /// Whole-take transcription with the user's own provider key, for the
 /// resilient-delivery batch rung, Retry on "Couldn't deliver", the Drop
 /// recorder fallback and agent batch voice. Each request makes the same
-/// choices as that provider's realtime request (language, Soniox's `en`
-/// hint, ElevenLabs' no_verbatim). An empty transcript is silence, not a
+/// choices as that provider's realtime request (language, Vocab, Soniox's
+/// `en` hint, ElevenLabs' no_verbatim). An empty transcript is silence, not a
 /// failure. Every wait is cancellable, so the recovery deadline ends any
 /// request or poll. The route is read on every call: a provider chosen
 /// later applies without a relaunch.
@@ -166,6 +166,8 @@ struct ProviderBatchTranscriber: BatchTranscribing {
 
     private struct Selection { let route: ProviderBatchRoute; let usage: AIUsageContext? }
     private let route: @MainActor @Sendable () -> Selection?
+    /// The Vocab list, read on every call: a word added before Retry counts.
+    private let terms: @MainActor @Sendable () -> [String]
     private let session: URLSession
     private let pollInterval: Duration
     private let jobTimeout: Duration
@@ -174,9 +176,11 @@ struct ProviderBatchTranscriber: BatchTranscribing {
 
     /// `jobTimeout` bounds Soniox polling on the paths without the recovery
     /// deadline (recorder fallback, agent voice) and the retried deletion of
-    /// a job that is still processing.
+    /// a job that is still processing. `terms` is empty for key and model
+    /// checks, which send no user content.
     init(
         route: @escaping @MainActor @Sendable () -> ProviderBatchRoute?,
+        terms: @escaping @MainActor @Sendable () -> [String] = { [] },
         session: URLSession = .shared,
         pollInterval: Duration = .milliseconds(500),
         jobTimeout: Duration = .seconds(30),
@@ -184,6 +188,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
         onDevice: any BatchTranscribing = OnDeviceBatchTranscriber()
     ) {
         self.route = { route().map { Selection(route: $0, usage: nil) } }
+        self.terms = terms
         self.session = session
         self.pollInterval = pollInterval
         self.jobTimeout = jobTimeout
@@ -191,7 +196,8 @@ struct ProviderBatchTranscriber: BatchTranscribing {
         self.onDevice = onDevice
     }
 
-    private init(resolvedRoute: @escaping @MainActor @Sendable () -> ResolvedRoute?, session: URLSession,
+    private init(resolvedRoute: @escaping @MainActor @Sendable () -> ResolvedRoute?,
+                 vocab: VocabularyCache?, session: URLSession,
                  pollInterval: Duration, onDevice: any BatchTranscribing,
                  usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record) {
         self.route = {
@@ -205,6 +211,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             }
             return Selection(route: route, usage: .init(feature: resolved.feature, account: resolved.account, model: model))
         }
+        self.terms = { (vocab ?? .shared).terms }
         self.session = session; self.pollInterval = pollInterval; self.jobTimeout = .seconds(30)
         self.usageSink = usageSink
         self.onDevice = onDevice
@@ -219,6 +226,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
         let route = selection.route
         let wav = Self.wavFile(audio)
         let language = language.flatMap { $0.isEmpty ? nil : $0 }
+        let terms = await terms()
         let started = ContinuousClock.now
         let usageStartedAt = Date()
         var providerReference: String?
@@ -236,17 +244,19 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             let result: String
             switch route {
             case .soniox(let apiKey, let model):
-                result = try await soniox(wav, apiKey: apiKey, model: model, language: language, reference: sonioxReference)
+                result = try await soniox(wav, apiKey: apiKey, model: model, language: language, terms: terms,
+                                          reference: sonioxReference)
             case .deepgram(let apiKey, let model):
-                result = try await deepgram(wav, apiKey: apiKey, model: model, language: language)
+                result = try await deepgram(wav, apiKey: apiKey, model: model, language: language, terms: terms)
             case .elevenLabs(let apiKey, let model):
-                result = try await elevenLabs(wav, apiKey: apiKey, model: model, language: language,
+                result = try await elevenLabs(wav, apiKey: apiKey, model: model, language: language, terms: terms,
                                              onReference: { providerReference = $0 })
             case .selfHosted(let apiKey, let endpoint, let model):
-                result = try await selfHosted(wav, apiKey: apiKey, endpoint: endpoint, model: model, language: language)
+                result = try await selfHosted(wav, apiKey: apiKey, endpoint: endpoint, model: model, language: language,
+                                              terms: terms)
             case .openAI(let apiKey, let model):
                 result = try await selfHosted(wav, apiKey: apiKey, endpoint: ProviderBatchRoute.openAIEndpoint,
-                                              model: model, language: language, openAI: true)
+                                              model: model, language: language, terms: terms, openAI: true)
             case .onDevice:
                 result = try await onDevice.transcribe(audio: audio, language: language)
             }
@@ -278,7 +288,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
     // MARK: Providers
 
     /// Deepgram pre-recorded: the realtime query on `/v1/listen`.
-    private func deepgram(_ wav: Data, apiKey: String, model: String, language: String?) async throws -> String {
+    private func deepgram(_ wav: Data, apiKey: String, model: String, language: String?, terms: [String]) async throws -> String {
         let language = try DeepgramLanguagePolicy.queryLanguage(model: model, language: language)
         var components = URLComponents(string: "https://api.deepgram.com/v1/listen")!
         var items = [
@@ -287,7 +297,12 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             URLQueryItem(name: "punctuate", value: "true"),
         ]
         items.append(URLQueryItem(name: "language", value: language))
-        components.queryItems = items
+        // Nova-2 has no keyterms; the last chance to deliver a take must not
+        // carry a parameter its model does not document.
+        if !model.hasPrefix("nova-2") {
+            for term in VocabularyBudget.terms(terms, for: .deepgram) { items.append(URLQueryItem(name: "keyterm", value: term)) }
+        }
+        components.setProviderQuery(items)
         var request = URLRequest(url: components.url!)
         request.httpMethod = "POST"
         request.setValue("Token \(apiKey)", forHTTPHeaderField: "Authorization")
@@ -309,13 +324,14 @@ struct ProviderBatchTranscriber: BatchTranscribing {
     /// ElevenLabs speech-to-text with the recorded model (Scribe v3;
     /// Scribe v3 Live is the realtime model), without audio-event tags or
     /// filler words.
-    private func elevenLabs(_ wav: Data, apiKey: String, model: String, language: String?,
+    private func elevenLabs(_ wav: Data, apiKey: String, model: String, language: String?, terms: [String],
                             onReference: @escaping (String) -> Void) async throws -> String {
         var form = MultipartFormBody()
         form.field("model_id", model)
         if let language { form.field("language_code", language) }
         form.field("tag_audio_events", "false")
         form.field("no_verbatim", "true")
+        for term in VocabularyBudget.terms(terms, for: .elevenLabsBatch) { form.field("keyterms", term) }
         form.wav(wav)
         var request = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/speech-to-text")!)
         request.httpMethod = "POST"
@@ -328,14 +344,22 @@ struct ProviderBatchTranscriber: BatchTranscribing {
     }
 
     /// OpenAI-compatible `/v1/audio/transcriptions` with the user's model. The
-    /// key is optional: without one there is no `Authorization` header.
+    /// key is optional: without one there is no `Authorization` header. Vocab
+    /// goes as OpenAI's `keywords[]`, or as the `prompt` a server knows.
     private func selfHosted(
-        _ wav: Data, apiKey: String?, endpoint: URL, model: String, language: String?, openAI: Bool = false
+        _ wav: Data, apiKey: String?, endpoint: URL, model: String, language: String?, terms: [String],
+        openAI: Bool = false
     ) async throws -> String {
         var form = MultipartFormBody()
         form.field("model", model)
         if let language { form.field("language", language) }
         form.field("response_format", "json")
+        let sent = VocabularyBudget.terms(terms, for: .openAIPrompt)
+        if openAI {
+            for keyword in OpenAIRealtimeAdapter.keywords(from: sent) { form.field("keywords[]", keyword) }
+        } else if !sent.isEmpty {
+            form.field("prompt", sent.joined(separator: ", "))
+        }
         form.wav(wav)
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
@@ -349,7 +373,8 @@ struct ProviderBatchTranscriber: BatchTranscribing {
 
     /// Soniox file API: upload, job, poll, transcript. The file and the job
     /// are deleted afterwards, whatever the outcome.
-    private func soniox(_ wav: Data, apiKey: String, model: String, language: String?, reference: String) async throws -> String {
+    private func soniox(_ wav: Data, apiKey: String, model: String, language: String?, terms: [String],
+                        reference: String) async throws -> String {
         var form = MultipartFormBody()
         form.wav(wav)
         var upload = SonioxFileAPI.request(path: "files", method: "POST", apiKey: apiKey)
@@ -364,7 +389,9 @@ struct ProviderBatchTranscriber: BatchTranscribing {
         // The realtime request's hints: the chosen language, then English.
         var hints = language.map { [$0] } ?? []
         if !hints.contains("en") { hints.append("en") }
-        let job: [String: Any] = ["model": model, "file_id": fileID, "language_hints": hints, "client_reference_id": reference]
+        var job: [String: Any] = ["model": model, "file_id": fileID, "language_hints": hints, "client_reference_id": reference]
+        let sent = VocabularyBudget.terms(terms, for: .soniox)
+        if !sent.isEmpty { job["context"] = ["terms": sent] }
         var create = SonioxFileAPI.request(path: "transcriptions", method: "POST", apiKey: apiKey)
         create.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let created = try await send(create, body: JSONSerialization.data(withJSONObject: job))
@@ -507,6 +534,7 @@ extension ProviderBatchTranscriber {
     static func forDrop(
         take: DropTake? = nil,
         resolver: FeatureRouteResolver = FeatureRouteResolver(),
+        vocab: VocabularyCache? = nil,
         session: URLSession = .shared,
         pollInterval: Duration = .milliseconds(500),
         onDevice: any BatchTranscribing = OnDeviceBatchTranscriber(),
@@ -521,6 +549,7 @@ extension ProviderBatchTranscriber {
                       resolved.server?.baseURL == take.serverBaseURL else { return nil }
                 return resolved
             },
+            vocab: vocab,
             session: session,
             pollInterval: pollInterval,
             onDevice: onDevice, usageSink: usageSink
@@ -533,6 +562,7 @@ extension ProviderBatchTranscriber {
     static func forFeature(
         _ feature: AIFeature,
         resolver: FeatureRouteResolver = FeatureRouteResolver(),
+        vocab: VocabularyCache? = nil,
         session: URLSession = .shared,
         pollInterval: Duration = .milliseconds(500),
         onDevice: any BatchTranscribing = OnDeviceBatchTranscriber()
@@ -542,6 +572,7 @@ extension ProviderBatchTranscriber {
                 guard let resolved = try? resolver.resolve(feature) else { return nil }
                 return resolved
             },
+            vocab: vocab,
             session: session,
             pollInterval: pollInterval,
             onDevice: onDevice

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(max-width: 640px)" srcset="docs/assets/readme/edge/cover-phone.webp">
-    <img src="docs/assets/readme/edge/cover.webp" width="100%" alt="Whytap — Voice typing, meeting notes and an AI agent for Mac. Hover over the light at the edge of the screen to open your tools.">
+    <img src="docs/assets/readme/edge/cover.webp" width="100%" alt="Whytap — Space to think.">
   </picture>
 </p>
 

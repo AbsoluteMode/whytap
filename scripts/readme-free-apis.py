@@ -124,8 +124,7 @@ WIDTH = {"wide": 860, "phone": 300}  # shown 100% wide, like the code blocks
 # WHY: .project-docs/decisions/2026-11-21-free-api-report.md
 QUOTAS = "Whytap is free. Your providers bill your own keys."
 QUOTAS_PHONE = "Providers bill your own keys."
-INTRO = ("Whytap itself costs nothing. It runs on keys, API credits or servers you already have; "
-         "the free tiers below are for trying it out.")
+INTRO = "No Whytap account or telemetry. Your provider may charge for model usage."
 # Ways to run Whytap without paying for a subscription (CLAUDE.md: BYOK, the
 # On this Mac speech model on Apple Silicon, OpenAI-compatible self-hosted
 # servers for text and realtime speech). The phone banner uses shorter words.
@@ -374,7 +373,10 @@ def section():
     return "\n".join([
         HEADING,
         "",
-        f"<p align=\"center\">{INTRO}</p>",
+        INTRO,
+        "",
+        "<details>",
+        f"<summary><b>API credits</b> · Checked {display(newest)}</summary>",
         "",
         f"<p align=\"center\">{responsive('summary', alt, '100%')}</p>",
         "",
@@ -388,7 +390,17 @@ def section():
         "\n".join(plans),
         "</p>",
         "",
+        "</details>",
+        "",
+        "<details>",
+        f"<summary><b>Setup archive</b> · {display(SETUP_CHECKED)}</summary>",
+        "",
+        "The [built-in Agent](docs/agent.md#connect) now uses a model you choose directly. "
+        "Codex connects separately through the [plugin](#plugins).",
+        "",
         f"<p align=\"center\">{responsive('setup', setup_alt(), '100%')}</p>",
+        "",
+        "</details>",
     ]) + "\n"
 
 

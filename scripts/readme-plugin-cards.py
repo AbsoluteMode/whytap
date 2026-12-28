@@ -4,8 +4,8 @@
 Six cards in one image as wide as the README column, three columns on wide
 screens and two on phones (docs/assets/readme/plugin-grid-*.svg, dark and
 light), show one request per thing a coding agent can do with Whytap: the
-bundled plugin's meetings, To-do, models and Case key names, and the
-agent-installed Notify sources and Monitor dashboards
+bundled plugin's meetings, To Do, models and Case key names, and the
+agent-installed Notify sources and Dash dashboards
 (docs/customization/notifications.md, dashboards.md). Claude Code and Codex
 appear as logos; each has its own code block that adds Whytap's one MCP
 server (application tools and Case key names), so each copies on its own. Details and limits
@@ -33,9 +33,9 @@ HELPER = "/Applications/Whytap.app/Contents/Helpers/whytap"
 # Each request must be something the plugin's tools really do.
 CARDS = [
     ("meetings", "notebook-pen", "Meetings", ["Where did we", "discuss pricing?"], "Asks you once"),
-    ("todo", "list-checks", "To-do", ["Turn my last call", "into tasks"], "Saved to To-do"),
+    ("todo", "list-checks", "To Do", ["Turn my last call", "into tasks"], "Saved to To Do"),
     ("notify", "bell-ring", "Notify", ["Tell me when", "CI fails"], "A local script"),
-    ("monitor", "layout-dashboard", "Monitor", ["Build a dashboard", "for my server"], "Shown in Monitor"),
+    ("monitor", "layout-dashboard", "Dash", ["Build a dashboard", "for my server"], "Shown in Dash"),
     ("models", "sliders-horizontal", "Models", ["Switch Drop Smart", "to a faster model"], "Checked like Settings"),
     ("case", "key-round", "Case", ["Deploy with", "my API key"], "Key names, never values"),
 ]
@@ -51,11 +51,6 @@ HARNESSES = [
      f"codex mcp add whytap -- {HELPER} mcp"),
 ]
 ICONS = REPO / "Resources/UsefulLinkIcons"
-# The section's last line: what to do when setup is confusing. Only what the
-# plugin's tools do (read settings; change models, providers, Drop mode, languages).
-HELP = ("Stuck on setup? Ask Claude Code or Codex for help: with the plugin they read "
-        "your Whytap settings and switch models, providers, Drop mode and languages for you.")
-
 THEMES = {
     "dark": dict(bg="#151b23", border="#2d333b", ink="#f0f6fc", sub="#9198a1", accent="#b8adff"),
     "light": dict(bg="#f6f8fa", border="#d1d9e0", ink="#1f2328", sub="#59636e", accent="#5b4bd6"),
@@ -159,12 +154,17 @@ def section():
     return "\n".join([
         HEADING,
         "",
-        f'<p align="center">Ask {logos["claude-code"]} or {logos["codex"]} to work with Whytap for you.</p>',
+        '<details>',
+        '<summary><b>Claude Code &amp; Codex</b> · MCP setup</summary>',
         "",
         f'<p align="center">{cards}</p>',
         "",
         *install,
-        f'<p align="center">{HELP}</p>',
+        "To use saved keys, [connect Codex in Case](docs/customization/app-control.md#connect-codex-to-saved-keys). "
+        "[Case → Allow](docs/customization/app-control.md#case-projects-and-keys) "
+        "lets selected agents use specific keys without asking each time.",
+        "",
+        "</details>",
     ]).rstrip("\n") + "\n"
 
 

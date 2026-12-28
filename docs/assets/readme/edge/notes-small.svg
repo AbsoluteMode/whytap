@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="338" height="80" viewBox="0 0 338 80">
+  <style>
+    svg { color: #a82b75 } .panel { fill: #f7f8fb; stroke: #dfe2eb } .title { fill: #161923 } .caption { fill: #515967 }
+    @media (prefers-color-scheme: dark) {
+      svg { color: #ef9adc } .panel { fill: #151922; stroke: #2c313e } .title { fill: #f4f5fa } .caption { fill: #b6bdcb }
+    }
+  </style>
+  <rect class="panel" x=".5" y=".5" width="337" height="79" rx="15"/>
+  <g transform="translate(12 40) scale(0.69)">
+    <rect y="-22" width="44" height="44" rx="14" fill="currentColor" fill-opacity=".12"/>
+    <g transform="translate(10 -12)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4" />
+  <path d="m3 7 2 2 4-4" />
+  <path d="M13 6h8" />
+  <path d="M13 12h8" />
+  <path d="M13 18h8" /></g>
+  </g>
+  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">
+    <text class="title" x="50" y="23" font-weight="650" font-size="17">To Do</text>
+    <text class="caption" y="24" font-size="15"><tspan x="50" dy="18">Turn a follow-up from</tspan><tspan x="50" dy="18">a meeting into a task.</tspan></text>
+
+  </g>
+  <g transform="translate(315 40) scale(0.81)" fill="currentColor">
+    <circle r="16" fill-opacity=".11"/><path d="M-4 -5.7 Q-4 -7.6 -2.4 -6.7 L6.6 -1 Q8 0 6.6 1 L-2.4 6.7 Q-4 7.6 -4 5.7Z"/>
+  </g>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="76" viewBox="0 0 830 76">
+  <style>
+    svg { color: #08715a } .panel { fill: #f7f8fb; stroke: #dfe2eb } .title { fill: #161923 } .caption { fill: #515967 }
+    @media (prefers-color-scheme: dark) {
+      svg { color: #69dac3 } .panel { fill: #151922; stroke: #2c313e } .title { fill: #f4f5fa } .caption { fill: #b6bdcb }
+    }
+  </style>
+  <rect class="panel" x=".5" y=".5" width="829" height="75" rx="15"/>
+  <g transform="translate(17 38) scale(1)">
+    <rect y="-22" width="44" height="44" rx="14" fill="currentColor" fill-opacity=".12"/>
+    <g transform="translate(10 -12)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01" />
+  <path d="M12 12h.01" />
+  <path d="M14 8h.01" />
+  <path d="M16 12h.01" />
+  <path d="M18 8h.01" />
+  <path d="M6 8h.01" />
+  <path d="M7 16h10" />
+  <path d="M8 12h.01" />
+  <rect width="20" height="16" x="2" y="4" rx="2" /></g>
+  </g>
+  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">
+    <text class="title" x="78" y="31" font-weight="650" font-size="19">Type Helper (beta)</text>
+    <text class="caption" y="32" font-size="15"><tspan x="78" dy="22">Fix keyboard layouts, typos and punctuation as you type.</tspan></text>
+    <text x="734" y="44" font-size="16" font-weight="550" text-anchor="end" fill="currentColor">teh → the</text>
+  </g>
+  <g transform="translate(791 38) scale(1)" fill="currentColor">
+    <circle r="16" fill-opacity=".11"/><path d="M-4 -5.7 Q-4 -7.6 -2.4 -6.7 L6.6 -1 Q8 0 6.6 1 L-2.4 6.7 Q-4 7.6 -4 5.7Z"/>
+  </g>
+</svg>

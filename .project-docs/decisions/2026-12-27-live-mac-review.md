@@ -20,9 +20,6 @@ sources:
   - type: user-confirmed
     reference: On 2026-12-28 the user requested two rows with details available from the first and buttons in the second.
     confirmed_at: 2026-12-28
-  - type: user-confirmed
-    reference: On 2026-12-28 the user asked to make the shortcuts discoverable and limited the new button styling to Deny and Allow in the confirmation card.
-    confirmed_at: 2026-12-28
   - type: repository
     reference: Sources/Sidekey/Agent/AgentReviewCard.swift
     confirmed_at: 2026-12-28
@@ -44,8 +41,7 @@ related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md]
 
 Keep recording while a decision is pending. Show the app name and its
 icon when available in the first row. Keep Deny and Allow in the second
-row with the shortcuts visible beside the labels. Clicking the first
-row reveals the window, action and any draft
+row. Clicking the first row reveals the window, action and any draft
 below both rows so the buttons stay in place. Keep the original content
 in its own language.
 Use the model's click intent together with the local control label and

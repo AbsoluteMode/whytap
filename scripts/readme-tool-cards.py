@@ -12,26 +12,26 @@ ASSETS = Path("docs/assets/readme/edge")
 # GitHub's repository sidebar narrows the README again at 768 and 1012 px.
 COMPACT = "(max-width: 639px), (min-width: 768px) and (max-width: 903px)"
 
-# The site opens a story by tool key on desktop and by fragment on mobile.
-# Keep new or renamed tools on their release demos until the site catches up.
+# The landing opens #tool or #tool/example directly on desktop and mobile.
+# Plugins demonstrates giving an agent access to one project in Case.
 LEADS = [
-    ("drop", "Drop", ("Speak and your words", "appear at the cursor."), "https://whytap.ai/learn/#drop"),
-    ("meetings", "Meeting Notes", ("Get a transcript, decisions", "and next steps."), "https://whytap.ai/learn/#notes"),
-    ("agent", "Agent", ("Give your agent a task", "by voice or text."), "docs/feature-demos.md#agent"),
+    ("drop", "Drop", ("Speak and your words", "appear at the cursor."), "https://whytap.ai/#drop"),
+    ("meetings", "Meeting Notes", ("Get a transcript, decisions", "and next steps."), "https://whytap.ai/#notes/decisions"),
+    ("agent", "Agent", ("Give your agent a task", "by voice or text."), "https://whytap.ai/#agent"),
 ]
 TOOLS = [
-    ("edit", "Edit", ("Revise by voice",), "docs/feature-demos.md#edit"),
-    ("translate", "Translate", ("Translate as you", "dictate"), "https://whytap.ai/?still=outputLang#output-lang"),
-    ("type-helper", "Type Helper", ("Fix typos and", "layouts"), "docs/feature-demos.md#type-helper"),
-    ("calendar", "Calendar", ("See today’s events",), "https://whytap.ai/?still=calendar#calendar"),
-    ("notes", "To Do", ("Save meeting", "tasks"), "https://whytap.ai/?still=tasks#todo"),
-    ("notify", "Notify", ("Custom notifications",), "https://whytap.ai/?still=notifs#notify"),
-    ("shot", "Shot", ("Mark up screenshots",), "https://whytap.ai/?still=screenshot#shot"),
-    ("subtitles", "Subtitles", ("Translate Mac audio",), "https://whytap.ai/?still=subtitles#subtitles"),
-    ("history", "History", ("Reuse text and", "replies"), "https://whytap.ai/?still=clipboard#history"),
-    ("case", "Case", ("Protect API keys",), "https://whytap.ai/?still=caseVault#case"),
-    ("dash", "Dash", ("Track live metrics",), "docs/feature-demos.md#dash"),
-    ("plugins", "Plugins", ("For your agents",), "#plugins"),
+    ("edit", "Edit", ("Revise by voice",), "https://whytap.ai/#edit"),
+    ("translate", "Translate", ("Translate as you", "dictate"), "https://whytap.ai/#outputLang/german"),
+    ("type-helper", "Type Helper", ("Fix typos and", "layouts"), "https://whytap.ai/#layoutSwitch"),
+    ("calendar", "Calendar", ("See today’s events",), "https://whytap.ai/#calendar"),
+    ("notes", "To Do", ("Save meeting", "tasks"), "https://whytap.ai/#tasks"),
+    ("notify", "Notify", ("Custom notifications",), "https://whytap.ai/#notifs"),
+    ("shot", "Shot", ("Mark up screenshots",), "https://whytap.ai/#screenshot/mark"),
+    ("subtitles", "Subtitles", ("Translate Mac audio",), "https://whytap.ai/#subtitles"),
+    ("history", "History", ("Reuse text and", "replies"), "https://whytap.ai/#history"),
+    ("case", "Case", ("Protect API keys",), "https://whytap.ai/#caseVault/protect"),
+    ("dash", "Dash", ("Track live metrics",), "https://whytap.ai/#monitor"),
+    ("plugins", "Plugins", ("For your agents",), "https://whytap.ai/#caseVault/project"),
 ]
 
 # Hand-drawn marks share a 36-unit square and two ink colors.

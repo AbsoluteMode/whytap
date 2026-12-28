@@ -25,10 +25,11 @@ related: []
 
 ## Edge release
 
-Each card links to the corresponding website section where the instructions
-match the release. Agent, Edit, Type Helper and Dash link to their sections
-in `docs/feature-demos.md`. Plugins links to setup in the README. Keep the link
-on the entire image because GitHub disables interaction inside SVGs.
+All 15 cards open a feature or example on the homepage using its catalog key
+and optional chapter. Meeting Notes opens the decisions example. Translate
+opens dictation in another language. Plugins opens the Case example for
+connecting an agent to one project. Keep the link on the entire image because
+GitHub disables interaction inside SVGs.
 
 Run `python3 scripts/readme-tool-cards.py` to regenerate both layouts.
 The original accordion decision follows for reference.

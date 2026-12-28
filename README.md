@@ -40,17 +40,25 @@
 
 ## Get started
 
-Drag **Whytap** to **Applications** or install with [Homebrew](docs/install.md#install-with-homebrew).
+Open the [DMG](https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg) and drag **Whytap** to **Applications**, or install with [Homebrew](docs/install.md#install-with-homebrew).
 
 ```sh
 brew install absolutemode/tap/whytap
 ```
 
-1. Choose a provider or your server. For offline Drop Fast on Apple Silicon, pick **On this Mac**.
-2. Allow **Keyboard control** and **Microphone** in [setup](docs/install.md#first-launch).
-3. Hold <kbd>Space</kbd> in a text field, speak and release.
+<picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/start-phone.svg">
+  <img src="docs/assets/readme/edge/start-wide.svg" width="100%" alt="Set up speech. Choose API keys for a provider or On this Mac to work offline on Apple Silicon. Allow access. Enable Keyboard control to insert text and Microphone to record your voice. Try Drop. Click a text field. Hold Space while you speak, then release to insert your words.">
+</picture>
 
-Enable [Edit](docs/privacy.md#edit-with-a-second-drop), [Agent](docs/agent.md#connect) or Type Helper in **Settings → Features**. Smart, Edit and meeting summaries need a text model.
+<details>
+<summary>More setup options</summary>
+
+- In [setup](docs/install.md#first-launch), choose your language or use automatic detection. For your own speech server, select **API keys**.
+- You can skip the text model for basic dictation. Smart, Edit and meeting summaries need one.
+- Enable [Edit](docs/privacy.md#edit-with-a-second-drop), [Agent](docs/agent.md#connect) or Type Helper in **Settings → Features**.
+
+</details>
 
 ## Plugins
 

@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="211" viewBox="0 0 690 211">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+  .paper {fill:#faf9fc;stroke:#e0dfe8}
+  .plate {fill:#faf9fc}
+  .ink {stroke:#413660;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .foil {stroke:#7254b5}
+  .wash {fill:#eee9fa}
+  .tint {fill:#7c62bf}
+  .label {fill:#413660;font-weight:500}
+  .title {fill:#1f2328;font-weight:600;letter-spacing:-.45px}
+  .body {fill:#535e6d;letter-spacing:-.1px}
+  .strong {fill:#302749;font-weight:600}
+  .thread {stroke:#937fc1}
+  @media (prefers-color-scheme:dark) {
+    .paper {fill:#161720;stroke:#2b2d3e}
+    .plate {fill:#161720}
+    .ink {stroke:#e5dffa}
+    .foil {stroke:#b7a2fb}
+    .wash {fill:#2b2945}
+    .tint {fill:#a890f2}
+    .label {fill:#f0eaff}
+    .title {fill:#f0f4f8}
+    .body {fill:#b5bfcd}
+    .strong {fill:#e4ddf9}
+    .thread {stroke:#9886c7}
+  }
+</style>
+<defs>
+  <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
+    <circle cx="1" cy="1" r=".57" class="tint" opacity=".35"/>
+  </pattern>
+  <pattern id="hatch" width="2.4" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(29)">
+    <path class="foil" stroke-width=".67" d="M.3 0V3"/>
+  </pattern>
+  <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+  <mask id="mist"><ellipse cx="0" cy="0" rx="119" ry="62" fill="url(#fade)"/></mask>
+  <g id="sky" mask="url(#mist)">
+    <ellipse cx="0" cy="0" rx="118" ry="61" class="tint" opacity=".13"/>
+    <rect fill="url(#dots)" x="-119" y="-62" width="238" height="124"/>
+  </g>
+</defs>
+<rect class="paper" x=".5" y=".5" width="689" height="210" rx="14"/>
+<g transform="translate(177 59)" class="ink thread"><path d="M0 0Q40 -22 85 0" stroke-dasharray="1 4"/><path d="M78 2L86 .5L82 -6"/></g>
+<g transform="translate(396 59)" class="ink thread"><path d="M0 0Q40 -22 85 0" stroke-dasharray="1 4"/><path d="M78 2L86 .5L82 -6"/></g>
+<g transform="translate(115 61) scale(1)"><use href="#sky"/>
+<g class="ink" transform="translate(0 -1) rotate(-7)">
+  <path class="wash" d="M-28 -36H46Q50 -36 49 -31L42 20H-40L-33 -32Q-32 -36 -28 -36Z"/>
+  <path class="plate" d="M-29 -36H43Q47 -36 46 -31L39 20H-42L-35 -31Q-34 -36 -29 -36Z"/>
+  <g transform="matrix(1 0 -.145 1 -31 -32)">
+    <rect class="wash" width="74" height="47" rx="1.7" stroke-width=".85"/>
+    <rect width="74" height="47" rx="1.7" fill="url(#hatch)" opacity=".28"/>
+    <circle cx="37" cy="22.5" r="12.8" class="foil" opacity=".28" stroke-width="5"/>
+    <circle cx="37" cy="22.5" r="12.8" stroke-width="1.8"/>
+    <path class="foil" d="M26 20A11.3 11.3 0 0 1 39 11.4M48 25A11.3 11.3 0 0 1 37 34" stroke-width=".8"/>
+  </g>
+  <path d="M-42 20H42L23 35Q21 37 18 37H-56Q-60 37 -59 33Z" class="wash"/>
+  <path d="M-59 33H20Q22 33 24 31L42 20" stroke-width=".95"/>
+  <g transform="matrix(1 0 -1.2 .72 -39 21)" class="foil" stroke-width=".7"><rect x="2" y="1" width="5.1" height="2" rx=".55"/><rect x="9" y="1" width="5.1" height="2" rx=".55"/><rect x="16" y="1" width="5.1" height="2" rx=".55"/><rect x="23" y="1" width="5.1" height="2" rx=".55"/><rect x="30" y="1" width="5.1" height="2" rx=".55"/><rect x="37" y="1" width="5.1" height="2" rx=".55"/><rect x="44" y="1" width="5.1" height="2" rx=".55"/><rect x="51" y="1" width="5.1" height="2" rx=".55"/><rect x="58" y="1" width="5.1" height="2" rx=".55"/><rect x="65" y="1" width="5.1" height="2" rx=".55"/><rect x="72" y="1" width="5.1" height="2" rx=".55"/><rect x="2" y="4.5" width="5.1" height="2" rx=".55"/><rect x="9" y="4.5" width="5.1" height="2" rx=".55"/><rect x="16" y="4.5" width="5.1" height="2" rx=".55"/><rect x="23" y="4.5" width="5.1" height="2" rx=".55"/><rect x="30" y="4.5" width="5.1" height="2" rx=".55"/><rect x="37" y="4.5" width="5.1" height="2" rx=".55"/><rect x="44" y="4.5" width="5.1" height="2" rx=".55"/><rect x="51" y="4.5" width="5.1" height="2" rx=".55"/><rect x="58" y="4.5" width="5.1" height="2" rx=".55"/><rect x="65" y="4.5" width="5.1" height="2" rx=".55"/><rect x="72" y="4.5" width="5.1" height="2" rx=".55"/><rect x="2" y="8" width="5.1" height="2" rx=".55"/><rect x="9" y="8" width="5.1" height="2" rx=".55"/><rect x="16" y="8" width="5.1" height="2" rx=".55"/><rect x="23" y="8" width="5.1" height="2" rx=".55"/><rect x="30" y="8" width="5.1" height="2" rx=".55"/><rect x="37" y="8" width="5.1" height="2" rx=".55"/><rect x="44" y="8" width="5.1" height="2" rx=".55"/><rect x="51" y="8" width="5.1" height="2" rx=".55"/><rect x="58" y="8" width="5.1" height="2" rx=".55"/><rect x="65" y="8" width="5.1" height="2" rx=".55"/><rect x="72" y="8" width="5.1" height="2" rx=".55"/></g>
+  <path d="M-27 29H-8L-12 32H-31Z" class="foil" stroke-width=".7"/>
+  <path d="M-21 34H-9" opacity=".65" stroke-width="1.2"/>
+</g></g>
+<g text-anchor="middle"><text x="115" y="135" class="title" font-size="17.5">Set up speech</text>
+<text x="115" y="158" class="body" font-size="13.5">Choose <tspan class="strong">API keys</tspan> for a provider</text>
+<text x="115" y="175" class="body" font-size="13.5">or <tspan class="strong">On this Mac</tspan> to work offline</text>
+<text x="115" y="192" class="body" font-size="13.5">on Apple Silicon.</text>
+</g>
+<g transform="translate(345 61) scale(1)"><use href="#sky"/>
+<g class="ink" transform="translate(0 1)">
+  <ellipse cx="0" cy="39" rx="19" ry="4.8" class="wash"/>
+  <ellipse cx="0" cy="36" rx="19" ry="4.8" class="plate"/>
+  <path class="wash" d="M-3 21V36Q0 38 3 36V21Z"/>
+  <path class="foil" d="M1 25V35" stroke-width=".72"/>
+  <path class="plate" d="M-24 -8V0A24 24 0 0 0 24 0V-8H20V0A20 20 0 0 1 -20 0V-8Z"/>
+  <path class="foil" d="M-22 0A22 22 0 0 0 22 0" stroke-width=".6"/>
+  <path d="M-25 -5H25" stroke-width="2"/>
+  <g transform="rotate(-14 0 -5)">
+    <rect x="-16" y="-42" width="32" height="57" rx="16" class="wash"/>
+    <g class="foil" stroke-width=".64"><path d="M0 -42C-14 -42 -14 -30 -14 -24V-10"/><path d="M0 -42C-12 -42 -12 -30 -12 -24V-10"/><path d="M0 -42C-10 -42 -10 -30 -10 -24V-10"/><path d="M0 -42C-8 -42 -8 -30 -8 -24V-10"/><path d="M0 -42C-6 -42 -6 -30 -6 -24V-10"/><path d="M0 -42C-4 -42 -4 -30 -4 -24V-10"/><path d="M0 -42C-2 -42 -2 -30 -2 -24V-10"/><path d="M0 -42C0 -42 0 -30 0 -24V-10"/><path d="M0 -42C2 -42 2 -30 2 -24V-10"/><path d="M0 -42C4 -42 4 -30 4 -24V-10"/><path d="M0 -42C6 -42 6 -30 6 -24V-10"/><path d="M0 -42C8 -42 8 -30 8 -24V-10"/><path d="M0 -42C10 -42 10 -30 10 -24V-10"/><path d="M0 -42C12 -42 12 -30 12 -24V-10"/><path d="M0 -42C14 -42 14 -30 14 -24V-10"/>
+      <path d="M-16 -15H16M-16 -19H16M-16 -23H16M-15 -27H15M-15 -31H15M-13 -35H13M-9 -39H9"/>
+    </g>
+    <path class="plate" d="M-16 -10H16V-1A16 16 0 0 1 -16 -1Z"/>
+    <path d="M-16 -7H16M-16 -2H16" stroke-width=".82"/>
+    <circle cx="0" cy="5.7" r="3.1" class="foil"/>
+    <path d="M-13 0Q-13 6 -7 10M13 0Q13 6 7 10" stroke-width=".68"/>
+  </g>
+  <path d="M-26 -8V-2M26 -8V-2" stroke-width="2.3"/>
+</g></g>
+<g text-anchor="middle"><text x="345" y="135" class="title" font-size="17.5">Allow access</text>
+<text x="345" y="158" class="body" font-size="13.5">Enable <tspan class="strong">Keyboard control</tspan> to</text>
+<text x="345" y="175" class="body" font-size="13.5">insert text and <tspan class="strong">Microphone</tspan></text>
+<text x="345" y="192" class="body" font-size="13.5">to record your voice.</text>
+</g>
+<g transform="translate(575 61) scale(1)"><use href="#sky"/>
+<g class="ink">
+  <g transform="translate(3 -22) rotate(-7) scale(.79 1)" class="foil" stroke-width=".85"><path d="M-86 0C-44 0 -43 -7 -25 -7S-6 14 11 14S32 0 79 0"/><path d="M-86 0C-44 0 -43 -5 -25 -5S-6 10 11 10S32 0 79 0"/><path d="M-86 0C-44 0 -43 -3 -25 -3S-6 6 11 6S32 0 79 0"/><path d="M-86 0C-44 0 -43 -1 -25 -1S-6 2 11 2S32 0 79 0"/><path d="M-86 0C-44 0 -43 1 -25 1S-6 -2 11 -2S32 0 79 0"/><path d="M-86 0C-44 0 -43 3 -25 3S-6 -6 11 -6S32 0 79 0"/><path d="M-86 0C-44 0 -43 5 -25 5S-6 -10 11 -10S32 0 79 0"/><path d="M-86 0C-44 0 -43 7 -25 7S-6 -14 11 -14S32 0 79 0"/><path d="M-86 0C-44 0 -43 9 -25 9S-6 -18 11 -18S32 0 79 0"/></g>
+  <g transform="translate(0 14) rotate(-8)">
+    <path class="plate" d="M-50 -16H48Q52 -16 53 -12L58 10Q59 17 53 17H-55Q-60 17 -59 11L-55 -12Q-54 -16 -50 -16Z"/>
+    <path fill="url(#hatch)" d="M-54 -10L-59 11Q-60 17 -55 17H53Q59 17 58 10L53 -12Z"/>
+    <path class="wash" d="M-49 -17H48Q53 -17 53 -13L54 0Q54 5 49 5H-50Q-55 5 -55 0L-54 -12Q-54 -17 -49 -17Z"/>
+    <path d="M-54 -1Q-54 3 -49 3H47Q52 3 53 0M-49 6L-54 16M49 6L53 16" stroke-width=".65"/>
+    <text class="label" text-anchor="middle" x="0" y="-2.6" font-size="11.3" stroke="none">Space</text>
+  </g>
+</g></g>
+<g text-anchor="middle"><text x="575" y="135" class="title" font-size="17.5">Try Drop</text>
+<text x="575" y="158" class="body" font-size="13.5">Click a text field. Hold <tspan class="strong">Space</tspan></text>
+<text x="575" y="175" class="body" font-size="13.5">while you speak, then release</text>
+<text x="575" y="192" class="body" font-size="13.5">to insert your words.</text>
+</g>
+</svg>

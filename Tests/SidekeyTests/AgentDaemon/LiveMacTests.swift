@@ -581,6 +581,34 @@ final class LiveMacTests: XCTestCase {
         XCTAssertEqual(page.pointers.map(\.delta), [-150, 200])
     }
 
+    func testReviewDoesNotAskForAButtonThatAlreadyMovedDuringInference() async throws {
+        let page = LiveMacPage()
+        page.pointerReview = { _ in .init(role: "AXButton", label: "Send", draft: "Hello") }
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        let share = try XCTUnwrap(work.liveTurn?.computer)
+        share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+        await page.display.send(try page.display.frame(0.9))
+        let send = LiveMacCommand.normalize(.init(id: "send", name: "left_click",
+            arguments: ["x": 500, "y": 250, "intent": "send", "question": "Send this?"]))
+        work.pendingMac = page.front
+        let stale = try await work.prepareMacReview(send)
+        XCTAssertFalse(stale)
+        XCTAssertNil(work.macReview)
+        XCTAssertTrue(work.reviewedSubmissions.isEmpty)
+        let result = await act(page, work, ["action": .string("click"), "x": .int(500), "y": .int(250)])
+        XCTAssertFalse(result.actionSucceeded)
+        XCTAssertTrue(page.pointers.isEmpty)
+        share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+        work.pendingMac = page.front
+        let moved = LiveMacCommand.normalize(.init(id: "moved", name: "left_click",
+            arguments: ["x": 580, "y": 250, "intent": "send", "question": "Send this?"]))
+        let ready = try await work.prepareMacReview(moved)
+        XCTAssertTrue(ready)
+        XCTAssertEqual(work.macReview?["Draft"], "Hello")
+        XCTAssertEqual(work.reviewedSubmissions.count, 1)
+    }
+
     func testReviewMissStillReturnsControlsWithoutSendingAnyPointerEvent() async throws {
         let page = LiveMacPage()
         page.pointerReview = { _ in throw AgentMacAccess.missedTarget }

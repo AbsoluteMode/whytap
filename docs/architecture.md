@@ -3483,6 +3483,11 @@ Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
 
 An action-only turn may end with a compact check on Edge.
+Standalone Case and Agent decisions and the action completion check share
+one glass capsule. All use the Edit hint's 18 pt inset, leaving 12 pt to
+the resting light on every edge. The reveal is anchored to the visible
+slot and waits 260 ms only when the ring is closing. Reduce Motion shows
+it immediately. Interactive rows still reserve space for the voice ring.
 An unconfirmed action or Telegram delivery gets its own non-retryable
 notice. The short English notice distinguishes a failed chat lookup from
 an uncertain delivery, regardless of the request language. An approved send needs a

@@ -1276,9 +1276,11 @@ It acknowledges the decision only. The card releases its hit area immediately.
 The mark is passive. Escape and VoiceOver can still close the answer while
 the pointer close target is hidden. Reduce Motion fades in the full mark.
 
-Once the Agent is idle, show only the decision mark in the 70 pt Edge
-capsule. An action completed without a text reply uses the same plain
-check on its own timer. The active Agent keeps its indicator and controls.
+Show a standalone Case or Agent decision in a 70 pt capsule using the
+same neutral Liquid Glass as the question. Leave 12 pt between the
+capsule and the resting Edge light on all four sides. An action completed
+without a text reply uses the same plain check on its own timer. The
+active Agent keeps its indicator and controls.
 
 Since 2026-12-15 asking is how the Agent works, not a mode. Settings show the
 exception instead: **Bypass mode** under Allow file edits and commands, with an

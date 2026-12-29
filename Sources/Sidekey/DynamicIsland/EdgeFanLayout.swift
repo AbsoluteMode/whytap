@@ -205,6 +205,7 @@ struct EdgeFanLayout: Equatable {
     static let lightInset = lightWidth / 2 + 2
     static let lightLength: CGFloat = 30
     static let triggerRadius: CGFloat = 17
+    static let passiveInset = triggerRadius + 1
     static let toolRadius: CGFloat = 10
     static let buttonHeight: CGFloat = 32
     static let magnification: CGFloat = 1.10
@@ -440,7 +441,7 @@ struct EdgeFanLayout: Equatable {
     /// the legend can slide along the boundary to clear a corner.
     func editFrame(for legend: CGSize) -> CGRect {
         let side = anchor.side
-        let gap = Self.triggerRadius + 1
+        let gap = Self.passiveInset
         let x = side.horizontal ? min(size.width - legend.width - 4, max(4, (axis - legend.width / 2).rounded()))
             : (side == .left ? gap : size.width - gap - legend.width)
         let y = side.horizontal ? (side == .top ? size.height - gap - legend.height : gap)
@@ -532,9 +533,14 @@ struct EdgePresentation: Equatable {
     var indicator: EdgeFanStatus?
     var update: IslandUpdateGeometry?
     var displayedFan: EdgeFanStatus? { fan ?? indicator }
+    var markBesideLight: Bool {
+        markOnly && showsRow && indicator?.showsFullRing == false
+    }
+
     // Reserve the voice frame even while the resting light is showing.
     // Starting a recording must not move the key editor under the pointer.
     var boundaryInset: CGFloat {
+        if markBesideLight { return EdgeFanLayout.passiveInset }
         if indicator != nil {
             return EdgeInputLayout.margin + EdgeInputLayout.diameter + IslandFrameLayout.agentWingGap
         }

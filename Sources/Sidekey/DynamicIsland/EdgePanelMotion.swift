@@ -27,6 +27,7 @@ extension IslandPosition {
 struct EdgeSurfacePhase: ViewModifier, Animatable {
     let side: IslandPosition
     var progress: CGFloat
+    var anchor: UnitPoint? = nil
     var animatableData: CGFloat {
         get { progress }
         set { progress = newValue }
@@ -41,7 +42,8 @@ struct EdgeSurfacePhase: ViewModifier, Animatable {
         let span = 1 - (1 - t) * 0.018
         content
             .scaleEffect(x: side.horizontal ? span : depth,
-                         y: side.horizontal ? depth : span, anchor: side.surfaceAnchor)
+                         y: side.horizontal ? depth : span, anchor: anchor ?? side.surfaceAnchor)
+            .transaction(value: anchor) { $0.animation = nil }
             .opacity(t)
     }
 
@@ -57,13 +59,35 @@ struct EdgeSurfacePhase: ViewModifier, Animatable {
 /// the same frame as the host moves, then reveal a new face as a unit.
 struct EdgeCompactReveal: ViewModifier {
     let side: IslandPosition
-    let visible: Bool
+    let presentation: EdgePresentation
+    let compactWidth: CGFloat
+    @State private var hadRing = false
     @Environment(\.accessibilityReduceMotion) private var reduced
 
+    // Case can use the leading slot. Agent uses the trailing slot.
+    // Scale from the visible capsule's edge in either position.
+    var anchor: UnitPoint {
+        var point = side.surfaceAnchor
+        if presentation.markBesideLight && compactWidth > 0 {
+            let fraction = presentation.rowWidth(in: compactWidth) / compactWidth
+            point.x = (presentation.leading ? 0 : 1 - fraction) + point.x * fraction
+        }
+        return point
+    }
+
     @ViewBuilder func body(content: Content) -> some View {
+        // The outgoing voice ring and label occupy the mark's new frame
+        // until EdgeFanView finishes collapsing them.
+        let visible = presentation.showsRow
+        let waits = hadRing && presentation.markBesideLight
+        let arrival = waits ? EdgeSurfacePhase.arrival.delay(0.26) : EdgeSurfacePhase.arrival
         content
-            .modifier(EdgeSurfacePhase(side: side, progress: visible ? 1 : 0))
-            .animation(visible && !reduced ? EdgeSurfacePhase.arrival : nil, value: visible)
+            .modifier(EdgeSurfacePhase(side: side, progress: visible ? 1 : 0,
+                                       anchor: presentation.markBesideLight ? anchor : nil))
+            .animation(visible && !reduced ? arrival : nil, value: visible)
+            .onChange(of: presentation.displayedFan?.showsFullRing == true, initial: true) { _, open in
+                hadRing = open
+            }
     }
 }
 

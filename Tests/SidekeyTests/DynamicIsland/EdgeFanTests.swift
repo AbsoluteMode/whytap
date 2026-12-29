@@ -447,6 +447,51 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
+    func testPassiveResultBesideLightClearsObstaclesAndAnActiveRing() {
+        for side in sides {
+            let anchor = EdgeAnchor(side: side, fraction: 0.5)
+            let light = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, indicatorOnly: true)
+            var result = EdgePresentation(fan: nil, showsIsland: true, wide: false, leading: false,
+                                          indicator: light, markOnly: true)
+            func row(avoiding occupied: [CGRect] = []) -> CGRect {
+                EdgeCommandLayout(anchor: anchor, in: area, compact: anchor.compactFrame(in: area),
+                                  presentation: result, bandHeight: 0, wingWidth: 0,
+                                  answerSize: .zero, occupied: occupied).row
+            }
+            let check = row()
+            let legend = EdgeFanLayout(anchor: anchor, slots: [], in: area)
+            let panel = anchor.fanFrame(in: area, size: legend.size)
+            let bar = legend.rect(.orb, open: false).offsetBy(dx: panel.minX, dy: panel.minY)
+            let gap = side.horizontal ? abs(check.midY - bar.midY) - (check.height + bar.height) / 2
+                                      : abs(check.midX - bar.midX) - (check.width + bar.width) / 2
+            XCTAssertEqual(gap, 12)
+            XCTAssertFalse(row(avoiding: [check]).intersects(check))
+            result.indicator?.voice = .agentProcessing
+            let ring = anchor.inputLayout(in: area).ring
+            XCTAssertFalse(ring.insetBy(dx: -8, dy: -8).intersects(row()))
+            result.indicator = light
+            XCTAssertEqual(row(), check)
+            result.markOnly = false
+            XCTAssertEqual(result.boundaryInset, 64, "Interactive rows keep room for the voice ring")
+        }
+    }
+
+    func testResultRevealsFromTheVisibleSlotOnEitherEndOfTheHost() {
+        for side in sides {
+            let light = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, indicatorOnly: true)
+            let host = EdgeAnchor(side: side, fraction: 0.5).compactFrame(in: area)
+            for leading in [true, false] {
+                let result = EdgePresentation(fan: nil, showsIsland: true, wide: false, leading: leading,
+                                              indicator: light, markOnly: true)
+                let slot = result.row(in: host)
+                let reveal = EdgeCompactReveal(side: side, presentation: result, compactWidth: host.width)
+                XCTAssertEqual(host.minX + host.width * reveal.anchor.x,
+                               slot.minX + slot.width * side.surfaceAnchor.x, accuracy: 0.001)
+                XCTAssertEqual(reveal.anchor.y, side.surfaceAnchor.y)
+            }
+        }
+    }
+
     func testAuxiliaryRowsClearTheVoiceOrbWithoutMovingWhenSpeechStarts() {
         let area = CGRect(x: -1460, y: -700, width: 1440, height: 868)
         for side in sides {

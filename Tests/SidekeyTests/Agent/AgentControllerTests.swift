@@ -60,6 +60,7 @@ final class AgentControllerTests: XCTestCase {
     }
 
     func testOnboardingTapDoesNotOpenTheLiveComposerOrRequireAgentSetup() async {
+        let snapshot = makeSnapshot()
         let monitor = MockRightCmdGestureMonitor()
         let store = AskResponseStore()
         let flow = IslandAgentFlowStore(responseStore: store)
@@ -67,6 +68,7 @@ final class AgentControllerTests: XCTestCase {
         var enabled = false
         let controller = AgentController(
             gestureMonitor: monitor,
+            snapshotProvider: { snapshot },
             resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { enabled },

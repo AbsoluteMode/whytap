@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A fixed Continue position lets the reader move at their own pace.
-/// Setup and opening a real feature are always separate, explicit actions.
+/// Optional setup stays inside the tour.
 struct OnboardingTourPage<Demo: View, Secondary: View>: View {
     @ObservedObject var model: OnboardingJourneyModel
     let title: String
@@ -130,7 +130,7 @@ struct OnboardingConversationStage: View {
         }
         switch practice.agent {
         case .shortcut: return "Tap \(hotkeys.configuration.agentTextShortcut.title) to open the agent. Try it below."
-        case .draft: return "Give the agent some context, then press Return."
+        case .draft: return "Press Return to ask the sample question."
         case .answer: return "Your answer appears in Edge while the call continues."
         }
     }

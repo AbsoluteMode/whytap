@@ -3313,7 +3313,11 @@ are consumed locally to avoid recursion through ScreenshotCapturePanel; Tab
 traverses both bars. Generated-fixture capture tests inject private notification
 centers and no foreground app through ScreenshotCaptureEnvironment, isolating
 real Space/display changes and focus. Production uses the system environment.
-Both bars avoid the display's top safe area. PNG stores
+Both bars avoid the display's top safe area. They sit one window level above
+the capture canvas, with hover hints and the color panel above them. Each
+completed crop gesture restores that order without changing keyboard focus.
+An undersized crop restores the previous selection before recording undo history.
+WHY: `docs/decisions/2026-12-29-shot-toolbar.md`. PNG stores
 Retina point scale as well as full-resolution pixels. The visible Hover state
 is held until capture freezes its pixels; Whytap surfaces are included, and no
 island wake or dismissal happens first. A shortcut launch adds a click-through

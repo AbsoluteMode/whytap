@@ -68,6 +68,20 @@ extension ScreenshotScrollCrop {
 
 @MainActor
 final class ScreenshotCapturePanel: NSPanel {
+    // Keep the opaque canvas below both bars even when it becomes key again.
+    // WHY: docs/decisions/2026-12-29-shot-toolbar.md
+    static let toolbarLevel = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+    static let auxiliaryLevel = NSWindow.Level(rawValue: toolbarLevel.rawValue + 1)
+
+    func showBar(above owner: NSWindow, at frame: CGRect) {
+        // Ordering out a child can detach it. Restore the relationship before showing it again.
+        if parent !== owner { owner.addChildWindow(self, ordered: .above) }
+        if level != Self.toolbarLevel { level = Self.toolbarLevel }
+        if self.frame != frame { setFrame(frame, display: true) }
+        // isVisible also includes windows covered by another window.
+        orderFrontRegardless()
+    }
+
     weak var keyboardCanvas: ScreenshotCanvas?
     var onAdvanceFocus: ((Bool) -> Void)?
     override var canBecomeKey: Bool { true }
@@ -372,8 +386,9 @@ final class ScreenshotCoordinator: NSObject {
                 self.selectedCanvas = canvas
                 Self.releaseOtherDisplays(&self.windows, keeping: canvas.window)
                 self.createToolbar(for: canvas)
+            } else {
+                self.positionToolbar()
             }
-            self.positionToolbar()
         }
         canvas.onChange = { [weak self] in self?.toolbar?.refresh() }
         canvas.onCommand = { [weak self] command in self?.perform(command) }
@@ -396,25 +411,24 @@ final class ScreenshotCoordinator: NSObject {
     }
 
     private func createToolbar(for canvas: ScreenshotCanvas) {
-        guard toolbarPanel == nil, let parent = canvas.window else { return }
+        guard toolbarPanel == nil, canvas.window != nil else { return }
         let toolbar = ScreenshotToolbar(canvas: canvas)
         let panel = ScreenshotCapturePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
-        panel.level = .screenSaver; panel.contentView = toolbar
+        panel.contentView = toolbar
         panel.keyboardCanvas = canvas; panel.hidesOnDeactivate = false
         panel.onAdvanceFocus = { [weak self] backwards in self?.advanceFocus(backwards: backwards) }
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         toolbar.onCommand = { [weak self] command in self?.perform(command) }
         toolbar.onLayout = { [weak self] in self?.positionToolbar() }
         self.toolbar = toolbar; toolbarPanel = panel
-        parent.addChildWindow(panel, ordered: .above)
         let settings = ScreenshotCapturePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         settings.isReleasedWhenClosed = false; settings.isOpaque = false; settings.backgroundColor = .clear; settings.hasShadow = true
-        settings.level = .screenSaver; settings.contentView = toolbar.toolSettings
+        settings.contentView = toolbar.toolSettings
         settings.keyboardCanvas = canvas; settings.hidesOnDeactivate = false
         settings.onAdvanceFocus = { [weak self] backwards in self?.advanceFocus(backwards: backwards) }
         settings.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.addChildWindow(settings, ordered: .above); settingsPanel = settings
+        settingsPanel = settings
         positionToolbar()
     }
 
@@ -435,15 +449,13 @@ final class ScreenshotCoordinator: NSObject {
             frame = ScreenshotGeometry.toolbarFrame(selection: parent.convertToScreen(canvas.selection), screen: parent.frame,
                 size: CGSize(width: max(240, size.width), height: max(43, size.height)), safeAreaTop: safeTop)
         }
-        if panel.frame != frame { panel.setFrame(frame, display: true) }
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        panel.showBar(above: parent, at: frame)
         if let settingsPanel {
             if toolbar.toolSettings.isHidden { settingsPanel.orderOut(nil) }
             else {
                 let frame = ScreenshotGeometry.toolSettingsFrame(toolbar: frame, selection: parent.convertToScreen(canvas.selection), screen: parent.frame,
                                                                    size: toolbar.toolSettings.fittingSize, safeAreaTop: safeTop)
-                if settingsPanel.frame != frame { settingsPanel.setFrame(frame, display: true) }
-                if !settingsPanel.isVisible { settingsPanel.orderFrontRegardless() }
+                settingsPanel.showBar(above: panel, at: frame)
             }
         }
     }

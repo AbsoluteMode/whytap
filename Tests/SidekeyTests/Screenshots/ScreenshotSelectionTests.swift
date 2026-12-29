@@ -4,13 +4,88 @@ import XCTest
 
 @MainActor
 final class ScreenshotSelectionTests: XCTestCase {
+    func testToolbarStaysAboveSelectionAfterMovingAndResizingAtDisplayEdge() async throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let source = try image()
+        let ready = expectation(description: "Capture ready")
+        let environment = ScreenshotCaptureEnvironment(applicationNotifications: NotificationCenter(),
+            workspaceNotifications: NotificationCenter(), frontmostApplication: { nil },
+            publishPNG: { _ in XCTFail("Selection changes must not publish"); return false })
+        let coordinator = ScreenshotCoordinator(activityChanged: { _ in },
+            preparationChanged: { if !$0 { ready.fulfill() } },
+            captureOverride: { [(screen, source)] }, captureFailure: { XCTFail($0) }, environment: environment)
+        defer { coordinator.cancel(restoreFocus: false) }
+        coordinator.start()
+        await fulfillment(of: [ready], timeout: 3)
+        let window = try XCTUnwrap(NSApp.windows.compactMap { $0 as? ScreenshotCapturePanel }
+            .first { $0.contentView is ScreenshotCanvas && $0.isVisible })
+        let canvas = try XCTUnwrap(window.keyboardCanvas)
+        let start = CGPoint(x: 80, y: 100)
+        try drag(canvas, window: window, from: start, to: start)
+        XCTAssertFalse(canvas.canUndo)
+        XCTAssertTrue(canvas.isAwaitingSelection)
+        try drag(canvas, window: window, from: start, to: CGPoint(x: 360, y: 340))
+        let bar = try XCTUnwrap(window.childWindows?.first { $0.contentView is ScreenshotToolbar })
+        func checkToolbar(line: UInt = #line) {
+            XCTAssertTrue(canvas.canExportSelection, line: line)
+            XCTAssertTrue(bar.isVisible, line: line)
+            XCTAssertTrue(bar.parent === window, line: line)
+            XCTAssertGreaterThan(bar.level.rawValue, window.level.rawValue, line: line)
+            XCTAssertTrue(window.frame.contains(bar.frame), line: line)
+        }
+        XCTAssertGreaterThan(ScreenshotHoverHint.level.rawValue, bar.level.rawValue)
+        checkToolbar()
+        // Simulate a panel that is still marked visible but no longer ordered with the canvas.
+        window.removeChildWindow(bar)
+        XCTAssertTrue(bar.isVisible)
+        try drag(canvas, window: window, from: CGPoint(x: 150, y: 150), to: CGPoint(x: 170, y: 60))
+        checkToolbar()
+        XCTAssertEqual(canvas.selection.origin, CGPoint(x: 100, y: 10))
+        XCTAssertGreaterThan(bar.frame.minY, window.convertToScreen(canvas.selection).maxY)
+        bar.orderOut(nil)
+        try drag(canvas, window: window, from: canvas.selection.origin, to: CGPoint(x: 50, y: bar.frame.height + 30))
+        checkToolbar()
+        XCTAssertLessThan(bar.frame.maxY, window.convertToScreen(canvas.selection).minY)
+        let crop = canvas.selection
+        try drag(canvas, window: window, from: CGPoint(x: crop.maxX, y: crop.midY),
+                 to: CGPoint(x: crop.maxX + 30, y: crop.midY))
+        XCTAssertEqual(canvas.selection, crop)
+        checkToolbar()
+        canvas.selectTool(.pen)
+        let settings = try XCTUnwrap((bar.contentView as? ScreenshotToolbar)?.toolSettings.window)
+        XCTAssertTrue(settings.parent === bar)
+        XCTAssertTrue(settings.isVisible)
+        XCTAssertGreaterThan(settings.level.rawValue, window.level.rawValue)
+        canvas.selectTool(.select)
+        XCTAssertFalse(settings.isVisible)
+        canvas.undo() // Resize
+        canvas.undo() // Move
+        canvas.undo() // Initial selection
+        XCTAssertTrue(canvas.isAwaitingSelection)
+        XCTAssertFalse(bar.isVisible)
+        canvas.redo()
+        checkToolbar()
+    }
+
+    func testInvalidReplacementAndCollapsedCornerKeepCropAndRedo() throws {
+        try withCanvas { canvas, window, crop in
+            canvas.undo()
+            let outside = CGPoint(x: 5, y: 105)
+            for (start, end) in [(outside, outside), (outside, CGPoint(x: 6, y: 200)),
+                                 (crop.origin, CGPoint(x: crop.maxX, y: 50))] {
+                try drag(canvas, window: window, from: start, to: end)
+                XCTAssertEqual(canvas.selection, crop)
+                XCTAssertFalse(canvas.canUndo)
+                XCTAssertTrue(canvas.canRedo)
+            }
+            canvas.redo()
+            XCTAssertEqual(canvas.annotations.count, 1)
+        }
+    }
+
     func testClickingExistingRedactionPreservesCropAndDeleteRemovesOnlyRedaction() throws {
-        let context = try XCTUnwrap(CGContext(data: nil, width: 800, height: 400,
-            bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let image = try XCTUnwrap(context.makeImage())
-        let canvas = ScreenshotCanvas(image: image, size: CGSize(width: 800, height: 400))
+        let canvas = ScreenshotCanvas(image: try image(), size: CGSize(width: 800, height: 400))
         let window = ScreenshotCapturePanel(contentRect: CGRect(x: -20_000, y: -20_000, width: 800, height: 400),
             styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -109,11 +184,14 @@ final class ScreenshotSelectionTests: XCTestCase {
         }
     }
 
-    private func withCanvas(_ body: (ScreenshotCanvas, ScreenshotCapturePanel, CGRect) throws -> Void) throws {
+    private func image() throws -> CGImage {
         let context = try XCTUnwrap(CGContext(data: nil, width: 800, height: 400, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let image = try XCTUnwrap(context.makeImage())
-        let canvas = ScreenshotCanvas(image: image, size: CGSize(width: 800, height: 400))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    private func withCanvas(_ body: (ScreenshotCanvas, ScreenshotCapturePanel, CGRect) throws -> Void) throws {
+        let canvas = ScreenshotCanvas(image: try image(), size: CGSize(width: 800, height: 400))
         let window = ScreenshotCapturePanel(contentRect: CGRect(x: -20_000, y: -20_000, width: 800, height: 400),
                                              styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false; window.contentView = canvas

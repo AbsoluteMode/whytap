@@ -14,7 +14,7 @@ final class ScreenshotHoverHint {
     static let delay: TimeInterval = 0.45
     static let warmPeriod: TimeInterval = 0.4
     static let maxTextWidth: CGFloat = 260
-    static let level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+    static let level = ScreenshotCapturePanel.auxiliaryLevel
     private static let padding = NSEdgeInsets(top: 5, left: 8, bottom: 5, right: 8)
 
     private(set) var panel: NSPanel?

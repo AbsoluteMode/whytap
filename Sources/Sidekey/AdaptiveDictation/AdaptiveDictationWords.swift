@@ -63,6 +63,20 @@ enum AdaptiveSound {
         return spelling <= 0.5 || consonants <= 0.34 || spelling + consonants <= 1
     }
 
+    /// A recognizer can miss the initial sound or collapse vowels inside a
+    /// name. Only used for a novel word before an unchanged initialism.
+    /// A single letter inserted elsewhere or a transposition is too ambiguous.
+    static func expandedName(_ heard: String, _ wanted: String) -> Bool {
+        guard script(of: heard) == script(of: wanted), heard.allSatisfy(\.isLetter),
+              wanted.allSatisfy(\.isLetter), wanted.count > heard.count else { return false }
+        let a = latin(heard), b = latin(wanted)
+        let consonants = skeleton(a)
+        if wanted.count == heard.count + 1 {
+            return b.hasSuffix(a) && consonants.count >= 2 && skeleton(b).count >= 3 && distance(a, b) <= 0.34
+        }
+        return consonants.count >= 3 && consonants == skeleton(b) && distance(a, b) <= 0.5
+    }
+
     /// 0 is the same sound; for choosing between phrases that are `alike`.
     static func closeness(_ heard: String, _ wanted: String) -> Double {
         if spelledLetters(heard, wanted) { return 0 }

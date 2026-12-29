@@ -98,7 +98,15 @@ final class AdaptiveDictation: ObservableObject {
         watcher.takeStarted(targetPID: targetPID)
     }
 
-    func capture(pid: pid_t?) -> AdaptiveFieldHandle? { isEnabled ? watcher.capture(pid: pid) : nil }
+    func capture(pid: pid_t?) -> AdaptiveFieldHandle? {
+        guard isEnabled, let pid else { return nil }
+        let handle = watcher.capture(pid: pid)
+        if handle == nil {
+            os_log("capture skipped reason=%{public}@", log: Self.log, type: .default,
+                   deps.watcher.fields.lastRefusal ?? "unknown")
+        }
+        return handle
+    }
 
     func delivered(_ take: AdaptiveTake, handle: AdaptiveFieldHandle?) {
         guard isEnabled else { return }
@@ -111,7 +119,7 @@ final class AdaptiveDictation: ObservableObject {
 
     private func learn(_ reason: AdaptiveTakeWatcher.End, _ seen: AdaptiveTakeWatcher.Seen?) {
         guard isEnabled, let seen else {
-            os_log("take ended reason=%{public}@ learned=0", log: Self.log, type: .info, reason.rawValue)
+            os_log("take ended reason=%{public}@ learned=0", log: Self.log, type: .default, reason.rawValue)
             return
         }
         let words = DropWords.current(deps.defaults)
@@ -127,7 +135,7 @@ final class AdaptiveDictation: ObservableObject {
             observation.candidates.removeAll { before.contains($0.countKey) }
         }
         let ready = ledger.observe(observation)
-        os_log("take ended reason=%{public}@ learned=%{public}d ready=%{public}d", log: Self.log, type: .info,
+        os_log("take ended reason=%{public}@ learned=%{public}d ready=%{public}d", log: Self.log, type: .default,
                reason.rawValue, observation.candidates.count, ready.count)
         guard let best = ready.min(by: { Self.priority($0.suggestion) < Self.priority($1.suggestion) }) else { return }
         waiting = Waiting(candidate: best, until: deps.now().addingTimeInterval(Self.waitSeconds))

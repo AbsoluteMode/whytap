@@ -17,11 +17,16 @@ final class AdaptiveFieldAccessTests: XCTestCase {
     private var focused: AXUIElement?
     private var count: Int?
     private var duringLength: (() -> Void)?
+    private var partialResponse: String?
     private var duringTransfer: (() -> Void)?
     private var duringFacts: (() -> Void)?
+    private var countedElements: [AXUIElement] = []
+    private var selectionReads = 0
     private var requestedRanges: [CFRange] = []
     private var text = "Скачай Whytap с сайта"
     private var role = "AXTextArea"
+    private var subrole: String?
+    private var metadataError = false
     private var bundleID = "com.apple.Notes"
     private var secureInput = false
     /// The app element's Boolean attributes (nil = cannot be read).
@@ -36,11 +41,15 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         frontmost = targetPID
         focused = field
         count = (text as NSString).length
+        countedElements = []
+        selectionReads = 0
         requestedRanges = []
         duringLength = nil
         duringTransfer = nil
         duringFacts = nil
         role = "AXTextArea"
+        subrole = nil
+        metadataError = false
         bundleID = "com.apple.Notes"
         secureInput = false
         flags = [:]
@@ -61,18 +70,23 @@ final class AdaptiveFieldAccessTests: XCTestCase {
             facts: { [unowned self] _, _ in
                 duringFacts?()
                 return AdaptiveFieldFacts(bundleID: bundleID, isOwnProcess: false, role: role,
-                                   subrole: nil, secureEventInput: secureInput, accessibilityError: false)
+                                   subrole: subrole, secureEventInput: secureInput, accessibilityError: metadataError)
             },
-            characterCount: { [unowned self] _ in
+            characterCount: { [unowned self] element in
+                countedElements.append(element)
                 duringLength?()
                 return count
             },
             string: { [unowned self] _, range in
                 requestedRanges.append(range)
                 duringTransfer?()
+                if let partialResponse { return partialResponse }
                 return (text as NSString).substring(with: NSRange(location: range.location, length: range.length))
             },
-            selection: { [unowned self] _ in selection },
+            selection: { [unowned self] _ in
+                selectionReads += 1
+                return selection
+            },
             appFlag: { [unowned self] _, name in flags[name] },
             setAppFlag: { [unowned self] _, name, value in
                 guard flags[name] != nil || settable.contains(name) else { return false }
@@ -139,7 +153,7 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         let handle = try XCTUnwrap(access.capture(pid: targetPID))
         frontmost = otherPID
         focused = otherField
-        XCTAssertFalse(access.isStillFocused(handle))
+        XCTAssertEqual(access.pasteFocus(handle), .lost)
         XCTAssertEqual(access.read(handle), .focusLeft)
         XCTAssertTrue(requestedRanges.isEmpty)
     }
@@ -205,11 +219,96 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         XCTAssertTrue(requestedRanges.isEmpty)
     }
 
+    func testAnIncompleteRangeIsNotAConfirmedClear() throws {
+        let access = access()
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        partialResponse = ""
+        XCTAssertEqual(access.read(handle), .unreadable)
+        partialResponse = String(text.prefix(2))
+        XCTAssertEqual(access.read(handle), .unreadable)
+    }
+
+    func testClearDuringRangeTransferNeedsFreshZeroCountAndTheSameEditor() throws {
+        let access = access()
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        partialResponse = ""
+        duringTransfer = { [unowned self] in count = 0 }
+        XCTAssertEqual(access.read(handle), .text(""))
+        XCTAssertEqual(countedElements.count, 2)
+        count = text.utf16.count
+        duringTransfer = { [unowned self] in
+            count = 0
+            duringLength = { [unowned self] in focused = otherField }
+        }
+        XCTAssertEqual(access.read(handle), .focusLeft)
+    }
+
     func testAnEmptiedFieldReadsAsEmptyWithoutATransfer() throws {
         let access = access()
         let handle = try XCTUnwrap(access.capture(pid: targetPID))
         count = 0
         XCTAssertEqual(access.read(handle), .text(""))
+        XCTAssertTrue(requestedRanges.isEmpty)
+    }
+
+    func testSendTakingFocusOnlyChecksTheOriginalEditorsLength() throws {
+        let access = access()
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        focused = otherField
+        XCTAssertEqual(access.read(handle), .focusLeft)
+        XCTAssertEqual(access.countAfterSendClick(handle), count)
+        count = 0
+        XCTAssertEqual(access.countAfterSendClick(handle), 0)
+        XCTAssertEqual(countedElements.count, 2)
+        XCTAssertTrue(countedElements.allSatisfy { CFEqual($0, field) })
+        XCTAssertTrue(requestedRanges.isEmpty)
+        XCTAssertEqual(selectionReads, 0)
+    }
+
+    func testSendCountRequiresTheSameFrontmostProcessAndUnchangedSafeField() throws {
+        let access = access()
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        count = 0
+        frontmost = otherPID
+        XCTAssertNil(access.countAfterSendClick(handle))
+        frontmost = targetPID
+        identity = "app@2"
+        XCTAssertNil(access.countAfterSendClick(handle))
+        identity = nil
+        XCTAssertNil(access.countAfterSendClick(handle))
+        identity = "app@1"
+        role = "AXTextField" // Allowed, but different from the captured editor.
+        XCTAssertNil(access.countAfterSendClick(handle))
+        role = "AXTextArea"
+        subrole = "AXSecureTextField"
+        XCTAssertNil(access.countAfterSendClick(handle))
+        subrole = nil
+        secureInput = true
+        XCTAssertNil(access.countAfterSendClick(handle))
+        secureInput = false
+        metadataError = true
+        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertTrue(countedElements.isEmpty)
+    }
+
+    func testSendCountRejectsInvalidLengthsAndRacesDuringAXQueries() throws {
+        let access = access()
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        for invalid in [nil, -1, AdaptiveFieldLimits.maxFieldLength + 1] {
+            count = invalid
+            XCTAssertNil(access.countAfterSendClick(handle))
+        }
+        count = 0
+        duringFacts = { [unowned self] in frontmost = otherPID }
+        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertEqual(countedElements.count, 3)
+        duringFacts = nil
+        frontmost = targetPID
+        duringLength = { [unowned self] in secureInput = true }
+        XCTAssertNil(access.countAfterSendClick(handle))
+        secureInput = false
+        duringLength = { [unowned self] in frontmost = otherPID }
+        XCTAssertNil(access.countAfterSendClick(handle))
         XCTAssertTrue(requestedRanges.isEmpty)
     }
 
@@ -551,6 +650,98 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         lookup = .element(otherField)
         XCTAssertEqual(access.read(handle), .focusLeft)
         XCTAssertTrue(requestedRanges.isEmpty)
+    }
+
+    func testOnlyAnInconclusivePasteFocusCanWaitForTheSameEditor() throws {
+        var lookup = AdaptiveFocus.element(field)
+        let access = AXAdaptiveFieldAccess(system: systemForFocus { lookup })
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        for result in [AdaptiveFocus.failed, .none, .cannotComplete] {
+            lookup = result
+            XCTAssertEqual(access.pasteFocus(handle), .pending)
+        }
+        secureInput = true
+        XCTAssertEqual(access.pasteFocus(handle), .denied)
+        secureInput = false
+        lookup = .element(field)
+        XCTAssertEqual(access.pasteFocus(handle), .confirmed)
+        role = "AXTextField"
+        XCTAssertEqual(access.pasteFocus(handle), .denied)
+        role = "AXTextArea"
+        lookup = .element(otherField)
+        XCTAssertEqual(access.pasteFocus(handle), .lost)
+        lookup = .element(field)
+        identity = "app@2"
+        XCTAssertEqual(access.pasteFocus(handle), .lost)
+        XCTAssertTrue(requestedRanges.isEmpty)
+        XCTAssertTrue(countedElements.isEmpty)
+    }
+
+    func testUnavailableSystemQueryUsesOnlyConfirmedFrontEditorAndWindow() throws {
+        var lookup = AdaptiveFocus.cannotComplete
+        var system = systemForFocus { lookup }
+        let window = AXUIElementCreateApplication(4244)
+        let foreign = AXUIElementCreateApplication(4245)
+        let editor = field
+        system.elementPID = { [unowned self] element in
+            CFEqual(element, otherField) ? otherPID : targetPID
+        }
+        var appFront = true, hasFocus = true
+        var editorWindow = window, current = editor
+        var calls = 0
+        system.appFocus = { [unowned self] pid in
+            XCTAssertEqual(pid, targetPID)
+            calls += 1
+            return AdaptiveAppFocus(element: current, window: window, editorWindow: editorWindow,
+                                    frontmost: appFront, focused: hasFocus)
+        }
+        let access = AXAdaptiveFieldAccess(system: system)
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        XCTAssertEqual(access.pasteFocus(handle), .confirmed)
+        XCTAssertEqual(access.read(handle), .text(text))
+        requestedRanges = []
+        count = 0
+        XCTAssertEqual(access.read(handle), .text(""))
+        count = text.utf16.count
+        hasFocus = false
+        XCTAssertEqual(access.read(handle), .unreadable)
+        hasFocus = true
+        appFront = false
+        XCTAssertNil(access.capture(pid: targetPID))
+        appFront = true
+        editorWindow = foreign
+        XCTAssertEqual(access.read(handle), .unreadable)
+        editorWindow = window
+        current = otherField
+        XCTAssertNil(access.capture(pid: targetPID))
+        current = editor
+        secureInput = true
+        XCTAssertEqual(access.read(handle), .unreadable)
+        secureInput = false
+        let previous = calls
+        for result in [AdaptiveFocus.failed, .none, .element(otherField)] {
+            lookup = result
+            XCTAssertNil(access.capture(pid: targetPID))
+        }
+        XCTAssertEqual(calls, previous)
+        XCTAssertTrue(requestedRanges.isEmpty)
+    }
+
+    func testAppQueryCannotCrossFocusChangesOrExposeAnotherEditor() {
+        var system = systemForFocus { .cannotComplete }
+        var calls = 0
+        system.appFocus = { [unowned self] _ in
+            calls += 1
+            frontmost = otherPID
+            return AdaptiveAppFocus(element: field, window: field, editorWindow: field, frontmost: true, focused: true)
+        }
+        let access = AXAdaptiveFieldAccess(system: system)
+        XCTAssertNil(access.exposeFields(pid: targetPID))
+        XCTAssertEqual(calls, 0)
+        XCTAssertNil(access.capture(pid: targetPID))
+        XCTAssertEqual(calls, 1)
+        XCTAssertTrue(requestedRanges.isEmpty)
+        XCTAssertTrue(flagWrites.isEmpty)
     }
 
     private func systemForFocus(_ focus: @escaping () -> AdaptiveFocus) -> AXAdaptiveFieldAccess.System {

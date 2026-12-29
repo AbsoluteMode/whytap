@@ -24,6 +24,7 @@ final class AdaptiveDictationLedger {
 
     private struct Stored: Codable {
         var salt: Data
+        var submittedOnly: Bool? = true
         var fixes: [String: [Int]] = [:]
         /// Only for phrases that were corrected at least once.
         var kept: [String: Uses] = [:]
@@ -45,7 +46,9 @@ final class AdaptiveDictationLedger {
         self.defaults = defaults
         self.now = now
         if let data = defaults.data(forKey: Self.key), let decoded = try? JSONDecoder().decode(Stored.self, from: data) {
-            stored = decoded
+            // Older counts include unsent drafts. Keep explicit answers and
+            // their salt so the same declined rules remain suppressed.
+            stored = decoded.submittedOnly == true ? decoded : Stored(salt: decoded.salt, declined: decoded.declined)
         } else {
             stored = Stored(salt: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
         }
@@ -79,6 +82,10 @@ final class AdaptiveDictationLedger {
         for candidate in observation.candidates where !stored.declined.contains(digest(candidate.suggestion.identity)) {
             let hash = digest(candidate.countKey)
             if counted.insert(hash).inserted { stored.fixes[hash, default: []].append(today) }
+            if let evidence = candidate.vocabularyEvidence {
+                let term = digest(evidence)
+                if counted.insert(term).inserted { stored.fixes[term, default: []].append(today) }
+            }
             if meets(candidate, fixes: stored.fixes[hash] ?? []) { ready.append(candidate) }
         }
         save()
@@ -109,6 +116,7 @@ final class AdaptiveDictationLedger {
     /// Accepted, or let go: counting starts over.
     func reset(_ candidate: AdaptiveCandidate) {
         stored.fixes[digest(candidate.countKey)] = nil
+        if let key = candidate.vocabularyEvidence { stored.fixes[digest(key)] = nil }
         save()
     }
 

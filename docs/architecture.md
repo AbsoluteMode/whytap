@@ -1860,18 +1860,44 @@ Vocab budget: Vocab is one list of up to 1,000 terms x 50 chars;
   an open Vocab editor reloads. WHY:
   .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
 
-Adaptive Dictation (Sources/Sidekey/AdaptiveDictation): learns Vocab, Replace
-  and Filler entries from the user's own edits of a dictated text. Nothing is
-  saved without a Yes; no model, no network. AppDelegate reports the start of a
+Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
+  and Filler entries from edits to submitted dictation. It changes the lists
+  only on Yes and runs locally without a model. AppDelegate reports the start of a
   take, captures the focused field right before the paste (metadata only) and
-  hands over what was pasted. AdaptiveTakeWatcher then reads that one field
-  (AX notifications, a 0.5 s poll, Return) until it is sent, left, 2 minutes
-  pass or a new take starts. AdaptiveFieldGate is fail-closed: no secure
-  fields, terminals, password managers or Whytap's own editors. Electron and
-  web apps get their accessibility tree turned on for the take and off again.
-  AdaptiveDictationRules turns the last text into candidates and
+  hands over what was pasted. AdaptiveTakeWatcher returns control to the
+  pasteboard provider before asking the receiving app for anything. It polls
+  the original editor every 50 ms until it finds the paste. Only then does
+  it register AX notifications, switch to the 0.5 s poll and consider send
+  gestures. Before the first read it retries
+  inconclusive focus checks every 50 ms for up to 600 ms on that same editor.
+  A confirmed focus change or security refusal stops the watch immediately.
+  On AX cannotComplete, the target
+  must be frontmost and both the editor and its window must confirm focus
+  through the app and editor attributes. An interrupted range read needs
+  a fresh zero length before it counts as a blank. AdaptiveSendGesture detects Return
+  or Enter (including Command, excluding Shift, Option and repeats) or a click
+  on a recognized English or Russian Send button in the same foreground app.
+  Submission requires two blank readings at least 80 ms apart. The gesture
+  expires after 1.5 s and can arrive up to 120 ms after the first blank.
+  If Send takes focus, only the original editor's character count is checked.
+  Clearing alone, leaving the field, losing access, field removal, a new take
+  or the 2-minute limit ends observation without learning. AdaptiveFieldGate
+  excludes secure fields, terminals, password managers and Whytap's own
+  editors. Electron and web apps get their accessibility tree turned on for
+  the take and off again.
+  AdaptiveEditDiff groups each change between unchanged words or paste
+  boundaries. Only final comparisons require all optimal alignments to
+  agree on those words. AdaptiveDictationRules skips moves and ambiguous
+  rewrites. Replace evidence is specific to a source and target. Vocab can
+  combine sound-alike variants, while distinctive technical terms without
+  a sound match need the same anchored correction in separate submissions.
+  An unfamiliar name with matching consonants or a missed initial sound
+  can include its adjacent uppercase abbreviation. Similar readings count
+  toward the same complete Vocab name even when speech recognition joined
+  the abbreviation to the preceding word.
   AdaptiveDictationLedger counts them (salted hashes and day numbers in
   sidekey.adaptiveDictation.ledger.v1, 30 days, outside backup and sync).
+  Counts that may include drafts are ignored. Declines and saved rules survive.
   AdaptiveDictation holds the question: one per take, Vocab first, shown by
   AdaptiveDictationPanel as a 52 pt chip beside Edge, only while Edge is quiet;
   it steps back for a take, an agent run or another question and returns within

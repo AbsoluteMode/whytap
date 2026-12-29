@@ -7,6 +7,15 @@ import Carbon.HIToolbox
 struct AdaptiveFieldHandle {
     let pid: pid_t
     let element: AXUIElement
+    fileprivate let processIdentity: String?
+    fileprivate let capturedFacts: AdaptiveFieldFacts?
+
+    init(pid: pid_t, element: AXUIElement, processIdentity: String? = nil, capturedFacts: AdaptiveFieldFacts? = nil) {
+        self.pid = pid
+        self.element = element
+        self.processIdentity = processIdentity
+        self.capturedFacts = capturedFacts
+    }
 }
 
 /// Captures, watches and reads the field a take went into. Every check runs
@@ -21,13 +30,17 @@ protocol AdaptiveFieldAccess: AnyObject {
     func capture(pid: pid_t) -> AdaptiveFieldHandle?
     /// Why the last capture returned nil, as a fixed name.
     var lastRefusal: String? { get }
-    /// The same element still has keyboard focus and is still allowed.
-    func isStillFocused(_ handle: AdaptiveFieldHandle) -> Bool
+    /// A failed focus lookup while Cmd+V is in flight can be retried before
+    /// the first read. Never adopt another element.
+    func pasteFocus(_ handle: AdaptiveFieldHandle) -> AdaptivePasteFocus
     /// The field's text; `.focusLeft` when keyboard focus verifiably moved
     /// away (another element or app, the app quit); `.unreadable` when the
     /// same field is still focused but cannot be read now (an AX failure,
     /// changed security metadata, a field over the transfer bound).
     func read(_ handle: AdaptiveFieldHandle) -> AdaptiveFieldRead
+    /// Send can take keyboard focus. Check only the original editor's length
+    /// in the same frontmost app, without reading any text or selection.
+    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int?
     /// Tells when the field's value changes, when focus leaves it and when it
     /// goes away. Carries no text. nil when the app offers no notifications:
     /// the observation then polls.
@@ -41,7 +54,10 @@ protocol AdaptiveFieldAccess: AnyObject {
 
 extension AdaptiveFieldAccess {
     var lastRefusal: String? { nil }
+    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int? { nil }
 }
+
+enum AdaptivePasteFocus { case confirmed, pending, lost, denied }
 
 enum AdaptiveFieldRead: Equatable {
     /// The field's text and, when the field reports it, the end of its
@@ -57,7 +73,19 @@ enum AdaptiveFieldRead: Equatable {
 enum AdaptiveFocus {
     case element(AXUIElement)
     case none
+    case cannotComplete
     case failed
+}
+
+/// Metadata from the frontmost target, used only when macOS cannot complete
+/// its system-wide query. The editor must independently report keyboard focus
+/// in the same window that the application reports as focused.
+struct AdaptiveAppFocus {
+    let element: AXUIElement
+    let window: AXUIElement
+    let editorWindow: AXUIElement
+    let frontmost: Bool
+    let focused: Bool
 }
 
 enum AdaptiveFieldChange: Equatable {
@@ -128,6 +156,7 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         /// Secure event input right now, without an AX call (it cannot
         /// block). Without it, the app element's metadata is asked.
         var secureInput: (() -> Bool)? = nil
+        var appFocus: ((pid_t) -> AdaptiveAppFocus?)? = nil
     }
 
     /// Electron answers `AXManualAccessibility`; Chromium browsers and other
@@ -143,9 +172,10 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
     func capture(pid: pid_t) -> AdaptiveFieldHandle? {
         lastRefusal = nil
         guard system.frontmostPID() == pid else { lastRefusal = "notFrontmost"; return nil }
+        let identity = system.processIdentity(pid)
         let element: AXUIElement
-        switch lookupFocus() {
-        case .failed: lastRefusal = "axError"; return nil
+        switch lookupFocus(for: pid) {
+        case .cannotComplete, .failed: lastRefusal = "axError"; return nil
         case .none: lastRefusal = "noFocusedElement"; return nil
         case .element(let focused):
             guard system.elementPID(focused) == pid, system.frontmostPID() == pid else {
@@ -154,19 +184,33 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
             }
             element = focused
         }
-        if let refusal = AdaptiveFieldGate.refusal(system.facts(element, pid)) {
+        let facts = system.facts(element, pid)
+        if let refusal = AdaptiveFieldGate.refusal(facts) {
             lastRefusal = refusal
             return nil
         }
-        return AdaptiveFieldHandle(pid: pid, element: element)
+        return AdaptiveFieldHandle(pid: pid, element: element, processIdentity: identity, capturedFacts: facts)
     }
 
     /// The same element still has keyboard focus: its app is frontmost, the
-    /// system-wide focused element is that element, and the gate still allows
+    /// focus query confirms that same element, and the gate still allows
     /// it. An app keeps its own focused element while another app is in
     /// front, so that alone is not focus.
-    func isStillFocused(_ handle: AdaptiveFieldHandle) -> Bool {
-        stop(handle) == nil
+    func pasteFocus(_ handle: AdaptiveFieldHandle) -> AdaptivePasteFocus {
+        let pid = handle.pid
+        guard let identity = handle.processIdentity, let captured = handle.capturedFacts,
+              system.processIdentity(pid) == identity, system.frontmostPID() == pid,
+              system.elementPID(handle.element) == pid else { return .lost }
+        guard !secureInputActive(pid) else { return .denied }
+        let before = focusLoss(handle)
+        if before == .focusLeft { return .lost }
+        let facts = system.facts(handle.element, pid)
+        guard facts == captured, AdaptiveFieldGate.allowsRead(facts) else { return .denied }
+        let after = focusLoss(handle)
+        guard after != .focusLeft, system.processIdentity(pid) == identity,
+              system.frontmostPID() == pid else { return .lost }
+        guard !secureInputActive(pid) else { return .denied }
+        return before == nil && after == nil ? .confirmed : .pending
     }
 
     /// Why the field may not be read now, or nil when it may. The gate's
@@ -187,15 +231,27 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         guard system.isRunning(handle.pid) else { return .focusLeft }
         guard let front = system.frontmostPID() else { return .unreadable }
         guard front == handle.pid else { return .focusLeft }
-        switch lookupFocus() {
+        switch lookupFocus(for: handle.pid) {
         case .element(let current): return CFEqual(current, handle.element) ? nil : .focusLeft
-        case .none, .failed: return .unreadable
+        case .none, .cannotComplete, .failed: return .unreadable
         }
     }
 
-    private func lookupFocus() -> AdaptiveFocus {
-        if let focus = system.focus { return focus() }
-        return system.focusedElement().map { .element($0) } ?? .none
+    // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+    private func lookupFocus(for pid: pid_t? = nil) -> AdaptiveFocus {
+        guard let focus = system.focus else {
+            return system.focusedElement().map { .element($0) } ?? .none
+        }
+        let result = focus()
+        // Never override a reported focus, a confirmed absence, or another
+        // AX error. Exposure of a web app's fields still needs system focus.
+        guard case .cannotComplete = result, let pid else { return result }
+        guard system.frontmostPID() == pid, !secureInputActive(pid),
+              let app = system.appFocus?(pid), app.frontmost, app.focused,
+              CFEqual(app.window, app.editorWindow),
+              system.elementPID(app.element) == pid, system.elementPID(app.window) == pid,
+              system.frontmostPID() == pid, !secureInputActive(pid) else { return .failed }
+        return .element(app.element)
     }
 
     // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
@@ -211,8 +267,14 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         if let stop = stop(handle) { return stop }
         if length == 0 { return .text("") }
         guard let text = system.string(handle.element, CFRange(location: 0, length: length)),
-              (text as NSString).length <= AdaptiveFieldLimits.maxFieldLength
-        else { return stop(handle) ?? .unreadable }
+              text.utf16.count == length else {
+            // Send can clear the editor while the range request is in flight.
+            // Only a fresh zero count can supply one of the two blank reads.
+            if let stop = stop(handle) { return stop }
+            let count = system.characterCount(handle.element)
+            if let stop = stop(handle) { return stop }
+            return count == 0 ? .text("") : .unreadable
+        }
         // Where the caret is tells a new paste from an identical older draft.
         // Only a collapsed selection (a caret, no selected text) inside the
         // text counts.
@@ -223,6 +285,25 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         // A field that lost focus during the transfer is not used.
         if let stop = stop(handle) { return stop }
         return .text(text, caret: caret)
+    }
+
+    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int? {
+        guard let identity = handle.processIdentity, let captured = handle.capturedFacts else { return nil }
+        let pid = handle.pid
+        func sameApp() -> Bool {
+            system.isRunning(pid) && system.processIdentity(pid) == identity
+                && system.frontmostPID() == pid && system.secureInput?() != true
+        }
+        // Both metadata and count can block. Recheck the process and gate
+        // around the count, without ever following focus to a new element.
+        func sameEditor() -> Bool {
+            guard sameApp(), system.elementPID(handle.element) == pid else { return false }
+            let facts = system.facts(handle.element, pid)
+            return facts == captured && AdaptiveFieldGate.allowsRead(facts) && sameApp()
+        }
+        guard sameEditor(), let count = system.characterCount(handle.element),
+              (0...AdaptiveFieldLimits.maxFieldLength).contains(count), sameEditor() else { return nil }
+        return count
     }
 
     func watch(_ handle: AdaptiveFieldHandle,
@@ -289,7 +370,7 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
     /// lookup is never taken as "no field".
     private func exposureFocus(_ pid: pid_t) -> AXUIElement?? {
         switch lookupFocus() {
-        case .failed: return nil
+        case .cannotComplete, .failed: return nil
         case .none: return .some(nil)
         case .element(let element): return system.elementPID(element) == pid ? .some(element) : nil
         }
@@ -402,7 +483,8 @@ extension AXAdaptiveFieldAccess.System {
             },
             watch: { handle, onChange in AXAdaptiveFieldWatch(handle: handle, onChange: onChange) },
             focus: liveFocus,
-            secureInput: { IsSecureEventInputEnabled() }
+            secureInput: { IsSecureEventInputEnabled() },
+            appFocus: liveAppFocus
         )
     }
 
@@ -418,8 +500,29 @@ extension AXAdaptiveFieldAccess.System {
             AXUIElementSetMessagingTimeout(element, AXAdaptiveFieldAccess.messagingTimeout)
             return .element(element)
         case .noValue: return .none
+        case .cannotComplete: return .cannotComplete
         default: return .failed
         }
+    }
+
+    /// Two bounded metadata calls. No value, range or selection is requested.
+    private static func liveAppFocus(_ pid: pid_t) -> AdaptiveAppFocus? {
+        func attributes(_ node: AXUIElement, _ names: [String]) -> [AnyObject]? {
+            var raw: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(node, names as CFArray, .stopOnError, &raw) == .success,
+                  let values = raw as? [AnyObject], values.count == names.count else { return nil }
+            return values
+        }
+        guard let app = attributes(appElement(pid), [kAXFrontmostAttribute, kAXFocusedUIElementAttribute,
+                                                      kAXFocusedWindowAttribute]),
+              (app[0] as? Bool) == true, CFGetTypeID(app[1]) == AXUIElementGetTypeID(),
+              CFGetTypeID(app[2]) == AXUIElementGetTypeID() else { return nil }
+        let element = app[1] as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, AXAdaptiveFieldAccess.messagingTimeout)
+        guard let editor = attributes(element, [kAXFocusedAttribute, kAXWindowAttribute]),
+              let focused = editor[0] as? Bool, CFGetTypeID(editor[1]) == AXUIElementGetTypeID() else { return nil }
+        return AdaptiveAppFocus(element: element, window: app[2] as! AXUIElement,
+                                editorWindow: editor[1] as! AXUIElement, frontmost: true, focused: focused)
     }
 
     private static func appElement(_ pid: pid_t) -> AXUIElement {

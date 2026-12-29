@@ -84,7 +84,9 @@ enum AdaptiveEditDiff {
 
     private enum Step { case same(Int, Int), sub(Int, Int), del(Int), ins(Int) }
 
-    static func diff(pasted: String, field: String, context: Context? = nil) -> Result? {
+    /// Only require unique word anchors when learning from the final text.
+    /// A half-typed edit can still become unambiguous before submission.
+    static func diff(pasted: String, field: String, context: Context? = nil, forLearning: Bool = false) -> Result? {
         let a = AdaptiveToken.tokenize(pasted)
         let b = AdaptiveToken.tokenize(field)
         guard !a.isEmpty, !b.isEmpty, a.count <= maxPastedWords, b.count <= maxFieldWords else { return nil }
@@ -123,6 +125,9 @@ enum AdaptiveEditDiff {
             for j in 0...width where cost[n][j] <= cost[n][end] { end = j }
         }
 
+        if forLearning, context != nil, cost[n][end] > 0,
+           !uniqueAnchors(cost: cost, old: ak, new: bk[low..<high]) { return nil }
+
         // Backtrack into aligned pairs.
         var steps: [Step] = []
         var i = n, j = end
@@ -152,17 +157,18 @@ enum AdaptiveEditDiff {
                           pastedWordCount: n, wordBefore: nil, wordAfter: nil, context: context, mostlyChanged: true)
         }
 
-        // Edges: before the first and after the last matched word. Changed
-        // words there sit next to the kept text; the rest of the edge was
-        // cut (pasted words) or typed around the paste (field words).
-        let lead = edge(Array(steps[..<first]), ak: ak, bk: bk, leading: true)
-        let tail = edge(Array(steps[(last + 1)...]), ak: ak, bk: bk, leading: false)
-        let middle = Array(steps[first...last])
-        let changedInside = middle.filter { if case .same = $0 { return false } else { return true } }.count
-        let cutWords = lead.cut.count + tail.cut.count
-        let kept = n - cutWords
-        func isChange(_ step: Step) -> Bool { if case .same = step { return false } else { return true } }
-        let changed = changedInside + lead.changed.filter(isChange).count + tail.changed.filter(isChange).count
+        // Preserve the rewrite threshold: a plain prefix/suffix cut or
+        // addition does not count, but each substituted word does.
+        var changed = 0, kept = n
+        for (offset, step) in steps.enumerated() {
+            switch step {
+            case .same: continue
+            case .sub: changed += 1
+            case .del, .ins:
+                if (first...last).contains(offset) { changed += 1 }
+                else if case .del = step { kept -= 1 }
+            }
+        }
         guard kept > 0 else { return nil }
         let mostlyChanged = Double(changed) > Double(kept) * maxChangedShare
         guard !mostlyChanged || (context != nil && n <= shortTakeWords && width <= shortTakeWords) else { return nil }
@@ -173,13 +179,12 @@ enum AdaptiveEditDiff {
             hunks.append(AdaptiveHunk(removed: removed.map { a[$0] }, inserted: inserted.map { b[$0] },
                                       pastedIndex: removed.first ?? 0))
         }
-        // Cut words and typed words are separate hunks: neither is a
-        // substitution of the other.
-        hunk(lead.cut, [])
-        hunk([], lead.typed)
+        // Each contiguous change is bounded by unchanged words or the
+        // verified paste boundaries. Keep the full change even at either
+        // end, e.g. the two words of a corrected name after the last anchor.
         var removed: [Int] = [], inserted: [Int] = []
         func flush() { hunk(removed, inserted); removed = []; inserted = [] }
-        for step in lead.changed + middle + tail.changed {
+        for step in steps {
             switch step {
             case .same: flush()
             case .sub(let x, let y): removed.append(x); inserted.append(y)
@@ -188,8 +193,6 @@ enum AdaptiveEditDiff {
             }
         }
         flush()
-        hunk(tail.cut, [])
-        hunk([], tail.typed)
         let resolved = context ?? Context(before: Array(bk[..<start]), after: Array(bk[end...]))
         // The word right next to the take: without a context, the field word
         // outside the match; with one, the typed word nearest the take inside
@@ -197,12 +200,42 @@ enum AdaptiveEditDiff {
         // even when the whole typed run is too long to be one edit.
         let before: AdaptiveToken? = context == nil
             ? (start > 0 ? b[start - 1] : nil)
-            : lead.typed.last.map { b[$0] }
+            : (first > 0 && hunks.first?.removed.isEmpty == true ? hunks.first?.inserted.last : nil)
         let after: AdaptiveToken? = context == nil
             ? (end < m ? b[end] : nil)
-            : tail.typed.first.map { b[$0] }
+            : (last + 1 < steps.count && hunks.last?.removed.isEmpty == true ? hunks.last?.inserted.first : nil)
         return Result(hunks: hunks, pastedWordCount: n, wordBefore: before, wordAfter: after, context: resolved,
                       mostlyChanged: mostlyChanged)
+    }
+
+    /// All minimum-cost paths must keep the same pairs of words. The
+    /// order of deletions and insertions *between* those pairs is immaterial.
+    /// A matched cell uniquely identifies its chain of predecessors unless
+    /// it already inherited a tie. Zero denotes no matches, -1 a disagreement.
+    private static func uniqueAnchors(cost: [[Int]], old: [String], new: ArraySlice<String>) -> Bool {
+        let stride = new.count + 1
+        var previous = Array(repeating: 0, count: stride)
+        var current = previous
+        for i in 1...old.count {
+            for j in 1...new.count {
+                let best = cost[i][j]
+                let equal = old[i - 1] == new[new.startIndex + j - 1]
+                var chain: Int?
+                if cost[i - 1][j - 1] + (equal ? 0 : 1) == best {
+                    let prefix = previous[j - 1]
+                    chain = equal && prefix >= 0 ? i * stride + j : prefix
+                }
+                if cost[i - 1][j] + 1 == best {
+                    chain = chain == nil || chain == previous[j] ? previous[j] : -1
+                }
+                if cost[i][j - 1] + 1 == best {
+                    chain = chain == nil || chain == current[j - 1] ? current[j - 1] : -1
+                }
+                current[j] = chain ?? -1
+            }
+            swap(&previous, &current)
+        }
+        return previous[new.count] >= 0
     }
 
     /// One place where the paste appears verbatim: its context and the index
@@ -254,28 +287,5 @@ enum AdaptiveEditDiff {
             return place
         }
         return nil
-    }
-
-    /// An edge run rebuilt so that its changed pairs sit next to the kept
-    /// text and its cut and typed words are outermost. The run's own number
-    /// of changed pairs is kept, so its cost is never higher.
-    private static func edge(_ run: [Step], ak: [String], bk: [String], leading: Bool)
-        -> (changed: [Step], cut: [Int], typed: [Int]) {
-        var pastedWords: [Int] = [], fieldWords: [Int] = []
-        var pairs = 0
-        for step in run {
-            switch step {
-            case .same(let x, let y): pastedWords.append(x); fieldWords.append(y)
-            case .sub(let x, let y): pastedWords.append(x); fieldWords.append(y); pairs += 1
-            case .del(let x): pastedWords.append(x)
-            case .ins(let y): fieldWords.append(y)
-            }
-        }
-        let p = leading ? Array(pastedWords.suffix(pairs)) : Array(pastedWords.prefix(pairs))
-        let f = leading ? Array(fieldWords.suffix(pairs)) : Array(fieldWords.prefix(pairs))
-        let changed: [Step] = zip(p, f).map { ak[$0] == bk[$1] ? .same($0, $1) : .sub($0, $1) }
-        let cut = leading ? Array(pastedWords.dropLast(pairs)) : Array(pastedWords.dropFirst(pairs))
-        let typed = leading ? Array(fieldWords.dropLast(pairs)) : Array(fieldWords.dropFirst(pairs))
-        return (changed, cut, typed)
     }
 }

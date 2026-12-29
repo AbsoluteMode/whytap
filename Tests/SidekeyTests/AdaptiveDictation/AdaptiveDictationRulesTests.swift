@@ -49,6 +49,166 @@ final class AdaptiveDictationRulesTests: XCTestCase {
         XCTAssertEqual(send("Попроси клода проверить", "Попроси Claude проверить"), [.vocabAdd(term: "Claude")])
     }
 
+    func testTwoCorrectionsSeparatedByUnchangedWordsCountIndependently() {
+        XCTAssertEqual(send("Открой клод и проверь настройки вайтап сегодня",
+                            "Открой Claude и проверь настройки Whytap сегодня", account: .thisMac), [])
+        XCTAssertEqual(send("Запусти клод снова", "Запусти Claude снова", account: .thisMac),
+                       [.vocabAdd(term: "Claude")])
+        XCTAssertEqual(send("Проверь вайтап завтра", "Проверь Whytap завтра", account: .thisMac),
+                       [.vocabAdd(term: "Whytap")])
+    }
+
+    func testOneWordCorrectedToTwoAtTheEndKeepsTheWholeTerm() {
+        lexicon.unknown.insert("клодкод")
+        XCTAssertEqual(send("Открой клодкод", "Открой Claude Code", account: .thisMac), [])
+        XCTAssertEqual(send("Запусти клодкод", "Запусти Claude Code", account: .thisMac),
+                       [.vocabAdd(term: "Claude Code")])
+    }
+
+    func testRepeatedLowercaseNameKeepsItsUnchangedInitialism() {
+        lexicon.unknown.insert("satorama")
+        XCTAssertEqual(send("Try Storm XR.", "Try satorama  XR.", account: .elevenLabs, sameDay: true), [])
+        XCTAssertEqual(send("Open Storm XR now", "Open satorama XR now", account: .elevenLabs, sameDay: true),
+                       [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testExpandedNameCountsTheWholeTermOncePerSubmission() {
+        lexicon.unknown.insert("satorama")
+        XCTAssertEqual(send("Storm XR and Storm XR", "satorama XR and satorama XR"), [])
+        XCTAssertEqual(send("Try Storm VR", "Try satorama VR"), [])
+        XCTAssertEqual(send("Try Stream XR", "Try satorama XR"), [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testVocabPoolsDifferentReadingsOnlyForTheSameFullName() {
+        lexicon.unknown.insert("satorama")
+        XCTAssertEqual(send("Try Storm XR.", "Try satorama XR.", account: .elevenLabs, sameDay: true), [])
+        XCTAssertEqual(send("Try Atorama XR.", "Try satorama XR.", account: .elevenLabs, sameDay: true),
+                       [.vocabAdd(term: "satorama XR")])
+        XCTAssertEqual(send("Try StormXR.", "Try satorama.", account: .elevenLabs, sameDay: true), [])
+    }
+
+    func testVocabCombinesJoinedAndSeparateInitialisms() {
+        lexicon.unknown.insert("satorama")
+        XCTAssertEqual(send("Try Storm XR.", "Try satorama XR.", account: .elevenLabs, sameDay: true), [])
+        XCTAssertEqual(send("Try StormXR.", "Try satorama XR.", account: .elevenLabs, sameDay: true),
+                       [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testJoinedInitialismNeedsMatchingSpeechAndAdjacentWords() {
+        lexicon.unknown.insert("satorama")
+        for _ in 0..<3 {
+            XCTAssertEqual(send("Try StormXR", "Try satorama XR", raw: "Try Storm XR"), [])
+            XCTAssertEqual(send("Try StormXR", "Try satorama. XR"), [])
+            XCTAssertEqual(send("Try StormXR", "Try satorama VR"), [])
+            XCTAssertEqual(send("Try Stormxr", "Try satorama XR"), [])
+        }
+    }
+
+    func testReplaceCountsJoinedAndSeparateInitialismsAsDifferentPairs() {
+        lexicon.unknown.insert("satorama")
+        lists.vocabulary = ["satorama XR"]
+        for _ in 0..<4 {
+            XCTAssertEqual(send("Try Storm XR", "Try satorama XR"), [])
+            XCTAssertEqual(send("Try StormXR", "Try satorama XR"), [])
+        }
+        XCTAssertEqual(send("Try StormXR", "Try satorama XR"), [rule("StormXR", "satorama XR")])
+    }
+
+    func testUnrelatedAcronymOrTypoDoesNotTurnAWordIntoAName() {
+        lexicon.unknown.formUnion(["satorama", "storum", "strom"])
+        for _ in 0..<3 {
+            XCTAssertEqual(send("Try Atorama", "Try satorama"), [])
+            XCTAssertEqual(send("Try Atorama XR", "Try satorama XR", raw: "Try Atorama"), [])
+            XCTAssertEqual(send("Try Winter XR", "Try satorama XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try satorama XR", raw: "Try Storm"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try satorama XR", raw: "Try Storm. XR"), [])
+            XCTAssertEqual(send("Try Storm. XR", "Try satorama. XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try satorama, XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try satorama xr"), [])
+            XCTAssertEqual(send("Try Storm xr", "Try satorama xr"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try storum XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try strom XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try storeroom XR"), [])
+        }
+    }
+
+    func testInitialismUsesTheAlignedWordAfterAnEarlierEdit() throws {
+        lexicon.unknown.insert("satorama")
+        let take = AdaptiveTake(pasted: "Please try Storm XR now", raw: "please try storm XR now",
+                                mode: .smart, translated: false, firedReplacements: [], firedFillers: [],
+                                speechAccount: .thisMac)
+        let context = try XCTUnwrap(AdaptiveEditDiff.exactPlaces(pasted: take.pasted,
+            field: "Draft. Please try Storm XR now").first?.context)
+        let observation = AdaptiveDictationRules.observe(take: take, field: "Draft. Please also try satorama XR now",
+            context: context, lists: lists, lexicon: lexicon)
+        XCTAssertEqual(observation.candidates.map(\.suggestion), [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testExistingNameNeverReplacesItsFirstWordInIsolation() {
+        lexicon.unknown.insert("satorama")
+        lists.vocabulary = ["satorama XR"]
+        for _ in 0..<4 { XCTAssertEqual(send("Try Storm XR", "Try satorama XR"), []) }
+        XCTAssertEqual(send("Try Atorama XR", "Try satorama XR"), [])
+        XCTAssertEqual(send("Open Storm XR", "Open satorama XR"), [rule("Storm XR", "satorama XR")])
+    }
+
+    func testTwoIndependentTermsIncludeAnExpansionAndAContraction() {
+        let before = "Открой клодкод и проверь супер бейс на наличие ошибок"
+        let after = "Открой Claude Code и проверь Supabase на наличие ошибок"
+        XCTAssertEqual(send(before, after, account: .thisMac), [])
+        XCTAssertEqual(send(before, after, account: .thisMac),
+                       [.vocabAdd(term: "Claude Code"), .vocabAdd(term: "Supabase")])
+    }
+
+    func testAnchoredTermWithPoorPhoneticMatchNeedsTheSamePairAcrossTakes() {
+        XCTAssertFalse(AdaptiveSound.alike("радуга", "Warp"))
+        XCTAssertEqual(send("Открой радуга и радуга снова", "Открой Warp и Warp снова", account: .thisMac), [])
+        XCTAssertEqual(send("Запусти облако сейчас", "Запусти Warp сейчас", account: .thisMac), [])
+        XCTAssertEqual(send("Где радуга теперь", "Где Warp теперь", account: .thisMac), [.vocabAdd(term: "Warp")])
+    }
+
+    func testPoorPhoneticMatchesRequireAWordAnchorAndTheOriginalSpeech() {
+        for _ in 0..<6 {
+            XCTAssertEqual(send("радуга", "Warp", account: .thisMac), [])
+            XCTAssertEqual(send("Проверь радуга сейчас", "Проверь Warp сейчас", raw: "Проверь погоду сейчас", account: .thisMac), [])
+            XCTAssertEqual(send("Пришли мне отчёт по проекту", "Пришли мне краткую сводку по проекту", account: .thisMac), [])
+        }
+    }
+
+    func testRewrittenRequestWithSimilarTermsIsSkipped() {
+        for _ in 0..<5 {
+            XCTAssertEqual(send("Открой клодкод и проверь супер бейс на наличие ошибок",
+                                "Давай попросим Claude Code разобраться с ошибками в Supabase", account: .thisMac), [])
+        }
+    }
+
+    func testAnAmbiguousRepeatedWordCanStillBeEditedBeforeSending() {
+        let context = AdaptiveEditDiff.Context(before: [], after: [])
+        let pasted = "Сверь копию копию перед печатью"
+        let field = "Сверь копию перед печатью"
+        XCTAssertNotNil(AdaptiveEditDiff.diff(pasted: pasted, field: field, context: context))
+        XCTAssertNil(AdaptiveEditDiff.diff(pasted: pasted, field: field, context: context, forLearning: true))
+    }
+
+    func testLongDeletedPassageDoesNotTeachItsShortFragments() {
+        for _ in 0..<3 {
+            XCTAssertEqual(send("Оставь рисунок. Потом, возможно, придётся сделать ещё один вариант обложки.", "Оставь рисунок."), [])
+        }
+    }
+
+    func testChangedTermsCannotBorrowWordsFromTheOlderDraft() throws {
+        let take = AdaptiveTake(pasted: "клодкод", raw: "клодкод", mode: .fast, translated: false,
+                                firedReplacements: [], firedFillers: [], speechAccount: .thisMac)
+        let context = try XCTUnwrap(AdaptiveEditDiff.exactPlaces(pasted: take.pasted,
+            field: "Открой клодкод завтра").first?.context)
+        let observation = AdaptiveDictationRules.observe(take: take, field: "Открой Claude Code завтра",
+            context: context, lists: lists, lexicon: lexicon)
+        XCTAssertEqual(observation.candidates.map(\.suggestion), [.vocabAdd(term: "Claude Code")])
+        let ambiguous = AdaptiveDictationRules.observe(take: take, field: "Проверь Claude Code завтра",
+            context: context, lists: lists, lexicon: lexicon)
+        XCTAssertTrue(ambiguous.candidates.isEmpty)
+    }
+
     func testAnOrdinaryWordHeardForAForeignNameIsATerm() {
         send("Курсор снова завис", "Cursor снова завис")
         XCTAssertEqual(send("Курсор не видит правила", "Cursor не видит правила"), [.vocabAdd(term: "Cursor")])
@@ -96,6 +256,14 @@ final class AdaptiveDictationRulesTests: XCTestCase {
         send("Открой вайтап сейчас", "Открой Whytap сейчас")
         XCTAssertEqual(send("Закрой вайтап и подожди", "Закрой Whytap и подожди"), [])
         XCTAssertEqual(send("Где лежит вайтап", "Где лежит Whytap"), [rule("вайтап", "Whytap")])
+    }
+
+    func testReplaceCountsEachHeardFormSeparatelyEvenWithTheSameVocabTerm() {
+        lists.vocabulary = ["Claude"]
+        XCTAssertEqual(send("Запусти клод сейчас", "Запусти Claude сейчас"), [])
+        XCTAssertEqual(send("Отдай клоду задачу", "Отдай Claude задачу"), [])
+        XCTAssertEqual(send("Открой клод снова", "Открой Claude снова"), [])
+        XCTAssertEqual(send("Попроси клод проверить", "Попроси Claude проверить"), [rule("клод", "Claude")])
     }
 
     func testAnotherFormOfAnAcceptedRuleNeedsOneFix() {
@@ -244,6 +412,22 @@ final class AdaptiveDictationRulesTests: XCTestCase {
 
     // MARK: - The user changed the message, not the hearing
 
+    func testMovingAWordOrPhraseDoesNotTeachFiller() {
+        let moves = [
+            ("Пришли, пожалуйста, рисунок утром", "Пришли рисунок утром, пожалуйста"),
+            ("Я хочу завтра вместе с командой обсудить проект", "Я хочу завтра обсудить проект вместе с командой"),
+        ]
+        for (before, after) in moves {
+            for _ in 0..<3 { XCTAssertEqual(send(before, after), []) }
+        }
+    }
+
+    func testASingleSharedConjunctionDoesNotAnchorARewrittenMessage() {
+        for _ in 0..<6 {
+            XCTAssertEqual(send("Запусти клод и открой отчёт", "Claude и новый логотип готовы"), [])
+        }
+    }
+
     func testOtherFactsAndMeaningsTeachNothing() {
         let edits = [
             ("Созвон в 15 часов", "Созвон в 16 часов"),
@@ -283,6 +467,20 @@ final class AdaptiveDictationRulesTests: XCTestCase {
         let candidate = AdaptiveCandidate(suggestion: .vocabAdd(term: "Claude"), bar: .vocab, countKey: "fix|claude")
         AdaptiveDictationLedger(defaults: defaults).decline(candidate)
         for _ in 0..<5 { XCTAssertEqual(send("Позвони клоду", "Позвони Claude"), []) }
+    }
+
+    func testDraftEraCountersAreIgnoredButExplicitDeclinesSurvive() throws {
+        let candidate = AdaptiveCandidate(suggestion: .vocabAdd(term: "Claude"), bar: .vocab, countKey: "fix|claude")
+        AdaptiveDictationLedger(defaults: defaults).decline(candidate)
+        send("Вайтап", "whytap")
+        let key = AdaptiveDictationLedger.key
+        let data = try XCTUnwrap(defaults.data(forKey: key))
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNotNil(legacy.removeValue(forKey: "submittedOnly"))
+        defaults.set(try JSONSerialization.data(withJSONObject: legacy), forKey: key)
+        XCTAssertEqual(send("Вайтап", "whytap"), [])
+        XCTAssertEqual(send("Вайтап", "whytap"), [.vocabAdd(term: "whytap")])
+        for _ in 0..<3 { XCTAssertEqual(send("Позвони клоду", "Позвони Claude"), []) }
     }
 
     func testTheLedgerKeepsNoWords() throws {

@@ -2,7 +2,7 @@
 """Generate the Plugins examples and grouped, copyable client setups for the README."""
 # WHY: .project-docs/decisions/2026-10-21-app-control-plugin.md
 import html, math, pathlib, re, sys
-from readme_panels import ART, disclosure, emit, label, svg as panel_svg
+from readme_panels import disclosure, emit, label, picture_summary, svg as panel_svg
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 README = REPO / "README.md"
@@ -74,8 +74,7 @@ MARKS = {
         </g>""",
 }
 
-# Keep related apps adjacent at both four and two columns. The second item
-# in a pair is an independent link, even when its provider is the same.
+# One in-place disclosure per provider or family of clients.
 GROUPS = (
     ("Anthropic", ("Claude Code", "Claude Desktop")),
     ("OpenAI", ("Codex CLI", "Codex App")),
@@ -85,7 +84,7 @@ GROUPS = (
     ("Editors", ("Cursor", "Cline", "Kiro", "Zed")),
     ("Coding agents", ("Kimi Code", "Muse Code", "OpenCode", "Qwen Code")),
     ("Terminal", ("Factory Droid", "Grok Build CLI", "Hermes Agent", "Pi")),
-    ("Other", ("Other MCP clients",)),
+    ("Custom", ("Other MCP clients",)),
 )
 CLIENT_GUIDE = "docs/customization/mcp-clients.md"
 ICONS = REPO / "Resources/UsefulLinkIcons"
@@ -184,103 +183,75 @@ def client_blocks():
     return blocks
 
 
-def client_icon(provider, name, terminal):
-    # Reuse the app's provider marks. For unbranded clients draw the place
-    # where the user will paste the snippet.
+def provider_mark(provider):
     logos = {"Anthropic": "claude-code", "OpenAI": "codex", "Google": "google", "GitHub": "github"}
-    asset = logos.get(provider) or {"Cursor": "cursor", "OpenCode": "opencode"}.get(name)
-    if asset:
-        mark = (ICONS / f"{asset}.svg").read_text()
-        mark = mark[mark.index("<svg "):]
-        mark = re.sub(r' (?:width|height)="[\d.]+"', "", mark, count=2)
-        color = "#da7049" if provider == "Anthropic" else "var(--title)"
+    if provider in logos:
+        mark = (ICONS / f"{logos[provider]}.svg").read_text()
         mark = re.sub(r"<title>.*?</title>", "", mark, flags=re.S)
-        mark = re.sub(r"#(?:111111|000000|edecec|F1ECEC)", color, mark)
-        return mark.replace("<svg ", f'<svg x="11" y="11" width="19" height="19" style="fill:{color}" ', 1)
-    if name == "Other MCP clients":
-        return """<g class="ink violet" stroke-width="1.6" transform="translate(20 21) rotate(37)">
-  <path d="M-3-3V-8M3-3V-8M-6-3H6V-1A6 6 0 0 1-6-1ZM0 5V9"/>
-</g>"""
-    if name == "Setup guide":
-        return """<g class="ink violet">
-  <path class="wash" d="M12 14Q17 12 20 15Q24 12 29 14V27Q25 25 20 28Q16 25 12 27ZM20 15V28"/>
-  <path d="M135 24L143 16M135 16H143V24" stroke-width="1.7"/>
-</g>"""
-    symbol = ('M15.5 17.5L18.5 20.5L15.5 23.5M21 23.5H25' if terminal else
-              'M12 18H29M17 18V28M20 21H25M20 24H23')
-    return f"""<g class="ink violet">
-  <rect class="wash" x="12" y="13" width="17" height="15" rx="3"/>
-  <path d="{symbol}" stroke-width="1.45"/>
-</g>"""
+        color = "#da7049" if provider == "Anthropic" else "var(--title)"
+        mark = re.sub(r"#(?:111111|000000)", color, mark)
+        return mark.replace("<svg ", f'<svg x="-10" y="-10" width="20" height="20" style="fill:{color}" ', 1)
+    symbols = {
+        "Cognition": "M-1-6H-4A6 6 0 0 0-4 6H-1M1-6H4A6 6 0 0 1 4 6H1M-4 0H4",
+        "Editors": "M-8-3H8M-3-3V7M0 0H5M0 3H3",
+        "Coding agents": "M-4-4L-8 0L-4 4M4-4L8 0L4 4M2-7L-2 7",
+        "Terminal": "M-5-3L-2 0L-5 3M0 3H4",
+        "Custom": "M-3-3V-8M3-3V-8M-6-3H6V-1A6 6 0 0 1-6-1ZM0 5V9",
+    }
+    frame = ('<rect class="wash" x="-9" y="-7.5" width="18" height="15" rx="3"/>'
+             if provider in ("Editors", "Terminal") else "")
+    return f'<g class="ink violet">{frame}<path d="{symbols[provider]}" stroke-width="1.55"/></g>'
 
 
-def client_tile(provider, name, href, *, pair_index=None, terminal=False):
-    left, right = (4 if pair_index == 1 else 10), (4 if pair_index == 0 else 10)
-    face = (f"M{left+1} 1H{159-right}q{right} 0 {right} {right}V{40-right}"
-            f"q0 {right} -{right} {right}H{left+1}q-{left} 0 -{left} -{left}"
-            f"V{left+1}q0 -{left} {left} -{left}Z")
-    asset = "install-" + slug(name)
-    emit(asset, panel_svg(160, 41, f"""
-<path d="{face}" class="paper" stroke="var(--line)"/>
-{client_icon(provider, name, terminal)}
-{label(38, 25.5, name, 13.5 if len(name) < 15 else 12.3, "title")}
-"""))
-    path = f"{ART}/{asset}.svg"
-    compact = ", ".join(COMPACT)
-    return (f'<a href="{href}"><picture>'
-            f'<source media="{compact}" srcset="{path}" width="48.8%">'
-            f'<img src="{path}" width="24.2%" alt="{html.escape(name)}"></picture></a>')
+def provider_bar(provider, names, phone):
+    width = 288 if phone else 678
+    height = 64 if phone and len(names) == 4 else 42
+    mid = height // 2
+    out = [f'<rect class="paper" x=".5" y=".5" width="{width-1}" height="{height-1}" '
+           'rx="10" stroke="var(--line)"/>',
+           f'<g transform="translate({20 if phone else 24} {mid})">{provider_mark(provider)}</g>']
+    if not phone:
+        out.append(label(43, mid+5, provider, 14.5, "title"))
+        out.append(f'<path d="M166 10V{height-10}" stroke="var(--line)"/>')
+    left = 36 if phone else 180
+    cols = min(2, len(names)) if phone else len(names)
+    step = (width - left - 8) / cols
+    for i, name in enumerate(names):
+        y = mid + (4.5 if phone else 5)
+        if phone and len(names) == 4:
+            y += -12 if i < 2 else 12
+        out.append(label(left + (i % cols)*step, y, name, 13.4 if phone else 14,
+                         "title" if phone else "note"))
+    return panel_svg(width, height, "\n".join(out))
 
 
-def slug(name):
-    return name.lower().replace(" ", "-")
-
-
-def client_link(name):
-    # GitHub prefixes custom IDs. A direct fragment reveals the containing
-    # disclosure before scrolling to the selected client's snippet.
-    return "#user-content-mcp-" + slug(name)
-
-
-def accordion(group, title, parts):
-    return "\n\n".join([f'<details name="whytap-{group}">\n<summary>{title}</summary>',
-                        *parts, '</details>'])
+def provider_header(provider, names):
+    key = "setup-mcp-" + provider.lower().replace(" ", "-")
+    for layout in ("wide", "phone"):
+        emit(f"{key}-{layout}", provider_bar(provider, names, layout == "phone"))
+    return picture_summary(key, " · ".join((provider, *names)))
 
 
 def client_directory():
     blocks = client_blocks()
-    tiles, groups = [], []
+    rows = []
     for provider, names in GROUPS:
         content = []
-        for index, name in enumerate(names):
+        for name in names:
             hints = HINTS.get(name, ("Terminal",))
             if len(hints) != len(blocks[name]):
                 raise ValueError(f"Missing paste destination for {name}")
-            paired = len(names) == 2
-            tiles.append(client_tile(provider, name, client_link(name),
-                                     pair_index=index if paired else None,
-                                     terminal=blocks[name][0].startswith(("```sh", "```bash"))))
-            tabs = [f'<b>{item}</b>' if item == name else f'<a href="{client_link(item)}">{item}</a>'
-                    for item in (names if paired else (name,))]
-            tabs.append('<a href="#installation"><sub>↑ All clients</sub></a>')
-            panel = [f'<p id="mcp-{slug(name)}">' + ' · '.join(tabs) + '</p>']
-            for hint, block in zip(hints, blocks[name]):
+            for index, (hint, block) in enumerate(zip(hints, blocks[name])):
                 if block.startswith(("```json", "```toml")):
                     hint += " · Merge with existing settings"
-                panel += [f'<sub>{hint}</sub>', block]
-            # A shared name keeps only the requested client's setup visible.
-            # Summaries also provide manual access in readers without fragment reveal.
-            content.append(accordion("client", name, panel))
-        title = f"<b>{provider}</b>"
-        if len(names) > 2:
-            title += " &nbsp; <sub>" + " · ".join(names) + "</sub>"
-        groups.append(accordion("provider", title, content))
-    tiles.append(client_tile(None, "Setup guide", CLIENT_GUIDE))
-    return "\n".join([
-        '<p align="center">', *tiles, '</p>', '',
-        '<details>', '<summary><b>Commands &amp; configs</b></summary>', '',
-        '\n\n'.join(groups), '', '</details>',
-    ])
+                title = "" if index else f"<b>{html.escape(name)}</b> &nbsp; "
+                content += [f'<p>{title}<sub>{hint}</sub></p>', block]
+        # Independent rows avoid shifting a later header when a previous
+        # snippet closes. Each code fence gets GitHub's own copy action.
+        header = provider_header(provider, names)
+        rows.append("\n\n".join([f"<details>\n{header}", *content, "</details>"]))
+    return "\n\n".join(rows)
+
 
 
 def section():
@@ -309,7 +280,7 @@ def section():
         "",
         "## Installation",
         "",
-        '<sub>Keep Whytap open. Choose your client below.</sub>',
+        '<sub>Keep Whytap open. You can send the snippet and client name to an agent with access to your Mac.</sub>',
         "",
         client_directory(),
         "",

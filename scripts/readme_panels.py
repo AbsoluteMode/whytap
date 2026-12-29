@@ -165,13 +165,17 @@ def disclosure(key, title, detail, *, phone_labels=None):
     emit(f"{name}-wide", bar(key, title, detail, compact=False))
     phone_title, phone_detail = phone_labels or (title, detail)
     emit(f"{name}-phone", bar(key, phone_title, phone_detail, compact=True))
+    return picture_summary(name, f"{title} · {detail}")
+
+
+def picture_summary(name, alt):
     # A bare image becomes a link on GitHub. Keep the whole picture inside
     # summary so pointer and keyboard activation toggle the native details.
     sources = "\n".join(f'  <source media="{media}" srcset="{ART}/{name}-{layout}.svg" width="{width}%">'
                         for media, layout, width in WIDTHS)
     return (f'<summary><picture>\n{sources}\n'
             f'  <img src="{ART}/{name}-wide.svg" width="92%" align="absmiddle" '
-            f'alt="{escape(title)} · {escape(detail)}">\n</picture></summary>\n<p></p>')
+            f'alt="{escape(alt)}">\n</picture></summary>\n<p></p>')
 
 
 def usage():

@@ -273,9 +273,17 @@ enum HotkeyReference {
     }
 
     private static func edgeHotkeyRows(for configuration: HotkeyConfiguration) -> [HelpHotkeyRowSpec] {
-        guard let shortcut = configuration.openEdgeShortcut else { return [] }
-        return [HelpHotkeyRowSpec(title: "Open Edge", detail: "Search or use the arrow keys and Return. Press the shortcut again to close Edge.",
-                                  iconName: "sidebar.right", prefix: nil, contents: shortcut.contents)]
+        var rows: [HelpHotkeyRowSpec] = []
+        if let shortcut = configuration.openEdgeShortcut {
+            rows.append(HelpHotkeyRowSpec(title: "Open Edge", detail: "Search or use the arrow keys and Return. Press the shortcut again to close Edge.",
+                                          iconName: "sidebar.right", prefix: nil, contents: shortcut.contents))
+        }
+        rows.append(HelpHotkeyRowSpec(
+            title: "Edge — Set Hotkey",
+            detail: "Release the shortcut, then press Return or keypad Enter to save. Tab selects a button. Escape cancels.",
+            iconName: "keyboard", prefix: nil, contents: [.text("Return")]
+        ))
+        return rows
     }
 
     private static func toolHotkeyRows(for configuration: HotkeyConfiguration) -> [HelpHotkeyRowSpec] {

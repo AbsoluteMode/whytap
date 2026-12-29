@@ -402,10 +402,12 @@ pointer, so Escape also closes the fan in that case.
 
 In Edge, secondary-click or Control-click a command and choose **Set Hotkey**.
 You can also open **+** and click the keyboard icon or the shortcut on a row.
-Both use the same recorder. Release all keys
-and confirm with the checkmark. The recorder checks conflicts and waits for
-a different combination when necessary. Escape cancels the draft. **Done**
-closes the picker. Clicking a tool name changes fan membership only.
+Both use the same recorder. Release all keys, then press **Return** or
+**keypad Enter** without modifiers, or click the checkmark. If you use Tab
+to select a button, either Enter key activates that button, including Cancel.
+A conflict leaves the editor open for another combination. Escape cancels
+the draft. **Done** closes the picker. Clicking a tool name changes fan
+membership only.
 The Record row shows the meeting shortcut when no extra tool shortcut is
 available. Editing this row sets the extra binding. Use Settings → Hotkeys
 to change the primary meeting shortcut or remove a tool shortcut.

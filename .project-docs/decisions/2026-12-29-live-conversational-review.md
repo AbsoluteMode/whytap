@@ -18,6 +18,12 @@ sources:
     reference: Sources/Sidekey/Agent/AgentReviewCard.swift
     confirmed_at: 2026-12-29
   - type: repository
+    reference: Sources/Sidekey/Agent/Workspace/AgentMacAccess.swift
+    confirmed_at: 2026-12-29
+  - type: repository
+    reference: Sources/Sidekey/Agent/Workspace/AgentMacWindow.swift
+    confirmed_at: 2026-12-29
+  - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-29
 related: [2026-12-27-live-mac-review.md]
@@ -46,6 +52,13 @@ together. Bind that editor first. A failed binding cannot redirect input
 to the old caret. After approval, verify the same editor, write once and
 check the result and the user's request before Return. A draft-only fill
 still has no submit option.
+
+After Return, check the same editor and window locally. A cleared field,
+matching visible text outside it and changed pixels there in a fresh
+frame let the model examine the result in its next step. Send only the
+observation flag with that step. Do not expose the surrounding text.
+Otherwise require the normal inspection. Neither path proves network
+delivery. The local check never unlocks a second submission.
 
 ## Comments and objections
 

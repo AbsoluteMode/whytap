@@ -20,6 +20,9 @@ struct LiveMacView: Sendable {
     /// With a second argument Return follows the text in the same field. It
     /// runs after the text is verified, to recheck the user's request.
     let insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)?
+    /// After Return, locate the matching visible text outside the cleared
+    /// editor. Only the location leaves the window reader.
+    let submittedTextLocation: (@Sendable (String) async -> CGPoint?)?
     let controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)?
     /// The caller supplies a fresh grant check for this action only.
     let navigate: Navigate?
@@ -33,6 +36,7 @@ struct LiveMacView: Sendable {
          caret: LiveMacIntent.Target? = nil,
          focusField: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
          insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)? = nil,
+         submittedTextLocation: (@Sendable (String) async -> CGPoint?)? = nil,
          controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
          navigate: Navigate? = nil,
          feedback: (@Sendable () async -> LiveMacFeedback?)? = nil,
@@ -43,6 +47,7 @@ struct LiveMacView: Sendable {
         self.caret = caret
         self.focusField = focusField
         self.insert = insert
+        self.submittedTextLocation = submittedTextLocation
         self.controlsAfterMiss = controlsAfterMiss
         self.navigate = navigate
         self.feedback = feedback

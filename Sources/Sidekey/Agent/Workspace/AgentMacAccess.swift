@@ -274,8 +274,10 @@ struct AgentMacAccess {
                         // editor, not pixels in the focused view, guards the write.
                         try await checkEdit()
                     }
-                    issuedAt = .now
+                    let started = ContinuousClock.now
                     try await insert(value, submits ? recheck(turn, live: live, app: app) : nil)
+                    // A frame from typing, before Return, cannot show its result.
+                    issuedAt = submits ? .now : started
                 } catch AgentWorkError.issue(let code, let message) where code == "no_focus" || code == "target_unavailable" {
                     try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
                     throw AgentWorkError.issue(code, message)
@@ -410,6 +412,16 @@ struct AgentMacAccess {
                 let feedback = try await live.settle(after: issuedAt, changedFrom: pointerOrigin, action: pointAction,
                                                      verifiedEdit: verifiedEdit, read: check ? window.view?.feedback : nil)
                 try turn.validate()
+                if submits, reviewed, !outstanding, let value = args["text"]?.string, let view = window.view,
+                   try await observedMessage(value, after: issuedAt, turn: turn, live: live, app: app, view: view) {
+                    // The next model request sees the result directly. Keep
+                    // pendingEffect to prevent a second submission via another tool.
+                    turn.macNeedsObservation = false
+                    return .init(data: ["application": .string(app.name), "performed": .string(name),
+                                        "messageVisible": .bool(true), "deliveryVerified": .bool(false),
+                                        "next": .string("The editor cleared and matching text is visible in a changed area. Check the new screen for errors before finishing. Inspect if unclear. Never submit again.")],
+                                 performed: true)
+                }
                 if let feedback, !live.hasAddition, turn.macSubject == app, app == front(), available(),
                    let computer = live.computer, window.view?.bounds == displayBounds(computer.display) {
                     let unchanged = feedback == .unchanged
@@ -459,6 +471,24 @@ struct AgentMacAccess {
                          performed: true)
         default: throw AgentWorkError.invalid
         }
+    }
+
+    // WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
+    /// A previous message may have the same text. Require a new frame
+    /// after Return and a local change where that text is now visible.
+    private func observedMessage(_ value: String, after issued: ContinuousClock.Instant, turn: AgentWorkTurn,
+                                 live: AgentLiveTurn, app: App, view: LiveMacView) async throws -> Bool {
+        guard let locate = view.submittedTextLocation, let computer = live.computer,
+              let prior = computer.shown else { return false }
+        func current() -> Bool {
+            live.computer === computer && !computer.closed && !live.hasAddition && computer.shown?.time == prior.time
+                && turn.macSubject == app && front() == app && available() && view.bounds == displayBounds(computer.display)
+        }
+        guard current(), try live.latestFrame().time > issued, let point = await locate(value),
+              let area = LiveMacPointer(pressedAt: point, bounds: view.bounds) else { return false }
+        try turn.validate()
+        guard current() else { return false }
+        return area.changed(near: prior, latest: try live.latestFrame(), bounds: view.bounds)
     }
 
     /// The user can speak or switch apps while the text is being typed.

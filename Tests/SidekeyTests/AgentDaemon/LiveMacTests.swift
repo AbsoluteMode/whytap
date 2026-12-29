@@ -21,6 +21,7 @@ final class LiveMacPage {
     var pointers = [LiveMacPointer]()
     var beforePointer: (() async throws -> Void)?
     var afterInput: (() async throws -> Void)?
+    var submittedTextLocation: (@Sendable (String) async -> CGPoint?)?
     var activeField = "amount"
     var fieldName = "Amount"
     var pointerBlocked = false
@@ -122,7 +123,7 @@ final class LiveMacPage {
             guard let beforeReturn else { return }
             do { try await beforeReturn() } catch AgentWorkError.issue { throw LiveMacTyping.notSent }
             await send()
-        }, controlsAfterMiss: { [self] in
+        }, submittedTextLocation: submittedTextLocation, controlsAfterMiss: { [self] in
             try await read(app, false, rect)
         }, feedback: feedback) { [self] event in
             if await pointerBlocked { throw AgentMacAccess.missedTarget }
@@ -481,6 +482,50 @@ final class LiveMacTests: XCTestCase {
             let now = await act(page, work, args)
             XCTAssertTrue(now.actionSucceeded, now.text)
             XCTAssertEqual(page.pointers.count, 1)
+        }
+    }
+
+    func testMacReviewMessageNeedsANewFrameAtTheTextAfterReturnAndCannotBeReplayed() async throws {
+        for state in ["typingOnly", "oldText", "missing", "changedApp", "changedDisplay", "permission", "visible"] {
+            let page = LiveMacPage()
+            page.destination = true
+            let (live, work) = try await open(page)
+            defer { live.stop() }
+            let share = try XCTUnwrap(work.liveTurn?.computer)
+            let app = page.front
+            if state == "typingOnly" {
+                page.afterInput = { [display = page.display] in await display.send(try display.frame(0.9)) }
+            }
+            page.submittedTextLocation = { @MainActor [weak page] value in
+                guard let page else { return nil }
+                XCTAssertEqual(value, "Hello")
+                XCTAssertNotEqual(state, "typingOnly")
+                let point = CGPoint(x: page.bounds.midX, y: page.bounds.midY)
+                switch state {
+                case "missing": return nil
+                case "changedApp": page.front = .init(pid: 123, bundle: "fixture.other", name: "Other")
+                case "changedDisplay": page.bounds.origin.x = 0
+                case "permission": page.permission = false
+                default: break
+                }
+                return point
+            }
+            share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+            work.macReview = ["Confirmation": "Send"]
+            let send = Task { await self.act(page, work, ["action": .string("text_pc"), "enter": .bool(true), "text": .string("Hello")]) }
+            await wait { !page.submissions.isEmpty }
+            if state != "typingOnly" {
+                await page.display.send(try page.display.frame(state == "oldText" ? 0.2 : 0.9))
+            }
+            let result = await send.value
+            let data = try AgentFixture.decode(result).data.object
+            XCTAssertTrue(result.actionSucceeded, state)
+            XCTAssertEqual(data?["deliveryVerified"]?.bool, false, state)
+            XCTAssertEqual(data?["messageVisible"]?.bool == true, state == "visible", state)
+            XCTAssertEqual(work.macNeedsObservation, state != "visible", state)
+            XCTAssertEqual(work.pendingEffect, app, state)
+            XCTAssertEqual(page.submissions, ["Hello"])
+            XCTAssertEqual(page.reads, 0)
         }
     }
 

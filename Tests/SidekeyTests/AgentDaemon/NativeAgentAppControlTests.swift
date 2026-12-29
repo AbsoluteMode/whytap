@@ -2978,6 +2978,11 @@ final class NativeAgentAppControlTests: XCTestCase {
 
     // WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
     func testLiveMacMessageFromChatListToOneSpokenQuestionAndVerifiedSend() async throws {
+        try await liveChatMessage(visibleAfterReturn: true)
+        try await liveChatMessage(visibleAfterReturn: false)
+    }
+
+    private func liveChatMessage(visibleAfterReturn: Bool) async throws {
         let page = LiveMacPage()
         page.front = .init(pid: 421, bundle: "com.hnc.Discord", name: "Discord")
         page.activeField = ""
@@ -2989,12 +2994,18 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
         let question = "Нашёл чат. Отправить Алексу?"
         let message = "Буду через час."
-        let plan = [
+        if visibleAfterReturn {
+            page.submittedTextLocation = { @MainActor [weak page] text in
+                guard let page, page.field.isEmpty, page.submissions == [text] else { return nil }
+                return CGPoint(x: page.bounds.midX, y: page.bounds.midY - 100)
+            }
+        }
+        var plan = [
             call("left_click", ["x": 160, "y": 240, "intent": "navigate", "question": ""], id: "chat"),
-            call("text_pc", ["x": 500, "y": 500, "text": message, "submit": "send", "question": question], id: "send"),
-            app("whytap_mac_inspect", ["text": true], id: "verify"),
-            call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok")
+            call("text_pc", ["x": 500, "y": 500, "text": message, "submit": "send", "question": question], id: "send")
         ]
+        if !visibleAfterReturn { plan.append(app("whytap_mac_inspect", ["text": true], id: "verify")) }
+        plan.append(call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok"))
         try await withLiveConversation("Открой в Discord чат с Алексом и напиши ему, что буду через час.",
             objects: page.workspace(), script: plan, screen: page.display.screen(), automatic: true, input: .hold) { mic, live, controller in
             await waitFor { page.display.sink != nil }
@@ -3021,15 +3032,20 @@ final class NativeAgentAppControlTests: XCTestCase {
             await waitFor { live.workingWhileListening }
             XCTAssertTrue(page.submissions.isEmpty)
             mic.end()
+            if visibleAfterReturn {
+                await waitFor { !page.submissions.isEmpty }
+                page.field = ""
+                await page.display.send(try page.display.frame(0.1))
+            }
             await waitFor { live.job == nil }
             keys.confirmSpoken(card, for: ticket)
             XCTAssertEqual(page.submissions, [message])
             XCTAssertEqual(page.events, ["focus", "send"])
-            XCTAssertEqual(page.reads, 1)
+            XCTAssertEqual(page.reads, visibleAfterReturn ? 0 : 1)
             XCTAssertEqual(page.pointers.count, 1)
-            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 4)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, visibleAfterReturn ? 3 : 4)
             let check = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.dropFirst(2).first), as: UTF8.self)
-            XCTAssertTrue(check.contains("Call whytap_mac_inspect now"))
+            XCTAssertTrue(check.contains(visibleAfterReturn ? "The editor cleared" : "Call whytap_mac_inspect now"))
             XCTAssertTrue(store.actionCompleted, store.errorMessage ?? "")
             XCTAssertNil(store.pendingPermission)
             XCTAssertTrue(live.held)

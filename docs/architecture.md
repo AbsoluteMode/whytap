@@ -3073,6 +3073,10 @@ For a message, text_pc can bind a visible empty editor before asking.
 AgentReviewSummary presents the draft and target independently of the
 question. LiveReviewVoice consumes a standalone spoken decision locally.
 The original job rechecks the editor before typing and again before Return.
+AgentMacWindow checks for the same text outside the cleared field. If a
+post-Return frame also changed at that location, AgentMacAccess can return
+messageVisible with the action. This leaves delivery unverified and keeps
+the guard against another submission. Otherwise the model must inspect.
 WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
 
 AgentMacAccess and AgentMacWindow revalidate the front app, window and

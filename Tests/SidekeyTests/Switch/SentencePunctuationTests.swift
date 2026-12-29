@@ -44,6 +44,19 @@ final class SentencePunctuationTests: XCTestCase {
         }
     }
 
+    func testLiteralDativeAndQuestionAfterAnAddressNeedDifferentContinuations() {
+        let rules = SentencePunctuation(useEnglishTags: false)
+        for verb in ["привыкли", "привыкаешь", "стремятся"] {
+            let input = ["К", "счастью", verb, "быстро"]
+            XCTAssertNil(rules.refine(input, proposed: ["К", "счастью,", verb, "быстро"], lead: .start))
+        }
+        XCTAssertEqual(rules.refine(["К", "счастью", "мы"], proposed: nil, lead: .start),
+                       ["К", "счастью,", "мы"])
+        XCTAssertEqual(rules.refine(["Team", "could", "you"], proposed: nil, lead: .start),
+                       ["Team,", "could", "you"])
+        XCTAssertNil(rules.refine(["Team", "could", "win"], proposed: nil, lead: .start))
+    }
+
     func testActualInitialPhraseAndExceptionsToModelProposals() {
         let rules = SentencePunctuation(useEnglishTags: false)
         XCTAssertEqual(rules.refine(["However", "I"], proposed: nil, lead: .start), ["However,", "I"])

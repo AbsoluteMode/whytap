@@ -171,6 +171,7 @@ final class ClausePunctuation {
                 let before = t[i - 1]
                 let complete = ["finish", "finishes", "passes", "pass", "arrives", "works", "fails", "happens",
                                 "starts", "ends", "opens", "closes"].contains(before)
+                let passive = before.hasSuffix("ed") && ["is", "are", "was", "were", "been"].contains(t[i - 2])
                 let gerund = ["after", "before", "while"].contains(t[0]) && t[1].hasSuffix("ing")
                     && tags[1] == .verb && tags[i - 1] == .noun
                 guard clause(1..<i) || gerund || (complete && tags[i - 2] == .noun),
@@ -183,18 +184,24 @@ final class ClausePunctuation {
                 // is still part of the condition. Nor can a bare object noun
                 // ("if you need help") justify closing the clause.
                 let personal = ["i", "you", "we", "they", "he", "she", "it"].contains(t[i])
-                if (personal || ["the", "my", "your", "our", "their"].contains(t[i])),
-                   (tags[i - 1] != .verb || complete || (personal && before.hasSuffix("ing"))),
+                let nominal = ["the", "my", "your", "our", "their"].contains(t[i])
+                let modal = i + 2 <= last && ["will", "can", "must", "should"].contains(t[i + 2])
+                if (personal || nominal),
+                   (tags[i - 1] != .verb || complete || (personal && (before.hasSuffix("ing") || passive))
+                    || (nominal && modal && before.hasSuffix("s"))),
                    clause(i..<t.count) { return [t.count - i] }
                 let imperatives = ["call", "send", "check", "let", "tell", "open", "close", "try", "keep", "ask",
-                                   "make", "come", "click", "start", "email", "reply", "save", "run", "press", "use"]
+                                   "make", "come", "click", "start", "email", "reply", "save", "run", "press", "use",
+                                   "contact", "take", "bring", "give", "restart", "turn", "write", "leave"]
                 guard i < last else { continue }
                 if t[i] == "please", imperatives.contains(t[i + 1]),
                    !["you", "we", "i"].contains(before) { return [t.count - i] }
+                let phrasal = t[i] == "turn" && ["off", "on"].contains(t[i + 1])
                 if imperatives.contains(t[i]),
-                   ["me", "us", "it", "her", "him", "them", "the", "your", "my", "a", "here", "again"].contains(t[i + 1]),
+                   phrasal || ["me", "us", "it", "her", "him", "them", "the", "your", "my", "a", "here", "again"].contains(t[i + 1]),
                    tags[i - 1] == .noun || tags[i - 1] == .pronoun || tags[i - 1] == .number
                     || (tags[i - 1] == .adjective && tags[i - 2] == .determiner && t[i + 1] == "me")
+                    || passive || (phrasal && tags[i - 1] == .verb && before.hasSuffix("s"))
                     || complete || ["ready", "offline", "time", "help", "otherwise"].contains(before)
                 {
                     return [t.count - i]

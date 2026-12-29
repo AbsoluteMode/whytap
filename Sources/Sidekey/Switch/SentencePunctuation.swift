@@ -122,7 +122,7 @@ final class SentencePunctuation {
     ]
     private static let enCommands: Set<String> = [
         "send", "check", "tell", "call", "write", "let", "open", "close", "try", "ask", "save", "email", "keep",
-        "take", "give", "make", "run", "read", "click", "use", "leave", "remember", "contact", "please",
+        "take", "give", "make", "run", "read", "click", "use", "leave", "remember", "contact", "please", "bring",
     ]
 
     // The Russian system tagger often labels a first name as an adjective.
@@ -194,6 +194,12 @@ final class SentencePunctuation {
         if i == 0 && (b == "please" || Self.commands.contains(b)) && (Self.audience.contains(a) || person(left)) {
             return true
         }
+        // "Taylor could help" has one subject. In "Taylor could you
+        // help", the inverted pronoun supplies the subject of a question.
+        if i == 0, ["can", "could", "would", "will", "do", "did", "are", "have"].contains(b),
+           c == "you", person(left) || Self.audience.contains(a) {
+            return true
+        }
         // A bare English imperative after a name needs an object. Compare
         // “Emma open the window” with “Emma Open Golf Tournament”.
         if i == 0, left.title, right.plain, right.stem == b, Self.enCommands.contains(b),
@@ -249,8 +255,15 @@ final class SentencePunctuation {
         if Self.russianIntros.contains(phrase) {
             if ["же", "ли", "бы", "и", "но", "а"].contains(b) { return false }
             // "К счастью" can be the object of the following verb.
-            if phrase == "к счастью", ["нужно", "надо", "следует", "стоит", "можно", "нельзя"].contains(b) {
-                return !c.isEmpty && !["стремиться", "стремиться-то", "идти", "прийти", "привыкнуть"].contains(c)
+            if phrase == "к счастью" {
+                func takesObject(_ verb: String) -> Bool {
+                    ["привык", "привыка", "стрем", "приближа"].contains(where: verb.hasPrefix)
+                        || ["идти", "прийти", "идут", "пришли"].contains(verb)
+                }
+                if takesObject(b) { return false }
+                if ["нужно", "надо", "следует", "стоит", "можно", "нельзя"].contains(b) {
+                    return !c.isEmpty && !takesObject(c)
+                }
             }
             if Self.ruSubjects.contains(b) || Self.commands.contains(b)
                 || [

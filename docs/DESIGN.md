@@ -115,7 +115,8 @@ display uses the same four sides. Turning off hover leaves the light
 clickable and disables file drops.
 The resting light is 4 × 30 pt, parallel to the selected edge and 2 pt
 inside the work area. A thin dark outline keeps it visible on light
-backgrounds. The menu bar and a visible Dock keep their space. The center
+backgrounds. The strip brightens on hover without casting a glow beyond
+the outline. The menu bar and a visible Dock keep their space. The center
 can approach to within 24 pt of each corner. The tools turn inward.
 After 110 ms of hover the stroke opens into the standard 48 pt Whytap ring.
 The pointer target extends 17 pt into the display and stays active through

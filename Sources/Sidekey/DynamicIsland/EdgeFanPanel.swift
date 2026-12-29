@@ -1204,22 +1204,16 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
         let height = horizontal ? depth : length
         let rim = 2 + 6 * t
         let colors: [Color]
-        let glow: Color
         switch state {
         case .idle:
             colors = [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
-            glow = Color(red: 0.52, green: 0.62, blue: 1)
         case .waiting:
             colors = [Color(red: 0.45, green: 0.86, blue: 1), .white, Color(red: 0.69, green: 0.55, blue: 1)]
-            glow = Color(red: 0.43, green: 0.62, blue: 1)
         case .recording:
             colors = [Color(red: 1, green: 0.39, blue: 0.32), .red, Color(red: 1, green: 0.25, blue: 0.36)]
-            glow = .red
         case .paused:
             colors = [.orange, .yellow, .orange]
-            glow = .orange
         }
-        let intensity = opaque ? 0.0 : (1 - t) * (highlighted ? 1 : 0.76)
         return ZStack {
             Capsule(style: .circular)
                 .fill(Color(white: 0.095).opacity(opaque ? 1 : 0.52 + 0.44 * t))
@@ -1229,11 +1223,9 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
                                              endPoint: horizontal ? .trailing : .bottom),
                               lineWidth: 2 + 1.25 * t)
                 .frame(width: width, height: height)
-                .shadow(color: glow.opacity(intensity), radius: 3)
-                .shadow(color: glow.opacity(intensity), radius: 5.5)
         }
         .opacity(pressed ? 0.72 : 1)
-        .brightness(highlighted && !pressed && opaque ? 0.15 * (1 - t) : 0)
+        .brightness(highlighted && !pressed ? 0.15 * (1 - t) : 0)
         .scaleEffect(highlighted && !pressed && !reduceMotion ? 1 + 0.09 * (1 - t) : 1)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state)
         .keyframeAnimator(initialValue: CGFloat.zero, trigger: state) { light, pulse in

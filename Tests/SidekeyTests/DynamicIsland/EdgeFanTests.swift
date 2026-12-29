@@ -304,13 +304,15 @@ final class EdgeFanTests: XCTestCase {
                 } else {
                     XCTAssertGreaterThan(center.greenComponent, 0.85, name)
                 }
-                // A lingering disc or its material used to cover this point.
+                // Sample just beyond the 3 pt outer radius, clear of the recording meter.
                 let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
-                let beside = try sample(light.midX + (side.horizontal ? 0 : inward * 10),
-                                        light.midY + (side.horizontal ? inward * 10 : 0))
+                let offset = inward * (recording ? 10 : 5)
+                let beside = try sample(light.midX + (side.horizontal ? 0 : offset),
+                                        light.midY + (side.horizontal ? offset : 0))
                 let background = try sample(work.midX, work.midY)
-                XCTAssertEqual(beside.greenComponent, background.greenComponent, accuracy: 0.08, name)
-                XCTAssertEqual(beside.blueComponent, background.blueComponent, accuracy: 0.08, name)
+                XCTAssertEqual(beside.redComponent, background.redComponent, accuracy: 0.01, name)
+                XCTAssertEqual(beside.greenComponent, background.greenComponent, accuracy: 0.01, name)
+                XCTAssertEqual(beside.blueComponent, background.blueComponent, accuracy: 0.01, name)
             }
         }
     }

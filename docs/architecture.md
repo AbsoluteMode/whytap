@@ -2808,18 +2808,14 @@ order. Continue works on each example without visiting any setup. The
 optional setup pages use their originating feature as the Back destination.
 Completing setup returns to that same feature. The rail keeps four segments.
 
-OnboardingConversationStage keeps the two call exercises in the tour.
-An EdgeMeetingPrompt with no deadline shows a sample call without installing
-the real nudge’s key handler or timeout. Take notes starts a local timer.
-EdgeRecordingReadout stops it and shows a decision and a task. Skip offers
-manual recording practice with the configured meeting shortcut. The agent
-example uses the current text shortcut and a local question. Return in the
-sample composer reveals the answer in a private AgentAnswerBodyView.
-No recorder, agent controller, saved session or provider receives these actions.
-The registered text tap and meeting shortcut can also drive these examples
-when their own page is key. Live recording and startup retain control of Stop.
-No new monitor or binding is installed. Leaving a page clears its exercise.
-Setup still uses the actual model pickers.
+OnboardingConversationStage explains Meeting Notes and Whytap Agent.
+Its illustrations use only the animation clock. The pages leave meeting
+and agent shortcuts with their normal handlers. A local model check
+controls the optional setup action on each page. Meeting summaries use
+FeatureCatalog.modelState for .meetingNotes independently of the speech
+route. AgentModelSettings.connected checks the agent’s tool-capable model.
+A configured model hides the LLM prompt even if the feature still needs
+enabling. Continue and Finish share OnboardingNavigationButton.
 Only Add or submitting the To Do field writes to PlannerStore. Its confirmation
 stays in the field. The tour has no actions that open other app windows.
 

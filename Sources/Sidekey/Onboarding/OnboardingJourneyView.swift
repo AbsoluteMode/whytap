@@ -64,7 +64,7 @@ struct OnboardingJourneyView: View {
     /// a seam.
     static func isWireframe(_ step: OnboardingStep) -> Bool { true }
 
-    /// The steps with their own capsule (Continue, Finish) and Skip: the
+    /// The steps with their own buttons (Continue, Finish) and Skip: the
     /// footer adds no Next or Skip of its own there.
     static func hasOwnActions(_ step: OnboardingStep) -> Bool {
         step.isTaskStage || [.tryDrop, .thanks].contains(step)
@@ -201,7 +201,7 @@ struct OnboardingJourneyView: View {
     private func stage(_ step: OnboardingStep) -> some View {
         switch step {
         case .meetingSample, .callSample:
-            OnboardingConversationStage(model: model, step: step)
+            OnboardingConversationStage(model: model, models: model.models, agent: model.models.agentModel, step: step)
         case .meetingOutput, .meetingReady, .callContext, .callQuestion:
             OnboardingTaskStage(model: model, step: step)
         case .meetingModels, .agentSetup, .callSubtitles:

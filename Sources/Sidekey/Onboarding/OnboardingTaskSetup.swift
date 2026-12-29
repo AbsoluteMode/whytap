@@ -100,9 +100,9 @@ struct OnboardingTaskSetup: View {
         } actions: {
             HStack(spacing: 8) {
                 if slot.isActive {
-                    OnboardingContinueButton(action: model.next)
+                    OnboardingNavigationButton(action: model.next)
                 } else {
-                    OnboardingWirePill("Add API key", isDefault: true, action: openKeys)
+                    OnboardingNavigationButton(title: "Add API key", action: openKeys)
                 }
                 OnboardingTaskSecondary(title: "Type instead") { model.chooseCallContext(subtitles: false) }
             }
@@ -123,11 +123,11 @@ struct OnboardingTaskSetup: View {
             if busy {
                 ProgressView("Checking model…").controlSize(.small)
             } else if ready && enableAgent {
-                OnboardingWirePill("Enable Ask Whytap", isDefault: true, action: proceed)
+                OnboardingNavigationButton(title: "Enable Ask Whytap", action: proceed)
             } else if ready {
-                OnboardingContinueButton(action: proceed)
+                OnboardingNavigationButton(action: proceed)
             } else {
-                OnboardingWirePill("API keys and servers", isDefault: true, action: openKeys)
+                OnboardingNavigationButton(title: "API keys and servers", action: openKeys)
             }
             if !ready && !busy {
                 OnboardingTaskSecondary(title: "Set up later", action: model.deferSetup)

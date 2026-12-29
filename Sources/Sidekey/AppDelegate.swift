@@ -1968,12 +1968,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// ⌥M (or the rebound shortcut) — toggle a manual meeting recording.
     private func onMeetingRecordHotkey() {
         registerIslandHotkeyActivity()
-        HotkeyRecordingCapture.enqueueAction { [weak self] in
-            let meetings = AppState.shared.meetingsCoordinator
-            if self?.onboardingWindowController?.practiceShortcut(
-                .record, recording: meetings?.hasRecordingInProgress == true
-            ) == true { return }
-            await meetings?.toggleManualRecording()
+        HotkeyRecordingCapture.enqueueAction {
+            await AppState.shared.meetingsCoordinator?.toggleManualRecording()
         }
     }
 
@@ -2446,9 +2442,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 agentController?.cancelAgentFlowFromIsland()
             }
         )
-        agentController.handleTextShortcutInTour = { [weak self] in
-            self?.onboardingWindowController?.practiceShortcut(.ask) == true
-        }
         agentController.start(googleCallbacks: makeGoogleCallbacks())
     }
 

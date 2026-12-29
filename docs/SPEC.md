@@ -177,7 +177,10 @@ Knowledge workers — разработчики, продакт-менеджер�
 - App-aware форматирование (Notion/Linear/Slack/Telegram → markdown, остальное → plain)
 - Gmail, Google Calendar, Slack, Notion, Linear and Jira Cloud support personal browser sign-in. GitHub remains read-only. **Ask before sending** also covers each Gmail email, Slack message, Notion page and Linear or Jira Cloud issue. Bypass never grants those actions.
 - Без аккаунта, без серверов Whytap, без телеметрии
-- Sparkle auto-update (download-on-action, индикатор у Edge), фид — GitHub Releases
+- Sparkle checks GitHub Releases for updates. Activate the download arrow
+  above the Edge light or choose Update in Settings to start downloading.
+  Hover or keyboard focus reveals × (Not now), which hides the arrow until
+  the next launch. Update remains available in Settings.
 - Bundle `com.rootwise.sidekey`
 - Репозиторий: [AbsoluteMode/whytap](https://github.com/AbsoluteMode/whytap)
 - Edge показывает до пяти команд одновременно. Прокрутка открывает остальные. Веер и поиск показывают назначенные сочетания клавиш. VoiceOver озвучивает их. Поиск находит и незакреплённые инструменты. Запуск из поиска сохраняет порядок команд.

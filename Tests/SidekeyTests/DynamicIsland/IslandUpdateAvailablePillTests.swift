@@ -8,16 +8,31 @@ final class IslandUpdateAvailablePillTests: XCTestCase {
     typealias Action = IslandHoverHitTargetID.UpdateAction
 
     func testCornerOnlyOwnsDiscAndVisibleFaceOwnsRest() {
-        let face = CGRect(x: 12, y: 5, width: 88, height: 38)
         for mirrored in [false, true] {
             for stage in [IslandUpdateAvailablePillStage.available, .readyToInstall, .downloading] {
                 let layout = IslandUpdateGeometry(stage: stage, mirrored: mirrored)
+                let face = CGRect(x: 50, y: 5, width: layout.width, height: layout.height)
                 let primary: Action? = stage == .available ? .download : stage == .readyToInstall ? .install : nil
                 XCTAssertEqual(layout.action(at: CGPoint(x: face.midX, y: face.midY), in: face), primary)
                 XCTAssertNil(layout.action(at: face.origin, in: face))
                 let disc = layout.close(in: face)
                 if stage == .downloading {
                     XCTAssertTrue(disc.isNull)
+                    continue
+                }
+                if stage == .available {
+                    XCTAssertEqual(disc.midX - face.midX, mirrored ? 32 : -32)
+                    XCTAssertEqual(disc.midY, face.midY)
+                    XCTAssertEqual(disc.width, 22)
+                    XCTAssertFalse(face.intersects(disc))
+                    let center = CGPoint(x: disc.midX, y: disc.midY)
+                    let gap = CGPoint(x: (face.midX + disc.midX) / 2 + (mirrored ? 2 : -2), y: face.midY)
+                    XCTAssertNil(layout.hover(at: center, in: face, revealed: false))
+                    XCTAssertNil(layout.hover(at: gap, in: face, revealed: false))
+                    XCTAssertEqual(layout.hover(at: gap, in: face, revealed: true), .gap)
+                    XCTAssertNil(layout.action(at: gap, in: face))
+                    XCTAssertEqual(layout.hover(at: center, in: face, revealed: true), .button(.skip))
+                    XCTAssertNil(layout.hover(at: .zero, in: face, revealed: true))
                     continue
                 }
                 XCTAssertEqual(disc.midX - face.midX, mirrored ? -39 : 39)
@@ -29,7 +44,7 @@ final class IslandUpdateAvailablePillTests: XCTestCase {
                 XCTAssertLessThan(labelWidth / 2, abs(disc.midX - face.midX) - disc.width / 2)
                 let overlap = CGPoint(x: disc.midX + (mirrored ? 5 : -5), y: disc.midY - 3)
                 XCTAssertTrue(IslandUpdateGeometry.contains(overlap, in: face))
-                XCTAssertEqual(layout.action(at: overlap, in: face), stage == .available ? .skip : .later)
+                XCTAssertEqual(layout.action(at: overlap, in: face), .later)
                 XCTAssertNil(layout.action(at: .init(x: disc.midX, y: disc.maxY + 1), in: face))
             }
         }

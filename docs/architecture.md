@@ -2155,14 +2155,16 @@ Idle dimming:
 Update flow (download-on-action):
   SPUUpdater (hourly, automaticallyDownloadsUpdates = FALSE) + custom
   IslandUpdateUserDriver: no Sparkle windows, everything in the island.
-  Scheduled check -> Update chip with ✕ (Not now) -> download on click
-  with a CALayer spinner (IslandUpdateSpinner; SwiftUI .repeatForever would
-  freeze during main-thread stalls) -> requested install + relaunch while idle
-  -> "Updated" indicator for 5s on the next launch (JustUpdatedIndicator,
-  one-shot marker), and the What's New window when the new version has
-  something for the person (below). A meeting recording, dictation or agent activity defers the
-  app-initiated relaunch into Ready with Restart / Later; returning to idle alone
-  never restarts it. Ready-stage Later replies .skip, cancelling the current
+  An available update appears as a 32 pt Liquid Glass button above the Edge light.
+  Hover or keyboard focus reveals × (Not now) without opening the tools.
+  Activating the arrow starts the download and replaces it in place with a
+  passive CALayer spinner (IslandUpdateSpinner) that keeps rotating during
+  main-thread stalls. When idle, Whytap installs the requested update and
+  relaunches. The next launch shows "Updated" for 5s (JustUpdatedIndicator,
+  one-shot marker) and What's New when applicable (below).
+  A meeting recording, dictation or agent activity defers the app-initiated
+  relaunch into Ready with Restart / Later. Returning to idle alone never
+  restarts it. Ready-stage Later replies .skip, cancelling the current
   installation without permanently skipping the version. The user approved
   applying a prepared, already downloaded update on ordinary application quit,
   unless Later cancelled it. Restored downloads use the same Ready actions and
@@ -2170,11 +2172,11 @@ Update flow (download-on-action):
   crashes, process kills or power loss. A final Sparkle delegate guard rechecks
   activity before an app-initiated relaunch. Feed = GitHub Releases
   (`BuildConfig.appcastURL`).
-  ✕ only hides the Update pill until the next launch: Sparkle records no
+  × hides the download button until the next launch. Sparkle records no
   skipped version and the driver keeps its held reply. The Settings footer
   shows Update (or Updating… / Restart) beside the version whenever an update
-  is known this session, also after ✕ or a Later; its click is the pill's own
-  action, a hidden update returning as the downloading pill. WHY:
+  is known this session, including after Not now or Later. Starting a hidden
+  update from Settings brings back the circle with its spinner. WHY:
   .project-docs/decisions/2026-11-21-settings-update-button.md
   What's New: `Resources/WhatsNew.json` (bundled, never fetched) lists, per
   public version, up to five things a person will notice. The first launch of
@@ -2188,9 +2190,10 @@ Update flow (download-on-action):
   the Settings footer reopens the list. The release script refuses a prod
   version without its entry (`scripts/whats-new.py check`). WHY:
   .project-docs/decisions/2026-11-24-whats-new-window.md
-  The Edge capsule and corner ✕ are independent native buttons. They use
-  measured NSWindow down/up dispatch for first mouse with the drawer open
-  or closed. The disc takes precedence in the overlap. Both actions have
+  The primary action and × are independent native buttons. They use measured
+  NSWindow down/up dispatch for first mouse with the drawer open or closed.
+  The gap between the download and close buttons passes clicks through.
+  On the Restart capsule, Later owns the overlap. Both actions have
   independent keyboard, accessibility, hover, press and focus feedback.
   Restart uses the controller's current activity check. Later stays available
   while Restart is disabled. EdgeMeetingControlPanel handles Stop separately
@@ -4503,8 +4506,8 @@ Details: `docs/hotkey.md` and
    cache (`LegacyLocalModelCleanup`, WHY:
    .project-docs/decisions/2026-10-18-legacy-model-cleanup.md). There is no
    paid gate anywhere.
-4. **Sparkle never shows a window.** Scheduled checks only show the island
-   pill; nothing downloads before the user clicks. Requested downloads may
+4. **Sparkle never shows a window.** Scheduled checks show the Edge download
+   button. A download requires explicit user action. Requested downloads may
    install and relaunch while idle. Active meeting recording, dictation or
    agent work or translation defers app-initiated relaunch; becoming idle alone does not restart
    it. Ready-stage "Later" cancels the current installation via .skip. A prepared

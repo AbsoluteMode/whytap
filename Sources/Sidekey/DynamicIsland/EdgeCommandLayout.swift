@@ -41,12 +41,15 @@ struct EdgeCommandLayout {
             x: compact.maxX - answerSize.width + (expanded ? anchor.answerOffset(compactWidth: compact.width) : 0),
             y: compact.minY - IslandFrameLayout.agentWingGap - answerSize.height,
             width: answerSize.width, height: answerSize.height)
-        let close = !row.isNull ? presentation.update?.close(in: row) ?? .null : .null
-        let group = drawer.union(row).union(answer).union(close)
+        let footprint = row.isNull ? row : presentation.update?.footprint(in: row) ?? row
+        let group = drawer.union(footprint).union(answer)
         let primary = !drawer.isNull ? drawer : (!row.isNull ? row : answer)
         var offset: CGPoint
         if group.isNull {
             offset = .zero
+        } else if presentation.update?.isIcon == true, presentation.displayedFan?.showsFullRing != true,
+                  !row.isNull, drawer.isNull, answer.isNull, wingWidth == 0 {
+            offset = Self.iconOffset(anchor: anchor, in: area, row: row, footprint: footprint, occupied: occupied)
         } else {
             let orb = anchor.orbCenter(in: area)
             let inset = presentation.boundaryInset
@@ -98,6 +101,34 @@ struct EdgeCommandLayout {
         self.drawer = place(drawer)
         self.row = place(row)
         self.answer = place(answer)
+    }
+
+    // Keep the download button and spinner in the same place. Reserve the
+    // inward close button even when hidden, so hovering never moves the icon.
+    private static func iconOffset(anchor: EdgeAnchor, in area: CGRect, row: CGRect,
+                                   footprint: CGRect, occupied: [CGRect]) -> CGPoint {
+        let orb = anchor.orbCenter(in: area)
+        let side = anchor.side
+        let inset = EdgeFanLayout.lightInset - EdgeFanLayout.lightWidth / 2
+        let bounds = area.insetBy(dx: inset, dy: inset)
+        let trigger = EdgeFanLayout.triggerRadius + 1
+        let gap = EdgeFanLayout.lightLength / 2 + IslandFrameLayout.agentWingGap
+        let x: CGFloat
+        let y: CGFloat
+        if side.horizontal {
+            x = orb.x - row.midX
+            y = side == .top ? orb.y - trigger - row.maxY : orb.y + trigger - row.minY
+        } else {
+            x = side == .left ? bounds.minX - row.minX : bounds.maxX - row.maxX
+            let fitsAbove = orb.y + gap + row.height <= bounds.maxY
+            y = fitsAbove ? orb.y + gap - row.minY : orb.y - gap - row.maxY
+        }
+        let proposed = footprint.offsetBy(dx: x, dy: y)
+        // A detached translation or caption may displace the whole group.
+        // Exclude the light's pointer target when choosing a free position.
+        let target = CGRect(x: orb.x - trigger, y: orb.y - trigger, width: 2 * trigger, height: 2 * trigger)
+        let placed = EdgePopupLayout.nearest(to: proposed, in: bounds, avoiding: occupied, ring: target)
+        return CGPoint(x: placed.minX - footprint.minX, y: placed.minY - footprint.minY)
     }
 
     private static func commandArea(in area: CGRect, anchor: EdgeAnchor,

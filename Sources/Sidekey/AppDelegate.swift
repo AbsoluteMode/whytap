@@ -146,7 +146,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var acceptsLinkRequests = false
     /// One link confirmation at a time; links arriving meanwhile are dropped.
     private var isConfirmingLinkChange = false
-    private var helpWindowController: HelpWindowController?
     private var panel: FloatingDotPanel?
     private var keybindingsHintPanel: KeybindingsHintPanel?
     /// Round 3: separate overlay panel above orb+helper hosting the
@@ -1282,9 +1281,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettings: { [weak self] in
                 self?.openSettingsWindow(tab: .features)
             },
-            openHelp: { [weak self] in
-                self?.openHelpWindow()
-            },
             openHotkeys: { [weak self] in
                 self?.openHotkeysWindowFromIsland()
             },
@@ -1748,7 +1744,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             modifiers: CarbonHotkeyMonitor.optionModifier,
             hotKeyIDValue: CarbonHotkeyMonitor.helpHotKeyID
         ) { [weak self] in
-            self?.openHelpWindow(toggles: true)
+            self?.registerIslandHotkeyActivity()
+            IslandPanel.shared.actions.openHelpCenter()
         }
         do {
             try monitor.start()
@@ -2203,17 +2200,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard atDestination else { return false }
         window.performClose(nil)
         return true
-    }
-
-    private func openHelpWindow(toggles: Bool = false) {
-        registerIslandHotkeyActivity()
-        if toggles, Self.consumeWindowHotkey(
-            helpWindowController?.window, appIsActive: NSApp.isActive, hasModalWindow: NSApp.modalWindow != nil
-        ) { return }
-        if helpWindowController == nil {
-            helpWindowController = HelpWindowController()
-        }
-        helpWindowController?.show()
     }
 
     private func openHistoryFromIsland() -> HistoryStripMode {

@@ -3767,8 +3767,10 @@ before constructing AppDelegate. A second copy offers to activate the owner and
 quits without starting permissions, providers or hotkeys. Legacy binaries launched
 later cannot honor the lease. The Settings footer shows the app name and
 display version alongside any available update. Below the divider, Whytap
-and GitHub open their websites. Help opens the built-in troubleshooting
-page with a link to the online guide. These rows appear once, above Quit.
+and GitHub open their websites. Help opens `BuildConfig.helpCenterURL` directly in the default
+browser. Settings search and the Edge shortcuts list preserve the current
+settings page and Back path. The fixed ⌥H shortcut shares Edge’s
+`openHelpCenter` action. These rows appear once, above Quit.
 Detailed build identity stays in bundle metadata.
 WHY: .project-docs/decisions/2026-10-19-one-running-copy.md
 `--installation-check` loads the packaged executable and verifies resources
@@ -4206,7 +4208,7 @@ generated from `.project-docs/agent-context.md`), `docs/architecture.md`
 `docs/decisions/` (why), `docs/specs/` and `docs/plans/` (history).
 
 After a change, update the matching place: architecture / components /
-hotkey behaviour -> this file, `docs/architecture.md` (+ `docs/hotkey.md` and a Help window row for
+hotkey behaviour -> this file, `docs/architecture.md` (+ `docs/hotkey.md` and a shortcut reference row for
 hotkeys); release flow -> `docs/build-and-release.md`; reasoning that is not
 visible in the code -> a dated decision under `docs/decisions/` plus a
 `// WHY:` anchor next to the code; product spec -> `docs/SPEC.md`. Mark the
@@ -4251,7 +4253,7 @@ monitor teardown. A rapid release and press still toggles the fan.
 New hotkeys follow `docs/hotkey.md`: `HotkeyHintView` is the only entry
 point (`KeycapView` is internal), labels are capitalised, keycaps stand side
 by side without `+`, modifiers are glyphs from `HotkeyGlyph`, and every
-hotkey gets a row in the Help window (`HelpWindowController`). All hints
+hotkey gets a row in `HotkeyReference`. All hints
 derive from `HotkeyConfiguration` (single source of truth for every surface).
 `HotkeyTapCombo` uses uppercase US English physical-key labels regardless of
 input layout, including live recording and previously saved non-English titles.

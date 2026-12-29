@@ -82,7 +82,7 @@ final class IslandHoverHotkeyTests: XCTestCase {
         XCTAssertNil(bridge.hotkeyEditor)
         XCTAssertEqual(focusRequests, [true, false])
         XCTAssertEqual(settings.shortcut, .combo(.optionD))
-        let help = HelpWindowContent.hotkeyRows(for: preferences.configuration)
+        let help = HotkeyReference.hotkeyRows(for: preferences.configuration)
         XCTAssertEqual(help.first { $0.title == "Tool — Shot" }?.contents, HotkeyTapCombo.optionD.contents)
         XCTAssertEqual(HotkeyPreferences(defaults: defaults).toolShortcuts[.screenshot], .combo(.optionD))
         let rows = try XCTUnwrap(mcp.handle("hotkeys_get", [:]).data.object?["hotkeys"]?.array)

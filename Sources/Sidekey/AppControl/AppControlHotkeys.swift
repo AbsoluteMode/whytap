@@ -131,7 +131,7 @@ struct AppControlHotkeys {
     /// one Whytap window (screenshot editor, Case prompt, History) are not
     /// hotkeys of the Mac and are not listed.
     private static let fixed: [(id: String, title: String, does: String, keys: String, display: String)] = [
-        ("help", "Help", "Open the Help window", "option+h", "⌥H"),
+        ("help", "Help", "Open the Whytap Help Center in your browser", "option+h", "⌥H"),
         ("answerEscape", "Close", "The first Escape closes the visible Agent answer", "escape", "Esc")
     ]
 

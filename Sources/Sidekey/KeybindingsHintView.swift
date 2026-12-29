@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Floating keybindings hint that rolls between the three primary
-/// system-wide hotkeys so users discover every binding without having
-/// to open the Help window.
+/// system-wide hotkeys so users discover the bindings as they work.
 ///
 /// Cycle order: `Help ⌥ H` → `Agent ⌘` → `Drop Space` → loops. One full
 /// dwell is 60s — slow enough that the chip stays stable for casual

@@ -9,9 +9,6 @@ struct SettingsProjectFooter: View {
     /// With releases to show, the version is a button that opens What's New.
     // WHY: .project-docs/decisions/2026-11-24-whats-new-window.md
     var whatsNew: WhatsNewPresenter?
-    var isHelpSelected = false
-    let openHelp: () -> Void
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -46,11 +43,10 @@ struct SettingsProjectFooter: View {
             // One link per row: three in a row truncated their labels in the
             // narrow sidebar. WHY: .project-docs/decisions/2026-11-27-footer-links-vertical.md
             VStack(alignment: .leading, spacing: 0) {
-                SettingsFooterLink(title: "Whytap", destination: .web(BuildConfig.websiteURL))
-                SettingsFooterLink(title: "GitHub", destination: .web(BuildConfig.landingURL), brand: "github")
+                SettingsFooterLink(title: "Whytap", destination: BuildConfig.websiteURL)
+                SettingsFooterLink(title: "GitHub", destination: BuildConfig.landingURL, brand: "github")
                 // Help is last, as in most macOS apps and menus (owner, 2026-11-27).
-                SettingsFooterLink(title: "Help", destination: .help(selected: isHelpSelected, open: openHelp),
-                                   symbol: "questionmark.circle")
+                SettingsFooterLink(title: "Help", destination: BuildConfig.helpCenterURL, symbol: "questionmark.circle")
             }
             .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding - 6)
         }
@@ -114,30 +110,17 @@ private struct SettingsFooterUpdateButton: View {
 private struct SettingsFooterLink: View {
     @Environment(\.colorScheme) private var colorScheme
     let title: String
-    enum Destination {
-        case web(URL)
-        case help(selected: Bool, open: () -> Void)
-    }
-    let destination: Destination
+    let destination: URL
     var brand: String?
     /// SF Symbol used instead of the brand mark / circle.
     var symbol: String?
 
     var body: some View {
-        switch destination {
-        case .web(let url):
-            Link(destination: url) { label }
-                .buttonStyle(SettingsFooterLinkStyle())
-                .help(url.absoluteString)
-                .accessibilityLabel(title)
-                .accessibilityHint("Opens \(url.absoluteString) in your browser")
-        case .help(let selected, let open):
-            Button(action: open) { label }
-                .buttonStyle(SettingsFooterLinkStyle(prominent: selected))
-                .accessibilityLabel(title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityHint("Opens troubleshooting in Settings")
-        }
+        Link(destination: destination) { label }
+            .buttonStyle(SettingsFooterLinkStyle())
+            .help(destination.absoluteString)
+            .accessibilityLabel(title)
+            .accessibilityHint("Opens \(destination.absoluteString) in your browser")
     }
 
     private var label: some View {
@@ -172,7 +155,7 @@ private struct SettingsFooterLink: View {
 }
 
 private struct SettingsFooterLinkStyle: ButtonStyle {
-    /// Accent the selected page or an available update.
+    /// Accent an available update.
     var prominent = false
 
     func makeBody(configuration: Configuration) -> some View {

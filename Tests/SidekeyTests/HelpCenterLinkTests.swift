@@ -1,16 +1,13 @@
 import XCTest
 @testable import Sidekey
 
-/// The Help Center link: one constant, reachable from the Help window, the
-/// Settings footer and the island's tool search, next to (never replacing) the
-/// whytap.ai website link. WHY: .project-docs/decisions/2026-11-26-help-center-link.md
+/// The same Help Center URL is used by Settings, Edge and ⌥H. WHY: .project-docs/decisions/2026-11-26-help-center-link.md
 @MainActor
 final class HelpCenterLinkTests: XCTestCase {
     func testHelpCenterIsTheAskPageOnTheWebsite() {
         XCTAssertEqual(BuildConfig.helpCenterURL.absoluteString, "https://whytap.ai/help/")
         XCTAssertEqual(BuildConfig.helpCenterURL.host, BuildConfig.websiteURL.host)
         XCTAssertEqual(BuildConfig.websiteURL.absoluteString, "https://whytap.ai")
-        XCTAssertEqual(HelpWindowContent.helpCenterURL, BuildConfig.helpCenterURL)
     }
 
     func testHelpToolRoutesToTheHelpCenterAndNeedsNoDrawer() {

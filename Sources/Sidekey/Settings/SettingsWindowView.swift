@@ -179,10 +179,7 @@ struct SettingsWindowView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 SettingsProjectFooter(identity: .current, updateController: AppState.shared.updateController,
-                                      whatsNew: .shared, isHelpSelected: selection.detail == .help) {
-                    selection.visit(.help)
-                    finding = false
-                }
+                                      whatsNew: .shared)
                 quitRow
             }
                 .padding(.horizontal, SettingsSidebarStyle.horizontalPadding)
@@ -199,7 +196,7 @@ struct SettingsWindowView: View {
             if case .tab(let t) = selection.highlightedTarget, t.sidebarHome == tab { return true }
             return false
         }()
-        let isSelected = selection.selectedTab.sidebarHome == tab && selection.detail != .help
+        let isSelected = selection.selectedTab.sidebarHome == tab
 
         Button {
             finding = false
@@ -404,6 +401,7 @@ final class SettingsWindowSelection: ObservableObject {
 
     func visit(_ destination: SettingsPage) {
         switch destination {
+        case .help: openURL(BuildConfig.helpCenterURL)
         case .tab(let tab): select(tab)
         case .models(let section):
             select(.apiAndModels)
@@ -420,6 +418,8 @@ final class SettingsWindowSelection: ObservableObject {
     /// Only deliberate drill-downs push history. Explicit sidebar and URL
     /// navigation never inherits a different page's parent or search string.
     func follow(_ destination: SettingsPage) {
+        // External Help leaves the current page, search and Back path untouched.
+        if destination == .help { visit(destination); return }
         let from = page
         guard from != destination else { return }
         let path = history
@@ -454,7 +454,11 @@ final class SettingsWindowSelection: ObservableObject {
     private var previousNonNotesTab: SettingsWindowTab
     private var highlightTask: Task<Void, Never>?
 
-    init(selectedTab: SettingsWindowTab = .features) {
+    private let openURL: (URL) -> Void
+
+    init(selectedTab: SettingsWindowTab = .features,
+         openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+        self.openURL = openURL
         let resolvedTab = selectedTab.resolved
         let availableTab = resolvedTab.isAvailable ? resolvedTab : SettingsWindowTab.defaultAvailable
         self.selectedTab = availableTab

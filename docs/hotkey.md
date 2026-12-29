@@ -14,7 +14,7 @@ once (a key another action uses is refused and recording stays open).
 Use **Settings → Overview** to change the Agent, Meeting Notes or Google search
 shortcuts on their own screens. Google text and voice keep the Right Option
 tap/hold split until remapped. A remapped voice shortcut uses its saved Hold or
-Toggle setting. The Help window shows the saved shortcuts and gestures.
+Toggle setting. Settings → Shortcuts shows the saved bindings.
 
 In Google voice Toggle, press once to start speaking and again to search.
 Closing the recording, switching to text or disabling Google cancels the search.
@@ -42,7 +42,7 @@ Agent and Case approval prompts take priority over the Type Helper question.
 | Case — allow for the displayed minutes, when available | <kbd>⌥</kbd> <kbd>A</kbd> |
 | Case — delete the selected projects / cancel | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 | Allow / decline an app connection | <kbd>Y</kbd> / <kbd>N</kbd> |
-| Open Whytap Hotkeys and Help | <kbd>⌥</kbd> <kbd>H</kbd> |
+| Open the [Whytap Help Center](https://whytap.ai/help/) in your browser | <kbd>⌥</kbd> <kbd>H</kbd> |
 | Google the selection / your voice | tap / hold <kbd>Right ⌥</kbd> |
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
 | Open Edge and focus search. Press again to close | Unassigned |
@@ -113,15 +113,14 @@ Modifier glyphs and their VoiceOver pronunciations live on
   records and displays `A`. Digits and punctuation use the unshifted US label
   too. `HotkeyTapCombo` resolves these labels from the hardware key code during
   recording and decoding, so existing saved Russian titles also display in
-  English without rebinding. Live recorder caps, Help, hints and VoiceOver use
+  English without rebinding. Live recorder caps, hints and VoiceOver use
   the same title; modifiers and activation behavior are unchanged.
 - **Use the standard chip by default.** The standard `HotkeyHintView`
   renders inside an `.ultraThinMaterial` capsule with a subtle
   black overlay and white border. The chip is built into
   `HotkeyHintView` itself — callers don't add their own background,
-  padding, or capsule overlay. The floating Keybindings hint, the
-  response panel close row, and every Help window row look
-  identical at the chip level for this reason. These styles opt out
+  padding, or capsule overlay. The floating Keybindings hint and
+  the response panel close row use identical chips. These styles opt out
   of the outer capsule: `.keycaps` (each cap draws its own mini
   chip) and `.bare` (loose
   glyphs, an API option with no production callsites today). Both
@@ -133,12 +132,9 @@ Modifier glyphs and their VoiceOver pronunciations live on
   On a typed Agent request, holding Option temporarily replaces Deny and Allow
   with ⌥N and ⌥Y. Use `.flat` to show filled keys without borders
   inside the second row of buttons. Releasing Option alone decides nothing.
-- **Every hotkey must appear in the Help window**
-  (`Sources/Sidekey/HelpWindowController.swift`). The Help window
-  is the canonical place where the user sees every available
-  hotkey at a glance. The Help rows are config-driven — they read
-  `configuration.dropVoiceShortcut.contents` etc. — so the Drop row
-  shows "Hold Space" automatically (no hardcoded glyph).
+- **Keep the shortcut reference in sync.** Add the action and its current
+  binding to `Sources/Sidekey/Hotkeys/HotkeyReference.swift`. Read the
+  binding from `HotkeyConfiguration`, including the gesture for voice input.
 - **Drop defaults to hold-Space but is user-rebindable.** By default Drop
   is triggered by holding the Space bar (a `CGEventTap` gesture, detected by
   `SpaceHoldMonitor` — not a Carbon `RegisterEventHotKey` combo). Its row in
@@ -148,7 +144,7 @@ Modifier glyphs and their VoiceOver pronunciations live on
   `.hold` gesture; other shortcuts keep the user's current gesture choice
   (`.hold` = release-to-stop, `.tap`/Toggle = second-tap-to-stop). The gesture
   switch is live for non-Space bindings and locked on Hold for Space. All Drop
-  hints in Help, onboarding and Edge source the caps from
+  hints in Settings and Edge source the caps from
   `configuration.dropVoiceShortcut` and the gesture word from
   `configuration.normalizedDropGesture.voiceTitle`, so a rebind propagates
   everywhere from one source of truth. The Agent Voice and
@@ -433,7 +429,8 @@ shortcut switches panels. Pinned Case, detached To-do and system dialogs keep
 their existing behavior. A temporary display level indicator becomes interactive
 on the first press. Links and Settings buttons still open the requested panel.
 
-⌥H closes the Help window when it has focus. Settings, Hotkeys and Notes
+⌥H opens the Help Center in the default browser. Help in Settings, search
+and Edge opens the same page. Settings, Hotkeys and Notes
 shortcuts close the active window on their respective home screens. A window
 in the background comes forward. A second Notes shortcut leaves the active
 note editor alone.
@@ -446,8 +443,8 @@ the Tools section provides an optional additional shortcut for the same action.
 Edge shows assigned keys beside each command title. The add control
 has its own target. VoiceOver announces the shortcut and marks the selected
 command. Record shows its primary shortcut when it has no extra binding.
-The hints and named Help rows read the same configuration.
-Unassigned tools have no hint or Help hotkey row. Conflicts use the existing
+The hints and shortcut reference read the same configuration.
+Unassigned tools have no shortcut hint. Conflicts use the existing
 physical-key model, including the fixed Help shortcut.
 If macOS cannot register a binding, its saved row shows an unavailable message
 with permission/shortcut recovery guidance.
@@ -546,14 +543,14 @@ Record is hidden in the fan. The saved order stays intact.
   enable prompt: accepting IS the opt-in (flips the capability through
   `UserPreferencesCache`, then starts the recorder in the same gesture).
   Never a silent no-op.
-- Help window row: "Meeting record" — contents come from the live
-  configuration like every other row.
+- The "Meeting record" shortcut and its hint come from the live
+  configuration like other shortcuts.
 
 ## Brightness keys
 
 The Mac's own brightness keys are not a Whytap hotkey: they have no
-`HotkeyConfiguration` binding, recorder row, `HotkeyHintView` or Help window
-row. Settings → Features → Display → Brightness keys (off by default) lets
+`HotkeyConfiguration` binding, recorder row, `HotkeyHintView` or shortcut reference
+entry. Settings → Features → Display → Brightness keys (off by default) lets
 Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
 
 - A head-insert session tap for system-defined events (needs Accessibility)
@@ -615,23 +612,16 @@ Russian keyboard layout:
   time with a «+N» badge for the rest, and each gets its own arming delay.
 - Without Accessibility the tap is not created and the prompt is answered
   by clicking. Key contents are never logged or stored (invariant #2).
-- The buttons show the keys with `HotkeyHintView` (`.keycaps`), and the Help
-  window has one row per answer (Case — allow / deny / allow for minutes).
-  The card and Help share `CaseApprovalKey.contents`. WHY: [answer keys and numeric minutes](decisions/2026-10-21-case-approval-minutes-input.md).
-
-## Canonical reference
-
-`HelpWindowController.swift` shows every existing hotkey through
-`HotkeyHintView` — read it before adding a new row to see the
-established style.
+- The buttons use `HotkeyHintView` (`.keycaps`) and `CaseApprovalKey.contents`.
+  See [answer keys and numeric minutes](decisions/2026-10-21-case-approval-minutes-input.md).
 
 ## API examples
 
 ```swift
 HotkeyHintView(label: "Quit", keys: [HotkeyGlyph.option, "Q"])  // response panel close row
 HotkeyHintView(label: "Help", keys: [HotkeyGlyph.option, "H"])  // floating Keybindings hint
-HotkeyHintView(keys: ["Space"])                                 // Drop = hold Space (Help row; title column already labels it)
-HotkeyHintView(label: "Hold", keys: [HotkeyGlyph.command])      // Help window row needing tap/hold disambiguation
+HotkeyHintView(keys: ["Space"])                                 // Drop = hold Space (the row already labels it)
+HotkeyHintView(label: "Hold", keys: [HotkeyGlyph.command])      // Distinguish hold from tap
 // Compact keycaps for a tool command
 HotkeyHintView(contents: shortcut.contents, style: .keycaps, size: .compact)
 // .bare remains for overline glyphs without per-cap chips.
@@ -651,8 +641,7 @@ This keeps a rebound shortcut in sync across every surface.
 - [ ] Surfaced via `HotkeyHintView` in every UI surface where the
       hotkey is relevant (close rows, hints, panels) — source the caps
       from `configuration.<shortcut>.contents`, not literals.
-- [ ] Added as a row in `HelpWindowController.swift` so it shows
-      up in the Help window
+- [ ] Added a row to `HotkeyReference.swift`
 - [ ] Pure-logic test for the register / unregister lifecycle
       (`Tests/SidekeyTests/CarbonHotkeyMonitorTests.swift` pattern)
 
@@ -667,7 +656,7 @@ pointer and open the toolbar. A quick second press also works before the
 hint appears. Enter copies the selection. A held key or
 double mouse click leaves the selection unchanged. Choose Scroll before
 annotating to capture a long page or wide table, then Done to edit. Local editor keys
-come from `ScreenshotEditorKeys.tools` and are included in Help.
+come from `ScreenshotEditorKeys.tools` and are included in the shortcut reference.
 A/R/O/P/T/B/N choose Arrow/Rectangle/Oval/Pen/Text/Redact/Numbered steps.
 The removed Select/crop and Highlighter tools have no local shortcuts. ⌘C copies, ⌘S downloads PNG directly into Downloads, ⌘Z undoes and ⇧⌘Z redoes using the physical Z key in either English or Russian input. The screenshot toolbar contains four shortcut buttons, each grouping its tool icon and arrow keycap inside one border:
 ↑ Redact, ← Shape, → Pen, ↓ Text by default. Drag any toolbar tool/action or

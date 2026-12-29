@@ -92,16 +92,17 @@ private struct EdgeAccessRow: View {
                 if single { Divider().frame(height: 22) }
                 shortcut
                 if catalog, let target = SettingsPage.destination(for: tool) {
+                    let hint = target == .help ? "Open the Whytap Help Center in your browser" : "Open \(target.title) settings"
                     Button { open(target) } label: {
-                        Image(systemName: "chevron.forward")
+                        Image(systemName: target == .help ? "arrow.up.right" : "chevron.forward")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(MacSettingsTheme.text2)
                             .frame(width: 27, height: 32).contentShape(Rectangle())
                     }
                     .buttonStyle(MacButtonInteractionStyle(focused: focus == .destination))
                     .focused($focus, equals: .destination)
-                    .accessibilityLabel("Open \(target.title) settings")
-                    .help("Open \(target.title) settings")
+                    .accessibilityLabel(hint)
+                    .help(hint)
                 } else if catalog {
                     Color.clear.frame(width: 27, height: 1).accessibilityHidden(true)
                 }

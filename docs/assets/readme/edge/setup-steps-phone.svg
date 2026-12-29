@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="315" height="1238" viewBox="0 0 315 1238">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+  .paper {fill:#faf9fc;stroke:#e0dfe8}
+  .plate {fill:#faf9fc}
+  .ink {stroke:#413660;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .foil {stroke:#7254b5}
+  .wash {fill:#eee9fa}
+  .tint {fill:#7c62bf}
+  .label {fill:#413660;font-weight:500}
+  .title {fill:#1f2328;font-weight:600;letter-spacing:-.45px}
+  .body {fill:#535e6d;letter-spacing:-.1px}
+  .strong {fill:#302749;font-weight:600}
+  .thread {stroke:#937fc1}
+  @media (prefers-color-scheme:dark) {
+    .paper {fill:#161720;stroke:#2b2d3e}
+    .plate {fill:#161720}
+    .ink {stroke:#e5dffa}
+    .foil {stroke:#b7a2fb}
+    .wash {fill:#2b2945}
+    .tint {fill:#a890f2}
+    .label {fill:#f0eaff}
+    .title {fill:#f0f4f8}
+    .body {fill:#b5bfcd}
+    .strong {fill:#e4ddf9}
+    .thread {stroke:#9886c7}
+  }
+</style>
+<defs>
+  <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
+    <circle cx="1" cy="1" r=".57" class="tint" opacity=".35"/>
+  </pattern>
+  <pattern id="hatch" width="2.4" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(29)">
+    <path class="foil" stroke-width=".67" d="M.3 0V3"/>
+  </pattern>
+  <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+  <mask id="mist"><ellipse cx="0" cy="0" rx="119" ry="62" fill="url(#fade)"/></mask>
+  <g id="sky" mask="url(#mist)">
+    <ellipse cx="0" cy="0" rx="118" ry="61" class="tint" opacity=".13"/>
+    <rect fill="url(#dots)" x="-119" y="-62" width="238" height="124"/>
+  </g>
+</defs>
+
+<style>
+  .cap {fill:#282239;stroke:#403560}
+  .captext {fill:#fff;font-weight:600}
+  .cue {fill:#6443bc;font-weight:600}
+  .input {fill:#fff;stroke:#dcd7ec}
+  .pointer {fill:#282239;stroke:#fff;stroke-width:1.3;stroke-linejoin:round}
+  .number {fill:#6544bb;font:600 13px ui-monospace,Menlo,monospace}
+  @media (prefers-color-scheme:dark) {
+    .cap {fill:#e8e1ff;stroke:#f2efff}
+    .captext {fill:#26203d}
+    .cue,.number {fill:#c7b6ff}
+    .input {fill:#101118;stroke:#383549}
+    .pointer {fill:#fff;stroke:#19142a}
+  }
+</style>
+<defs>
+  <path id="cursor" class="pointer" d="M0 0L3 19L7 14L11 21L15 19L11 12L18 11Z"/>
+  <path id="right" d="M-6 0H5M0 -5L5 0L0 5" stroke-width="1.6" stroke-linecap="round"
+        stroke-linejoin="round" fill="none"/>
+</defs>
+<rect x=".5" y=".5" width="314" height="1237" class="paper" rx="14"/>
+<circle cx="20" cy="35" r="11" class="wash"/>
+<text x="20" y="39.5" class="number" text-anchor="middle" font-size="13">1</text>
+<text x="38" y="40.5" class="title" text-anchor="start" font-size="16">Pick a language</text>
+<text x="38" y="63" class="body" text-anchor="start" font-size="13">Type a language or click a country</text>
+<text x="38" y="81" class="body" text-anchor="start" font-size="13">on the globe.</text>
+<g transform="translate(38 95) scale(0.81)">
+<g transform="translate(49 44)">
+  <use href="#sky" transform="scale(.65 .78)"/>
+  <g class="ink" transform="rotate(-22)">
+    <circle r="35" class="wash"/>
+    <g class="foil" stroke-width=".68"><ellipse rx="9" ry="35"/><ellipse rx="17" ry="35"/><ellipse rx="25" ry="35"/><ellipse rx="31" ry="35"/><ellipse rx="21.0" ry="4.5" cy="-28"/><ellipse rx="28.0" ry="4.5" cy="-21"/><ellipse rx="32.1" ry="4.5" cy="-14"/><ellipse rx="34.3" ry="4.5" cy="-7"/><ellipse rx="35.0" ry="4.5" cy="0"/><ellipse rx="34.3" ry="4.5" cy="7"/><ellipse rx="32.1" ry="4.5" cy="14"/><ellipse rx="28.0" ry="4.5" cy="21"/><ellipse rx="21.0" ry="4.5" cy="28"/></g>
+    <path d="M0 -39V39M-35 0H35" stroke-width=".85"/>
+    <path class="foil" d="M-34 -12C-76 9 53 28 47 3Q46 -3 33 -6" stroke-dasharray="2 3"/>
+  </g>
+  <circle cx="15" cy="-10" r="8" class="tint" opacity=".35"/>
+  <circle cx="15" cy="-10" r="4" class="tint" stroke="#fff"/>
+  <use href="#cursor" transform="translate(18 -7)"/>
+</g>
+<rect x="113" y="10" width="208" height="39" rx="19.5" class="input"/>
+<text x="129" y="35" class="strong" text-anchor="start" font-size="15">English<tspan class="cue" font-weight="400" dx="1">│</tspan></text>
+<circle cx="301" cy="29.5" r="13" class="wash"/>
+<use href="#right" x="301" y="29.5" class="foil"/>
+<text x="217" y="72" class="cue" text-anchor="middle" font-size="13.5">Auto-detect any language →</text></g>
+<path class="thread" stroke-dasharray="2 4" opacity=".65" d="M20 50V193"/>
+<path class="thread" opacity=".21" d="M38 182H297"/>
+<circle cx="20" cy="208" r="11" class="wash"/>
+<text x="20" y="212.5" class="number" text-anchor="middle" font-size="13">2</text>
+<text x="38" y="213.5" class="title" text-anchor="start" font-size="16">Set up speech</text>
+<text x="38" y="236" class="body" text-anchor="start" font-size="13">Pick one speech source. On Intel,</text>
+<text x="38" y="254" class="body" text-anchor="start" font-size="13">you start at the key field.</text>
+<g transform="translate(38 268) scale(0.81)">
+<g class="ink" transform="translate(27 29) rotate(-37)">
+  <path class="wash" d="M-2 -4H22V5H17V1H13V4H8V1H-2A11 11 0 1 1 -2 -4Z"/>
+  <circle cx="-14" cy="-2" r="3.7"/>
+  <path class="foil" d="M-1 -1.5H19M-18 5A9 9 0 0 0 -6 5"/>
+</g>
+<text x="63" y="14" class="strong" text-anchor="start" font-size="15">API keys</text>
+<rect x="63" y="22" width="258" height="31" rx="15.5" class="input"/>
+<text x="76" y="42" class="body" text-anchor="start" font-size="13.5">Paste your speech key</text>
+<rect class="cap" x="248" y="23.5" width="71" height="28" rx="14"/><text x="283.5" y="42.5" class="captext" text-anchor="middle" font-size="13.5">Return</text>
+<path class="thread" opacity=".28" d="M1 65H324M1 132H324"/>
+<g class="ink" transform="translate(13 79)">
+  <rect width="30" height="13" rx="4" class="wash"/>
+  <rect width="30" height="13" y="17" rx="4" class="wash"/>
+  <path class="foil" d="M5 6.5H12M5 23.5H12M24 6.5H25M24 23.5H25" stroke-width="2"/>
+  <use href="#cursor" transform="translate(21 21) scale(.8)"/>
+</g>
+<text x="63" y="86" class="strong" text-anchor="start" font-size="15">API keys  →  Self-hosted</text>
+<text x="63" y="105" class="body" text-anchor="start" font-size="13.5">Click the server icon below the key field.</text>
+<text x="63" y="122" class="body" text-anchor="start" font-size="13.5">Enter the base URL and model name.</text>
+<g transform="translate(30 163) scale(.49)">
+<g class="ink" transform="translate(0 -1) rotate(-7)">
+  <path class="wash" d="M-28 -36H46Q50 -36 49 -31L42 20H-40L-33 -32Q-32 -36 -28 -36Z"/>
+  <path class="plate" d="M-29 -36H43Q47 -36 46 -31L39 20H-42L-35 -31Q-34 -36 -29 -36Z"/>
+  <g transform="matrix(1 0 -.145 1 -31 -32)">
+    <rect class="wash" width="74" height="47" rx="1.7" stroke-width=".85"/>
+    <rect width="74" height="47" rx="1.7" fill="url(#hatch)" opacity=".28"/>
+    <circle cx="37" cy="22.5" r="12.8" class="foil" opacity=".28" stroke-width="5"/>
+    <circle cx="37" cy="22.5" r="12.8" stroke-width="1.8"/>
+    <path class="foil" d="M26 20A11.3 11.3 0 0 1 39 11.4M48 25A11.3 11.3 0 0 1 37 34" stroke-width=".8"/>
+  </g>
+  <path d="M-42 20H42L23 35Q21 37 18 37H-56Q-60 37 -59 33Z" class="wash"/>
+  <path d="M-59 33H20Q22 33 24 31L42 20" stroke-width=".95"/>
+  <g transform="matrix(1 0 -1.2 .72 -39 21)" class="foil" stroke-width=".7"><rect x="2" y="1" width="5.1" height="2" rx=".55"/><rect x="9" y="1" width="5.1" height="2" rx=".55"/><rect x="16" y="1" width="5.1" height="2" rx=".55"/><rect x="23" y="1" width="5.1" height="2" rx=".55"/><rect x="30" y="1" width="5.1" height="2" rx=".55"/><rect x="37" y="1" width="5.1" height="2" rx=".55"/><rect x="44" y="1" width="5.1" height="2" rx=".55"/><rect x="51" y="1" width="5.1" height="2" rx=".55"/><rect x="58" y="1" width="5.1" height="2" rx=".55"/><rect x="65" y="1" width="5.1" height="2" rx=".55"/><rect x="72" y="1" width="5.1" height="2" rx=".55"/><rect x="2" y="4.5" width="5.1" height="2" rx=".55"/><rect x="9" y="4.5" width="5.1" height="2" rx=".55"/><rect x="16" y="4.5" width="5.1" height="2" rx=".55"/><rect x="23" y="4.5" width="5.1" height="2" rx=".55"/><rect x="30" y="4.5" width="5.1" height="2" rx=".55"/><rect x="37" y="4.5" width="5.1" height="2" rx=".55"/><rect x="44" y="4.5" width="5.1" height="2" rx=".55"/><rect x="51" y="4.5" width="5.1" height="2" rx=".55"/><rect x="58" y="4.5" width="5.1" height="2" rx=".55"/><rect x="65" y="4.5" width="5.1" height="2" rx=".55"/><rect x="72" y="4.5" width="5.1" height="2" rx=".55"/><rect x="2" y="8" width="5.1" height="2" rx=".55"/><rect x="9" y="8" width="5.1" height="2" rx=".55"/><rect x="16" y="8" width="5.1" height="2" rx=".55"/><rect x="23" y="8" width="5.1" height="2" rx=".55"/><rect x="30" y="8" width="5.1" height="2" rx=".55"/><rect x="37" y="8" width="5.1" height="2" rx=".55"/><rect x="44" y="8" width="5.1" height="2" rx=".55"/><rect x="51" y="8" width="5.1" height="2" rx=".55"/><rect x="58" y="8" width="5.1" height="2" rx=".55"/><rect x="65" y="8" width="5.1" height="2" rx=".55"/><rect x="72" y="8" width="5.1" height="2" rx=".55"/></g>
+  <path d="M-27 29H-8L-12 32H-31Z" class="foil" stroke-width=".7"/>
+  <path d="M-21 34H-9" opacity=".65" stroke-width="1.2"/>
+</g></g>
+<text x="63" y="155" class="strong" text-anchor="start" font-size="15">On this Mac</text>
+<text x="161" y="155" class="cue" text-anchor="start" font-size="12.5">Apple Silicon</text>
+<text x="63" y="175" class="body" text-anchor="start" font-size="13.5">One download enables offline dictation.</text></g>
+<path class="thread" stroke-dasharray="2 4" opacity=".65" d="M20 223V447"/>
+<path class="thread" opacity=".21" d="M38 436H297"/>
+<circle cx="20" cy="462" r="11" class="wash"/>
+<text x="20" y="466.5" class="number" text-anchor="middle" font-size="13">3</text>
+<text x="38" y="467.5" class="title" text-anchor="start" font-size="16">Language model</text>
+<text x="38" y="490" class="body" text-anchor="start" font-size="13">Add a model for Smart, Edit</text>
+<text x="38" y="508" class="body" text-anchor="start" font-size="13">or meeting summaries.</text>
+<g transform="translate(38 522) scale(0.81)">
+<text x="4" y="24" class="strong" text-anchor="start" font-size="14.5">Dictation only</text>
+<text x="317" y="24" class="cue" text-anchor="end" font-size="14.5">Skip →</text>
+<use href="#cursor" transform="translate(301 26) scale(.78)"/>
+<rect class="input" x="3" y="46" width="137" height="28" rx="14"/><text x="71.5" y="65" class="strong" text-anchor="middle" font-size="13.5">Paste API key</text>
+<use href="#right" class="foil" x="160" y="60"/>
+<rect class="input" x="180" y="46" width="141" height="28" rx="14"/><text x="250.5" y="65" class="strong" text-anchor="middle" font-size="13.5">Choose model  ⌄</text>
+<text x="4" y="97" class="body" text-anchor="start" font-size="13.5">Self-hosted model? Web search is optional.</text></g>
+<path class="thread" stroke-dasharray="2 4" opacity=".65" d="M20 477V634"/>
+<path class="thread" opacity=".21" d="M38 623H297"/>
+<circle cx="20" cy="649" r="11" class="wash"/>
+<text x="20" y="653.5" class="number" text-anchor="middle" font-size="13">4</text>
+<text x="38" y="654.5" class="title" text-anchor="start" font-size="16">Allow access</text>
+<text x="38" y="677" class="body" text-anchor="start" font-size="13">Follow the macOS prompts. Enable</text>
+<text x="38" y="695" class="body" text-anchor="start" font-size="13">Input Monitoring only if asked.</text>
+<g transform="translate(38 709) scale(0.81)">
+<g class="ink" transform="translate(5 7)">
+  <rect x="0" y="1" width="30" height="20" rx="4" class="wash"/>
+  <path d="M5 7H26M5 11H26" stroke-dasharray="1 4" stroke-width="1.8"/>
+  <path class="foil" d="M10 16H20" stroke-width="1.8"/>
+</g>
+<text x="50" y="24" class="strong" text-anchor="start" font-size="15">Keyboard control</text>
+<rect class="cap" x="241" y="4" width="79" height="28" rx="14"/><text x="280.5" y="23" class="captext" text-anchor="middle" font-size="13.5">Allow</text>
+<g transform="translate(20 58) scale(.35)">
+<g class="ink" transform="translate(0 1)">
+  <ellipse cx="0" cy="39" rx="19" ry="4.8" class="wash"/>
+  <ellipse cx="0" cy="36" rx="19" ry="4.8" class="plate"/>
+  <path class="wash" d="M-3 21V36Q0 38 3 36V21Z"/>
+  <path class="foil" d="M1 25V35" stroke-width=".72"/>
+  <path class="plate" d="M-24 -8V0A24 24 0 0 0 24 0V-8H20V0A20 20 0 0 1 -20 0V-8Z"/>
+  <path class="foil" d="M-22 0A22 22 0 0 0 22 0" stroke-width=".6"/>
+  <path d="M-25 -5H25" stroke-width="2"/>
+  <g transform="rotate(-14 0 -5)">
+    <rect x="-16" y="-42" width="32" height="57" rx="16" class="wash"/>
+    <g class="foil" stroke-width=".64"><path d="M0 -42C-14 -42 -14 -30 -14 -24V-10"/><path d="M0 -42C-12 -42 -12 -30 -12 -24V-10"/><path d="M0 -42C-10 -42 -10 -30 -10 -24V-10"/><path d="M0 -42C-8 -42 -8 -30 -8 -24V-10"/><path d="M0 -42C-6 -42 -6 -30 -6 -24V-10"/><path d="M0 -42C-4 -42 -4 -30 -4 -24V-10"/><path d="M0 -42C-2 -42 -2 -30 -2 -24V-10"/><path d="M0 -42C0 -42 0 -30 0 -24V-10"/><path d="M0 -42C2 -42 2 -30 2 -24V-10"/><path d="M0 -42C4 -42 4 -30 4 -24V-10"/><path d="M0 -42C6 -42 6 -30 6 -24V-10"/><path d="M0 -42C8 -42 8 -30 8 -24V-10"/><path d="M0 -42C10 -42 10 -30 10 -24V-10"/><path d="M0 -42C12 -42 12 -30 12 -24V-10"/><path d="M0 -42C14 -42 14 -30 14 -24V-10"/>
+      <path d="M-16 -15H16M-16 -19H16M-16 -23H16M-15 -27H15M-15 -31H15M-13 -35H13M-9 -39H9"/>
+    </g>
+    <path class="plate" d="M-16 -10H16V-1A16 16 0 0 1 -16 -1Z"/>
+    <path d="M-16 -7H16M-16 -2H16" stroke-width=".82"/>
+    <circle cx="0" cy="5.7" r="3.1" class="foil"/>
+    <path d="M-13 0Q-13 6 -7 10M13 0Q13 6 7 10" stroke-width=".68"/>
+  </g>
+  <path d="M-26 -8V-2M26 -8V-2" stroke-width="2.3"/>
+</g></g>
+<text x="50" y="64" class="strong" text-anchor="start" font-size="15">Microphone</text>
+<rect class="cap" x="241" y="44" width="79" height="28" rx="14"/><text x="280.5" y="63" class="captext" text-anchor="middle" font-size="13.5">Allow</text>
+<g class="ink" transform="translate(6 87)">
+  <rect width="28" height="18" rx="3" class="wash"/>
+  <path d="M14 18V23M8 23H20"/>
+</g>
+<text x="50" y="104" class="body" text-anchor="start" font-size="14">Screen &amp; system audio</text>
+<text x="317" y="104" class="cue" text-anchor="end" font-size="13.5">Skip for now →</text></g>
+<path class="thread" stroke-dasharray="2 4" opacity=".65" d="M20 664V829"/>
+<path class="thread" opacity=".21" d="M38 818H297"/>
+<circle cx="20" cy="844" r="11" class="wash"/>
+<text x="20" y="848.5" class="number" text-anchor="middle" font-size="13">5</text>
+<text x="38" y="849.5" class="title" text-anchor="start" font-size="16">Try Drop</text>
+<text x="38" y="872" class="body" text-anchor="start" font-size="13">Click the test field. Hold Space to</text>
+<text x="38" y="890" class="body" text-anchor="start" font-size="13">dictate, then release to insert text.</text>
+<g transform="translate(38 904) scale(0.81)">
+<rect class="input" x="1" y="1" width="323" height="91" rx="13"/>
+<text x="15" y="27" class="body" text-anchor="start" font-size="14">Hold</text>
+<rect x="52" y="11" width="59" height="23" rx="5" class="wash"/>
+<path d="M54 33H109" class="foil"/>
+<text x="81" y="27" class="strong" text-anchor="middle" font-size="13.5">Space</text>
+<text x="119" y="27" class="body" text-anchor="start" font-size="14">and speak</text>
+<g fill="none" stroke-width=".94" class="foil"><path d="M230 22C247 22 250 18 263 18S283 30 295 30S303 22 313 22"/><path d="M230 22C247 22 250 20 263 20S283 26 295 26S303 22 313 22"/><path d="M230 22C247 22 250 22 263 22S283 22 295 22S303 22 313 22"/><path d="M230 22C247 22 250 24 263 24S283 18 295 18S303 22 313 22"/><path d="M230 22C247 22 250 26 263 26S283 14 295 14S303 22 313 22"/></g>
+<path class="thread" opacity=".27" d="M1 44H324"/>
+<text x="15" y="74" class="label" text-anchor="start" font-size="16">Let’s meet at three.<tspan class="cue" font-weight="400" dx="1">│</tspan></text></g>
+<path class="thread" stroke-dasharray="2 4" opacity=".65" d="M20 859V1007"/>
+<path class="thread" opacity=".21" d="M38 996H297"/>
+<circle cx="20" cy="1022" r="11" class="wash"/>
+<text x="20" y="1026.5" class="number" text-anchor="middle" font-size="13">6</text>
+<text x="38" y="1027.5" class="title" text-anchor="start" font-size="16">Find your tools</text>
+<text x="38" y="1050" class="body" text-anchor="start" font-size="13">Hover over the light at the edge.</text>
+<text x="38" y="1068" class="body" text-anchor="start" font-size="13">Click + to choose your tools.</text>
+<g transform="translate(38 1082) scale(0.81)">
+<g class="ink" transform="translate(7 2)">
+  <path class="wash" d="M0 40V10Q0 1 9 1H308Q317 1 317 10V40Z"/>
+  <path class="thread" d="M20 40V14H296V40" opacity=".38"/>
+  <rect x="278" y="21" width="47" height="25" rx="12.5" class="plate"/>
+  <circle cx="311" cy="33.5" r="7" class="foil"/>
+  <path class="foil" d="M287 33.5h10M292 28.5v10" stroke-width="1.7"/>
+  <use href="#cursor" transform="translate(294 36) scale(.82)"/>
+</g>
+<text x="43" y="35" class="strong" text-anchor="start" font-size="15">Tools at the edge</text>
+<rect class="input" x="7" y="60" width="123" height="28" rx="14"/><text x="68.5" y="79" class="strong" text-anchor="middle" font-size="13.5">Continue  →</text>
+<path class="thread" d="M141 74H181" stroke-dasharray="2 3"/>
+<use href="#right" class="foil" x="181" y="74"/>
+<rect class="cap" x="202" y="60" width="116" height="28" rx="14"/><text x="260.0" y="79" class="captext" text-anchor="middle" font-size="13.5">Finish  ✓</text></g>
+<path class="thread" opacity=".32" d="M1 1173H314"/>
+<text x="157.5" y="1197" class="strong" text-anchor="middle" font-size="13.5">Settings  →  Features</text><text x="157.5" y="1219" class="body" text-anchor="middle" font-size="12.4">Drop → Edit     ·     Agent     ·     Type Helper</text>
+</svg>

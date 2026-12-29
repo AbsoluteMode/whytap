@@ -42,11 +42,12 @@ brew install absolutemode/tap/whytap
 </picture>
 
 <details>
-<summary>More setup options</summary>
+<summary>Step-by-step setup</summary>
 
-- In [setup](docs/install.md#first-launch), choose your language or use automatic detection. For your own speech server, select **API keys**.
-- You can skip the text model for basic dictation. Smart, Edit and meeting summaries need one.
-- Enable [Edit](docs/privacy.md#edit-with-a-second-drop), [Agent](docs/agent.md#connect) or Type Helper in **Settings → Features**.
+<picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/setup-steps-phone.svg">
+  <img src="docs/assets/readme/edge/setup-steps-wide.svg" width="100%" alt="1. Pick a language. Type a language or click a country on the globe. If available, Auto-detect any language lets Whytap choose for you. 2. Set up speech. Pick one speech source. On Intel, you start at the key field. Choose API keys, paste your speech key and press Return. For your own server, choose Self-hosted under the key field, enter the base URL, optional key and transcription model. On Apple Silicon, On this Mac downloads the model for offline speech. 3. Language model. Add a model for Smart, Edit or meeting summaries. Choose Skip for basic dictation. Otherwise, paste a key and choose a model. Web search after a self-hosted model is optional. 4. Allow access. Follow the macOS prompts. Enable Input Monitoring only if asked. Allow Keyboard control and Microphone. For dictation you can skip screen and system audio access. 5. Try Drop. Click the test field. Hold Space to dictate, then release to insert text. Once the text appears, choose Continue. 6. Find your tools. Hover over the light at the edge. Click + to choose your tools. Choose Continue, then Finish. In Settings under Features, you can enable Edit in Drop, Agent or Type Helper.">
+</picture>
 
 </details>
 

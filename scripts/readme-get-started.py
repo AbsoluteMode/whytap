@@ -224,6 +224,216 @@ def install_row(dmg, compact):
 """
 
 
+# Each diagram shows the part of the first-launch screen that the reader uses.
+# WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
+# Titles and captions are shared with the accessible description in the README.
+WALKTHROUGH = (
+    ("Pick a language", ("Type a language or click a country", "on the globe."),
+     "If available, Auto-detect any language lets Whytap choose for you."),
+    ("Set up speech", ("Pick one speech source. On Intel,", "you start at the key field."),
+     "Choose API keys, paste your speech key and press Return. For your own server, choose "
+     "Self-hosted under the key field, enter the base URL, optional key and transcription model. "
+     "On Apple Silicon, On this Mac downloads the model for offline speech."),
+    ("Language model", ("Add a model for Smart, Edit", "or meeting summaries."),
+     "Choose Skip for basic dictation. Otherwise, paste a key and choose a model. "
+     "Web search after a self-hosted model is optional."),
+    ("Allow access", ("Follow the macOS prompts. Enable", "Input Monitoring only if asked."),
+     "Allow Keyboard control and Microphone. For dictation you can skip screen and system audio access."),
+    ("Try Drop", ("Click the test field. Hold Space to", "dictate, then release to insert text."),
+     "Once the text appears, choose Continue."),
+    ("Find your tools", ("Hover over the light at the edge.", "Click + to choose your tools."),
+     "Choose Continue, then Finish. In Settings under Features, you can enable Edit in Drop, Agent or Type Helper."),
+)
+
+WALK_STYLE = """
+<style>
+  .cap {fill:#282239;stroke:#403560}
+  .captext {fill:#fff;font-weight:600}
+  .cue {fill:#6443bc;font-weight:600}
+  .input {fill:#fff;stroke:#dcd7ec}
+  .pointer {fill:#282239;stroke:#fff;stroke-width:1.3;stroke-linejoin:round}
+  .number {fill:#6544bb;font:600 13px ui-monospace,Menlo,monospace}
+  @media (prefers-color-scheme:dark) {
+    .cap {fill:#e8e1ff;stroke:#f2efff}
+    .captext {fill:#26203d}
+    .cue,.number {fill:#c7b6ff}
+    .input {fill:#101118;stroke:#383549}
+    .pointer {fill:#fff;stroke:#19142a}
+  }
+</style>
+<defs>
+  <path id="cursor" class="pointer" d="M0 0L3 19L7 14L11 21L15 19L11 12L18 11Z"/>
+  <path id="right" d="M-6 0H5M0 -5L5 0L0 5" stroke-width="1.6" stroke-linecap="round"
+        stroke-linejoin="round" fill="none"/>
+</defs>"""
+
+
+def label(x, y, value, style="body", size=14, anchor="start", *, caret=False):
+    cursor = '<tspan class="cue" font-weight="400" dx="1">│</tspan>' if caret else ""
+    return (f'<text x="{x}" y="{y}" class="{style}" text-anchor="{anchor}" '
+            f'font-size="{size}">{escape(value)}{cursor}</text>')
+
+
+def pill(x, y, w, value, primary=False):
+    bg, ink = ("cap", "captext") if primary else ("input", "strong")
+    return (f'<rect class="{bg}" x="{x}" y="{y}" width="{w}" height="28" rx="14"/>'
+            + label(x+w/2, y+19, value, ink, 13.5, "middle"))
+
+
+def language_scene():
+    meridians = "".join(f'<ellipse rx="{r}" ry="35"/>' for r in (9, 17, 25, 31))
+    parallels = "".join(f'<ellipse rx="{(35**2-y**2)**.5:.1f}" ry="4.5" cy="{y}"/>'
+                        for y in range(-28, 29, 7))
+    return f"""
+<g transform="translate(49 44)">
+  <use href="#sky" transform="scale(.65 .78)"/>
+  <g class="ink" transform="rotate(-22)">
+    <circle r="35" class="wash"/>
+    <g class="foil" stroke-width=".68">{meridians}{parallels}</g>
+    <path d="M0 -39V39M-35 0H35" stroke-width=".85"/>
+    <path class="foil" d="M-34 -12C-76 9 53 28 47 3Q46 -3 33 -6" stroke-dasharray="2 3"/>
+  </g>
+  <circle cx="15" cy="-10" r="8" class="tint" opacity=".35"/>
+  <circle cx="15" cy="-10" r="4" class="tint" stroke="#fff"/>
+  <use href="#cursor" transform="translate(18 -7)"/>
+</g>
+<rect x="113" y="10" width="208" height="39" rx="19.5" class="input"/>
+{label(129, 35, 'English', 'strong', 15, caret=True)}
+<circle cx="301" cy="29.5" r="13" class="wash"/>
+<use href="#right" x="301" y="29.5" class="foil"/>
+{label(217, 72, 'Auto-detect any language →', 'cue', 13.5, 'middle')}"""
+
+
+def speech_scene():
+    return f"""
+<g class="ink" transform="translate(27 29) rotate(-37)">
+  <path class="wash" d="M-2 -4H22V5H17V1H13V4H8V1H-2A11 11 0 1 1 -2 -4Z"/>
+  <circle cx="-14" cy="-2" r="3.7"/>
+  <path class="foil" d="M-1 -1.5H19M-18 5A9 9 0 0 0 -6 5"/>
+</g>
+{label(63, 14, 'API keys', 'strong', 15)}
+<rect x="63" y="22" width="258" height="31" rx="15.5" class="input"/>
+{label(76, 42, 'Paste your speech key', 'body', 13.5)}
+{pill(248, 23.5, 71, 'Return', True)}
+<path class="thread" opacity=".28" d="M1 65H324M1 132H324"/>
+<g class="ink" transform="translate(13 79)">
+  <rect width="30" height="13" rx="4" class="wash"/>
+  <rect width="30" height="13" y="17" rx="4" class="wash"/>
+  <path class="foil" d="M5 6.5H12M5 23.5H12M24 6.5H25M24 23.5H25" stroke-width="2"/>
+  <use href="#cursor" transform="translate(21 21) scale(.8)"/>
+</g>
+{label(63, 86, 'API keys  →  Self-hosted', 'strong', 15)}
+{label(63, 105, 'Click the server icon below the key field.', 'body', 13.5)}
+{label(63, 122, 'Enter the base URL and model name.', 'body', 13.5)}
+<g transform="translate(30 163) scale(.49)">{laptop()}</g>
+{label(63, 155, 'On this Mac', 'strong', 15)}
+{label(161, 155, 'Apple Silicon', 'cue', 12.5)}
+{label(63, 175, 'One download enables offline dictation.', 'body', 13.5)}"""
+
+
+def model_scene():
+    return f"""
+{label(4, 24, 'Dictation only', 'strong', 14.5)}
+{label(317, 24, 'Skip →', 'cue', 14.5, 'end')}
+<use href="#cursor" transform="translate(301 26) scale(.78)"/>
+{pill(3, 46, 137, 'Paste API key')}
+<use href="#right" class="foil" x="160" y="60"/>
+{pill(180, 46, 141, 'Choose model  ⌄')}
+{label(4, 97, 'Self-hosted model? Web search is optional.', 'body', 13.5)}"""
+
+
+def access_scene():
+    return f"""
+<g class="ink" transform="translate(5 7)">
+  <rect x="0" y="1" width="30" height="20" rx="4" class="wash"/>
+  <path d="M5 7H26M5 11H26" stroke-dasharray="1 4" stroke-width="1.8"/>
+  <path class="foil" d="M10 16H20" stroke-width="1.8"/>
+</g>
+{label(50, 24, 'Keyboard control', 'strong', 15)}
+{pill(241, 4, 79, 'Allow', True)}
+<g transform="translate(20 58) scale(.35)">{microphone()}</g>
+{label(50, 64, 'Microphone', 'strong', 15)}
+{pill(241, 44, 79, 'Allow', True)}
+<g class="ink" transform="translate(6 87)">
+  <rect width="28" height="18" rx="3" class="wash"/>
+  <path d="M14 18V23M8 23H20"/>
+</g>
+{label(50, 104, 'Screen & system audio', 'body', 14)}
+{label(317, 104, 'Skip for now →', 'cue', 13.5, 'end')}"""
+
+
+def drop_scene():
+    wave = "".join(f'<path d="M230 22C247 22 250 {22+n} 263 {22+n}S283 {22-2*n} 295 {22-2*n}S303 22 313 22"/>'
+                   for n in range(-4, 6, 2))
+    return f"""
+<rect class="input" x="1" y="1" width="323" height="91" rx="13"/>
+{label(15, 27, 'Hold')}
+<rect x="52" y="11" width="59" height="23" rx="5" class="wash"/>
+<path d="M54 33H109" class="foil"/>
+{label(81, 27, 'Space', 'strong', 13.5, 'middle')}
+{label(119, 27, 'and speak')}
+<g fill="none" stroke-width=".94" class="foil">{wave}</g>
+<path class="thread" opacity=".27" d="M1 44H324"/>
+{label(15, 74, 'Let’s meet at three.', 'label', 16, caret=True)}"""
+
+
+def tools_scene():
+    return f"""
+<g class="ink" transform="translate(7 2)">
+  <path class="wash" d="M0 40V10Q0 1 9 1H308Q317 1 317 10V40Z"/>
+  <path class="thread" d="M20 40V14H296V40" opacity=".38"/>
+  <rect x="278" y="21" width="47" height="25" rx="12.5" class="plate"/>
+  <circle cx="311" cy="33.5" r="7" class="foil"/>
+  <path class="foil" d="M287 33.5h10M292 28.5v10" stroke-width="1.7"/>
+  <use href="#cursor" transform="translate(294 36) scale(.82)"/>
+</g>
+{label(43, 35, 'Tools at the edge', 'strong', 15)}
+{pill(7, 60, 123, 'Continue  →')}
+<path class="thread" d="M141 74H181" stroke-dasharray="2 3"/>
+<use href="#right" class="foil" x="181" y="74"/>
+{pill(202, 60, 116, 'Finish  ✓', True)}"""
+
+
+def walkthrough(compact):
+    # On phones the controls follow the instruction. On desktop they sit beside it.
+    width = 315 if compact else 690
+    x, rail = (38, 20) if compact else (60, 32)
+    scenes = [(language_scene, 88), (speech_scene, 188), (model_scene, 105),
+              (access_scene, 115), (drop_scene, 94), (tools_scene, 92)]
+    pieces = []
+    top = 9
+    last = None
+    for i, ((title, lines, _), (scene, h)) in enumerate(zip(WALKTHROUGH, scenes), 1):
+        scale = .81 if compact else 1
+        height = round(102 + h * scale) if compact else h + 38
+        origin = top + 26
+        if last is not None:
+            pieces.append(f'<path class="thread" stroke-dasharray="2 4" opacity=".65" '
+                          f'd="M{rail} {last+15}V{origin-15}"/>')
+            pieces.append(f'<path class="thread" opacity=".21" d="M{x} {top}H{width-18}"/>')
+        pieces.append(f'<circle cx="{rail}" cy="{origin}" r="{11 if compact else 14}" class="wash"/>')
+        pieces.append(label(rail, origin+4.5, str(i), "number", 13, "middle"))
+        pieces.append(label(x, origin+5.5, title, "title", 16 if compact else 18))
+        for n, line in enumerate(lines):
+            pieces.append(label(x, origin+28+n*18, line, "body", 13 if compact else 14.2))
+        dx, dy = (x, top+86) if compact else (340, top+19)
+        pieces.append(f'<g transform="translate({dx} {dy}) scale({scale})">{scene()}</g>')
+        last = origin
+        top += height
+    if compact:
+        footer = (label(157.5, top+24, "Settings  →  Features", "strong", 13.5, "middle") +
+                  label(157.5, top+46, "Drop → Edit     ·     Agent     ·     Type Helper", "body", 12.4, "middle"))
+    else:
+        footer = (label(x, top+29, "Settings  →  Features", "strong", 14) +
+                  label(665, top+29, "Drop → Edit     ·     Agent     ·     Type Helper", "body", 14, "end"))
+    height = top + (65 if compact else 49)
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+             f'viewBox="0 0 {width} {height}">', DEFS, WALK_STYLE,
+             f'<rect x=".5" y=".5" width="{width-1}" height="{height-1}" class="paper" rx="14"/>',
+             *pieces, f'<path class="thread" opacity=".32" d="M1 {top}H{width-1}"/>', footer, "</svg>"]
+    return "\n".join(parts) + "\n"
+
+
 def picture(name, alt):
     return f"""<picture>
   <source media="{COMPACT}" srcset="{ART}/{name}-phone.svg">
@@ -237,18 +447,23 @@ def files():
         yield ART / f"download-dmg-{layout}.svg", install_row(dmg=True, compact=compact)
         yield ART / f"homebrew-label-{layout}.svg", install_row(dmg=False, compact=compact)
         yield ART / f"start-{layout}.svg", guide(compact)
+        yield ART / f"setup-steps-{layout}.svg", walkthrough(compact)
+    caption = " ".join(f"{i}. {title}. {' '.join(lines)} {description}"
+                       for i, (title, lines, description) in enumerate(WALKTHROUGH, 1))
     alt = " ".join(f"{title}. {' '.join(lines)}" for title, lines in STEPS).replace("*", "")
     path = Path("README.md")
     text = (ROOT / path).read_text()
     heading = text.index("## Get started\n")
     boundary = text.index("\n## ", heading)
     start = text.index("\n\n", heading, boundary) + 2
-    end = text.index("<details>", start, boundary)
+    end = text.index("</details>", start, boundary) + len("</details>")
     dmg = picture("download-dmg", "Download the DMG. Open it and drag Whytap to Applications.")
     button = f'<p align="center">\n<a href="{DMG_URL}">{dmg}</a>\n</p>'
     command = "```sh\nbrew install absolutemode/tap/whytap\n```"
-    block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command, picture("start", alt)))
-    yield path, text[:start] + block + "\n\n" + text[end:]
+    details = ("<details>\n<summary>Step-by-step setup</summary>\n\n"
+               + picture("setup-steps", caption) + "\n\n</details>")
+    block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command, picture("start", alt), details))
+    yield path, text[:start] + block + text[end:]
 
 
 if __name__ == "__main__":

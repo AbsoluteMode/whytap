@@ -6,14 +6,14 @@ struct EdgePositionPreview: View {
     @ObservedObject var preferences: EdgeFanPreferences
     @ObservedObject var store: HoverLayoutStore
     let mode: TranscriptionMode
-    @State private var dragStart: EdgePanelPosition?
-    @State private var draft: EdgePanelPosition?
+    @State private var dragStart: EdgeAnchor?
+    @State private var draft: EdgeAnchor?
     @State private var cancelled = false
     @State private var hovering = false
     @GestureState private var dragging = false
     @FocusState private var focused: Bool
 
-    private var position: EdgePanelPosition { draft ?? EdgePanelPosition(preferences.edge) }
+    private var position: CGPoint { (draft ?? preferences.edge).previewPosition }
     private var columns: Int {
         switch store.edgeTools.count {
         case 0...1: return 1
@@ -50,10 +50,10 @@ struct EdgePositionPreview: View {
                             guard !dragging, key.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
                             let step: CGFloat = key.modifiers.contains(.shift) ? 0.10 : 0.02
                             switch key.key {
-                            case .leftArrow: nudge(-step, 0)
-                            case .rightArrow: nudge(step, 0)
-                            case .upArrow: nudge(0, step)
-                            case .downArrow: nudge(0, -step)
+                            case .leftArrow: nudge(.left, step: step)
+                            case .rightArrow: nudge(.right, step: step)
+                            case .upArrow: nudge(.top, step: step)
+                            case .downArrow: nudge(.bottom, step: step)
                             default: return .ignored
                             }
                             return .handled
@@ -63,16 +63,16 @@ struct EdgePositionPreview: View {
                         .accessibilityLabel("Move Edge tools")
                         .accessibilityValue("\(Int((position.x * 100).rounded()))% from left, \(Int(((1 - position.y) * 100).rounded()))% from top")
                         .accessibilityHint("Use the arrow keys. Hold Shift for larger steps. Escape cancels a drag.")
-                        .accessibilityAction(named: "Move left") { nudge(-0.02, 0) }
-                        .accessibilityAction(named: "Move right") { nudge(0.02, 0) }
-                        .accessibilityAction(named: "Move up") { nudge(0, 0.02) }
-                        .accessibilityAction(named: "Move down") { nudge(0, -0.02) }
+                        .accessibilityAction(named: "Move left") { nudge(.left) }
+                        .accessibilityAction(named: "Move right") { nudge(.right) }
+                        .accessibilityAction(named: "Move up") { nudge(.top) }
+                        .accessibilityAction(named: "Move down") { nudge(.bottom) }
                         .offset(x: 10 + position.x * travel.width, y: 16 + (1 - position.y) * travel.height)
                 }
                 .coordinateSpace(name: "edge-desktop")
             }
             .frame(width: 356, height: 182)
-            Text("Drag the panel by either side to move it.")
+            Text("Drag either side of the panel to a screen edge.")
                 .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
         }
         .frame(maxWidth: .infinity)
@@ -84,8 +84,8 @@ struct EdgePositionPreview: View {
         }
     }
 
-    private func nudge(_ dx: CGFloat, _ dy: CGFloat) {
-        preferences.set(position.offset(dx: dx, dy: dy).anchor)
+    private func nudge(_ direction: IslandPosition, step: CGFloat = 0.02) {
+        preferences.set(preferences.edge.nudged(toward: direction, step: step))
     }
 
     private func clearDrag() {
@@ -98,16 +98,14 @@ struct EdgePositionPreview: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("edge-desktop"))
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
-                if dragStart == nil { dragStart = position; focused = true }
+                if dragStart == nil { dragStart = preferences.edge; focused = true }
                 guard !cancelled else { return }
-                draft = dragStart?.moved(by: CGSize(width: value.translation.width, height: -value.translation.height),
-                                         travel: travel)
+                draft = dragStart?.draggedInPreview(by: value.translation, travel: travel)
             }
             .onEnded { value in
                 defer { clearDrag() }
                 guard !cancelled, let dragStart, hypot(value.translation.width, value.translation.height) >= 2 else { return }
-                preferences.set(dragStart.moved(by: CGSize(width: value.translation.width, height: -value.translation.height),
-                                                 travel: travel).anchor)
+                preferences.set(dragStart.draggedInPreview(by: value.translation, travel: travel))
             }
     }
 
@@ -160,5 +158,18 @@ struct EdgePositionPreview: View {
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(white: 0.08), lineWidth: 5) }
         .shadow(color: .black.opacity(0.15), radius: 8, y: 5)
         .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+private struct EdgeMoveGrip: View {
+    let hovered: Bool
+    let pressed: Bool
+
+    var body: some View {
+        Capsule().fill(.white.opacity(pressed ? 1 : hovered ? 0.95 : 0.72))
+            .frame(width: pressed ? 5 : hovered ? 4 : 3, height: 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black.opacity(pressed ? 0.75 : hovered ? 0.6 : 0.35), in: Capsule())
+            .contentShape(Rectangle())
     }
 }

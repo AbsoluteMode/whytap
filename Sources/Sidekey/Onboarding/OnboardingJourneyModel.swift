@@ -197,7 +197,7 @@ struct OnboardingAcceptance: Equatable {
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 @MainActor
 final class OnboardingJourneyModel: ObservableObject {
-    @Published private(set) var step: OnboardingStep {
+    @Published private(set) var step: OnboardingStep = .language {
         didSet { resumeDefaults?.set(step.rawValue, forKey: OnboardingLaunch.stepKey) }
     }
     /// Where the shown step is kept for a relaunch; nil in tests and the preview.
@@ -273,11 +273,10 @@ final class OnboardingJourneyModel: ObservableObject {
     private let pause: (TimeInterval) async -> Void
     private var sourceMove: Task<Void, Never>?
     /// The Tavily search key, saved the way Settings -> API keys saves it.
-    let tavily: TavilySettings
-    /// The person's shortcuts, Toolbox and Agent switch for the tour steps.
+    private var suppliedSearch: TavilySettings?
+    lazy var tavily = suppliedSearch ?? models.makeTavilySettings()
     let hotkeys: HotkeyPreferences
-    let toolbox: HoverLayoutStore
-    let agentEnabled: () -> Bool
+    let edgePlacement: EdgeFanPreferences
     /// The standalone preview: nothing asks macOS, a button stands in for Drop.
     let isPreview: Bool
     private let requests: OnboardingPermissionRequests?
@@ -287,6 +286,8 @@ final class OnboardingJourneyModel: ObservableObject {
     let dropStandIn: OnboardingDropStandIn?
     /// How long the take that reached the try field took, from the press.
     @Published private(set) var tryDropSeconds: Double?
+    // Only in memory for Back. Never written to the saved journey.
+    var lastDropText: String?
     private var tryCheck: Task<Void, Never>?
     /// The quiet after a take ends before Try Drop says nothing arrived.
     static let tryQuiet: TimeInterval = 1.2
@@ -327,8 +328,7 @@ final class OnboardingJourneyModel: ObservableObject {
         dwellWait: ((TimeInterval) async -> Void)? = nil,
         tavily: TavilySettings? = nil,
         hotkeys: HotkeyPreferences? = nil,
-        toolbox: HoverLayoutStore? = nil,
-        agentEnabled: (() -> Bool)? = nil,
+        edgePlacement: EdgeFanPreferences? = nil,
         requests: OnboardingPermissionRequests? = nil,
         voice: OnboardingVoiceSignal? = nil,
         dropStandIn: OnboardingDropStandIn? = nil,
@@ -362,11 +362,9 @@ final class OnboardingJourneyModel: ObservableObject {
         pause = dwellWait ?? { seconds in try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
         language = preferences.selectedLanguage
         languageVariant = preferences.selectedLanguageVariant
-        let tavily = tavily ?? models.makeTavilySettings()
-        self.tavily = tavily
+        self.suppliedSearch = tavily
         self.hotkeys = hotkeys ?? .shared
-        self.toolbox = toolbox ?? .shared
-        self.agentEnabled = agentEnabled ?? { UserPreferencesCache.shared.currentAgentEnabled }
+        self.edgePlacement = edgePlacement ?? .shared
         self.requests = requests
         self.isPreview = isPreview
         self.voice = voice ?? OnboardingVoiceSignal(appState: isPreview ? nil : .shared)
@@ -377,24 +375,20 @@ final class OnboardingJourneyModel: ObservableObject {
         var start = OnboardingStart()
         start.speechReady = dropSpeech.isReady
         start.llmReady = llm.map { $0.choice != nil || $0.isMixed } ?? false
-        start.searchReady = tavily.configured
         start.languageChosen = preferences.selectedLanguage != nil
         start.keyboardGranted = permissions.keyboardUsable
         start.microphoneGranted = snapshot.microphoneGranted
-        start.screenRecordingGranted = permissions.screenRecordingGranted
-        start.systemAudioPending = asksSystemAudio && !(resumeDefaults?.bool(forKey: Self.systemAudioAskedKey) ?? false)
         start.onDeviceSupported = supportsOnDevice
         self.start = start
         var progress = OnboardingProgress()
-        if case .server? = llm?.choice?.account { progress.languageModelSelfHosted = true }
+        let saved = resumeDefaults?.string(forKey: OnboardingLaunch.stepKey)
+        if saved == OnboardingStep.speechKey.rawValue { progress.source = .yourKey }
         progress.needsInputMonitoring = !permissions.settingsOnly && permissions.dropHotkeyStatus == .inputMonitoringRequired
         let pending = PendingOnboardingSpeech.resume(in: resumeDefaults, models: models, supported: supportsOnDevice)
         let local = start.speechReady && models.currentRoute(for: .drop(dropSpeech.mode()))?.account == .thisMac
         if pending != nil || local { progress.source = .onThisMac }
         progress.speechExpected = start.speechReady || pending != nil
         self.progress = progress
-        step = OnboardingLaunch.resumedStep(saved: resumeDefaults?.string(forKey: OnboardingLaunch.stepKey),
-                                            on: OnboardingJourney.steps(start: start, progress: progress))
 
         observePermissions()
         observeVoice()
@@ -403,7 +397,7 @@ final class OnboardingJourneyModel: ObservableObject {
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.revision += 1 }
             .store(in: &subscriptions)
-        arrive(at: step)
+        restore(savedStep: saved)
         if let pending {
             startOnDevice(pending)
         } else if local {
@@ -491,6 +485,13 @@ final class OnboardingJourneyModel: ObservableObject {
         next()
     }
 
+    /// Only an interrupted setup from an older build can open the text model step.
+    func restore(savedStep saved: String?) {
+        progress.wantsLanguageModel = saved == OnboardingStep.llmKey.rawValue && !start.llmReady
+        step = OnboardingLaunch.resumedStep(saved: saved, on: steps)
+        arrive(at: step)
+    }
+
     /// Next, Set up later, Skip, Return or the pill: go on now.
     func next() {
         guard let next = OnboardingJourney.next(after: step, in: steps) else { return finish() }
@@ -533,6 +534,7 @@ final class OnboardingJourneyModel: ObservableObject {
         sourceMove?.cancel()
         self.direction = direction
         if direction == .forward { leftSteps.insert(step) }
+        if step == .llmKey, direction == .backward { progress.wantsLanguageModel = false }
         step = next
         arrive(at: next)
         let following = nextStep?.shortTitle ?? OnboardingStep.thanks.shortTitle
@@ -987,11 +989,7 @@ final class OnboardingJourneyModel: ObservableObject {
         guard applied || models.sharedRow(shared)?.choice != nil else {
             outcomes[step] = .failed(notes.first ?? "\(server.name) · \(name) could not be used"); return
         }
-        if shared == .llm {
-            progress.languageModelSelfHosted = true
-        } else {
-            progress.speechExpected = true
-        }
+        if shared == .speech { progress.speechExpected = true }
         pickedModels.remove(step)
         acceptedServerDrafts[kind] = server
         succeed(step, "\(server.name) · \(name)", route: .server)
@@ -1025,8 +1023,6 @@ final class OnboardingJourneyModel: ObservableObject {
             outcomes[.llmKey] = .failed(notes.first ?? "\(provider.displayName) · \(model) could not be used")
             return
         }
-        // A provider's key: its own web search, no Tavily step.
-        progress.languageModelSelfHosted = false
         // With a choice of models the step waits for a pick or Next, which
         // keeps the recommended model already set.
         // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
@@ -1239,6 +1235,9 @@ final class OnboardingJourneyModel: ObservableObject {
     }
 
     func openInputMonitoring() {
+        // A partial grant can make this the first action after a relaunch.
+        // Record the press so the usual guarded restart still applies.
+        if step == .keyboard { asking(.keyboard) }
         if let requests { return requests.openSettings(.inputMonitoring) }
         permissions.openInputMonitoring()
     }
@@ -1404,7 +1403,35 @@ final class OnboardingJourneyModel: ObservableObject {
         show(permissions.keyboardUsable ? .microphone : .keyboard, direction: .forward)
     }
 
-    // MARK: - 9. Try Drop
+    // MARK: - Try Drop
+
+    var dropMode: TranscriptionMode { dropSpeech.mode() }
+
+    private var missingAccess: OnboardingStep? {
+        if !permissions.keyboardUsable { return .keyboard }
+        if !permissions.snapshot.microphoneGranted { return .microphone }
+        if !permissions.settingsOnly && permissions.dropHotkeyStatus == .inputMonitoringRequired { return .inputMonitoring }
+        return nil
+    }
+
+    var dropAccessMissing: Bool { missingAccess != nil }
+
+    func returnToAccess() {
+        guard step == .tryDrop else { return }
+        permissions.refresh(restartRecoveryPolling: false)
+        guard let missing = missingAccess else { return }
+        if !steps.contains(missing) { progress.permissionsMissing = true }
+        show(missing, direction: .backward)
+    }
+
+    func retryDrop() {
+        guard step == .tryDrop else { return }
+        dwell.cancel()
+        tryCheck?.cancel()
+        tryDropSeconds = nil
+        lastDropText = nil
+        outcomes[.tryDrop] = .idle
+    }
 
     func noteDictated() {
         tryCheck?.cancel()

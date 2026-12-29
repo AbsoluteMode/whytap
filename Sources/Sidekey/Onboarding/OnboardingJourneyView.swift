@@ -12,6 +12,7 @@ struct OnboardingJourneyView: View {
     @ObservedObject var model: OnboardingJourneyModel
     @ObservedObject var dwell: OnboardingDwellController
     @ObservedObject var hotkeys: HotkeyPreferences
+    @ObservedObject private var onDevice: OnDeviceSpeechModelController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Steps 1 and 2 share one scene, so the chosen key flies between them.
     @State private var wireScene = OnboardingWireScene()
@@ -22,6 +23,7 @@ struct OnboardingJourneyView: View {
         self.model = model
         self.dwell = model.dwell
         self.hotkeys = model.hotkeys
+        self.onDevice = model.onDevice
     }
 
     var body: some View {
@@ -40,7 +42,8 @@ struct OnboardingJourneyView: View {
             .animation(OnboardingMotion.resolve(flowsWithTheKey ? OnboardingMotion.keyFlow : OnboardingMotion.stepGlide,
                                                 reduceMotion: reduceMotion, allowFade: true),
                        value: model.step)
-            footer
+            if ![.microphone, .thanks].contains(model.step),
+               model.step != .keyboard || !model.outcome(.keyboard).isDone { footer }
         }
         .coordinateSpace(name: OnboardingWireScene.space)
         .overlay {
@@ -67,7 +70,7 @@ struct OnboardingJourneyView: View {
     /// The steps with their own capsule (Continue, Finish) and Skip: the
     /// footer adds no Next or Skip of its own there.
     static func hasOwnActions(_ step: OnboardingStep) -> Bool {
-        [.tryDrop, .toolbox, .thanks].contains(step)
+        [.tryDrop, .thanks].contains(step)
     }
 
     /// Between wireframe steps the key stays on the page (it flies from step 1
@@ -141,9 +144,10 @@ struct OnboardingJourneyView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(model.notes.joined(separator: "\n"))
-            } else if model.progress.source == .onThisMac, model.step != .source {
+            } else if model.progress.source == .onThisMac, model.step != .source,
+                      model.step != .keyboard || onDevice.status != .ready {
                 // On the source step the laptop's caption says the same.
-                OnboardingModelProgressStrip(onDevice: model.onDevice)
+                OnboardingModelProgressStrip(onDevice: model.onDevice, dropAccessMissing: model.dropAccessMissing)
             }
             Spacer(minLength: 0)
             rightAction
@@ -157,8 +161,6 @@ struct OnboardingJourneyView: View {
 
     @ViewBuilder private var leftAction: some View {
         let outcome = model.outcome(model.step)
-        // Toolbox names its Settings tab in the lede; a second "Open …"
-        // button here said it twice.
         if model.step != .language, model.step != .source, model.step != .screenRecording, !Self.hasOwnActions(model.step),
                   !model.step.isInformational, !outcome.isDone, dwell.state == .idle {
             // Step 1 has no skip: its two figures are the choice. Screen
@@ -216,8 +218,6 @@ struct OnboardingJourneyView: View {
         case .tryDrop:
             OnboardingTryDropStage(model: model, shortcut: hotkeys.configuration.dropVoiceShortcut,
                                    gesture: hotkeys.configuration.normalizedDropGesture)
-        case .toolbox:
-            OnboardingToolboxStage(model: model)
         case .thanks:
             OnboardingFinishStage(model: model)
         }

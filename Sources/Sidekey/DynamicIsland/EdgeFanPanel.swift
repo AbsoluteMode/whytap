@@ -48,11 +48,7 @@ final class EdgeFanModel: ObservableObject {
     @Published var status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false)
     @Published var expanded = false
     @Published var hovered: EdgeFanTarget?
-    @Published var hoveredGrip: Int?
-    @Published var grabbedGrip: Int?
-    var canDragPanel: Bool {
-        expanded && lift == nil && !status.indicatorOnly && !status.hasRequest
-    }
+    @Published var dragging = false
     @Published var pressed: EdgeFanTarget?
     @Published var search: EdgeFanSearch?
     var editQuery: (String) -> Void = { _ in }
@@ -126,9 +122,12 @@ final class EdgeFanPanel: NSPanel {
     }
     private var workArea = CGRect.zero
     private var start: CGPoint?
-    private var gripDrag: EdgeGripDrag?
+    private var grabOffset = CGSize.zero
+    private var dragging: Bool {
+        get { model.dragging }
+        set { if newValue != model.dragging { model.dragging = newValue } }
+    }
     private let placement: EdgeFanPreferences
-    private var dragging = false
     private var suppressUntilExit = false
     private var pendingOpen: Task<Void, Never>?
     private var focusPending = false
@@ -143,11 +142,7 @@ final class EdgeFanPanel: NSPanel {
     var isExpanded: Bool { model.expanded }
     var currentLayout: EdgeFanLayout { model.layout }
     var currentSearch: EdgeFanSearch? { model.search }
-    var menuBounds: CGRect {
-        let layout = model.layout
-        let bounds = model.canDragPanel ? layout.gripRects.reduce(layout.menuBounds) { $0.union($1) } : layout.menuBounds
-        return convertToScreen(bounds)
-    }
+    var menuBounds: CGRect { convertToScreen(model.layout.menuBounds) }
     var editHintBounds: CGRect? { model.editLegend.map { convertToScreen($0.frame) } }
     var dragAnchor: EdgeAnchor? { dragging ? currentAnchor : nil }
 
@@ -172,7 +167,7 @@ final class EdgeFanPanel: NSPanel {
         appearance = NSAppearance(named: .darkAqua)
         collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .stationary,
                               .ignoresCycle, .fullScreenAuxiliary]
-        let view = NSHostingView(rootView: EdgeFanView(model: model, flow: flow, meeting: self.appState))
+        let view = NSHostingView(rootView: EdgeFanView(model: model, flow: flow, meeting: self.appState, placement: self.placement))
         view.sizingOptions = []
         view.frame = rect
         contentView = view
@@ -242,7 +237,7 @@ final class EdgeFanPanel: NSPanel {
                                 selection: store.edgeTools)
         guard model.layout != layout || frame != anchor.fanFrame(in: workArea, size: layout.size) else { return }
         if model.expanded, model.layout.window.selection != layout.window.selection {
-            if gripDrag == nil { cancelToolPress() }
+            cancelToolPress()
             model.hovered = nil
         }
         model.layout = layout
@@ -301,7 +296,6 @@ final class EdgeFanPanel: NSPanel {
         pendingOpen?.cancel()
         pendingOpen = nil
         if dragging, let anchor { move(to: anchor) }
-        if model.hoveredGrip != nil { model.hoveredGrip = nil }
         cancelToolPress()
         wheel = EdgeFanScroll()
         dragging = false
@@ -392,7 +386,7 @@ final class EdgeFanPanel: NSPanel {
     }
 
     private func editQuery(_ value: String) {
-        guard gripDrag == nil, var search = model.search, search.query != value else { return }
+        guard var search = model.search, search.query != value else { return }
         cancelToolPress()
         wheel = EdgeFanScroll()
         if model.hovered != nil { model.hovered = nil }
@@ -443,10 +437,11 @@ final class EdgeFanPanel: NSPanel {
                             magnified: hovered)
     }
 
-    private func grip(at cursor: CGPoint) -> Int? {
-        guard model.canDragPanel else { return nil }
-        let point = convertPoint(fromScreen: cursor)
-        return model.layout.gripRects.firstIndex { $0.contains(point) }
+    // A hover ring folds back into a narrow light when the drag starts.
+    // Keep the grab point on the visible control, independent of menu width.
+    private func placement(at cursor: CGPoint) -> EdgeAnchor {
+        let center = CGPoint(x: cursor.x - grabOffset.width, y: cursor.y - grabOffset.height)
+        return .nearest(to: center, in: workArea, preferring: currentAnchor.side)
     }
 
     private func move(to next: EdgeAnchor) {
@@ -487,9 +482,7 @@ final class EdgeFanPanel: NSPanel {
                 }
             }
         }
-        let handle = target == nil ? grip(at: cursor) : nil
-        if model.hoveredGrip != handle { model.hoveredGrip = handle }
-        let ignore = target == nil && handle == nil
+        let ignore = target == nil
         if ignoresMouseEvents != ignore { ignoresMouseEvents = ignore }
         if (target == .orb || target == .closeAnswer) && !model.expanded && model.status.permitsHover && !suppressUntilExit
             && NSEvent.pressedMouseButtons == 0 {
@@ -663,10 +656,6 @@ final class EdgeFanPanel: NSPanel {
     }
 
     private func cancelToolPress() {
-        if gripDrag != nil {
-            gripDrag = nil
-            model.grabbedGrip = nil
-        }
         dragScroll?.cancel()
         dragScroll = nil
         pendingLift?.cancel()
@@ -704,32 +693,10 @@ final class EdgeFanPanel: NSPanel {
             }
         }
         let cursor = convertPoint(toScreen: event.locationInWindow)
-        // Grips never enter tool activation, lift/reorder or search. Escape
-        // dismisses via the existing menu observer and restores the old anchor.
-        if let gesture = gripDrag {
-            switch event.type {
-            case .leftMouseDragged, .leftMouseUp:
-                if dragging || hypot(cursor.x - gesture.start.x, cursor.y - gesture.start.y) >= 3 {
-                    dragging = true
-                    move(to: gesture.placement(at: cursor))
-                }
-                if event.type == .leftMouseUp {
-                    let moved = dragging
-                    dragging = false
-                    cancelToolPress()
-                    if moved {
-                        anchor = currentAnchor
-                        placement.set(currentAnchor)
-                    }
-                    _ = route(cursor)
-                }
-                return
-            case .keyDown where EscapeCloseEventMonitor.isBareEscape(keyCode: event.keyCode, modifierFlags: event.modifierFlags):
-                collapse()
-                return
-            case .scrollWheel, .leftMouseDown, .rightMouseDown: return
-            default: break
-            }
+        if dragging, event.type == .keyDown,
+           EscapeCloseEventMonitor.isBareEscape(keyCode: event.keyCode, modifierFlags: event.modifierFlags) {
+            collapse()
+            return
         }
         if model.search != nil {
             switch event.type {
@@ -764,15 +731,17 @@ final class EdgeFanPanel: NSPanel {
         case .rightMouseDown:
             _ = openMenu(for: event, at: cursor)
         case .leftMouseDown:
-            if let handle = grip(at: cursor), hit(cursor) == nil {
-                start = cursor
-                gripDrag = EdgeGripDrag(start: cursor, anchor: currentAnchor, area: workArea, handle: handle)
-                model.grabbedGrip = handle
-                return
-            }
             if event.modifierFlags.contains(.control), openMenu(for: event, at: cursor) { return }
             guard let target = hit(cursor), target != .tool(.meetingRecord) || !model.status.working else { return }
             start = cursor
+            if target == .orb || target == .closeAnswer {
+                let control = model.status.voice != nil && !model.status.drawerOpen
+                    ? model.layout.input.ring : model.layout.rect(.orb, open: model.status.showsFullRing)
+                let center = convertPoint(toScreen: CGPoint(x: control.midX, y: control.midY))
+                // The expanded idle ring shrinks to the strip under the pointer.
+                grabOffset = model.expanded && !model.status.showsFullRing ? .zero
+                    : CGSize(width: cursor.x - center.x, height: cursor.y - center.y)
+            }
             model.pressed = target
             prepareLift(of: target, timestamp: event.timestamp)
         case .leftMouseDragged:
@@ -785,11 +754,13 @@ final class EdgeFanPanel: NSPanel {
             if pendingLift != nil { return }
             if !model.hasQuery, model.pressed == .orb || model.pressed == .closeAnswer,
                dragging || hypot(cursor.x - start.x, cursor.y - start.y) >= 5 {
-                dragging = true
-                model.expanded = false
-                openedByShortcut = false
-                endSearch()
-                move(to: EdgePanelPosition.dropped(at: cursor, in: workArea))
+                if !dragging {
+                    dragging = true
+                    model.expanded = false
+                    openedByShortcut = false
+                    endSearch()
+                }
+                move(to: placement(at: cursor))
             } else if model.pressed != .orb, model.pressed != .closeAnswer, hit(cursor) != model.pressed {
                 model.pressed = nil
             }
@@ -805,8 +776,9 @@ final class EdgeFanPanel: NSPanel {
             cancelToolPress()
             if dragging {
                 dragging = false
-                let location = EdgePanelPosition.dropped(at: cursor, in: workArea)
+                let location = placement(at: cursor)
                 if location != currentAnchor { move(to: location) }
+                anchor = location
                 placement.set(location)
                 suppressUntilExit = true
             } else if let pressed, pressed == hit(cursor) {
@@ -822,6 +794,7 @@ struct EdgeFanView: View {
     @ObservedObject var model: EdgeFanModel
     let flow: IslandAgentFlowStore
     var meeting: AppState = .shared
+    var placement: EdgeFanPreferences = .shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func reveal(_ target: EdgeFanTarget) -> AnyTransition {
@@ -848,15 +821,6 @@ struct EdgeFanView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if model.expanded {
-                if model.canDragPanel {
-                    ForEach(Array(model.layout.gripRects.enumerated()), id: \.offset) { index, grip in
-                        EdgeMoveGrip(hovered: model.hoveredGrip == index, pressed: model.grabbedGrip == index)
-                            .frame(width: grip.width, height: grip.height)
-                            .position(x: grip.midX, y: model.layout.size.height - grip.midY)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
                 if let lift = model.lift, model.displayed.tools.contains(lift.source) {
                     let slot = model.displayed.rect(.tool(lift.source), open: true)
                     let shape = RoundedRectangle(cornerRadius: EdgeFanLayout.toolRadius, style: .continuous)
@@ -903,6 +867,9 @@ struct EdgeFanView: View {
                     .position(x: legend.frame.midX, y: model.layout.size.height - legend.frame.midY)
                     .transition(EdgeEditLegend.transition(from: side, reduced: reduceMotion))
             }
+            if !model.expanded && !model.dragging && !model.status.showsFullRing && model.editLegend == nil {
+                OnboardingEdgeHint(placement: placement, layout: model.layout)
+            }
             control(model.status.closesAnswer ? .closeAnswer : .orb)
         }
         .frame(width: model.layout.size.width, height: model.layout.size.height, alignment: .topLeading)
@@ -925,7 +892,13 @@ struct EdgeFanView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: model.status.voice != nil)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: model.status.showsFullRing)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: model.status.command)
-        .background(IslandHoverMenuDismissObserver(enabled: model.expanded, consumesEscapeElsewhere: false,
+        .transaction { transaction in
+            if model.dragging {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
+        .background(IslandHoverMenuDismissObserver(enabled: model.expanded || model.dragging, consumesEscapeElsewhere: false,
                                                     dismissOnClickThrough: true,
                                                     ignores: { event in
                                                         event.window is IslandNotificationPanel ||
@@ -1116,7 +1089,7 @@ private struct EdgeFanControl: View {
         }
         .opacity(indicator ? 1 : disabled && !showLight ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(reduceMotion ? 1 : lifted ? 1.035 : center && down ? 0.96 : 1)
-        .shadow(color: .black.opacity(showLight ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
+        .shadow(color: .black.opacity(center && !closeOnly ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
         .position(x: rect.midX, y: layout.size.height - rect.midY)
         .zIndex(lifted ? 2 : 0)
@@ -1204,22 +1177,16 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
         let height = horizontal ? depth : length
         let rim = 2 + 6 * t
         let colors: [Color]
-        let glow: Color
         switch state {
         case .idle:
             colors = [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
-            glow = Color(red: 0.52, green: 0.62, blue: 1)
         case .waiting:
             colors = [Color(red: 0.45, green: 0.86, blue: 1), .white, Color(red: 0.69, green: 0.55, blue: 1)]
-            glow = Color(red: 0.43, green: 0.62, blue: 1)
         case .recording:
             colors = [Color(red: 1, green: 0.39, blue: 0.32), .red, Color(red: 1, green: 0.25, blue: 0.36)]
-            glow = .red
         case .paused:
             colors = [.orange, .yellow, .orange]
-            glow = .orange
         }
-        let intensity = opaque ? 0.0 : (1 - t) * (highlighted ? 1 : 0.76)
         return ZStack {
             Capsule(style: .circular)
                 .fill(Color(white: 0.095).opacity(opaque ? 1 : 0.52 + 0.44 * t))
@@ -1229,11 +1196,9 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
                                              endPoint: horizontal ? .trailing : .bottom),
                               lineWidth: 2 + 1.25 * t)
                 .frame(width: width, height: height)
-                .shadow(color: glow.opacity(intensity), radius: 3)
-                .shadow(color: glow.opacity(intensity), radius: 5.5)
         }
         .opacity(pressed ? 0.72 : 1)
-        .brightness(highlighted && !pressed && opaque ? 0.15 * (1 - t) : 0)
+        .brightness(highlighted && !pressed ? 0.15 * (1 - t) : 0)
         .scaleEffect(highlighted && !pressed && !reduceMotion ? 1 + 0.09 * (1 - t) : 1)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state)
         .keyframeAnimator(initialValue: CGFloat.zero, trigger: state) { light, pulse in
@@ -1319,18 +1284,5 @@ private struct EdgeVoiceActivity: View {
                 }
                 .allowsHitTesting(false)
         }
-    }
-}
-
-struct EdgeMoveGrip: View {
-    let hovered: Bool
-    let pressed: Bool
-
-    var body: some View {
-        Capsule().fill(.white.opacity(pressed ? 1 : hovered ? 0.95 : 0.72))
-            .frame(width: pressed ? 5 : hovered ? 4 : 3, height: 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.black.opacity(pressed ? 0.75 : hovered ? 0.6 : 0.35), in: Capsule())
-            .contentShape(Rectangle())
     }
 }

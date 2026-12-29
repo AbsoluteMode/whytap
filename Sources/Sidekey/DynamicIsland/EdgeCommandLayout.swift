@@ -103,17 +103,6 @@ struct EdgeCommandLayout {
     private static func commandArea(in area: CGRect, anchor: EdgeAnchor,
                                     presentation: EdgePresentation, group: CGRect) -> CGRect {
         guard presentation.indicator != nil else { return area }
-        if anchor.freePosition != nil {
-            let x = anchor.orbCenter(in: area).x
-            let gap = presentation.boundaryInset - outerInset
-            if anchor.opensRight, area.maxX - x - gap >= group.width {
-                return area.divided(atDistance: x - area.minX + gap, from: .minXEdge).remainder
-            }
-            if !anchor.opensRight, x - area.minX - gap >= group.width {
-                return area.divided(atDistance: area.maxX - x + gap, from: .maxXEdge).remainder
-            }
-            return area
-        }
         let room = anchor.side.horizontal ? area.height - group.height : area.width - group.width
         // Layout already adds the standard outer inset on each side.
         let reserved = min(presentation.boundaryInset - outerInset, max(0, room - 2 * outerInset))

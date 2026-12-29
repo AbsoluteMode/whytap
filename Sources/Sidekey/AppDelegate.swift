@@ -575,14 +575,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }?.message
             },
             addTask: { try OnboardingTaskActions.addTask($0, to: .shared) },
-            openTool: { [weak self] tool in
-                switch tool {
-                case .todo: self?.show(.hoverPanel(.tasks))
-                case .history: self?.show(.hoverPanel(.history))
-                case .hotkeys: self?.openHotkeysWindow()
-                }
-            },
-            openSubtitles: { [weak self] in self?.openTranslation(.subtitles) }
+            openToDo: { [weak self] in self?.show(.hoverPanel(.tasks)) },
+            openSubtitles: { [weak self] in self?.openTranslation(.subtitles) },
+            openAgent: { [weak self] in
+                guard let agent = self?.agentController else { return false }
+                if agent.isTextComposerOpen { return true }
+                guard AppState.shared.agentPhase == .idle, AppState.shared.phase == .idle else { return false }
+                return agent.openTextComposer()
+            }
         )
         // A replay uses the live features, but never resets first-launch state.
         let model = OnboardingJourneyModel(resumeDefaults: replay ? nil : .standard, taskActions: tasks)

@@ -39,7 +39,7 @@ public enum OnboardingPreview {
             registerFonts(in: resources.appendingPathComponent("Fonts", isDirectory: true))
             ProviderBrandIconAsset.setResourceDirectoryForTesting(resources.appendingPathComponent("UsefulLinkIcons", isDirectory: true))
         }
-        let session = OnboardingPreviewSession(chooseTask: true)
+        let session = OnboardingPreviewSession(showTour: true)
         let controller = OnboardingJourneyWindowController(model: session.model) {
             session.clear()
             NSApp.terminate(nil)
@@ -142,7 +142,7 @@ final class OnboardingPreviewSession {
     /// Tavily's answer). Tests pass a small value; the order of events stays.
     init(suiteName: String = OnboardingPreviewSession.suiteName,
          dwellWait: ((TimeInterval) async -> Void)? = nil,
-         pace: Double = 1, chooseTask: Bool = false) {
+         pace: Double = 1, showTour: Bool = false) {
         self.suiteName = suiteName
         let defaults = UserDefaults(suiteName: suiteName) ?? UserDefaults()
         defaults.removePersistentDomain(forName: suiteName)
@@ -221,13 +221,13 @@ final class OnboardingPreviewSession {
             isPreview: true,
             // OpenAI speech is shown here already; the app waits for its model.
             offersOpenAISpeech: true,
-            taskActions: chooseTask ? OnboardingTaskActions(
+            taskActions: showTour ? OnboardingTaskActions(
                 meetingsEnabled: { system.meetingsEnabled },
                 enableMeetings: { system.meetingsEnabled = true },
                 agentEnabled: { system.agentEnabled },
                 enableAgent: { system.agentEnabled = true; return nil },
                 addTask: { system.tasks.insert($0).inserted },
-                openTool: { _ in }, openSubtitles: {}) : nil,
+                openToDo: {}, openSubtitles: {}) : nil,
             // Simulated like every other permission here: no Core Audio tap.
             systemAudioProbe: { await MainActor.run { system.askedSystemAudio = true } },
             tryQuiet: OnboardingJourneyModel.tryQuiet * pace)

@@ -87,16 +87,15 @@ enum OnboardingLaunch {
     static let taskKey = "sidekey.onboarding.task.v1"
 
     static func taskRoute(in defaults: UserDefaults?, savedStep: String?) -> OnboardingTaskRoute {
+        guard let savedStep, let step = OnboardingStep(rawValue: savedStep),
+              !OnboardingTaskRoute.pages.contains(step), step != .search else { return OnboardingTaskRoute() }
         if let data = defaults?.data(forKey: taskKey),
-           let route = try? JSONDecoder().decode(OnboardingTaskRoute.self, from: data) {
+           let route = try? JSONDecoder().decode(OnboardingTaskRoute.self, from: data),
+           route.goal != nil, route.steps(dictation: OnboardingStep.allCases.filter { !$0.isTaskStage }).contains(step) {
             return route
         }
-        // Before task selection every resumable window belonged to Drop.
-        if let savedStep, OnboardingStep(rawValue: savedStep)?.isTaskStage == false
-            || ["toolbox", "search", "smartEdit"].contains(savedStep) {
-            return OnboardingTaskRoute(goal: .dictate)
-        }
-        return OnboardingTaskRoute()
+        // A bookmark from before task selection is an interrupted Drop setup.
+        return OnboardingTaskRoute(goal: step.isTaskStage ? nil : .dictate)
     }
 
     /// Read without consuming the first launch or interrupting a pending journey.
@@ -127,7 +126,7 @@ enum OnboardingLaunch {
     static func resumedStep(saved raw: String?, on steps: [OnboardingStep]) -> OnboardingStep {
         let first = steps.first ?? .thanks
         // Retired post-dictation pages lead straight to the Edge location.
-        if raw == "toolbox" || raw == "search" || raw == "smartEdit" {
+        if ["toolbox", "search", "smartEdit", "tools", "toolPractice"].contains(raw ?? "") {
             return steps.contains(.thanks) ? .thanks : first
         }
         guard let raw, let saved = OnboardingStep(rawValue: raw) else { return first }

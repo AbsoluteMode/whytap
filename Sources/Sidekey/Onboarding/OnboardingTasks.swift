@@ -1,106 +1,77 @@
 import Foundation
 
-/// All four paths are available on this Mac. The choice only determines
-/// what the next few screens are, never which features are allowed.
+/// Only explicit setup goes off the four-page tour. The raw names also
+/// recognize interrupted setup from the earlier task chooser.
 // WHY: docs/decisions/2026-12-29-first-task-onboarding.md
-enum OnboardingGoal: String, Codable, CaseIterable, Identifiable {
-    case dictate, notes, call, tools
-    var id: Self { self }
+enum OnboardingGoal: String, Codable {
+    case dictate, notes, call
 
-    var title: String {
+    var page: OnboardingStep {
         switch self {
-        case .dictate: return "Dictate a message"
-        case .notes: return "Get notes after a call"
-        case .call: return "Get help during a call"
-        case .tools: return "Explore everyday tools"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .dictate: return "mic"
-        case .notes: return "doc.text"
-        case .call: return "bubble.left.and.bubble.right"
-        case .tools: return "square.grid.2x2"
+        case .dictate: return .tryDrop
+        case .notes: return .meetingSample
+        case .call: return .callSample
         }
     }
 }
 
-enum OnboardingTool: String, Codable, CaseIterable, Identifiable {
-    case todo, history, hotkeys
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .todo: return "To Do"
-        case .history: return "History"
-        case .hotkeys: return "Hotkeys"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .todo: return "checklist"
-        case .history: return "clock.arrow.circlepath"
-        case .hotkeys: return "keyboard"
-        }
-    }
-
-    static func matching(_ query: String) -> [Self] {
-        let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
-        return allCases.filter { tool in
-            let words: String
-            switch tool {
-            case .todo: words = "to do todo tasks checklist"
-            case .history: words = "history clipboard paste copy"
-            case .hotkeys: words = "hotkeys keyboard shortcuts"
-            }
-            return terms.allSatisfy { words.contains($0) }
-        }
-    }
-}
-
-/// Only navigation is resumable. No question, key, dictated text or task title
-/// is serialized. A settings change never silently reshuffles the Back path.
+/// Keep setup choices across a system restart. Never store practice text,
+/// task titles, keys, sample playback or answers in the bookmark.
 struct OnboardingTaskRoute: Codable, Equatable {
+    static let pages: [OnboardingStep] = [.tryDrop, .meetingSample, .callSample, .thanks]
+
     var goal: OnboardingGoal?
-    var sampleShown = false
     var chooseOutput = false
     var transcriptOnly = false
     var needsSetup = false
     var needsKeyboard = false
     var subtitles = false
-    var tool: OnboardingTool?
-    var deferredAt: OnboardingStep?
 
     func steps(dictation: [OnboardingStep]) -> [OnboardingStep] {
-        var path: [OnboardingStep] = [.welcome]
+        guard let goal else { return Self.pages }
+        // The first item is always the feature the Back button returns to.
+        var path = [goal.page]
         switch goal {
-        case nil: return path
-        case .dictate: return path + dictation
+        case .dictate:
+            path += dictation.filter { $0 != .tryDrop && $0 != .thanks }
         case .notes:
-            path.append(.meetingSample)
             if chooseOutput { path.append(.meetingOutput) }
             if needsSetup { path.append(.meetingModels) }
             path.append(.meetingReady)
         case .call:
-            path.append(.callSample)
             if needsSetup { path.append(.agentSetup) }
             path.append(.callContext)
             if subtitles { path.append(.callSubtitles) }
             if needsKeyboard { path.append(.keyboard) }
             path.append(.callQuestion)
-        case .tools: return path + [.tools, .toolPractice]
         }
-        if let deferredAt, let index = path.firstIndex(of: deferredAt) {
-            path = Array(path.prefix(through: index))
-        }
-        return path + [.thanks]
+        return path
     }
 }
 
-/// External actions only run from the corresponding button. In particular
-/// neither of the two sample conversations has an audio or agent dependency.
+/// One example across all four pages. These strings are always local.
+/// The speech animation and the two agent responses never submit a request.
+enum OnboardingExample {
+    static let message = "Can we test the new layout on Friday?"
+    static let reply = "Friday works. I’ll invite the team."
+    static let decision = "Test the new layout on Friday."
+
+    enum Question: String, CaseIterable, Identifiable {
+        case next = "What should I ask?"
+        case recap = "What did I miss?"
+
+        var id: Self { self }
+        var answer: String {
+            switch self {
+            case .next: return "“What time on Friday, and which version should I bring?”"
+            case .recap: return "The team will test the new layout on Friday. Maya will send the invites."
+            }
+        }
+    }
+}
+
+/// The app binds these to the same destinations used by Edge. No feature
+/// activation, microphone, clipboard or agent operation is needed to page through.
 @MainActor
 struct OnboardingTaskActions {
     var meetingsEnabled: () -> Bool
@@ -108,8 +79,9 @@ struct OnboardingTaskActions {
     var agentEnabled: () -> Bool
     var enableAgent: () -> String?
     var addTask: (String) throws -> Bool
-    var openTool: (OnboardingTool) -> Void
+    var openToDo: () -> Void
     var openSubtitles: () -> Void
+    var openAgent: () -> Bool = { false }
 
     static func addTask(_ title: String, to store: PlannerStore) throws -> Bool {
         try store.addTasks([title]).first?.isNew == true

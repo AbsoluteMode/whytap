@@ -123,24 +123,23 @@ changing this GitHub repository does not migrate those feeds.
 
 ## First launch
 
-Choose what you want to do first. You can go back to try another path.
-Whytap skips setup you have already completed. To return to the chooser
-later, open `whytap://show/onboarding` on this Mac.
+The tour shows four things you can do on your Mac. Use **Continue** to
+move on or go back with the arrow. The examples need no keys or permissions.
+Open `whytap://show/onboarding` to revisit the tour.
 
-- **Dictate a message** lets you try your own voice in a practice field.
-  The setup steps are below.
-- **Get notes after a call** turns a sample conversation into a decision
-  and a task. Choose speech recognition for a transcript. Add a text model
-  for notes. Enabling Meeting Notes lets Whytap offer to take notes on a
-  call. You decide when to record.
-- **Get help during a call** shows a sample question and answer. Choose
-  your Agent model and type a question with your shortcut. Live subtitles
-  are optional. Starting them sends your Mac’s audio to your selected
-  provider.
-- **Explore everyday tools** shows where to open Edge. Try To Do, History
-  or Hotkeys without a microphone or a provider key.
+1. **Type with your voice.** Watch Drop type a sample. If you already use
+   Drop, try your own shortcut in the field. **Set up Drop** connects it.
+2. **Turn calls into notes.** Switch between **Transcript** and **Notes**.
+   Set up speech recognition for transcripts and a text model for notes.
+3. **Get help during a call.** Try both questions. The answers are samples.
+   A connected agent opens a blank composer when you click **Ask agent**.
+   Live subtitles are optional and send Mac audio to your chosen provider
+   when you start them.
+4. **Your tools live in Edge.** Hover over the indicated light. To save a
+   task in your own To Do list, enter a title and click **Add**. **Overview**
+   opens [whytap.ai](https://whytap.ai/). Click **Finish** to close the tour.
 
-### Dictate a message
+### Optional Drop setup
 
 1. **Language and speech.** Choose the language you speak or use automatic
    detection. On Apple Silicon, choosing **On this Mac** starts the download
@@ -155,10 +154,8 @@ later, open `whytap://show/onboarding` on this Mac.
    provider keys in macOS Keychain.
 2. **Permissions.** Allow Keyboard control and Microphone for Drop. Reopen
    Whytap if macOS asks you to after changing a permission.
-3. **Try Drop and finish.** Hold **Space** in the sample field, speak and
-   release. Use your own shortcut if you changed it. Continue or Skip to
-   see where Edge is. **Overview** opens [whytap.ai](https://whytap.ai/).
-   **Finish** closes setup.
+3. **Try Drop.** Back in the tour, hold **Space** in the field, speak and
+   release. Use your own shortcut if you changed it.
 
 Later you can change everything in **Settings → Keys & models** (keys, the On
 this Mac model, a model per feature) and **Settings → Permissions**. A feature

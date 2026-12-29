@@ -1,11 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The onboarding's one small window: a fixed Back slot, the grouped progress
-/// rail and the step count; one step on a stage; a footer with Skip or Set up
-/// later on the left and Next on the right only when nothing moves on by
-/// itself. A successful action moves on by itself, with no chip; Return goes
-/// on at once.
+/// One window, four feature pages with their own Continue button. Optional
+/// setup uses the same Back slot and keeps the current feature highlighted.
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 @MainActor
 struct OnboardingJourneyView: View {
@@ -28,15 +25,7 @@ struct OnboardingJourneyView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.step == .welcome {
-                Label("Whytap", systemImage: "waveform")
-                    .font(OnboardingTheme.sans(14, weight: .semibold))
-                    .foregroundStyle(OnboardingTheme.ink2)
-                    .frame(height: OnboardingTheme.compactHeaderHeight)
-                    .padding(.top, 18)
-            } else {
-                header
-            }
+            header
             ZStack(alignment: .topLeading) {
                 stage(model.step)
                     .id(model.step)
@@ -50,7 +39,7 @@ struct OnboardingJourneyView: View {
             .animation(OnboardingMotion.resolve(flowsWithTheKey ? OnboardingMotion.keyFlow : OnboardingMotion.stepGlide,
                                                 reduceMotion: reduceMotion, allowFade: true),
                        value: model.step)
-            if !model.step.isTaskStage, ![.microphone, .thanks].contains(model.step),
+            if !model.step.isTaskStage, ![.microphone, .tryDrop, .thanks].contains(model.step),
                model.step != .keyboard || !model.outcome(.keyboard).isDone { footer }
         }
         .coordinateSpace(name: OnboardingWireScene.space)
@@ -211,12 +200,12 @@ struct OnboardingJourneyView: View {
     @ViewBuilder
     private func stage(_ step: OnboardingStep) -> some View {
         switch step {
-        case .welcome, .meetingSample, .meetingOutput, .meetingReady, .callSample, .callContext, .callQuestion:
+        case .meetingSample, .callSample:
+            OnboardingConversationStage(model: model, step: step)
+        case .meetingOutput, .meetingReady, .callContext, .callQuestion:
             OnboardingTaskStage(model: model, step: step)
         case .meetingModels, .agentSetup, .callSubtitles:
             OnboardingTaskSetup(model: model, models: model.models, agent: model.models.agentModel, step: step)
-        case .tools, .toolPractice:
-            OnboardingToolsStage(model: model, step: step)
         case .source:
             OnboardingSourceStage(model: model, onDevice: model.onDevice, scene: wireScene)
         case .speechKey:
@@ -233,7 +222,11 @@ struct OnboardingJourneyView: View {
             OnboardingTryDropStage(model: model, shortcut: hotkeys.configuration.dropVoiceShortcut,
                                    gesture: hotkeys.configuration.normalizedDropGesture)
         case .thanks:
-            OnboardingFinishStage(model: model)
+            if model.taskActions != nil {
+                OnboardingToolsStage(model: model, placement: model.edgePlacement)
+            } else {
+                OnboardingFinishStage(model: model)
+            }
         }
     }
 

@@ -10,63 +10,69 @@ import XCTest
 final class OnboardingTaskTests: XCTestCase {
     private func session() -> OnboardingPreviewSession {
         let value = OnboardingPreviewSession(suiteName: "OnboardingTaskTests-\(UUID().uuidString)",
-                                             pace: 0.01, chooseTask: true)
+                                             pace: 0.01, showTour: true)
         addTeardownBlock { value.clear() }
         return value
     }
 
-    func testWelcomeDoesNothingUntilYouChooseAndEachPathCanGoBack() throws {
+    func testContinueVisitsEachFeatureOnceWithoutActivatingOrConfiguringAnything() throws {
         let m = session().model
-        XCTAssertEqual(m.step, .welcome)
-        XCTAssertFalse(m.canGoBack)
-        XCTAssertEqual(m.steps, [.welcome])
         let actions = try XCTUnwrap(m.taskActions)
-        for (goal, first) in [(OnboardingGoal.dictate, OnboardingStep.language),
-                              (.notes, .meetingSample), (.call, .callSample), (.tools, .tools)] {
-            m.chooseGoal(goal)
-            XCTAssertEqual(m.step, first)
-            XCTAssertEqual(m.handlesDropSetup, goal == .dictate)
-            XCTAssertEqual(m.canGoBack, true)
-            XCTAssertFalse(m.segments.contains { $0.step == .welcome })
-            XCTAssertEqual(m.segments.filter { $0.state == .current }.map(\.step), [first])
-            if goal != .dictate {
-                XCTAssertFalse(m.steps.contains(.language))
-                XCTAssertFalse(m.steps.contains(.microphone))
-                XCTAssertFalse(m.steps.contains(.tryDrop))
-            }
-            m.back()
-            XCTAssertEqual(m.step, .welcome)
+        var finished = 0
+        m.onFinish = { finished += 1 }
+        XCTAssertFalse(m.canDictate)
+        XCTAssertFalse(m.canGoBack)
+        XCTAssertEqual(m.steps, [.tryDrop, .meetingSample, .callSample, .thanks])
+        for (index, page) in m.steps.enumerated() {
+            XCTAssertEqual(m.step, page)
+            XCTAssertEqual(m.canGoBack, index > 0)
+            XCTAssertEqual(m.handlesDropSetup, index == 0)
+            XCTAssertEqual(m.segments.count, 4)
+            XCTAssertEqual(m.segments.filter { $0.state == .current }.map(\.step), [page])
+            XCTAssertEqual(m.segments.filter { $0.state == .completed }.count, index)
+            XCTAssertFalse(m.dwell.isCounting)
+            XCTAssertNil(m.savedTask)
+            XCTAssertNil(m.route?.goal)
+            XCTAssertEqual(finished, 0)
+            m.next()
         }
+        XCTAssertEqual(finished, 1)
         XCTAssertFalse(actions.meetingsEnabled())
         XCTAssertFalse(actions.agentEnabled())
+        XCTAssertFalse(m.voice.working)
         XCTAssertFalse(m.systemAudioAsked)
+        XCTAssertFalse(m.models.audioTranslate.isActive)
         XCTAssertNil(m.models.currentRoute(for: .meetings))
         XCTAssertNil(m.models.currentRoute(for: .agent))
+        XCTAssertNil(m.models.currentRoute(for: .dropFast))
     }
 
-    func testExamplesAndDeferralsNeverEnableOrSendAnything() throws {
+    func testOnlyAnExplicitSetupLeavesTheTourAndBackOrDeferralReturnsToThatPage() throws {
         let m = session().model
-        let actions = try XCTUnwrap(m.taskActions)
-        for goal in [OnboardingGoal.notes, .call] {
-            m.chooseGoal(goal)
-            let page = m.step
-            m.revealExample()
+        for (goal, page, setup) in [(OnboardingGoal.dictate, OnboardingStep.tryDrop, OnboardingStep.language),
+                                    (.notes, .meetingSample, .meetingOutput),
+                                    (.call, .callSample, .agentSetup)] {
             XCTAssertEqual(m.step, page)
-            XCTAssertTrue(m.route?.sampleShown == true)
+            m.beginSetup(goal)
+            XCTAssertEqual(m.step, setup)
+            XCTAssertEqual(m.segments.count, 4)
+            XCTAssertEqual(m.segments.filter { $0.state == .current }.map(\.step), [page])
+            m.back()
+            XCTAssertEqual(m.step, page)
+            m.beginSetup(goal)
             m.deferSetup()
-            XCTAssertEqual(m.step, .thanks)
-            XCTAssertEqual(m.steps, [.welcome, page, .thanks])
-            XCTAssertEqual(m.segments.first?.state, .bypassed)
+            XCTAssertEqual(m.step, page)
+            XCTAssertEqual(m.steps, OnboardingTaskRoute.pages)
+            m.next()
+        }
+        XCTAssertEqual(m.step, .thanks)
+        for page in [OnboardingStep.callSample, .meetingSample, .tryDrop] {
             m.back()
             XCTAssertEqual(m.step, page)
-            XCTAssertTrue(m.route?.sampleShown == true)
-            m.back()
-            XCTAssertFalse(m.route?.sampleShown == true)
-            m.back()
-            XCTAssertEqual(m.step, .welcome)
         }
-        XCTAssertFalse(actions.meetingsEnabled())
-        XCTAssertFalse(actions.agentEnabled())
+        XCTAssertFalse(m.canGoBack)
+        XCTAssertFalse(m.taskActions?.meetingsEnabled() == true)
+        XCTAssertFalse(m.taskActions?.agentEnabled() == true)
     }
 
     private func connect(_ model: OnboardingJourneyModel, feature: AIFeature) async throws {
@@ -87,9 +93,8 @@ final class OnboardingTaskTests: XCTestCase {
     func testMeetingNotesConfiguresOnlyMeetingModelsAndNeedsAnExplicitEnable() async throws {
         let m = session().model
         let actions = try XCTUnwrap(m.taskActions)
-        m.chooseGoal(.notes)
-        m.revealExample()
         m.next()
+        m.beginSetup(.notes)
         XCTAssertEqual(m.step, .meetingOutput)
         m.chooseMeetingOutput(transcriptOnly: false)
         XCTAssertEqual(m.step, .meetingModels)
@@ -105,34 +110,35 @@ final class OnboardingTaskTests: XCTestCase {
         XCTAssertFalse(actions.meetingsEnabled())
         m.confirmMeetingSetup()
         XCTAssertTrue(actions.meetingsEnabled())
-        XCTAssertEqual(m.step, .thanks)
+        XCTAssertEqual(m.step, .meetingSample)
         XCTAssertFalse(actions.agentEnabled())
+        XCTAssertTrue(m.meetingsReady)
         let notes = m.models.currentRoute(for: .meetingNotes)
-        for _ in 0..<10 where m.canGoBack { m.back() }
-        m.chooseGoal(.notes)
-        XCTAssertEqual(m.steps, [.welcome, .meetingSample, .meetingReady, .thanks])
+        m.next()
+        m.back()
+        XCTAssertEqual(m.steps, OnboardingTaskRoute.pages)
         XCTAssertEqual(m.models.currentRoute(for: .meetingNotes), notes)
     }
 
     func testTranscriptOnlyCanFinishWithoutALanguageModel() async throws {
         let m = session().model
         try await connect(m, feature: .meetings)
-        m.chooseGoal(.notes)
-        m.revealExample()
         m.next()
+        m.beginSetup(.notes)
         m.chooseMeetingOutput(transcriptOnly: true)
         XCTAssertEqual(m.step, .meetingReady)
         m.confirmMeetingSetup()
         XCTAssertTrue(m.taskActions?.meetingsEnabled() == true)
         XCTAssertNil(m.models.currentRoute(for: .meetingNotes))
-        XCTAssertEqual(m.step, .thanks)
+        XCTAssertEqual(m.step, .meetingSample)
+        XCTAssertTrue(m.meetingsReady)
     }
 
     func testAgentWorksByTextAndSubtitlesRemainOptional() async throws {
         let m = session().model
-        m.chooseGoal(.call)
-        m.revealExample()
         m.next()
+        m.next()
+        m.beginSetup(.call)
         XCTAssertEqual(m.step, .agentSetup)
         m.confirmAgentSetup()
         XCTAssertEqual(m.step, .agentSetup)
@@ -154,10 +160,10 @@ final class OnboardingTaskTests: XCTestCase {
         XCTAssertEqual(m.step, .keyboard)
         XCTAssertFalse(m.steps.contains(.callSubtitles))
         m.skip()
-        XCTAssertEqual(m.step, .thanks)
-        m.back()
-        XCTAssertEqual(m.step, .keyboard)
-        m.back()
+        XCTAssertEqual(m.step, .callSample)
+        XCTAssertTrue(m.agentReady)
+        XCTAssertEqual(m.steps, OnboardingTaskRoute.pages)
+        m.beginSetup(.call)
         XCTAssertEqual(m.step, .callContext)
         m.chooseCallContext(subtitles: false)
         XCTAssertEqual(m.step, .keyboard)
@@ -167,20 +173,13 @@ final class OnboardingTaskTests: XCTestCase {
         XCTAssertFalse(m.systemAudioAsked)
     }
 
-    func testToolsSearchAndPracticeDoNotBorrowClipboardOrAskForModels() {
+    func testEdgeOnlySavesAnExplicitTaskAndNeverSubmitsTwice() {
         let m = session().model
-        m.chooseGoal(.tools)
-        XCTAssertEqual(m.steps, [.welcome, .tools, .toolPractice])
-        XCTAssertEqual(OnboardingTool.matching(" ToDo "), [.todo])
-        XCTAssertEqual(OnboardingTool.matching("pastE"), [.history])
-        XCTAssertEqual(OnboardingTool.matching("shortcut"), [.hotkeys])
-        XCTAssertTrue(OnboardingTool.matching("unknown").isEmpty)
-        m.chooseTool(.history)
-        m.pasteExample()
-        XCTAssertTrue(m.historyInserted)
+        m.saveTask("Ignored on other pages")
         XCTAssertNil(m.savedTask)
-        m.back()
-        m.chooseTool(.todo)
+        m.next()
+        m.next()
+        m.next()
         m.saveTask("  ")
         XCTAssertNil(m.savedTask)
         m.saveTask("  Send the recap  ")
@@ -188,9 +187,9 @@ final class OnboardingTaskTests: XCTestCase {
         XCTAssertEqual(m.savedTask, "Send the recap")
         XCTAssertTrue(m.wasNewTask)
         m.back()
-        m.chooseTool(.hotkeys)
-        XCTAssertEqual(m.route?.tool, .hotkeys)
-        XCTAssertFalse(m.steps.contains(.thanks))
+        m.next()
+        XCTAssertEqual(m.savedTask, "Send the recap")
+        XCTAssertEqual(m.step, .thanks)
     }
 
     func testToDoWritesTheRealPlannerFormatOnlyOnSubmit() throws {
@@ -210,24 +209,42 @@ final class OnboardingTaskTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertNil(OnboardingLaunch.taskRoute(in: defaults, savedStep: nil).goal)
-        XCTAssertEqual(OnboardingLaunch.taskRoute(in: defaults, savedStep: "smartEdit").goal, .dictate)
-        let route = OnboardingTaskRoute(goal: .call, sampleShown: true, needsKeyboard: true, subtitles: true)
+        XCTAssertNil(OnboardingLaunch.taskRoute(in: defaults, savedStep: "smartEdit").goal)
+        XCTAssertEqual(OnboardingLaunch.taskRoute(in: defaults, savedStep: "source").goal, .dictate)
+        let pages = OnboardingTaskRoute.pages
+        XCTAssertEqual(OnboardingLaunch.resumedStep(saved: "welcome", on: pages), .tryDrop)
+        for step in ["tools", "toolPractice", "smartEdit"] {
+            XCTAssertEqual(OnboardingLaunch.resumedStep(saved: step, on: pages), .thanks)
+        }
+        let route = OnboardingTaskRoute(goal: .call, needsKeyboard: true, subtitles: true)
         defaults.set(try JSONEncoder().encode(route), forKey: OnboardingLaunch.taskKey)
         defaults.set("keyboard", forKey: OnboardingLaunch.stepKey)
         let restored = OnboardingLaunch.taskRoute(in: defaults, savedStep: "keyboard")
         XCTAssertEqual(restored, route)
         XCTAssertEqual(restored.steps(dictation: []),
-                       [.welcome, .callSample, .callContext, .callSubtitles, .keyboard, .callQuestion, .thanks])
+                       [.callSample, .callContext, .callSubtitles, .keyboard, .callQuestion])
+        for page in pages {
+            XCTAssertNil(OnboardingLaunch.taskRoute(in: defaults, savedStep: page.rawValue).goal)
+        }
         OnboardingLaunch.finish(in: defaults)
         XCTAssertNil(defaults.data(forKey: OnboardingLaunch.taskKey))
     }
 }
 
 extension OnboardingTaskTests {
+    private func registerFonts() {
+        let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        for name in ["InstrumentSerif-Regular", "InstrumentSerif-Italic"] {
+            CTFontManagerRegisterFontsForURL(resources.appendingPathComponent(name + ".ttf") as CFURL, .process, nil)
+        }
+    }
+
     /// Deliver events only to the isolated view. An unordered hosting view
     /// lays out the rows but does not run AppKit's mouse tracking.
-    func testNativeRowDisclosureReturnAndBack() async throws {
+    func testNativeContinueReturnBackAndEditableToDo() async throws {
         _ = NSApplication.shared
+        registerFonts()
         let m = session().model
         let host = NSHostingView(rootView: OnboardingJourneyView(model: m))
         let size = OnboardingJourneyView.size
@@ -253,30 +270,59 @@ extension OnboardingTaskTests {
             }
             try await settle()
         }
+        func capture(_ name: String) throws {
+            guard let directory = ProcessInfo.processInfo.environment["WHYTAP_ONBOARDING_RENDER_DIR"] else { return }
+            let url = URL(fileURLWithPath: directory)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                .write(to: url.appendingPathComponent("path-" + name + ".png"))
+        }
 
         try await settle()
-        try await click(453, 290) // disclosure at the far end of the third row
-        XCTAssertEqual(m.step, .callSample)
+        XCTAssertEqual(m.step, .tryDrop)
+        try await click(260, 383)
+        XCTAssertEqual(m.step, .meetingSample)
+        try capture("20-transcript")
+        if ProcessInfo.processInfo.environment["WHYTAP_ONBOARDING_RENDER_DIR"] != nil {
+            try await Task.sleep(for: .milliseconds(3200))
+            try capture("23-auto-notes")
+        }
         XCTAssertTrue(window.performKeyEquivalent(with: try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
             isARepeat: false, keyCode: 36))))
         try await settle()
-        XCTAssertEqual(m.route?.sampleShown, true)
+        XCTAssertEqual(m.step, .callSample)
+        try await click(261, 236)
+        XCTAssertEqual(m.step, .callSample)
+        if ProcessInfo.processInfo.environment["WHYTAP_ONBOARDING_RENDER_DIR"] != nil {
+            try await Task.sleep(for: .milliseconds(800))
+            try capture("21-recap")
+        }
         try await click(33, 46)
-        XCTAssertEqual(m.route?.sampleShown, false)
-        try await click(33, 46)
-        XCTAssertEqual(m.step, .welcome)
+        XCTAssertEqual(m.step, .meetingSample)
+        try await click(260, 383)
+        XCTAssertEqual(m.step, .callSample)
+        try await click(260, 383)
+        XCTAssertEqual(m.step, .thanks)
+        try await click(76, 320)
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertText("Send the layout", replacementRange: NSRange(location: 0, length: 0))
+        try await settle()
+        XCTAssertEqual(m.taskDraft, "Send the layout")
+        XCTAssertNil(m.savedTask)
+        try capture("22-typing")
+        editor.insertNewline(nil)
+        try await settle()
+        XCTAssertEqual(m.savedTask, "Send the layout")
         XCTAssertFalse(window.isKeyWindow)
     }
 
     func testNativeTaskViews() async throws {
         _ = NSApplication.shared
-        let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
-        for name in ["InstrumentSerif-Regular", "InstrumentSerif-Italic"] {
-            CTFontManagerRegisterFontsForURL(resources.appendingPathComponent(name + ".ttf") as CFURL, .process, nil)
-        }
+        registerFonts()
         let m = session().model
         let controller = OnboardingJourneyWindowController(model: m, onClosed: {})
         let window = try XCTUnwrap(controller.window)
@@ -301,64 +347,47 @@ extension OnboardingTaskTests {
             try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
                 .write(to: output.appendingPathComponent("path-" + name + ".png"))
         }
-        func home() {
-            for _ in 0..<12 where m.canGoBack { m.back() }
-            XCTAssertEqual(m.step, .welcome)
-        }
-        try await snap(.welcome, "00-welcome")
-        m.chooseGoal(.dictate)
-        try await snap(.language, "01-dictate")
-        home()
-        m.chooseGoal(.notes)
-        try await snap(.meetingSample, "02-notes")
-        m.revealExample()
-        try await snap(.meetingSample, "03-recap")
+        try await snap(.tryDrop, "00-drop")
+        m.beginSetup(.dictate)
+        try await snap(.language, "01-language")
+        m.back()
+        XCTAssertEqual(m.step, .tryDrop)
         m.next()
-        try await snap(.meetingOutput, "04-output")
+        try await snap(.meetingSample, "02-notes")
+        m.beginSetup(.notes)
+        try await snap(.meetingOutput, "03-output")
         m.chooseMeetingOutput(transcriptOnly: false)
-        try await snap(.meetingModels, "05-models")
+        try await snap(.meetingModels, "04-models")
         try await connect(m, feature: .meetings)
         try await connect(m, feature: .meetingNotes)
-        try await snap(.meetingModels, "06-set")
         m.next()
-        try await snap(.meetingReady, "07-ready")
+        try await snap(.meetingReady, "05-enable")
         m.confirmMeetingSetup()
-        try await snap(.thanks, "08-notes-end")
-        home()
-        m.chooseGoal(.call)
-        try await snap(.callSample, "09-ask")
-        m.revealExample()
-        try await snap(.callSample, "10-answer")
+        try await snap(.meetingSample, "06-configured")
         m.next()
-        try await snap(.agentSetup, "11-agent")
+        try await snap(.callSample, "07-agent")
+        m.beginSetup(.call)
+        try await snap(.agentSetup, "08-model")
         try await connect(m, feature: .agent)
-        try await snap(.agentSetup, "12-connected")
         m.confirmAgentSetup()
-        try await snap(.callContext, "13-context")
+        try await snap(.callContext, "09-context")
         m.chooseCallContext(subtitles: true)
-        try await snap(.callSubtitles, "14-subtitles")
+        try await snap(.callSubtitles, "10-subtitles")
         m.next()
-        try await snap(.keyboard, "15-key")
+        try await snap(.keyboard, "11-keyboard")
         m.next()
-        try await snap(.callQuestion, "16-prompt")
+        try await snap(.callQuestion, "12-ask")
         m.next()
-        try await snap(.thanks, "17-end")
-        home()
-        m.chooseGoal(.tools)
-        try await snap(.tools, "18-tools")
-        m.chooseTool(.todo)
-        try await snap(.toolPractice, "19-task")
-        m.saveTask("Invite the team")
-        try await snap(.toolPractice, "20-saved")
+        try await snap(.callSample, "13-connected")
+        m.next()
+        try await snap(.thanks, "14-edge")
+        m.taskDraft = "Send Maya the new layout"
+        try await snap(.thanks, "15-entry")
+        m.saveTask(m.taskDraft)
+        try await snap(.thanks, "16-saved")
         m.back()
-        m.chooseTool(.history)
-        try await snap(.toolPractice, "21-history")
-        m.pasteExample()
-        try await snap(.toolPractice, "22-message")
         m.back()
-        m.chooseTool(.hotkeys)
-        try await snap(.toolPractice, "23-shortcuts")
-        home()
-        try await snap(.welcome, "24-back")
+        m.back()
+        try await snap(.tryDrop, "17-back")
     }
 }

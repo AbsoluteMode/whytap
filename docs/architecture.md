@@ -2682,30 +2682,25 @@ First run requires no sign-in. Whytap shows Edge immediately. The first
 GUI launch also opens the dark 520 × 440 pt window in Sources/Sidekey/Onboarding/
 (OnboardingJourneyWindowController and OnboardingJourneyModel). The header
 has Back (← or ⌘[ outside text fields), a step count and a segmented
-progress rail. A completed step reached by Back stays green and highlighted
-(OnboardingSegmentState.revisited). The rail includes conditional steps
-only when needed.
+progress rail. OnboardingTaskRoute.pages defines the four screens in
+order. Continue works on each example without visiting any setup. The
+optional setup pages use their originating feature as the Back destination.
+Completing setup returns to that same feature. The rail keeps four segments.
 
-OnboardingTaskRoute selects one path from the native task chooser. The
-first path uses the existing dictation journey. The two call paths use
-the same fixed English exchange to teach different actions. Their samples
-do not touch the microphone or call an agent. The model pickers use the
-existing per-feature assignments for Meetings, Meeting notes, Agent and
-Subtitles. Enablement uses the same switches as Settings. No selection
-removes a working notes model to simulate transcript-only mode. The tools
-path highlights the actual Edge, adds only a submitted title through
-PlannerStore, and keeps the History example off the pasteboard. The three
-Open buttons show the same tools as Edge. Only the Drop path intercepts
-Drop setup failures. The preview injects separate in-memory actions.
+OnboardingConversationStage uses the same local English exchange for the
+notes and agent pages. No example starts recording or sends a model
+request. A configured agent opens its empty composer on explicit request.
+The setup pickers use the real Meetings, Meeting notes, Agent and Subtitles
+assignments. Existing notes models are preserved. The Edge page adds only
+a submitted task title through PlannerStore. Preview actions are isolated.
 
-Dictation starts with the language globe. Drag, click a country or type
+Optional Drop setup starts with the language globe. Drag, click a country or type
 a language. A complete language name appears once. English, Portuguese and
 Spanish offer variants stored in PrivacyPreferences.selectedLanguageVariant.
 Choose On this Mac or API keys where local speech is available. Only the
 key route needs the Speech key step. Next come Keyboard control, Microphone
 and, only if the shortcut needs it, Input Monitoring. Already configured
-steps are skipped. Try Drop appears when speech is ready or expected.
-The standard On this Mac path has six steps from language to Finish.
+steps are skipped. Drop is the first page even without a speech route.
 Configure a language model in Settings → Keys & models. Older builds’
 saved `smartEdit`, `toolbox` and `search` steps resume at `.thanks`.
 Web search, screen recording and system audio stay outside this flow.
@@ -2784,13 +2779,10 @@ on the standalone Input Monitoring step. Keyboard control and Microphone
 refresh their action when the user returns (OnboardingJourneyModel.recheckPermissions),
 unless the system microphone prompt is still open.
 
-Try Drop (OnboardingTryDropStage) shows the configured shortcut and gesture,
-the active mode and a real text field with "Your words will appear here."
-If access is missing, Set up access returns to the first missing grant.
-Skip moves on without a take. After insertion, Continue and Try again
-wait for a choice. Try again resets the attempt and focuses a fresh field.
-Clicking the keycap plays a local English example in the placeholder.
-It leaves the field empty for dictation and the step unconfirmed.
+OnboardingTryDropStage presents the active shortcut and a local example
+that can be replayed with the keycap. Only a configured Drop exposes its
+real focused text view. The animation writes to the placeholder and stops
+as soon as voice input starts. A real take stays visible until Try again.
 In the app Drop itself listens. The standalone preview listens for the
 person's Drop shortcut only in its own window
 (OnboardingDropStandIn, implemented by OnboardingPreviewKit's
@@ -2805,13 +2797,10 @@ ends with nothing in the field gets one calm line ("No speech heard - try
 again.", the text went to another field, or Drop's delivery failure) and a new
 take clears it.
 
-Continue or Skip on Try Drop opens the final step directly. Back returns
-to Try Drop.
-OnboardingFinishStage shows the current Edge placement on a laptop.
+OnboardingToolsStage shows the current Edge placement on a laptop.
 OnboardingJourneyWindowController shows OnboardingEdgeHint next to the
-actual light for the duration of the last step. Missing Drop access changes
-the title to "Finish setup later." [Overview](https://whytap.ai/) opens
-the site in the browser. Finish closes onboarding.
+actual light while the last screen is key. [Overview](https://whytap.ai/)
+opens the site in the browser. Finish closes onboarding.
 
 Skip / Set up later invalidate a running key or model check of that step (`OnboardingJourneyModel.skip`,
 `selectShared(stillWanted:)`), so no route changes after a skip.
@@ -2835,8 +2824,8 @@ finished; neither key is in backups or sync. A first Drop press with the
 microphone never asked asks it and records nothing
 (DropHotkeyRecovery.startGate). The local `sidekey.onboarding.task.v1`
 bookmark keeps navigation choices only. It clears together with the step
-when the window closes. A bookmark from before the chooser continues the
-dictation path. `whytap://show/onboarding` only shows the window. A replay
+when the window closes. Older permission steps resume their setup.
+A retired chooser opens Drop and a retired tools page opens Edge. `whytap://show/onboarding` only shows the window. A replay
 has no first-launch defaults and a second link raises the existing window.
 The preview uses the same conditional steps. A key press
 nothing in the window takes is dropped without the alert sound

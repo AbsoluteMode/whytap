@@ -1,17 +1,16 @@
-# Start onboarding with one task
+# Let people try each feature before setup
 
-A first launch that always starts with dictation asks people who only
-want a task list to configure speech. Choose a task before setup. Back
-returns to the same four choices. The choice only affects navigation.
+People may open Whytap without knowing whether dictation, notes, the agent
+or Edge will be useful. A question at launch made them choose before seeing
+any results. Give each feature a page. Keep Continue in the same position
+and show the effect even when the user has no keys or microphone access.
 
-Taking notes and getting help during a call have different results. Show
-the same design review in both examples so the difference is clear.
-The examples use fixed English text. They can run without a meeting,
-recording, provider key or network request. Configuring the real feature
-is a separate action. Existing routes and saved shortcuts take precedence.
+Use the same short English conversation throughout. Drop types the question,
+Meeting Notes extracts a decision and a task, and the agent helps at the
+moment a follow-up would be useful. Sample playback stays local. A real
+dictation, agent request or new To Do item requires deliberate user input.
 
-The first run stores the route and current step for a system restart.
-Keep practice text out of that bookmark. Opening the window again through
-`whytap://show/onboarding` brings an existing window forward or starts at
-the chooser without changing the first-run bookmark. Real actions such as
-adding a task to To Do still apply when explicitly chosen.
+Optional setup belongs to the feature where it started. On completion or
+deferral, return to that page so the user can try it immediately. Remember
+only navigation across a restart. Reopening the tour through
+`whytap://show/onboarding` leaves the first-run bookmark alone.

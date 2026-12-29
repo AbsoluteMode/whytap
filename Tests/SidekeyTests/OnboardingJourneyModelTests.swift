@@ -237,23 +237,64 @@ final class OnboardingJourneyModelTests: XCTestCase {
         return model
     }
 
-    func testConfiguredDictationReplaysFromTheChooserDirectlyIntoTryDrop() throws {
+    private var tourActions: OnboardingTaskActions {
+        OnboardingTaskActions(
+            meetingsEnabled: { false }, enableMeetings: { XCTFail() },
+            agentEnabled: { false }, enableAgent: { XCTFail(); return nil },
+            addTask: { _ in XCTFail(); return false }, openToDo: { XCTFail() }, openSubtitles: { XCTFail() })
+    }
+
+    func testTourDropSetupReturnsToTheLiveFieldAndWaitsForContinue() async throws {
+        let env = try makeEnv(modelPresent: true, accessibility: true)
+        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions)
+        XCTAssertFalse(model.canDictate)
+        model.beginSetup(.dictate)
+        XCTAssertEqual(model.step, .language)
+        model.setLanguage(nil)
+        try await endBeat(env, until: .source, in: model)
+        model.chooseOnThisMac()
+        try await endBeat(env, until: .microphone, in: model)
+        try await eventually { env.routing.route(for: .dropFast)?.account == .thisMac }
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+        model.permissions.refresh(restartRecoveryPolling: false)
+        try await endBeat(env, until: .tryDrop, in: model)
+        XCTAssertTrue(model.canDictate)
+        XCTAssertNil(model.route?.goal)
+        XCTAssertFalse(model.dwell.isCounting)
+        model.next()
+        XCTAssertEqual(model.step, .meetingSample)
+    }
+
+    func testTourResumingAfterKeyboardGrantStillAsksForTheMicrophone() throws {
+        let env = try makeEnv(modelPresent: true, accessibility: true)
+        env.defaults.set(OnboardingStep.keyboard.rawValue, forKey: OnboardingLaunch.stepKey)
+        let model = try makeModel(env, hotkey: .ready, resumeDefaults: env.defaults, taskActions: tourActions)
+        XCTAssertEqual(model.step, .microphone)
+        XCTAssertEqual(model.route?.goal, .dictate)
+        model.deferSetup()
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertEqual(model.steps, OnboardingTaskRoute.pages)
+    }
+
+    func testConfiguredDictationStartsWithALiveFieldAndBackPreservesTheRoute() throws {
         let env = try makeEnv(accessibility: true, microphone: .authorized)
         let account = try XCTUnwrap(APIAndModelsViewModel.builtInAccount(for: .soniox)?.keychainAccount(in: env.routing))
         try env.keys.save("sx", account: account)
         let route = FeatureRoute(account: .soniox, model: ModelRegistry.sonioxRealtimeModel)
         env.routing.setRoute(route, for: .dropFast)
-        let tasks = OnboardingTaskActions(
-            meetingsEnabled: { false }, enableMeetings: { XCTFail() },
-            agentEnabled: { false }, enableAgent: { XCTFail(); return nil },
-            addTask: { _ in XCTFail(); return false }, openTool: { _ in XCTFail() }, openSubtitles: { XCTFail() })
-        let model = try makeModel(env, hotkey: .ready, taskActions: tasks, skipLanguage: false)
-        XCTAssertEqual(model.step, .welcome)
-        model.chooseGoal(.dictate)
-        XCTAssertEqual(model.steps, [.welcome, .tryDrop, .thanks])
+        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions, skipLanguage: false)
+        XCTAssertEqual(model.steps, [.tryDrop, .meetingSample, .callSample, .thanks])
         XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertTrue(model.canDictate)
+        XCTAssertFalse(model.canGoBack)
+        model.lastDropText = "Keep this message"
+        model.noteDictated()
+        XCTAssertFalse(model.dwell.isCounting)
+        model.next()
+        XCTAssertEqual(model.step, .meetingSample)
         model.back()
-        XCTAssertEqual(model.step, .welcome)
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertEqual(model.lastDropText, "Keep this message")
         XCTAssertEqual(env.routing.route(for: .dropFast), route)
         XCTAssertNil(env.defaults.object(forKey: OnboardingLaunch.stepKey))
     }
@@ -269,12 +310,17 @@ final class OnboardingJourneyModelTests: XCTestCase {
                 if writes == 1 { throw CocoaError(.fileWriteUnknown) }
                 return true
             },
-            openTool: { _ in XCTFail() }, openSubtitles: { XCTFail() })
+            openToDo: { XCTFail() }, openSubtitles: { XCTFail() })
         XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
         let first = try makeModel(env, resumeDefaults: env.defaults, taskActions: actions)
-        XCTAssertEqual(first.step, .welcome)
-        first.chooseGoal(.tools)
-        first.chooseTool(.todo)
+        XCTAssertEqual(first.step, .tryDrop)
+        first.beginSetup(.dictate)
+        XCTAssertEqual(first.step, .language)
+        first.back()
+        first.next()
+        first.next()
+        first.next()
+        XCTAssertEqual(first.step, .thanks)
         first.saveTask("Private title")
         XCTAssertNotNil(first.taskError)
         XCTAssertNil(first.savedTask)
@@ -286,21 +332,23 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let data = try XCTUnwrap(env.defaults.data(forKey: OnboardingLaunch.taskKey))
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("Private title"))
         let replay = try makeModel(env, taskActions: actions)
-        XCTAssertEqual(replay.step, .welcome)
-        replay.chooseGoal(.notes)
-        replay.revealExample()
+        XCTAssertEqual(replay.step, .tryDrop)
+        replay.next()
+        replay.beginSetup(.notes)
         replay.finish()
         XCTAssertEqual(env.defaults.data(forKey: OnboardingLaunch.taskKey), data)
-        XCTAssertEqual(env.defaults.string(forKey: OnboardingLaunch.stepKey), OnboardingStep.toolPractice.rawValue)
+        XCTAssertEqual(env.defaults.string(forKey: OnboardingLaunch.stepKey), OnboardingStep.thanks.rawValue)
         XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
         let resumed = try makeModel(env, resumeDefaults: env.defaults, taskActions: actions)
-        XCTAssertEqual(resumed.step, .toolPractice)
-        XCTAssertEqual(resumed.route?.tool, .todo)
+        XCTAssertEqual(resumed.step, .thanks)
+        XCTAssertTrue(resumed.taskDraft.isEmpty)
         XCTAssertNil(resumed.savedTask)
         XCTAssertEqual(writes, 2)
         resumed.back()
         resumed.back()
-        XCTAssertEqual(resumed.step, .welcome)
+        XCTAssertEqual(resumed.step, .meetingSample)
+        resumed.back()
+        XCTAssertEqual(resumed.step, .tryDrop)
         XCTAssertNil(resumed.route?.goal)
         OnboardingLaunch.finish(in: env.defaults)
         XCTAssertFalse(OnboardingLaunch.consume(in: env.defaults))

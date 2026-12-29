@@ -67,14 +67,21 @@ struct OnboardingTryDropStage: View {
     @State private var take: String?
     @State private var attempt = 0
     @State private var sample = ""
-    private static let example = "Let’s meet on Wednesday at three."
-    private var sampleShown: Bool { !sample.isEmpty && state == .waiting && !needsAccess }
-    private var canContinue: Bool { state == .done || (sampleShown && sample == Self.example) }
+    @State private var playback = 0
+    @ObservedObject private var onDevice: OnDeviceSpeechModelController
+    private static let example = OnboardingExample.message
+    private var sampleShown: Bool { !sample.isEmpty && state == .waiting && !voice.working }
+    private var demoOnly: Bool { shownState == nil && !model.canDictate }
+    private var still: Bool { reduceMotion || OnboardingFinaleMotion.settlesAtOnce }
+    private var canPlay: Bool {
+        shownState == nil && !voice.working && state == .waiting && model.lastDropText == nil
+    }
 
     init(model: OnboardingJourneyModel, shortcut: HotkeyShortcut, gesture: HotkeyGesture,
          shownState: OnboardingTryState? = nil, shownLevel: Double? = nil, shownText: String? = nil) {
         self.model = model
         voice = model.voice
+        onDevice = model.onDevice
         self.shortcut = shortcut
         self.gesture = gesture
         self.shownState = shownState
@@ -93,79 +100,84 @@ struct OnboardingTryDropStage: View {
 
     private var holds: Bool { gesture == .hold }
 
-    private var needsAccess: Bool { shownState == nil && model.dropAccessMissing }
-
     private var instruction: String {
-        if needsAccess { return "Finish setting up access before your first dictation." }
+        if demoOnly {
+            if model.progress.source == .onThisMac {
+                switch onDevice.status {
+                case .downloading, .preparing:
+                    return "Drop will be ready when the speech model finishes loading."
+                default: break
+                }
+            }
+            return holds ? "After setup, hold \(shortcut.title) to dictate in any text field."
+                         : "After setup, press \(shortcut.title) to start and stop dictation."
+        }
         return holds ? "Hold \(shortcut.title) while you speak. Release to insert your words."
                      : "Press \(shortcut.title) to speak. Press again to insert your words."
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            OnboardingWireTitle(title: "Try Drop.", lede: instruction)
-            figure.frame(height: 84)
-                .overlay {
-                    if !needsAccess, state == .waiting, !voice.working, shownState == nil, sample.isEmpty {
-                        Button {
-                            sample = reduceMotion ? Self.example : String(Self.example.prefix(1))
-                        } label: {
-                            Color.clear.frame(width: 58, height: 58).contentShape(Circle())
+        OnboardingTourPage(model: model, title: "Type with your voice.", detail: instruction,
+                           busy: voice.working) {
+            VStack(spacing: 8) {
+                figure.frame(height: 84)
+                    .overlay {
+                        if canPlay {
+                            Button { playback += 1 } label: {
+                                Color.clear.frame(width: 58, height: 58).contentShape(Circle())
+                            }
+                            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .circle))
+                            .accessibilityLabel("Replay example dictation")
+                            .help("Replay example dictation")
+                            .offset(y: -10)
                         }
-                        .buttonStyle(OnboardingFeedbackButtonStyle(shape: .circle))
-                        .accessibilityLabel("Play sample dictation")
-                        .help("Play sample dictation")
-                        .offset(y: -10)
                     }
-                }
-            field
-                .padding(.horizontal, 44)
-            HStack(spacing: 14) {
-                if needsAccess {
-                    OnboardingWirePill("Set up access", isDefault: true, action: model.returnToAccess)
-                } else {
-                    let done = canContinue
-                    OnboardingWirePill("Continue", tone: done ? .done : .rest, disc: done ? .check : .arrow,
-                                       isDefault: done, interactive: done, action: model.next)
-                        .opacity(done ? 1 : 0.4)
-                        .accessibilityHint(done ? "" : "Available after your first take")
-                }
-                if !needsAccess && canContinue {
-                    OnboardingWireLink(title: "Try again", arrow: "arrow.counterclockwise") {
-                        sample = ""
-                        take = nil
-                        attempt += 1
-                        model.retryDrop()
-                    }
-                } else {
-                    OnboardingWireLink(title: "Skip", arrow: "arrow.right", action: model.next)
+                field.padding(.horizontal, 6)
+            }
+        } secondary: {
+            if demoOnly {
+                OnboardingWireLink(title: "Set up Drop", arrow: "chevron.right", action: model.returnToAccess)
+            } else if !voice.working, state == .done || state.tone == .warn {
+                OnboardingWireLink(title: "Try again", arrow: "arrow.counterclockwise") {
+                    sample = ""
+                    take = nil
+                    attempt += 1
+                    model.retryDrop()
                 }
             }
-            .frame(height: 46)
-            .padding(.top, 22)
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
-        // The standalone preview has no Drop: its stand-in listens for the
-        // person's Drop shortcut in the window while the step is shown.
-        .onChange(of: needsAccess, initial: true) { _, missing in
+        .onAppear { model.refreshPractice() }
+        .onChange(of: model.models.currentRoute(for: .drop(model.dropMode))) { _, _ in model.refreshPractice() }
+        .onChange(of: onDevice.status) { _, _ in model.refreshPractice() }
+        .onChange(of: demoOnly, initial: true) { _, missing in
             guard shownState == nil else { return }
             if missing { model.dropStandIn?.detach(); return }
             model.dropStandIn?.attach(shortcut: shortcut, gesture: gesture, voice: voice) { text in take = text }
         }
-        // A click plays a local example in the placeholder. It never writes to
-        // the editor, starts the microphone or counts as a real insertion.
-        .task(id: sampleShown) {
-            guard sampleShown else { return }
-            while sample.count < Self.example.count {
-                do { try await Task.sleep(for: .milliseconds(38)) } catch { return }
-                guard !Task.isCancelled, sampleShown else { return }
-                sample = String(Self.example.prefix(sample.count + 1))
-            }
+        // Playback paints only the placeholder. A real take always wins and
+        // the example can never be saved, pasted or mistaken for an insertion.
+        .task(id: playback) {
+            guard canPlay, model.route != nil || playback > 0 else { return }
+            if still { sample = Self.example; return }
+            sample = ""
+            do {
+                try await Task.sleep(for: .milliseconds(360))
+                for word in Self.example.split(separator: " ") {
+                    guard !Task.isCancelled, canPlay, model.step == .tryDrop, !interrupted else { return }
+                    if still { sample = Self.example; return }
+                    sample += (sample.isEmpty ? "" : " ") + word
+                    try await Task.sleep(for: .milliseconds(190))
+                }
+            } catch { return }
         }
-        .onChange(of: voice.working) { _, active in if active { sample = "" } }
+        .onChange(of: playback) { _, _ in interrupted = false }
+        .onChange(of: voice.working) { _, active in
+            if active { interrupted = true; sample = "" }
+        }
         .onDisappear { model.dropStandIn?.detach() }
     }
+
+    @State private var interrupted = false
 
     private var figure: some View {
         let state = self.state
@@ -212,19 +224,22 @@ struct OnboardingTryDropStage: View {
     private var field: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                if needsAccess {
-                    Image(systemName: "lock")
-                    Text("Access needed")
-                } else {
-                    Image(systemName: "waveform")
-                    let mode = model.dropMode == .smart ? "Smart" : "Fast"
-                    Text(sampleShown ? "Example" : state == .done ? "Inserted · \(mode)" : "Drop · \(mode)")
-                }
+                Image(systemName: "waveform")
+                let mode = model.dropMode == .smart ? "Smart" : "Fast"
+                Text(sampleShown || demoOnly ? "Drop · Example" : state == .done ? "Inserted · \(mode)" : "Drop · \(mode)")
                 Spacer(minLength: 8)
-                Text(status.0)
-                    .font(OnboardingTheme.mono(10, weight: .medium))
-                    .tracking(0.8)
-                    .foregroundColor(status.1)
+                if canPlay {
+                    Button { playback += 1 } label: {
+                        Label("Replay", systemImage: "arrow.counterclockwise")
+                    }
+                    .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
+                    .font(OnboardingTheme.sans(12, weight: .medium))
+                } else {
+                    Text(status.0)
+                        .font(OnboardingTheme.mono(10, weight: .medium))
+                        .tracking(0.8)
+                        .foregroundColor(status.1)
+                }
             }
             .font(OnboardingTheme.sans(13))
             .foregroundColor(OnboardingTheme.muted)
@@ -232,10 +247,10 @@ struct OnboardingTryDropStage: View {
             .frame(height: 36)
             .overlay(Rectangle().fill(OnboardingTheme.border).frame(height: 0.5), alignment: .bottom)
             Group {
-                if needsAccess {
-                    Text("Keyboard and microphone access required.")
-                        .font(OnboardingTheme.sans(14))
-                        .foregroundColor(OnboardingTheme.muted)
+                if demoOnly {
+                    Text(sample.isEmpty ? "…" : sample)
+                        .font(OnboardingTheme.sans(15))
+                        .foregroundColor(OnboardingTheme.ink)
                         .padding(4)
                 } else {
                     OnboardingTryField(placeholder: sampleShown ? sample : Self.emptyText(state).text,
@@ -319,21 +334,11 @@ struct OnboardingFinishStage: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var guidance: String {
-        let hint = Self.guidance(for: placement.position)
-        guard let route = model.route, route.deferredAt == nil else { return hint }
-        let target: String
-        switch route.goal {
-        case .notes: target = "Choose Notes to find your calls."
-        case .call where route.subtitles: target = "Choose Subtitles to open the live view."
-        default: return hint
-        }
-        return hint.replacingOccurrences(of: "\n", with: " ") + "\n" + target
-    }
+    private var guidance: String { Self.guidance(for: placement.position) }
 }
 
 /// Mirror the actual Edge anchor, including a position saved before setup.
-private struct OnboardingEdgeDisplay: View {
+struct OnboardingEdgeDisplay: View {
     let anchor: EdgeAnchor
     let still: Bool
     @State private var started: Date?

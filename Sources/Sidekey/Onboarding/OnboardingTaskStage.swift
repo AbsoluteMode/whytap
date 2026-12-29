@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Task pages share the window, navigation, type, and action hierarchy of
-/// Try Drop. The app never starts a meeting or sends a prompt for the sample.
+/// The optional setup screens stay in the same window as the tour.
 struct OnboardingTaskPage<Content: View, Actions: View>: View {
     let title: String
     var detail: String?
@@ -133,85 +132,14 @@ struct OnboardingTaskSecondary: View {
 struct OnboardingTaskStage: View {
     @ObservedObject var model: OnboardingJourneyModel
     let step: OnboardingStep
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var revealed: Bool { model.route?.sampleShown == true }
 
     @ViewBuilder var body: some View {
         switch step {
-        case .welcome: welcome
-        case .meetingSample, .callSample: example(meeting: step == .meetingSample)
         case .meetingOutput: meetingOutput
         case .meetingReady: meetingReady
         case .callContext: callContext
         case .callQuestion: callQuestion
         default: EmptyView()
-        }
-    }
-
-    private var welcome: some View {
-        VStack(spacing: 26) {
-            OnboardingWireTitle(title: "What would you like to do first?")
-            VStack(spacing: 0) {
-                ForEach(OnboardingGoal.allCases) { goal in
-                    if goal != .dictate { Divider().padding(.horizontal, 48) }
-                    OnboardingTaskRow(icon: goal.icon, title: goal.title) {
-                        model.chooseGoal(goal)
-                    }
-                    .accessibilityIdentifier("onboarding.goal." + goal.rawValue)
-                }
-            }
-            .padding(.horizontal, 46)
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 9)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func example(meeting: Bool) -> some View {
-        let title = meeting ? (revealed ? "Here’s what matters." : "Leave the notes to Whytap.")
-                            : (revealed ? "A reply you can use." : "Find the words on a call.")
-        let detail = revealed ? (meeting ? "Sample notes · Design review" : "Sample answer · Only you see this.")
-                              : (meeting ? "Sample call · No audio is recorded." : "Sample question · No audio is recorded.")
-        return OnboardingTaskPage(title: title, detail: detail) {
-            OnboardingTaskCard {
-                if meeting && revealed {
-                    OnboardingSample(label: "Decision", icon: "checkmark.circle", text: "Test the new layout on Friday.")
-                    Divider()
-                    OnboardingSample(label: "Task", icon: "checklist", text: "Invite the team.")
-                } else if meeting {
-                    OnboardingSample(label: "Design review", icon: "waveform",
-                                     text: "“Let’s test the new layout on Friday. I’ll invite the team.”")
-                } else if revealed {
-                    OnboardingSample(label: "Whytap", icon: "bubble.left",
-                                     text: "“Which version should we test, and who should join?”")
-                } else {
-                    OnboardingSample(label: "You type", icon: "keyboard",
-                                     text: "They asked, “Can we test the new layout on Friday?” What should I ask next?")
-                }
-            }
-            .id(revealed)
-            .transition(.opacity)
-        } actions: {
-            if revealed {
-                HStack(spacing: 10) {
-                    OnboardingWirePill(setupLabel, isDefault: true, action: model.next)
-                    OnboardingTaskSecondary(title: "Not now", action: model.deferSetup)
-                }
-            } else {
-                OnboardingWirePill(meeting ? "Take notes" : "Ask Whytap", isDefault: true) {
-                    withAnimation(reduceMotion ? nil : OnboardingMotion.crossDissolve) {
-                        model.revealExample()
-                    }
-                }
-            }
-        }
-    }
-
-    private var setupLabel: String {
-        switch model.nextStep {
-        case .meetingModels, .meetingOutput: return "Set up Meeting Notes"
-        case .agentSetup: return "Set up Ask Whytap"
-        default: return "Continue"
         }
     }
 
@@ -238,7 +166,7 @@ struct OnboardingTaskStage: View {
     private var meetingReady: some View {
         let enabled = model.taskActions?.meetingsEnabled() == true
         let ready = model.meetingModelsReady(transcriptOnly: model.transcriptOnly)
-        let title = !ready ? "Review models" : enabled ? "Continue" : "Enable Meeting Notes"
+        let title = !ready ? "Review models" : enabled ? "Back to notes" : "Enable Meeting Notes"
         return OnboardingTaskPage(title: "Ready for your next call.",
                                   detail: "When Whytap detects a call, choose Take notes to record or Skip to pass.") {
             OnboardingTaskCard {
@@ -297,7 +225,7 @@ struct OnboardingTaskStage: View {
             }
         } actions: {
             HStack(spacing: 8) {
-                OnboardingWirePill("Continue", isDefault: true, action: model.next)
+                OnboardingWirePill("Back to Agent", isDefault: true, action: model.next)
                 if subtitles {
                     OnboardingWireLink(title: "Open Subtitles", arrow: "arrow.up.right") {
                         model.taskActions?.openSubtitles()

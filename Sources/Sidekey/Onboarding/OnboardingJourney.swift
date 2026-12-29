@@ -5,10 +5,8 @@ import Foundation
 /// itself, and only the informational steps have a Next button.
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 enum OnboardingStep: String, CaseIterable, Equatable, Codable {
-    case welcome
     case meetingSample, meetingOutput, meetingModels, meetingReady
     case callSample, agentSetup, callContext, callSubtitles, callQuestion
-    case tools, toolPractice
     /// The language the user speaks, or automatic detection.
     case language
     /// On this Mac or your own key: two cards.
@@ -35,8 +33,8 @@ enum OnboardingStep: String, CaseIterable, Equatable, Codable {
 
     var isTaskStage: Bool {
         switch self {
-        case .welcome, .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
-             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion, .tools, .toolPractice: return true
+        case .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
+             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion: return true
         default: return false
         }
     }
@@ -53,9 +51,10 @@ enum OnboardingStep: String, CaseIterable, Equatable, Codable {
     /// The four acts of the progress bar: wider gaps separate them.
     var act: OnboardingAct {
         switch self {
-        case .welcome, .meetingSample, .callSample, .tools: return .engine
+        case .meetingSample: return .engine
+        case .callSample: return .access
         case .meetingOutput, .meetingModels, .agentSetup, .callContext, .callSubtitles: return .access
-        case .meetingReady, .callQuestion, .toolPractice: return .tryDrop
+        case .meetingReady, .callQuestion: return .tryDrop
         case .source, .speechKey, .search, .language: return .engine
         case .keyboard, .microphone, .inputMonitoring, .screenRecording: return .access
         case .tryDrop: return .tryDrop
@@ -66,18 +65,15 @@ enum OnboardingStep: String, CaseIterable, Equatable, Codable {
     /// The step's name in the footer ("Next: Language") and for VoiceOver.
     var shortTitle: String {
         switch self {
-        case .welcome: return "Choose a task"
-        case .meetingSample: return "Sample meeting"
+        case .meetingSample: return "Meeting Notes"
         case .meetingOutput: return "Meeting output"
         case .meetingModels: return "Meeting models"
         case .meetingReady: return "Take notes"
-        case .callSample: return "Sample question"
+        case .callSample: return "Agent"
         case .agentSetup: return "Ask Whytap"
         case .callContext: return "Call context"
         case .callSubtitles: return "Live subtitles"
         case .callQuestion: return "Ask on a call"
-        case .tools: return "Find a tool"
-        case .toolPractice: return "Try a tool"
         case .source: return "Speech"
         case .speechKey: return "Speech key"
         case .llmKey: return "Language model"
@@ -96,8 +92,8 @@ enum OnboardingStep: String, CaseIterable, Equatable, Codable {
     /// or `nil` for steps that wait for Continue or Finish.
     var dwell: TimeInterval? {
         switch self {
-        case .welcome, .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
-             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion, .tools, .toolPractice: return nil
+        case .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
+             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion: return nil
         case .source, .language: return 0.62
         // The padlock plays to the end first: the key turns, the shackle opens
         // and settles (the design pass moves on after 1.15 s).
@@ -171,8 +167,8 @@ enum OnboardingJourney {
 
     static func isOnTheWay(_ step: OnboardingStep, start: OnboardingStart, progress: OnboardingProgress) -> Bool {
         switch step {
-        case .welcome, .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
-             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion, .tools, .toolPractice: return false
+        case .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
+             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion: return false
         case .source:
             // Without local speech there is nothing to choose: your key it is.
             return !start.speechReady && start.onDeviceSupported
@@ -283,8 +279,8 @@ extension OnboardingJourney {
 
     private static func doneAtStart(_ step: OnboardingStep, _ start: OnboardingStart) -> Bool {
         switch step {
-        case .welcome, .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
-             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion, .tools, .toolPractice: return false
+        case .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
+             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion: return false
         case .source, .speechKey: return start.speechReady
         case .llmKey: return start.llmReady
         case .language: return start.languageChosen

@@ -30,7 +30,7 @@ enum EdgeMeetingRibbon {
     private var width: CGFloat {
         switch self {
         case .detected: return 164
-        case .enable: return 196
+        case .enable: return 176
         case .reconnect: return 236
         }
     }
@@ -116,24 +116,20 @@ struct EdgeMeetingPrompt: View {
         let duration = MeetingsConfig.pillDecisionTimeoutSeconds
         return TimelineView(.periodic(from: deadline.addingTimeInterval(-duration), by: 1)) { context in
             let seconds = IslandMeetingCountdown.remainingSeconds(now: context.date, deadline: deadline)
-            HStack(spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(ribbon.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .tracking(-0.14)
-                    if let gap = ribbon.gapLabel {
-                        Text(gap)
-                            .font(.system(size: 11, weight: .medium))
-                            .monospacedDigit()
-                    }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(ribbon.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .tracking(-0.14)
+                if let gap = ribbon.gapLabel {
+                    Text(gap)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .monospacedDigit()
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.95)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                countdown(seconds)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 5)
+            .lineLimit(1)
+            .minimumScaleFactor(0.95)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity)
             .frame(height: EdgeMeetingRibbon.headingHeight)
             .background {
                 let progress = IslandMeetingCountdown.progress(now: context.date, deadline: deadline, duration: duration)
@@ -141,6 +137,8 @@ struct EdgeMeetingPrompt: View {
                 EdgeMeetingFill(side: side, progress: progress, animateUntil: animateUntil)
                     .id(animateUntil)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(seconds == 1 ? "1 second remaining" : "\(seconds) seconds remaining")
         }
     }
 
@@ -151,22 +149,6 @@ struct EdgeMeetingPrompt: View {
             .inset(by: 0.6)
             .fill(Color(red: 0.06, green: 0.08, blue: 0.14).opacity(0.49))
             .allowsHitTesting(false)
-    }
-
-    private func countdown(_ seconds: Int) -> some View {
-        Text("\(seconds)s")
-            .font(.system(size: 11.25, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .frame(width: 30, height: 30)
-            .background {
-                Circle()
-                    .fill(LinearGradient(colors: [.black.opacity(0.32), .black.opacity(0.12)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.06), .white.opacity(0.26)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.5)
-            }
-            .accessibilityLabel(seconds == 1 ? "Meeting suggestion expires in 1 second"
-                                              : "Meeting suggestion expires in \(seconds) seconds")
     }
 
     private func choice(_ action: MeetingNudgeAction, _ label: String, width: CGFloat? = nil) -> some View {
@@ -194,7 +176,7 @@ struct EdgeMeetingPrompt: View {
 }
 
 /// Slide a full-size tint under the label. Its moving end stays round even
-/// in the last second. Only the number needs a tick while the tint drains.
+/// in the last second. Reduce Motion uses the discrete progress directly.
 private struct EdgeMeetingFill: View {
     let side: IslandPosition
     let progress: Double

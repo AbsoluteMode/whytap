@@ -1236,7 +1236,8 @@ Meeting Notes:
   Silero VAD, a separate Core ML model downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
   the mic)
-       -> EdgeMeetingPrompt shows Take notes and Skip under a 20s countdown.
+       -> EdgeMeetingPrompt shows Take notes and Skip below a centered title.
+          The fill behind the title recedes over 20 seconds.
           MeetingPillPanel accepts pointer movement without becoming key.
           The panel and the SwiftUI prompt share EdgeMeetingRibbon sizing.
        -> MeetingRecorder (mic + system audio, 16 kHz PCM16).
@@ -2074,10 +2075,10 @@ Edge placement:
   PrivacyPreferences updates existing and new auxiliary windows on local
   or synced changes, including deletion of the synced preference and
   approvals awaiting a decision.
-  EdgeMeetingPrompt derives the fixed-width seconds label and the fill
-  behind the title from the same suggestion deadline. EdgeMeetingFill
-  slides once to that deadline or follows the one-second ticks with
-  Reduce Motion.
+  EdgeMeetingPrompt uses the suggestion deadline for the fill behind
+  the centered title and exposes the remaining time to VoiceOver.
+  EdgeMeetingFill slides once to that deadline or follows the one-second
+  ticks with Reduce Motion.
   EdgeMeetingRibbon measures the heading and the row of choices below it
   for the selected screen. The view, nonactivating panel and popup
   coordinator share those bounds. MeetingPillView checks

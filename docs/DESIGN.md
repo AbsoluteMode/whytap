@@ -194,13 +194,12 @@ Opening tools next to a completed answer moves that answer toward the
 center of the display.
 
 On meeting detection the existing Edge light signals a pending request.
-The 20-second fill recedes behind the title inside the 40 pt glass capsule.
-Keep the remaining seconds in a fixed 30 pt inset circle on the right.
-Use monospaced digits so the title stays put at 10s → 9s. With Reduce
-Motion, the fill steps once per second.
+Center the title inside the 40 pt glass capsule. The receding fill behind
+the title is the only visible indication of the 20-second deadline. With
+Reduce Motion, the fill steps once per second.
 Place Take notes and Skip in one row 8 pt below the capsule, aligned to
 the same outer edges. The whole suggestion measures 164 × 84 pt. Allow
-196 pt for Enable Meeting Notes? and 236 pt for a reconnect offer with
+176 pt for Enable Meeting Notes? and 236 pt for a reconnect offer with
 the gap above Notes, Reconnect and Skip. Hover highlights a choice
 without activating it or taking keyboard focus.
 

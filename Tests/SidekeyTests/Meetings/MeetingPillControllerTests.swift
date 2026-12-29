@@ -104,15 +104,67 @@ final class MeetingPillControllerTests: XCTestCase {
         override var canBecomeMain: Bool { false }
     }
 
+    func testMeetingPanelTracksMovementWithoutTakingFocusOrChoosingAnAction() async throws {
+        let buffer = StubBuffer()
+        let controller = makeController(buffer: buffer)
+        let panel = MeetingPillPanel(controller: controller)
+        panel.isReleasedWhenClosed = false
+        defer { panel.orderOut(nil); panel.contentView = nil; panel.close() }
+        await Task.yield()
+        XCTAssertTrue(panel.acceptsMouseMovedEvents)
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        XCTAssertGreaterThan(panel.backgroundColor.alphaComponent, 0)
+        XCTAssertLessThan(panel.backgroundColor.alphaComponent, 0.01)
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertFalse(panel.canBecomeMain)
+        let host = try XCTUnwrap(panel.contentView as? MeetingPromptHost)
+        // Use a separate state for the visible content so the real panel
+        // controller never requests an on-screen window in this test.
+        let sample = makeController(buffer: buffer)
+        sample.show(.suggesting(meetingId: UUID(), deadline: .now.addingTimeInterval(20)))
+        let before = sample.state
+        let size = before.edgeRibbon.size
+        host.rootView = MeetingPillView(controller: sample, edgeSide: .left)
+        panel.setContentSize(size)
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(panel))
+        try await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        host.updateTrackingAreas()
+        XCTAssertTrue(host.trackingAreas.contains {
+            $0.owner as? MeetingPromptHost === host &&
+                $0.options.contains([.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect])
+        })
+        let moves: [(CGPoint, MeetingNudgeAction?)] = [
+            (CGPoint(x: 30, y: 18), .takeNotes),
+            (CGPoint(x: size.width - 74, y: 18), .takeNotes),
+            (CGPoint(x: size.width - 60, y: 18), nil),
+            (CGPoint(x: size.width - 28, y: 18), .skip),
+            (CGPoint(x: 62, y: 40), nil),
+            (CGPoint(x: 62, y: size.height - 20), nil)
+        ]
+        for (point, expected) in moves {
+            XCTAssertNotNil(host.hitTest(point))
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: point,
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            panel.sendEvent(event)
+            XCTAssertEqual(host.rootView.hovered, expected)
+        }
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertEqual(sample.state, before)
+        XCTAssertEqual(buffer.snapshotCalls, 0)
+        XCTAssertFalse(panel.isKeyWindow)
+    }
+
     func testEdgeFirstClickSelectsOnlyTheVisibleChoice() async throws {
         let current = UUID(), previous = UUID(), sample = Data([1, 2, 3])
         let accept = MeetingPillEvent.accept(meetingId: current, bufferSnapshot: sample)
         let reconnect = MeetingPillEvent.reconnect(previousMeetingId: previous, gapSeconds: 42, bufferSnapshot: sample)
         let skip = MeetingPillEvent.dismiss(reason: .user)
         let cases: [(IslandPosition, Bool, CGFloat, MeetingPillEvent)] = [
-            (.left, false, 102, accept), (.right, false, 30, skip),
-            (.right, true, 178, accept), (.left, true, 102, reconnect), (.left, true, 30, skip),
-            (.top, true, 190, accept), (.bottom, true, 114, reconnect), (.top, true, 42, skip)
+            (.left, false, 74, accept), (.right, false, 28, skip),
+            (.right, true, 206, accept), (.left, true, 116, reconnect), (.left, true, 28, skip),
+            (.top, true, 206, accept), (.bottom, true, 116, reconnect), (.top, true, 28, skip)
         ]
         for (side, rejoining, trailing, expected) in cases {
             let buffer = StubBuffer()
@@ -125,6 +177,8 @@ final class MeetingPillControllerTests: XCTestCase {
             let width: CGFloat = side == .top || side == .bottom ? 340 : .infinity
             let size = controller.state.edgeRibbon.size(fitting: width)
             let x = size.width - trailing
+            let highlight: MeetingNudgeAction = expected == skip ? .skip : expected == accept ? .takeNotes : .reconnect
+            XCTAssertEqual(controller.state.edgeRibbon.hover(at: CGPoint(x: x, y: 18), width: size.width), highlight)
             let window = OffscreenPrompt(
                 contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -146,14 +200,14 @@ final class MeetingPillControllerTests: XCTestCase {
                     try await Task.sleep(for: .milliseconds(30))
                 }
             }
-            let stacked = size.height > 52
             let before = controller.state
             try await click(CGPoint(x: 30, y: size.height - 25)) // heading and countdown
-            try await click(CGPoint(x: size.width - (stacked ? 66 : 54), y: 26)) // gap before Skip
+            try await click(CGPoint(x: 30, y: 40)) // gap between heading and choices
+            try await click(CGPoint(x: size.width - 60, y: 18)) // gap before Skip
             try await Task.sleep(for: .milliseconds(160))
             XCTAssertEqual(controller.state, before)
             XCTAssertEqual(buffer.snapshotCalls, 0)
-            try await click(CGPoint(x: x, y: 26))
+            try await click(CGPoint(x: x, y: 18))
             let results = await collectEvents(from: controller.events, count: 1, within: 0.65)
             XCTAssertEqual(results, [expected], "\(side) x=\(x)")
             XCTAssertFalse(window.isKeyWindow)
@@ -613,7 +667,7 @@ final class MeetingPillControllerTests: XCTestCase {
             screen.edge = EdgeAnchor(side: side, fraction: 1)
             let frame = MeetingPillPanel.suggestionFrame(on: screen, ribbon: ribbon)
             XCTAssertEqual(frame.size, ribbon.size(fitting: MeetingPillPanel.edgeWidth(on: screen)))
-            XCTAssertEqual(frame.height, 92)
+            XCTAssertEqual(frame.height, 84)
             XCTAssertTrue(visible.contains(frame))
         }
     }

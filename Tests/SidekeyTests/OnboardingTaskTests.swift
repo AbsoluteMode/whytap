@@ -335,7 +335,7 @@ extension OnboardingTaskTests {
         let practice = m.callPractice
         try capture("20-prompt")
         XCTAssertFalse(window.firstResponder is MeetingNudgeKeyHandler.KeyView)
-        try await click(300, 318)
+        try await click(228, 332) // Take notes below the sample call
         try capture("21-recording")
         XCTAssertEqual(practice.meeting, .recording)
         try await click(286, 300)
@@ -358,10 +358,10 @@ extension OnboardingTaskTests {
         try await click(33, 46)
         XCTAssertEqual(m.step, .meetingSample)
         XCTAssertEqual(practice.meeting, .detected)
-        try await click(376, 318)
+        try await click(314, 332) // Skip
         try capture("26-manual")
         XCTAssertEqual(practice.meeting, .manual)
-        try await click(260, 318)
+        try await click(260, 308)
         XCTAssertEqual(practice.meeting, .recording)
         XCTAssertFalse(m.voice.working)
         XCTAssertFalse(m.systemAudioAsked)

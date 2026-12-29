@@ -910,6 +910,12 @@ extension SpaceHoldMonitor {
             ) else {
                 return nil
             }
+            return attach(port)
+        }
+
+        /// A process-specific tap uses the same run-loop host. Its unretained
+        /// callback context must outlive the last callback, even during teardown.
+        func attach(_ port: CFMachPort, retaining context: AnyObject? = nil) -> TapHandle? {
             // A tap that is disabled the moment it is created (re-signed/adhoc
             // builds, or revoked permission) is unusable — report failure so
             // the monitor takes its retry path.
@@ -927,7 +933,7 @@ extension SpaceHoldMonitor {
                     CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
                 }
                 self.startGate.signal()
-                CFRunLoopRun()
+                withExtendedLifetime(context) { CFRunLoopRun() }
             }
             thread.name = queueLabel
             thread.qualityOfService = .userInteractive

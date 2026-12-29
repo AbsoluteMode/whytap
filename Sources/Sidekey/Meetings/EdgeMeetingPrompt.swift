@@ -21,27 +21,39 @@ enum EdgeMeetingRibbon {
         return minutes > 0 ? "after \(minutes)m \(remainder)s" : "after \(remainder)s"
     }
 
-    var headingWidth: CGFloat {
+    static let headingHeight: CGFloat = 40
+    static let spacing: CGFloat = 8
+    static let buttonHeight: CGFloat = 36
+    static let notesWidth: CGFloat = 60
+    static let skipWidth: CGFloat = 56
+
+    private var width: CGFloat {
         switch self {
-        case .enable: return 143
-        case .detected: return 110
-        case .reconnect:
-            let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
-            let width = ((gapLabel ?? "") as NSString).size(withAttributes: [.font: font]).width
-            return 110 + 8 + ceil(width)
+        case .detected: return 164
+        case .enable: return 176
+        case .reconnect: return 236
         }
     }
 
-    var size: CGSize {
-        // Outer insets, title-to-actions gap, primary, Skip and button gaps.
-        let actions: CGFloat = gapLabel == nil ? 92 + 4 + 44 : 53 + 4 + 91 + 4 + 44
-        return CGSize(width: 17 + headingWidth + 15 + actions + 8, height: 52)
-    }
+    var size: CGSize { size(fitting: .infinity) }
 
     func size(fitting availableWidth: CGFloat) -> CGSize {
-        guard size.width > availableWidth else { return size }
-        // Keep all three actions at their original size on a narrow display.
-        return CGSize(width: max(236, headingWidth + 32), height: 92)
+        CGSize(width: max(0, min(width, availableWidth)),
+               height: Self.headingHeight + Self.spacing + Self.buttonHeight)
+    }
+
+    // AppKit measures from the bottom of this borderless panel. Only use
+    // these bounds for hover. SwiftUI buttons still own every click.
+    func hover(at point: CGPoint, width: CGFloat) -> MeetingNudgeAction? {
+        guard (0..<Self.buttonHeight).contains(point.y), point.x >= 0, point.x < width else { return nil }
+        let skip = width - Self.skipWidth
+        if point.x >= skip { return .skip }
+        guard point.x < skip - Self.spacing else { return nil }
+        if case .reconnect = self {
+            if point.x < Self.notesWidth { return .takeNotes }
+            return point.x >= Self.notesWidth + Self.spacing ? .reconnect : nil
+        }
+        return .takeNotes
     }
 }
 
@@ -55,6 +67,7 @@ struct EdgeMeetingPrompt: View {
     let deadline: Date?
     var ribbon: EdgeMeetingRibbon = .detected
     var maximumWidth: CGFloat = .infinity
+    var hovered: MeetingNudgeAction?
     let reduced: Bool
     let onAction: (MeetingNudgeAction) -> Void
 
@@ -64,10 +77,8 @@ struct EdgeMeetingPrompt: View {
     var body: some View {
         let gap = ribbon.gapLabel
         let size = ribbon.size(fitting: maximumWidth)
-        let stacked = size.height > ribbon.size.height
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(spacing: EdgeMeetingRibbon.spacing) {
+            VStack(spacing: 3) {
                 HStack(spacing: 8) {
                     Text(ribbon.title)
                         .font(.system(size: 13, weight: .semibold))
@@ -92,24 +103,23 @@ struct EdgeMeetingPrompt: View {
                         .frame(height: 13)
                 }
             }
-            .frame(width: stacked ? size.width - 32 : ribbon.headingWidth, alignment: .leading)
-            .padding(.horizontal, stacked ? 16 : 12)
-            .frame(height: 40)
-            .confirmationSurface(radius: 20)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity)
+            .frame(height: EdgeMeetingRibbon.headingHeight)
+            .confirmationSurface(radius: EdgeMeetingRibbon.headingHeight / 2)
 
-            HStack(spacing: 4) {
+            HStack(spacing: EdgeMeetingRibbon.spacing) {
                 if gap != nil {
-                    choice(.takeNotes, "Notes", width: 53)
+                    choice(.takeNotes, "Notes", width: EdgeMeetingRibbon.notesWidth)
                         .accessibilityHint("Start a new recording")
-                    choice(.reconnect, "Reconnect", width: 91, primary: true)
+                    choice(.reconnect, "Reconnect")
                         .accessibilityHint("Resume the previous recording")
                 } else {
-                    choice(.takeNotes, "Take notes", width: stacked ? size.width - 80 : 92, primary: true)
+                    choice(.takeNotes, "Take notes")
                 }
-                choice(.skip, "Skip", width: 44)
+                choice(.skip, "Skip", width: EdgeMeetingRibbon.skipWidth)
             }
         }
-        .padding(.trailing, stacked ? 0 : 8)
         .frame(width: size.width, height: size.height)
         .accessibilityElement(children: .contain)
         .background {
@@ -135,15 +145,16 @@ struct EdgeMeetingPrompt: View {
         }
     }
 
-    private func choice(_ action: MeetingNudgeAction, _ label: String,
-                        width: CGFloat, primary: Bool = false) -> some View {
+    private func choice(_ action: MeetingNudgeAction, _ label: String, width: CGFloat? = nil) -> some View {
         Button { choose(action) } label: {
             Text(label)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
-                .frame(width: width, height: primary ? 36 : 34)
+                .frame(maxWidth: .infinity)
+                .frame(width: width, height: EdgeMeetingRibbon.buttonHeight)
         }
-        .buttonStyle(ConfirmationButtonStyle(radius: primary ? 18 : 17))
+        .buttonStyle(ConfirmationButtonStyle(radius: EdgeMeetingRibbon.buttonHeight / 2,
+                                             pointerInside: deadline == nil ? nil : hovered == action))
     }
 
     private func choose(_ action: MeetingNudgeAction) {

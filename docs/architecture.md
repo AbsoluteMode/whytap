@@ -1236,9 +1236,12 @@ Meeting Notes:
   Silero VAD, a separate Core ML model downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
   the mic)
-       -> island nudge: Take notes / Skip (20s) -> MeetingRecorder (mic +
-          system audio, 16 kHz PCM16; the system-audio tap exists only while
-          recording, WHY: docs/decisions/2026-06-16-system-audio-tap-on-record-only.md)
+       -> EdgeMeetingPrompt shows Take notes and Skip under a 20s countdown.
+          MeetingPillPanel accepts pointer movement without becoming key.
+          The panel and the SwiftUI prompt share EdgeMeetingRibbon sizing.
+       -> MeetingRecorder (mic + system audio, 16 kHz PCM16).
+          The system-audio tap exists only while
+          recording, WHY: docs/decisions/2026-06-16-system-audio-tap-on-record-only.md
        -> processing: BYOK processor only (routes of the meetings and
           meetingNotes features: Soniox file API with speaker-attributed
           turns and durable job/transcript checkpoint; ElevenLabs
@@ -4203,6 +4206,12 @@ is separate from the removed app-managed speech/LLM models. Guide:
   `CGEventTap` in `SpaceHoldMonitor` and the optional Brightness keys tap
   (`BrightnessKeyEventTap`), the optional Type Helper tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
   only while a prompt is queued; clicking remains available without the tap).
+  `WhytapHoverRouting` uses the existing grant for a mouse-move filter on
+  the active external process. It follows visible, mouse-enabled Whytap
+  windows, including Edge panels that switch hit testing as the cursor moves.
+  Only a duplicate move with a Whytap receiver is dropped. The filter stops
+  when the last interactive window disappears or Whytap becomes active.
+  WHY: `docs/decisions/2026-12-29-hover-through-windows.md`.
 - **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace,
   and for the Backspaces and Unicode key events Type Helper uses for corrections
   (`CGPreflightPostEventAccess` / `CGRequestPostEventAccess`, a separate TCC

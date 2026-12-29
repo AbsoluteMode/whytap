@@ -1,7 +1,9 @@
 <p align="center">
   <picture>
-    <source media="(max-width: 640px)" srcset="docs/assets/readme/edge/cover-phone.webp">
-    <img src="docs/assets/readme/edge/cover.webp" width="100%" alt="Whytap — Space to think.">
+    <source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/summit-phone-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/summit-still.webp">
+    <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/summit-phone.webp">
+    <img src="docs/assets/readme/edge/summit.webp" width="100%" alt="Whytap — Space to think. Hold Right Command to ask Agent to find a document on your Mac and send it to Sasha on Slack. Agent finds Brief.pdf and asks for voice confirmation before sending. Computer Use fills out a form from an email. Hold Space to dictate with Drop and hold it again to edit. Take notes records a meeting and captures decisions and tasks.">
   </picture>
 </p>
 
@@ -17,15 +19,6 @@
 </p>
 
 <p align="center"><picture><img src="docs/assets/readme/edge/star.svg" alt="" width="29" align="absmiddle"></picture> <sub><b>Star this repo</b> to help others find Whytap.</sub></p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/tour-phone-still.webp">
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/tour-still.webp">
-    <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/tour-phone.webp">
-    <img src="docs/assets/readme/edge/tour.webp" width="100%" alt="Whytap Edge demo. Hold Right Command to ask Agent about signups in a database connected via MCP or to fill in a form with Computer Use. Hold Space to dictate with Drop, then hold it again to edit by voice. Choose Take notes to record a meeting and get decisions and tasks.">
-  </picture>
-</p>
 
 ## Get started
 
@@ -65,7 +58,7 @@ brew install absolutemode/tap/whytap
 
 <picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/setup-steps-phone.svg">
-  <img src="docs/assets/readme/edge/setup-steps-wide.svg" width="100%" alt="1. Pick a language. Type a language or click a country on the globe. If available, Auto-detect any language lets Whytap choose for you. 2. Set up speech. Pick one speech source. On Intel, you start at the key field. Choose API keys, paste your speech key and press Return. For your own server, choose Self-hosted under the key field, enter the base URL, optional key and transcription model. On Apple Silicon, On this Mac downloads the model for offline speech. 3. Language model. Add a model for Smart, Edit or meeting summaries. Choose Skip for basic dictation. Otherwise, paste a key and choose a model. Web search after a self-hosted model is optional. 4. Allow access. Follow the macOS prompts. Enable Input Monitoring only if asked. Allow Keyboard control and Microphone. For dictation you can skip screen and system audio access. 5. Try Drop. Click the test field. Hold Space to dictate, then release to insert text. Once the text appears, choose Continue. 6. Find your tools. Hover over the light at the edge. Click + to choose your tools. Choose Continue, then Finish.">
+  <img src="docs/assets/readme/edge/setup-steps-wide.svg" width="100%" alt="1. Pick a language. Type a language or click a country on the globe. If available, Auto-detect any language lets Whytap choose for you. 2. Set up speech. Pick one speech source. On Intel, you start at the key field. Choose API keys, paste your speech key and press Return. For your own server, choose Self-hosted under the key field, enter the base URL, optional key and transcription model. On Apple Silicon, On this Mac downloads the model for offline speech. 3. Allow access. Follow the macOS prompts. Enable Input Monitoring only if asked. Allow Keyboard Control and Microphone. 4. Try Drop. Click the test field. Hold Space to dictate, then release to insert text. Once the text appears, choose Continue. 5. Language model. For Smart, Edit, Translate and meeting summaries. Select Drop Smart or Edit, then Add a model. Paste your API key and press Return. Select Next to keep the recommended model or Choose model to pick another. For basic dictation, select Drop Fast and Continue. To set up Agent separately, open Settings → Features → Agent, choose a model that supports tools and turn on Agent. 6. Open Edge. Hover over the light at the edge of your screen. Choose Finish.">
 </picture>
 
 </details>

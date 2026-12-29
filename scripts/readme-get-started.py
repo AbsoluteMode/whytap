@@ -235,15 +235,17 @@ WALKTHROUGH = (
      "Choose API keys, paste your speech key and press Return. For your own server, choose "
      "Self-hosted under the key field, enter the base URL, optional key and transcription model. "
      "On Apple Silicon, On this Mac downloads the model for offline speech."),
-    ("Language model", ("Add a model for Smart, Edit", "or meeting summaries."),
-     "Choose Skip for basic dictation. Otherwise, paste a key and choose a model. "
-     "Web search after a self-hosted model is optional."),
     ("Allow access", ("Follow the macOS prompts. Enable", "Input Monitoring only if asked."),
-     "Allow Keyboard control and Microphone. For dictation you can skip screen and system audio access."),
+     "Allow Keyboard Control and Microphone."),
     ("Try Drop", ("Click the test field. Hold Space to", "dictate, then release to insert text."),
      "Once the text appears, choose Continue."),
-    ("Find your tools", ("Hover over the light at the edge.", "Click + to choose your tools."),
-     "Choose Continue, then Finish."),
+    ("Language model", ("For Smart, Edit, Translate and", "meeting summaries."),
+     "Select Drop Smart or Edit, then Add a model. Paste your API key and press Return. "
+     "Select Next to keep the recommended model or Choose model to pick another. "
+     "For basic dictation, select Drop Fast and Continue. To set up Agent separately, "
+     "open Settings → Features → Agent, choose a model that supports tools and turn on Agent."),
+    ("Open Edge", ("Hover over the light at the edge", "of your screen."),
+     "Choose Finish."),
 )
 
 WALK_STYLE = """
@@ -337,14 +339,41 @@ def speech_scene():
 
 
 def model_scene():
+    # Onboarding sets the shared text model. Agent has its own model picker in Features.
+    orbit = "".join(f'<ellipse cx="10" rx="7.3" ry="3" transform="rotate({angle}) rotate(30 10 0)"/>'
+                    for angle in range(0, 360, 18))
     return f"""
-{label(4, 24, 'Dictation only', 'strong', 14.5)}
-{label(317, 24, 'Skip →', 'cue', 14.5, 'end')}
-<use href="#cursor" transform="translate(301 26) scale(.78)"/>
-{pill(3, 46, 137, 'Paste API key')}
-<use href="#right" class="foil" x="160" y="60"/>
-{pill(180, 46, 141, 'Choose model  ⌄')}
-{label(4, 97, 'Self-hosted model? Web search is optional.', 'body', 13.5)}"""
+{pill(2, 1, 91, 'Drop Smart')}
+{label(106, 20, 'or', 'body', 13, 'middle')}
+{pill(119, 1, 42, 'Edit')}
+<use href="#right" class="foil" x="176" y="15"/>
+{pill(191, 1, 132, 'Add a model', True)}
+<g transform="translate(0 38)">
+<rect x="2" y="6" width="159" height="34" rx="17" class="input"/>
+{label(18, 28, 'Paste API key', 'body', 13.5)}
+<g class="ink" transform="translate(136 23)">
+  <rect x="-12" y="-10" width="24" height="20" rx="5" class="wash" stroke="none"/>
+  <path d="M6 -4V0Q6 2 4 2H-6M-3 -1L-6 2L-3 5" stroke-width="1.45"/>
+</g>
+<use href="#right" class="foil" x="176" y="23"/>
+<rect x="191" y="6" width="132" height="34" rx="17" class="wash foil" stroke-width="1.25"/>
+{label(203, 28, 'Choose model', 'strong', 13)}
+<path d="M302 21L306 25L310 21" fill="none" class="foil" stroke-width="1.8"
+      stroke-linecap="round" stroke-linejoin="round"/>
+<use href="#cursor" transform="translate(284 32) scale(.83)"/>
+<path class="thread" opacity=".28" d="M1 56H324"/>
+<g class="ink" transform="translate(21 85)">
+  <circle r="17" class="wash" stroke="none"/>
+  <g class="foil" stroke-width=".9">{orbit}</g>
+</g>
+{label(50, 80, 'Settings', 'strong', 14)}
+{label(129, 80, 'Features', 'strong', 14)}
+{label(210, 80, 'Agent', 'cue', 14)}
+<path d="M114 71L118 75L114 79M195 71L199 75L195 79" class="ink foil" stroke-width="1.5"/>
+<rect x="289" y="66" width="32" height="18" rx="9" class="tint"/>
+<circle cx="312" cy="75" r="7" fill="#fff"/>
+{label(50, 100, 'Choose a model that supports tools.', 'body', 13.5)}
+</g>"""
 
 
 def access_scene():
@@ -354,17 +383,9 @@ def access_scene():
   <path d="M5 7H26M5 11H26" stroke-dasharray="1 4" stroke-width="1.8"/>
   <path class="foil" d="M10 16H20" stroke-width="1.8"/>
 </g>
-{label(50, 24, 'Keyboard control', 'strong', 15)}
-{pill(241, 4, 79, 'Allow', True)}
+{pill(57, 4, 212, 'Allow Keyboard Control', True)}
 <g transform="translate(20 58) scale(.35)">{microphone()}</g>
-{label(50, 64, 'Microphone', 'strong', 15)}
-{pill(241, 44, 79, 'Allow', True)}
-<g class="ink" transform="translate(6 87)">
-  <rect width="28" height="18" rx="3" class="wash"/>
-  <path d="M14 18V23M8 23H20"/>
-</g>
-{label(50, 104, 'Screen & system audio', 'body', 14)}
-{label(317, 104, 'Skip for now →', 'cue', 13.5, 'end')}"""
+{pill(57, 44, 212, 'Allow Microphone', True)}"""
 
 
 def drop_scene():
@@ -379,32 +400,32 @@ def drop_scene():
 {label(119, 27, 'and speak')}
 <g fill="none" stroke-width=".94" class="foil">{wave}</g>
 <path class="thread" opacity=".27" d="M1 44H324"/>
-{label(15, 74, 'Let’s meet at three.', 'label', 16, caret=True)}"""
+{label(15, 74, 'Let’s meet at three.', 'label', 16, caret=True)}
+{pill(208, 54, 105, 'Continue  →', True)}"""
 
 
-def tools_scene():
+def finish_scene():
     return f"""
-<g class="ink" transform="translate(7 2)">
-  <path class="wash" d="M0 40V10Q0 1 9 1H308Q317 1 317 10V40Z"/>
-  <path class="thread" d="M20 40V14H296V40" opacity=".38"/>
-  <rect x="278" y="21" width="47" height="25" rx="12.5" class="plate"/>
-  <circle cx="311" cy="33.5" r="7" class="foil"/>
-  <path class="foil" d="M287 33.5h10M292 28.5v10" stroke-width="1.7"/>
-  <use href="#cursor" transform="translate(294 36) scale(.82)"/>
+<g class="ink" transform="translate(8 7)">
+  <rect class="wash" x="6" width="116" height="73" rx="7"/>
+  <rect class="plate" x="10" y="4" width="108" height="65" rx="4"/>
+  <path class="wash" d="M55 4H73V6Q73 8 71 8H57Q55 8 55 6Z"/>
+  <path class="wash" d="M0 73H128L124 77H4Z"/>
+  <path class="foil" opacity=".42" d="M10 52Q40 12 70 43T118 34M10 56Q40 16 70 47T118 38"/>
+  <rect x="105" y="15" width="26" height="42" rx="13" class="tint" opacity=".13" stroke="none"/>
+  <path class="foil" stroke-width="4" d="M116 23V47"/>
+  <use href="#cursor" transform="translate(111 36) scale(.88)"/>
 </g>
-{label(43, 35, 'Tools at the edge', 'strong', 15)}
-{pill(7, 60, 123, 'Continue  →')}
-<path class="thread" d="M141 74H181" stroke-dasharray="2 3"/>
-<use href="#right" class="foil" x="181" y="74"/>
-{pill(202, 60, 116, 'Finish  ✓', True)}"""
+{label(235, 32, 'You’re all set.', 'strong', 16, 'middle')}
+{pill(177, 46, 116, 'Finish  ✓', True)}"""
 
 
 def walkthrough(compact):
     # On phones the controls follow the instruction. On desktop they sit beside it.
     width = 315 if compact else 690
     x, rail = (38, 19) if compact else (58, 30)
-    scenes = [(language_scene, 88), (speech_scene, 188), (model_scene, 105),
-              (access_scene, 115), (drop_scene, 94), (tools_scene, 92)]
+    scenes = [(language_scene, 88), (speech_scene, 188), (access_scene, 76),
+              (drop_scene, 94), (model_scene, 145), (finish_scene, 92)]
     pieces = []
     top = 10
     last = None

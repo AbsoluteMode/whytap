@@ -2681,7 +2681,7 @@ recovery actions remain. Shared settings rows use spaced, full-point dividers.
 First run requires no sign-in. Whytap shows Edge immediately. The first
 GUI launch also opens the dark 520 × 440 pt window in Sources/Sidekey/Onboarding/
 (OnboardingJourneyWindowController and OnboardingJourneyModel). The header
-has Back (also ← and ⌘[ outside text fields), a step count and a segmented
+has Back (⌘[ outside text fields, also ← except in the examples), a step count and a segmented
 progress rail. A completed step reached by Back stays green and highlighted
 (OnboardingSegmentState.revisited). The rail includes conditional steps
 only when needed.
@@ -2693,7 +2693,7 @@ Choose On this Mac or API keys where local speech is available. Only the
 key route needs the Speech key step. Next come Keyboard control, Microphone
 and, only if the shortcut needs it, Input Monitoring. Already configured
 steps are skipped. Try Drop appears when speech is ready or expected.
-Smart & Edit offers optional language model setup before the final step.
+Dictation examples offer optional model setup before the final step.
 Web search, screen recording and system audio stay outside this flow.
 Successful setup actions advance after a short pause (OnboardingDwellController,
 1.15 s for the padlock animation on the key steps). Return advances early.
@@ -2730,25 +2730,25 @@ its own state (its try, "Saved X key · press Return" or an empty field).
 The server fields stay open and the route, model and Self-hosted mark
 change only after a new check passes. "Choose model" picks only on the
 accepted provider. Above ten models the list opens with a search over the
-provider's whole catalog (OnboardingModelSearch, modelCatalog). The access
-steps share one template (OnboardingAccessStage) with a title, a wire
-figure (OnboardingAccessFigures), one line and an Allow capsule.
-Allow asks macOS and the step waits
-(OnboardingAccessState.waiting: "Turn on Whytap, then come back here.", the
-Privacy & Security pane, a quiet Open System Settings and a "Waiting…" capsule,
-no spinner). On 27.3 (`PermissionsHelper.usesProtectionOverridePane`), the
-keyboard step shows a numbered guide (OnboardingAccessKind.guide). Use +
-under System & App Protection Override, Override System Protections, five
-OKs, the red Allow and the password, then + under Input Monitoring.
-Keyboard control counts there only with
-Accessibility, posting and listening (`PermissionsHelper.keyboardReady`); a
-process that starts with Accessibility but no posting gets the Choose Apps
-line. Grants present at launch are recorded (`recordLaunchGrants`); one that
-appears later needs a new process, so the step shows `restarting`; after this
-step's own Open System Settings `AppRelauncher` reopens Whytap on the same step,
-under the update restart's activity rules (UpdateController.restartDeferralReason),
-once per press: a try blocked by an activity waits for Restart Whytap, with its
-reason on the step (also in the guide's Waiting). The reopen helper starts just
+provider's whole catalog (OnboardingModelSearch, modelCatalog).
+
+OnboardingAccessStage uses OnboardingAccessAction to select one primary
+action from the current permission state. Microphone has no footer. Allow
+Microphone stays disabled during the system prompt. Denial shows Open
+System Settings, a restriction shows Continue without microphone and a
+grant shows Next.
+
+On macOS 27.3 and later, Keyboard control shows only the current instruction.
+Open System Settings guides the user to add Whytap or select Override System
+Protections. Open Input Monitoring appears when listening access is missing.
+On earlier systems the first action requests Accessibility, then opens its
+settings if needed. Keyboard readiness on 27.3 requires Accessibility,
+posting and listening (`PermissionsHelper.keyboardReady`).
+Whytap records grants at launch (`recordLaunchGrants`). A new grant on
+27.3 needs a restart. After the user opens either settings pane from the
+step, `AppRelauncher` makes one attempt per press under the update restart
+rules (UpdateController.restartDeferralReason). If activity blocks the
+restart, the step shows the reason and offers Restart Whytap. The reopen helper starts just
 before the quit; if it cannot start nothing quits and the step says so, and a
 cancelled quit stops it (Settings and Drop's repair window offer Restart
 Whytap). Saved keys are named from Keychain attributes only
@@ -2764,8 +2764,9 @@ forward) and closing the onboarding hands back `.accessory`
 system's own check (polling and a return to the app) makes it granted, then
 the figure plays its click and the step moves on after 1.05 s. A return to the
 app with the switch still off shows one calm line and Allow again
-(OnboardingJourneyModel.recheckPermissions; not while macOS's own microphone
-dialog is open). Returning to the step starts at Allow.
+on the standalone Input Monitoring step. Keyboard control and Microphone
+refresh their action when the user returns (OnboardingJourneyModel.recheckPermissions),
+unless the system microphone prompt is still open.
 
 Try Drop (OnboardingTryDropStage) shows the configured shortcut and gesture,
 the active mode and a real text field with "Your words will appear here."
@@ -2788,10 +2789,15 @@ ends with nothing in the field gets one calm line ("No speech heard - try
 again.", the text went to another field, or Drop's delivery failure) and a new
 take clears it.
 
-Smart & Edit (OnboardingSmartEditStage) uses fixed English examples.
-Replay repeats the edit locally without capturing audio or calling a model.
-With a model connected, Continue opens the final step. Otherwise Add a model
-inserts the existing `.llmKey` step and Not now goes straight to `.thanks`.
+Dictation examples (OnboardingSmartEditStage) open on Drop Fast. Tabs,
+horizontal drags, trackpad swipes and ← / → select Drop Fast, Drop Smart
+or Edit. OnboardingDemoScroll ignores momentum and advances at most one
+page per gesture. ⌘[ still goes back. Selecting the active tab replays the
+local English example without recording audio, calling a provider or
+changing the configured Drop mode. Drop Fast always offers Continue.
+Drop Smart and Edit offer Continue with a connected model. Otherwise
+Add a model inserts `.llmKey` and Not now goes straight to `.thanks`.
+
 OnboardingFinishStage shows the current Edge placement on a laptop.
 OnboardingJourneyWindowController shows OnboardingEdgeHint next to the
 actual light for the duration of the last step. Missing Drop access changes
@@ -2809,7 +2815,7 @@ Once the files arrive, shared Speech is set while Core ML prepares the model.
 A first take can join that preparation. A completed or failed download clears
 the pending marker. A revoked permission clears the step's allowed state. Footer Skip and a key's Submit/Retry use
 OnboardingFeedbackButtonStyle (hover, press, focus, unavailable).
-Try Drop, Smart & Edit and Finish wait for explicit actions.
+Try Drop, Dictation examples and Finish wait for explicit actions.
 `scripts/onboarding-preview.sh` runs the same window standalone with fakes,
 outside Whytap; the fakes live in the OnboardingPreviewKit target, which the app
 does not link. System Audio Recording, Automation and Calendar are asked at

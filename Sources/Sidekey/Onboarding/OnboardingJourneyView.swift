@@ -12,6 +12,7 @@ struct OnboardingJourneyView: View {
     @ObservedObject var model: OnboardingJourneyModel
     @ObservedObject var dwell: OnboardingDwellController
     @ObservedObject var hotkeys: HotkeyPreferences
+    @ObservedObject private var onDevice: OnDeviceSpeechModelController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Steps 1 and 2 share one scene, so the chosen key flies between them.
     @State private var wireScene = OnboardingWireScene()
@@ -22,6 +23,7 @@ struct OnboardingJourneyView: View {
         self.model = model
         self.dwell = model.dwell
         self.hotkeys = model.hotkeys
+        self.onDevice = model.onDevice
     }
 
     var body: some View {
@@ -40,7 +42,8 @@ struct OnboardingJourneyView: View {
             .animation(OnboardingMotion.resolve(flowsWithTheKey ? OnboardingMotion.keyFlow : OnboardingMotion.stepGlide,
                                                 reduceMotion: reduceMotion, allowFade: true),
                        value: model.step)
-            if model.step != .smartEdit && model.step != .thanks { footer }
+            if ![.microphone, .smartEdit, .thanks].contains(model.step),
+               model.step != .keyboard || !model.outcome(.keyboard).isDone { footer }
         }
         .coordinateSpace(name: OnboardingWireScene.space)
         .overlay {
@@ -141,7 +144,8 @@ struct OnboardingJourneyView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(model.notes.joined(separator: "\n"))
-            } else if model.progress.source == .onThisMac, model.step != .source {
+            } else if model.progress.source == .onThisMac, model.step != .source,
+                      model.step != .keyboard || onDevice.status != .ready {
                 // On the source step the laptop's caption says the same.
                 OnboardingModelProgressStrip(onDevice: model.onDevice, dropAccessMissing: model.dropAccessMissing)
             }

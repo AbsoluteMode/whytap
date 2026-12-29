@@ -11,6 +11,7 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
     private let onClosed: () -> Void
     private var didClose = false
     private var keyMonitor: Any?
+    private var demoScroll = OnboardingDemoScroll()
     private var edgeHintSubscription: AnyCancellable?
 
     /// Whytap lives without a Dock icon (`.accessory`), so ⌘Tab never lists
@@ -81,21 +82,38 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
         SidekeyWindowChrome.centerOnMainScreen(window)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
-        installBackKey()
+        installNavigationMonitor()
     }
 
-    /// ← and ⌘[ go back a step while this window has the keyboard and no
-    /// text field does (`OnboardingBackKey`).
-    private func installBackKey() {
+    /// Handle Back and horizontal demo navigation only inside this window.
+    private func installNavigationMonitor() {
         guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let window = self.window, event.window === window,
-                  OnboardingBackKey.isBack(keyCode: event.keyCode, modifiers: event.modifierFlags,
-                                           editingText: OnboardingBackKey.isEditingText(window.firstResponder)),
-                  self.model.canGoBack else { return event }
-            self.model.back()
-            return nil
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
+            guard let self, let window = self.window, event.window === window else { return event }
+            if event.type == .scrollWheel {
+                guard self.model.step == .smartEdit, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+                    || !event.phase.isEmpty else { return event }
+                let step = self.demoScroll.step(x: event.scrollingDeltaX, y: event.scrollingDeltaY,
+                                                phase: event.phase, momentum: event.momentumPhase, time: event.timestamp)
+                if step != 0 { self.model.demoMode = self.model.demoMode.moved(by: step) }
+                return abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? nil : event
+            }
+            return self.handleNavigation(key: event.keyCode, modifiers: event.modifierFlags,
+                                         editing: OnboardingBackKey.isEditingText(window.firstResponder)) ? nil : event
         }
+    }
+
+    /// In the demo, arrows select a page and Command-[ still takes the user back.
+    func handleNavigation(key: UInt16, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool {
+        if model.step == .smartEdit, !editing, key == 123 || key == 124,
+           modifiers.intersection([.command, .option, .control, .shift]).isEmpty {
+            model.demoMode = model.demoMode.moved(by: key == 123 ? -1 : 1)
+            return true
+        }
+        guard OnboardingBackKey.isBack(keyCode: key, modifiers: modifiers, editingText: editing),
+              model.canGoBack else { return false }
+        model.back()
+        return true
     }
 
     /// The window passes key presses it does not take up to its controller,

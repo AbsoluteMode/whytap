@@ -1051,6 +1051,59 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertEqual(again.step, .thanks)
     }
 
+    func testDemoPagesShowTheSameTakeThenCleanOrEditIt() {
+        typealias Mode = OnboardingDemoMode
+        XCTAssertEqual(Mode.allCases.map(\.title), ["Drop Fast", "Drop Smart", "Edit"])
+        XCTAssertEqual(Mode.fast.transcript(at: 0.12), Mode.smart.transcript(at: 0.12))
+        XCTAssertEqual(Mode.fast.transcript(at: 3), "Um, let’s meet on Wednesday.")
+        XCTAssertEqual(Mode.smart.transcript(at: 1.5), Mode.fast.result)
+        XCTAssertEqual(Mode.smart.transcript(at: 3), "Let’s meet on Wednesday.")
+        XCTAssertEqual(Mode.edit.transcript(at: 0), Mode.smart.result)
+        XCTAssertEqual(Mode.edit.transcript(at: 3), "Let’s meet on Friday.")
+    }
+
+    func testHorizontalDemoScrollTakesOnePagePerGesture() {
+        var scroll = OnboardingDemoScroll()
+        XCTAssertEqual(scroll.step(x: -6, y: 45, phase: .began, momentum: [], time: 0), 0)
+        XCTAssertEqual(scroll.step(x: -14, y: 3, phase: .began, momentum: [], time: 1), 0)
+        XCTAssertEqual(scroll.step(x: -18, y: 0, phase: .changed, momentum: [], time: 1.1), 1)
+        XCTAssertEqual(scroll.step(x: -50, y: 0, phase: .changed, momentum: [], time: 1.2), 0)
+        XCTAssertEqual(scroll.step(x: -50, y: 0, phase: [], momentum: .changed, time: 1.6), 0)
+        XCTAssertEqual(scroll.step(x: 40, y: 0, phase: .began, momentum: [], time: 2), -1)
+        XCTAssertEqual(scroll.step(x: -40, y: 0, phase: [], momentum: [], time: 3), 1)
+        XCTAssertEqual(scroll.step(x: -40, y: 0, phase: [], momentum: [], time: 3.1), 0)
+    }
+
+    func testArrowsBrowseTheDemoWithoutChangingDropOrAddingAModel() throws {
+        _ = NSApplication.shared
+        let env = try makeEnv(modelPresent: true)
+        let model = try makeModel(env, isPreview: true)
+        let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
+        let window = try XCTUnwrap(controller.window)
+        defer { window.contentViewController = nil; window.close() }
+        model.chooseOnThisMac()
+        advance(to: .smartEdit, in: model)
+        let original = model.dropMode
+        XCTAssertEqual(model.demoMode, .fast)
+        XCTAssertFalse(controller.handleNavigation(key: 124, modifiers: [], editing: true))
+        XCTAssertFalse(controller.handleNavigation(key: 124, modifiers: .command, editing: false))
+        for (key, expected): (UInt16, OnboardingDemoMode) in [
+            (123, .fast), (124, .smart), (124, .edit), (124, .edit), (123, .smart)
+        ] {
+            XCTAssertTrue(controller.handleNavigation(key: key, modifiers: .function, editing: false))
+            XCTAssertEqual(model.demoMode, expected)
+            XCTAssertEqual(model.step, .smartEdit)
+            XCTAssertEqual(model.dropMode, original)
+            XCTAssertFalse(model.steps.contains(.llmKey))
+        }
+        for feature in llmFeatures { XCTAssertNil(env.routing.route(for: feature)) }
+        XCTAssertTrue(controller.handleNavigation(key: 33, modifiers: .command, editing: false))
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertFalse(controller.handleNavigation(key: 124, modifiers: [], editing: false))
+        model.next()
+        openLanguageModel(in: model)
+    }
+
     func testSmartEditOptInIsOptionalAndNotNowLeavesFastIntact() async throws {
         let env = try makeEnv(modelPresent: true, accessibility: true, microphone: .authorized)
         let model = try makeModel(env, hotkey: .ready)
@@ -1528,7 +1581,10 @@ final class OnboardingJourneyModelTests: XCTestCase {
         try await snap("try-drop")
         model.skip()
         XCTAssertEqual(model.step, .smartEdit)
-        try await snap("smart-edit")
+        for mode in OnboardingDemoMode.allCases {
+            model.demoMode = mode
+            try await snap("drop-demo-\(mode.rawValue)", after: 3100)
+        }
         openLanguageModel(in: model)
         try await snap("llm-key")
         await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)

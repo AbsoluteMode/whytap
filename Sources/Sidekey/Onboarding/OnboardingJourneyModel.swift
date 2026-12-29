@@ -203,6 +203,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// Where the shown step is kept for a relaunch; nil in tests and the preview.
     private let resumeDefaults: UserDefaults?
     @Published private(set) var progress: OnboardingProgress
+    @Published var demoMode: OnboardingDemoMode = .fast
     /// What each step's action did in this onboarding. On a key step it is
     /// the latest attempt; the route that holds is in `accepted`.
     @Published private(set) var outcomes: [OnboardingStep: OnboardingStepOutcome] = [:]
@@ -1239,6 +1240,9 @@ final class OnboardingJourneyModel: ObservableObject {
     }
 
     func openInputMonitoring() {
+        // A partial grant can make this the first action after a relaunch.
+        // Record the press so the usual guarded restart still applies.
+        if step == .keyboard { asking(.keyboard) }
         if let requests { return requests.openSettings(.inputMonitoring) }
         permissions.openInputMonitoring()
     }

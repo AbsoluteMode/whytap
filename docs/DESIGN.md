@@ -2342,17 +2342,24 @@ permissions and optional language model setup.
 Start with the globe and a searchable language field. Once the field
 contains a full language name, show only distinct choices below it, such
 as regional variants. Follow with speech setup and the keyboard and
-microphone permissions. Include Input Monitoring only when needed.
+microphone permissions. On macOS 27.3 and later, Keyboard control shows
+one instruction for the current grant. Guide the user to Override System
+Protections, Input Monitoring or a restart as needed. Microphone has one
+button below the wire illustration. Disable Allow Microphone while the
+system prompt is open and show Open System Settings after a denial.
 
 Try Drop shows the actual shortcut, a live waveform and a focused field.
 Set up access returns to a missing permission. After insertion, leave
 the text visible until Continue or Try again. Try again clears the field
 and restores focus.
 
-Smart & Edit uses one card with two English examples. Strike through
-“Um,” in the Smart example. Replay shows how “Move it to Friday.”
-changes Wednesday to Friday in the Edit example. Offer Add a model and
-Not now when a model is missing, or Continue when one is connected.
+Show one dictation example at a time under three horizontal tabs. Drop
+Fast types “Um, let’s meet on Wednesday.” Drop Smart strikes through
+“Um,” and removes it. Edit changes Wednesday to Friday. A swipe or ← / →
+switches examples. Selecting the active tab replays it. Reduce Motion
+shows the final text immediately. Drop Fast always offers Continue.
+Drop Smart and Edit offer Add a model and Not now until a model is
+connected, then Continue.
 
 The last screen shows the current Edge light on a wire laptop. The
 pointer approaches the light twice and settles. Reduce Motion keeps

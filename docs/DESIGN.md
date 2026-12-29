@@ -413,17 +413,20 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 
 ## Live and editable screenshots — 2026-12-26
 
-During a hold, keep the Orb and the scrolling transcript visible across
-pauses, work, approvals and replies. Use the Live microphone level for
-movement. Show answers and plans alongside the input as they arrive.
+During a Live hold, keep the Orb visible across pauses, work, approvals
+and replies. Use the Live microphone level for movement. Show a scrolling
+transcript once there are words. Omit the model logo and empty ticker.
+Show answers and plans alongside the input as they arrive.
 Keep answer shortcuts off until release. Present approval controls beside
 the transcript. The decision stays in the card and clears promptly.
 Use two rows. The first shows the app icon when available, a short
 English label and a chevron if there are details. Clicking anywhere on
 this row reveals the details below the controls. For a spoken send
 or publication, include the destination and a draft preview when
-available. Show the Agent's question in the second row. Keep it visible
-when the microphone pauses. For typed requests use two equal buttons,
+available. Reveal the Agent's question when the microphone is ready for
+the answer. Let it wrap beside the cancel shortcut. Keep it visible when
+the microphone pauses. A new question or answer replaces inline feedback
+immediately. For typed requests use two equal buttons,
 Deny and Allow. Use a quiet gray fill and a light
 fill with no outlines except for keyboard focus. Hold Option to replace
 the labels with ⌥N and ⌥Y without moving or resizing the buttons.
@@ -447,6 +450,8 @@ keyboard focus and disabled states. Both panels handle the first click
 while another app stays active.
 
 ## Agent voice model mark — 2026-10-22
+
+This applies outside a held Live conversation.
 
 The user speaks to the agent and wants to recognize the selected model's author.
 First keep the transcript legible; the small mark identifies who will answer.

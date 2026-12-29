@@ -256,6 +256,8 @@ asks for access during a request, grant it and try the request again.
 **Say it briefly.** You can ask “Check my remaining storage in the drive app”
 using the app's name. The Agent can bring it forward and check its window in
 one step. Simply asking to open an app does not start screen sharing.
+If you say “Use Computer Use and open the browser”, Whytap can open
+and check its window locally. Keep holding and say what to do there.
 The Agent knows which app is in front when you speak.
 With instructions open in one app, say “Help me do this in the browser”. It
 keeps the text of the window it leaves and works through the steps. It asks
@@ -276,13 +278,17 @@ use a named control instead. A click by itself never proves a message arrived.
 Try “Fill in the empty Amount field”. Whytap can focus that field, enter
 the text and check it in one step. For an existing draft, say whether to
 insert text or replace it. Entering text leaves the form open.
+If a placeholder covers the editor, Whytap checks for a single empty
+field under that point. It stops if the target is unclear.
 
 **Confirm by voice.** Ordinary clicks, form entry and local edits proceed
 immediately. Whytap asks before sending, publishing, paying, deleting or
 making another irreversible change. Click the top row to check the details.
 For a message the Agent can ask “I opened the chat. Send this to Alex?”
-Check the destination and the draft. When the rim lights up, answer in a
-separate phrase like “Yes, send it”, “Да, подтверждаю” or “Отмена”.
+Check the destination and the draft. When the rim lights up, answer once
+in a separate phrase like “Yes, send it”, “Отправляй” or “Отмена”.
+Whytap applies your answer directly to that proposal. If the chat or
+draft changes, Whytap checks the target again before any input.
 “Confirm” and “Cancel” work for other actions too. The same voice check
 applies to messages sent through a connected service.
 If you released the voice shortcut, use it again to answer the same request.

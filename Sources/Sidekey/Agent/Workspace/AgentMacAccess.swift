@@ -139,7 +139,8 @@ struct AgentMacAccess {
         let reviewFailure = turn.macClickFailure
         turn.macClickFailure = nil
         turn.macNavigation = false
-        let reviewed = turn.macReview != nil
+        let review = turn.macReview
+        let reviewed = review != nil
         turn.macReview = nil
         let expected = turn.pendingMac
         turn.pendingMac = nil
@@ -212,6 +213,7 @@ struct AgentMacAccess {
                 }
                 if !guidance.isEmpty { result["next"] = .string(guidance.joined(separator: " ")) }
                 turn.lastClick = nil
+                turn.observingNavigationIn = nil
                 if turn.pendingEffect == app, !view.controls.isEmpty { turn.pendingEffect = nil }
                 turn.macNeedsObservation = turn.pendingEffect != nil
                 turn.macReminded = false
@@ -394,10 +396,25 @@ struct AgentMacAccess {
             if let live, live.usingMac {
                 turn.followsDisplay = true
                 turn.obstacle = nil
+                if reviewed || verifiedEdit || ["click", "press", "enter"].contains(name) {
+                    live.computer?.task.record(reviewed ? .attempted : verifiedEdit ? .edited : nil, in: app)
+                }
+                // The field was read back in the destination. A stale
+                // observation of the preceding navigation must not replace
+                // the result of this edit or suppress the next question.
+                // WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
+                if verifiedEdit || submits, turn.observingNavigationIn == app, turn.pendingEffect == nil,
+                   turn.macSubject == app, app == front(), available() {
+                    turn.macNeedsObservation = false
+                    turn.macReminded = false
+                    turn.observingNavigationIn = nil
+                }
                 let outstanding = turn.macNeedsObservation
                 turn.lastClick = nil
                 if submits || ["click", "right_click", "press", "enter"].contains(name) {
                     if reviewed { turn.pendingEffect = app }
+                    turn.observingNavigationIn = !reviewed && navigation && (!outstanding || turn.observingNavigationIn == app)
+                        ? app : nil
                     turn.macNeedsObservation = true
                     turn.macReminded = false
                     turn.lastClick = pointAction
@@ -417,7 +434,9 @@ struct AgentMacAccess {
                 let feedback = try await live.settle(after: issuedAt, changedFrom: pointerOrigin, action: pointAction,
                                                      verifiedEdit: verifiedEdit, read: check ? window.view?.feedback : nil)
                 try turn.validate()
-                if submits, reviewed, !outstanding, let value = args["text"]?.string, let view = window.view,
+                let sentText = submits ? args["text"]?.string : review?["Draft"]
+                if reviewed, !outstanding, let value = sentText,
+                   ["Send", "Publish"].contains(review?["Confirmation"] ?? ""), let view = window.view,
                    try await observedMessage(value, after: issuedAt, turn: turn, live: live, app: app, view: view) {
                     // The next model request sees the result directly. Keep
                     // pendingEffect to prevent a second submission via another tool.
@@ -427,13 +446,19 @@ struct AgentMacAccess {
                                         "next": .string("The editor cleared and matching text is visible in a changed area. Check the new screen for errors before finishing. Inspect if unclear. Never submit again.")],
                                  performed: true)
                 }
-                if let feedback, !live.hasAddition, turn.macSubject == app, app == front(), available(),
+                if let feedback, feedback != .editorOpened || navigation,
+                   !live.hasAddition, turn.macSubject == app, app == front(), available(),
                    let computer = live.computer, window.view?.bounds == displayBounds(computer.display) {
                     let unchanged = feedback == .unchanged
-                    if unchanged { turn.lastClick?.needsInspection = true }
-                    else {
+                    if unchanged {
+                        turn.lastClick?.needsInspection = true
+                        turn.observingNavigationIn = nil
+                    } else {
                         turn.obstacle = nil
-                        if !outstanding { turn.macNeedsObservation = false }
+                        if !outstanding {
+                            turn.macNeedsObservation = false
+                            turn.observingNavigationIn = nil
+                        }
                     }
                     return .init(data: ["application": .string(app.name), "performed": .string(name),
                                         "controlState": .string(feedback.rawValue), "deliveryVerified": .bool(false),

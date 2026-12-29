@@ -7,6 +7,7 @@ import Foundation
 enum LiveMacFeedback: String, Sendable {
     case focused, checked, unchecked, expanded, collapsed, selected, deselected, unchanged
     case menuOpened = "menu_opened"
+    case editorOpened = "editor_opened"
 
     struct State: Sendable {
         var focused = false

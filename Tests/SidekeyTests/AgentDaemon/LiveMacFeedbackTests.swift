@@ -4,6 +4,18 @@ import XCTest
 
 @MainActor
 final class LiveMacFeedbackTests: XCTestCase {
+    func testEditorUnderWrapperRequiresOneUnobstructedFieldAndACompleteLookup() {
+        typealias Step = LiveMacFieldLookup.Step<Int>
+        func match(_ nodes: [Int: Step]) -> Int? {
+            LiveMacFieldLookup.editor(under: 0) { nodes[$0] ?? .outside }
+        }
+        XCTAssertEqual(match([0: .group([1, 2, 3]), 1: .outside, 2: .group([3]), 3: .editor]), 3)
+        XCTAssertNil(match([0: .group([1, 2]), 1: .editor, 2: .editor]))
+        XCTAssertNil(match([0: .group([1, 2]), 1: .editor, 2: .blocked]))
+        XCTAssertNil(match([0: .group([0, 1]), 1: .outside]))
+        XCTAssertNil(match([0: .group(Array(1...70)), 1: .editor]))
+    }
+
     func testFocusMenuAndToggleNeedActualStateChanges() {
         typealias State = LiveMacFeedback.State
         XCTAssertEqual(State(focused: true).result(since: State()), .focused)

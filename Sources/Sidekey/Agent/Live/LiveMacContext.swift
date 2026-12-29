@@ -17,6 +17,7 @@ final class LiveMacContext {
     /// The last window whose text the Agent read. A follow-up can refer to it
     /// after another app came to the front. Never saved, gone with the share.
     private(set) var page: AgentMacAccess.Page?
+    var task = LiveMacTask()
     weak var work: AgentWorkTurn?
     weak var cursorPanel: LiveMacCursorPanel?
     private var presentedClick: LiveMacPointAction?
@@ -89,6 +90,7 @@ final class LiveMacContext {
            !click.needsInspection, let prior, click.changed(from: prior, to: frame) {
             work.macNeedsObservation = false
             work.macReminded = false
+            work.observingNavigationIn = nil
         }
         work.lastClick = nil
         work.pointerBinding = Task { [editorShare] in
@@ -147,6 +149,7 @@ final class LiveMacContext {
         Task { [editorShare] in await LiveEditorAccess.shared.end(editorShare) }
         shown = nil
         page = nil
+        task = LiveMacTask()
         recent.removeAll()
         values.removeAll()
         order.removeAll()

@@ -518,6 +518,7 @@ final class NativeAgentProvider: CLIProvider {
         }
         var requestedView = false
         var toldReleased = false
+        var requestedProposal = false
         var plan = LiveTaskPlan()
         func showFinalPlan(verified: Bool) {
             guard !plan.steps.isEmpty else { return }
@@ -530,6 +531,7 @@ final class NativeAgentProvider: CLIProvider {
             if !model.awaitingContinuation, !model.pendingSearch, let live = options.liveTurn {
                 if let words = live.takeAddition() {
                     toldReleased = false
+                    requestedProposal = false
                     work?.followUser()
                     updateReferences()
                     model.appendDirection(words)
@@ -759,6 +761,53 @@ final class NativeAgentProvider: CLIProvider {
                 completion = nil
             }
             if let final = completion {
+                // A text reply has no authority and cannot accept a spoken
+                // decision. Get a real proposal BEFORE the user sees a
+                // confirmation. Never turn the prose into input or consent.
+                // WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
+                let visualProposal = !tainted && work?.offersMacCommands == true && options.liveTurn?.usingMac == true
+                if let live = options.liveTurn, !live.typed, final.actions.items.isEmpty,
+                   visualProposal || sourceCatalog?.sends.isEmpty == false,
+                   (final.status == .answered || final.status == .needs_clarification),
+                   LiveMacTask.unboundQuestion(final.answer) {
+                    let attempted = work?.reviewedSubmissions.isEmpty == false || work?.pendingEffect != nil
+                    if live.hasAddition || (!requestedProposal && !attempted) {
+                        requestedProposal = true
+                        let hint = live.hasAddition
+                            ? "Question not shown. The user continued. Follow the new instruction before proposing any action."
+                            : (visualProposal ? LiveMacTask.requireProposal : LiveMacTask.requireConnectorProposal)
+                        if calls.isEmpty {
+                            // An Anthropic text-only answer has no tool ID.
+                            model.messages.append(["role": "user", "content": "Whytap protocol: " + hint])
+                        } else {
+                            append(calls.map { ($0, .init(text: hint)) })
+                        }
+                        continue
+                    }
+                    let request = prompt + live.consumed
+                    let ru = request.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+                    let note = attempted
+                        ? (ru ? "Проверь отправку в приложении. Повторно не отправлял." : "Check the result in the app. I didn’t submit again.")
+                        : (ru ? "Не удалось подготовить отправку. Ничего не отправлено." : "I couldn’t prepare the submission. Nothing was sent.")
+                    showFinalPlan(verified: false)
+                    if tainted {
+                        lock.withLock { sessionID = nil }
+                    } else {
+                        try? conversation.append(user: request, assistant: note, directory: directory)
+                        lock.withLock { sessionID = conversation.id }
+                    }
+                    continuation.yield(.finalAnswer(text: note))
+                    continuation.yield(.done(sources: []))
+                    return
+                }
+                // A completion of the previous UI step can race a new
+                // instruction. Keep its tools and evidence in this same
+                // job. A substantive answer still reaches the user now.
+                if !tainted, let work, work.liveTurn?.usingMac == true, work.liveTurn?.hasAddition == true,
+                   work.pendingEffect == nil, final.status == .done, calls.count == 1, receipt.confirmed {
+                    append([(calls[0], .init(text: "The user continued. Keep the work already performed, check the current view and follow the new instruction. Do not repeat any input."))])
+                    continue
+                }
                 if !tainted, let work, work.offersMacCommands, work.computerStartFailure == nil, work.liveTurn?.hasAddition == false,
                    !work.macNeedsObservation, calls.count == 1, final.status != .needs_clarification,
                    let next = work.routeRecovery.nextRoute() {
@@ -938,6 +987,9 @@ final class NativeAgentProvider: CLIProvider {
                         if work?.macReview != nil {
                             // Refusal is terminal for this submission. Never
                             // let a sibling, retry or connector work around it.
+                            if let app = work?.macSubject {
+                                work?.liveTurn?.computer?.task.record(.declined, in: app)
+                            }
                             continuation.yield(.done(sources: []))
                             return
                         }
@@ -985,6 +1037,23 @@ final class NativeAgentProvider: CLIProvider {
                 } else if call.name == "write_file" || NativeAgentAppControl.operation(of: call)?.writes == true {
                     receipt.record(success: result.actionSucceeded, action: true)
                 }
+            }
+            // A verified, terminal draft can finish with the operation.
+            // Never skip a decision for a send, plan, queued correction,
+            // incomplete operation or requested answer.
+            if !tainted, let work, let live = work.liveTurn, !live.typed, live.usingMac,
+               !live.hasAddition, !live.speaking, results.count == 1, let (call, result) = results.first,
+               call.finishAfterFill, result.actionSucceeded, result.workspaceSucceeded == true, receipt.confirmed,
+               !work.macNeedsObservation, work.pendingEffect == nil, work.reviewedSubmissions.isEmpty,
+               plan.steps.isEmpty, changes.isEmpty, model.searchSources.isEmpty,
+               !work.hasPreview, work.preparedText == nil {
+                try work.validate()
+                try live.checkDelivery(route: .init(options))
+                try? conversation.append(user: prompt + live.consumed, assistant: "✓", directory: directory)
+                lock.withLock { sessionID = conversation.id }
+                continuation.yield(.actionCompleted)
+                continuation.yield(.done(sources: []))
+                return
             }
             append(results)
             if tainted { definitions = catalogNow() }

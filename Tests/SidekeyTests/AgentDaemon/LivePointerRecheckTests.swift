@@ -12,6 +12,33 @@ final class LivePointerRecheckTests: XCTestCase {
         .init(target: .init(role: role, label: name, identifier: id, draft: draft), rect: rect)
     }
 
+    func testReviewCannotMoveToAChangedDraftOrReusedChatEditor() {
+        let app = AgentMacAccess.App(pid: 313, bundle: "fixture.chat", name: "Chat")
+        func button(_ recipient: String, draft: String = "Hello", id: String = "composer") -> LiveMacPointer.Control {
+            let editor = LiveMacIntent.Editor(role: "AXTextArea", label: recipient, identifier: id)
+            let target = LiveMacIntent.Target(role: "AXButton", label: "Send", draft: draft, editor: editor)
+            return .init(target: target, rect: rect)
+        }
+        func proposed(_ button: LiveMacPointer.Control) -> LiveMacSubmission {
+            .init(app: app, window: "Chat", editor: button.target.editor, draft: button.target.draft)
+        }
+        let original = button("Alex")
+        XCTAssertTrue(original.matches(button("Alex"), sameElement: true, settling: false))
+        XCTAssertTrue(proposed(original).repeats(proposed(button("Alex"))))
+        for changed in [button("Alex", draft: "Updated"), button("Sam"), button("Alex", id: "replacement")] {
+            XCTAssertFalse(original.matches(changed, sameElement: true, settling: false))
+        }
+        XCTAssertFalse(proposed(original).repeats(proposed(button("Sam"))))
+        XCTAssertFalse(proposed(original).repeats(proposed(button("Alex", draft: "Updated"))))
+        XCTAssertTrue(proposed(original).repeats(.init(app: app, window: "Chat", editor: nil, draft: nil)))
+        let placeholder = LiveMacIntent.Editor(role: "AXTextArea", label: "Type here", identifier: "composer", placeholder: true)
+        let filled = LiveMacIntent.Editor(role: "AXTextArea", label: "", identifier: "composer")
+        XCTAssertTrue(placeholder.matchesAfterTyping(filled))
+        XCTAssertFalse(placeholder.matchesAfterTyping(.init(role: "AXTextArea", label: "", identifier: "other")))
+        XCTAssertFalse(placeholder.matchesAfterTyping(.init(role: "AXTextArea", label: "Sam", identifier: "composer")))
+        XCTAssertFalse(original.target.editor?.matchesAfterTyping(filled) == true)
+    }
+
     func testOnlyNamedNavigationAtTheSamePointCanSettle() {
         let settings = control("Settings")
         XCTAssertTrue(settings.canSettle(at: point))

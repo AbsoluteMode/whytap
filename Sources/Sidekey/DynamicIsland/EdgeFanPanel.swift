@@ -1260,7 +1260,7 @@ private struct EdgeVoiceActivity: View {
                 providerMarkVisible: face.provider != nil, maximum: viewport)
             : IslandAgentWingView.actingMeasuredContentWidth(label: face.label, providerMarkVisible: face.provider != nil)
         let strip = input.strip(width: measured + trailing)
-        if recording || (face.wing == .acting && !face.label.isEmpty) {
+        if (recording && (drop || !flow.liveTranscriptIsEmpty)) || (face.wing == .acting && !face.label.isEmpty) {
             IslandAgentWingView(wing: face.wing, faceWidth: strip.width - trailing, activityLabel: face.label,
                                 recordingProviderBrand: face.provider, height: strip.height,
                                 onComposingFocusChange: { _ in },
@@ -1282,6 +1282,7 @@ private struct EdgeVoiceActivity: View {
                 .onChange(of: recording) { _, isRecording in
                     if !isRecording { textWidth = 0 }
                 }
+                .onDisappear { textWidth = 0 }
                 .allowsHitTesting(false)
         }
     }

@@ -7,6 +7,7 @@ struct NativeAgentToolCall {
     var macQuestion: String? = nil
     var macField: (x: Int, y: Int)? = nil
     var macIntent: LiveMacIntent? = nil
+    var finishAfterFill = false
     let arguments: [String: Any]
     /// A later finish_answer in the same response can still be valid.
     var finalArgumentError: NativeAgentError? = nil

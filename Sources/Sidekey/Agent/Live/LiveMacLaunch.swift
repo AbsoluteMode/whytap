@@ -8,6 +8,7 @@ import WhytapCaseKit
 struct LiveMacLaunch {
     let name: String
     let russian: Bool
+    let startsComputer: Bool
 
     static func browser(_ name: String) -> Bool {
         switch name.lowercased() {
@@ -43,15 +44,31 @@ struct LiveMacLaunch {
     init?(_ prompt: String) {
         let prefix = "User request:\n"
         guard prompt.hasPrefix(prefix), prompt.utf8.count <= 384 else { return nil }
-        let request = String(prompt.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        var request = String(prompt.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         guard !request.isEmpty, request.rangeOfCharacter(from: .newlines) == nil else { return nil }
+        // A standalone request to enter Computer Use and open ONE app
+        // already names both the tool and the target. Never infer a screen
+        // grant from an ordinary launch, a quotation or a later clause.
+        // WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
+        let mode = [
+            #"^(?:(?:так|ну|давай|please|пожалуйста)[, ]+){0,2}"#,
+            #"(?:(?:войди в|перейди в|включи|запусти|через|в режиме|use|enter|start|using|in) )?"#,
+            #"(?:computer|компьютер)[ -](?:use|[юу]з)(?: mode)?(?:[.,! ]+)(?:(?:и|and|then) )?"#
+        ].joined()
+        if let start = request.range(of: mode, options: [.regularExpression, .caseInsensitive]) {
+            request.removeSubrange(start)
+            startsComputer = true
+        } else {
+            startsComputer = false
+        }
         // No substring matching. Questions about how to launch, negative
         // commands and multi-step instructions go to the full Agent.
         let pattern = [
             #"^(?:(?:привет|здравствуй|здравствуйте|ага|а|давай|hi|hello|hey)[,.!? ]+)?"#,
             #"(?:(?:пожалуйста|please)[, ]+)?"#,
             #"(?:(?:(?:ты )?(?:можешь|можете|мог бы ты)|(?:can|could|would) you)(?:,? (?:пожалуйста|please))?[, ]+)?"#,
-            #"(?:открой(?:те)?|открыть|запусти(?:те)?|запустить|включи(?:те)?(?= (?:discord|дискорд|telegram|телеграмм?)[!.? ]*$)|open|launch|start)"#,
+            startsComputer ? "(?:зайди(?:те)? в|перейди(?:те)? в|открой(?:те)?|запусти(?:те)?|open|launch|start|go to)" :
+                #"(?:открой(?:те)?|открыть|запусти(?:те)?|запустить|включи(?:те)?(?= (?:discord|дискорд|telegram|телеграмм?)[!.? ]*$)|open|launch|start)"#,
             #"(?:[, ]+(?:мне|пожалуйста|please|the|my|a)){0,2}[, ]+"#,
             #"([\p{L}\p{N}][\p{L}\p{N} -]{0,100}?)(?:[, ]+(?:пожалуйста|please|for me|теперь))?[!.? ]*$"#
         ].joined()
@@ -209,6 +226,9 @@ extension AgentMacAccess {
         guard let live = turn.liveTurn, live == options.liveTurn, !live.usingMac || live.computer != nil,
               options.allowActions, turn.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
               options.interruptedUtterance == nil, !live.hasAddition else { return nil }
+        if request.startsComputer {
+            guard turn.offersMacCommands, options.imageSupport != false, available() else { return nil }
+        }
         try await live.waitForScreen()
         try live.checkDelivery(route: .init(options))
         let ru = request.russian
@@ -233,15 +253,30 @@ extension AgentMacAccess {
         guard !live.hasAddition else { return nil }
         let title = candidate.url.deletingPathExtension().lastPathComponent
         progress(ru ? "Открываю \(title)" : "Opening \(title)")
+        let app: App, active: Bool
         do {
-            let (app, active) = try await open(candidate, turn: turn, standalone: true)
-            if active { return .foreground(ru ? "Открыл \(app.name)." : "Opened \(app.name).") }
-            return .notice(ru ? "\(app.name) запущен, но его окно не вышло на передний план."
-                      : "\(app.name) is running, but its window did not come to the front.")
+            (app, active) = try await open(candidate, turn: turn, standalone: true)
         } catch is CancellationError { throw CancellationError() }
         catch {
             try turn.validate()
             return .notice(ru ? "macOS не подтвердила открытие \(title)." : "macOS did not confirm opening \(title).")
         }
+        guard active else {
+            return .notice(ru ? "\(app.name) запущен, но его окно не вышло на передний план."
+                      : "\(app.name) is running, but its window did not come to the front.")
+        }
+        // Opening the app has already happened. A complete correction
+        // takes priority over starting a new display share, and the next
+        // job receives it through the normal queued-speech path.
+        if request.startsComputer && !live.usingMac && !live.hasAddition {
+            let result = try await turn.enterComputer(options: options, stays: false)
+            guard let computer = live.computer, !computer.closed else { return .notice(result) }
+            // Use the normal first-window check even though no model
+            // request is needed. Never send a frame just to finish opening.
+            computer.initialApp = app
+            try await computer.prepareForRequest(live.latestFrame())
+            try live.checkDelivery(route: .init(options))
+        }
+        return .foreground(ru ? "Открыл \(app.name)." : "Opened \(app.name).")
     }
 }

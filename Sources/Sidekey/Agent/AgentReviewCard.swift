@@ -65,7 +65,7 @@ struct AgentReviewSummary {
                     draft = args.take(["text"]) ?? draft
                 }
                 if let intent = prompt.reviewIntent, intent == .send || intent == .publish {
-                    let field = typing ? args.values["Control"] as? String : nil
+                    let field = args.values[typing ? "Control" : "Editor"] as? String
                     delivery = .init(intent: intent, app: appName, recipient: field ?? window,
                                      text: draft, question: args.take(["Question"]))
                 }
@@ -188,17 +188,14 @@ struct AgentReviewCard: View {
                     heading(summary, ticket, inline: inline)
                     if spoken {
                         HStack(spacing: 7) {
-                            if voice {
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.86))
-                                    .accessibilityHidden(true)
-                            }
                             VStack(alignment: .leading, spacing: 0) {
-                                // Reserve two full lines, even for a short question.
                                 spokenReply(summary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .frame(minHeight: Layout.header)
+                                    .frame(minHeight: 24)
+                                    // Keep the layout still while the microphone arms.
+                                    // A visible question can take a spoken reply now.
+                                    .opacity(voice && !keys.armed && feedback == nil ? 0 : 1)
+                                    .accessibilityHidden(voice && !keys.armed && feedback == nil)
                                 if resumeHeight > 0 {
                                     Text("Resume voice to confirm")
                                         .font(.system(size: 12))
@@ -208,16 +205,11 @@ struct AgentReviewCard: View {
                                 }
                             }
                             if feedback == nil {
-                                HStack(spacing: 4) {
-                                    if hotkeys.confirmations.decline != ConfirmationShortcuts.defaults.decline {
-                                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
-                                    }
-                                    HotkeyHintView.confirmation(hotkeys.confirmations.decline.contents)
-                                }
-                                .fixedSize()
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("Cancel")
-                                .accessibilityValue(hotkeys.confirmations.decline.title)
+                                HotkeyHintView.confirmation(hotkeys.confirmations.decline.contents)
+                                    .fixedSize()
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel("Cancel")
+                                    .accessibilityValue(hotkeys.confirmations.decline.title)
                             }
                         }
                         .padding(.horizontal, 13)
@@ -318,6 +310,7 @@ struct AgentReviewCard: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 1) {
+                // Keep the action and destination independent of model wording.
                 Text(verbatim: spoken ? summary.spokenLabel(for: prompt) : summary.label)
                     .font(.system(size: inline ? 12.5 : 13.5, weight: .medium))
                     .lineLimit(spoken && summary.delivery?.preview.isEmpty == false ? 1 : 2)

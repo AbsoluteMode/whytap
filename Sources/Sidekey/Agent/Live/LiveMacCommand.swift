@@ -24,7 +24,7 @@ enum LiveMacCommand: String, CaseIterable {
         case .textPC:
             return "Use once to send or publish in a verified conversation where Return submits. Point x,y at the empty message editor (0...999 from top left). No prior click, focus, inspection or typing. Whytap focuses it, shows your question and types and presses Return only on approval. Use -1,-1 for the current caret. For typing only use submit none and -1,-1. Never click Send afterwards."
         case .textUser:
-            return "End this turn with a brief answer or necessary question to the user in Whytap. Does not type into any app. Use alone, after checking the result."
+            return "End this turn with a brief answer or ask for missing information in Whytap. Never ask for permission here. Put a send or publish question on the actual action. Does not type into any app. Use alone, after checking the result."
         }
     }
 
@@ -39,7 +39,11 @@ enum LiveMacCommand: String, CaseIterable {
             let axis = ["type": "integer"]
             var params: [String: Any] = ["x": axis, "y": axis]
             if self == .scroll { params["dy"] = axis }
-            if self == .fillField { params["text"] = ["type": "string"] }
+            if self == .fillField {
+                params["text"] = ["type": "string"]
+                params["finish_when_verified"] = ["type": "boolean", "description":
+                    "True only if this draft-only edit completes the entire request and needs no reply. False for a send, more actions, a question or any uncertainty."]
+            }
             if self == .leftClick {
                 params["intent"] = ["type": "string", "enum": ([LiveMacIntent.navigate] + LiveMacIntent.reviewed).map(\.rawValue)]
                 params["question"] = question
@@ -63,6 +67,7 @@ enum LiveMacCommand: String, CaseIterable {
         var intent: LiveMacIntent?
         var field: (x: Int, y: Int)?
         var question: String?
+        var finishAfterFill = false
         if command == .leftClick || command == .textPC, let value = input.removeValue(forKey: "question") {
             guard let line = value as? String else { return call }
             question = line
@@ -79,6 +84,10 @@ enum LiveMacCommand: String, CaseIterable {
             guard Set(input.keys) == ["x", "y", "dy"] else { return call }
             input["action"] = command.rawValue
         case .fillField:
+            if let raw = input.removeValue(forKey: "finish_when_verified") {
+                guard let flag = raw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return call }
+                finishAfterFill = flag.boolValue
+            }
             guard Set(input.keys) == ["x", "y", "text"], input["text"] is String else { return call }
             input["action"] = command.rawValue
         case .textPC:
@@ -108,7 +117,7 @@ enum LiveMacCommand: String, CaseIterable {
                          arguments: ["status": "answered", "answer": text, "sources": [], "actions": []])
         }
         return .init(id: call.id, name: NativeAgentAppControl.toolName,
-                     macQuestion: question, macField: field, macIntent: intent,
+                     macQuestion: question, macField: field, macIntent: intent, finishAfterFill: finishAfterFill,
                      arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": input])
     }
 

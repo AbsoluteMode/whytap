@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-29
-related: [2026-12-28-agent-initiative.md]
+related: [2026-12-28-agent-initiative.md, 2026-12-29-live-task-continuity.md]
 ---
 
 # Show the Agent's click and check the target locally

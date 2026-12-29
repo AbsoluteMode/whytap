@@ -146,6 +146,39 @@ final class AgentApprovalFeedbackTests: XCTestCase {
         XCTAssertNil(keys.prompt)
     }
 
+    func testLiveDecisionNeverCoversNextQuestionOrImmediateAnswer() async throws {
+        let store = AskResponseStore()
+        let card = try sample()
+        var replies = [String]()
+        store.onPermissionDecision = { id, _ in replies.append(id) }
+        await store.consume(AsyncStream { stream in
+            for id in ["one", "two"] {
+                stream.yield(.permissionRequest(id: id, toolName: card.toolName, summary: "", inputJSON: card.inputJSON))
+            }
+            stream.finish()
+        })
+        let first = try XCTUnwrap(store.actionablePermission)
+        store.liveReviewID = first.id
+        store.respond(to: first, allow: true)
+        let second = try XCTUnwrap(store.actionablePermission)
+        XCTAssertEqual(second.id, "two")
+        XCTAssertNil(store.approvalFeedback)
+        store.respond(to: first, allow: true)
+        XCTAssertEqual(replies, ["one"])
+        store.liveReviewID = second.id
+        store.respond(to: second, allow: true)
+        XCTAssertTrue(store.approvalFeedback?.inline == true)
+        await store.consume(AsyncStream { stream in
+            stream.yield(.finalAnswer(text: "This is the result."))
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        XCTAssertEqual(replies, ["one", "two"])
+        XCTAssertNil(store.approvalFeedback)
+        XCTAssertNil(store.displayedPermission)
+        XCTAssertEqual(store.streamingText, "This is the result.")
+    }
+
     func testMarkTimingAndReducedMotion() {
         for allow in [true, false] {
             func frame(_ time: Double) -> ApprovalFeedback.Frame { .init(allow: allow, elapsed: time) }

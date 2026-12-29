@@ -28,5 +28,5 @@
     <path class="accent" d="M18.6 3Q22 5 22.7 9.7M19 6.1L20.6 9.2" stroke-width=".85"/>
   </g>
 </g>
-<text x="40" y="47" text-anchor="middle" fill="var(--ink)" font-family="Georgia,'Times New Roman',serif" font-size="14" font-style="italic">Author</text>
+<text x="40" y="47" text-anchor="middle" fill="var(--ink)" font-family="Georgia,'Times New Roman',serif" font-size="12.5" font-style="italic">Contact Me</text>
 </svg>

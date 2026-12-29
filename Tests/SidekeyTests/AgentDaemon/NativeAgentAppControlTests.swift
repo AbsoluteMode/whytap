@@ -2537,7 +2537,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                     let share = try XCTUnwrap(live.screen.computer)
                     XCTAssertNil(share.initialApp)
                     XCTAssertTrue(flow.computerStandby)
-                    XCTAssertEqual(store.taskSteps, [.init(title: "Computer Use · Dia", state: .done)])
+                    XCTAssertEqual(store.taskSteps, [.init(title: "Computer Use · Dia", state: .done, isLaunchReceipt: true)])
                     XCTAssertEqual(store.visibleLiveCards.map(\.content.chatTitle), [request])
                     XCTAssertEqual(try liveImageCounts(), [0])
                     XCTAssertTrue(flow.answerControlsActive)
@@ -3569,6 +3569,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 let store = controller.responseStore
                 await waitFor { live.job == nil && store.actionCompleted }
                 let share = try XCTUnwrap(live.screen.computer)
+                XCTAssertTrue(try XCTUnwrap(store.currentLiveCard).content.taskSteps.first?.isLaunchReceipt == true)
                 XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
                 mic.next = "Открой новый чат."
                 mic.begin()
@@ -3585,6 +3586,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 XCTAssertEqual(share.task.step(in: page.front), .edited)
                 XCTAssertTrue(store.actionCompleted)
                 XCTAssertTrue(store.streamingText.isEmpty)
+                XCTAssertTrue(store.liveCards.isEmpty, "The verified edit retires the window check before a review")
                 XCTAssertEqual(page.field, "Привет")
                 XCTAssertTrue(page.submissions.isEmpty)
                 mic.next = "Как насчёт отправки?"

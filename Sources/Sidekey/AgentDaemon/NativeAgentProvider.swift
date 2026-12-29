@@ -498,7 +498,9 @@ final class NativeAgentProvider: CLIProvider {
                 case .foreground(let text, let verifiedComputerApp):
                     try? conversation.append(user: prompt, assistant: text, directory: directory)
                     if let verifiedComputerApp {
-                        continuation.yield(.taskSteps([.init(title: "Computer Use · \(verifiedComputerApp)", state: .done)]))
+                        let step = AgentTaskStep(title: "Computer Use · \(verifiedComputerApp)",
+                                                 state: .done, isLaunchReceipt: true)
+                        continuation.yield(.taskSteps([step]))
                     }
                     event = .actionCompleted
                 case .notice(let text):

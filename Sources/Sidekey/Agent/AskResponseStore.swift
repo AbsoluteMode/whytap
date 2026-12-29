@@ -464,7 +464,10 @@ final class AskResponseStore: ObservableObject {
                 }
                 // The first action often uses the answer above it. By the
                 // second one plain text is history.
-                liveCards.removeAll { $0.session == session && !$0.staysBesideNext && ($0.turnsAgo ?? 0) > 1 }
+                liveCards.removeAll { card in
+                    guard card.session == session, !card.staysBesideNext else { return false }
+                    return card.content.taskSteps.first?.isLaunchReceipt == true || (card.turnsAgo ?? 0) > 1
+                }
             }
             return nil
         }

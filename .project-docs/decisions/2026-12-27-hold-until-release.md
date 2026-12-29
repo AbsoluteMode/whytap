@@ -95,6 +95,8 @@ even a direct presence check look unanswered.
   review. Keep the same microphone and any pending task.
 - An explicit local launch into Computer Use can finish before the Orb
   has visibly moved. Show one checklist step once the window is verified.
+  Retire that receipt on the next completed action so it cannot resurface
+  after a review. Leave other checklists and saved replies alone.
   Keep the resting blue ring visible while waiting for more speech.
   Closing answers in standby leaves the original screen timeout running.
 - Drive the Orb from the Live mic. Computer Use keeps its blue tint.

@@ -43,7 +43,7 @@ enum ArtifactBackupStartup {
                 alert.addButton(withTitle: "Show Recovery Files")
                 let canCancel = !transaction.hasApplyJournal && transaction.isArmed
                 if canCancel { alert.addButton(withTitle: "Cancel Restore") }
-                let response = alert.runModal()
+                let response = ConfirmationPanel(alert, symbol: "lock", cancelIndex: 1).run()
                 if response == .alertSecondButtonReturn { return false }
                 if response == .alertThirdButtonReturn {
                     NSWorkspace.shared.activateFileViewerSelecting([ArtifactBackupLocations.production.pendingRestoreRoot])
@@ -64,7 +64,7 @@ enum ArtifactBackupStartup {
                         invalid.messageText = "The restore could not be unlocked"
                         invalid.informativeText = "Check that this recovery code belongs to the selected backup and that the Mac is unlocked. Your saved files were kept."
                         invalid.addButton(withTitle: "OK")
-                        invalid.runModal()
+                        ConfirmationPanel(invalid, symbol: "lock").run()
                     }
                 }
             }

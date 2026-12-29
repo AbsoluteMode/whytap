@@ -406,27 +406,26 @@ struct MonitorConfirmationCard: View {
                 .contentShape(Rectangle())
                 .onTapGesture {}
                 .accessibilityHidden(true)
-            VStack(spacing: 14) {
+            VStack(spacing: 7) {
                 Text(message)
                     .font(.system(size: 13, weight: .semibold))
                     .multilineTextAlignment(.center)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    nativeTarget(Button(cancelTitle, action: onCancel)
-                        .buttonStyle(MonitorConfirmButtonStyle(destructive: false))
+                    .frame(maxWidth: .infinity)
+                    .padding(14)
+                    .confirmationSurface()
+                HStack(spacing: 7) {
+                    nativeTarget(ConfirmationActionButton(title: cancelTitle, stretch: true, action: onCancel)
                         .keyboardShortcut(.cancelAction), action: .cancel, perform: onCancel)
                     if let confirmTitle {
-                        nativeTarget(Button(confirmTitle, action: onConfirm)
-                            .buttonStyle(MonitorConfirmButtonStyle(destructive: true)),
-                            action: .confirm, perform: onConfirm)
+                        nativeTarget(ConfirmationActionButton(title: confirmTitle, destructive: true,
+                                                               stretch: true, action: onConfirm),
+                                     action: .confirm, perform: onConfirm)
                     }
                 }
             }
-            .padding(16)
             .frame(maxWidth: 260)
-            .background(IslandInk.row, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(IslandInk.color.opacity(0.14), lineWidth: 0.7))
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
@@ -454,30 +453,5 @@ private struct MonitorModalRegistration: ViewModifier {
         } else {
             content
         }
-    }
-}
-
-private struct MonitorConfirmButtonStyle: ButtonStyle {
-    let destructive: Bool
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.islandHoverNativePressed) private var nativePressed
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var focused: Bool
-    @State private var hovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        let look = MonitorPickerControlAppearance.confirmButton(hovered: hovered,
-            pressed: configuration.isPressed || nativePressed, focused: focused, enabled: enabled)
-        let tint = destructive ? Color.red : IslandInk.color
-        return configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(destructive ? Color.red.opacity(look.symbol) : IslandInk.color.opacity(look.symbol))
-            .frame(maxWidth: .infinity, minHeight: 30)
-            .background(tint.opacity(look.fill), in: Capsule())
-            .contentShape(Capsule())
-            .focused($focused)
-            .focusEffectDisabled()
-            .onHover { hovered = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: look)
     }
 }

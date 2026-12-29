@@ -19,7 +19,6 @@ struct ApprovalCard<Icon: View, Footer: View>: View {
     @ViewBuilder let footer: Footer
     @State private var height: CGFloat = 110
     @State private var titleHeight: CGFloat = 0
-    @Environment(\.islandEdgeStyle) private var edge
 
     // Keep the destination visible during review. A very long chat name can
     // scroll with the message instead of crowding the entire message out.
@@ -60,168 +59,114 @@ struct ApprovalCard<Icon: View, Footer: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                icon.accessibilityHidden(true)
-                ViewThatFits(in: .horizontal) {
-                    Text(verbatim: heading).fixedSize()
-                    Text(verbatim: heading.replacingOccurrences(of: " · ", with: "\n"))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(.system(size: 12, weight: .semibold))
-                Spacer(minLength: 0)
-                if pendingCount > 0 {
-                    Text("+\(pendingCount)")
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.white.opacity(0.14), in: Capsule())
-                        .fixedSize()
-                        .accessibilityLabel("\(pendingCount) more in queue")
-                }
-                choices.fixedSize()
-            }
-            if pinned, !title.isEmpty { destination }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if !pinned, !title.isEmpty { destination }
-                    if let path = attachmentPath {
-                        let file = (path as NSString).lastPathComponent
-                        let folder = String(path.dropLast(file.count))
-                        (Text(verbatim: folder).foregroundColor(Color(white: 0.72))
-                         + Text(verbatim: file).fontWeight(.semibold))
-                            .font(.system(size: 13))
-                            .lineSpacing(2)
+        VStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    icon.accessibilityHidden(true)
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: heading).fixedSize()
+                        Text(verbatim: heading.replacingOccurrences(of: " · ", with: "\n"))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    if !detail.isEmpty {
-                        Text(verbatim: detail)
-                            .font(.system(size: detailIsProse ? 14 : 12,
-                                          design: monospaced ? .monospaced : .default))
-                            .lineSpacing(3)
-                            .foregroundStyle(Color(white: 0.92))
-                            .accessibilityLabel(Text(verbatim: detailLabel ?? detail))
+                    .font(.system(size: 12, weight: .semibold))
+                    Spacer(minLength: 0)
+                    if pendingCount > 0 {
+                        Text("+\(pendingCount)")
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.white.opacity(0.14), in: Capsule())
+                            .fixedSize()
+                            .accessibilityLabel("\(pendingCount) more in queue")
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-            }
-            .frame(height: min(bodyLimit, ceil(height) + 2))
-            .scrollBounceBehavior(.basedOnSize)
-            if height > bodyLimit {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.up.arrow.down")
-                    Text("Scroll to review")
-                    Spacer()
-                    if detailIsProse {
-                        Text("\(detail.count) characters")
+                if pinned, !title.isEmpty { destination }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !pinned, !title.isEmpty { destination }
+                        if let path = attachmentPath {
+                            let file = (path as NSString).lastPathComponent
+                            let folder = String(path.dropLast(file.count))
+                            (Text(verbatim: folder).foregroundColor(Color(white: 0.72))
+                             + Text(verbatim: file).fontWeight(.semibold))
+                                .font(.system(size: 13))
+                                .lineSpacing(2)
+                        }
+                        if !detail.isEmpty {
+                            Text(verbatim: detail)
+                                .font(.system(size: detailIsProse ? 14 : 12,
+                                              design: monospaced ? .monospaced : .default))
+                                .lineSpacing(3)
+                                .foregroundStyle(Color(white: 0.92))
+                                .accessibilityLabel(Text(verbatim: detailLabel ?? detail))
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                 }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color(white: 0.74))
+                .frame(height: min(bodyLimit, ceil(height) + 2))
+                .scrollBounceBehavior(.basedOnSize)
+                if height > bodyLimit {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.up.arrow.down")
+                        Text("Scroll to review")
+                        Spacer()
+                        if detailIsProse {
+                            Text("\(detail.count) characters")
+                        }
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color(white: 0.74))
+                }
+                footer
             }
-            footer
-        }
-        .padding(15)
-        .foregroundStyle(.white)
-        .background {
-            if edge {
-                EdgePanelSurface(radius: 18)
-            } else {
-                let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-                shape.fill(Color(white: 0.095))
-                    .overlay(shape.strokeBorder(.white.opacity(0.18)))
-            }
+            .padding(15)
+            .confirmationSurface()
+            choices
         }
         .environment(\.colorScheme, .dark)
     }
 }
 
+/// Equal-width targets let the nonactivating Adaptive Dictation panel
+/// forward first clicks exactly, even with different bindings on each side.
 struct ApprovalChoices: View {
-    static let spacing: CGFloat = 2
+    static let spacing: CGFloat = 7
     let accept: [KeycapContent]
     let decline: [KeycapContent]
     let allowTitle: String
     let denyTitle: String
     let enabled: Bool
-    var armed = true
-    var request: String? = nil
     var optionHeld = false
     var selected: Bool? = nil
     var destructive = false
+    var named = false
     let choose: (Bool) -> Void
 
     var body: some View {
+        let width = max(ConfirmationKeyLabel.width(accept), ConfirmationKeyLabel.width(decline))
         HStack(spacing: Self.spacing) {
-            ForEach([true, false], id: \.self) { allow in
-                DecisionButton(title: allow ? allowTitle : denyTitle, affirmative: allow,
-                               contents: allow ? accept : decline, request: request,
-                               optionHeld: optionHeld, selected: selected, destructive: destructive) { choose(allow) }
-                    .disabled(!enabled || (allow && !armed))
+            ForEach(destructive ? [false, true] : [true, false], id: \.self) { allow in
+                let keys = allow ? accept : decline
+                let title = allow ? allowTitle : denyTitle
+                Button { choose(allow) } label: {
+                    if named || destructive {
+                        ConfirmationLabel(title: title, contents: keys, optionHeld: optionHeld,
+                                          selected: selected == allow)
+                    } else {
+                        ConfirmationKeyLabel(affirmative: allow, keys: keys,
+                                             selected: selected == allow, optionHeld: optionHeld)
+                    }
+                }
+                .frame(width: destructive ? nil : named ? max(146, min(156, width + 90)) : width)
+                .buttonStyle(ConfirmationButtonStyle(selected: selected == allow, destructive: allow && destructive))
+                .accessibilityLabel(title)
+                .accessibilityHint(keys.map(\.spokenName).joined(separator: " "))
+                .help(title)
+                .disabled(!enabled)
             }
         }
-    }
-}
-
-extension HotkeyHintView {
-    static func approval(_ contents: [KeycapContent], optionHeld: Bool) -> Self {
-        var hint = HotkeyHintView(contents: contents, style: .keycaps, size: .compact)
-        if optionHeld {
-            hint.highlightedCaps = [.text(HotkeyGlyph.option)]
-            hint.highlightColor = Color(white: 0.91)
-        }
-        return hint
-    }
-}
-
-private struct DecisionButton: View {
-    let title: String
-    let affirmative: Bool
-    let contents: [KeycapContent]
-    let request: String?
-    let optionHeld: Bool
-    let selected: Bool?
-    let destructive: Bool
-    let action: () -> Void
-    @Environment(\.islandAnswerHitBridge) private var bridge
-    @Environment(\.isEnabled) private var enabled
-    @FocusState private var focused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if let request, let bridge, enabled {
-            button.islandHoverHitTarget(bridge: bridge, id: .init(approval: request, affirmative: affirmative),
-                                        context: "", action: action)
-        } else { button }
-    }
-
-    private var hint: HotkeyHintView {
-        var hint = HotkeyHintView.approval(contents, optionHeld: selected == nil && optionHeld)
-        if destructive && affirmative {
-            hint.highlightedCaps = optionHeld ? contents : Array(contents.suffix(1))
-            hint.highlightColor = tint
-        } else if selected == affirmative {
-            hint.highlightedCaps = contents
-            hint.highlightColor = tint
-        }
-        return hint
-    }
-
-    private var tint: Color {
-        if destructive { return affirmative ? Color(red: 1, green: 0.44, blue: 0.42) : .white }
-        return affirmative ? Color(red: 0.38, green: 0.83, blue: 1) : Color(red: 1, green: 0.63, blue: 0.43)
-    }
-
-    private var button: some View {
-        Button(action: action) {
-            hint
-                .frame(width: 46, height: 30)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(DecisionStyle(tint: tint, chosen: selected == affirmative, focused: focused))
-        .focused($focused)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.06), value: optionHeld)
-        .accessibilityLabel(title + ", " + contents.map(\.spokenName).joined(separator: " "))
     }
 }
 

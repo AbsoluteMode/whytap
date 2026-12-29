@@ -376,6 +376,10 @@ needs approval, a card beside Edge shows the file and proposed change,
 the command and working directory, the Whytap setting to change, or the
 destination and content of a message, file, page or issue.
 
+To change the keys shown on these cards, open **Settings → Shortcuts → Main →
+Confirmations**. Choose a new shortcut and click **Save**. The examples use
+the defaults. Voice approval still requires saying “Confirm”.
+
 Click the name to review the details. Choose **Allow** (**⌥Y**) for this
 action or **Deny** (**⌥N**) to refuse. Both shortcuts work from any app.
 The card gives way to the next answer. Outside Live, Edge

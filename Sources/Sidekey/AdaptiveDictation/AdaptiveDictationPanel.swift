@@ -60,8 +60,8 @@ struct AdaptiveQuestionCopy: Equatable {
 /// The question or its result in one line: the words stand out, the rest is quiet.
 private struct AdaptiveChipTitle: View {
     let copy: AdaptiveQuestionCopy
-    @ObservedObject var press = AdaptiveChipPress()
     let saved: Bool
+    var limit: Int = 32
 
     var body: some View {
         // A question mark stands right behind the last word.
@@ -74,13 +74,14 @@ private struct AdaptiveChipTitle: View {
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.white.opacity(0.6))
                 }
-                Text(AdaptiveQuestionCopy.short(word, limit: copy.words.count > 1 ? 20 : 32)
-                    + (joined && index == copy.words.count - 1 ? "?" : ""))
+                Text((saved ? "" : "“") + AdaptiveQuestionCopy.short(word, limit: copy.words.count > 1 ? min(limit, 17) : limit)
+                    + (saved ? "" : "”") + (joined && index == copy.words.count - 1 ? "?" : ""))
+                    .fontWeight(.semibold)
                     .foregroundStyle(.white)
             }
             if !joined { Text(saved ? copy.saved : copy.after).foregroundStyle(.white.opacity(0.72)) }
         }
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: 13, weight: .medium))
         .tracking(-0.14)
         .lineLimit(1)
         .fixedSize()
@@ -106,6 +107,7 @@ final class AdaptiveChipPress: ObservableObject {
 /// request as its two answers. Same height and surface as the meeting question.
 struct AdaptiveQuestionChip: View {
     static let height: CGFloat = 52
+    @ObservedObject private var hotkeys = HotkeyPreferences.shared
 
     let copy: AdaptiveQuestionCopy
     @ObservedObject var press = AdaptiveChipPress()
@@ -117,47 +119,62 @@ struct AdaptiveQuestionChip: View {
     var onHold: (Bool) -> Void = { _ in }
     var onAnswersFrame: (CGRect) -> Void = { _ in }
 
+    private var wordLimit: Int {
+        let shortcuts = hotkeys.confirmations
+        let longest = max(ConfirmationKeyLabel.width(shortcuts.accept.contents),
+                          ConfirmationKeyLabel.width(shortcuts.decline.contents))
+        if copy.saved.isEmpty { return 12 }
+        if longest > 85 { return copy.words.count > 1 ? 10 : 19 }
+        if longest > 56 { return copy.words.count > 1 ? 14 : 26 }
+        return 32
+    }
+
     @State private var remaining: CGFloat = 1
     @State private var pointed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 15) {
-            VStack(alignment: .leading, spacing: 3) {
-                AdaptiveChipTitle(copy: copy, saved: false)
-                HStack(spacing: 8) {
-                    Text(copy.caption)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.72))
-                        .lineLimit(1)
-                        .fixedSize()
-                    // The time left before the question leaves as "not now".
-                    GeometryReader { proxy in
-                        ZStack(alignment: side == .left ? .leading : .trailing) {
-                            Capsule().fill(.white.opacity(0.14))
-                            Capsule()
-                                .fill(LinearGradient(colors: [Color(red: 0.58, green: 0.85, blue: 1),
-                                                              Color(red: 0.77, green: 0.71, blue: 1)],
-                                                     startPoint: .leading, endPoint: .trailing))
-                                .frame(width: proxy.size.width * remaining)
-                        }
+        HStack(spacing: 7) {
+            HStack(spacing: 8) {
+                Image(systemName: copy.words.count > 1 ? "arrow.left.arrow.right" :
+                        copy.after.contains("Filler") ? "waveform" : "book.closed.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 21, height: 21)
+                    .background(LinearGradient(colors: [.cyan, .blue], startPoint: .topLeading,
+                                               endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    AdaptiveChipTitle(copy: copy, saved: false, limit: wordLimit)
+                    if copy.after.contains("Filler") || copy.saved.isEmpty {
+                        Text(copy.caption).font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.82)).lineLimit(1)
                     }
-                    .frame(minWidth: 28)
-                    .frame(height: 2.5)
                 }
-                .frame(height: 13)
             }
-            .fixedSize()
-            .accessibilityHidden(true)
-            ApprovalChoices(accept: HotkeyConfiguration.agentAccept.contents,
-                            decline: HotkeyConfiguration.agentDecline.contents,
+            .padding(.leading, 10)
+            .padding(.trailing, 14)
+            .frame(height: copy.after.contains("Filler") || copy.saved.isEmpty ? 46 : 36)
+            .confirmationSurface(radius: 22)
+            .overlay(alignment: .bottom) {
+                GeometryReader { proxy in
+                    ZStack(alignment: side == .left ? .leading : .trailing) {
+                        Capsule().fill(Color.white.opacity(0.18))
+                        Capsule().fill(Color.white.opacity(0.86)).frame(width: proxy.size.width * remaining)
+                    }
+                }
+                .frame(height: 1.5).padding(.horizontal, 18).padding(.bottom, 2)
+                .allowsHitTesting(false)
+            }
+            .help(copy.label)
+            ApprovalChoices(accept: hotkeys.confirmations.accept.contents,
+                            decline: hotkeys.confirmations.decline.contents,
                             allowTitle: copy.yes, denyTitle: copy.no, enabled: true,
-                            selected: press.answer, choose: onAnswer)
+                            selected: press.answer, named: copy.saved.isEmpty, choose: onAnswer)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(AdaptiveChipSurface.space)) } action: { onAnswersFrame($0) }
         }
-        .padding(.leading, 17)
-        .padding(.trailing, 9)
         .modifier(AdaptiveChipSurface(height: Self.height))
+        .contentShape(Rectangle())
         .onHover {
             pointed = $0
             onHold($0)
@@ -187,26 +204,25 @@ struct AdaptiveSavedChip: View {
     var onUndoFrame: (CGRect) -> Void = { _ in }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 7) {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color(red: 0.36, green: 0.86, blue: 0.52))
                 AdaptiveChipTitle(copy: copy, saved: true)
             }
+            .padding(.horizontal, 13).frame(height: 34)
+            .confirmationSurface()
             Button(action: onUndo) {
                 Text("Undo")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 50, height: 30)
-                    .background(.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .circular))
+                    .frame(width: 59, height: 34)
             }
-            .modifier(EdgeButton(radius: 14))
+            .buttonStyle(ConfirmationButtonStyle())
             .environment(\.islandHoverNativePressed, press.button == .undo)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(AdaptiveChipSurface.space)) } action: { onUndoFrame($0) }
         }
-        .padding(.leading, 17)
-        .padding(.trailing, 7)
         .modifier(AdaptiveChipSurface(height: 44))
     }
 }
@@ -217,19 +233,10 @@ private struct AdaptiveChipSurface: ViewModifier {
     /// by the scale of the entrance.
     static let space = "adaptive-chip"
     let height: CGFloat
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: min(23, height / 2), style: .circular)
         content
+            .padding(.horizontal, height == AdaptiveQuestionChip.height ? 9 : 7)
             .frame(height: height)
-            .background {
-                shape.fill(LinearGradient(colors: [
-                    Color(red: 0.153, green: 0.169, blue: 0.212).opacity(opaque ? 1 : 0.97),
-                    Color(red: 0.078, green: 0.082, blue: 0.11).opacity(opaque ? 1 : 0.98)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(shape.strokeBorder(.white.opacity(0.15), lineWidth: 0.75))
-            }
             .fixedSize()
             .coordinateSpace(.named(Self.space))
             .environment(\.islandEdgeStyle, true)
@@ -248,7 +255,7 @@ final class AdaptiveDictationPanel: NSPanel {
     private let feature: AdaptiveDictation
     private let popups: EdgePopupCoordinator
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
-    /// Option-Y and Option-N, taken only while the question is shown.
+    /// The current confirmation shortcuts, active only while the question is shown.
     struct Keys {
         var start: (@escaping @MainActor (Bool) -> Void) -> Void
         var stop: () -> Void
@@ -293,6 +300,12 @@ final class AdaptiveDictationPanel: NSPanel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] question, saved in self?.show(question: question, saved: saved) }
             .store(in: &cancellables)
+        HotkeyPreferences.shared.$confirmations.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.isVisible, self.leaving == 0, let question = self.feature.question else { return }
+                _ = self.fill(question: question, saved: nil)
+            }.store(in: &cancellables)
         // An Agent request registers the same two keys right after this value
         // changes, and macOS gives a key to one owner: free them at once.
         AppState.shared.$agentApprovalActive.filter { $0 }

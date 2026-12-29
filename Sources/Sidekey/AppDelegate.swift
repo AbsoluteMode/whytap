@@ -652,7 +652,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let alert = NSAlert()
                     alert.messageText = "Whytap Couldn’t Save the Meeting"
                     alert.informativeText = "Whytap is still open. Check your meeting edits and available disk space, then try quitting again."
-                    alert.runModal()
+                    ConfirmationPanel(alert, symbol: "waveform").run()
                 }
             }
             return .terminateLater
@@ -4704,7 +4704,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let alert = NSAlert()
                 alert.messageText = "Meeting Recording"
                 alert.informativeText = message
-                alert.runModal()
+                ConfirmationPanel(alert, symbol: "waveform").run()
             }
         }
         let outputUnavailable: @MainActor @Sendable () -> Void = {

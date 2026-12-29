@@ -275,8 +275,7 @@ final class LayoutSwitchController: ObservableObject {
         var configuration = hotkeys.configuration
         configuration.switchFlipShortcut = nil
         let combo = shortcut.combo
-        guard shortcut.isUsable, combo != HotkeyConfiguration.agentAccept,
-              combo != HotkeyConfiguration.agentDecline else { return false }
+        guard shortcut.isUsable else { return false }
         return !configuration.assignments.contains { $0.binding.conflictKey == .combo(combo) }
     }
 
@@ -464,7 +463,11 @@ final class LayoutSwitchController: ObservableObject {
         questionToken += 1
         confirmed = nil
         suggestion = asked
-        tap.withSession { $0.asking = true }
+        let confirmations = hotkeys.confirmations
+        tap.withSession {
+            $0.confirmations = confirmations
+            $0.asking = true
+        }
         startQuestionTimer()
     }
 
@@ -675,6 +678,9 @@ final class LayoutSwitchController: ObservableObject {
                 if activeCase || activeAgent { self?.endQuestion(.interrupted) }
             }
             .store(in: &subscriptions)
+        hotkeys.$confirmations.removeDuplicates().sink { [weak self] shortcuts in
+            self?.tap.withSession { $0.confirmations = shortcuts }
+        }.store(in: &subscriptions)
         hotkeys.objectWillChange.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self, self.isEnabled else { return }

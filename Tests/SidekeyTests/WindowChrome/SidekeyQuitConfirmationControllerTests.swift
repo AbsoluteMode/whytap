@@ -12,7 +12,8 @@ final class SidekeyQuitConfirmationControllerTests: XCTestCase {
 
         XCTAssertTrue(source.contains("SidekeyAuroraWindow(title: \"Quit Whytap\")"))
         XCTAssertTrue(source.contains("Are you sure you want to quit Whytap?"))
-        XCTAssertTrue(source.contains("ConfirmQuitButtonStyle"))
+        XCTAssertTrue(source.contains("ConfirmationDialog("))
+        XCTAssertTrue(source.contains("ConfirmationActionButton(title: \"Quit\", destructive: true"))
         XCTAssertTrue(source.contains("Cancel"))
         XCTAssertFalse(source.contains("NSAlert"))
     }

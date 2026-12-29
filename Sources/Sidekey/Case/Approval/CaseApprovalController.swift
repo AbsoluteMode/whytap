@@ -339,7 +339,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         case .yes: choose(current?.allowlist == nil ? .allow : .allowlist(selectedAgentIDs))
         case .no: choose(.deny)
         case .escape:
-            if answerMode.accepts(.escape, flags: []) { choose(.deny) }
+            if answerMode.permitsEscape { choose(.deny) }
         case .timed: choose(.allowTimed(minutes: selectedTimedMinutes))
         }
     }

@@ -13,23 +13,14 @@ enum WhytapLinkConfirmation {
     /// `true` only when the user clicked Assign.
     static func confirm(_ change: WhytapLinkChange, replacing current: HotkeyShortcut?) -> Bool {
         let alert = makeDialog(change, replacing: current)
-        let assign = alert.buttons[1]
-        let escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let cancelled = MainActor.assumeIsolated {
-                guard event.keyCode == 53, NSApp.modalWindow === alert.window else { return false }
-                NSApp.abortModal()
-                return true
-            }
-            return cancelled ? nil : event
-        }
-        defer { if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) } }
+        let panel = ConfirmationPanel(alert, symbol: "keyboard")
         let timer = Timer(timeInterval: armingDelay, repeats: false) { _ in
-            MainActor.assumeIsolated { assign.isEnabled = true }
+            MainActor.assumeIsolated { panel.enableButton(at: 1) }
         }
         RunLoop.main.add(timer, forMode: .common)
         defer { timer.invalidate() }
         NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertSecondButtonReturn
+        return panel.run() == .alertSecondButtonReturn
     }
 
     /// Builds the real native dialog without displaying or activating it.
@@ -43,14 +34,14 @@ enum WhytapLinkConfirmation {
             let replaced = current.map { "It replaces \($0.shortcutChipTitles.joined())." }
                 ?? "\(toolTitle) has no hotkey now."
             alert.informativeText = "A link asked Whytap to set this hotkey. \(replaced) "
-                + "Nothing changes unless you click Assign. You can change it later in Settings -> Hotkeys."
+                + "Nothing changes unless you click Assign. You can change it later in Settings → Shortcuts."
         }
         let cancel = alert.addButton(withTitle: "Cancel")
         let assign = alert.addButton(withTitle: "Assign")
         assign.keyEquivalent = ""
         assign.isEnabled = false
         // A button titled Cancel receives Escape even when added first.
-        // Set the Return default explicitly; the modal-local monitor keeps Escape.
+        // Set the Return default explicitly; the panel handles Escape locally.
         alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
         return alert
     }
@@ -66,7 +57,7 @@ enum WhytapLinkConfirmation {
         }
         alert.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        ConfirmationPanel(alert, symbol: "keyboard").run()
     }
 
     private static func keys(_ combo: HotkeyTapCombo) -> String {

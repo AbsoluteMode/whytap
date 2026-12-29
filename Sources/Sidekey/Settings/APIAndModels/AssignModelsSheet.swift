@@ -48,9 +48,8 @@ struct AssignModelsSheet: View {
                 }
             }
             HStack(spacing: 8) {
-                Spacer()
-                MacButton(title: "Not now", style: .default, action: onNotNow)
-                MacButton(title: "Use", style: .primary, isEnabled: !selected.isEmpty) { onUse(selected) }
+                ConfirmationActionButton(title: "Not now", stretch: true, action: onNotNow)
+                ConfirmationActionButton(title: "Use", isEnabled: !selected.isEmpty, stretch: true) { onUse(selected) }
             }
         }
         .padding(20)

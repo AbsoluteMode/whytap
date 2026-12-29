@@ -114,11 +114,6 @@ struct CaseKeyCommandReview: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, compact ? 3 : 8)
-        .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.white.opacity(0.08)).allowsHitTesting(false)
-        }
         .onAppear {
             if document == nil {
                 document = CaseCommandMentions(command: request.command, keyNames: request.keyNames)

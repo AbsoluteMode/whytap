@@ -182,18 +182,16 @@ struct IslandCaseVaultPanel: View {
             Spacer(minLength: 6)
 
             if case let .needsReset(message) = viewModel.unlockState {
-                Button(action: resetCase) {
-                    unlockPill(title: viewModel.isResetArmed ? "Confirm reset" : "Reset Case")
-                }
-                .buttonStyle(CaseAccessButtonStyle())
-                .disabled(isUnlocking)
+                ConfirmationActionButton(title: viewModel.isResetArmed ? "Confirm reset" : "Reset Case",
+                                         destructive: viewModel.isResetArmed, isEnabled: !isUnlocking,
+                                         action: resetCase)
 
                 // Armed: describe the new vault and the encrypted file retained by reset().
                 Text(viewModel.isResetArmed
                     ? "Create a new Case? The old encrypted file is kept. Click again to confirm."
                     : message)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(IslandInk.color.opacity(0.52))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(IslandInk.color.opacity(0.85))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)

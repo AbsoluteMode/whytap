@@ -231,21 +231,12 @@ private struct EdgeShortcutDraft: View {
                         }
                     }
                 }
-                MacButton(title: "Cancel") { editor.cancel() }
-                    .overlay { focusRing(editor.focused == .cancel) }
-                MacButton(title: "Save", style: .primary, isEnabled: editor.canConfirm) { editor.perform(.confirm) }
-                    .overlay { focusRing(editor.focused == .confirm) }
+                ConfirmationActionButton(title: "Cancel", forceFocus: editor.focused == .cancel) { editor.cancel() }
+                ConfirmationActionButton(title: "Save", isEnabled: editor.canConfirm, forceFocus: editor.focused == .confirm) { editor.perform(.confirm) }
             }
             if let warning = editor.warning ?? (clearError ? "Couldn’t clear this shortcut." : nil) {
                 Text(warning).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.red)
             }
-        }
-    }
-
-    @ViewBuilder private func focusRing(_ visible: Bool) -> some View {
-        if visible {
-            RoundedRectangle(cornerRadius: 7).stroke(MacSettingsTheme.accent, lineWidth: 2)
-                .padding(-2).allowsHitTesting(false)
         }
     }
 }

@@ -129,11 +129,11 @@ struct AgentConnectorReviewSheet: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(MacSettingsTheme.text)
-                .padding(12)
+                .foregroundStyle(.white)
+                .padding(15)
             }
             .frame(minHeight: 120, maxHeight: 230)
-            .background(MacSettingsTheme.bgCard, in: RoundedRectangle(cornerRadius: 9))
+            .confirmationSurface()
             MacBanner(tone: .warn, systemImage: "exclamationmark.triangle",
                       title: "Read-only access by default",
                       text: Self.warning(for: proposal.draft.transport))
@@ -148,18 +148,18 @@ struct AgentConnectorReviewSheet: View {
                     ProgressView().controlSize(.small)
                     Text("Connecting…").foregroundStyle(MacSettingsTheme.text2)
                 } else if pending {
-                    MacButton(title: "Decline", style: .danger) {
+                    ConfirmationActionButton(title: "Decline", destructive: true) {
                         controller.dismissProposal(proposal.id)
                         close()
                     }
                     .help("Remove this request without connecting.")
                 }
                 Spacer()
-                MacButton(title: connecting || !pending ? "Close" : "Later", action: close)
+                ConfirmationActionButton(title: connecting || !pending ? "Close" : "Later", hint: [.text("Esc")], action: close)
                     .keyboardShortcut(.cancelAction)
                     .help(connecting || !pending ? "Close this window." : "Keep this request for later review.")
                 if !connecting && pending {
-                    MacButton(title: "Connect", style: .primary) {
+                    ConfirmationActionButton(title: "Connect") {
                         connecting = true
                         Task {
                             if await controller.acceptProposal(proposal.id) != nil { close() }
@@ -283,11 +283,9 @@ struct SourceRow: View {
         .focused($menuFocused)
         .accessibilityLabel("More options for \(record.name)")
         .help("More options for \(record.name)")
-        .confirmationDialog("Remove \(record.name)?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { Task { await controller.remove(record.id) } }
-        } message: {
-            Text("Whytap will remove this connector and its saved credentials from this Mac.")
-        }
+        .confirmRemoval("Remove \(record.name)?",
+                        message: "Whytap will remove this connector and its saved credentials from this Mac.",
+                        action: "Remove", isPresented: $confirmRemove) { Task { await controller.remove(record.id) } }
     }
 }
 

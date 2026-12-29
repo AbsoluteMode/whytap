@@ -11,7 +11,8 @@ struct NotifyHoverPanel: View {
     let showsBackButton: Bool
     @Environment(\.islandEdgeStyle) private var edge
     @State private var showsSources: Bool
-    @State private var pendingRemoval: String?
+    private struct Removal: Identifiable { let id: String }
+    @State private var pendingRemoval: Removal?
     @FocusState private var focusedEvent: String?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -123,12 +124,9 @@ struct NotifyHoverPanel: View {
         .task(id: hub.caseEntries.first?.id) { if !showsSources { hub.markCaseRead() } }
         .task(id: hub.history.first?.id) { if !showsSources { await hub.markRead() } }
         .onChange(of: showsSources) { _, value in if !value { Task { await hub.markRead() } } }
-        .confirmationDialog("Remove this notification source?", isPresented: Binding(
-            get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
-        )) {
-            Button("Remove source", role: .destructive) { if let id = pendingRemoval { supervisor.remove(id: id) }; pendingRemoval = nil }
-            Button("Cancel", role: .cancel) { pendingRemoval = nil }
-        } message: { Text("Its script will stop. Notification history and script files will be kept.") }
+        .confirmRemoval("Remove this notification source?",
+                        message: "Its script will stop. Notification history and script files will be kept.",
+                        action: "Remove source", item: $pendingRemoval) { supervisor.remove(id: $0.id) }
     }
     private var secondaryInk: AnyShapeStyle {
         colorScheme == .light
@@ -209,6 +207,10 @@ struct NotifyHoverPanel: View {
                         hub.activate(event)
                         return .handled
                     }
+            } else if event.inputLanguageCode != nil {
+                Button { hub.activate(event) } label: { historyRowLabel(event) }
+                    .buttonStyle(ConfirmationButtonStyle(focused: focusedEvent == event.id, radius: 14))
+                    .focused($focusedEvent, equals: event.id)
             } else if event.canActivate || colorScheme == .dark {
                 Button { hub.activate(event) } label: { historyRowLabel(event) }
                     .buttonStyle(IslandActionButtonStyle(radius: 10, ink: IslandInk.color))
@@ -219,7 +221,11 @@ struct NotifyHoverPanel: View {
                 historyRowLabel(event)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
+        .background {
+            if event.inputLanguageCode == nil {
+                RoundedRectangle(cornerRadius: 10).fill(IslandInk.row)
+            }
+        }
         .accessibilityElement(children: .combine)
         .privacySensitive(event.source == TaskStatusNotifications.sourceID)
         .accessibilityLabel("\(event.sourceName), \(event.title), \(TaskStatusNotifications.historyBody(event))")
@@ -253,7 +259,7 @@ struct NotifyHoverPanel: View {
                 .accessibilityLabel("Enable \(source.script.name)")
         }
         .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
-        .contextMenu { Button("Remove source…", role: .destructive) { pendingRemoval = source.id } }
+        .contextMenu { Button("Remove source…", role: .destructive) { pendingRemoval = Removal(id: source.id) } }
     }
 }
 

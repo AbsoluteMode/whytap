@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import XCTest
 @testable import Sidekey
@@ -27,6 +28,48 @@ final class FeatureEdgeAccessTests: XCTestCase {
         XCTAssertFalse(environment.adaptive.isEnabled)
     }
 
+    func testConfirmationRowsRecordAndSaveTogetherAndRejectTheSameChord() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = HotkeyPreferences(defaults: defaults)
+        let size = NSSize(width: 675, height: 685)
+        let view = HotkeysSettingsView(preferences: preferences).frame(width: size.width, height: size.height)
+        let panel = try IsolatedSettingsPanel(view, size: size)
+        defer { panel.close() }
+        func record(row: CGFloat, code: Int) throws {
+            try panel.click(x: 618, fromTop: row)
+            XCTAssertTrue(HotkeyRecordingCapture.isActive)
+            for down in [true, false] {
+                XCTAssertTrue(HotkeyRecordingCapture.redirect(code: UInt32(code), modifiers: UInt32(controlKey), down: down))
+            }
+            let release = try XCTUnwrap(NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.window.windowNumber,
+                context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false,
+                keyCode: UInt16(kVK_Control)))
+            NSApp.sendEvent(release)
+            panel.settle()
+        }
+        try record(row: 382, code: kVK_ANSI_J)
+        try record(row: 434, code: kVK_ANSI_J)
+        try panel.click(x: 620, fromTop: 658)
+        XCTAssertEqual(preferences.confirmations, .defaults, "Conflicting keys must disable Save")
+        try record(row: 434, code: kVK_ANSI_K)
+        try record(row: 485, code: kVK_ANSI_L)
+        XCTAssertEqual(preferences.confirmations, .defaults)
+        try panel.click(x: 620, fromTop: 658)
+        XCTAssertFalse(HotkeyRecordingCapture.isActive)
+        let saved = HotkeyPreferences(defaults: defaults).confirmations
+        XCTAssertEqual(saved.accept.keyCode, UInt32(kVK_ANSI_J))
+        XCTAssertEqual(saved.decline.keyCode, UInt32(kVK_ANSI_K))
+        XCTAssertEqual(saved.timed.keyCode, UInt32(kVK_ANSI_L))
+        XCTAssertEqual(saved, preferences.confirmations)
+        XCTAssertTrue(ConfirmationAction.allCases.allSatisfy { saved[$0].modifiers == UInt32(controlKey) })
+        try panel.click(x: 83, fromTop: 658)
+        try panel.click(x: 620, fromTop: 658)
+        XCTAssertEqual(HotkeyPreferences(defaults: defaults).confirmations, .defaults)
+    }
+
     /// Real SwiftUI hit zones, an isolated layout and a local Carbon callback.
     /// No synthetic event is posted to the system or the running app.
     func testCheckboxAndRecorderAreIndependentAndSaveBackToEdge() async throws {
@@ -53,7 +96,7 @@ final class FeatureEdgeAccessTests: XCTestCase {
         XCTAssertTrue(HotkeyRecordingCapture.isActive)
         let option = CarbonHotkeyMonitor.optionModifier
         for down in [true, false] {
-            XCTAssertTrue(HotkeyRecordingCapture.redirect(code: 0x2D, modifiers: option, down: down))
+            XCTAssertTrue(HotkeyRecordingCapture.redirect(code: 0x26, modifiers: option, down: down))
         }
         let released = try XCTUnwrap(NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: [],
             timestamp: 0, windowNumber: panel.window.windowNumber, context: nil, characters: "",
@@ -62,7 +105,7 @@ final class FeatureEdgeAccessTests: XCTestCase {
         panel.settle()
         XCTAssertNil(keys.toolShortcuts[tool], "The recording is still a draft")
         try panel.capture("shortcut-draft")
-        let shortcut = HotkeyShortcut.combo(.init(keyCode: 0x2D, modifiers: option, keyTitle: "N"))
+        let shortcut = HotkeyShortcut.combo(.init(keyCode: 0x26, modifiers: option, keyTitle: "J"))
         try panel.click(x: 595, fromTop: 60)
         XCTAssertFalse(HotkeyRecordingCapture.isActive)
         XCTAssertEqual(keys.configuration.edgeBindings()[tool], shortcut)
@@ -94,9 +137,9 @@ private final class IsolatedSettingsPanel<Content: View> {
     let host: NSHostingView<Content>
     let window: NSWindow
 
-    init(_ content: Content) throws {
+    init(_ content: Content, size: NSSize = NSSize(width: 640, height: 168)) throws {
         host = NSHostingView(rootView: content)
-        window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 168),
+        window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
                           styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = host

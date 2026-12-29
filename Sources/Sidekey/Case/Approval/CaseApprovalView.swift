@@ -6,6 +6,7 @@ import WhytapCaseKit
 /// Key-use requests have a compact command disclosure. Other approval
 /// types retain their own displays, actions, and attachment rules.
 struct CaseApprovalView: View {
+    @ObservedObject private var hotkeys = HotkeyPreferences.shared
     let request: CaseApprovalRequest
     let width: CGFloat
     let pendingCount: Int
@@ -77,11 +78,7 @@ struct CaseApprovalView: View {
     var body: some View {
         if let harness = request.harness {
             harnessContent(harness)
-                .padding(.horizontal, 12)
-                .padding(.top, 9)
-                .padding(.bottom, 12)
                 .frame(width: width, alignment: .leading)
-                .background(alignment: .top) { EdgePanelSurface(radius: CaseApprovalView.bottomCornerRadius) }
                 .environment(\.colorScheme, .dark)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(Self.harnessTitle(harness)) \(Self.harnessDetail(for: harness))")
@@ -119,8 +116,8 @@ struct CaseApprovalView: View {
 
     private func deletionContent(_ projects: [CaseProjectRemoval]) -> some View {
         let choices = ApprovalChoices(
-            accept: CaseApprovalKey.yes.contents, decline: CaseApprovalKey.no.contents,
-            allowTitle: "Delete selected projects", denyTitle: "Cancel", enabled: isArmed,
+            accept: hotkeys.confirmations.accept.contents, decline: hotkeys.confirmations.decline.contents,
+            allowTitle: "Delete", denyTitle: "Cancel", enabled: isArmed,
             optionHeld: optionHeld && isArmed, destructive: true
         ) { allow in onChoose(allow ? .allow : .deny) }
         let longName = request.appName.count > 24 || request.appName.contains(where: \.isNewline)
@@ -128,7 +125,7 @@ struct CaseApprovalView: View {
         return ApprovalCard(heading: longName ? "Case · Delete" : "\(request.appName) · Case",
                             title: Self.deletionTitle(projects), subtitle: "Only on this Mac. This can’t be undone.",
                             detail: detail, pendingCount: pendingCount, reviewLimit: reviewLimit, choices: choices) {
-            Image(systemName: "trash.fill").foregroundStyle(.red)
+            Image(systemName: "trash").foregroundStyle(Color(red: 1, green: 0.83, blue: 0.85))
         } footer: { EmptyView() }
     }
 
@@ -144,24 +141,26 @@ struct CaseApprovalView: View {
     /// Who asks, in one glance: the harness's mark joined to Whytap's icon,
     /// the question and the two answers.
     private func harnessContent(_ client: HarnessClient) -> some View {
-        VStack(spacing: 10) {
-            ZStack(alignment: .topTrailing) {
-                CaseApprovalHarnessLink(client: client, appIcon: appIcon, lit: 0)
+        VStack(spacing: 7) {
+            VStack(spacing: 8) {
+                ZStack(alignment: .topTrailing) {
+                    CaseApprovalHarnessLink(client: client, appIcon: appIcon, lit: 0)
+                        .frame(maxWidth: .infinity)
+                    if pendingCount > 0 { pendingBadge }
+                }
+                .padding(.top, 4)
+                Text(Self.harnessTitle(client))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
-                if pendingCount > 0 { pendingBadge }
             }
-            .padding(.top, 4)
-            Text(Self.harnessTitle(client))
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-            HStack(spacing: 6) {
-                CaseApprovalButton(title: "No", key: CaseApprovalKey.no.keycap, prominent: false) { onChoose(.deny) }
-                CaseApprovalButton(title: "Yes", key: CaseApprovalKey.yes.keycap, prominent: true) { onChoose(.allow) }
+            .padding(11).confirmationSurface()
+            HStack(spacing: 7) {
+                CaseApprovalButton(title: "Connect", key: CaseApprovalKey.yes.keycap) { onChoose(.allow) }
+                CaseApprovalButton(title: "Cancel", key: CaseApprovalKey.no.keycap) { onChoose(.deny) }
             }
-            .opacity(isArmed ? 1 : 0.5)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isArmed)
             .disabled(!isArmed)
             .padding(.top, 2)
@@ -395,57 +394,15 @@ final class CaseApprovalMinutesTextField: NSTextField {
 private struct CaseApprovalButton: View {
     let title: String
     let key: String
-    let prominent: Bool
     let action: () -> Void
-
     @FocusState private var focused: Bool
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Text(title)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                HotkeyHintView(keys: [key], style: .keycaps, size: .compact)
-            }
-            .foregroundStyle(Color.white.opacity(prominent ? 1 : 0.88))
-            .frame(maxWidth: .infinity)
-            .frame(height: 28)
-            .contentShape(Capsule())
+            ConfirmationLabel(title: title, contents: [.text(key)])
         }
-        .buttonStyle(CaseApprovalButtonStyle(prominent: prominent, focused: focused))
+        .buttonStyle(ConfirmationButtonStyle(focused: focused))
         .focused($focused)
-        .accessibilityLabel(title)
-        .accessibilityHint("Press \(key)")
-    }
-
-}
-
-struct CaseApprovalButtonStyle: ButtonStyle {
-    let prominent: Bool
-    let focused: Bool
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovering = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(fill(pressed: configuration.isPressed))
-                    .brightness(isEnabled && focused && prominent ? 0.12 : 0)
-            }
-            .onHover { hovering = $0 }
-    }
-
-    private func fill(pressed: Bool) -> Color {
-        let active = isEnabled && hovering
-        if prominent {
-            return CaseApprovalView.accent.opacity(isEnabled && pressed ? 0.72 : (active ? 1 : 0.9))
-        }
-        if isEnabled && pressed { return .white.opacity(0.25) }
-        if active { return .white.opacity(0.18) }
-        return .white.opacity(isEnabled && focused ? 0.22 : 0.11)
     }
 }
 

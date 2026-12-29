@@ -206,8 +206,8 @@ struct LayoutSwitchSettings: View {
                     MacRow(title: "You took “\(suggestion.typed)” → “\(suggestion.converted)” back twice",
                            subtitle: "Stop replacing it?") { EmptyView() } trailing: {
                         HStack(spacing: 8) {
-                            MacButton(title: "Keep replacing", style: .ghost) { controller.answerSuggestion(false) }
-                            MacButton(title: "Stop replacing", style: .primary) { controller.answerSuggestion(true) }
+                            ConfirmationActionButton(title: "Keep replacing") { controller.answerSuggestion(false) }
+                            ConfirmationActionButton(title: "Stop replacing") { controller.answerSuggestion(true) }
                         }
                         .fixedSize()
                     }
@@ -239,7 +239,7 @@ struct ManualLayoutShortcut: View {
                subtitle: recording
                    ? "Press a key with Option, Control or Command. Esc cancels."
                    : (refused || controller.flipConflict
-                      ? "Choose an unused key with Option, Control or Command. Option-Y and Option-N answer prompts."
+                      ? "Choose an unused key with Option, Control or Command. Check Confirmations in Shortcuts."
                       : inShortcuts ? "Type Helper saves this shortcut immediately."
                       : "Change the last word’s layout even when automatic switching is off.")) {
             EmptyView()

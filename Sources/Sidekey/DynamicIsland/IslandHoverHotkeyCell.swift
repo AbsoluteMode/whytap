@@ -76,7 +76,9 @@ struct IslandHoverHotkeyCell: View {
     private var compactCell: some View {
         let expanded = editor.surface == .moreTools && editor.keys.count > 2
         let actualWidth = expanded ? width * 2 + IslandHoverControlsLayout.columnSpacing : width
-        return HStack(spacing: 4) {
+        let showsAnswers = reviewing && editor.surface == .edgeShortcuts && actualWidth >= 220
+        let hintsWidth = actualWidth - (showsAnswers ? 106 : reviewing ? 58 : 14)
+        return HStack(spacing: showsAnswers ? 5 : 4) {
             Group {
                 if editor.keys.isEmpty {
                     HStack(spacing: 5) {
@@ -85,7 +87,11 @@ struct IslandHoverHotkeyCell: View {
                     }
                     .font(.system(size: 11, weight: .medium))
                 } else {
-                    IslandHoverHotkeyHint(contents: editor.keys, width: actualWidth - (reviewing ? 58 : 14), saved: false)
+                    IslandHoverHotkeyHint(contents: editor.keys, width: hintsWidth, saved: false)
+                        .frame(height: showsAnswers ? 28 : nil)
+                        .background {
+                            if showsAnswers { ConfirmationSurface(radius: 14) }
+                        }
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -93,16 +99,18 @@ struct IslandHoverHotkeyCell: View {
             .accessibilityValue(editor.keys.isEmpty ? "Press keys" : HotkeySettingRow.spokenKeys(editor.keys))
             .accessibilityFocused($readsKeys)
             if reviewing {
-                button(.cancel)
-                button(.confirm)
+                button(.cancel, showsHint: showsAnswers)
+                button(.confirm, showsHint: showsAnswers)
                     .disabled(!editor.canConfirm)
             }
         }
         .foregroundStyle(.white)
         .frame(width: actualWidth, height: IslandHoverMoreToolsLayout.rowHeight)
         .background {
-            Capsule().fill(Color(white: 0.13))
-                .overlay(Capsule().fill(accent.opacity(0.18)))
+            if !showsAnswers {
+                Capsule().fill(Color(white: 0.13))
+                    .overlay(Capsule().fill(accent.opacity(0.18)))
+            }
         }
         .clipShape(Capsule())
         .islandHoverHitRegion(bridge: bridge, surface: .hotkeyEditor)
@@ -110,46 +118,33 @@ struct IslandHoverHotkeyCell: View {
         .animation(Self.transitionAnimation(reduceMotion: reduceMotion), value: expanded)
     }
 
-    private func button(_ action: IslandHoverHotkeyEditor.Action) -> some View {
+    private func button(_ action: IslandHoverHotkeyEditor.Action, showsHint: Bool = false) -> some View {
         let save = action == .confirm
         let compact = editor.surface == .moreTools || editor.surface == .edgeShortcuts
-        let size: CGFloat = compact ? 21 : 26
+        let size: CGFloat = showsHint ? 28 : compact ? 21 : 26
+        let returnTarget = editor.focused ?? .confirm
         let label = save ? "Save hotkey for \(editor.title)" : "Cancel"
         return Button { editor.perform(action) } label: {
-            Image(systemName: save ? "checkmark" : "xmark")
-                .font(.system(size: compact ? 10 : 12, weight: .bold))
-                .frame(width: size, height: size)
-                .contentShape(Circle())
+            HStack(spacing: 4) {
+                Image(systemName: save ? "checkmark" : "xmark")
+                    .font(.system(size: compact ? 10 : 12, weight: .bold))
+                if showsHint {
+                    // Return follows keyboard focus. Escape always cancels.
+                    if !save && returnTarget != .cancel {
+                        HotkeyHintView.confirmation([.symbol("escape", accessibilityLabel: "Escape")])
+                    } else if action == returnTarget && (!save || editor.canConfirm) {
+                        HotkeyHintView.confirmation([.symbol("return", accessibilityLabel: "Return")])
+                    }
+                }
+            }
+            .frame(width: showsHint ? 48 : size, height: size)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(HotkeyActionStyle(save: save, focused: editor.focused == action))
+        .buttonStyle(ConfirmationButtonStyle(focused: editor.focused == action, radius: size / 2))
         .islandHoverHitTarget(bridge: bridge, id: .init(hotkey: action, surface: editor.surface), context: context,
                               action: { editor.perform(action) })
         .help(label)
         .accessibilityLabel(label)
-    }
-
-    private struct HotkeyActionStyle: ButtonStyle {
-        let save: Bool
-        let focused: Bool
-        @State private var hovering = false
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.islandHoverNativePressed) private var nativePressed
-
-        func makeBody(configuration: Configuration) -> some View {
-            let pressed = configuration.isPressed || nativePressed
-            let tint = save ? Color.cyan : .white
-            return configuration.label
-                .foregroundStyle(save ? Color.black : Color.white)
-                .background {
-                    Circle().fill(tint.opacity(save ? 1 : 0.18))
-                        .overlay(Circle().fill(enabled && pressed ? .black.opacity(0.28)
-                                              : enabled && hovering ? .white.opacity(0.35)
-                                              : enabled && focused ? .white.opacity(0.55) : .clear))
-                        .overlay(Circle().strokeBorder(.white.opacity(save ? 0.25 : 0.6), lineWidth: 0.75))
-                }
-                .opacity(enabled ? 1 : 0.36)
-                .onHover { hovering = $0 }
-        }
     }
 }
 
@@ -165,7 +160,8 @@ struct IslandHoverHotkeyHint: View {
     private static let symbols = [
         "Forward Delete": "delete.forward", "Delete": "delete.left", "Space": "space",
         "Page Up": "arrow.up.to.line", "Page Down": "arrow.down.to.line",
-        "Home": "arrow.up.left", "End": "arrow.down.right", "Tab": "arrow.right.to.line"
+        "Home": "arrow.up.left", "End": "arrow.down.right", "Tab": "arrow.right.to.line",
+        "Return": "return", "Enter": "arrow.turn.down.left"
     ]
 
     static func compactKeys(_ contents: [KeycapContent]) -> [KeycapContent] {

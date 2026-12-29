@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import XCTest
 @testable import Sidekey
 
@@ -152,6 +153,25 @@ final class SwitchSessionTests: XCTestCase {
         desk.type("к", keysOf: 1)
         desk.backspace()
         XCTAssertEqual(desk.text, "привет ")
+    }
+
+    func testQuestionUsesTheCurrentAnswerWithAllModifiersAndNoRepeat() {
+        let desk = Desk(layout: 0)
+        let session = desk.session
+        session.asking = true
+        session.confirmations.accept = .init(keyCode: UInt32(kVK_ANSI_J), modifiers: UInt32(controlKey), keyTitle: "J")
+        session.confirmations.decline = .init(keyCode: UInt32(kVK_ANSI_J), modifiers: UInt32(cmdKey | shiftKey), keyTitle: "J")
+        func answer(_ flags: SwitchSession.Modifiers) -> Bool? {
+            session.keyDown(keyCode: UInt16(kVK_ANSI_J), modifiers: flags, now: 500).answer
+        }
+        XCTAssertEqual(answer(.init(control: true)), true)
+        XCTAssertEqual(answer(.init(shift: true, command: true)), false)
+        XCTAssertNil(answer(.init(control: true, repeated: true)))
+        XCTAssertNil(answer(.init(control: true, function: true)))
+        XCTAssertNil(answer(.init(command: true)))
+        XCTAssertNil(session.keyDown(keyCode: SwitchSession.yesKey, modifiers: .init(option: true), now: 500).answer)
+        session.asking = false
+        XCTAssertNil(answer(.init(control: true)))
     }
 
     func testTakingTheSameWordBackTwiceAsksAboutAnException() {

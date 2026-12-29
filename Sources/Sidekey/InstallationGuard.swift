@@ -23,7 +23,7 @@ enum InstallationGuard {
         alert.informativeText = "Drag Whytap to the Applications folder in the disk image, then open Whytap from Applications. This gives permissions and updates a permanent home. This temporary copy will now quit."
         alert.addButton(withTitle: "Open Applications")
         alert.addButton(withTitle: "Quit")
-        if alert.runModal() == .alertFirstButtonReturn {
+        if ConfirmationPanel(alert, symbol: "folder", cancelIndex: 1).run() == .alertFirstButtonReturn {
             NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications", isDirectory: true))
         }
         return false

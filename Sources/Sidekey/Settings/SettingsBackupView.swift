@@ -109,7 +109,7 @@ struct SettingsBackupView: View {
                                 .focused($isRestoreCodeFocused)
                                 .onSubmit { restore() }
                                 .accessibilityLabel("Recovery code")
-                            MacButton(title: "Restore", style: .primary,
+                            ConfirmationActionButton(title: "Restore",
                                       isEnabled: actionsEnabled && !restoreCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                                 restore()
                             }
@@ -140,16 +140,16 @@ struct SettingsBackupView: View {
                 if model.needsRestart {
                     MacBanner(tone: .info, systemImage: "arrow.clockwise", title: "Restore is ready",
                               text: "Quit Whytap and open it again to finish.")
-                    MacButton(title: "Cancel restore", style: .default, isEnabled: !model.isBusy) {
+                    ConfirmationActionButton(title: "Cancel restore", isEnabled: !model.isBusy) {
                         model.cancelPlannedRestore()
                     }
                 }
                 if model.hasPendingMaintenance {
                     HStack {
-                        MacButton(title: "Finish backup management", style: .default, isEnabled: !model.isBusy) {
+                        ConfirmationActionButton(title: "Finish backup management", isEnabled: !model.isBusy) {
                             Task { await model.resumeBackupManagement() }
                         }
-                        MacButton(title: "Stop and keep copies", style: .ghost, isEnabled: !model.isBusy) {
+                        ConfirmationActionButton(title: "Stop and keep copies", isEnabled: !model.isBusy) {
                             Task { await model.stopBackupManagement() }
                         }
                     }

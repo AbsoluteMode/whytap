@@ -113,6 +113,8 @@ enum HotkeyHintStyle {
     case flat
     /// Matte keycaps for the passive Edit legend in the dark island.
     case graphite
+    /// Transparent glyphs in a decision drop, or small filled caps beside a verb.
+    case answer, answerChip
 }
 
 /// Standardised hotkey hint: an optional small text label followed by
@@ -254,7 +256,7 @@ struct HotkeyHintView: View {
         switch style {
         case .container, .bare: return .automatic
         case .keycaps: return .chip
-        case .flat: return .flat
+        case .flat, .answer, .answerChip: return .flat
         case .graphite: return .graphite
         }
     }
@@ -290,6 +292,7 @@ struct HotkeyHintView: View {
 
     /// Inter-element spacing for the active size tier.
     private var elementSpacing: CGFloat {
+        if style == .answer || style == .answerChip { return 2 }
         switch size {
         case .regular: return Self.elementSpacing
         case .compact: return Self.compactElementSpacing
@@ -366,9 +369,13 @@ struct HotkeyHintView: View {
                     labelText
                 }
             }
-            ForEach(Array(contents.enumerated()), id: \.offset) { _, content in
-                KeycapView(content: content, size: size, chrome: capChrome,
-                           highlight: highlightedCaps.contains(content) ? highlightColor : nil)
+            ForEach(Array(contents.enumerated()), id: \.offset) { index, content in
+                if style == .answer || style == .answerChip {
+                    decisionKey(content, last: index == contents.count - 1)
+                } else {
+                    KeycapView(content: content, size: size, chrome: capChrome,
+                               highlight: highlightedCaps.contains(content) ? highlightColor : nil)
+                }
             }
         }
         .padding(.horizontal, horizontalPadding)
@@ -391,6 +398,27 @@ struct HotkeyHintView: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(combinedAccessibilityLabel)
+    }
+
+    /// A fixed footprint keeps the other key still when the modifier lights up.
+    private func decisionKey(_ content: KeycapContent, last: Bool) -> some View {
+        let embedded = style == .answerChip
+        let active = highlightedCaps.contains(content)
+        let size: CGFloat = embedded ? 16 : 18
+        return Group {
+            switch content {
+            case .text(let title): Text(verbatim: title)
+            case .symbol(let symbol, _): Image(systemName: symbol)
+            case .prefixedGlyph(let prefix, let glyph, _): Text(verbatim: prefix + " " + glyph)
+            }
+        }
+        .font(.system(size: embedded ? 11 : 13.5, weight: last ? .semibold : .medium))
+        .foregroundStyle(active ? Color(white: 0.08) : .white.opacity(last ? 1 : 0.81))
+        .lineLimit(1)
+        .padding(.horizontal, 2)
+        .frame(minWidth: size, minHeight: size)
+        .background(active ? highlightColor : Color.white.opacity(embedded ? 0.12 : 0),
+                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 
     /// VoiceOver announcement for the whole hint — `"<label>, <key1>, <key2>"`

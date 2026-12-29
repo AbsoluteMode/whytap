@@ -74,8 +74,8 @@ final class HoverFeatureTests: XCTestCase {
 
     func testAToolKeepsItsShortcutWhenItIsSwitchedOff() async throws {
         let fixture = try await fixture()
-        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x2D, modifiers: CarbonHotkeyMonitor.optionModifier,
-                                                           keyTitle: "N"))
+        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x26, modifiers: CarbonHotkeyMonitor.optionModifier,
+                                                           keyTitle: "J"))
         XCTAssertEqual(fixture.hotkeys.assignToolShortcut(shortcut, to: .notes), .saved)
         HoverToolLayout(slots: fixture.hoverStore.edgeTools).set(.notes, on: false, in: fixture.hoverStore)
         XCTAssertEqual(fixture.hotkeys.toolShortcuts[.notes], shortcut,

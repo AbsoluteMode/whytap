@@ -707,11 +707,7 @@ struct OnboardingAccessStage: View {
                 .frame(height: 46)
                 .padding(.horizontal, 42)
         }
-        OnboardingWirePill(action.title, tone: action == .next ? .done : .rest,
-                           disc: action == .next ? .check : .arrow,
-                           isDefault: !inactive, interactive: !inactive) { perform(action) }
-            .disabled(inactive)
-            .opacity(inactive ? 0.4 : 1)
+        OnboardingAccessButton(title: action.title, enabled: !inactive) { perform(action) }
             .padding(.top, kind == .microphone ? 30 : 10)
     }
 
@@ -882,19 +878,46 @@ struct OnboardingAccessPill: View {
     var body: some View {
         switch state {
         case .rest where guided:
-            OnboardingWirePill("Open System Settings", isDefault: true, action: action)
+            OnboardingAccessButton(title: "Open System Settings", action: action)
                 .accessibilityLabel("Open \(kind.pane) in System Settings")
         case .rest:
-            OnboardingWirePill("Allow", isDefault: true, action: action).accessibilityLabel("Allow \(kind.pane)")
+            OnboardingAccessButton(title: "Allow", action: action).accessibilityLabel("Allow \(kind.pane)")
         case .waiting:
-            OnboardingWirePill("Waiting…", tone: .active, disc: .none, action: action)
+            OnboardingWirePill("Waiting…", tone: .active, disc: .none, interactive: false, action: action)
         case .granted:
-            OnboardingWirePill("Allowed", tone: .done, disc: .check, action: {})
+            OnboardingWirePill("Allowed", tone: .done, disc: .check, interactive: false, action: {})
         case .notOn:
-            OnboardingWirePill("Allow again", tone: .warn, isDefault: true, action: action)
+            OnboardingAccessButton(title: "Allow again", action: action)
         case .restarting:
-            OnboardingWirePill("Restart Whytap", tone: .done, isDefault: true, action: action)
+            OnboardingAccessButton(title: "Restart Whytap", action: action)
                 .accessibilityHint("Quits and reopens Whytap to turn this on; you come back to this step")
         }
+    }
+}
+
+private struct OnboardingAccessButton: View {
+    let title: String
+    var enabled = true
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Text(title).font(OnboardingTheme.sans(14.5, weight: .semibold))
+                Spacer(minLength: 0)
+                if enabled {
+                    HotkeyHintView.confirmation([.symbol("return", accessibilityLabel: "Return")])
+                }
+            }
+            .padding(.horizontal, 19)
+            .frame(minWidth: 196)
+            .frame(height: 46)
+            .fixedSize()
+        }
+        .buttonStyle(ConfirmationButtonStyle(focused: focused, radius: 23))
+        .focused($focused)
+        .keyboardShortcut(enabled ? .defaultAction : nil)
+        .disabled(!enabled)
     }
 }

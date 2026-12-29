@@ -23,6 +23,10 @@ final class ToolboxHotkeyBlockTests: XCTestCase {
         suites.append(name)
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
+        // Exercise reuse of Option-N after moving the Decline shortcut.
+        var answers = ConfirmationShortcuts.defaults
+        answers.decline = .init(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(controlKey), keyTitle: "N")
+        defaults.set(answers.saved, forKey: HotkeyPreferences.confirmationDefaultsKey)
         return defaults
     }
 

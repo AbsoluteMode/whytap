@@ -4,9 +4,8 @@ Single source of truth for how Whytap renders hotkey hints in its UI.
 
 ## Default shortcuts
 
-The table shows default shortcuts. Approval keys, app connection keys, Help
-and Escape are fixed. To change other shortcuts or assign one to a tool, use
-**Settings → Shortcuts**. In Settings, ⌘F focuses search and Return opens the first match.
+The table shows defaults. App connection keys, Help and Escape are fixed.
+To change other shortcuts or assign one to a tool, use **Settings → Shortcuts**. In Settings, ⌘F focuses search and Return opens the first match.
 Drop's shortcut and its Hold or Toggle can also be
 changed on **Settings → Overview → Dictate text**, where a recorded key is saved at
 once (a key another action uses is refused and recording stays open).
@@ -15,6 +14,19 @@ Use **Settings → Overview** to change the Agent, Meeting Notes or Google searc
 shortcuts on their own screens. Google text and voice keep the Right Option
 tap/hold split until remapped. A remapped voice shortcut uses its saved Hold or
 Toggle setting. Settings → Shortcuts shows the saved bindings.
+
+In **Settings → Shortcuts → Main → Confirmations**, select the keys beside
+**Confirm**, **Decline** or **Temporary access**, press a new combination
+and click **Save**. Include Command, Option or Control. Shift can be added.
+A single letter could answer a request while you type in another app.
+Resolve any conflicts before saving. You can swap two shortcuts in one save.
+Revert discards the draft. Reset to defaults restores the original choices.
+
+Typed Agent requests, Case key access, Bypass and project deletion, Adaptive
+Dictation and Type Helper show the current answer keys. Only Case can offer
+timed access. Live accepts spoken approval and the Decline shortcut.
+Local dialogs show their own keyboard actions. For example, Return cancels
+a meeting deletion or a shortcut assignment requested by a link.
 
 In Google voice Toggle, press once to start speaking and again to search.
 Closing the recording, switching to text or disabling Google cancels the search.
@@ -37,7 +49,7 @@ Agent and Case approval prompts take priority over the Type Helper question.
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
 | Allow the Agent action once on a typed request | <kbd>⌥</kbd> <kbd>Y</kbd> |
 | Deny the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
-| Show both shortcuts on the Agent buttons | Hold <kbd>⌥</kbd> while the card is open |
+| Highlight the modifiers shown on a confirmation | Hold the indicated modifier keys |
 | Case — allow one use of a key / decline | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 | Case — allow for the displayed minutes, when available | <kbd>⌥</kbd> <kbd>A</kbd> |
 | Case — delete the selected projects / cancel | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
@@ -127,11 +139,11 @@ Modifier glyphs and their VoiceOver pronunciations live on
   still route through `HotkeyHintView`. The Edit legend uses `.graphite`.
   For a voice request, say “Confirm” after the prompt appears. Pressing
   the voice key again resumes listening. Only a spoken decision can
-  approve the action. Option N can still deny it. With a meeting link
+  approve the action. Decline (default ⌥N) can still deny it. With a meeting link
   selected, the link shortcuts open the note or insert its URL.
-  On a typed Agent request, holding Option temporarily replaces Deny and Allow
-  with ⌥N and ⌥Y. Use `.flat` to show filled keys without borders
-  inside the second row of buttons. Releasing Option alone decides nothing.
+  Agent buttons always show the configured keys. Use
+  `HotkeyHintView.confirmation` for compact actions and inline hints.
+  Holding a modifier lights its keycap. Releasing it alone decides nothing.
 - **Keep the shortcut reference in sync.** Add the action and its current
   binding to `Sources/Sidekey/Hotkeys/HotkeyReference.swift`. Read the
   binding from `HotkeyConfiguration`, including the gesture for voice input.
@@ -586,24 +598,23 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
 ## Case Approve keys
 
 In Case **Accept** mode, a prompt appears beside Edge when an app asks
-to run a command with project keys. Its
-answers are fixed, not rebindable, and matched by **physical key**
-(`kVK_ANSI_Y` / `kVK_ANSI_N` / `kVK_ANSI_A`), including on a
-Russian keyboard layout:
+to run a command with project keys. Answers match the physical key and
+modifiers saved in Confirmations, including on a Russian keyboard layout.
+These examples use the default bindings.
 
 - **⌥Y** allows once. **⌥N** denies. **Escape** never answers a key request.
   When offered, **⌥A** allows all project keys for this app for the displayed
   1–240 minutes (default 15).
-  Holding Option highlights the available modifier caps. While both cards
+  Holding a modifier highlights its keycap. While both cards
   are visible, Case owns the shared shortcuts and Agent remains clickable.
   Recording a shortcut suspends key-use shortcuts. Connecting a harness or
   dictation client separately still uses Y, N and Escape.
 - `CaseApprovalKeyTap`, an active head-insert session tap for key down/up
   (needs Accessibility), exists only while a prompt is queued. Only those
-  answer chords are swallowed with their repeats and key-up. Bare letters,
-  ⌘A and mixed modifiers pass through. Caps Lock does not change the match.
+  answer chords are swallowed with their repeats and key-up. Bare letters
+  and any combination that does not match pass through. Caps Lock does not change the match.
 - Only the duration field is digits-only: letters and mixed pastes are rejected
-  before insertion. Clicking or focusing it suspends ⌥Y/⌥N/⌥A until editing
+  before insertion. Clicking or focusing it suspends the answer keys until editing
   ends. Return finishes editing and Escape restores its previous value. Opening
   a prompt keeps focus on the neutral card, without selecting the minutes.
 - Nothing is swallowed or answered (keys and clicks) until the keyboard has
@@ -685,12 +696,12 @@ its native composition confirmation/cancellation first. See [screenshots](screen
 ## Case project deletion
 
 While the project deletion question is visible in the focused Case window,
-⌥N cancels and ⌥Y deletes the named project and its keys. Both buttons also
+By default, ⌥N cancels and ⌥Y deletes the named project and its keys. Both buttons also
 accept clicks. Additional modifiers and key repeats do nothing. These local
 shortcuts yield to Agent and Case approvals.
 
 For deletion through the Whytap plugin, one card lists the selected projects
-and their key counts. **⌥Y** permanently deletes the listed projects and
+and their key counts. By default, **⌥Y** permanently deletes the listed projects and
 their keys on this Mac. **⌥N** or **Escape** cancels. An unanswered request
 expires after 100 seconds. Temporary access and Bypass cannot approve deletion.
 

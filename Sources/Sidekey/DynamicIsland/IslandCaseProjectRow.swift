@@ -93,6 +93,7 @@ struct IslandCaseProjectRow: View {
 
 /// Inline confirm under a project header; deleting removes its keys too.
 struct IslandCaseProjectDeleteConfirmation: View {
+    @ObservedObject private var hotkeys = HotkeyPreferences.shared
     let name: String
     let keyCount: Int
     let onConfirm: () -> Void
@@ -100,46 +101,38 @@ struct IslandCaseProjectDeleteConfirmation: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(IslandCaseProjectRow.deleteConfirmation(name: name, keyCount: keyCount))
-                .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .medium))
-                .foregroundStyle(.white.opacity(0.86))
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 4) {
+                Label(IslandCaseProjectRow.deleteConfirmation(name: name, keyCount: keyCount), systemImage: "trash")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("This can’t be undone.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .confirmationSurface(radius: 16)
+            HStack(spacing: 7) {
                 Button(action: onCancel) {
-                    pill(.no, fill: .white.opacity(0.13))
+                    ConfirmationLabel(title: "Cancel", contents: hotkeys.confirmations.decline.contents)
                 }
-                .buttonStyle(CaseAccessButtonStyle())
+                .buttonStyle(ConfirmationButtonStyle())
                 .accessibilityLabel("Cancel project deletion")
-                .accessibilityHint("Option N")
+                .accessibilityHint(hotkeys.confirmations.decline.title)
                 .accessibilityIdentifier("case.project.delete.cancel")
 
                 Button(action: onConfirm) {
-                    pill(.yes, fill: .red.opacity(0.68))
+                    ConfirmationLabel(title: "Delete", contents: hotkeys.confirmations.accept.contents)
                 }
-                .buttonStyle(CaseAccessButtonStyle())
+                .buttonStyle(ConfirmationButtonStyle(destructive: true))
                 .accessibilityLabel("Delete project \(name)")
-                .accessibilityHint("Option Y")
+                .accessibilityHint(hotkeys.confirmations.accept.title)
                 .accessibilityIdentifier("case.project.delete.confirm")
             }
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .fill(Color.red.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .stroke(Color.red.opacity(0.30), lineWidth: 0.7))
-    }
-
-    private func pill(_ key: CaseApprovalKey, fill: Color) -> some View {
-        HotkeyHintView(contents: key.contents, style: .keycaps, size: .compact)
-            .caseActionInk()
-            .padding(.horizontal, 11)
-            .frame(height: 26)
-            .background(Capsule().fill(fill))
-            .contentShape(Capsule())
+        .padding(.vertical, 4)
     }
 }
 
@@ -197,8 +190,10 @@ struct CaseProjectDeleteKeys: NSViewRepresentable {
 
         func route(_ event: NSEvent, in focusedWindow: NSWindow) -> Bool {
             guard monitor != nil, event.type == .keyDown, !event.isARepeat, event.timestamp >= presentedAt,
-                  event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .option,
-                  let key = CaseApprovalKeyFilter.key(forKeyCode: Int64(event.keyCode)),
+                  !HotkeyRecordingCapture.isActive,
+                  let key = CaseApprovalKeyMode.confirmation.answer(keyCode: Int64(event.keyCode),
+                      flags: CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue)),
+                      shortcuts: HotkeyPreferences.shared.confirmations),
                   key == .yes || key == .no,
                   window === focusedWindow, event.window === focusedWindow, focusedWindow.isVisible,
                   focusedWindow.attachedSheet == nil, NSApp.modalWindow == nil,

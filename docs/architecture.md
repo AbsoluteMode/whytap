@@ -990,8 +990,11 @@ Agent flow (native Whytap runtime):
   AgentActionPolicy permits ordinary drafts and memory in the Agent
   workspace. Other file writes, commands and Whytap settings changes can
   require a PermissionPrompt card in the answer slot.
-  AgentApprovalHotkeys registers ⌥Y and ⌥N only while a card is shown.
-  AgentApprovalKeys samples the modifier during presentation and shares one
+  ConfirmationShortcuts stores Confirm, Decline and the timed Case action in
+  one hotkeys.confirmations value. Preferences validate the entire set before
+  publishing. A new binding replaces the open prompt’s shortcuts and hints.
+  AgentApprovalHotkeys registers the current answers only during a prompt.
+  Live omits the affirmative binding. AgentApprovalKeys shares one
   immediate, single-use decision across Carbon, key-window fallback and clicks.
   AskResponseStore keeps ApprovalFeedback separate from its pending queue.
   PermissionPromptView fades out and IslandAgentWingView draws the decision
@@ -1545,7 +1548,7 @@ Case secrets manager:
   grant after authentication/approval, the broker revalidates the current
   caller, registration and project. Revoking or rebinding a registration
   invalidates its pending requests, including queued approvals.
-  Case Accept uses a non-activating island panel with physical ⌥Y (allow once),
+  Case Accept uses a non-activating panel with defaults ⌥Y (allow once),
   ⌥N (deny) and ⌥A (temporary access). Escape can cancel a duration edit but
   never denies an ordinary key request. A key request takes precedence
   over Agent approval shortcuts. Harness connection keeps plain Y/N.
@@ -1905,7 +1908,7 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   AdaptiveDictationPanel as a 52 pt chip beside Edge, only while Edge is quiet;
   it steps back for a take, an agent run or another question and returns within
   2 minutes. EdgePopupCoordinator places it (.adaptive) clear of the open tools,
-  which stay usable. It shares ⌥Y and ⌥N with Agent requests and frees them as
+  which stay usable. It shares Confirm and Decline with Agent requests and frees them as
   soon as one appears. AppState.adaptiveCardAttached keeps a dimmed light awake
   and holds back the Type Helper question. DropWords applies the lists in both
   modes after Smart: Replace, Filler everywhere, then Filler between pauses.
@@ -2609,7 +2612,7 @@ The Type Helper command (`IslandSwitchWordsPanel`) edits the word lists.
 
 A word taken back stays as typed until the cursor moves. After a second
 undo of the same word, `SwitchExceptionPanel` asks beside Edge.
-Option-Y saves an exception. Option-N or seven seconds of silence keeps
+Confirm (default ⌥Y) saves an exception. Decline (default ⌥N) or seven seconds of silence keeps
 replacing the word. These keys are taken only while the question is visible.
 The panel leaves focus alone and yields to Agent and Case approvals.
 While visible, `AppState.layoutSwitchCardAttached` blocks idle dimming
@@ -2624,7 +2627,7 @@ in Type Helper and keep their saved entries. Only automatic switching uses
 the first list. The second protects both layout and writing choices.
 Both lists show each word with its counterpart in the other layout. A question left
 unanswered is asked again at the next undo of that word, twice at most;
-Option-N is final until Whytap restarts.
+Decline is final until Whytap restarts.
 
 For English and Russian, `LayoutSwitcher` scores the punctuation it will
 actually insert, including paired quotes and repeated marks. It compares

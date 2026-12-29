@@ -3,6 +3,7 @@ import SwiftUI
 /// The command disclosure and duration editor are independent of the three
 /// decision targets. None of their events can call the decision handler.
 struct CaseKeyAccessCapsule: View {
+    @ObservedObject private var hotkeys = HotkeyPreferences.shared
     let request: CaseApprovalRequest
     let pendingCount: Int
     let isArmed: Bool
@@ -30,43 +31,32 @@ struct CaseKeyAccessCapsule: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 9) {
+        VStack(spacing: 6) {
+            VStack(spacing: 6) {
                 header
                 if !request.keyNames.isEmpty {
                     CaseApprovalScope(keys: request.keyNames, limit: min(170, max(34, reviewLimit - 88)))
-                        .padding(.leading, 14)
+                        .padding(.leading, 10)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .confirmationSurface()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { summaryHeight = ceil($0) }
-            if showsCommand {
-                CaseKeyCommandReview(request: request, deadline: deadline, limit: reviewLimit - summaryHeight + 20)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 8)
-            }
-            Divider()
-                .padding(.horizontal, 11)
-                .padding(.top, 8)
-                .padding(.bottom, 5)
-            decision("Allow once", control: .once, key: .yes, symbol: "checkmark",
-                     tint: Color(red: 0.44, green: 0.89, blue: 0.73), enabled: isArmed) {
+            decision("Allow once", control: .once, key: .accept, symbol: "checkmark", enabled: isArmed) {
                 onChoose(.allow)
             }
-            .accessibilityHint("Option Y. Allow this command once.")
-            if CaseViewModel.timedApprovalRange.contains(request.timedMinutes) {
-                timedRow
-            }
-            decision("Deny", control: .deny, key: .no, symbol: "xmark",
-                     tint: Color(red: 1, green: 0.56, blue: 0.55), enabled: isArmed) {
+            if CaseViewModel.timedApprovalRange.contains(request.timedMinutes) { timedRow }
+            decision("Deny", control: .deny, key: .decline, symbol: "xmark", enabled: isArmed) {
                 onChoose(.deny)
             }
-            .accessibilityHint("Option N. Decline this key request.")
+            if showsCommand {
+                CaseKeyCommandReview(request: request, deadline: deadline, limit: reviewLimit - summaryHeight + 8)
+                    .confirmationSurface(radius: 15)
+                    .transition(.opacity)
+            }
         }
-        .padding(.top, 13)
-        .padding(.bottom, 8)
         .foregroundStyle(.white)
-        .background { EdgePanelSurface(radius: 23) }
         .environment(\.colorScheme, .dark)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isArmed)
     }
@@ -85,13 +75,9 @@ struct CaseKeyAccessCapsule: View {
         } label: {
             HStack(spacing: 11) {
                 callerMark.frame(width: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: request.projectName)
-                        .font(.system(size: 13.5, weight: .semibold))
-                    Text(verbatim: requester)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.74))
-                }
+                (Text(verbatim: requester).font(.system(size: 13.5, weight: .semibold))
+                 + Text(verbatim: " · " + request.projectName).font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white.opacity(0.80)))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if pendingCount > 0 {
@@ -129,11 +115,11 @@ struct CaseKeyAccessCapsule: View {
     private var timedRow: some View {
         HStack(spacing: narrow ? 5 : 8) {
             decision("Allow all project keys", control: .timed, key: .timed, symbol: "clock",
-                     tint: Color(red: 0.66, green: 0.73, blue: 0.83), enabled: timedEnabled) {
+                     enabled: timedEnabled) {
                 onChoose(.allowTimed(minutes: minutes))
             }
             .accessibilityLabel("Allow all project keys for \(minutes) minutes")
-            .accessibilityHint("Option A. Allow this app to use all keys in this project for the displayed duration.")
+            .accessibilityHint(hotkeys.confirmations.timed.title)
             .help("Allow all keys in this project, including pending requests, for \(minutes) min or until Whytap quits")
             HStack(spacing: 4) {
                 CaseApprovalMinutesField(value: minutes, onChange: onMinutesChange, onEditingChange: { editing in
@@ -142,7 +128,7 @@ struct CaseKeyAccessCapsule: View {
                 }, onValidityChange: { validMinutes = $0 })
                 .frame(width: 36, height: 29)
                 .background {
-                    let shape = RoundedRectangle(cornerRadius: 7, style: .continuous).inset(by: 1.5)
+                    let shape = Capsule().inset(by: 2)
                     let tint: Color = validMinutes ? .white : .orange
                     shape.fill(tint.opacity(validMinutes ? 0.075 : 0.2))
                         .overlay(shape.strokeBorder(tint.opacity(editingMinutes ? 0.85 : hoveringMinutes ? 0.52 : 0.18)))
@@ -154,70 +140,26 @@ struct CaseKeyAccessCapsule: View {
                     .foregroundStyle(.white.opacity(0.78))
                     .fixedSize()
             }
-            shortcut(.timed, enabled: timedEnabled)
-                .opacity(timedEnabled ? 1 : 0.42)
-                .padding(.trailing, narrow ? 12 : 20)
-                .accessibilityHidden(true)
+            .padding(.leading, 4)
+            .padding(.trailing, 9)
+            .frame(height: 32)
+            .confirmationSurface()
         }
     }
 
-    private func decision(_ title: String, control: Control, key: CaseApprovalKey, symbol: String,
-                          tint: Color, enabled: Bool, perform: @escaping () -> Void) -> some View {
+    private func decision(_ title: String, control: Control, key: ConfirmationAction, symbol: String,
+                          enabled: Bool, perform: @escaping () -> Void) -> some View {
         Button {
             if enabled { perform() }
         } label: {
-            HStack(spacing: narrow ? 7 : 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 12, weight: control == .timed ? .medium : .bold))
-                    .foregroundStyle(tint)
-                    .frame(width: 14)
-                    .accessibilityHidden(true)
-                Text(verbatim: title)
-                    .font(.system(size: narrow ? 11.5 : 12, weight: .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if control != .timed {
-                    shortcut(key, enabled: enabled)
-                }
-            }
-            .padding(.leading, narrow ? 12 : 20)
-            .padding(.trailing, control == .timed ? 0 : narrow ? 12 : 20)
-            .frame(minHeight: 29)
-            .contentShape(Rectangle())
+            ConfirmationLabel(title: title, contents: hotkeys.confirmations[key].contents,
+                              symbol: narrow && control == .timed ? nil : symbol, leading: true,
+                              optionHeld: enabled && optionHeld, shortcutsEnabled: !editingMinutes, height: 32)
         }
-        .buttonStyle(CapsuleControlStyle(kind: .row, focused: focus == control))
+        .buttonStyle(ConfirmationButtonStyle(focused: focus == control))
         .focused($focus, equals: control)
         .disabled(!enabled)
         .accessibilityIdentifier("case.approval.\(control)")
-    }
-
-    private func shortcut(_ key: CaseApprovalKey, enabled: Bool) -> some View {
-        HotkeyHintView.caseAction(key.contents, optionHeld: optionHeld && enabled)
-            .frame(width: 23, alignment: .trailing)
-    }
-}
-
-/// Text-only shortcuts in the trailing column share the standard approval
-/// contents and spoken names, without the individual keycap backgrounds.
-private extension HotkeyHintView {
-    static func caseAction(_ keys: [KeycapContent], optionHeld: Bool) -> some View {
-        let hint = HotkeyHintView.approval(keys, optionHeld: optionHeld)
-        return HStack(spacing: 3) {
-            ForEach(hint.keys.indices, id: \.self) { index in
-                let held = hint.highlightedCaps.contains(hint.contents[index])
-                Text(verbatim: hint.keys[index])
-                    .font(.system(size: 11, weight: held ? .bold : .medium))
-                    .foregroundStyle(.white.opacity(held ? 1 : 0.78))
-                    .background {
-                        if held {
-                            RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.2)).padding(-2)
-                        }
-                    }
-            }
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hint.combinedAccessibilityLabel)
     }
 }
 

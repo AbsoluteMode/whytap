@@ -165,8 +165,14 @@ struct IslandNotificationPill: View {
         .background {
             if !isTask { wash(progress: progress).clipShape(shape) }
         }
-        .background { EdgePanelSurface(radius: Self.cornerRadius) }
-        .background(IslandVisualEffectBackground().clipShape(shape))
+        .background {
+            if event.inputLanguageCode != nil {
+                ConfirmationSurface(radius: Self.cornerRadius, lit: hovered, pressed: pressed)
+            } else {
+                EdgePanelSurface(radius: Self.cornerRadius)
+                    .background(IslandVisualEffectBackground().clipShape(shape))
+            }
+        }
         .contentShape(shape)
         .scaleEffect(hovered && !reduceMotion ? Self.hoverScale : 1, anchor: side.surfaceAnchor)
         .brightness(pressed ? 0.12 : hovered ? 0.06 : 0)

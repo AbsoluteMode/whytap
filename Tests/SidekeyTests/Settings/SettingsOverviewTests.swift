@@ -107,8 +107,8 @@ final class SettingsOverviewTests: XCTestCase {
         let keys = fixture.hotkeys
         let page = SettingsPage.feature(.history)
         let tool = try XCTUnwrap(page.tools.first)
-        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x2D, modifiers: CarbonHotkeyMonitor.optionModifier,
-                                                            keyTitle: "N"))
+        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x26, modifiers: CarbonHotkeyMonitor.optionModifier,
+                                                            keyTitle: "J"))
         XCTAssertEqual(keys.assignToolShortcut(shortcut, to: tool), .saved)
         let order = store.edgeTools.filter { $0 != tool }
         HoverToolLayout(slots: store.edgeTools).set(tool, on: false, in: store)

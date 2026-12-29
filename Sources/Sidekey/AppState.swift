@@ -78,15 +78,13 @@ final class AppState: ObservableObject {
     @Published var screenshotPreparing = false
     /// A Settings shortcut recorder currently owns bare Escape cancellation.
     @Published var hotkeyRecordingActive = false
-    /// Visible Planner work or a retained unsent task draft.
-    @Published var plannerActive = false
-    /// Inline To-do visibility or a retained unsent draft.
+    /// Inline or floating Tasks visibility or a retained unsent draft.
     @Published var todoActive = false
     /// The current-day calendar and its inline connection/details surfaces.
     @Published var calendarHoverActive = false
     /// Only a permission operation owned by Hover; Settings must not pin Hover.
     @Published var calendarHoverConnectionActive = false
-    /// Native calendar permission or browser OAuth in either Settings or Planner.
+    /// Native calendar permission or browser OAuth in Settings or Calendar.
     @Published var calendarConnectionActive = false
 
     /// The idle controller dims the Edge light and releases inactive hit

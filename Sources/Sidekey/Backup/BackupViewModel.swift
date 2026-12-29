@@ -1466,8 +1466,8 @@ final class BackupViewModel: ObservableObject {
             errorMessage = "Close Calendar before restoring a backup."
             return false
         }
-        guard !AppState.shared.plannerActive && !AppState.shared.todoActive else {
-            errorMessage = "Finish or clear your task draft and close Tasks and Planner before restoring a backup."
+        guard !AppState.shared.todoActive else {
+            errorMessage = "Finish or clear your task draft and close Tasks before restoring a backup."
             return false
         }
         return true

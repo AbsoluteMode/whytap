@@ -4,14 +4,8 @@ struct MarkdownCalloutView: View {
     let kind: MarkdownCalloutKind
     let text: String
 
-    @Environment(\.locale) private var locale
-
     private var title: String {
-        let russian = locale.language.languageCode?.identifier == "ru"
-        switch kind {
-        case .note: return russian ? "Примечание" : "Note"
-        case .warning: return russian ? "Предупреждение" : "Warning"
-        }
+        kind == .warning ? "Warning" : "Note"
     }
 
     var body: some View {

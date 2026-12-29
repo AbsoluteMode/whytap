@@ -15,8 +15,7 @@ struct TodoCompactNotice: Equatable {
 
     private static func label(_ status: String?) -> String {
         let text = TodoCompactStatus.displayLabel(status)
-        if text.isEmpty { return "No status" }
-        return text.contains("_") ? TodoCompactStatus.classify(status)?.title ?? text : text
+        return text.isEmpty ? "No status" : text
     }
 
     static func changes(from before: TodoCompactSnapshot, to tasks: [PlannerTask]) -> [Self] {

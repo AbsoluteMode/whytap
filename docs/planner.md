@@ -1,4 +1,4 @@
-# Whytap Planner
+# Tasks and Calendar
 
 **Settings → Features → Tasks** shows its shortcut and opens it in Edge.
 
@@ -33,7 +33,7 @@ To create a project, choose **New project…**, type a name and press Return.
 **No project** includes earlier tasks and
 new tasks captured without a project, including tasks added from Meeting Notes.
 
-To move an existing task, click its title and choose **Move to project**,
+To move a task, click its project. For an unassigned task, click the title to reveal the folder icon,
 or right-click it and choose **Move to Project…**. Pick a destination or
 enter a new name. The task keeps its steps, completed history and source.
 Choose **No project** to remove the assignment.
@@ -60,8 +60,7 @@ or update restart. Escape or a click outside dismisses it;
 Back returns to the tools. If Edge cannot show Tasks immediately, it keeps
 the draft for the next opening without creating a second window. Existing local tasks and
 Whytap events retain their archive format. This change does not delete local
-content or existing calendar connections. The former Planner editor remains an
-internal compatibility surface; normal Calendar entry points no longer open it.
+content or existing calendar connections.
 
 ## Keep Tasks above windows
 
@@ -103,7 +102,7 @@ task title. Changes appear in order while the counts update immediately.
 Click the banner to open Tasks with the new group first. Notify → History
 keeps the original and new statuses.
 
-Use a status such as `Needs you`, `Ready for review` or `In progress`.
+Use a status such as `Needs your action`, `Ready for review` or `In progress`.
 You can add a colon and a short explanation. The counters cover active
 top-level tasks with a recognized status. A checkmark here means review
 is pending. Completing a task removes it from the counters.
@@ -156,15 +155,6 @@ $W todo set 1A2B3C4D --project Whytap --status "Testing"
 $W todo set 1A2B3C4D --no-project
 ```
 
-### Dash handoff
-
-Expand a task and choose **Attach Dash…**. **Open Dash** goes straight to
-the current board, including from History. The menu beside it lets you
-replace or detach it. An agent can [create a board](customization/dashboards.md)
-and link its ID with `whytap todo set TASK_ID --dash BOARD_ID`. Detach with
-`--no-dash`. Neither operation changes the task status or deletes a board.
-Older builds can discard the optional attachment if they resave the task.
-
 ### Subtasks and statuses
 
 You can nest subtasks up to five levels deep in Tasks,
@@ -187,11 +177,14 @@ IDs come from `todo list` (`id`, `parentID`, `depth`, `status`, `children`);
 a unique prefix of at least 8 characters works too. Repeating the same tree adds
 nothing new and refreshes the statuses it gives. Errors (`not_found`,
 `invalid_parent`, `too_deep`, `parent_completed`, `status_too_long`) change
-nothing. Each task shows its title and a short status, or a step count if
-it has steps but no status. “На приёмке · Проверь переносы” appears as
-“Готово · Проверь переносы” in the list. Clicking the circle confirms the task.
-Until then it stays in Ready for review. Click the title to read longer
-instructions and see the steps. **Add a step** and **Move to project** follow the steps.
+nothing. The list shows the task name, status and project when available.
+Tasks displays recognized labels in English in both panels, previews and notifications.
+For example, “На приёмке · Проверь переносы” appears as
+“Ready for review” in the list. Open the task to read “Проверь переносы”.
+Instructions and custom text keep their original language. The archive and
+integrations retain the original status.
+Click the title to read longer instructions and see the steps.
+The **+** button adds a step. The folder button opens the project list.
 Click the circle to complete a task. Use “+” on a subtask to add a deeper one.
 Right-click a row to edit its full status or title.
 
@@ -477,13 +470,12 @@ Native macOS compositor effects and real pointer/keyboard behavior still need
 acceptance in the one shared installed application.
 
 ```sh
-swift test --filter 'Planner|CalendarProviderTests|CalendarConnectionTests'
-EXODIA_PLANNER_RENDER_DIR=/tmp/exodia-planner-preview swift test --filter PlannerRenderTests
+swift test --filter 'Planner|Todo|Calendar'
+WHYTap_TODO_RENDER_DIR=/tmp/whytap-tasks-preview swift test --filter 'TodoHoverTests|TodoTreeHoverTests'
 ```
 
 Implementation entry points: `Sources/Sidekey/Planner/PlannerStore.swift`,
-`PlannerWindowController.swift`, `PlannerView.swift`, `PlannerCalendarView.swift`,
-`CalendarConnectView.swift`, `CalendarConnections.swift`, `CalendarRemoteClient.swift`,
+`TodoHoverView.swift`, `CalendarHoverView.swift`, `CalendarConnectionFlow.swift`, `CalendarConnections.swift`, `CalendarRemoteClient.swift`,
 `CalendarOAuth.swift`, `CalendarProvider.swift` and `CalendarHTTP.swift`.
 
 Provider contracts checked on 2026-10-19:
@@ -516,16 +508,15 @@ Discovery is relative to the helper's source checkout, independent of the shell'
 current directory. A source ZIP without Git metadata can build with custom client
 setup or an explicit configuration; `--require-all` still fails without registration.
 
-Closing Planner stops calendar polling. Reopening refreshes the visible range.
+Closing Calendar stops polling. Reopening refreshes the selected day.
 EventKit change notifications are debounced and refresh only Apple calendars;
 they do not restart remote-account requests. Disconnecting an account or removing
 a calendar prunes its hidden-feed IDs. Hover no longer reads them; the saved
 list stays for backups and older builds, with up to 256 hidden calendars and
 the same bound in settings backup validation.
-An open editor keeps its draft when another tool hotkey brings Planner forward.
-An active calendar connection flow also defers Sparkle restart and backup restore,
-even if its Settings window closes. Planner or inline Tasks being visible, or a retained new-task draft, defers Sparkle
-restart and backup restore. Ordinary backups continue to capture saved content while Planner is open.
+An active calendar connection, an open Calendar or Tasks panel, and a retained
+task draft each defer update restart and backup restore.
+Ordinary backups continue to capture saved content.
 Backup work, a staged restore and pending backup maintenance also block new
 calendar connection changes with an explanation until that work finishes.
 

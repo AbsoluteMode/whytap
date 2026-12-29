@@ -17,7 +17,7 @@ struct TodoFilterButton: View {
                 .frame(width: 28, height: 26)
                 .contentShape(Rectangle())
         }
-        .background(TodoMenuAnchor(view: anchor).allowsHitTesting(false).accessibilityHidden(true))
+        .background(MenuAnchor(view: anchor).allowsHitTesting(false).accessibilityHidden(true))
         .buttonStyle(TodoHeaderButtonStyle(focused: focused, windowControl: true))
         .focused($focused)
         .onKeyPress(keys: [.return, .downArrow]) { _ in present(); return .handled }
@@ -25,6 +25,12 @@ struct TodoFilterButton: View {
         .accessibilityValue(model.filterDescription)
         .accessibilityIdentifier("todo.projects")
         .help("Filter tasks · " + model.filterDescription)
+    }
+
+    private struct MenuAnchor: NSViewRepresentable {
+        let view: NSView
+        func makeNSView(context: Context) -> NSView { view }
+        func updateNSView(_ view: NSView, context: Context) {}
     }
 
     private func present() {
@@ -74,12 +80,6 @@ struct TodoFilterButton: View {
         })
         return menu
     }
-}
-
-struct TodoMenuAnchor: NSViewRepresentable {
-    let view: NSView
-    func makeNSView(context: Context) -> NSView { view }
-    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 /// Supplies an attachment point without intercepting the button's hit area.

@@ -218,8 +218,7 @@ that same connector. Reading several services allows only an answer.
 Dash uses the existing local Monitor folder for snapshots and server references.
 The network table calls the built-in server collector Monitor.
 The app renders board HTML and CSS in a nonpersistent view with page scripts
-and external resources disabled. A task link shares the board ID with task
-tools. Opening a custom report from Tasks does not poll SSH. Server status
+and external resources disabled. Custom dashboards read local snapshots. Server status
 uses the existing fixed read-only Linux metrics collector. UT/Sferyx configuration belongs to
 the user’s local files and is absent from the source repository.
 

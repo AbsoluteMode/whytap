@@ -129,7 +129,8 @@ final class NotifyMonitorFeatureTests: XCTestCase {
         XCTAssertTrue(prompt.contains("hover over the edge light, open Dash"))
         XCTAssertTrue(prompt.contains("open Dash"))
         XCTAssertTrue(prompt.contains("html"))
-        XCTAssertTrue(prompt.contains("dashID"))
+        XCTAssertFalse(prompt.contains("dashID"))
+        XCTAssertFalse(prompt.contains("whytap_todo_update"))
         XCTAssertTrue(CodingAgentPrompt.monitor(root: MonitorPaths.root).contains(BuildConfig.bundleID + "/Monitor/dashboards"))
     }
 

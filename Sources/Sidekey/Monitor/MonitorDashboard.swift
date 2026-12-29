@@ -1,5 +1,4 @@
 import Foundation
-import WhytapCaseKit
 
 /// Compatible with Easy Monitoring's local snapshots. A dashboard is data,
 /// never executable code: collectors are installed and run separately.
@@ -118,7 +117,8 @@ struct MonitorDashboard: Codable, Equatable, Identifiable, Sendable {
     }
 
     static func validID(_ id: String) -> Bool {
-        DashIdentifier.isValid(id)
+        id.utf8.count <= 120 && id.range(of: #"\A[A-Za-z0-9][A-Za-z0-9._-]*\z"#,
+                                         options: .regularExpression) != nil
     }
 }
 

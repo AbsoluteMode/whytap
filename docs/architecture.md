@@ -1617,13 +1617,13 @@ Edge tools and command surfaces:
   .project-docs/decisions/2026-10-17-native-hover-glass.md
 
 Dash (stored tool identifier monitor):
-  DashPresenter resolves a task's optional dashID against MonitorStore. Both
-  Tasks and the picker use MonitorWindowController for one resizable document.
+  The picker opens a dashboard by ID in a resizable MonitorWindowController.
   DashWebView renders self-contained HTML, CSS and SVG using nonpersistent
   WebKit with page scripts off. Its isolated height observer sizes the window
-  until a manual resize. Task data contains the ID only. The saved JSON is
-  reread while open, without starting SSH for a custom report. Existing widgets
-  and Server status keep inline access and gain the window action.
+  until a manual resize. A separate collector writes snapshots. MonitorStore
+  rereads local JSON while the window is open, so custom metrics and charts
+  refresh without starting SSH. Native widgets and Server status can also
+  open inline.
   WHY: docs/decisions/2026-12-26-dash-handoff.md
 
   Dash is an inlinePanel. HoverSlotRouter resolves .openPanel(.monitor)
@@ -3028,6 +3028,10 @@ Guide: docs/customization/notifications.md. WHY:
 
 Tasks opens a compact inline hover list with Return-to-add, click-to-complete/reopen
 and a History mode with completion date/time. TodoHoverModel saves immediately.
+Edge and the floating panel each keep a stable scroll binding. They transfer
+the visible task ID on detachment and return. Offscreen status updates preserve
+the offset within a row. Edge caps the height reported by Tasks at the drawer
+limit to avoid repeated layout work when estimates for a long list change.
 In both hosts TodoCompletionTitle strikes the visible lines in order before
 newly completed siblings move below active ones. Overlapping checks move together.
 Reduce Motion skips both animations. Completed rows stay for the current
@@ -3143,8 +3147,7 @@ connection errors and Retry. Allow access starts the macOS permission prompt
 directly, using the same CalendarConnectionFlow as Settings → Features → Calendar. No
 intermediate form, account-name field, Advanced app setup or Whytap account is
 shown.
-Unavailability/errors stay inline; progress and Cancel remain on the Connect list. There are no runtime
-PlannerWindowController calls. CalendarConnectionFlow keeps permission work alive
+Unavailability/errors stay inline; progress and Cancel remain on the Connect list. CalendarConnectionFlow keeps permission work alive
 through temporary Hover hiding. Only Hover-owned connections pin its menu;
 Settings connections do not. Repeat opens preserve an active connection.
 Success reactivates Hover only if visible; failures retain a retry path.
@@ -3163,10 +3166,12 @@ WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
 Tasks is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
 those and reopens closed ancestors. The island and detached panel share
-a monochrome list. If the task has a status or a step count, it occupies
-the second line. Otherwise the title can use both lines. TodoCompactStatus.rowText separates a recognized
-label from its instruction for display only. TodoTaskPreview.reviewCaption
-keeps the check visible in review rows. Only the existing completion action
+a monochrome list. Each row shows the task title above the status and project.
+The folder button opens project selection. Plain titles can use both lines.
+TodoCompactStatus maps recognized labels
+to English in the list, editor, previews and notifications. The saved status
+retains the original text when the user leaves the editor unchanged. TodoTaskPreview.reviewCaption
+keeps the check available in hover previews. The full instruction appears on expansion. Only the existing completion action
 changes task state. Clicking a title opens the
 task in place (TodoHoverModel.opened, one at a time, closed again on every
 opening) with the full instruction, indented steps and actions below them.
@@ -3198,8 +3203,8 @@ completion control, title and short status. The island previews additional
 details after a short dwell. The detached list uses a native tooltip.
 Both keep the row geometry and the open task unchanged. The project,
 source and sender appear as text in the preview and in the open task.
-The opened task shows summary, history, Open in
-<source> and Add a step. The row and its context menu omit Ask agent in all
+The opened task shows summary, history, a plus for adding a step
+and an optional source link. The row and its context menu omit Ask agent in all
 builds. TodoAgentContext.shared rejects attachments and leaves the Agent
 composer closed. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
@@ -3286,10 +3291,10 @@ and Hover, serializes sign-in, and defers restore/update restart until completio
 Backup work, staged restore and pending maintenance also block new connection
 changes so restore cannot overwrite a newly connected account.
 Live accounts require provider setup and separate acceptance. Encrypted backups
-include local Planner content, calendar metadata and saved credentials. Old backups
-preserve current calendar settings. A visible Calendar/Planner, inline or floating To-do, or retained task draft
-defers update restart and restore; ordinary backups still run. Closing the panel
-stops calendar polling; another tool hotkey preserves an attached editor. Tests
+include tasks, local events, calendar metadata and saved credentials. Old backups
+preserve current calendar settings. Calendar, either Tasks panel and retained task
+drafts defer update restart and restore. Ordinary backups still run.
+Closing Calendar stops polling. Tests
 use fake providers and temporary stores. Guide:
 docs/planner.md. WHY: .project-docs/decisions/2026-10-19-planner.md,
 .project-docs/decisions/2026-10-20-todo-hover.md,

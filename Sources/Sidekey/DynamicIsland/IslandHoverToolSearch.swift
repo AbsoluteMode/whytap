@@ -95,7 +95,7 @@ enum IslandHoverToolSearch {
         case .notes: return "meetings meeting notes встречи заметки"
         case .meetingRecord: return "meeting recording record запись встречи"
         case .notifs: return "notify notification notifications alerts уведомления оповещения"
-        case .monitor: return "dashboard monitor monitoring server status мониторинг серверы даш дэш борд отчёт"
+        case .monitor: return "dashboard monitor monitoring server status мониторинг серверы даш дэш борд метрики графики"
         case .tasks: return "todo to-do tasks checklist task list задачи список дел туду"
         case .calendar: return "calendar schedule events agenda google outlook apple teams zoom календарь расписание события встречи"
         case .brightness: return "screen brightness sun hdr xdr vivid extra boost яркость экран солнце"

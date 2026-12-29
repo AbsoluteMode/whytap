@@ -6,14 +6,14 @@ board. HTML documents open in their own resizable window. Native widgets and
 expand a native board, or Back to return to the list. A fresh installation
 has no demo data. The existing `monitor` tool ID and Monitor folder stay in use.
 
-## Hand off a result to Tasks
+## Design a custom dashboard
 
-Ask a coding agent to make a Dash for a specific task. Save one JSON file per
-board in the current user’s Library under
+Tell your coding agent which metrics to track, where to read them and what
+to compare. For example, ask for today's sales, a chart of the last four
+weeks and a breakdown by channel. Save one JSON file per dashboard in the
+current user’s Library under
 `Application Support/com.rootwise.sidekey/Monitor/dashboards/`.
-Give the board a stable ID. Use that ID for revisions so the task always opens
-the current result. Use a new ID for a separate report. Private snapshots stay
-outside the repository. No collector or app rebuild is needed for a report.
+Keep the ID stable across updates and private snapshots outside the repository.
 
 ```json
 {
@@ -24,42 +24,29 @@ outside the repository. No collector or app rebuild is needed for a report.
 }
 ```
 
-The `html` string owns the whole document. Use inline CSS, SVG, data images,
-embedded fonts, media queries and native HTML controls such as `details`.
+Use the entire `html` surface for the dashboard. Pair the main value with
+its unit and time range. Draw charts in SVG and use CSS media queries to
+stack the chart under the value in narrow windows. You can embed fonts,
+data images and native HTML controls such as `details`.
 Give each disclosure a unique, stable HTML id to keep its open state and
 keyboard focus when its figures change. Use a natural document height,
 readable contrast and visible focus, hover
 and pressed states. Escape data before inserting it into markup. Board scripts,
 external resources, file access and outbound navigation are unavailable.
-For a live report, the collector replaces the snapshot on disk. Keep any
-measurement times or stale warnings visible in your document.
+For live metrics, a separate collector replaces the snapshot on disk.
+Keep the measurement time and any stale warnings visible.
 
-See the self-contained [sales report](dash-examples/print-sales.html) at 860 pt
-and [shoot plan](dash-examples/golden-hour.html) at 400 pt. Both use sample data.
+Try the [sales chart](dash-examples/print-sales.html) at 860 pt and the
+[daylight readings](dash-examples/golden-hour.html) at 400 pt. Both use sample data.
 Put the complete contents of the HTML file in `html` as a JSON string.
-Use `validate-dashboard` and `install-dashboard` below. Validate the saved ID
-and title, then attach it to the requested task.
-
-```sh
-W=/Applications/Whytap.app/Contents/Helpers/whytap
-"$W" todo list
-"$W" todo set 1A2B3C4D --dash print-sales
-"$W" todo list --all
-```
-
-Use the actual task ID. The MCP equivalent is `whytap_todo_update` with
-`id` and `dashID`. In **Tasks**, expand a task and choose **Attach Dash…**
-to select an existing board. **Open Dash** opens that board directly. The
-arrow beside it changes or detaches the link. Detaching with `--no-dash`
-or `dashID: null` leaves the board intact. The link stores only the ID.
-If the file is missing or deleted, restore that board or attach a different one.
+Use `validate-dashboard` and `install-dashboard` below, then open the board
+in Dash and resize the window to check the layout.
 
 ## Native widgets
 
 Dash also reads the existing ez-monitor JSON snapshots. A separate collector
 updates any live measurements. The picker starts polling on appearance and
-stops on dismissal. Selecting a report from Tasks reads local board files
-without polling configured SSH servers.
+stops on dismissal.
 
 Generate a disconnected starting point:
 
@@ -96,7 +83,7 @@ Each widget has `id`, `kind` and `title`. Supported kinds are `metric`, `progres
 appear unavailable, rather than zero. No collector should present cached numbers
 as a current successful connection.
 
-With `"presentation": "valueOnly"` and exactly one `metric` widget, Monitor
+With `"presentation": "valueOnly"` and exactly one `metric` widget, Dash
 centers the widget's `value` below the usual header. Include the unit in the
 value if needed. The widget title, separate unit, detail, subtitle, timestamp
 and freshness label are hidden. Freshness remains visible in Settings.

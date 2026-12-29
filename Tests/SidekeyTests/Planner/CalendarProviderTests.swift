@@ -104,7 +104,7 @@ final class CalendarProviderTests: XCTestCase {
         XCTAssertEqual(CalendarEventMerger.merge([apple, google]).count, 2)
     }
 
-    func testAllDayCivilDateSurvivesTravelAndMonthCounts() throws {
+    func testAllDayCivilDateSurvivesTravel() throws {
         var origin = Calendar(identifier: .gregorian)
         origin.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Moscow"))
         let start = try XCTUnwrap(origin.date(from: DateComponents(year: 2026, month: 10, day: 19)))
@@ -115,9 +115,5 @@ final class CalendarProviderTests: XCTestCase {
         let localDay = try XCTUnwrap(destination.date(from: DateComponents(year: 2026, month: 10, day: 19)))
         XCTAssertTrue(event.occurs(on: localDay, calendar: destination))
         XCTAssertFalse(event.occurs(on: localDay.addingTimeInterval(-86400), calendar: destination))
-        let counts = PlannerMonth.counts(events: [CalendarFeedEvent(id: "one", feedID: "local", event: event)],
-            days: [localDay, destination.date(byAdding: .day, value: 1, to: localDay)!], calendar: destination)
-        XCTAssertEqual(counts[localDay], 1)
-        XCTAssertEqual(counts.count, 1)
     }
 }

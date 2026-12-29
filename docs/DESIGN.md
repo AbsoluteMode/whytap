@@ -1449,7 +1449,7 @@ The screenshot matrix was inspected after successful render tests. Live pointer/
 the one installed app after builder promotion. Existing Settings is a dark
 surface; a new light-theme system is outside this change.
 
-## Planner: tasks and calendar — 2026-10-20
+## Tasks and Calendar — 2026-10-20
 
 ### Feature connections — 2026-10-21
 
@@ -1472,7 +1472,7 @@ feature, add an account or disconnect an existing one.
   and its provider shows progress. Cancel closes the browser receiver; failures
   stay inline on the provider card. Leaving Integrations cancels its flow.
   Sign-in completion/cancellation releases restart/restore
-  deferral. Why: Settings and Planner must share one connection flow.
+  deferral. Why: Settings and Calendar share one connection flow.
 - A backup operation, staged restore or pending backup maintenance also blocks
   new calendar connection changes, with a reason above the cards and inline after an attempted connection.
   Why: restored account metadata must not overwrite a newly connected account.
@@ -1498,61 +1498,15 @@ Provider approval and installed-app acceptance remain separate.
 The independent Claude Opus 5.5 review led to the reverse restore gate, a single
 metadata error, truthful unavailable accessibility labels and clearing an old
 desktop secret when the client ID changes. Zoom's missing shared registration
-deliberately retains the known public publication status; independent source-user
-setup remains available through Planner.
+deliberately retains the known public publication status.
 WHY: `.project-docs/decisions/2026-10-21-calendar-integrations.md`.
 
-### Existing Planner and To-do decisions
+### Tasks and Calendar surfaces
 
-The person comes to write down a task or find the next appointment. First they
-see the task list or selected day, then they can add/edit local content or join
-a connected meeting. Calendar retains its native sidebar and detail pane.
-The user subsequently selected a compact inline To-do list; that supersedes
-the original window entry for the To-do catalog action (details below).
-
-- The earlier Calendar window design below is superseded by the 2026-10-21
-  inline Calendar decision. To-do opens in Hover. Historical rationale: the month grid needed
-  desktop space; quick task capture needs a small surface. Saved slots stay intact.
-- Use the system font, native controls and semantic surfaces. Titles are 28pt
-  bold, object names 13pt, metadata 11–13pt. MacSettingsTheme.text2 keeps metadata
-  readable in both appearances; the selected date uses the shared #0064D2 fill
-  with white labels. Why: both Russian text and calendar counts remain legible.
-- Task entry stays above the active/completed list; Return adds it. Search, edit,
-  complete/reopen and delete actions are visible without hover. Delete asks first.
-  Why: this is a short repeated workflow, so secondary actions cannot shift rows.
-- Calendar retains a month grid and a scrolling day agenda. Minimum height leaves
-  at least one agenda row; remaining events scroll in place. Local event editing
-  uses a sheet, external event details offer Join/Open original. Why: the source
-  calendar remains authoritative for connected events in the first version.
-- A sheet remains attached when another tool hotkey opens Planner. Account sign-in
-  shows browser progress, cancellation and actionable error text. Closing the main
-  window ends polling. Why: navigation and closing must not lose drafts or leave
-  hidden network work running.
-- Validation errors belong to their editor and disappear with it. Moving Start
-  keeps the event duration, and All day preserves its prior times of day. Notes
-  and day counts have explicit accessibility labels. Why: correction and date
-  changes must not contaminate another editor or silently discard entered times.
-- A registered build asks the user to select a calendar provider and sign in. Native
-  client settings are advanced setup; an unregistered build exposes that setup
-  honestly. Why: owner registration is a packaging responsibility, not a repeated
-  task for every account holder.
-- Planner/To-do visibility or a retained new-task draft defers update restart and restore.
-  Backups continue to capture saved data. Why: protecting edits must not pause all
-  backup synchronization while someone keeps their calendar open.
-- No additional motion is introduced; native focus, keyboard shortcuts, sheets
-  and accessibility labels remain. Why: repeated editing should stay immediate
-  under Reduce Motion as well as ordinary settings.
-
-Offscreen synthetic fixtures cover empty/populated tasks, the month/day calendar,
-connect and event editors, at 820 and 980pt in both appearances, plus calendar
-visibility-limit feedback in both appearances. Measured metadata contrast is 6.62:1 on the light surface; white selected-date
-labels on the shared blue fill are 5.59:1. Separate Codex and Claude Opus 5.5 reviews
-inspected layouts and data/backup contracts. The Claude review led to repairs in
-token backup behavior, editor errors, date editing, accessibility and packaging
-configuration discovery. Real OAuth, system permissions, VoiceOver, physical keyboard/focus and
-compositor appearance require acceptance on the one installed application. The
-priority of a unified calendar over separate provider windows remains a product
-hypothesis to revisit after ordinary use.
+Tasks opens in Hover and can detach into its own panel. Calendar opens
+the daily view in Hover. Both tools keep the existing local archive.
+The old combined window, month grid and editor sheets have been removed.
+See the Tasks list and inline Calendar sections for current interactions.
 
 ## Notify history — 2026-12-19
 
@@ -1702,17 +1656,17 @@ Later query parts that start a key-name word add to a partial match; parts of th
 - The island and detached panel share one monochrome list. Draw a 0.5 pt
   separator between top-level tasks, starting at the title. Leave room
   to drag the window between rows. Keep the row background clear.
-- Put the 13 pt title beside the completion circle. Use the second line
-  for an 11.5 pt status or step count when available. Otherwise the title
-  can use both lines. Hover brightens only the title text. Keyboard
-  focus uses a solid underline when the pointer is elsewhere.
-- Review rows show “Готово” and up to three lines of the requested check.
-  Clicking the title reveals longer text in place. The task stays open
-  until the user confirms it with the circle. Hover brightens and enlarges
-  the circle within a fixed hit target.
-- Click the title to read the full instruction, project, source and recent
-  updates. Steps align with the title. Further levels indent by 14 pt.
-  Add a step, Move to project and an optional source link follow the steps.
+- Set the 13 pt semibold title beside the completion circle. The second
+  line holds the 11.5 pt status and the project selector. Omit missing fields.
+  A plain title can use both lines. Hover brightens the title and keyboard
+  focus underlines it. The folder and project name highlight together.
+- Use English status labels. “Ready for review” keeps the task open until
+  the user confirms it with the circle. Hover enlarges the circle inside
+  a fixed hit target.
+- Click the title to reveal the instruction, source, recent updates and steps.
+  An unassigned task reveals an outline folder to choose a project.
+  Further step levels indent by 14 pt. The plus button below the steps
+  adds a step. A source link appears alongside it when available.
   Right-click to rename or edit status. Return saves and Escape cancels.
 - Hover previews show the full text without shifting the list. The island
   uses its opaque charcoal bubble. The detached panel uses a native tooltip.
@@ -2366,15 +2320,14 @@ remain shared-app acceptance.
 
 ## Dash · 2026-12-26
 
-The board is the result. Use the native title bar for window controls so
-the author's composition has the entire content area. Start at the author's
+Let each dashboard fit its metrics. Give the key value, unit and time
+range priority. Use a chart to show a trend or comparison. At narrow
+widths, stack the chart and values without shrinking the labels.
+Keep window controls in the native title bar. Start at the author's
 width and fit the measured height on the selected display. Keep the top
 edge steady when details open and respect manual resizing. The compact
 picker retains the muted island surface, 12 pt titles, 10 pt context and a
-small outward arrow for documents. Keep the remove target separate.
-In Tasks the open action sits directly under the status and stays available
-in History. The neighboring menu changes the link. Keep the attach action
-inside the expanded row for tasks without a board.
+small outward arrow for HTML dashboards. Keep the remove target separate.
 
 ## First-launch onboarding — 2026-11-21, redesigned 2026-11-22
 

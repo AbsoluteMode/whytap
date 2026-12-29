@@ -1,7 +1,7 @@
 import Foundation
 
 /// JSON at the application-control boundary. No raw preferences or credentials.
-public enum AppControlValue: Codable, Equatable {
+public enum AppControlValue: Codable, Equatable, Sendable {
     case string(String), bool(Bool), int(Int), object([String: AppControlValue]), array([AppControlValue]), null
     /// A fractional number (live levels of `drop_live`). Whole numbers decode as `int`.
     case double(Double)

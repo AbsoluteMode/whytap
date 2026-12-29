@@ -106,7 +106,6 @@ public enum PlannerTodoFile {
         ]
         // Only tasks that have details carry the key, so plain tasks read as before.
         if let details = node.details { row["details"] = detailsValue(details) }
-        if let id = node.dashID { row["dashID"] = .string(id) }
         return row
     }
 
@@ -224,7 +223,7 @@ public enum PlannerTodoFile {
                                 (try? JSONSerialization.data(withJSONObject: object)).flatMap {
                                     try? JSONDecoder().decode(TodoDetails.self, from: $0)
                                 }
-                            }, project: row["project"] as? String, dashID: row["dashID"] as? String)
+                            }, project: row["project"] as? String)
         }
     }
 
@@ -241,7 +240,6 @@ public enum PlannerTodoFile {
         else if previous?.completedAt != node.completedAt { row["completedAt"] = node.completedAt!.timeIntervalSinceReferenceDate }
         if let parent = node.parentID { row["parentID"] = parent.uuidString } else { row.removeValue(forKey: "parentID") }
         row["project"] = node.project
-        row["dashID"] = node.dashID
         if let status = node.status { row["status"] = status } else { row.removeValue(forKey: "status") }
         // Unchanged details keep their stored object, with its exact numbers.
         if previous?.details != node.details {
@@ -284,7 +282,6 @@ public enum PlannerTodoFile {
             var completedAt: Date?
             var parentID: UUID?
             var project: String?
-            var dashID: String?
             var status: String?
             var details: TodoDetails?
         }
@@ -317,8 +314,7 @@ public enum PlannerTodoFile {
               archive.tasks.allSatisfy({ $0.project.map(names.contains) ?? true }) else { return false }
         let nodes = archive.tasks.map {
             TodoNode(id: $0.id, title: $0.title, completed: $0.completed, createdAt: $0.createdAt,
-                     completedAt: $0.completedAt, parentID: $0.parentID, status: $0.status, details: $0.details,
-                     project: $0.project, dashID: $0.dashID)
+                     completedAt: $0.completedAt, parentID: $0.parentID, status: $0.status, details: $0.details, project: $0.project)
         }
         guard TodoTree.isValid(nodes) else { return false }
         return archive.tasks.allSatisfy {

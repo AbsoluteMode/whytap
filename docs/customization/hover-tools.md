@@ -34,7 +34,7 @@ All paths below start at `Sources/Sidekey/`.
 | Tool list, switches, move actions and bindings | `Settings/Features/HoverFeatureView.swift` |
 | App services and hotkey dispatch | `AppDelegate.swift` (`onToolHotkeyActivated`) |
 | Feature hotkey labels and hints | `Hotkeys/HotkeysSettingsView.swift`, `HelpWindowController.swift` |
-| Inline Tasks and daily Calendar | `Planner/TodoHoverView.swift`, `Planner/CalendarHoverView.swift`, `Planner/CalendarConnectView.swift` |
+| Inline Tasks and daily Calendar | `Planner/TodoHoverView.swift`, `Planner/CalendarHoverView.swift`, `Planner/CalendarConnectionFlow.swift` |
 
 ## Tool contract
 

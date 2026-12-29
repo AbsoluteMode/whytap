@@ -41,12 +41,17 @@
 ## Get started
 
 <p align="center">
-<a href="https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-dmg-phone.svg"><img src="docs/assets/readme/edge/install-dmg-wide.svg" width="50%" alt="Download the DMG. Open it and drag Whytap to Applications."></picture></a><a href="docs/install.md#install-with-homebrew"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-brew-phone.svg"><img src="docs/assets/readme/edge/install-brew-wide.svg" width="50%" alt="Homebrew installation command"></picture></a><br>
+<a href="https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-dmg-phone.svg"><img src="docs/assets/readme/edge/install-dmg-wide.svg" width="50%" alt="Download the DMG. Open it and drag Whytap to Applications."></picture></a><a href="docs/install.md#install-with-homebrew"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-brew-phone.svg"><img src="docs/assets/readme/edge/install-brew-wide.svg" width="50%" alt="Homebrew installation command"></picture></a>
+</p>
+
+```sh
+brew install absolutemode/tap/whytap
+```
+
 <picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/start-phone.svg">
   <img src="docs/assets/readme/edge/start-wide.svg" width="100%" alt="Set up speech. Choose API keys for a provider or On this Mac to work offline on Apple Silicon. Allow access. Enable Keyboard control to insert text and Microphone to record your voice. Try Drop. Click a text field. Hold Space while you speak, then release to insert your words.">
 </picture>
-</p>
 
 <details>
 <summary>More setup options</summary>

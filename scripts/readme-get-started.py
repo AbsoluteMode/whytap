@@ -241,7 +241,9 @@ def files():
     boundary = text.index("\n## ", heading)
     start = text.index("\n\n", heading, boundary) + 2
     end = text.index("<details>", start, boundary)
-    block = '<p align="center">\n' + "".join(links) + "<br>\n" + image + "\n</p>"
+    buttons = '<p align="center">\n' + "".join(links) + "\n</p>"
+    command = "```sh\nbrew install absolutemode/tap/whytap\n```"
+    block = "\n\n".join((buttons, command, image))
     yield path, text[:start] + block + "\n\n" + text[end:]
 
 

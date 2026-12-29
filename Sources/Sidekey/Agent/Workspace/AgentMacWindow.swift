@@ -91,7 +91,18 @@ actor AgentMacWindow {
         self.window = window
         self.display = display
         windowFrame = frame
-        var lines = [String](), nodes = [window], visited = Set<AXUIElement>()
+        var lines = [String]()
+        try visitVisibleText(in: window) { _, line in
+            let words = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !words.isEmpty, words != lines.last { lines.append(String(words.prefix(4000))) }
+        }
+        guard let last = focusedWindow(), CFEqual(window, last) else { throw AgentMacAccess.changed }
+        return .init(app: app, title: string(window, kAXTitleAttribute, limit: 280),
+                     text: AgentMacAccess.Page.shortened(lines.joined(separator: "\n")))
+    }
+
+    private func visitVisibleText(in window: AXUIElement, _ visit: (AXUIElement, String) -> Void) throws {
+        var nodes = [window], visited = Set<AXUIElement>()
         let limit = ContinuousClock.now.advanced(by: .milliseconds(500))
         while let node = nodes.popLast(), visited.count < 1500, ContinuousClock.now < limit {
             try Task.checkCancellation()
@@ -105,17 +116,37 @@ actor AgentMacWindow {
             guard !protected(node), ![kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role) else { continue }
             if role == kAXStaticTextRole {
                 guard visible(node), let line = read(node, kAXValueAttribute) as? String else { continue }
-                let words = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !words.isEmpty, words != lines.last { lines.append(String(words.prefix(4000))) }
+                visit(node, line)
                 continue
             }
             let children = read(node, kAXVisibleChildrenAttribute) as? [AXUIElement]
                 ?? read(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
             nodes += children.prefix(400).reversed()
         }
-        guard let last = focusedWindow(), CFEqual(window, last) else { throw AgentMacAccess.changed }
-        return .init(app: app, title: string(window, kAXTitleAttribute, limit: 280),
-                     text: AgentMacAccess.Page.shortened(lines.joined(separator: "\n")))
+    }
+
+    // WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
+    /// An empty composer by itself says nothing about a submission. Look
+    /// for the exact text outside it in the original window and document.
+    private func submittedTextLocation(_ text: String) throws -> CGPoint? {
+        let expected = LiveMacTyping.plain(text)
+        guard issued, !expected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let window, let field = controls["caret"], let original = field.value,
+              LiveMacTyping.plain(original).isEmpty else { return nil }
+        func clearedEditor() -> CGRect? {
+            guard holds(field), windowChange(window) == nil, visible(field.node),
+                  let now = read(field.node, kAXValueAttribute) as? String,
+                  LiveMacTyping.plain(now).isEmpty else { return nil }
+            return frame(field.node)
+        }
+        guard let editor = clearedEditor() else { return nil }
+        var location: CGPoint?
+        try visitVisibleText(in: window) { node, line in
+            guard LiveMacTyping.plain(line) == expected,
+                  let rect = frame(node), !rect.intersects(editor) else { return }
+            location = CGPoint(x: rect.midX, y: rect.midY)
+        }
+        return clearedEditor() == editor ? location : nil
     }
 
     private func scan(match: String?, text: Bool, display: CGRect?, pointerOnly: Bool = false,
@@ -250,9 +281,10 @@ actor AgentMacWindow {
         }
         let view = display.map { bounds in
             LiveMacView(bounds: bounds, target: { [self] point in try await reviewTarget(point) },
-                        caret: controls["caret"].map { .init(role: $0.role, label: $0.name, identifier: $0.identifier, draft: $0.value) },
+                        caret: controls["caret"].map(reviewField),
                         focusField: { [self] point in try await focusField(point) },
                         insert: { [self] value, beforeReturn in try await insertAtCaret(value, beforeReturn: beforeReturn) },
+                        submittedTextLocation: { [self] text in try? await submittedTextLocation(text) },
                         controlsAfterMiss: { [self] in try await controlsAfterMiss() },
                         navigate: { [self] input, recheck in try await point(input, recheck: recheck) },
                         feedback: { [self] in await readFeedback() }) { [self] input in
@@ -650,10 +682,16 @@ actor AgentMacWindow {
         throw AgentWorkError.issue("no_focus", "No editable field at that point. Nothing was typed.")
     }
 
+    private func reviewField(_ field: Target) -> LiveMacIntent.Target {
+        let search = field.role == kAXTextFieldRole && string(field.node, kAXSubroleAttribute) == "AXSearchField"
+        return .init(role: search ? "AXSearchField" : field.role, label: field.name,
+                     identifier: field.identifier, draft: field.value)
+    }
+
     // WHY: .project-docs/decisions/2026-12-29-live-computer-feedback.md
     /// No synthetic click, no Return. Rebind the one-use caret only after
     /// the *same* empty editor has acquired focus in the original window.
-    private func focusField(_ input: LiveMacPointer) async throws {
+    private func focusField(_ input: LiveMacPointer) async throws -> LiveMacIntent.Target {
         guard editing == nil, !issued, let top = await LiveMacPointer.target(at: input.point, pid: app.pid)
         else { throw AgentMacAccess.missedTarget }
         let current = try shownWindow(input.point, allowSettling: false).window
@@ -687,8 +725,10 @@ actor AgentMacWindow {
         observedFocus = field
         focusedValue = old
         selection = selectedRange(field)
-        controls["caret"] = Target(node: field, role: role, name: name(field), identifier: target.identifier,
-                                   value: old, actions: available(field, role: role), rect: frame(field), typed: typed)
+        let bound = Target(node: field, role: role, name: name(field), identifier: target.identifier,
+                           value: old, actions: available(field, role: role), rect: frame(field), typed: typed)
+        controls["caret"] = bound
+        return reviewField(bound)
     }
 
     // A page may publish its updated AX value on the next event loop turn.

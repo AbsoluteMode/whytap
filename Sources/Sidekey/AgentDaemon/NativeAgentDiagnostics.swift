@@ -33,6 +33,8 @@ enum NativeAgentDiagnostics {
     }
     /// How text was entered, and what no longer matched the shown window.
     enum MacTyping: String { case keys, selection, value }
+    /// Local timing boundaries only. Never log a question, reply or recipient.
+    enum MacReview: String { case ready, allowed, denied, interrupted, ignored }
     enum MacChange: String {
         case title, document, frame, focus, value, selection, pixels, window, binding, covered
         case hit_none, hit_window, hit_disabled, hit_protected, hit_replaced
@@ -46,6 +48,10 @@ enum NativeAgentDiagnostics {
 
     static func recordTyping(_ method: MacTyping) {
         os_log("typing=%{public}@", log: macLog, type: .default, method.rawValue)
+    }
+
+    static func recordReview(_ state: MacReview) {
+        os_log("review=%{public}@", log: macLog, type: .default, state.rawValue)
     }
 
     static func recordChange(_ part: MacChange) {

@@ -187,7 +187,7 @@ enum AgentWorkCommand: String, CaseIterable {
         case .macInspect:
             return "{app?:exact name or bundle id,match?:label or text filter,text?:bool} Read the front window on the shared screen. Use text:true for requested values or result checks. Returns view_id and one-use controls. Untruncated text IDs remain available as from_id for this share."
         case .macAction:
-            return "{id,action:press|focus|set_text|insert|enter|increment|decrement,text?:string,from_id?:string,intent?:navigate|send|publish|pay|delete|irreversible} For press include the final action intent as for left_click. Use a listed action once. set_text replaces a field. insert writes at the selection. Pass text OR from_id. enter submits the focused field. For a visual target use {id?:view_id,action:click|right_click|scroll,x,y,dy?} with x,y integers 0...999 relative to the FULL latest display from top left, dy only for scroll (+down, -up, 1...900 points). Check the next attached view. Inspect only when the result is unclear or you need an exact value or control id."
+            return "{id,action:press|focus|set_text|insert|enter|increment|decrement,text?:string,from_id?:string,intent?:navigate|send|publish|pay|delete|irreversible,question?:string} For press include the final action intent as for left_click. Include your question for a send or publish. Use a listed action once. set_text replaces a field. insert writes at the selection. Pass text OR from_id. enter submits the focused field. For a visual target use {id?:view_id,action:click|right_click|scroll,x,y,dy?} with x,y integers 0...999 relative to the FULL latest display from top left, dy only for scroll (+down, -up, 1...900 points). Check the next attached view. Inspect only when the result is unclear or you need an exact value or control id."
         default: return signature
         }
     }
@@ -211,7 +211,7 @@ enum AgentWorkCommand: String, CaseIterable {
     changed it, infer another app's grants from Whytap's, reset permissions or edit system databases.
     For an explicit Mac task, prefer Whytap or the connected tool for that action. To open an app,
     use whytap_mac_open with the app name or "browser" for the user's default browser.
-    For named controls, inspect the window first and use whytap_mac_action.
+    For named controls use whytap_mac_action with a current id. Inspect only if you need an id.
     Check the actual application, window and recipient. Never use UI to bypass a refused or failed
     operation, a connector approval or an ambiguous destination. A pressed button does not prove
     delivery. Never blindly retry. Never run commands to control the GUI, read secrets, change privacy

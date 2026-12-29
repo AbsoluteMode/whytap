@@ -160,6 +160,33 @@ final class LiveSpeedTests: XCTestCase {
         XCTAssertEqual(LiveMacIntent.decision(action: "text_pc", intent: .publish, target: nil), .publish)
     }
 
+    func testMessageCoordinatesAndQuestionAreReviewMetadataOnly() throws {
+        let base: [String: Any] = ["text": "Actual text", "submit": "send", "question": "Send to Alex?"]
+        func parse(_ extras: [String: Any]) -> NativeAgentToolCall {
+            LiveMacCommand.normalize(.init(id: "call", name: "text_pc", arguments: base.merging(extras) { _, b in b }))
+        }
+        for bad: [String: Any] in [["x": -1, "y": 3], ["x": 500], ["y": 100], ["x": 3, "y": 1000],
+                                  ["x": 3.7, "y": 5], ["x": true, "y": 5], ["x": 5, "y": "5"],
+                                  ["submit": "none", "x": 15, "y": 20], ["enter": false], ["question": true]] {
+            XCTAssertEqual(parse(bad).name, "text_pc", "\(bad)")
+        }
+        XCTAssertNil(parse(["x": -1, "y": -1]).macField)
+        let pending = parse(["x": 10, "y": 999])
+        XCTAssertEqual(pending.macField?.x, 10)
+        XCTAssertEqual(pending.macField?.y, 999)
+        XCTAssertEqual(pending.macQuestion, "Send to Alex?")
+        let input = try XCTUnwrap(pending.arguments["arguments"] as? [String: Any])
+        XCTAssertEqual(Set(input.keys), ["action", "text", "enter"])
+        XCTAssertEqual(input["text"] as? String, "Actual text")
+        let press = LiveMacCommand.normalize(.init(id: "native", name: "whytap", arguments: [
+            "operation": "whytap_mac_action",
+            "arguments": #"{"id":"send","action":"press","intent":"send","question":"Send it?"}"#
+        ]))
+        XCTAssertEqual(press.macQuestion, "Send it?")
+        XCTAssertEqual(press.arguments["arguments"] as? [String: String],
+                       ["id": "send", "action": "press", "intent": "send"])
+    }
+
     // MARK: Computer Use between requests
 
     private let editor = AgentMacAccess.App(pid: 500, bundle: "test.fixture", name: "Editor")

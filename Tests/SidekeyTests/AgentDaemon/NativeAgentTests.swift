@@ -969,6 +969,7 @@ final class NativeAgentTests: XCTestCase {
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(shape), as: UTF8.self).contains("PRIVATE"))
         XCTAssertNil(NativeAgentDiagnostics.MacAction(rawValue: "PRIVATE"))
         XCTAssertNil(NativeAgentDiagnostics.MacOutcome(rawValue: "PRIVATE"))
+        XCTAssertNil(NativeAgentDiagnostics.MacReview(rawValue: "PRIVATE"))
     }
 
     func testDiagnosticsPairNativeToolIDsWithoutLoggingTheirValues() {

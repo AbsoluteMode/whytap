@@ -3,6 +3,9 @@ import Foundation
 struct NativeAgentToolCall {
     let id: String
     let name: String
+    // Live review metadata is never part of the text sent to another app.
+    var macQuestion: String? = nil
+    var macField: (x: Int, y: Int)? = nil
     var macIntent: LiveMacIntent? = nil
     let arguments: [String: Any]
 }

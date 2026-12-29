@@ -250,8 +250,11 @@ Keep answer shortcuts off until release. Present approval controls beside
 the transcript. The decision stays in the card and clears promptly.
 Use two rows. The first shows the app icon when available, a short
 English label and a chevron if there are details. Clicking anywhere on
-this row reveals the details below the controls. The second row has
-two equal buttons, Deny and Allow. Use a quiet gray fill and a light
+this row reveals the details below the controls. For a spoken send
+or publication, include the destination and a draft preview when
+available. Show the Agent's question in the second row. Keep it visible
+when the microphone pauses. For typed requests use two equal buttons,
+Deny and Allow. Use a quiet gray fill and a light
 fill with no outlines except for keyboard focus. Hold Option to replace
 the labels with ⌥N and ⌥Y without moving or resizing the buttons.
 Animate the rim when voice confirmation is ready. Reduce Motion keeps

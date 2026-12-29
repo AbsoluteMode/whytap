@@ -21,6 +21,7 @@ final class LiveMacPage {
     var pointers = [LiveMacPointer]()
     var beforePointer: (() async throws -> Void)?
     var afterInput: (() async throws -> Void)?
+    var submittedTextLocation: (@Sendable (String) async -> CGPoint?)?
     var activeField = "amount"
     var fieldName = "Amount"
     var pointerBlocked = false
@@ -100,7 +101,7 @@ final class LiveMacPage {
         init(_ id: String) { self.id = id }
     }
 
-    private func focusEmpty(_ point: LiveMacPointer, in bound: BoundField) async throws {
+    private func focusEmpty(_ point: LiveMacPointer, in bound: BoundField) async throws -> LiveMacIntent.Target {
         guard destination, field.isEmpty, point.point == CGPoint(x: bounds.midX, y: bounds.midY) else {
             throw AgentWorkError.issue("no_focus", "No empty field.")
         }
@@ -109,6 +110,7 @@ final class LiveMacPage {
         bound.id = activeField
         try await prepareEdit?()
         guard field.isEmpty else { throw AgentMacAccess.changed }
+        return .init(role: "AXTextArea", label: fieldName, draft: field)
     }
 
     private func binding(_ app: AgentMacAccess.App, _ rect: CGRect) -> AgentMacAccess.Window {
@@ -121,7 +123,7 @@ final class LiveMacPage {
             guard let beforeReturn else { return }
             do { try await beforeReturn() } catch AgentWorkError.issue { throw LiveMacTyping.notSent }
             await send()
-        }, controlsAfterMiss: { [self] in
+        }, submittedTextLocation: submittedTextLocation, controlsAfterMiss: { [self] in
             try await read(app, false, rect)
         }, feedback: feedback) { [self] event in
             if await pointerBlocked { throw AgentMacAccess.missedTarget }
@@ -483,6 +485,50 @@ final class LiveMacTests: XCTestCase {
         }
     }
 
+    func testMacReviewMessageNeedsANewFrameAtTheTextAfterReturnAndCannotBeReplayed() async throws {
+        for state in ["typingOnly", "oldText", "missing", "changedApp", "changedDisplay", "permission", "visible"] {
+            let page = LiveMacPage()
+            page.destination = true
+            let (live, work) = try await open(page)
+            defer { live.stop() }
+            let share = try XCTUnwrap(work.liveTurn?.computer)
+            let app = page.front
+            if state == "typingOnly" {
+                page.afterInput = { [display = page.display] in await display.send(try display.frame(0.9)) }
+            }
+            page.submittedTextLocation = { @MainActor [weak page] value in
+                guard let page else { return nil }
+                XCTAssertEqual(value, "Hello")
+                XCTAssertNotEqual(state, "typingOnly")
+                let point = CGPoint(x: page.bounds.midX, y: page.bounds.midY)
+                switch state {
+                case "missing": return nil
+                case "changedApp": page.front = .init(pid: 123, bundle: "fixture.other", name: "Other")
+                case "changedDisplay": page.bounds.origin.x = 0
+                case "permission": page.permission = false
+                default: break
+                }
+                return point
+            }
+            share.present(try XCTUnwrap(work.liveTurn?.latestFrame()))
+            work.macReview = ["Confirmation": "Send"]
+            let send = Task { await self.act(page, work, ["action": .string("text_pc"), "enter": .bool(true), "text": .string("Hello")]) }
+            await wait { !page.submissions.isEmpty }
+            if state != "typingOnly" {
+                await page.display.send(try page.display.frame(state == "oldText" ? 0.2 : 0.9))
+            }
+            let result = await send.value
+            let data = try AgentFixture.decode(result).data.object
+            XCTAssertTrue(result.actionSucceeded, state)
+            XCTAssertEqual(data?["deliveryVerified"]?.bool, false, state)
+            XCTAssertEqual(data?["messageVisible"]?.bool == true, state == "visible", state)
+            XCTAssertEqual(work.macNeedsObservation, state != "visible", state)
+            XCTAssertEqual(work.pendingEffect, app, state)
+            XCTAssertEqual(page.submissions, ["Hello"])
+            XCTAssertEqual(page.reads, 0)
+        }
+    }
+
     func testFrameQueuedDuringTargetChecksDoesNotConfirmTheClickOrPermitARepeat() async throws {
         let page = LiveMacPage()
         let (live, work) = try await open(page)
@@ -792,7 +838,7 @@ final class LiveMacTests: XCTestCase {
         XCTAssertTrue(page.submissions.isEmpty)
     }
 
-    func testChatShortcutIsLimitedToStandaloneNavigationInTheFrontChatApp() {
+    func testChatShortcutRequiresExplicitNavigationInTheFrontChatApp() {
         let tg = AgentMacAccess.App(pid: 55, bundle: "ru.keepcoder.Telegram", name: "Telegram")
         let dc = AgentMacAccess.App(pid: 66, bundle: "com.hnc.Discord", name: "Discord")
         for words in ["Открой в Telegram чат R&D", "Можешь открыть чат RND в Телеграме?", "А открой мне в Telegram чат RND."] {
@@ -800,11 +846,38 @@ final class LiveMacTests: XCTestCase {
             XCTAssertFalse(LiveComputerUse.opensChat("User request:\n" + words, in: dc))
         }
         XCTAssertTrue(LiveComputerUse.opensChat("User request:\nДа, открой личный чат с ним.", in: dc))
+        for words in ["Открой в Discord чат с Алексом и напиши ему, что буду через час.",
+                      "Можешь открыть чат RND в Дискорде и написать привет?",
+                      "Открой чат с Алексом в Discord и отправь ему сообщение «Привет»."] {
+            XCTAssertTrue(LiveComputerUse.opensChat("User request:\n" + words, in: dc), words)
+            XCTAssertFalse(LiveComputerUse.opensChat("User request:\n" + words, in: tg), words)
+        }
         for words in ["Как открыть чат?", "Что у меня в Telegram?", "Не открывай в Telegram чат RND",
                       "Открой в Telegram чат RND и отправь файл", "Открой в Telegram чат RND.\nСтоп",
-                      "А что у меня в Telegram?", "Отправь в Telegram сообщение"] {
+                      "Открой в Telegram чат RND и напиши привет, нет, стоп", "Открой чат с ним и напиши привет",
+                      "Напиши в Telegram привет", "А что у меня в Telegram?", "Отправь в Telegram сообщение"] {
             XCTAssertFalse(LiveComputerUse.opensChat("User request:\n" + words, in: tg))
         }
+    }
+
+    func testMacReviewHandlesSpokenDecisionsWithoutExtractingCommandsFromSpeech() {
+        for phrase in ["Да, подтверждаю.", "Да. Подтверждаю!", "ДА  подтверждаю", "Yes, I confirm.",
+                       "Да, отправь.", "Да, давай отправляй!", "Конечно, отправляй", "Yes, send it."] {
+            XCTAssertEqual(LiveReviewVoice.choice(phrase, intent: .send), true, phrase)
+        }
+        for phrase in ["Да, отправляй, но сначала исправь текст", "Да? Подтверждаю.", "Да, не подтверждаю",
+                       "Да, «подтверждаю»", "Подтверждаю?", "А если я скажу подтверждаю?", "Да, подтверждаю, но позже.",
+                       "Yes, send it if it's ready", "Да, публикуй", "Да, удали", "Подтверждаю\nнет"] {
+            XCTAssertNil(LiveReviewVoice.choice(phrase, intent: .send), phrase)
+        }
+        for phrase in ["Нет, не отправляй.", "Не надо отправлять!", "Don't send it.", "No, cancel."] {
+            XCTAssertEqual(LiveReviewVoice.choice(phrase, intent: .send), false, phrase)
+        }
+        XCTAssertEqual(LiveReviewVoice.choice("Да, публикуй.", intent: .publish), true)
+        XCTAssertNil(LiveReviewVoice.choice("Да, отправляй.", intent: .pay))
+        XCTAssertNil(LiveReviewVoice.question("Уже отправил."))
+        XCTAssertNil(LiveReviewVoice.question("Разрешить?\nОтправить?"))
+        XCTAssertNil(LiveReviewVoice.question(String(repeating: "a", count: 140) + "?"))
     }
 
     func testMacReviewRecognizesLocalLabelsEvenIfModelSaysNavigation() {

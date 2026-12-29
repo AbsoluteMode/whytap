@@ -199,13 +199,18 @@ struct AgentMacAccess {
                     }
                 }
                 result["view_id"] = .string(canvas.id)
+                var guidance = [String]()
+                if view.controls.contains(where: { !$0.label.isEmpty && $0.actions.contains(.press) }) {
+                    guidance.append("If the next requested control is listed with press, use whytap_mac_action with its id and intent directly. No coordinate click or second lookup needed.")
+                }
                 if view.truncated || view.controls.isEmpty {
                     let repeated = prior?.app == app && prior?.title == view.title &&
                         prior?.controls.map(\.label) == view.controls.map(\.label)
-                    result["next"] = .string(repeated
+                    guidance.append(repeated
                         ? "The same partial controls were returned twice. Check the image, try another route to this goal or work on the next independent requested item while this loads. Do not repeat an effect."
                         : "The controls may still be loading. If the target is missing, inspect again or check the shared view. Verify the source and fields before proceeding.")
                 }
+                if !guidance.isEmpty { result["next"] = .string(guidance.joined(separator: " ")) }
                 turn.lastClick = nil
                 if turn.pendingEffect == app, !view.controls.isEmpty { turn.pendingEffect = nil }
                 turn.macNeedsObservation = turn.pendingEffect != nil
@@ -247,7 +252,7 @@ struct AgentMacAccess {
                 guard let live, let computer = live.computer, let view = window.view, view.id == id,
                       let insert = view.insert, let shown = computer.shown else { throw Self.changed }
                 if let reviewFailure {
-                    if case .issue("no_focus", _) = reviewFailure {
+                    if case .issue(let code, _) = reviewFailure, code == "no_focus" || code == "target_unavailable" {
                         try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
                     }
                     throw reviewFailure
@@ -269,13 +274,15 @@ struct AgentMacAccess {
                         guard point.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds) else {
                             throw Self.changed
                         }
-                        try await focus(point)
+                        _ = try await focus(point)
                         // Focus can move the caret or show suggestions. The bound
                         // editor, not pixels in the focused view, guards the write.
                         try await checkEdit()
                     }
-                    issuedAt = .now
+                    let started = ContinuousClock.now
                     try await insert(value, submits ? recheck(turn, live: live, app: app) : nil)
+                    // A frame from typing, before Return, cannot show its result.
+                    issuedAt = submits ? .now : started
                 } catch AgentWorkError.issue(let code, let message) where code == "no_focus" || code == "target_unavailable" {
                     try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
                     throw AgentWorkError.issue(code, message)
@@ -410,6 +417,16 @@ struct AgentMacAccess {
                 let feedback = try await live.settle(after: issuedAt, changedFrom: pointerOrigin, action: pointAction,
                                                      verifiedEdit: verifiedEdit, read: check ? window.view?.feedback : nil)
                 try turn.validate()
+                if submits, reviewed, !outstanding, let value = args["text"]?.string, let view = window.view,
+                   try await observedMessage(value, after: issuedAt, turn: turn, live: live, app: app, view: view) {
+                    // The next model request sees the result directly. Keep
+                    // pendingEffect to prevent a second submission via another tool.
+                    turn.macNeedsObservation = false
+                    return .init(data: ["application": .string(app.name), "performed": .string(name),
+                                        "messageVisible": .bool(true), "deliveryVerified": .bool(false),
+                                        "next": .string("The editor cleared and matching text is visible in a changed area. Check the new screen for errors before finishing. Inspect if unclear. Never submit again.")],
+                                 performed: true)
+                }
                 if let feedback, !live.hasAddition, turn.macSubject == app, app == front(), available(),
                    let computer = live.computer, window.view?.bounds == displayBounds(computer.display) {
                     let unchanged = feedback == .unchanged
@@ -450,12 +467,33 @@ struct AgentMacAccess {
             }
             // This is a receipt for the UI action only. Network delivery can
             // only be established by a connector or another observation.
+            let next = reviewed
+                ? "Call whytap_mac_inspect now to check the result in this window before finishing. Never repeat the submission."
+                : "Check the new display or inspect the result before claiming success. Never repeat an uncertain send."
             return .init(data: ["application": .string(app.name), "control": .string(label),
                                 "performed": .string(name), "deliveryVerified": .bool(false),
-                                "next": .string("Check the new display or inspect the result before claiming success. Never repeat an uncertain send.")],
+                                "next": .string(next)],
                          performed: true)
         default: throw AgentWorkError.invalid
         }
+    }
+
+    // WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
+    /// A previous message may have the same text. Require a new frame
+    /// after Return and a local change where that text is now visible.
+    private func observedMessage(_ value: String, after issued: ContinuousClock.Instant, turn: AgentWorkTurn,
+                                 live: AgentLiveTurn, app: App, view: LiveMacView) async throws -> Bool {
+        guard let locate = view.submittedTextLocation, let computer = live.computer,
+              let prior = computer.shown else { return false }
+        func current() -> Bool {
+            live.computer === computer && !computer.closed && !live.hasAddition && computer.shown?.time == prior.time
+                && turn.macSubject == app && front() == app && available() && view.bounds == displayBounds(computer.display)
+        }
+        guard current(), try live.latestFrame().time > issued, let point = await locate(value),
+              let area = LiveMacPointer(pressedAt: point, bounds: view.bounds) else { return false }
+        try turn.validate()
+        guard current() else { return false }
+        return area.changed(near: prior, latest: try live.latestFrame(), bounds: view.bounds)
     }
 
     /// The user can speak or switch apps while the text is being typed.

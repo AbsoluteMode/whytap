@@ -491,12 +491,15 @@ final class NativeAgentProvider: CLIProvider {
             }
             if let answer {
                 try work.validate()
-                // Preserve the actual app name for follow-ups. Only a verified
-                // foreground transition can finish silently.
+                // Preserve the app name for follow-ups. Only a verified
+                // transition into Computer Use earns a visible checklist row.
                 let event: AgentSSEEvent
                 switch answer {
-                case .foreground(let text):
+                case .foreground(let text, let verifiedComputerApp):
                     try? conversation.append(user: prompt, assistant: text, directory: directory)
+                    if let verifiedComputerApp {
+                        continuation.yield(.taskSteps([.init(title: "Computer Use · \(verifiedComputerApp)", state: .done)]))
+                    }
                     event = .actionCompleted
                 case .notice(let text):
                     try? conversation.append(user: prompt, assistant: text, directory: directory)

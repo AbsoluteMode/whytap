@@ -1057,6 +1057,12 @@ final class AgentController: ObservableObject {
     // A held command uses the normal Agent ring and transcript. A follow-up
     // during execution must not replace the current task's progress or answer.
     func displayLiveInput(_ phase: AgentLiveSession.Phase) {
+        if let islandAgentFlow, islandAgentFlow.computerStandby != (phase == .standby) {
+            islandAgentFlow.computerStandby = phase == .standby
+            if phase == .standby {
+                os_log("live_computer standby", log: Self.log, type: .default)
+            }
+        }
         guard liveTurn == nil, !textInputActive, let liveSession else { return }
         if case .problem(let message) = phase {
             islandAgentFlow?.sttFailed(message: message, keepingAnswer: responseStore.streamCompleted)
@@ -1717,14 +1723,17 @@ final class AgentController: ObservableObject {
                 os_log("live_close source=gesture outcome=ignored", log: Self.log, type: .default)
                 return
             }
-            if source == .island || source == .answerShortcut,
-               let liveTurn, liveSession.job == liveTurn, responseStore.showsOnlySavedLiveAnswers {
+            // A finished reply has no authority over the next phrase or
+            // the verified window. Escape still cancels an executing job.
+            let waiting = liveSession.phase == .standby && liveTurn == nil && liveSession.job == nil
+            if source == .island || source == .answerShortcut || (source == .escape && waiting),
+               responseStore.showsOnlySavedLiveAnswers {
                 os_log("live_close source=%{public}@ outcome=dismiss", log: Self.log, type: .default, source.rawValue)
                 dismissLiveCards(Set(responseStore.liveCards.map(\.id)))
                 return
             }
         }
-        if liveTurn != nil {
+        if liveTurn != nil || liveSession?.active == true {
             os_log("live_close source=%{public}@ outcome=cancel", log: Self.log, type: .default, source.rawValue)
         }
         // A Live permission may have opened a history row before the

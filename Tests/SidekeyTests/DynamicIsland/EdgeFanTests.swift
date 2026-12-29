@@ -644,6 +644,14 @@ final class EdgeFanTests: XCTestCase {
         XCTAssertEqual(current?.fan?.showsAnswerEscape, true)
         XCTAssertEqual(current?.fan?.symbol(highlighted: false), "xmark")
         XCTAssertEqual(current?.fan?.symbol(highlighted: true), "xmark")
+        flow.computerStandby = true
+        try await settle()
+        XCTAssertEqual(current?.fan?.showsFullRing, true)
+        XCTAssertNil(current?.fan?.symbol(highlighted: false))
+        XCTAssertEqual(current?.fan?.symbol(highlighted: true), "xmark")
+        XCTAssertNil(current?.fan?.voice)
+        flow.computerStandby = false
+        try await settle()
         state.hotkeyRecordingActive = true
         try await settle()
         XCTAssertEqual(current?.fan?.showsAnswerEscape, false)

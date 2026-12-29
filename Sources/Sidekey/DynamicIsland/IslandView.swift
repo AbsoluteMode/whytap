@@ -574,6 +574,7 @@ struct IslandView: View {
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: tools ? nil : inputMode, drawerActivity: tools ? inputMode : nil,
                                          activeAnswer: working && canShareAnswer, closesAnswer: standaloneAnswer,
+                                         computerStandby: agentFlow.computerStandby && inputMode == nil && !tools && !request,
                                          showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
                                          recordingPaused: appState.meetingRecordingPaused,

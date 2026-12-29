@@ -15,6 +15,8 @@ final class AskResponseStore: ObservableObject {
     /// The running request's plan, kept beside its answer.
     @Published private(set) var taskSteps: [AgentTaskStep] = []
     private(set) var answerTurnID: String?
+    /// A local identity for pointer presses, including replies without a provider turn ID.
+    private(set) var closeButtonID = UUID()
     @Published private(set) var liveCards: [LiveAnswerCard] = []
     /// The submitted request for this answer, copied with the card when a later turn starts.
     @Published private(set) var chatTitle: String?
@@ -439,6 +441,7 @@ final class AskResponseStore: ObservableObject {
     /// action authority, permission queues or a nested registry.
     private func showAnswer(from source: AskResponseStore) {
         answerTurnID = source.answerTurnID
+        closeButtonID = source.closeButtonID
         summary = source.summary
         streamingText = source.streamingText
         blocks = source.blocks
@@ -490,12 +493,32 @@ final class AskResponseStore: ObservableObject {
         restoreLiveAnswers()
     }
 
+    /// Completed text turns and errors can be visible without a saved Live card.
+    var standaloneCloseID: UUID? {
+        guard showsPendingAnswer, displayedPermission == nil, approvalFeedback == nil,
+              streamCompleted || status == .failed else { return nil }
+        return closeButtonID
+    }
+
+    /// Resolve the press again on release. A new answer, a streaming preview
+    /// or a permission prompt may have taken the same space in the meantime.
+    func dismissAnswer(_ id: UUID) {
+        guard displayedPermission == nil, approvalFeedback == nil else { return }
+        if let card = visibleLiveCards.first(where: { $0.content.closeButtonID == id }) {
+            dismissLiveCards([card.id])
+        } else if id == standaloneCloseID {
+            liveCards = visibleLiveCards
+            restoreLiveAnswers()
+        }
+    }
+
     func restoreLiveAnswers() {
         reset(keepingLiveCards: true)
         if let latest = liveCards.last { showAnswer(from: latest.content) }
     }
 
     func reset(keepingLiveCards: Bool = false) {
+        closeButtonID = UUID()
         if !keepingLiveCards && !liveCards.isEmpty { liveCards = [] }
         answerTurnID = nil
         clearApprovalFeedback()

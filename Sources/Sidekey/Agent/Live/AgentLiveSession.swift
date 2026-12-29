@@ -192,7 +192,7 @@ final class AgentLiveSession: ObservableObject {
             AgentSettingsStore.shared.$computerUse.combineLatest(AgentSettingsStore.shared.$allowActions)
                 .dropFirst().sink { [weak self] enabled, actions in
                     guard let self, automaticShare != nil, !enabled || !actions else { return }
-                    screen.stop(.changed)
+                    screen.stop(.changed, reason: .policy)
                 }.store(in: &watchers)
         }
         screen.route = { [weak controller] in controller?.liveScreenRoute }
@@ -266,7 +266,7 @@ final class AgentLiveSession: ObservableObject {
     }
 
     private func endContext() {
-        stop()
+        stop(reason: .context)
         if let store = owner?.responseStore, !store.liveCards.isEmpty { store.reset() }
     }
 
@@ -524,7 +524,7 @@ final class AgentLiveSession: ObservableObject {
             seal(take)
         }
         take.recognized = text
-        if Self.isStop(text) { stop(); return }
+        if Self.isStop(text) { stop(reason: .voice); return }
         guard take.share == screen.identity else {
             draining.removeAll { $0 === take }
             deliverTranscripts()
@@ -750,23 +750,25 @@ final class AgentLiveSession: ObservableObject {
         computerSilence = nil
     }
 
-    private func leaveComputer() {
+    private func leaveComputer(_ reason: LiveScreen.End) {
         guard automaticShare != nil, job == nil else { return }
         leavingComputer = true
         defer { leavingComputer = false }
-        screen.stop()
+        screen.stop(reason: reason)
     }
 
     /// Only while nothing runs and nobody speaks. The time counts from the
     /// last word or answer. No request is made while it passes.
     private func keepComputer() {
         guard job == nil, !typing, !speaking, let share = automaticShare else { restartSilence(); return }
-        guard computerStays, allowsAutomaticControl, screen.foreground() == computerApp else { leaveComputer(); return }
+        guard computerStays else { leaveComputer(.oneShot); return }
+        guard allowsAutomaticControl else { leaveComputer(.policy); return }
+        guard screen.foreground() == computerApp else { leaveComputer(.foreground); return }
         guard computerSilence == nil else { return }
         computerSilence = Task { [weak self, limit = ports.computerSilence] in
             do { try await Task.sleep(for: limit) } catch { return }
             guard let self, !Task.isCancelled, automaticShare == share, job == nil, !speaking, !typing else { return }
-            leaveComputer()
+            leaveComputer(.timeout)
             rest()
         }
     }
@@ -785,13 +787,13 @@ final class AgentLiveSession: ObservableObject {
         leavingComputer = true
         screen.recheck()
         leavingComputer = false
-        if automaticShare != nil, snapshot.app != computerApp { leaveComputer() }
+        if automaticShare != nil, snapshot.app != computerApp { leaveComputer(.foreground) }
         return automaticShare == nil ? .init(share: nil, frames: [], app: snapshot.app) : snapshot
     }
 
     /// The composer reads the selection itself and starts its own request.
     func endStandby() {
-        if phase == .standby { stop() }
+        if phase == .standby { stop(reason: .composer) }
     }
 
     func toggleScreen() {
@@ -816,7 +818,7 @@ final class AgentLiveSession: ObservableObject {
     /// so a noise or a partial transcript cannot submit over a typed correction.
     func beginTyping() {
         guard active, !typing else { return }
-        leaveComputer()
+        leaveComputer(.composer)
         interrupt()
         typing = true
         releaseInput()
@@ -953,7 +955,7 @@ final class AgentLiveSession: ObservableObject {
         gate.reset()
     }
 
-    func stop() {
+    func stop(reason: LiveScreen.End = .session) {
         let prior = job
         job = nil
         session = nil
@@ -966,7 +968,7 @@ final class AgentLiveSession: ObservableObject {
         let closeComposer = typing
         typing = false
         releaseInput()
-        screen.stop()
+        screen.stop(reason: reason)
         if closeComposer, owner?.isTextComposerOpen == true { owner?.cancelAgentFlowFromIsland() }
         previous = nil
         interrupted = nil

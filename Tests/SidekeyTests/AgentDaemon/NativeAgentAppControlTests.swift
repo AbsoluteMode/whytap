@@ -2498,12 +2498,83 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveComputerLaunchKeepsTheVerifiedWindowAfterReleaseAndClosingTheAnswer() async throws {
+        enum Close: CaseIterable { case island, shortcut, escape }
+        for close in Close.allCases {
+            try await withDefaultBrowser { page, workspace in
+                let gesture = LiveGestureFixture(), shortcut = LiveShortcut(), escape = LiveShortcut()
+                let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+                let request = "Включи Computer Use и зайди в браузер."
+                try await withLiveConversation("Какой был последний запрос?", objects: workspace,
+                    script: [final("Предыдущий ответ."), final("Вижу вкладку.")],
+                    screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture,
+                    flow: flow, close: shortcut, escape: escape) { mic, live, controller in
+                    let store = controller.responseStore
+                    await waitFor { live.job == nil && store.currentLiveCard != nil }
+                    gesture.up?()
+                    await waitFor { !live.active }
+                    mic.next = request
+                    gesture.snapshot()
+                    gesture.down?()
+                    await waitFor { live.phase == .listening }
+                    mic.begin()
+                    mic.end()
+                    await waitFor { page.display.sink != nil }
+                    gesture.up?()
+                    await waitFor { !live.held && mic.output == nil && live.phase == .working }
+                    XCTAssertTrue(store.taskSteps.isEmpty, "A foreground change alone is not proof")
+                    await page.display.send(try page.display.frame(0.3))
+                    await waitFor { live.phase == .standby && live.job == nil }
+                    let share = try XCTUnwrap(live.screen.computer)
+                    XCTAssertNil(share.initialApp)
+                    XCTAssertTrue(flow.computerStandby)
+                    XCTAssertEqual(store.taskSteps, [.init(title: "Computer Use · Chosen Browser", state: .done)])
+                    XCTAssertEqual(store.visibleLiveCards.map(\.content.chatTitle), [request])
+                    XCTAssertEqual(try liveImageCounts(), [0])
+                    XCTAssertTrue(flow.answerControlsActive)
+                    switch close {
+                    case .island: controller.cancelAgentFlowFromIsland()
+                    case .shortcut: try shortcut.press()
+                    case .escape: try escape.press()
+                    }
+                    XCTAssertFalse(flow.answerPanelVisible)
+                    XCTAssertTrue(store.visibleLiveCards.isEmpty)
+                    XCTAssertEqual(live.phase, .standby, "\(close)")
+                    XCTAssertTrue(flow.computerStandby)
+                    XCTAssertTrue(live.screen.computer === share)
+                    XCTAssertNil(mic.output)
+                    mic.next = "Что ты видишь?"
+                    gesture.snapshot()
+                    gesture.down?()
+                    await waitFor { live.phase == .listening }
+                    XCTAssertFalse(flow.computerStandby)
+                    await page.display.send(try page.display.frame(0.6))
+                    mic.begin()
+                    mic.end()
+                    await waitFor { live.job == nil && store.streamingText == "Вижу вкладку." }
+                    XCTAssertEqual(try liveImageCounts(), [0, 1])
+                    XCTAssertEqual(page.display.starts, 1)
+                    XCTAssertTrue(live.screen.computer === share)
+                    gesture.up?()
+                    await waitFor { flow.computerStandby }
+                    page.front = .init(pid: 412, bundle: "fixture.other", name: "Other")
+                    live.frontAppChanged()
+                    XCTAssertFalse(flow.computerStandby)
+                    XCTAssertFalse(live.active)
+                    XCTAssertEqual(page.display.stops, 1)
+                    XCTAssertEqual(store.streamingText, "Вижу вкладку.")
+                }
+            }
+        }
+    }
+
     func testLiveComputerLaunchDoesNotShareABackgroundApp() async throws {
         try await withDefaultBrowser(activate: false) { page, workspace in
             try await withLiveConversation("Enter Computer Use and open the browser.", objects: workspace,
                 script: [final("Unexpected")], screen: page.display.screen(), automatic: true) { _, live, controller in
                 await waitFor { live.job == nil && !controller.responseStore.streamingText.isEmpty }
                 XCTAssertTrue(controller.responseStore.streamingText.contains("did not come to the front"))
+                XCTAssertTrue(controller.responseStore.taskSteps.isEmpty)
                 XCTAssertNil(live.screen.computer)
                 XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
             }

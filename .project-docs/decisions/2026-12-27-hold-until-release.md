@@ -90,6 +90,13 @@ even a direct presence check look unanswered.
   a cancellation without opening another microphone. Ignore that event
   after release. Closing earlier replies leaves the active task intact.
   Escape still stops work while the answer owns it.
+- Give each completed card its own close button on hover. Recheck the local
+  card ID on release so the first click cannot affect a replacement or a
+  review. Keep the same microphone and any pending task.
+- An explicit local launch into Computer Use can finish before the Orb
+  has visibly moved. Show one checklist step once the window is verified.
+  Keep the resting blue ring visible while waiting for more speech.
+  Closing answers in standby leaves the original screen timeout running.
 - Drive the Orb from the Live mic. Computer Use keeps its blue tint.
   The visible transcript shows [the current phrase](2026-12-28-agent-live-speed.md).
   It never serves as an instruction.

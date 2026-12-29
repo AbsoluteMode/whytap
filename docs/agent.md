@@ -211,8 +211,8 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   passes on any remaining words once. The Orb keeps moving while the Agent
   works, even beside an earlier reply or a checklist. You can close an
   earlier reply with **⌥Q** by default and let the next task finish.
-  The session ends when the work is done. Use the voice shortcut again
-  to resume the conversation.
+  When the task finishes, a blue resting ring means Computer Use is ready
+  for a follow-up in the same app. Use the voice shortcut again to speak.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
 
@@ -230,7 +230,9 @@ Each text reply shows the words you spoke or typed above it. A long
 request takes up to three lines. Hover over it to read the full text.
 A new answer replaces the previous text, even while you keep talking. A
 screenshot, a draft, links or a card you clicked stays beside the next
-answer. Say “Hide the first answer” or “Hide both cards” to clear them.
+answer. Hover over a completed answer and click **×** in its upper right
+corner to close just that card. The other card, microphone and current task
+keep their state. You can also say “Hide the first answer” or “Hide both cards”.
 If you finish a sentence while the answer is already on its way, the Agent
 answers again only if your last words change something. Whytap handles these explicit card
 requests locally. A corrected answer can replace an earlier one. Closing
@@ -260,7 +262,9 @@ asks for access during a request, grant it and try the request again.
 using the app's name. The Agent can bring it forward and check its window in
 one step. Simply asking to open an app does not start screen sharing.
 If you say “Use Computer Use and open the browser”, Whytap can open
-and check its window locally. Keep holding and say what to do there.
+and check its window locally. A completed checklist row shows the verified
+app, for example **Computer Use · Dia**. Keep holding or press again to
+say what to do there. Closing the answer leaves the blue ring in place.
 The Agent knows which app is in front when you speak.
 With instructions open in one app, say “Help me do this in the browser”. It
 keeps the text of the window it leaves and works through the steps. It asks

@@ -3585,6 +3585,10 @@ A Shot, draft, links or an opened card stays beside that one answer.
 LiveAnswerCard.staysBesideNext holds this rule. Each saved card retains its own selection and request.
 Each card keeps its submitted display text in AskResponseStore.chatTitle.
 The three-line request header and its full-text tooltip use that snapshot.
+Each completed card retains its local close button ID when it moves. The
+non-activating panel registers that target only on hover or keyboard focus.
+AskResponseStore rechecks visibility and identity before dismissing a
+single result. A preview or approval has no such button.
 The rolling transcript, selected text and model instructions stay out of it.
 LiveCardContext samples visibility in AppKit
 and passes temporary references after the stable prompt. Only IDs offered
@@ -3601,7 +3605,11 @@ the conversation ID, object scope, tool results and additional utterances.
 A correction disarms stale tool proposals. An automatic share stays for
 follow-ups in the same app. It ends on stop, another front app, typing or
 60 seconds of silence (Ports.computerSilence). With the key up the session
-waits in the standby phase without a microphone. A single Shot or screen
+waits in the standby phase without a microphone. IslandAgentFlowStore
+keeps the resting Edge ring visible even when the reply closes. An
+explicit local launch into Computer Use shows one checklist step after
+the first frame and window binding agree. No model call is needed.
+A single Shot or screen
 read ends its share with the answer. Further gestures can resume the same
 text conversation and editable objects after that.
 NativeAgentTurnMemo saves a failed Live request for the next one. A request

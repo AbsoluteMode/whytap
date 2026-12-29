@@ -76,6 +76,8 @@ final class IslandAgentFlowStore: ObservableObject {
     /// share one wing, so consumers that care about ownership must not key off
     /// `wing == .acting` alone.
     @Published private(set) var agentActing = false
+    /// A verified window is ready for a follow-up. Neither mic nor job is open.
+    @Published var computerStandby = false
     @Published private(set) var activityLabel: String = ""
     private(set) var recordingProviderBrand: TranscriptionProviderBrand?
 

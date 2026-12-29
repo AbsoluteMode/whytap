@@ -92,7 +92,7 @@ brew install absolutemode/tap/whytap
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/panel-plugins-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/panel-plugins-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/panel-plugins-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/panel-plugins-wide.svg" width="92%" align="absmiddle" alt="Connect your agent · MCP setup">
+  <img src="docs/assets/readme/edge/panel-plugins-wide.svg" width="92%" align="absmiddle" alt="Control Whytap with your AI agent · Local MCP · stdio">
 </picture></summary>
 <p></p>
 

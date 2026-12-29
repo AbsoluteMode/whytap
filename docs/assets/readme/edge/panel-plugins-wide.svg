@@ -40,5 +40,5 @@
   <path class="violet" d="M3 7Q8 5 8 0M5-6.3H10"/>
 </g></g>
 </g>
-<text x="78" y="38" font-size="17" text-anchor="start" class="title">Connect your agent</text><text x="657" y="37" font-size="14" text-anchor="end" class="note">MCP setup</text>
+<text x="78" y="38" font-size="17" text-anchor="start" class="title">Control Whytap with your AI agent</text><text x="657" y="37" font-size="14" text-anchor="end" class="note">Local MCP · stdio</text>
 </svg>

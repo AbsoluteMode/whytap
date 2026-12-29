@@ -160,10 +160,11 @@ def emit(name, content, directory=ROOT / ART):
         path.write_text(content)
 
 
-def disclosure(key, title, detail):
+def disclosure(key, title, detail, *, phone_labels=None):
     name = f"panel-{key}"
-    for layout in ("wide", "phone"):
-        emit(f"{name}-{layout}", bar(key, title, detail, layout == "phone"))
+    emit(f"{name}-wide", bar(key, title, detail, compact=False))
+    phone_title, phone_detail = phone_labels or (title, detail)
+    emit(f"{name}-phone", bar(key, phone_title, phone_detail, compact=True))
     # A bare image becomes a link on GitHub. Keep the whole picture inside
     # summary so pointer and keyboard activation toggle the native details.
     sources = "\n".join(f'  <source media="{media}" srcset="{ART}/{name}-{layout}.svg" width="{width}%">'

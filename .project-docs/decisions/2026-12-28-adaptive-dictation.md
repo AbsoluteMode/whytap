@@ -12,6 +12,9 @@ sources:
     reference: Sources/Sidekey/AdaptiveDictation/AdaptiveFieldReader.swift
     confirmed_at: 2026-12-29
   - type: user-confirmed
+    reference: On 2026-12-29 the user chose to count the corrected term across different recognition errors for Vocab and keep source-specific counts for Replace.
+    confirmed_at: 2026-12-29
+  - type: user-confirmed
     reference: On 2026-12-29 the user chose to count repeated manual word substitutions independently of unchanged text or spelling and offer Vocab first, then Replace if corrections continue after acceptance.
     confirmed_at: 2026-12-29
   - type: user-confirmed
@@ -99,7 +102,7 @@ takes became a Filler suggestion, including common pronouns and negations, and
 
   | Suggestion | Takes with the fix | Left as it was, at most |
   |---|---|---|
-  | Vocab | 2 | not counted |
+  | Vocab, same submitted term | 2 | not counted |
   | Replace, same pair after saving the Vocab term | 3 | not counted |
   | Filler, one or two words the user deletes | 2 | 25 % of edited takes |
   | Filler, made-up closing sentence, up to 6 words | 2 | 10 % of all takes |
@@ -154,15 +157,20 @@ takes became a Filler suggestion, including common pronouns and negations, and
   ambiguous. Check ambiguity only on the final text, since an unfinished
   edit can still become clear. A large cut (over six words) or a cut alongside
   a separate insertion gives no Filler evidence.
-- **Count the pair.** For a single word corrected to another word,
+- **Separate the counters.** For a single word corrected to another word,
   compare the verified paste with the text submitted in that field. Keep
   unchanged words and abbreviations out of the pair. A recurring change
   to an unfamiliar spelling can be intentional, even if the two words
   sound different. Spelling checks, prefixes, endings and the transcript
-  before Smart cannot disqualify this pair. Unrelated source words leading
-  to the same target accumulate separately. An unchanged occurrence
-  neither advances nor discounts a pair. An actual fired replacement
-  that the user reverses still contributes to removal of that rule.
+  before Smart cannot disqualify this pair. A recognizer may miss the same
+  term differently every time. Vocab counts the submitted spelling once
+  per submission across all such edits. It ignores case and preserves
+  accents, matching the vocabulary store. Replace needs the same source
+  as well because its rule will rewrite that source. Unchanged occurrences
+  do not affect either count. Reversing an applied replacement still
+  contributes to removal of that rule. Earlier Vocab counters store only
+  pair digests, so counting by term starts fresh without changing saved
+  lists, declined offers or Replace evidence.
 - **Longer changes.** Require a sound match for a multi-word correction.
   When several words changed together, keep only the uniquely closest
   matching part and ignore the remainder. Skip ambiguous rewrites.
@@ -175,11 +183,14 @@ takes became a Filler suggestion, including common pronouns and negations, and
 
 ## What we tested
 
+Tests cover distinct recognition errors corrected to the same word, two
+corrections within a single message, and independent counts for Replace
+after acceptance. The figures below describe earlier versions of the rules.
+
 A local replay of 343 recorded submissions included 65 edits. Five instances
 of the same one-word change resulted in a Vocab offer after two and a Replace
 offer after three more, with simulated approval of the Vocab offer. The
 recordings only supply the two texts. Replay cannot verify live editor events.
-The figures below describe earlier versions of the rules.
 
 The local evaluation used a read-only sample of dictation history.
 Only aggregate results are included here.

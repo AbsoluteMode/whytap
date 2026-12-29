@@ -1873,11 +1873,12 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   AdaptiveEditDiff groups each change between unchanged words or paste
   boundaries. Only final comparisons require all optimal alignments to
   agree on those words. AdaptiveDictationRules skips moves and ambiguous
-  rewrites. Each normalized pair of pasted and submitted words counts
-  once per submission, regardless of the raw transcript, spelling, sound
-  or unchanged neighbours. Multi-word corrections still require a sound
-  match. Two corrections offer the submitted term for Vocab. Once saved,
-  three new corrections of the same pair offer Replace. A full list offers
+  rewrites. Single-word corrections count regardless of the raw
+  transcript, spelling, sound or unchanged neighbours. Multi-word
+  corrections still require a sound match. Vocab counts the corrected
+  term once per submission, ignoring case. Two submissions can trigger
+  an offer even if the pasted words differed. Once the term is in Vocab,
+  three new corrections of one source and target offer Replace. A full list offers
   the Vocab editor. A route unable to use the term skips the Vocab prompt.
   Only Filler uses counts of words left unchanged.
   AdaptiveDictationLedger counts them (salted hashes and day numbers in

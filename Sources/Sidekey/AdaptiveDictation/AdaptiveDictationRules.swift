@@ -211,16 +211,18 @@ enum AdaptiveDictationRules {
         if hunk.removed.count != 1 || hunk.inserted.count != 1 {
             guard AdaptiveSound.alike(heard, wanted) else { note("sub.rewrite"); return nil }
         }
-        let pair = heardKey + "|" + wantedKey
         if lists.vocabulary.contains(where: { $0.caseInsensitiveCompare(wanted) == .orderedSame }) {
             let rule = DropReplacement(heard: heard, wanted: wanted)
             guard DropReplacementStore.validate(rule, against: lists.replacements) == .added else { return nil }
+            let pair = heardKey + "|" + wantedKey
             return AdaptiveCandidate(suggestion: .replaceAdd(rule), bar: .replace, countKey: "afterVocab|" + pair)
         }
 
-        // Distinct keys keep pre-Vocab corrections out of Replace, including
-        // counts from earlier versions that pooled unrelated source words.
-        let vocabKey = "pair|" + pair
+        // Vocab teaches the submitted spelling regardless of how it was
+        // misheard. Match the store's case-insensitive comparison and keep
+        // accents distinct. Older pair counts cannot identify this target.
+        // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+        let vocabKey = "vocabTarget|" + wanted.folding(options: .caseInsensitive, locale: nil)
         guard let account = take.speechAccount else { note("sub.noVocabRoute"); return nil }
         let transport = VocabularyTransport.realtime(for: account)
         // Parakeet's final pass needs at least three non-space characters.

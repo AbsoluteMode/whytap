@@ -44,10 +44,9 @@ final class AdaptiveDictationRulesTests: XCTestCase {
 
     // MARK: - Vocab first
 
-    func testSimilarSourcesDoNotPoolByTargetForVocab() {
+    func testDifferentEndingsOfASourceCountTowardOneVocabTerm() {
         XCTAssertEqual(send("Позвони клоду завтра", "Позвони Claude завтра"), [])
-        XCTAssertEqual(send("Попроси клода проверить", "Попроси Claude проверить"), [])
-        XCTAssertEqual(send("Напиши клоду", "Напиши Claude"), [.vocabAdd(term: "Claude")])
+        XCTAssertEqual(send("Попроси клода проверить", "Попроси Claude проверить"), [.vocabAdd(term: "Claude")])
     }
 
     func testTwoCorrectionsSeparatedByUnchangedWordsCountIndependently() {
@@ -76,9 +75,9 @@ final class AdaptiveDictationRulesTests: XCTestCase {
         }
     }
 
-    func testSameTargetInDifferentPairsInOneMessageCountsOnceForEachPair() {
+    func testTwoDifferentSourcesForOneTargetInASingleSubmissionCountOnlyOnce() {
         XCTAssertEqual(send("Read storm and stream now", "Read satorama and satorama now"), [])
-        XCTAssertEqual(send("Stream", "satorama"), [.vocabAdd(term: "satorama")])
+        XCTAssertEqual(send("Lake", "satorama"), [.vocabAdd(term: "satorama")])
     }
 
     func testASavedSourceWordDoesNotTurnDifferentChangesIntoOneRemoval() {
@@ -94,11 +93,18 @@ final class AdaptiveDictationRulesTests: XCTestCase {
         XCTAssertEqual(send("draft", "résumé"), [.vocabAdd(term: "résumé")])
     }
 
-    func testChangedTargetOrSourceStartsItsOwnCount() {
+    func testDifferentTargetsKeepSeparateCountsWhileUnchangedUsesDoNotCount() {
         XCTAssertEqual(send("Try Storm XR", "Try satorama XR"), [])
-        XCTAssertEqual(send("Try Stream XR", "Try satorama XR"), [])
+        XCTAssertEqual(send("Try satorama XR", "Try satorama XR"), [])
         XCTAssertEqual(send("Try Storm XR", "Try aurora XR"), [])
+        XCTAssertEqual(send("Try Stream XR", "Try Satorama XR"), [.vocabAdd(term: "Satorama")])
         XCTAssertEqual(send("Storm", "aurora"), [.vocabAdd(term: "aurora")])
+    }
+
+    func testAccentDifferencesKeepSeparateVocabTargets() {
+        XCTAssertEqual(send("draft", "résumé"), [])
+        XCTAssertEqual(send("begin", "resume"), [])
+        XCTAssertEqual(send("document", "résumé"), [.vocabAdd(term: "résumé")])
     }
 
     func testJoinedSourceIsASeparateChangeFromTheWordBesideAnInitialism() {
@@ -140,11 +146,10 @@ final class AdaptiveDictationRulesTests: XCTestCase {
                        [.vocabAdd(term: "Claude Code"), .vocabAdd(term: "Supabase")])
     }
 
-    func testAnchoredTermWithPoorPhoneticMatchNeedsTheSamePairAcrossTakes() {
+    func testUnrelatedSourcesCanTeachTheSameLocalVocabTerm() {
         XCTAssertFalse(AdaptiveSound.alike("радуга", "Warp"))
         XCTAssertEqual(send("Открой радуга и радуга снова", "Открой Warp и Warp снова", account: .thisMac), [])
-        XCTAssertEqual(send("Запусти облако сейчас", "Запусти Warp сейчас", account: .thisMac), [])
-        XCTAssertEqual(send("Где радуга теперь", "Где Warp теперь", account: .thisMac), [.vocabAdd(term: "Warp")])
+        XCTAssertEqual(send("Запусти облако сейчас", "Запусти Warp сейчас", account: .thisMac), [.vocabAdd(term: "Warp")])
     }
 
     func testWholeWordNeedsNeitherPhoneticSimilarityNorUnchangedNeighbours() {

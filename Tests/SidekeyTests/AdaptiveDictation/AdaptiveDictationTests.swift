@@ -173,9 +173,9 @@ final class AdaptiveDictationTests: XCTestCase {
         XCTAssertNil(feature.saved)
     }
 
-    func testSamePairOffersVocabFirstThenOnlyFreshCorrectionsOfferReplace() async {
+    func testVocabGroupsByTargetThenReplaceNeedsThreeNewEditsOfOnePair() async {
         let feature = makeFeature()
-        await dictate(feature, "Storm.", "satorama", account: .thisMac)
+        await dictate(feature, "Cloud.", "satorama", account: .thisMac)
         XCTAssertNil(feature.question)
         await dictate(feature, "Try storm XR", "Try satorama XR", account: .thisMac)
         XCTAssertEqual(feature.question, .vocabAdd(term: "satorama"))
@@ -188,6 +188,8 @@ final class AdaptiveDictationTests: XCTestCase {
             await dictate(feature, "Read storm", "Read satorama", account: .thisMac)
             XCTAssertNil(feature.question)
         }
+        await dictate(feature, "Cloud", "satorama", account: .thisMac)
+        XCTAssertNil(feature.question)
         await dictate(feature, "Use storm XR", "Use satorama XR", account: .thisMac)
         let rule = DropReplacement(heard: "storm", wanted: "satorama")
         XCTAssertEqual(feature.question, .replaceAdd(rule))
@@ -217,6 +219,24 @@ final class AdaptiveDictationTests: XCTestCase {
     }
 
     // MARK: - Answers
+
+    func testExpiredVocabOfferRestartsTheTargetCountAcrossSources() async {
+        let feature = makeFeature()
+        await dictate(feature, "Stone", "satorama")
+        await dictate(feature, "Wind", "satorama")
+        XCTAssertEqual(feature.question, .vocabAdd(term: "satorama"))
+        later.run(AdaptiveDictation.questionSeconds)
+        await dictate(feature, "Stone", "satorama")
+        XCTAssertNil(feature.question)
+        await dictate(feature, "Rain", "satorama")
+        XCTAssertEqual(feature.question, .vocabAdd(term: "satorama"))
+        feature.answer(false)
+        await dictate(feature, "Light", "satorama")
+        await dictate(feature, "Fog", "satorama")
+        XCTAssertNil(feature.question)
+        XCTAssertTrue(vocabulary.isEmpty)
+        XCTAssertTrue(rules.isEmpty)
+    }
 
     func testAThirdCorrectionDoesNotQueueTheSameQuestionBehindItself() async {
         let feature = makeFeature()

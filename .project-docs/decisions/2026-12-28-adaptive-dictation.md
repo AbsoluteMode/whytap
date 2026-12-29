@@ -67,10 +67,19 @@ takes became a Filler suggestion, including common pronouns and negations, and
   English or Russian Send button in the same foreground app. The original
   field must also read blank twice at least 80 ms apart. The gesture expires
   after 1.5 s. Accessibility can report the first blank before the passive
-  event arrives, so allow 120 ms for that event. If Send takes focus, check
-  only the character count of the original editor. Clearing alone, leaving
-  the editor, losing access, field removal, a new take or the 2-minute limit
-  discards the observation. Apps that keep the text after sending may be missed.
+  event arrives, so allow 120 ms for that event. Sending can move focus
+  before the field clears. Only check the original editor's length and
+  metadata after focus moves. For Return require the same frontmost window
+  and reject focus on another editor before and after each count. A nonzero
+  length can only keep a pending gesture alive while the length matches the
+  last observed draft. Clearing alone, switching apps, losing access, field
+  removal, a new dictation or the 2-minute limit discards the observation.
+  Apps that replace the editor on send may still be missed.
+- **Keep the draft through a no-op Edit.** A second press can open voice
+  Edit without writing anything. Pause learning during that repeat. Resume
+  only if the original draft stayed intact, no send occurred, Edit reports
+  no change and a final check still sees exactly the same text in the same
+  focused editor. Keep the original deadline and vocabulary snapshot.
 - **Allow a one-word correction to pass through an empty field.** Deleting
   the only pasted word may leave punctuation or the surrounding draft.
   With no send signal, allow 1.5 seconds to start a new word in place.

@@ -2955,7 +2955,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastDropPartial = ""
         // `rememberDropTarget()` ran just before: the take's own target.
         dropLiveTake = dropLiveFeed.beginTake(target: autoPasteEngine.currentDropTarget().pid)
-        AdaptiveDictation.shared.takeStarted(targetPID: autoPasteEngine.currentDropTarget().pid)
+        AdaptiveDictation.shared.takeStarted(targetPID: autoPasteEngine.currentDropTarget().pid,
+                                               editingDraft: dropEdit.hasRepeat)
         let trace = DropTurnTrace()
         dropTurnTrace = trace
         dropActivity.begin(reason: "drop voice turn")
@@ -3799,8 +3800,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// without replaying the transcript or offering a late field write.
     /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
     private func finishRecordedEdit(_ context: DropEditSession.Context, transcript: String, app: String?) {
-        // A draft changed by voice is Edit's work, not the user's own fix.
-        AdaptiveDictation.shared.notDelivered()
+        // Edit may have opened and closed without writing anything.
+        AdaptiveDictation.shared.editFinished(unchanged: context.verifiedResult == nil &&
+            context.liveUnconfirmed == nil && !context.mayHavePosted && context.blockedEdit == nil)
         let raw = Self.streamingTranscriptIsEmpty(transcript)
             ? liveEdit?.interruptedSpeech ?? liveEdit?.appliedSpeech ?? context.liveSpeech : transcript
         let take = DropProcessingRetry(rawText: raw, targetApp: app, targetPID: context.target.recipient.pid,

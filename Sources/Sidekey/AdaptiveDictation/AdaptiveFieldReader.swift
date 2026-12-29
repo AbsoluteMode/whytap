@@ -38,9 +38,10 @@ protocol AdaptiveFieldAccess: AnyObject {
     /// same field is still focused but cannot be read now (an AX failure,
     /// changed security metadata, a field over the transfer bound).
     func read(_ handle: AdaptiveFieldHandle) -> AdaptiveFieldRead
-    /// Send can take keyboard focus. Check only the original editor's length
-    /// in the same frontmost app, without reading any text or selection.
-    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int?
+    /// Sending may take focus before the gesture arrives. Check only the
+    /// original editor's length, without reading any text or selection.
+    /// Only an identified Send click can skip the Return window check.
+    func countAfterSend(_ handle: AdaptiveFieldHandle, gesture: AdaptiveSendGesture?) -> Int?
     /// Tells when the field's value changes, when focus leaves it and when it
     /// goes away. Carries no text. nil when the app offers no notifications:
     /// the observation then polls.
@@ -54,7 +55,7 @@ protocol AdaptiveFieldAccess: AnyObject {
 
 extension AdaptiveFieldAccess {
     var lastRefusal: String? { nil }
-    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int? { nil }
+    func countAfterSend(_ handle: AdaptiveFieldHandle, gesture: AdaptiveSendGesture?) -> Int? { nil }
 }
 
 enum AdaptivePasteFocus { case confirmed, pending, lost, denied }
@@ -157,6 +158,8 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         /// block). Without it, the app element's metadata is asked.
         var secureInput: (() -> Bool)? = nil
         var appFocus: ((pid_t) -> AdaptiveAppFocus?)? = nil
+        /// Return can move focus to a non-editor in the same window.
+        var sendWindow: ((AdaptiveFieldHandle) -> Bool)? = nil
     }
 
     /// Electron answers `AXManualAccessibility`; Chromium browsers and other
@@ -287,7 +290,7 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         return .text(text, caret: caret)
     }
 
-    func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int? {
+    func countAfterSend(_ handle: AdaptiveFieldHandle, gesture: AdaptiveSendGesture?) -> Int? {
         guard let identity = handle.processIdentity, let captured = handle.capturedFacts else { return nil }
         let pid = handle.pid
         func sameApp() -> Bool {
@@ -299,7 +302,9 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
         func sameEditor() -> Bool {
             guard sameApp(), system.elementPID(handle.element) == pid else { return false }
             let facts = system.facts(handle.element, pid)
-            return facts == captured && AdaptiveFieldGate.allowsRead(facts) && sameApp()
+            guard facts == captured, AdaptiveFieldGate.allowsRead(facts) else { return false }
+            if gesture != .sendButton, system.sendWindow?(handle) != true { return false }
+            return sameApp()
         }
         guard sameEditor(), let count = system.characterCount(handle.element),
               (0...AdaptiveFieldLimits.maxFieldLength).contains(count), sameEditor() else { return nil }
@@ -484,7 +489,8 @@ extension AXAdaptiveFieldAccess.System {
             watch: { handle, onChange in AXAdaptiveFieldWatch(handle: handle, onChange: onChange) },
             focus: liveFocus,
             secureInput: { IsSecureEventInputEnabled() },
-            appFocus: liveAppFocus
+            appFocus: liveAppFocus,
+            sendWindow: liveSendWindow
         )
     }
 
@@ -523,6 +529,31 @@ extension AXAdaptiveFieldAccess.System {
               let focused = editor[0] as? Bool, CFGetTypeID(editor[1]) == AXUIElementGetTypeID() else { return nil }
         return AdaptiveAppFocus(element: element, window: app[2] as! AXUIElement,
                                 editorWindow: editor[1] as! AXUIElement, frontmost: true, focused: focused)
+    }
+
+    /// Do not attribute a Return from a different editor or window to this
+    /// one. Only role and window metadata are needed, never the new value.
+    private static func liveSendWindow(_ handle: AdaptiveFieldHandle) -> Bool {
+        func element(_ node: AXUIElement, _ name: String) -> AXUIElement? {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(node, name as CFString, &value) == .success,
+                  let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+            let result = value as! AXUIElement
+            AXUIElementSetMessagingTimeout(result, AXAdaptiveFieldAccess.messagingTimeout)
+            return result
+        }
+        let app = appElement(handle.pid)
+        guard let window = element(handle.element, kAXWindowAttribute),
+              let front = element(app, kAXFocusedWindowAttribute), CFEqual(window, front),
+              let focus = element(app, kAXFocusedUIElementAttribute) else { return false }
+        if CFEqual(focus, handle.element) { return true }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(focus, &pid) == .success, pid == handle.pid else { return false }
+        if CFEqual(focus, front) { return true }
+        guard let owner = element(focus, kAXWindowAttribute), CFEqual(owner, front),
+              let role = metadata(focus, kAXRoleAttribute as CFString).value,
+              !role.isEmpty, role != kAXUnknownRole else { return false }
+        return !AdaptiveFieldGate.textRoles.contains(role)
     }
 
     private static func appElement(_ pid: pid_t) -> AXUIElement {

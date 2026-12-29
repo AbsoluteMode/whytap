@@ -1861,7 +1861,11 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   on a recognized English or Russian Send button in the same foreground app.
   Submission requires two blank readings at least 80 ms apart. The gesture
   expires after 1.5 s and can arrive up to 120 ms after the first blank.
-  If Send takes focus, only the original editor's character count is checked.
+  If sending takes focus, only the original editor's character count and
+  metadata can confirm a clear. For Return the original window must stay
+  focused, with no other editor in focus. An Edit repeat pauses learning
+  on the identical draft. A no-op can resume it after rechecking the field,
+  with the original deadline and vocabulary snapshot.
   After deletion of a one-word paste, the user can start retyping within
   1.5 s in the same editor. Unchanged surrounding draft words must remain
   in place. A send gesture ends eligibility for this continuation.

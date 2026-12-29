@@ -96,8 +96,10 @@ final class AdaptiveDictation: ObservableObject {
 
     // MARK: - A take
 
-    func takeStarted(targetPID: pid_t?) {
+    func takeStarted(targetPID: pid_t?, editingDraft: Bool = false) {
         guard isEnabled else { return }
+        if editingDraft, vocabularyAtStart == deps.vocabulary.terms,
+           watcher.pauseForEdit(targetPID: targetPID) { return }
         watcher.takeStarted(targetPID: targetPID)
         vocabularyAtStart = deps.vocabulary.terms
     }
@@ -115,6 +117,11 @@ final class AdaptiveDictation: ObservableObject {
     func delivered(_ take: AdaptiveTake, handle: AdaptiveFieldHandle?) {
         guard isEnabled else { return }
         watcher.delivered(take, handle: handle)
+    }
+
+    func editFinished(unchanged: Bool) {
+        if unchanged, watcher.resumeAfterEdit() { return }
+        watcher.notDelivered()
     }
 
     func notDelivered() { watcher.notDelivered() }

@@ -72,6 +72,7 @@ final class AdaptiveTakeWatcher {
         var singleWordCount: Int?
         var retypedWord = false
         var countOnly = false
+        var editingDraft = false
 
         init(take: AdaptiveTake, handle: AdaptiveFieldHandle, startedAt: TimeInterval) {
             self.take = take
@@ -88,6 +89,26 @@ final class AdaptiveTakeWatcher {
     init(system: System) { self.system = system }
 
     var isWatching: Bool { watch != nil }
+
+    /// An accidental repeat can start Edit without changing the draft. Keep
+    /// the same subscription, expiry and baseline only while it stays intact.
+    /// WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+    func pauseForEdit(targetPID: pid_t?) -> Bool {
+        guard let watch, watch.handle.pid == targetPID, watch.first != nil,
+              !watch.editingDraft, watch.signal == nil, watch.gapStarted == nil,
+              !watch.countOnly else { return false }
+        watch.editingDraft = true
+        return true
+    }
+
+    func resumeAfterEdit() -> Bool {
+        guard let watch, watch.editingDraft else { return false }
+        // AX can omit value notifications. Recheck before manual edits count.
+        read(watch)
+        guard self.watch === watch else { return false }
+        watch.editingDraft = false
+        return true
+    }
 
     /// A new take discards the previous draft. Ask Electron and web apps to
     /// expose their fields before the paste.
@@ -195,7 +216,7 @@ final class AdaptiveTakeWatcher {
             }
         }
         if let signal = watch.signal, now - signal.time > Self.sendWindow {
-            if watch.gapStarted != nil { return end(.cleared) }
+            if watch.gapStarted != nil || watch.countOnly { return end(.cleared) }
             watch.signal = nil
         }
         defer {
@@ -207,19 +228,27 @@ final class AdaptiveTakeWatcher {
         }
         let reading = watch.countOnly ? AdaptiveFieldRead.focusLeft : system.fields.read(watch.handle)
         guard self.watch === watch else { return }
+        if watch.editingDraft {
+            guard gesture == nil, case .text(let text, _) = reading, let last = watch.last,
+                  last.utf8.elementsEqual(text.utf8) else { return end(.newTake) }
+            return
+        }
         switch reading {
         case .unreadable: return end(.unreadable)
         case .focusLeft:
-            // A Send button can take focus before the editor clears. Never
-            // follow focus or fetch additional text after that happens.
-            guard gesture == .sendButton || watch.signal?.gesture == .sendButton,
-                  let last = watch.last else { return end(.focusLeft) }
-            let count = system.fields.countAfterSendClick(watch.handle)
+            // A chat can blur its editor on Return, before either the clear
+            // or the passive key event reaches us. Never follow focus. Only
+            // the original editor's count can complete the two blank reads.
+            guard let last = watch.last, !watch.partialGap else { return end(.focusLeft) }
+            let action = watch.signal?.gesture ?? gesture
+            let count = system.fields.countAfterSend(watch.handle, gesture: action)
             guard self.watch === watch else { return }
             watch.countOnly = true
             if count == 0 { return gap(watch, at: now, gesture: gesture) }
-            guard watch.gapStarted == nil, count == last.utf16.count else { return end(.focusLeft) }
-            if gesture == .sendButton { watch.signal = (.sendButton, now) }
+            guard action != nil, watch.gapStarted == nil, count == last.utf16.count else {
+                return end(.focusLeft)
+            }
+            if let gesture, watch.signal == nil { watch.signal = (gesture, now) }
         case .text(let text, let caret):
             if watch.last != nil, text.isEmpty || text == "\n" {
                 if watch.partialGap && watch.singleWordCount != 1 { return end(.cleared) }

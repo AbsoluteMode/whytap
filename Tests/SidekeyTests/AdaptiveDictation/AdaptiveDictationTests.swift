@@ -14,7 +14,7 @@ final class AdaptiveDictationTests: XCTestCase {
         var monitorAvailable = true
         var send: (@MainActor (AdaptiveSendGesture) -> Void)?
         var length: Int?
-        func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int? { length }
+        func countAfterSend(_ handle: AdaptiveFieldHandle, gesture: AdaptiveSendGesture?) -> Int? { length }
         var capturable = true
         var focused = true
         /// What the field holds at each read; the last value repeats, nil is unreadable.
@@ -537,12 +537,114 @@ final class AdaptiveDictationTests: XCTestCase {
                 case "expired": now += 1.51
                 case "edited": field.reads = ["Open Supabase today."]; field.onChange?(.value)
                 case "restored": blank(); field.reads = ["Open Supabase today"]; field.onChange?(.value)
-                case "focus": field.focused = false; field.length = 0; field.onChange?(.focusLeft)
+                case "focus": field.focused = false; field.length = nil; field.onChange?(.focusLeft)
                 default: feature.takeStarted(targetPID: 42)
                 }
                 blank()
                 blank(after: 0.13)
             }
+            XCTAssertFalse(feature.isWatching, reason)
+            XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key), reason)
+        }
+    }
+
+    func testNoOpEditAndReturnThatBlursTheEditorStillOfferVocab() async {
+        let feature = makeFeature()
+        startDraft(feature)
+        await waitForPaste(feature)
+        feature.takeStarted(targetPID: 42, editingDraft: true)
+        field.reads = ["Open супабейс today"]
+        now += 2
+        field.onChange?(.value)
+        feature.editFinished(unchanged: true)
+        field.reads = ["Open Supabase today"]
+        field.send?(.enter)
+        blank()
+        blank(after: 0.09)
+        later.run(AdaptiveDictation.settleSeconds)
+        XCTAssertNotNil(defaults.data(forKey: AdaptiveDictationLedger.key))
+        XCTAssertNil(feature.question)
+
+        await editDraft(feature)
+        field.send?(.enter)
+        field.focused = false
+        field.length = 0
+        field.onChange?(.focusLeft)
+        let reads = field.readCount
+        XCTAssertTrue(feature.isWatching)
+        now += 0.09
+        field.onChange?(.value)
+        XCTAssertEqual(field.readCount, reads)
+        XCTAssertFalse(feature.isWatching)
+        later.run(AdaptiveDictation.settleSeconds)
+        XCTAssertEqual(feature.question, .vocabAdd(term: "Supabase"))
+    }
+
+    func testOnlyAnUntouchedEditOfTheSameDraftCanResume() async {
+        let feature = makeFeature()
+        for reason in ["different app", "changed", "silent change", "posted", "cleared", "focus", "send", "timeout", "failed"] {
+            await editDraft(feature)
+            feature.takeStarted(targetPID: reason == "different app" ? 43 : 42, editingDraft: true)
+            switch reason {
+            case "changed": field.reads = ["Open another draft"]; field.onChange?(.value)
+            case "silent change": field.reads = ["Open another draft"]
+            case "cleared": blank()
+            case "focus": field.focused = false; field.onChange?(.focusLeft)
+            case "send": field.send?(.enter)
+            case "timeout": now += 120; field.onChange?(.value)
+            case "failed": feature.notDelivered()
+            default: break
+            }
+            feature.editFinished(unchanged: reason != "posted")
+            XCTAssertFalse(feature.isWatching, reason)
+            field.send?(.enter)
+            blank()
+            blank(after: 0.09)
+            XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key), reason)
+        }
+    }
+
+    func testBlurredReturnCanArriveBeforeOrAfterTheFirstZeroCount() async {
+        for order in ["enter", "together", "before clear", "zero", "focused zero"] {
+            let feature = makeFeature()
+            await editDraft(feature)
+            if order == "enter" { field.send?(.enter) }
+            if order == "focused zero" { blank() }
+            field.focused = false
+            let delayedClear = order == "enter" || order == "before clear"
+            field.length = delayedClear ? "Open Supabase today".utf16.count : 0
+            if order == "together" || order == "before clear" {
+                field.send?(.enter)
+            } else { field.onChange?(.focusLeft) }
+            if delayedClear { field.length = 0; field.onChange?(.value) }
+            now += 0.05
+            if order == "zero" || order == "focused zero" { field.send?(.enter) }
+            XCTAssertTrue(feature.isWatching, order)
+            XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key), order)
+            now += 0.04
+            field.onChange?(.value)
+            XCTAssertFalse(feature.isWatching, order)
+            XCTAssertNotNil(defaults.data(forKey: AdaptiveDictationLedger.key), order)
+            feature.stop()
+            defaults.removeObject(forKey: AdaptiveDictationLedger.key)
+        }
+    }
+
+    func testBlurDoesNotProveReturnOrAFinalClear() async {
+        let feature = makeFeature()
+        for reason in ["no gesture", "late", "in another field", "changed count", "missing count", "restored", "expired"] {
+            await editDraft(feature)
+            if ["changed count", "missing count", "restored", "expired"].contains(reason) { field.send?(.enter) }
+            field.focused = false
+            field.length = reason == "in another field" ? "Open Supabase today".utf16.count : 0
+            if reason == "changed count" { field.length = 1 }
+            if reason == "expired" { now += 1.51 }
+            field.onChange?(.focusLeft)
+            now += 0.13
+            if reason == "late" || reason == "in another field" { field.send?(.enter) }
+            if reason == "missing count" { field.length = nil }
+            if reason == "restored" { field.length = "Open Supabase today".utf16.count }
+            field.onChange?(.value)
             XCTAssertFalse(feature.isWatching, reason)
             XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key), reason)
         }

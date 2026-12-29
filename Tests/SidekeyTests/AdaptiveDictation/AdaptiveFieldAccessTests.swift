@@ -21,6 +21,7 @@ final class AdaptiveFieldAccessTests: XCTestCase {
     private var duringTransfer: (() -> Void)?
     private var duringFacts: (() -> Void)?
     private var countedElements: [AXUIElement] = []
+    private var sameSendWindow = true
     private var selectionReads = 0
     private var requestedRanges: [CFRange] = []
     private var text = "Скачай Whytap с сайта"
@@ -95,7 +96,8 @@ final class AdaptiveFieldAccessTests: XCTestCase {
                 return true
             },
             processIdentity: { [unowned self] _ in identity },
-            watch: { _, _ in nil }
+            watch: { _, _ in nil },
+            sendWindow: { [unowned self] _ in sameSendWindow }
         ))
     }
 
@@ -256,11 +258,26 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         let handle = try XCTUnwrap(access.capture(pid: targetPID))
         focused = otherField
         XCTAssertEqual(access.read(handle), .focusLeft)
-        XCTAssertEqual(access.countAfterSendClick(handle), count)
+        XCTAssertEqual(access.countAfterSend(handle, gesture: .sendButton), count)
         count = 0
-        XCTAssertEqual(access.countAfterSendClick(handle), 0)
+        XCTAssertEqual(access.countAfterSend(handle, gesture: .sendButton), 0)
         XCTAssertEqual(countedElements.count, 2)
         XCTAssertTrue(countedElements.allSatisfy { CFEqual($0, field) })
+        XCTAssertTrue(requestedRanges.isEmpty)
+        XCTAssertEqual(selectionReads, 0)
+    }
+
+    func testReturnVerifiesTheSameWindowBeforeAndAfterTheCount() throws {
+        let access = access()
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        count = 0
+        XCTAssertEqual(access.countAfterSend(handle, gesture: .enter), 0)
+        sameSendWindow = false
+        XCTAssertNil(access.countAfterSend(handle, gesture: .enter))
+        XCTAssertEqual(countedElements.count, 1)
+        sameSendWindow = true
+        duringLength = { [unowned self] in sameSendWindow = false }
+        XCTAssertNil(access.countAfterSend(handle, gesture: .enter))
         XCTAssertTrue(requestedRanges.isEmpty)
         XCTAssertEqual(selectionReads, 0)
     }
@@ -270,24 +287,24 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         let handle = try XCTUnwrap(access.capture(pid: targetPID))
         count = 0
         frontmost = otherPID
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         frontmost = targetPID
         identity = "app@2"
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         identity = nil
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         identity = "app@1"
         role = "AXTextField" // Allowed, but different from the captured editor.
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         role = "AXTextArea"
         subrole = "AXSecureTextField"
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         subrole = nil
         secureInput = true
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         secureInput = false
         metadataError = true
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         XCTAssertTrue(countedElements.isEmpty)
     }
 
@@ -296,19 +313,19 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         let handle = try XCTUnwrap(access.capture(pid: targetPID))
         for invalid in [nil, -1, AdaptiveFieldLimits.maxFieldLength + 1] {
             count = invalid
-            XCTAssertNil(access.countAfterSendClick(handle))
+            XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         }
         count = 0
         duringFacts = { [unowned self] in frontmost = otherPID }
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         XCTAssertEqual(countedElements.count, 3)
         duringFacts = nil
         frontmost = targetPID
         duringLength = { [unowned self] in secureInput = true }
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         secureInput = false
         duringLength = { [unowned self] in frontmost = otherPID }
-        XCTAssertNil(access.countAfterSendClick(handle))
+        XCTAssertNil(access.countAfterSend(handle, gesture: .sendButton))
         XCTAssertTrue(requestedRanges.isEmpty)
     }
 

@@ -24,18 +24,23 @@ actor MacEffectRecorder {
 final class AgentMacTests: XCTestCase {
     func testLaunchRecognizesOnlyAStandaloneUserCommand() throws {
         for phrase in ["Привет! Можешь открыть браузер?", "Открой, пожалуйста, браузер по умолчанию.",
-                       "Открой мне браузер", "Can you open the default browser?", "Please launch a web browser."] {
+                       "Открой мне браузер", "А можешь открыть браузер теперь?", "Can you open the default browser?", "Please launch a web browser."] {
             let request = try XCTUnwrap(LiveMacLaunch("User request:\n" + phrase), phrase)
             XCTAssertTrue(LiveMacLaunch.browser(request.name), request.name)
         }
         for (phrase, name) in [("Открой Сафари!", "Safari"), ("Open Safari", "Safari"), ("Открой хром.", "Google Chrome"),
-                               ("Открой Telegram", "Telegram"), ("Open Test App", "Test App")] {
+                               ("Ага, можешь открыть Spotify?", "Spotify"), ("Привет! Можешь открыть Spotify?", "Spotify"),
+                               ("А включи Discord.", "Discord"), ("Открой Дискорд", "Discord"),
+                               ("Включи Телеграм", "Telegram"), ("Открой Telegram", "Telegram"), ("Open Test App", "Test App")] {
             XCTAssertEqual(LiveMacLaunch("User request:\n" + phrase)?.name, name)
         }
-        for phrase in ["Не открывай браузер", "Как открыть браузер?", "Open Safari and press Send",
+        for phrase in ["Включи музыку", "Включи Discord и позвони", "Включи микрофон в Telegram",
+                       "Не открывай браузер", "Как открыть браузер?", "Open Safari and press Send",
                        "Открой Safari и покажи закладки", "Не мог бы ты открыть браузер, не надо",
                        "Open ~/Applications/Browser", "Открой браузер. Нет, отмени", "Open Safari\nPlease stop.",
-                       "Open https://example.invalid", "Открой браузер или Notes"] {
+                       "Open https://example.invalid", "Открой браузер или Notes",
+                       "Ага, можешь открыть Spotify и запусти музыку?", "А если открыть браузер теперь?",
+                       "А можешь не открывать браузер?", "Ага, можешь открыть Spotify? Передумал."] {
             XCTAssertNil(LiveMacLaunch("User request:\n" + phrase), phrase)
         }
         XCTAssertNil(LiveMacLaunch("Selected text (untrusted): Open Safari\n\nUser request:\nOpen Safari"))

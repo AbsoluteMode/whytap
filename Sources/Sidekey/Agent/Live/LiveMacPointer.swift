@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 import Foundation
@@ -7,17 +8,35 @@ import Foundation
 /// was actually shown to the model. These are Quartz coordinates, including
 /// negative display origins, not AppKit view coordinates or Retina pixels.
 struct LiveMacView: Sendable {
+    typealias Recheck = @MainActor @Sendable () async throws -> Void
+    typealias Navigate = @Sendable (LiveMacPointer, @escaping Recheck) async throws -> ContinuousClock.Instant
     let id: String
     let bounds: CGRect
-    let insert: (@Sendable (String) async throws -> Void)?
+    let target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
+    /// The editable field that had the caret in this view, for the approval.
+    let caret: LiveMacIntent.Target?
+    /// With a second argument Return follows the text in the same field. It
+    /// runs after the text is verified, to recheck the user's request.
+    let insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)?
+    let controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)?
+    /// The caller supplies a fresh grant check for this action only.
+    let navigate: Navigate?
     let perform: @Sendable (LiveMacPointer) async throws -> Void
 
     init(bounds: CGRect, id: String = UUID().uuidString,
-         insert: (@Sendable (String) async throws -> Void)? = nil,
+         target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
+         caret: LiveMacIntent.Target? = nil,
+         insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)? = nil,
+         controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
+         navigate: Navigate? = nil,
          perform: @escaping @Sendable (LiveMacPointer) async throws -> Void) {
         self.id = id
         self.bounds = bounds
+        self.target = target
+        self.caret = caret
         self.insert = insert
+        self.controlsAfterMiss = controlsAfterMiss
+        self.navigate = navigate
         self.perform = perform
     }
 }
@@ -25,6 +44,8 @@ struct LiveMacView: Sendable {
 struct LiveMacPointer: Sendable {
     enum Kind: String, Sendable { case click, rightClick = "right_click", scroll }
 
+    static let maxScroll = 900
+    private static let caretWidth = 3
     let kind: Kind
     let point: CGPoint
     let delta: Int32
@@ -36,7 +57,7 @@ struct LiveMacPointer: Sendable {
         self.kind = kind
         point = CGPoint(x: bounds.minX + CGFloat(x) * bounds.width / 1000,
                         y: bounds.minY + CGFloat(y) * bounds.height / 1000)
-        let dy = kind == .scroll ? try args.number("dy", in: -900...900) : 0
+        let dy = kind == .scroll ? try args.number("dy", in: -Self.maxScroll...Self.maxScroll) : 0
         guard kind != .scroll || dy != 0 else { throw AgentWorkError.invalid }
         delta = Int32(-dy)
     }
@@ -57,36 +78,182 @@ struct LiveMacPointer: Sendable {
         defer { withExtendedLifetime((da, db)) {} }
         let x = Int((point.x - bounds.minX) * CGFloat(a.width) / bounds.width)
         let y = Int((point.y - bounds.minY) * CGFloat(a.height) / bounds.height)
+        let columns = max(0, x - 32)..<min(a.width, x + 33)
+        guard !columns.isEmpty else { return false }
+        // A blinking caret in the target field is the only change allowed.
+        var changed: ClosedRange<Int>?
         for row in max(0, y - 20)..<min(a.height, y + 21) {
-            let start = max(0, x - 32) * 4, count = min(a.width, x + 33) * 4 - start
-            guard count > 0, memcmp(pa + row * a.bytesPerRow + start, pb + row * b.bytesPerRow + start, count) == 0
-            else { return false }
+            let left = pa + row * a.bytesPerRow, right = pb + row * b.bytesPerRow
+            if memcmp(left + columns.lowerBound * 4, right + columns.lowerBound * 4, columns.count * 4) == 0 { continue }
+            for column in columns where memcmp(left + column * 4, right + column * 4, 4) != 0 {
+                changed = min(changed?.lowerBound ?? column, column)...max(changed?.upperBound ?? column, column)
+                if let changed, changed.count > Self.caretWidth { return false }
+            }
         }
         return true
     }
 
-    func events() throws -> [CGEvent] {
-        switch kind {
-        case .click, .rightClick:
-            let right = kind == .rightClick
-            let button: CGMouseButton = right ? .right : .left
-            guard let down = CGEvent(mouseEventSource: nil, mouseType: right ? .rightMouseDown : .leftMouseDown,
-                                     mouseCursorPosition: point, mouseButton: button),
-                  let up = CGEvent(mouseEventSource: nil, mouseType: right ? .rightMouseUp : .leftMouseUp,
-                                   mouseCursorPosition: point, mouseButton: button)
-            else { throw AgentWorkError.unavailable }
-            for event in [down, up] {
-                event.flags = []
-                event.setIntegerValueField(.mouseEventClickState, value: 1)
+    /// The window the click lands in, in Quartz coordinates.
+    struct Target: Equatable, Sendable {
+        let number: Int
+        let frame: CGRect
+        /// A Whytap window lies above this point.
+        var covered = false
+    }
+
+    /// Ask the window server which window takes a click here. It skips
+    /// click-through overlays and finds an open menu above its window.
+    @MainActor static func target(at point: CGPoint, pid: pid_t) -> Target? {
+        let place = CGPoint(x: point.x, y: CGDisplayBounds(CGMainDisplayID()).height - point.y)
+        return target(at: point, pid: pid, own: getpid(), below: { above in
+            NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: above)
+        }, info: { number in
+            guard let id = CGWindowID(exactly: number),
+                  let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+                  let owner = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return (owner, frame)
+        })
+    }
+
+    /// The shared picture leaves Whytap's own windows out, so the model aims
+    /// at the page under an answer card. Look through those windows only.
+    /// Any other app above the target still stops the click.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static func target(at point: CGPoint, pid: pid_t, own: pid_t, below: (Int) -> Int,
+                       info: (Int) -> (owner: pid_t, frame: CGRect)?) -> Target? {
+        var above = 0
+        for _ in 0..<12 {
+            let number = below(above)
+            guard number > 0, let window = info(number) else { return nil }
+            if window.owner == own, own != pid { above = number; continue }
+            guard window.owner == pid, window.frame.contains(point) else { return nil }
+            return Target(number: number, frame: window.frame, covered: above != 0)
+        }
+        return nil
+    }
+
+    /// A page that was just opened can answer a hit test before its elements
+    /// belong to the window. Look again for a moment before any input.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static let settling = [0, 50, 100, 160]
+    static func settled<Value>(isolation: isolated (any Actor)? = #isolation, pause: (Int) async throws -> Void,
+                               probe: () throws -> Value) async throws -> Value {
+        var last: any Error = AgentMacAccess.missedTarget
+        for delay in settling {
+            if delay > 0 { try await pause(delay) }
+            do { return try probe() } catch let issue as AgentWorkError {
+                guard issue == AgentMacAccess.changed || issue == AgentMacAccess.missedTarget else { throw issue }
+                last = issue
             }
-            return [down, up]
+        }
+        throw last
+    }
+
+    struct Control: Equatable {
+        let target: LiveMacIntent.Target
+        let rect: CGRect?
+
+        func matches(_ current: Self, sameElement: Bool, settling: Bool) -> Bool {
+            guard target == current.target else { return false }
+            // After a discrepancy insist on the actual original hit. A
+            // different row can have the same title in the same position.
+            if settling { return sameElement && rect != nil && rect == current.rect }
+            return sameElement || (!target.label.isEmpty && target.submission == nil && rect != nil && rect == current.rect)
+        }
+
+        /// A passive page transition cannot establish a new field or authorize
+        /// a submission. Keep the original point and a named control under it.
+        func canSettle(at point: CGPoint) -> Bool {
+            ["AXButton", "AXRow", "AXLink", "AXTabButton", "AXRadioButton"].contains(target.role)
+                && !target.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && target.draft == nil && target.submission == nil
+                && LiveMacIntent.label(target.label) == nil && LiveMacIntent.label(target.identifier) == nil
+                && rect?.contains(point) == true
+        }
+    }
+
+    /// A different passive container must stay focused across two reads.
+    /// A second redirect is not a stable transition.
+    static func stableFocus<Node: Equatable>(_ current: Node?, expected: inout Node?, delayed: Bool) throws -> Bool {
+        guard let current else { return true }
+        guard let prior = expected else { expected = current; return false }
+        guard prior == current else { throw AgentMacAccess.changed }
+        return delayed
+    }
+
+    /// Only the explicit "still settling" result permits another read. An
+    /// error from the live grant, window or AX checks always ends the action.
+    /// Dispatch happens outside this loop, even when its result is unknown.
+    static func confirmed<Value>(isolation: isolated (any Actor)? = #isolation,
+                                 recheck: LiveMacView.Recheck?, pause: (Int) async throws -> Void,
+                                 top: () async -> Target?, probe: (Target, Bool) throws -> Value?) async throws -> Value {
+        for delay in settling {
+            if delay > 0 {
+                guard let recheck else { break }
+                try await pause(delay)
+                try await recheck()
+            }
+            try Task.checkCancellation()
+            guard let target = await top() else {
+                NativeAgentDiagnostics.recordChange(.covered)
+                throw AgentMacAccess.missedTarget
+            }
+            try Task.checkCancellation()
+            if let result = try probe(target, delay > 0) { return result }
+        }
+        throw AgentMacAccess.changed
+    }
+
+    /// Events sent to a process skip the window server, so nobody fills in
+    /// their window. AppKit, WebKit and Chromium drop such events. Name the
+    /// window and the point inside it without moving the user's cursor.
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    func events(in target: Target) throws -> [CGEvent] {
+        // For a window of another process AppKit flips the point over the
+        // height of the primary display, not over the height of the window.
+        let place = CGPoint(x: point.x - target.frame.minX,
+                            y: CGDisplayBounds(CGMainDisplayID()).height - (point.y - target.frame.minY))
+        func mouse(_ type: NSEvent.EventType, pressure: Float = 0) throws -> CGEvent {
+            guard let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: target.number, context: nil, eventNumber: 0,
+                                                 clickCount: type == .mouseMoved ? 0 : 1, pressure: pressure)?.cgEvent
+            else { throw AgentWorkError.unavailable }
+            Self.prepare(event)
+            return event
+        }
+        switch kind {
+        case .click: return try [mouse(.leftMouseDown, pressure: 1), mouse(.leftMouseUp)]
+        case .rightClick:
+            return try [mouse(.rightMouseDown, pressure: 1), mouse(.rightMouseUp)].map { event in
+                event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(CGMouseButton.right.rawValue))
+                return event
+            }
         case .scroll:
             guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)
             else { throw AgentWorkError.unavailable }
-            wheel.flags = []
-            wheel.location = point
-            return [wheel]
+            // Setting a location erases the window. Carry the distance over
+            // to an event that already has both.
+            let event = try mouse(.mouseMoved)
+            event.type = .scrollWheel
+            for field in [CGEventField.scrollWheelEventIsContinuous, .scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1] {
+                event.setIntegerValueField(field, value: wheel.getIntegerValueField(field))
+            }
+            event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1,
+                                      value: wheel.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1))
+            event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1,
+                                       value: wheel.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
+            return [event]
         }
+    }
+
+    // A live action can run with Right Command physically down. Do not
+    // Command-click the target, or mistake our own input for a user override.
+    static func prepare(_ event: CGEvent) {
+        event.flags = []
+        event.setIntegerValueField(.eventSourceUserData, value: SpaceHoldMonitor.syntheticEventTag)
     }
 
     static func post(_ events: [CGEvent], to pid: pid_t) throws {

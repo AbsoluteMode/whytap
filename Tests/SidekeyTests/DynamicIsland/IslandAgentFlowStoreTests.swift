@@ -42,7 +42,7 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         }
     }
 
-    func testActionCompletionOnlyUsesCompactWingUntilTimeoutOrInterruption() async throws {
+    func testManualCompletionMarkUsesCompactWingUntilTimeoutOrInterruption() async throws {
         let (flow, response) = makeStore()
         flow.agentPhaseChanged(.executing)
         let (stream, events) = AsyncStream<AgentSSEEvent>.makeStream()
@@ -59,6 +59,8 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         observation.cancel()
         XCTAssertTrue(previews.isEmpty)
         flow.agentPhaseChanged(.idle)
+        flow.refreshFromResponseStore()
+        XCTAssertEqual(flow.wing, .hidden, "An action receipt alone must stay silent")
         flow.showActionCompletion(autoDismissDelay: .milliseconds(50))
         flow.refreshFromResponseStore()
         XCTAssertEqual(flow.wing, .actionCompleted)
@@ -341,7 +343,6 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         store.refreshFromResponseStore()
         XCTAssertTrue(store.answerPanelVisible)
         await response.consume(stream([.toolExecuting(tool: "web", label: "Searching")]))
-        response.flushTypewritersForTesting()
         store.refreshFromResponseStore()
         XCTAssertFalse(store.answerPanelVisible)
         XCTAssertEqual(store.wing, .acting)
@@ -382,13 +383,13 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertEqual(store.wing, .recording(transcript: "")) // транскрипт прошлого цикла не протекает
     }
 
-    func testActivityLabelUsesCategorizer() async {
+    func testInternalToolLabelsNeverReachTheWing() async {
         let (store, response) = makeStore()
         store.agentPhaseChanged(.executing)
         await response.consume(stream([.toolExecuting(tool: "web", label: "ищу в интернете")]))
-        response.flushTypewritersForTesting()
         store.refreshFromResponseStore()
-        XCTAssertEqual(store.activityLabel, "ищу в интернете")
+        XCTAssertTrue(store.activityLabel.isEmpty)
+        XCTAssertFalse(store.answerPanelVisible)
     }
 
     func testSttFailureShowsTransientNoticeThenCollapses() async throws {

@@ -68,6 +68,8 @@ final class AppState: ObservableObject {
     @Published var agentPhase: AgentPhase = .idle
     /// True between replies too, so updates cannot interrupt the microphone.
     @Published var agentLiveActive = false
+    /// The Agent voice key is down. The microphone stays on while it works.
+    @Published var agentLiveListening = false
     /// Visible translation work (including unsent input) or an active session.
     @Published var translationActive = false
     /// A screenshot selection/editor, including in-flight local OCR and unsaved edits.

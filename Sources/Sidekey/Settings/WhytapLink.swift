@@ -58,6 +58,16 @@ enum WhytapLinkChangePlan: Equatable {
 enum WhytapLink {
     static let scheme = "whytap"
 
+    /// Answers may offer Open for the exact, show-only link issued by Meetings.
+    /// A general Whytap link can propose a settings change and is not eligible.
+    static func meetingURL(_ text: String) -> URL? {
+        let prefix = "whytap://meeting/"
+        guard text.hasPrefix(prefix), text.utf8.count == prefix.utf8.count + 32,
+              let id = AppControlMeetings.meetingID(String(text.dropFirst(prefix.count))),
+              AppControlMeetings.link(id) == text else { return nil }
+        return URL(string: text)
+    }
+
     /// `nil` rejects the URL: another scheme, no kind, an empty or nested
     /// path, or an id with characters no enum raw value uses (`..`, `%2F`).
     static func request(for url: URL) -> WhytapLinkRequest? {

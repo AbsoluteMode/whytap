@@ -152,6 +152,9 @@ struct AgentRunOptions: Equatable {
     /// The catalog's output token limit for the Agent model, read even when
     /// the catalog gives no context length; `nil` when it does not say.
     var outputTokenLimit: Int?
+    /// Whether the Agent model accepts images (`ModelVision`); `nil` when
+    /// nobody says. `false` keeps the display away from it.
+    var imageSupport: Bool?
 
     init(model: String? = nil, effort: String? = nil, serviceTier: String? = nil,
          workingDirectory: URL? = nil, allowActions: Bool = true, bypassMode: Bool = false,
@@ -166,7 +169,8 @@ struct AgentRunOptions: Equatable {
          webSearchSupport: Bool? = nil,
          lowEffortSupport: Bool? = nil,
          openRouterReasoning: OpenRouterReasoningCapabilities? = nil,
-         outputTokenLimit: Int? = nil) {
+         outputTokenLimit: Int? = nil,
+         imageSupport: Bool? = nil) {
         self.model = model
         self.effort = effort
         self.serviceTier = serviceTier
@@ -185,6 +189,7 @@ struct AgentRunOptions: Equatable {
         self.lowEffortSupport = lowEffortSupport
         self.openRouterReasoning = openRouterReasoning
         self.outputTokenLimit = outputTokenLimit
+        self.imageSupport = imageSupport
     }
 }
 

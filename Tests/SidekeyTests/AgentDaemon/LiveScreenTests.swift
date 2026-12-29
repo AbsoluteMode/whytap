@@ -389,6 +389,48 @@ final class LiveScreenTests: XCTestCase {
         }
     }
 
+    func testOnlyByteIdenticalUpdatesShareAnImageAndTheNewestFrameStillBinds() async throws {
+        for provider in [OpenCodeModelProvider.openAI, .anthropic, .openRouter] {
+            let mic = LiveFixtures(), feed = LocalLiveDisplay()
+            feed.route.openCodeProvider = provider
+            let live = mic.session(screen: feed.screen())
+            defer { live.stop() }
+            live.start(usingMac: true)
+            await wait { feed.sink != nil }
+            let first = try feed.frame(0.4)
+            await feed.send(first)
+            await wait { live.phase == .listening && live.screen.state == .sharing }
+            mic.begin()
+            mic.end()
+            await wait { live.job != nil }
+            let token = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+            var options = feed.route
+            options.liveTurn = token
+            func makeRequest() async throws -> String {
+                let messages = try await LiveScreenRequest.make(messages: [["role":"user", "content":"Сравни"]],
+                    promptIndex: 0, options: options, continuation: false)
+                return String(decoding: try JSONSerialization.data(withJSONObject: messages,
+                    options: [.withoutEscapingSlashes]), as: UTF8.self)
+            }
+            let same = try feed.frame(0.4)
+            await feed.send(same)
+            let wire = try await makeRequest()
+            let jpeg = try await AgentShotOutput.jpeg(first.source.image)
+            XCTAssertEqual(wire.components(separatedBy: jpeg).count, 2)
+            XCTAssertTrue(wire.contains("current screen matches"))
+            XCTAssertEqual(token.computer?.shown?.time, same.time)
+            let changed = try feed.frame(0.44)
+            XCTAssertFalse(changed.differs(from: first), "The coarse scroll threshold would miss this difference")
+            await feed.send(changed)
+            let distinct = try await makeRequest()
+            let next = try await AgentShotOutput.jpeg(changed.source.image)
+            XCTAssertNotEqual(jpeg, next)
+            XCTAssertTrue(distinct.contains(jpeg) && distinct.contains(next))
+            XCTAssertFalse(distinct.contains("current screen matches"))
+            XCTAssertEqual(token.computer?.shown?.time, changed.time)
+        }
+    }
+
     func testProviderRequestsUseBoundedOrderedImagesAndDoNotAccumulateOrPersistFrames() async throws {
         for provider in [OpenCodeModelProvider.openAI, .anthropic, .openRouter] {
             let mic = LiveFixtures(), feed = LocalLiveDisplay()

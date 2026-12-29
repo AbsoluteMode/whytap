@@ -5,6 +5,8 @@ import SwiftUI
 struct ApprovalFeedback {
     let id = UUID()
     let allow: Bool
+    var inline = false
+    var voice = false
     private let start = SuspendingClock.now
     // Only the two animated intervals need a running timeline. Anchor
     // the exit to the actual end of the hold, even after a main-thread stall.
@@ -46,23 +48,25 @@ struct ApprovalFeedback {
         case .holding: elapsed = Self.drawn
         case .leaving(let exit): elapsed = Self.fade + seconds(since: exit)
         }
-        return Frame(allow: allow, elapsed: elapsed)
+        return Frame(allow: allow, elapsed: elapsed, inline: inline, voice: voice)
     }
 
     struct Frame {
         let allow: Bool
         let elapsed: Double
+        var inline = false
+        var voice = false
 
         private func ease(_ from: Double, _ to: Double) -> Double {
             let t = min(1, max(0, (elapsed - from) / (to - from)))
             return t * t * (3 - 2 * t)
         }
 
-        var card: Double { 1 - ease(0.06, 0.40) }
-        var controls: Double { 1 - ease(0, 0.18) }
+        var card: Double { inline ? 1 - ease(0.18, 0.36) : 1 - ease(0.06, 0.40) }
+        var controls: Double { inline ? 1 : 1 - ease(0, 0.18) }
 
         func opacity(reduceMotion: Bool) -> Double {
-            ease(0.19, reduceMotion ? 0.50 : 0.47) * (1 - ease(fade, duration))
+            inline ? 0 : ease(0.19, reduceMotion ? 0.50 : 0.47) * (1 - ease(fade, duration))
         }
 
         func stroke(_ index: Int, reduceMotion: Bool) -> Double {

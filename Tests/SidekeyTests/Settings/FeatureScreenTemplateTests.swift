@@ -21,10 +21,10 @@ final class FeatureScreenTemplateTests: XCTestCase {
     func testShortcutDetailsFollowTheGestureAndNameNoKey() {
         var configuration = HotkeyConfiguration.defaults
         configuration.agentVoiceGesture = .hold
-        XCTAssertEqual(FeatureShortcutsGroup.detail(for: .agentVoice, in: configuration), "Hold to speak; let go to send.")
+        XCTAssertEqual(FeatureShortcutsGroup.detail(for: .agentVoice, in: configuration), "Hold to speak. Whytap Agent acts on pauses.")
         configuration.agentVoiceGesture = .tap
         XCTAssertEqual(FeatureShortcutsGroup.detail(for: .agentVoice, in: configuration),
-                       "Press to start speaking, press again to send.")
+                       "Press to speak. Whytap Agent acts on pauses. Press again to stop listening.")
         configuration.toolShortcuts[.screenshot] = nil
         XCTAssertTrue(FeatureShortcutsGroup.detail(for: .tool(.screenshot), in: configuration).hasPrefix("No shortcut yet."))
         // A key name would go wrong the moment the person rebinds it.

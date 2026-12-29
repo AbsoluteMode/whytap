@@ -109,6 +109,8 @@ enum HotkeyHintStyle {
     case container
     case bare
     case keycaps
+    /// Subtle filled keys inside an existing button, without a second border.
+    case flat
     /// Matte keycaps for the passive Edit legend in the dark island.
     case graphite
 }
@@ -248,11 +250,12 @@ struct HotkeyHintView: View {
     /// the rendered tree.
     var showsContainer: Bool { style == .container }
 
-    /// Both keycap styles draw individual keys without an outer container.
+    /// Style of each individual key.
     var capChrome: KeycapChrome {
         switch style {
         case .container, .bare: return .automatic
         case .keycaps: return .chip
+        case .flat: return .flat
         case .graphite: return .graphite
         }
     }

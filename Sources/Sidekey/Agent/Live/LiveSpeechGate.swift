@@ -19,12 +19,16 @@ struct LiveSpeechGate {
     private(set) var inSpeech = false
     private(set) var level: Double = 0
 
-    /// Use shorter natural pauses for hands-free Mac work. The provider
+    /// Use shorter natural pauses for held speech and Mac work. The provider
     /// must still acknowledge each segment before it can request an action.
     mutating func accept(_ chunk: Data, conversational: Bool = false, endBudget: Int = .max) -> [Event] {
         var allowedEnds = endBudget
         buffer.append(chunk)
         var events: [Event] = []
+        // A capture packet can contain a whole syllable followed by silence.
+        // Meter its strongest complete frame, independently of segmentation.
+        var peak: Double = 0
+        let hasFrame = buffer.count >= Self.bytesPerFrame
         while buffer.count >= Self.bytesPerFrame {
             let frame = Data(buffer.prefix(Self.bytesPerFrame))
             buffer.removeFirst(Self.bytesPerFrame)
@@ -36,7 +40,7 @@ struct LiveSpeechGate {
                 }
                 return sqrt(square / Double(bytes.count / 2))
             }
-            level = min(1, energy * 16)
+            peak = max(peak, energy)
             if !inSpeech {
                 preRoll.append((frame, energy >= max(0.003, floor * 1.5)))
                 let capacity = 32
@@ -71,6 +75,9 @@ struct LiveSpeechGate {
                     silent = 0
                 }
             }
+        }
+        if hasFrame {
+            level = peak > 0 ? Double(AudioMeter.normalize(dB: 20 * log10(Float(peak)))) : 0
         }
         return events
     }

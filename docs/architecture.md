@@ -3381,8 +3381,8 @@ path. Agent errors never offer to replay the command. A standalone error
 has one rounded border inside the answer panel. The message wraps and
 scrolls under the fixed title only when it exceeds the available height.
 AskResponseStore waits for done, then AgentController saves
-✓ in History. IslandAgentFlowStore clears the check after 1.6 seconds or when
-a new turn or Drop needs the wing.
+✓ in History. The standalone check described above is a legacy presentation.
+Current Agent turns finish quietly. A receipt alone opens no card or wing.
 WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
 NativeAgentAnswerArtifacts also turns ordinary final HTTP(S) links and returned
 absolute/tilde paths into the same keyboard-action cards if the model omits
@@ -3421,27 +3421,78 @@ model route and working directory. NativeAgentAppControl adds the interactive
 catalog to the existing operation selector. AgentWorkTurn checks its generation,
 cancellation and optional AgentLiveTurn before applying results. AgentShot
 tracks the original pixels and a revisioned list of edits. AgentDraft retains
-text revisions. The card uses the current turn and flattened preview. The
+text revisions. Each visible card resolves its own Shot from the session's
+bounded workspace and verifies the revision and job before editing. The
 whytap-shot-ocr helper can repeat local recognition in a fresh process.
 
 AgentLiveSession owns microphone and conversation lifetimes separately.
-AgentController connects the held voice shortcut to beginHold and endHold.
-The release closes hardware, drains buffered audio, seals the utterance
-and sends the final transcript. The text shortcut uses the same native
-turn machinery. TranscriptionSessionFactory.makeLive uses the selected
+AgentController routes Hold, Toggle and explicit voice start and stop
+through beginHold and endHold. The held flag tracks open voice input.
+Toggle reads that flag even as the controller switches to executing.
+A pause of 21 quiet frames seals a phrase. Only confirmed speech can
+start work. The mic stays open across jobs until the user stops input.
+Stopping drains queued audio and seals only a remaining phrase. The gesture monitor
+ignores tagged clicks and keystrokes from the Agent. A held key alone
+does not block actions. The text shortcut uses the same native turn machinery. TranscriptionSessionFactory.makeLive uses the selected
 Agent voice route. LiveSpeechGate detects speech locally in 20 ms frames.
-AgentController routes held input and partial text to the usual Agent
-surface. VoiceOrbView observes LiveScreen and tints the processing ring
-blue only while the screen has a computer control grant.
+IslandAgentFlowStore keeps a separate recording surface while listening.
+Its ticker shows up to 140 characters of the current phrase or request.
+Confirmed greetings and questions go to the Agent while the mic is open.
+The response store presents text, plans and clarification questions as
+they arrive. The answer panel can be visible while answerControlsActive
+is false. Close and link shortcuts wait for release. A canonical meeting
+URL becomes an Open and Insert action even when returned as copyable text
+or restored from an older actions block. Other custom schemes stay closed.
+AgentReviewCard keeps the voice prompt or the typed request's Deny and
+Allow buttons visible while the user checks details. The name comes from the
+Mac target or the registered tool. AgentReviewIcon uses the app icon
+or a bundled service mark and leaves unknown apps unillustrated.
+LiveReviewVoice checks a complete decision against the job, request and
+presentation captured at speech onset. The voice requirement survives key-up
+and applies to connector requests without a display. LiveMacIntent combines
+the model's click intent with the local target before a submission.
+See the [review rules](../.project-docs/decisions/2026-12-27-live-mac-review.md).
+VoiceOrbView reads the Live microphone level on animation ticks and tints
+the Orb blue only while the screen has a computer control grant.
+After the final speech drains, NativeAgentModel updates the key state in
+the latest spoken message at the next ordinary step. Completed commands
+are never submitted again when the microphone closes.
+WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+
+LiveSpeech skips common hesitations and carries short unfinished phrases
+only within the same input, route, share and app. NativeAgentProvider can
+end spoken input with keep_listening before any tool or search. A silent
+turn neither starts a local history row nor appends a conversation pair.
+AskResponseStore defers replacing a result until the first material event.
+LiveAnswerStack keeps the saved cards during tool activity. The first
+visible content of a new answer or checklist replaces plain text at once.
+A Shot, draft, links or an opened card stays beside that one answer.
+LiveAnswerCard.staysBesideNext holds this rule. Each saved card retains its own selection and request.
+Each card keeps its submitted display text in AskResponseStore.chatTitle.
+The three-line request header and its full-text tooltip use that snapshot.
+The rolling transcript, selected text and model instructions stay out of it.
+LiveCardContext samples visibility in AppKit
+and passes temporary references after the stable prompt. Only IDs offered
+for this conversation can be dismissed on a valid terminal reply.
+LiveCardDismissal resolves explicit reply ordinals against the cards seen
+at speech onset. Recheck those IDs on delivery. A repeated question or a
+clear restatement can replace its earlier text once the correction arrives.
 
 AgentLiveTurn binds one job to the conversation and its optional share.
 With Computer Use allowed, a direct UI instruction or the use_computer
 tool can attach the display during this same job. AgentLiveSession verifies
 the setting, route, target app and permissions. NativeAgentProvider keeps
 the conversation ID, object scope, tool results and additional utterances.
-A correction disarms stale tool proposals. An automatic share expires at
-completion. Further gestures can resume the same text conversation and
-editable objects without reusing the previous display grant.
+A correction disarms stale tool proposals. An automatic share stays for
+follow-ups in the same app. It ends on stop, another front app, typing or
+60 seconds of silence (Ports.computerSilence). With the key up the session
+waits in the standby phase without a microphone. A single Shot or screen
+read ends its share with the answer. Further gestures can resume the same
+text conversation and editable objects after that.
+NativeAgentTurnMemo saves a failed Live request for the next one. A request
+whose words began before the last reply carries LiveSilence.overlaps, so
+the Agent does not give the same answer twice.
+WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
 
 LiveDisplayStream owns the video-only SCStream. LiveScreenRequest builds
 a transient request with the current Computer Use view or the manual
@@ -3455,21 +3506,68 @@ request. NativeAgentProvider checks the action policy before taking this
 local path. It records the reply in the same conversation. Both this path
 and the model's app tool use AgentMacAccess to resolve a browser through
 Launch Services and check the running application's identity.
+LiveMacApps finds an app by the names it declares when no file has the
+spoken name. Without a match the model gets the names of the open apps.
+
+For a UI task, use_computer accepts an app name or an empty string for the
+current window. NativeAgentProvider routes a named request through mac_open
+and preserves the tool call ID. LiveMacContext awaits the first window
+binding before sending the view. An unavailable foreground target leaves
+the named route open within the same job.
+
+LiveInitiative holds the instructions about acting on a short request.
+AgentWorkTurn.spokenIn is the app in front when the user spoke. Before
+mac_open leaves a shared window, AgentMacWindow.page reads its visible
+static text. LiveMacContext keeps it until the share ends and
+NativeAgentProvider adds it as untrusted window text, outside saved history.
+LiveMacIntent requires a card for send, publish, pay and delete.
+WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
 
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
 one-use controls. Computer Use focuses a web input, checks the live
 request and the field again, then writes once. Only the readback can
-repeat. Outside Computer Use, acting on a control requires review.
+repeat. LiveMacTyping types into Chromium and Electron pages with keys,
+since they can ignore an Accessibility write. text_pc with submit types and
+presses Return after one approval. AgentActionReceipt treats a step that was
+cancelled before input as open until a later action succeeds. Before any input, a missing caret or a blocked point can return
+fresh control labels with the failure. The next action needs an explicit
+target and the same live authorization. The local agent.mac log records
+only action and outcome enums, including which part of a window changed. Outside Computer Use, acting on a control
+requires review.
+System Settings uses the same window and field checks as other apps.
+A named use_computer call can switch apps inside the current share.
+LiveInitiative.Recovery can return an early completion to the model once
+after a definite miss. It never replays the failed command.
 LiveMacContext retains exact field values and the frame shown to the
-model during this share. For left_click, right_click and text_pc,
+model during this share. For left_click, right_click, scroll and text_pc,
 Whytap prepares a one-use window reference while the model processes
 the image. text_user ends the turn in Whytap. A click goes through the same
 authorization and result checks as an inspected control. LiveMacPointer
 checks a proposed point against that image and the current shared display
-before a system-wide hit test. Revoking the share clears the context and
+before a system-wide hit test. The test looks through Whytap's own windows,
+which the image leaves out, and repeats briefly while a page redraws.
+For unreviewed navigation a passive focus change or a transient replacement
+can trigger a local check of the original control before the single click.
+Scroll sends a wheel event at the selected
+point and checks the next frame for a visible change. Positive dy moves
+down the document and negative dy moves up.
+LiveMacPointer addresses the event to the window under the point. An event
+without a window number is dropped by AppKit, WebKit and Chromium.
+Revoking the share clears the context and
 cancels the attached job. Connector permissions are independent.
+
+ModelVision answers whether the Agent model accepts images: the provider's
+catalog, the same model in OpenRouter's catalog, then documented families.
+AgentRunOptions.imageSupport carries it. When it is false, Computer Use
+does not start and NativeAgentModel drops captured pictures. The
+Computer Use model row lists suitable models for the ordinary Agent route.
+
+LiveTaskPlan takes task_steps out of a response before the rules about
+single calls and receipts. AskResponseStore.taskSteps shows the optional
+checklist. Tool labels never enter the visible result.
 See the [Live decision](../.project-docs/decisions/2026-12-26-agent-live.md)
 and [Computer Use decision](../.project-docs/decisions/2026-12-26-live-mac.md).
+[Reliability, models and the plan](../.project-docs/decisions/2026-12-27-live-computer-use-reliability.md)
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets the shared plugin
 operations (AppControlMCPServer.nativeTools) through ONE strict tool, whytap, with two

@@ -1,13 +1,22 @@
 ---
 id: agent-action-check-2026-12-19
 type: decision
-title: A compact check for completed Agent actions
+title: Quiet completion of verified Agent actions
 summary: A request for an action alone can finish without opening the answer panel.
 status: confirmed
 tags: [agent, island, actions]
 canonical_for: [agent-action-completion]
-verified_at: 2026-12-21
+verified_at: 2026-12-27
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-27 after testing Live, the user replaced the earlier standalone check with optional checklists. Only meaningful results should open a card.
+    confirmed_at: 2026-12-27
+  - type: user-confirmed
+    reference: On 2026-12-27 the user asked to restore the check mark after an action instead of a generic completion message.
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/AgentDaemon/NativeAgentProvider.swift
+    confirmed_at: 2026-12-27
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/NativeAgentFileCreation.swift
     confirmed_at: 2026-12-21
@@ -26,19 +35,29 @@ sources:
 related: [2026-10-22-native-agent.md, 2026-12-15-interactive-harness.md, 2026-12-26-agent-local-requests.md, 2026-12-26-agent-live.md]
 ---
 
-# A compact check for completed Agent actions
+# Quiet completion of verified Agent actions
 
 When the clipboard or an opened item is the whole result, another panel
 gets in the way. The model decides whether the user also asked for an
-answer. Whytap checks the tool outcome independently before showing ✓.
+answer. Whytap checks the tool outcome independently. The receipt remains
+in History. The Orb and the requested checklist can show progress without
+a separate check, tool narration or a completion message.
 
 The native route uses a dedicated empty finish_answer status. Interactive
 CLI sessions require the full final signal and matching tool results in
 the current turn. Command success comes from process status. Text such
 as “Done”, a copy card, an approval or a missing reply proves nothing.
-The check confirms tool completion. It cannot verify another app’s later
+The receipt confirms tool completion. It cannot verify another app’s later
 state or the accuracy of a conversion. Keep failures and requested details
 visible and never retry actions just to obtain a completion signal.
+A step that was [cancelled before it happened](2026-12-28-agent-live-speed.md)
+is open until a later action succeeds. It is not a failure by itself.
+
+Voice and text share the same completion event. When a verified action
+has no other result, the native Agent also treats a bare English or Russian
+“Done” or check mark as an acknowledgement. Keep any extra text, source, card,
+draft, screenshot or change description. An answer without an action
+still displays the original text.
 
 After [action approval](2026-12-13-agent-accept.md), the native shell can
 check an empty file directly. A guard may skip a write and exit successfully.

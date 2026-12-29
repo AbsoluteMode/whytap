@@ -34,6 +34,9 @@ struct CatalogModel: Codable, Equatable, Sendable {
     /// OpenRouter `top_provider.max_completion_tokens`, Anthropic `max_tokens`.
     var maxOutputTokens: Int?
     var supportsTools: Bool?
+    /// OpenRouter `architecture.input_modalities` has `image`; Anthropic
+    /// `capabilities.image_input.supported`. Read through `ModelVision`.
+    var supportsImages: Bool?
     /// `"reasoning"` is among OpenRouter's `supported_parameters`; Anthropic's
     /// `capabilities.thinking.supported`.
     var supportsReasoning: Bool?
@@ -73,7 +76,8 @@ struct CatalogModel: Codable, Equatable, Sendable {
         expiresAt: Date? = nil,
         updatedAt: Date? = nil,
         catalogDate: Date? = nil,
-        tokenPrice: CatalogTokenPrice? = nil
+        tokenPrice: CatalogTokenPrice? = nil,
+        supportsImages: Bool? = nil
     ) {
         self.id = id
         self.uses = uses
@@ -90,6 +94,7 @@ struct CatalogModel: Codable, Equatable, Sendable {
         self.updatedAt = updatedAt
         self.catalogDate = catalogDate
         self.tokenPrice = tokenPrice
+        self.supportsImages = supportsImages
     }
 }
 
@@ -351,8 +356,19 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
     private struct OpenRouterResponse: Decodable {
         struct Model: Decodable {
             struct Architecture: Decodable {
+                let inputModalities: [String]?
                 let outputModalities: [String]?
-                enum CodingKeys: String, CodingKey { case outputModalities = "output_modalities" }
+                enum CodingKeys: String, CodingKey {
+                    case inputModalities = "input_modalities"
+                    case outputModalities = "output_modalities"
+                }
+
+                init(from decoder: Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    // Optional metadata: another shape is unknown, never a failed catalog.
+                    inputModalities = try? container.decodeIfPresent([String].self, forKey: .inputModalities)
+                    outputModalities = try container.decodeIfPresent([String].self, forKey: .outputModalities)
+                }
             }
             /// USD per token, sent as decimal strings. Optional metadata: an
             /// amount of another shape is unknown, never a failed catalog.
@@ -438,7 +454,8 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
                 expiresAt: model.expirationDate.flatMap(parseDate),
                 catalogDate: model.created?.date,
                 tokenPrice: CatalogTokenPrice(
-                    promptPerToken: model.pricing?.prompt, completionPerToken: model.pricing?.completion)
+                    promptPerToken: model.pricing?.prompt, completionPerToken: model.pricing?.completion),
+                supportsImages: model.architecture?.inputModalities?.contains("image")
             )
         }
     }
@@ -452,6 +469,7 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
             let webSearch: Bool?
             let lowEffort: Bool?
             let effortLevels: [String]?
+            let images: Bool?
             let createdAt: String?
 
             enum CodingKeys: String, CodingKey {
@@ -491,9 +509,11 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
                 let thinking: Support?
                 let serverTools: ServerTools?
                 let effort: Effort?
+                let imageInput: Support?
                 enum CodingKeys: String, CodingKey {
                     case thinking, effort
                     case serverTools = "server_tools"
+                    case imageInput = "image_input"
                 }
                 // Each capability decodes on its own: an odd value in one
                 // (say web_search.supported) never costs another (thinking).
@@ -502,6 +522,7 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
                     thinking = try? container.decodeIfPresent(Support.self, forKey: .thinking)
                     serverTools = try? container.decodeIfPresent(ServerTools.self, forKey: .serverTools)
                     effort = try? container.decodeIfPresent(Effort.self, forKey: .effort)
+                    imageInput = try? container.decodeIfPresent(Support.self, forKey: .imageInput)
                 }
             }
 
@@ -518,6 +539,7 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
                 let effort = capabilities?.effort
                 lowEffort = effort?.supported == false ? false : effort?.low?.supported
                 effortLevels = effort?.levels
+                images = capabilities?.imageInput?.supported
             }
         }
         let data: [Model]
@@ -545,7 +567,8 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
                 supportsWebSearch: model.webSearch,
                 supportsLowEffort: model.lowEffort,
                 effortLevels: model.effortLevels,
-                catalogDate: knownModelDate(model.createdAt.flatMap(parseDate))
+                catalogDate: knownModelDate(model.createdAt.flatMap(parseDate)),
+                supportsImages: model.images
             )
         }
         return (models, page.hasMore ?? false, page.lastID)

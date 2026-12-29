@@ -119,14 +119,21 @@ extension AgentWorkspace {
     }
 
     func revisePreview(_ preview: AgentShotPreview, operation: String) async throws {
-        guard generation?.uuidString == preview.turn, let item = shots.first(where: { $0.id == preview.id }),
+        guard let token = currentGeneration(for: preview), let item = shots.first(where: { $0.id == preview.id }),
               ["undo", "redo"].contains(operation) else { throw AgentWorkError.expired }
         try verifyShot(item.id, revision: preview.revision)
         let next = try await item.editing([["op": .string(operation)]])
-        guard generation?.uuidString == preview.turn else { throw AgentWorkError.expired }
+        try Task.checkCancellation()
+        guard currentGeneration(for: preview) == token else { throw AgentWorkError.expired }
         try verifyShot(item.id, revision: preview.revision)
         keep(next)
-        present(next, turn: preview.turn)
+        if self.preview?.turn == preview.turn {
+            present(next, turn: preview.turn)
+        } else {
+            // Editing the older visible Shot must not take the newer
+            // result's slot or give a pending tool a false receipt.
+            objectWillChange.send()
+        }
     }
 
     func verifyShot(_ id: String, revision: Int) throws {

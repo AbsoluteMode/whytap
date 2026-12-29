@@ -13,10 +13,8 @@ import XCTest
 ///   - `.voiceRecording` → stopVoiceCapture    (second tap = toggle stop)
 ///   - `.textInput`      → noop                (text panel open; tap text-toggles
 ///                                              via onTextTap path, not onVoiceTap)
-///   - `.executing`      → noop                (turn in flight; voice tap during a
-///                                              streaming response would collide with
-///                                              the active turn — mirror hold-start's
-///                                              guard which also no-ops when non-idle)
+///   - `.executing`      → toggle the Live mic independently of the response.
+///                         Without a Live session, leave a running turn alone.
 @MainActor
 final class AgentVoiceTapToggleTests: XCTestCase {
 
@@ -45,9 +43,13 @@ final class AgentVoiceTapToggleTests: XCTestCase {
         )
     }
 
+    func testRunningLiveTurnTogglesOnlyTheMicrophone() {
+        XCTAssertEqual(AgentController.agentVoiceTapRoute(state: .executing, liveInputOpen: true), .stopVoiceCapture)
+        XCTAssertEqual(AgentController.agentVoiceTapRoute(state: .executing, liveInputOpen: false), .startVoiceCapture)
+        XCTAssertEqual(AgentController.agentVoiceTapRoute(state: .textInput, liveInputOpen: false), .noop)
+    }
+
     func test_executing_routes_to_noop() {
-        // A turn is streaming. Starting a new voice capture here would race
-        // with the live SSE/streaming session; noop mirrors hold-start's guard.
         XCTAssertEqual(
             AgentController.agentVoiceTapRoute(state: .executing),
             .noop

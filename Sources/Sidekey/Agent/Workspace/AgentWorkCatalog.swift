@@ -78,6 +78,24 @@ enum AgentWorkCommand: String, CaseIterable {
 
     var name: String { "whytap_" + rawValue }
 
+    /// Local steps that need no second decision in a spoken request. Reads
+    /// that disclose private data, overwrites and recording stay separate.
+    func immediateInVoice(_ arguments: Any?) -> Bool {
+        switch self {
+        case .appLocate, .draftCopy, .shotExport, .changePreference:
+            return true
+        case .calendarSave, .recording, .subtitles:
+            let object: [String: Any]?
+            if let json = arguments as? String {
+                object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+            } else { object = arguments as? [String: Any] }
+            guard let object else { return false }
+            if self == .calendarSave { return object["id"] == nil && object["revision"] == nil }
+            return object["action"] as? String == "status"
+        default: return false
+        }
+    }
+
     static func named(_ name: String) -> Self? {
         guard name.hasPrefix("whytap_") else { return nil }
         return Self(rawValue: String(name.dropFirst(7)))
@@ -140,7 +158,7 @@ enum AgentWorkCommand: String, CaseIterable {
         case .clipboardRead: return "{kind:image|text,read?:none|text|image} Current Mac clipboard only when asked. For screenshots choose kind:image and read:text (OCR) or image (visual layout). Returns editable Shot or draft."
         case .permissions: return "{} Read only Whytap’s own permissions and valid pane ids. Cannot report or grant another app's permissions."
         case .permissionOpen: return "{pane} Open that macOS privacy pane when asked. Does not grant access."
-        case .macOpen: return "{name} Use name:browser for the user's default browser. Never guess Safari or Chrome. For a named app use its exact application name (Notes, Finder, Safari, etc.)."
+        case .macOpen: return "{name} Use name:browser for the user's default browser. Never guess Safari or Chrome. For a named app pass the file or product name the user said."
         case .macInspect: return "{app?:exact name or bundle id,match?:label filter,text?:bool} Read the front window's controls. Use text:true only when the user asks to read the content. Returns one-use control ids."
         case .macAction: return "{id,action:press|focus|set_text|increment|decrement,text?:string} Use a current mac_inspect control. set_text replaces its contents. Each action invalidates the snapshot. Review rules and any extra actions come from the current session."
         case .appLocate: return "{name,host?:string,reveal?:bool} Locate one installed app, e.g. name Skydive inside host ChatGPT, for permission setup. reveal shows the exact app in Finder, only on request. No permission changes."
@@ -169,7 +187,7 @@ enum AgentWorkCommand: String, CaseIterable {
         case .macInspect:
             return "{app?:exact name or bundle id,match?:label or text filter,text?:bool} Read the front window on the shared screen. Use text:true for requested values or result checks. Returns view_id and one-use controls. Untruncated text IDs remain available as from_id for this share."
         case .macAction:
-            return "{id,action:press|focus|set_text|insert|enter|increment|decrement,text?:string,from_id?:string} Use a listed action once. set_text replaces a field. insert writes at the selection. Pass text OR from_id. enter submits the focused field. For a visual target use {id?:view_id,action:click|scroll,x,y,dy?} with x,y integers 0...999 relative to the FULL latest display from top left, dy only for scroll (+down, -up, 1...900 points). Immediate. Inspect again after each action."
+            return "{id,action:press|focus|set_text|insert|enter|increment|decrement,text?:string,from_id?:string,intent?:navigate|send|publish|pay|delete|irreversible} For press include the final action intent as for left_click. Use a listed action once. set_text replaces a field. insert writes at the selection. Pass text OR from_id. enter submits the focused field. For a visual target use {id?:view_id,action:click|right_click|scroll,x,y,dy?} with x,y integers 0...999 relative to the FULL latest display from top left, dy only for scroll (+down, -up, 1...900 points). Check the next attached view. Inspect only when the result is unclear or you need an exact value or control id."
         default: return signature
         }
     }

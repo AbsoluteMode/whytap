@@ -41,6 +41,7 @@ final class LiveFixtures: LiveMicrophone {
     var automatic = false
     var badRoute = false
     var micOpens = 0
+    var silence = Duration.seconds(60)
     var next = "Открой Заметки"
 
     func start() throws -> AsyncThrowingStream<Data, Error> {
@@ -67,7 +68,8 @@ final class LiveFixtures: LiveMicrophone {
             automaticControl: { self.automatic },
             submit: { self.heard.append(($0, $1, $2)) },
             cancel: { self.cancelled.append($0) },
-            activity: { self.activity.append($0) }
+            activity: { self.activity.append($0) },
+            computerSilence: silence
         ), screen: screen)
     }
     func begin() { output?.yield(Self.frames(10, amplitude: 4800)) }
@@ -110,9 +112,18 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(AppState.shared.agentPhase, .voiceRecording)
         mic.begin()
         await wait("listening") { live.phase == .hearing && mic.turns.first?.onTranscriptUpdate != nil }
+        let orb = VoiceOrbView(mode: .agentVoice, levels: [0.05])
+        let drop = VoiceOrbView(mode: .dropVoice, levels: [0.05])
+        let loud = try XCTUnwrap(orb.levels(for: live).last)
+        XCTAssertGreaterThan(loud, 0.5)
+        mic.output?.yield(LiveFixtures.frames(4, amplitude: 500))
+        await wait("quieter voice") { (orb.levels(for: live).last ?? 1) < loud }
+        XCTAssertGreaterThan(try XCTUnwrap(orb.levels(for: live).last), 0)
+        XCTAssertEqual(drop.levels(for: live), [0.05])
         mic.turns.first?.onTranscriptUpdate?("Открой вкладку")
         await wait("Agent transcript") { flow.wing == .recording(transcript: "Открой вкладку") }
         controller.cancelAgentFlowFromIsland()
+        XCTAssertEqual(orb.levels(for: live), [0.05])
         XCTAssertNil(mic.output)
         XCTAssertEqual(live.phase, .off)
         XCTAssertEqual(flow.wing, .hidden)
@@ -125,18 +136,23 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(AppState.shared.agentPhase, .idle)
     }
 
-    func testHeldSpeechCommitsOnReleaseAndContinuesTheSameJobWithASecondHold() async throws {
+    func testHeldSpeechStartsOnPauseAndReleaseDoesNotRepeatTheCommand() async throws {
         let mic = LiveFixtures()
         let live = mic.session()
         defer { live.stop() }
         live.beginHold(selection: "Selection")
         await wait("opened") { mic.output != nil }
         mic.begin()
-        mic.end()
-        mic.end()
-        await wait("long pause") { live.phase == .hearing && live.level == 0 }
+        mic.output?.yield(LiveFixtures.frames(20))
+        await wait("brief pause") { live.phase == .hearing && live.level == 0 }
         XCTAssertTrue(mic.heard.isEmpty)
+        mic.output?.yield(LiveFixtures.frames(1))
+        await wait("first phrase while still holding") { mic.heard.count == 1 }
+        XCTAssertTrue(live.held)
+        XCTAssertNotNil(mic.output)
         XCTAssertEqual(live.commandSelection, "Selection")
+        XCTAssertFalse(live.micPaused)
+        mic.end()
         live.endHold()
         XCTAssertNil(mic.output)
         await wait("one command") { mic.heard.count == 1 }
@@ -159,6 +175,202 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertEqual(live.phase, .off)
         XCTAssertEqual(mic.activity, [true, false])
         XCTAssertEqual(mic.micOpens, 2)
+    }
+
+    func testThreeRequestsRunUnderOneHoldWithOnlyTheLastTailSealedOnRelease() async throws {
+        let mic = LiveFixtures(), live = mic.session()
+        defer { live.stop() }
+        live.beginHold()
+        await wait("listening") { mic.output != nil }
+        let session = try XCTUnwrap(live.session)
+        let requests = ["Открой Заметки", "Найди список покупок", "И ещё молоко"]
+        for (i, phrase) in requests.enumerated() {
+            mic.next = phrase
+            mic.begin()
+            if i == 2 { live.endHold() } else { mic.end() }
+            await wait("command \(i)") { mic.heard.count == i + 1 }
+            let id = try XCTUnwrap(live.job)
+            let token = try XCTUnwrap(AgentLiveTurn(live, job: id))
+            XCTAssertFalse(token.speaking, "A held key alone must never defer a click")
+            XCTAssertEqual(token.conversation, session)
+            XCTAssertEqual(mic.output != nil, i != 2)
+            live.complete(id)
+            if i < 2 {
+                XCTAssertTrue(live.held)
+                XCTAssertEqual(live.phase, .listening)
+                XCTAssertNotNil(mic.output)
+            }
+        }
+        XCTAssertEqual(live.phase, .off)
+        XCTAssertNil(mic.output)
+        XCTAssertEqual(mic.heard.map { $0.0 }, requests)
+        XCTAssertEqual(Set(mic.heard.map { $0.1 }).count, 3)
+        XCTAssertEqual(mic.micOpens, 1)
+        XCTAssertEqual(mic.activity, [true, false])
+        XCTAssertTrue(mic.cancelled.isEmpty)
+    }
+
+    func testASecondInstructionDuringAHeldJobCanStopItBeforeKeyUp() async throws {
+        let mic = LiveFixtures(), live = mic.session()
+        defer { live.stop() }
+        live.beginHold()
+        await wait("listening") { mic.output != nil }
+        mic.begin()
+        mic.end()
+        await wait("job while held") { live.job != nil }
+        let token = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+        mic.next = "Теперь в поле суммы"
+        mic.begin()
+        await wait("correction in progress") { token.speaking && live.phase == .hearing }
+        XCTAssertFalse(token.hasAddition)
+        mic.end()
+        await wait("correction attached") { token.hasAddition }
+        XCTAssertEqual(token.takeAddition(), mic.next)
+        XCTAssertNil(token.takeAddition())
+        XCTAssertTrue(live.held)
+        mic.next = "Не отправляй"
+        mic.begin()
+        mic.end()
+        await wait("brake") { live.job == nil }
+        XCTAssertEqual(mic.cancelled, [token.id])
+        XCTAssertTrue(live.held)
+        XCTAssertNotNil(mic.output)
+        mic.next = "Стоп"
+        mic.begin()
+        mic.end()
+        await wait("stopped before key up") { !live.active }
+        live.endHold()
+        XCTAssertNil(mic.output)
+        XCTAssertEqual(mic.heard.count, 1)
+        XCTAssertEqual(mic.micOpens, 1)
+    }
+
+    func testLiveSpeechKeepsOnlyConfirmedWordsAndNeverWaitsForReleaseToUseThem() async throws {
+        let mic = LiveFixtures(), live = mic.session()
+        mic.next = "Я хочу, чтобы ты…"
+        live.beginHold()
+        defer { live.stop() }
+        await wait("listening") { mic.output != nil }
+        mic.begin()
+        await wait("recognition") { mic.turns[0].runCalled }
+        mic.turns[0].emitTranscript("Открой Safari")
+        mic.end()
+        await wait("unfinished") { mic.turns[0].stopped && live.phase == .listening }
+        XCTAssertTrue(mic.heard.isEmpty)
+        for sound in ["Э-э…", "Мм.", "…"] {
+            let n = mic.turns.count
+            mic.next = sound
+            mic.begin()
+            mic.end()
+            await wait("hesitation") { mic.turns.count > n && mic.turns[n].stopped && live.phase == .listening }
+        }
+        XCTAssertTrue(mic.heard.isEmpty)
+        mic.next = "изменил цвет на зелёный"
+        mic.begin()
+        mic.end()
+        await wait("complete thought") { live.job != nil }
+        XCTAssertEqual(mic.heard.map(\.0), ["Я хочу, чтобы ты изменил цвет на зелёный"])
+        let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+        mic.next = "Um…"
+        mic.begin()
+        mic.end()
+        await wait("filler during work") { mic.turns.count == 6 && mic.turns[5].stopped && !turn.speaking }
+        XCTAssertFalse(turn.hasAddition)
+        XCTAssertTrue(mic.cancelled.isEmpty)
+        XCTAssertTrue(live.held)
+        mic.next = "Синий"
+        mic.begin()
+        mic.end()
+        await wait("one-word correction") { turn.hasAddition }
+        XCTAssertEqual(turn.takeAddition(), "Синий")
+    }
+
+    func testLiveSpeechDecisionsRaceWithContinuationWithoutDroppingOrReplayingIt() async throws {
+        for decision in LiveSilence.allCases {
+            let mic = LiveFixtures(), live = mic.session()
+            mic.next = "Я ещё про второй вариант"
+            live.beginHold()
+            defer { live.stop() }
+            await wait("listening") { mic.output != nil }
+            mic.begin()
+            mic.end()
+            await wait("first segment") { live.job != nil }
+            let id = try XCTUnwrap(live.job)
+            let token = try XCTUnwrap(AgentLiveTurn(live, job: id))
+            mic.next = "почему там так дорого?"
+            mic.begin()
+            mic.end()
+            await wait("queued speech") { token.hasAddition }
+            live.complete(id, silence: decision)
+            live.complete(id, silence: decision)
+            XCTAssertEqual(mic.heard.count, 2)
+            XCTAssertEqual(mic.heard.last?.0, decision == .unfinished
+                ? "Я ещё про второй вариант почему там так дорого?" : mic.next)
+            live.endHold()
+            live.complete(try XCTUnwrap(live.job))
+            await wait("no repeats") { !live.active }
+            XCTAssertEqual(mic.heard.count, 2)
+        }
+    }
+
+    func testLiveSpeechWaitCannotSurviveCancelOrAnotherHold() async throws {
+        for reset in ["cancel", "release", "new hold during inference"] {
+            let mic = LiveFixtures(), live = mic.session()
+            mic.next = "Перешли документ к"
+            live.beginHold()
+            defer { live.stop() }
+            await wait("opened") { mic.output != nil }
+            mic.begin()
+            mic.end()
+            await wait("question") { live.job != nil }
+            let id = try XCTUnwrap(live.job)
+            if reset == "cancel" {
+                live.complete(id, silence: .unfinished)
+                mic.next = "Отмени"
+                mic.begin()
+                mic.end()
+                await wait("withdrawn") { mic.turns.count == 2 && mic.turns[1].stopped && live.phase == .listening }
+                mic.next = "Сколько времени?"
+            } else {
+                if reset == "release" { live.complete(id, silence: .unfinished) }
+                live.endHold()
+                mic.next = "Сколько времени?"
+                live.beginHold()
+                await wait("new input") { mic.micOpens == 2 }
+                if reset != "release" { live.complete(id, silence: .unfinished) }
+                // Key-up finished that request. It goes to the Agent whole,
+                // and words from the next hold only follow it.
+                XCTAssertEqual(mic.heard.map(\.0), ["Перешли документ к", "Перешли документ к"])
+                let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+                XCTAssertNotEqual(turn.id, id)
+                XCTAssertTrue(turn.keyReleased)
+                mic.begin()
+                mic.end()
+                await wait("follow-up") { turn.hasAddition }
+                XCTAssertEqual(turn.takeAddition(), mic.next)
+                XCTAssertTrue(turn.keyHeld)
+                continue
+            }
+            mic.begin()
+            mic.end()
+            await wait("new question") { mic.heard.count == 2 }
+            XCTAssertEqual(mic.heard.last?.0, mic.next)
+            XCTAssertNil(mic.heard.last?.2)
+        }
+    }
+
+    func testLiveSpeechLeavesShortAnswersAndCommandsForTheAgent() {
+        var speech = LiveSpeech()
+        let context = LiveSpeech.Context(input: UUID(), route: nil, share: nil, app: nil)
+        for answer in ["Да", "750", "Копируй", "Хром", "А?", "Спасибо", "Дальше", "Send", "Why?", "OK", "Go", "👍"] {
+            XCTAssertFalse(LiveSpeech.isHesitation(answer))
+            XCTAssertEqual(speech.request(answer, in: context), answer)
+        }
+        speech.remember("Сохрани", in: context)
+        let other = LiveSpeech.Context(input: context.input, route: .init(.init(model: "another")), share: nil, app: nil)
+        XCTAssertEqual(speech.request("Что это?", in: other), "Что это?")
+        speech.remember(String(repeating: "не ", count: 10_000), in: context)
+        XCTAssertEqual(speech.request("Жди", in: context), "Жди")
     }
 
     func testReleaseBeforeSetupAndSilenceNeverOpenAnotherMicOrSendACommand() async {
@@ -246,6 +458,19 @@ final class AgentLiveTests: XCTestCase {
         upstream.cont.yield(.done("Открой Whytap"))
         await wait("committed request") { !response.isEmpty }
         XCTAssertEqual(response, ["Открой Whytap"])
+    }
+
+    func testOrbKeepsVoicePeakFromTheWholePacketWithoutChangingSpeechBoundaries() {
+        var gate = LiveSpeechGate()
+        let syllable = LiveFixtures.frames(3, amplitude: 2_000) + LiveFixtures.frames(2)
+        XCTAssertEqual(gate.accept(syllable).first, .began)
+        let peak = gate.level
+        XCTAssertGreaterThan(peak, 0.5)
+        XCTAssertTrue(gate.inSpeech)
+        XCTAssertTrue(gate.accept(Data([0, 0])).isEmpty)
+        XCTAssertEqual(gate.level, peak)
+        XCTAssertEqual(gate.accept(LiveFixtures.frames(34)).last, .end)
+        XCTAssertEqual(gate.level, 0)
     }
 
     func testGateIncludesStartAndRequiresEndSilenceWithIrregularChunks() {

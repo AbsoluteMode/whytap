@@ -1,22 +1,25 @@
 import Foundation
 
 // WHY: .project-docs/decisions/2026-12-26-live-mac.md
-/// Four short calls for Computer Use. Reuse the normal validation, answer and
+/// Short calls for Computer Use. Reuse the normal validation, answer and
 /// receipt paths and leave the provider's original call IDs untouched.
 enum LiveMacCommand: String, CaseIterable {
     case leftClick = "left_click"
     case rightClick = "right_click"
+    case scroll
     case textPC = "text_pc"
     case textUser = "text_user"
 
     private var description: String {
         switch self {
         case .leftClick:
-            return "Left click a requested target once. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
+            return "Left click once. Set intent to send for a message, reply, share or form submission, publish for a post, pay for a final payment or order, delete for deletion, irreversible for any other final commitment that cannot be undone, otherwise navigate. Use its center on the latest full display. x,y are thousandths from top left (0...999). No prior inspect needed."
         case .rightClick:
             return "Right click once to open the requested target's context menu. x,y are thousandths from top left (0...999). Look at the new view before choosing an item."
+        case .scroll:
+            return "Scroll vertically inside the requested pane at x,y (0...999 from top left of the latest full display). dy is a nonzero distance in points, +down or -up, up to \(LiveMacPointer.maxScroll). Use one step and inspect the new view."
         case .textPC:
-            return "Insert this exact text at the current caret or replace the selection in the focused Mac field. No Return or submit. Focus the field first. Never use for a reply."
+            return "Insert this exact text at the current caret or replace the selection in the focused Mac field. Focus the field first. submit none only types. To send a message or post now, use submit send or publish: the user confirms once, then the text is typed and Return is pressed. Do not click Send afterwards. Never use for a reply to the user."
         case .textUser:
             return "End this turn with a brief answer or necessary question to the user in Whytap. Does not type into any app. Use alone, after checking the result."
         }
@@ -25,10 +28,21 @@ enum LiveMacCommand: String, CaseIterable {
     var definition: [String: Any] {
         let properties: [String: Any]
         switch self {
-        case .leftClick, .rightClick:
-            let axis: [String: Any] = ["type": "integer", "minimum": 0, "maximum": 999]
-            properties = ["x": axis, "y": axis]
-        case .textPC, .textUser:
+        case .leftClick, .rightClick, .scroll:
+            // Anthropic answers 400 to numeric limits in a strict schema. The
+            // descriptions state them and LiveMacPointer checks them.
+            // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+            let axis = ["type": "integer"]
+            var params: [String: Any] = ["x": axis, "y": axis]
+            if self == .scroll { params["dy"] = axis }
+            if self == .leftClick {
+                params["intent"] = ["type": "string", "enum": ([LiveMacIntent.navigate] + LiveMacIntent.reviewed).map(\.rawValue)]
+            }
+            properties = params
+        case .textPC:
+            properties = ["text": ["type": "string"],
+                          "submit": ["type": "string", "enum": ["none", "send", "publish"]]]
+        case .textUser:
             properties = ["text": ["type": "string"]]
         }
         return ["name": rawValue, "description": description, "strict": true,
@@ -39,19 +53,34 @@ enum LiveMacCommand: String, CaseIterable {
     static func normalize(_ call: NativeAgentToolCall) -> NativeAgentToolCall {
         guard let command = Self(rawValue: call.name) else { return call }
         var input = call.arguments
+        var intent: LiveMacIntent?
         switch command {
         case .leftClick, .rightClick:
+            if command == .leftClick, let value = input.removeValue(forKey: "intent") {
+                guard let word = value as? String, let kind = LiveMacIntent(rawValue: word) else { return call }
+                intent = kind
+            }
             guard Set(input.keys) == ["x", "y"] else { return call }
             input["action"] = command == .leftClick ? LiveMacPointer.Kind.click.rawValue : LiveMacPointer.Kind.rightClick.rawValue
+        case .scroll:
+            guard Set(input.keys) == ["x", "y", "dy"] else { return call }
+            input["action"] = command.rawValue
         case .textPC:
-            guard input.count == 1, input["text"] is String else { return call }
+            // One reviewed action, so a message needs one step and one card.
+            // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+            if let value = input.removeValue(forKey: "submit") {
+                guard let word = value as? String, ["none", "send", "publish"].contains(word) else { return call }
+                intent = LiveMacIntent(rawValue: word)
+                if intent != nil { input["enter"] = true }
+            }
+            guard input["text"] is String, input.count == (intent == nil ? 1 : 2) else { return call }
             input["action"] = command.rawValue
         case .textUser:
             guard input.count == 1, let text = input["text"] as? String else { return call }
             return .init(id: call.id, name: NativeAgentFinalAnswer.toolName,
                          arguments: ["status": "answered", "answer": text, "sources": [], "actions": []])
         }
-        return .init(id: call.id, name: NativeAgentAppControl.toolName,
+        return .init(id: call.id, name: NativeAgentAppControl.toolName, macIntent: intent,
                      arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": input])
     }
 }

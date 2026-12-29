@@ -15,6 +15,15 @@ enum LiveDirection {
         }
     }
 
+    /// A pause word that also answers a question. "Wait" never does.
+    static func isRefusal(_ text: String) -> Bool {
+        guard isPause(text) else { return false }
+        switch AgentLiveSession.normalized(text) {
+        case "погоди", "подожди", "постой", "пауза", "wait", "pause", "hold on": return false
+        default: return true
+        }
+    }
+
     static func isBrake(_ text: String) -> Bool {
         let line = AgentLiveSession.normalized(text)
         if isPause(line) { return true }

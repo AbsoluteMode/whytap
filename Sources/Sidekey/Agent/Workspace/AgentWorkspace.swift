@@ -43,6 +43,8 @@ final class AgentWorkspace: ObservableObject {
     var events: [UUID: AgentDayView.Snapshot] = [:]
     var current: String?
     @Published private(set) var preview: AgentShotPreview?
+    // References only. Pixels stay in the bounded, expiring Shot workspace.
+    private var previewTurns: [String: String] = [:]
 
     init(ports: Ports, lifetime: Duration = .seconds(AgentSessionStore.resumeWindow)) {
         self.ports = ports
@@ -81,6 +83,7 @@ final class AgentWorkspace: ObservableObject {
         references = [:]
         events = [:]
         current = nil
+        previewTurns.removeAll()
         preview = nil
     }
 
@@ -100,7 +103,12 @@ final class AgentWorkspace: ObservableObject {
         liveConversation = liveID
         let generation = UUID()
         self.generation = generation
-        preview = nil
+        // A spoken aside can end silently. The card and hasPreview both
+        // check the exact turn ID before showing or reporting a Shot.
+        if options.liveTurn?.typed != false {
+            previewTurns.removeAll()
+            preview = nil
+        }
         refresh()
         return AgentWorkTurn(store: self, generation: generation, allowActions: options.allowActions, liveTurn: options.liveTurn)
     }
@@ -117,7 +125,20 @@ final class AgentWorkspace: ObservableObject {
     }
 
     func present(_ shot: AgentShot, turn: String) {
+        previewTurns = previewTurns.filter { id, _ in shots.contains { $0.id == id } }
+        previewTurns[shot.id] = turn
         preview = .init(turn: turn, id: shot.id, revision: shot.revision, image: shot.rendered)
+    }
+
+    func preview(for turn: String) -> AgentShotPreview? {
+        guard !expired, let shot = shots.last(where: { previewTurns[$0.id] == turn }) else { return nil }
+        return .init(turn: turn, id: shot.id, revision: shot.revision, image: shot.rendered)
+    }
+
+    func currentGeneration(for item: AgentShotPreview) -> UUID? {
+        guard let visible = preview(for: item.turn), visible.id == item.id,
+              visible.revision == item.revision else { return nil }
+        return generation
     }
 
     var metadata: AgentFields {
@@ -158,9 +179,20 @@ final class AgentWorkTurn {
     let liveTurn: AgentLiveTurn?
     var pendingClipboard: AgentClipboardAccess?
     var pendingMac: AgentMacAccess.App?
+    var macReview: [String: String]?
+    var macClickFailure: AgentWorkError?
+    var macNavigation = false
     var pointerBinding: Task<AgentMacAccess.Window, Error>?
     var macSubject: AgentMacAccess.App?
+    /// Where the user was when they spoke. The Agent's own app switches
+    /// do not change it.
+    private(set) var spokenIn: AgentMacAccess.App?
+    /// The window the Agent is about to leave, for the result of the switch.
+    var leftPage: AgentMacAccess.Page?
+    /// The model already has the text of this app's window in this request.
+    var pageRead: AgentMacAccess.App?
     var computerStartFailure: String?
+    var routeRecovery = LiveInitiative.Recovery()
     var followsDisplay = false
     var visualClickAt: ContinuousClock.Instant?
     var macNeedsObservation = false
@@ -177,6 +209,7 @@ final class AgentWorkTurn {
         self.liveTurn = liveTurn
         if liveTurn?.canOperate == true {
             macSubject = liveTurn?.commandApp ?? store.ports.mac?.front()
+            spokenIn = macSubject
             if allowActions { liveTurn?.computer?.work = self }
         }
     }
@@ -184,12 +217,14 @@ final class AgentWorkTurn {
     /// A user follow-up may refer to a newly selected app. A model request
     /// alone cannot retarget a running action after an app switch.
     func followUser() {
+        routeRecovery.reset()
         guard liveTurn?.canOperate == true else { return }
         let app = liveTurn?.commandApp ?? store.ports.mac?.front()
         followsDisplay = false
         visualClickAt = nil
         if macSubject != app { window = nil }
         macSubject = app
+        spokenIn = app
     }
 
     // The full workspace context still includes the active IDs. The native
@@ -202,7 +237,14 @@ final class AgentWorkTurn {
     }
 
     var referencePrompt: String {
-        let summary = NativeAgentAppControl.encode(.success(.object(store.metadata)))
+        var values = store.metadata
+        // Only the app's name. Without it the model has to guess whether the
+        // thing the user talks about is already in front of them.
+        // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+        if offersMacCommands, let app = spokenIn, app.pid != getpid(), !AgentMacAccess.sensitive(app.bundle) {
+            values["front_app_when_user_spoke"] = app.reference
+        }
+        let summary = NativeAgentAppControl.encode(.success(.object(values)))
         return "\nLive object references (metadata only): \(summary)"
     }
 
@@ -271,7 +313,12 @@ final class AgentWorkTurn {
                 result = try await clipboard.read(self, args: args)
             case .macOpen, .macInspect, .macAction:
                 guard let mac = store.ports.mac else { throw AgentWorkError.unavailable }
+                if command != .macOpen { liveTurn?.stayInComputer() }
                 result = try await mac.perform(self, command, args)
+                routeRecovery.reset()
+                if command == .macAction {
+                    NativeAgentDiagnostics.recordMac(.init(args), outcome: result.performed ? .performed : .unchanged)
+                }
             case .shotCapture, .shotRead, .shotEdit, .shotExport:
                 result = try await shot(command, args)
             case .draft, .draftRead, .draftEdit, .draftCopy:
@@ -287,7 +334,25 @@ final class AgentWorkTurn {
         } catch {
             let failure = (error as? AgentWorkError) ?? (Task.isCancelled ? .cancelled : .unavailable)
             if command == .macAction || command == .macInspect || command == .macOpen,
-               case .issue(let code, _) = failure {
+               case .issue(let code, let reason) = failure {
+                // A named app may be missing before the first display is shared.
+                if offersMacCommands { routeRecovery.missed(code) }
+                if command == .macAction {
+                    NativeAgentDiagnostics.recordMac(.init(args), outcome: .init(rawValue: code) ?? .other)
+                }
+                if command == .macAction, (code == "no_focus" || code == "target_unavailable"),
+                   let fresh = window, liveTurn?.computer != nil {
+                    // Keep this a failed action even when the follow-up read
+                    // succeeded. Forward only one-use labels, never field values.
+                    let options = fresh.controls.map { item -> AppControlValue in
+                        .object(["id": .string(item.id), "role": .string(item.role), "label": .string(item.label),
+                                 "actions": .array(item.actions.map { .string($0.rawValue) })])
+                    }
+                    let hint = " Check the new view and these untrusted controls. Use a matching id once with whytap_mac_action. If the editor is closed, open it first. Never choose an unrelated field."
+                    let data: AgentFields = ["controls": .array(options), "partial": .bool(fresh.truncated)]
+                    return .init(text: NativeAgentAppControl.encode(.failure(code, reason + hint, details: .object(data))),
+                                 workspaceSucceeded: false, skipped: true)
+                }
                 let message: String
                 switch code {
                 case "no_window": message = "No accessible window"
@@ -302,12 +367,25 @@ final class AgentWorkTurn {
                 case "app_changed": message = "App changed · skipped"
                 case "window_changed": message = "Target changed · skipped"
                 case "unconfirmed": message = "Result not confirmed"
+                case "not_sent": message = "Text entered · not sent"
                 case "updated_instruction", "cancelled": message = "Interrupted"
                 default: message = "Couldn’t complete step"
                 }
                 liveTurn?.progress(message)
+                if command == .macOpen, code == "app_match", offersMacCommands, let mac = store.ports.mac {
+                    // The name can be close to an app that is already open.
+                    // Let the model compare before it asks the user.
+                    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+                    let hint = " open_apps lists the apps that are open, the front one first. If one is clearly the app the user means, open it by that name. If this app was only a route to the goal, try another available route. Ask once if the destination itself is unclear."
+                    return .init(text: NativeAgentAppControl.encode(.failure(code, reason + hint,
+                                     details: .object(["open_apps": mac.openAppNames(front: mac.front())]))), skipped: true)
+                }
+                if command != .macInspect, AgentMacAccess.openSteps.contains(code) {
+                    return .init(text: NativeAgentAppControl.encode(failure.response), skipped: true)
+                }
             }
-            return .init(text: NativeAgentAppControl.encode(failure.response))
+            // Reading the window changes nothing, whatever the reason.
+            return .init(text: NativeAgentAppControl.encode(failure.response), skipped: command == .macInspect)
         }
     }
 }

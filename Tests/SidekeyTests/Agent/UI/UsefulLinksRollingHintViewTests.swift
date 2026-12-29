@@ -6,6 +6,19 @@ import XCTest
 final class UsefulLinksRollingHintViewTests: XCTestCase {
     // MARK: - Hint list shape
 
+    func testMeetingHintStartsAtOpenEvenDuringTheWallClockInsertPhase() {
+        let hints = UsefulLinksRollingHintView.hints(forItemCount: 1, configuration: .defaults, openFirst: true)
+        let start = 10.5
+        func label(_ seconds: Double) -> String {
+            hints[UsefulLinksRollingHintView.activeHintIndex(at: start + seconds, count: hints.count,
+                interval: UsefulLinksRollingHintView.cycleIntervalSeconds, startingAt: start)].label
+        }
+        XCTAssertEqual(label(0), "Open")
+        XCTAssertEqual(label(2.99), "Open")
+        XCTAssertEqual(label(3), "Insert")
+        XCTAssertEqual(label(6), "Open")
+    }
+
     func testHintsForSingleLinkCycleInsertAndOpen() {
         // count == 1 — only Insert and Open are registered, so the
         // chip cycles between the two hints. Up/Down hints would

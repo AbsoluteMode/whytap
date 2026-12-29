@@ -15,7 +15,7 @@ struct AgentShotCard: View {
     @State private var failed = false
 
     var body: some View {
-        if let preview = workspace.preview, preview.turn == turn {
+        if let preview = workspace.preview(for: turn) {
             let image = Image(decorative: preview.image, scale: 1)
             let shot = workspace.shots.first { $0.id == preview.id }
             VStack(spacing: 5) {
@@ -78,13 +78,14 @@ struct AgentShotCard: View {
     }
 
     private func run(_ operation: String, _ preview: AgentShotPreview) {
-        guard job == nil, let generation = workspace.generation, generation.uuidString == turn else { return }
+        guard job == nil, let generation = workspace.currentGeneration(for: preview) else { return }
         failed = false
         feedback = nil
         job = Task { @MainActor in
             defer { job = nil }
             do {
                 try Task.checkCancellation()
+                guard workspace.currentGeneration(for: preview) == generation else { throw AgentWorkError.expired }
                 if operation == "undo" || operation == "redo" {
                     try await workspace.revisePreview(preview, operation: operation)
                 } else {

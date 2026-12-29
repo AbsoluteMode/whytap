@@ -666,7 +666,7 @@ final class IslandHoverHitBridge: ObservableObject {
     /// A live control's hit frame in window coordinates (what a press and a
     /// lift measure).
     func targetFrame(_ id: IslandHoverHitTargetID, in window: NSWindow) -> CGRect? {
-        snapshots(in: window, allowsHover: true, allowsAnswer: false).first { $0.id == id }?.frame
+        snapshots(in: window, allowsHover: true, allowsAnswer: id.surface == .agentAnswer).first { $0.id == id }?.frame
     }
 
     /// A registered region's frame in window coordinates, limited to what is

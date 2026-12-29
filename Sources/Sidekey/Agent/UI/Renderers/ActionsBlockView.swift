@@ -119,6 +119,7 @@ struct ActionsBlockView: View {
     private var rows: some View {
         ForEach(visibleRows) { row in
             actionRow(row)
+                .environment(\.meetingLinkHint, row.item.openTarget?.scheme == WhytapLink.scheme)
                 .transition(.opacity)
         }
     }

@@ -65,6 +65,55 @@ final class AdaptiveDictationRulesTests: XCTestCase {
                        [.vocabAdd(term: "Claude Code")])
     }
 
+    func testRepeatedLowercaseNameKeepsItsUnchangedInitialism() {
+        lexicon.unknown.insert("satorama")
+        XCTAssertEqual(send("Try Storm XR.", "Try satorama  XR.", account: .elevenLabs, sameDay: true), [])
+        XCTAssertEqual(send("Open Storm XR now", "Open satorama XR now", account: .elevenLabs, sameDay: true),
+                       [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testExpandedNameCountsTheWholePairOncePerSubmission() {
+        lexicon.unknown.insert("satorama")
+        XCTAssertEqual(send("Storm XR and Storm XR", "satorama XR and satorama XR"), [])
+        XCTAssertEqual(send("Try Stream XR", "Try satorama XR"), [])
+        XCTAssertEqual(send("Try Storm VR", "Try satorama VR"), [])
+        XCTAssertEqual(send("Try Storm XR", "Try satorama XR"), [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testUnrelatedAcronymOrTypoDoesNotTurnAWordIntoAName() {
+        lexicon.unknown.formUnion(["satorama", "storum", "strom"])
+        for _ in 0..<3 {
+            XCTAssertEqual(send("Try Storm XR", "Try satorama XR", raw: "Try Storm"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try satorama XR", raw: "Try Storm. XR"), [])
+            XCTAssertEqual(send("Try Storm. XR", "Try satorama. XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try satorama, XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try satorama xr"), [])
+            XCTAssertEqual(send("Try Storm xr", "Try satorama xr"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try storum XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try strom XR"), [])
+            XCTAssertEqual(send("Try Storm XR", "Try storeroom XR"), [])
+        }
+    }
+
+    func testInitialismUsesTheAlignedWordAfterAnEarlierEdit() throws {
+        lexicon.unknown.insert("satorama")
+        let take = AdaptiveTake(pasted: "Please try Storm XR now", raw: "please try storm XR now",
+                                mode: .smart, translated: false, firedReplacements: [], firedFillers: [],
+                                speechAccount: .thisMac)
+        let context = try XCTUnwrap(AdaptiveEditDiff.exactPlaces(pasted: take.pasted,
+            field: "Draft. Please try Storm XR now").first?.context)
+        let observation = AdaptiveDictationRules.observe(take: take, field: "Draft. Please also try satorama XR now",
+            context: context, lists: lists, lexicon: lexicon)
+        XCTAssertEqual(observation.candidates.map(\.suggestion), [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testExistingNameNeverReplacesItsFirstWordInIsolation() {
+        lexicon.unknown.insert("satorama")
+        lists.vocabulary = ["satorama XR"]
+        for _ in 0..<4 { XCTAssertEqual(send("Try Storm XR", "Try satorama XR"), []) }
+        XCTAssertEqual(send("Open Storm XR", "Open satorama XR"), [rule("Storm XR", "satorama XR")])
+    }
+
     func testTwoIndependentTermsIncludeAnExpansionAndAContraction() {
         let before = "Открой клодкод и проверь супер бейс на наличие ошибок"
         let after = "Открой Claude Code и проверь Supabase на наличие ошибок"

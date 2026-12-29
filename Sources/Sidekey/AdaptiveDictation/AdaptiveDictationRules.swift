@@ -156,7 +156,9 @@ enum AdaptiveDictationRules {
             result.candidates.append(candidate)
         }
         let addedElsewhere = diff.hunks.contains { $0.removed.isEmpty }
+        var fieldOffset = context?.before.count ?? 0
         for hunk in diff.hunks {
+            defer { fieldOffset += hunk.inserted.count - hunk.removed.count }
             switch (hunk.removed.isEmpty, hunk.inserted.isEmpty) {
             case (false, false):
                 guard hunk.removed.count <= maxHeardWords, hunk.inserted.count <= maxWantedWords else {
@@ -165,8 +167,11 @@ enum AdaptiveDictationRules {
                 guard let change = anchored ? uniqueCorrection(hunk) : hunk else {
                     note("edit.ambiguous"); continue
                 }
+                let single = anchored && hunk.removed.count == 1
+                let suffix = single ? nameSuffix(hunk, pasted: pasted, take: take, field: field,
+                                                 fieldOffset: fieldOffset, lexicon: lexicon) : nil
                 add(substitution(change, take: take, raw: raw, lists: lists, lexicon: lexicon,
-                                 anchored: anchored && hunk.removed.count == 1, note: note))
+                                 anchored: single, nameSuffix: suffix, note: note))
             // A short take changed as a whole tells nothing about single words.
             case (false, true) where !diff.mostlyChanged:
                 // Do not mine isolated words from a removed paragraph, or
@@ -193,9 +198,41 @@ enum AdaptiveDictationRules {
 
     // MARK: - Substitution: a word was heard wrong
 
+    /// An unchanged initialism can be the second half of a corrected name.
+    /// Keep it only at the aligned position, with no sentence break, and
+    /// require the recognizer to have produced the same two words together.
+    private static func nameSuffix(
+        _ change: AdaptiveHunk, pasted: [AdaptiveToken], take: AdaptiveTake, field: String,
+        fieldOffset: Int, lexicon: AdaptiveLexicon
+    ) -> String? {
+        let index = change.pastedIndex
+        guard change.inserted.count == 1, pasted.indices.contains(index + 1) else { return nil }
+        let suffix = pasted[index + 1], heard = pasted[index], wanted = change.inserted[0]
+        guard (2...6).contains(suffix.text.count), suffix.text.allSatisfy(\.isUppercase),
+              AdaptiveSound.expandedName(heard.text, wanted.text),
+              !lexicon.isKnownWord(wanted.text.lowercased()) else { return nil }
+
+        func adjacent(in text: String, at index: Int? = nil) -> Bool {
+            let ranges = AdaptiveToken.ranges(text), ns = text as NSString
+            // Only the raw transcript lacks an alignment to the paste.
+            let positions = index.map { $0..<($0 + 1) } ?? ranges.indices
+            return positions.contains { position in
+                guard ranges.indices.contains(position), ranges.indices.contains(position + 1),
+                      ns.substring(with: ranges[position + 1]) == suffix.text,
+                      index != nil || AdaptiveToken.key(ns.substring(with: ranges[position])) == heard.key else { return false }
+                let start = NSMaxRange(ranges[position])
+                let gap = ns.substring(with: NSRange(location: start, length: ranges[position + 1].location - start))
+                return gap.unicodeScalars.allSatisfy(CharacterSet.whitespaces.contains)
+            }
+        }
+        guard adjacent(in: take.pasted, at: index), adjacent(in: field, at: index + fieldOffset),
+              take.raw == take.pasted || adjacent(in: take.raw) else { return nil }
+        return suffix.text
+    }
+
     private static func substitution(
         _ hunk: AdaptiveHunk, take: AdaptiveTake, raw: Raw, lists: AdaptiveLists,
-        lexicon: AdaptiveLexicon, anchored: Bool, note: (String) -> Void
+        lexicon: AdaptiveLexicon, anchored: Bool, nameSuffix: String?, note: (String) -> Void
     ) -> AdaptiveCandidate? {
         var heard = phrase(hunk.removed), wanted = phrase(hunk.inserted)
         var inRaw = raw.contains(hunk.removed.map(\.key))
@@ -209,7 +246,7 @@ enum AdaptiveDictationRules {
             inRaw = inRaw || raw.parts.contains(AdaptiveToken.key(part))
             if let undo = undo(heard, wanted, take: take, lists: lists, lexicon: lexicon) { note("sub.undo"); return undo }
         }
-        let heardKey = AdaptiveToken.key(heard), wantedKey = AdaptiveToken.key(wanted)
+        var heardKey = AdaptiveToken.key(heard), wantedKey = AdaptiveToken.key(wanted)
         guard heardKey != wantedKey else { note("sub.sameWord"); return nil }
         // "15" -> "16", "2.3.4" -> "2.3.5": other facts, not other hearing.
         let digits = heard.filter(\.isNumber)
@@ -221,6 +258,15 @@ enum AdaptiveDictationRules {
         let heardIsOrdinary = heardWords.allSatisfy { lexicon.isKnownWord($0.text) }
         let spelled = AdaptiveSound.spelledLetters(heard, wanted)
         let otherScript = AdaptiveSound.script(of: heard) == .other && AdaptiveSound.script(of: wanted) != .other
+        // Judge the changed word on its own. The shared suffix must not
+        // inflate phonetic similarity or weaken the bar for ordinary words.
+        if let nameSuffix {
+            heard += " " + nameSuffix
+            wanted += " " + nameSuffix
+            heardKey = AdaptiveToken.key(heard)
+            wantedKey = AdaptiveToken.key(wanted)
+            if let undo = undo(heard, wanted, take: take, lists: lists, lexicon: lexicon) { note("sub.undo"); return undo }
+        }
         let wantedWords = AdaptiveToken.tokenize(wanted)
         let distinctiveCase = wantedWords.contains { $0.text.dropFirst().contains(where: \.isUppercase) }
         // A recognizer can repeatedly miss a technical name by more than
@@ -236,7 +282,9 @@ enum AdaptiveDictationRules {
         let addedCapital = wanted.first?.isUppercase == true && heard.first?.isUppercase != true
         // An ordinary word turned into a non-word without a new capital: the
         // user's own typo ("Проверь" -> "Порверь").
-        if heardIsOrdinary, !wantedIsOrdinary, !otherScript, !addedCapital { note("sub.ownTypo"); return nil }
+        if heardIsOrdinary, !wantedIsOrdinary, !otherScript, !addedCapital, nameSuffix == nil {
+            note("sub.ownTypo"); return nil
+        }
         // Two ordinary words that differ at the front only: another prefix is
         // another meaning ("включи" -> "выключи").
         if heardIsOrdinary, wantedIsOrdinary, !otherScript, differsInPrefixOnly(heardKey, wantedKey) {
@@ -252,7 +300,7 @@ enum AdaptiveDictationRules {
             || wanted.contains(where: \.isNumber) || AdaptiveSound.script(of: wanted) == .mixed
         guard isTerm else { note("sub.notTerm"); return replacement }
         guard !inVocab else { note("sub.inVocab"); return replacement }
-        let vocabKey = soundsAlike ? "fix|" + wantedKey : "term|\(heardKey)|\(wantedKey)"
+        let vocabKey = soundsAlike && nameSuffix == nil ? "fix|" + wantedKey : "term|\(heardKey)|\(wantedKey)"
         var fallback = replacement
         fallback?.vocabularyEvidence = vocabKey
         guard let account = take.speechAccount else { note("sub.noVocabRoute"); return fallback }

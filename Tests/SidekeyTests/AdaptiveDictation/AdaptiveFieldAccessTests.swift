@@ -228,6 +228,21 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         XCTAssertEqual(access.read(handle), .unreadable)
     }
 
+    func testClearDuringRangeTransferNeedsFreshZeroCountAndTheSameEditor() throws {
+        let access = access()
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        partialResponse = ""
+        duringTransfer = { [unowned self] in count = 0 }
+        XCTAssertEqual(access.read(handle), .text(""))
+        XCTAssertEqual(countedElements.count, 2)
+        count = text.utf16.count
+        duringTransfer = { [unowned self] in
+            count = 0
+            duringLength = { [unowned self] in focused = otherField }
+        }
+        XCTAssertEqual(access.read(handle), .focusLeft)
+    }
+
     func testAnEmptiedFieldReadsAsEmptyWithoutATransfer() throws {
         let access = access()
         let handle = try XCTUnwrap(access.capture(pid: targetPID))
@@ -635,6 +650,73 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         lookup = .element(otherField)
         XCTAssertEqual(access.read(handle), .focusLeft)
         XCTAssertTrue(requestedRanges.isEmpty)
+    }
+
+    func testUnavailableSystemQueryUsesOnlyConfirmedFrontEditorAndWindow() throws {
+        var lookup = AdaptiveFocus.cannotComplete
+        var system = systemForFocus { lookup }
+        let window = AXUIElementCreateApplication(4244)
+        let foreign = AXUIElementCreateApplication(4245)
+        let editor = field
+        system.elementPID = { [unowned self] element in
+            CFEqual(element, otherField) ? otherPID : targetPID
+        }
+        var appFront = true, hasFocus = true
+        var editorWindow = window, current = editor
+        var calls = 0
+        system.appFocus = { [unowned self] pid in
+            XCTAssertEqual(pid, targetPID)
+            calls += 1
+            return AdaptiveAppFocus(element: current, window: window, editorWindow: editorWindow,
+                                    frontmost: appFront, focused: hasFocus)
+        }
+        let access = AXAdaptiveFieldAccess(system: system)
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        XCTAssertTrue(access.isStillFocused(handle))
+        XCTAssertEqual(access.read(handle), .text(text))
+        requestedRanges = []
+        count = 0
+        XCTAssertEqual(access.read(handle), .text(""))
+        count = text.utf16.count
+        hasFocus = false
+        XCTAssertEqual(access.read(handle), .unreadable)
+        hasFocus = true
+        appFront = false
+        XCTAssertNil(access.capture(pid: targetPID))
+        appFront = true
+        editorWindow = foreign
+        XCTAssertEqual(access.read(handle), .unreadable)
+        editorWindow = window
+        current = otherField
+        XCTAssertNil(access.capture(pid: targetPID))
+        current = editor
+        secureInput = true
+        XCTAssertEqual(access.read(handle), .unreadable)
+        secureInput = false
+        let previous = calls
+        for result in [AdaptiveFocus.failed, .none, .element(otherField)] {
+            lookup = result
+            XCTAssertNil(access.capture(pid: targetPID))
+        }
+        XCTAssertEqual(calls, previous)
+        XCTAssertTrue(requestedRanges.isEmpty)
+    }
+
+    func testAppQueryCannotCrossFocusChangesOrExposeAnotherEditor() {
+        var system = systemForFocus { .cannotComplete }
+        var calls = 0
+        system.appFocus = { [unowned self] _ in
+            calls += 1
+            frontmost = otherPID
+            return AdaptiveAppFocus(element: field, window: field, editorWindow: field, frontmost: true, focused: true)
+        }
+        let access = AXAdaptiveFieldAccess(system: system)
+        XCTAssertNil(access.exposeFields(pid: targetPID))
+        XCTAssertEqual(calls, 0)
+        XCTAssertNil(access.capture(pid: targetPID))
+        XCTAssertEqual(calls, 1)
+        XCTAssertTrue(requestedRanges.isEmpty)
+        XCTAssertTrue(flagWrites.isEmpty)
     }
 
     private func systemForFocus(_ focus: @escaping () -> AdaptiveFocus) -> AXAdaptiveFieldAccess.System {

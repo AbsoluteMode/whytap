@@ -8,6 +8,12 @@ tags: [drop, vocab, filler, replace, privacy]
 canonical_for: [adaptive-dictation]
 verified_at: 2026-12-29
 sources:
+  - type: repository
+    reference: Sources/Sidekey/AdaptiveDictation/AdaptiveFieldReader.swift
+    confirmed_at: 2026-12-29
+  - type: user-confirmed
+    reference: On 2026-12-29 the user expected a Vocab suggestion after correcting a name before an unchanged abbreviation in separate messages
+    confirmed_at: 2026-12-29
   - type: user-confirmed
     reference: On 2026-12-29 the user chose to learn recurring corrections bounded by unchanged words and skip ambiguous rewrites instead of interpreting sentence structure.
     confirmed_at: 2026-12-29
@@ -62,6 +68,14 @@ takes became a Filler suggestion, including common pronouns and negations, and
   only the character count of the original editor. Clearing alone, leaving
   the editor, losing access, field removal, a new take or the 2-minute limit
   discards the observation. Apps that keep the text after sending may be missed.
+- **Verify focus when the system query fails.** On macOS the system-wide
+  focus query can return AX error −25204 while the foreground app still
+  reports a focused editor. Only for this error, require agreement between
+  the workspace, the target app, its focused window and the editor's own
+  focus and window attributes. Retain the process, security and field
+  checks around reads. Never use this path to enable accessibility in an app.
+  An invalidated range during Send needs a fresh count of zero before it can
+  count as one blank. Diagnostics record only fixed reasons and counts.
 - **The bar follows the cost of a mistake.** Vocab is a hint to the provider;
   Replace and Filler rewrite every later take without asking.
 
@@ -133,6 +147,13 @@ takes became a Filler suggestion, including common pronouns and negations, and
   match. This exception requires the original speech transcript to contain the
   source and uses the exact pair. A route without Vocab support can still
   provide evidence for a later route that supports it.
+- **Keep an unchanged abbreviation with a corrected name.** A repeated
+  correction of a familiar word to an unfamiliar longer spelling can look
+  like a typo in isolation. Include the following uppercase abbreviation
+  (2–6 letters) when it is directly adjacent in speech, paste and submission.
+  Require at least two extra letters, three matching normalized consonants
+  in the same sequence, close spelling and the same script. Count the full
+  pair across separate takes. Scope any subsequent replacement to that pair.
 - **Sound.** Compare spelling, consonants across scripts and spoken letters
   of abbreviations. A multi-word span can contain a deletion beside a term.
   Keep only the uniquely closest matching part and ignore the remainder.

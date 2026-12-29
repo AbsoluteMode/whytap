@@ -141,7 +141,7 @@ final class EdgeSurfaceTests: XCTestCase {
                     XCTAssertEqual(frame.height, 84)
                     switch ribbon {
                     case .detected: XCTAssertEqual(frame.width, 164)
-                    case .enable: XCTAssertEqual(frame.width, 176)
+                    case .enable: XCTAssertEqual(frame.width, 196)
                     case .reconnect: XCTAssertEqual(frame.width, 236)
                     }
                     let live = EdgePopupLayout(anchor: anchor, voice: true)

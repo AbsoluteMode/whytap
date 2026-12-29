@@ -2074,9 +2074,12 @@ Edge placement:
   PrivacyPreferences updates existing and new auxiliary windows on local
   or synced changes, including deletion of the synced preference and
   approvals awaiting a decision.
-  EdgeMeetingPrompt uses the deadline of the current suggestion.
-  EdgeMeetingRibbon measures the choices for the selected screen, including
-  a second row on narrow displays. The view, nonactivating panel and popup
+  EdgeMeetingPrompt derives the fixed-width seconds label and the fill
+  behind the title from the same suggestion deadline. EdgeMeetingFill
+  slides once to that deadline or follows the one-second ticks with
+  Reduce Motion.
+  EdgeMeetingRibbon measures the heading and the row of choices below it
+  for the selected screen. The view, nonactivating panel and popup
   coordinator share those bounds. MeetingPillView checks
   the original suggestion again before dispatching a closing card's answer.
   EdgeSurfacePhase opens a detached card inside its final bounds.

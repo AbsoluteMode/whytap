@@ -161,6 +161,7 @@ Knowledge workers — разработчики, продакт-менеджер�
   за это время. Встроенный список History в Toolbox не перехватывает
   клавиатуру.
 - App-aware форматирование (Notion/Linear/Slack/Telegram → markdown, остальное → plain)
+- Gmail, Google Calendar, Slack, Notion, Linear and Jira Cloud support personal browser sign-in. GitHub remains read-only. **Ask before sending** also covers each Gmail email, Slack message, Notion page and Linear or Jira Cloud issue. Bypass never grants those actions.
 - Без аккаунта, без серверов Whytap, без телеметрии
 - Sparkle auto-update (download-on-action, индикатор у Edge), фид — GitHub Releases
 - Bundle `com.rootwise.sidekey`

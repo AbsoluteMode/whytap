@@ -179,9 +179,25 @@ enum SourceCredentialPolicy {
 /// ordinary text); the raw, JSON-escaped and percent-encoded forms are.
 struct SourceSecretMask: Sendable {
     static let minimumLength = 6
-    private let needles: [String]
+    private let fixed: [String]
+    private let rotating: Rotating?
+    private var needles: [String] { rotating?.values ?? fixed }
 
-    init(_ values: [String]) {
+    /// A client's decoder and in-flight operations share the same mask
+    /// across a refresh. Keep old values until that client is retired.
+    private final class Rotating: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String]
+        init(_ items: [String]) { self.items = items }
+        var values: [String] { lock.withLock { items } }
+        func include(_ extra: [String]) {
+            lock.withLock { items = Set(items + extra).sorted { $0.count > $1.count } }
+        }
+    }
+
+    func include(_ values: [String]) { rotating?.include(SourceSecretMask(values).fixed) }
+
+    init(_ values: [String], rotating: Bool = false) {
         var found = Set<String>()
         for value in values {
             var forms = [value]
@@ -198,7 +214,8 @@ struct SourceSecretMask: Sendable {
             }
         }
         // Longest first, so a value containing another is masked whole.
-        needles = found.sorted { $0.count > $1.count }
+        fixed = found.sorted { $0.count > $1.count }
+        self.rotating = rotating ? Rotating(fixed) : nil
     }
 
     var isEmpty: Bool { needles.isEmpty }

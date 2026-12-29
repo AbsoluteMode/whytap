@@ -168,6 +168,19 @@ final class MCPConfigImporterTests: XCTestCase {
                                             directory: "/Users/me/work"))
     }
 
+    func testCodexApprovalRulesHaveAShortRefusalAndNeverImport() throws {
+        let toml = """
+        [mcp_servers.telegram]
+        command = "fixture"
+        default_tools_approval_mode = "writes"
+        """
+        let scan = MCPConfigImporter(enabled: true, home: try home([".codex/config.toml": toml])).scan()
+        let candidate = try XCTUnwrap(scan.candidates.first)
+        XCTAssertNil(candidate.draft)
+        XCTAssertEqual(candidate.note, "Can’t import Codex approval rules.")
+        XCTAssertTrue(candidate.summary.contains("fixture"))
+    }
+
     func testCodexEntriesWithUnknownKeysOrUnreadableValuesAreNotOffered() throws {
         let toml = #"""
         [mcp_servers.filtered]

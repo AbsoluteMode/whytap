@@ -1189,6 +1189,33 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
   movements; Reduce Transparency uses an opaque white thumb. Native glass is
   guarded for macOS 26, with a simple highlighted thumb on macOS 14/15.
 
+### Settings and the Dock — 2026-12-28
+
+Settings opens in the current Space at the normal window level. Other apps
+can cover it. While Settings is open or minimized, Whytap appears in the Dock
+and the app switcher. Clicking its icon restores the current window, tab and
+active sheet in place. Closing Settings removes the icon when onboarding is
+also closed.
+
+### Agent connector setup — 2026-12-28
+
+Show each service once. The whole row highlights and takes keyboard focus.
+Connect starts Google client selection or browser sign-in for Linear and
+Notion. A chevron opens a setup page. Only manual MCP entry appears below the
+eight services. Telegram offers a setup prompt and manual server entry.
+
+When several browsers are available, the header offers a compact Browser
+menu on pages with web actions. Keep the choice across Back and disable
+it during sign-in. Open the Google file picker as a sheet so the user can
+bring it back from the Dock after downloading the client.
+
+Cancel closes the catalog. On a detail page Back returns one level and
+cancels pending sign-in. Escape always does the same as the visible control.
+Manual Telegram setup and token alternatives for Jira and GitHub have
+their own pages to keep credentials out of the initial view. Slack scopes
+expand on request. Keep access on the connected row and confirm each
+outgoing action separately, including its destination and content.
+
 ### Agent confirmation in the island — 2026-12-13
 
 Use a 90 pt card with two rows. The top row shows the real app icon

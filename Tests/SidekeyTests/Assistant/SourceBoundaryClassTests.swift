@@ -307,7 +307,7 @@ final class SourceBoundaryClassTests: XCTestCase {
         for query in ["text", "structured", "iserror", "rpc", "exit", "exitcut"] {
             let call = NativeAgentToolCall(id: query, name: NativeAgentSources.toolName,
                                            arguments: ["tool": tool.id, "arguments": #"{"query":"\#(query)"}"#])
-            let (result, _) = await NativeAgentSources.execute(call, catalog: catalog)
+            let (result, _) = try await NativeAgentSources.execute(call, catalog: catalog)
             seen.append(result.text)                      // what the model receives
             do { seen.append(try await controller.callRead(sourceID: id, tool: "search_issues",
                                                            arguments: .object(["query": .string(query)])).text) }

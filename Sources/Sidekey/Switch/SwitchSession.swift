@@ -105,9 +105,10 @@ final class SwitchSession {
     /// How long after a replacement Backspace still means "take it back".
     static let undoWindow: TimeInterval = 10
     static let undosBeforeAsking = 2
-    /// Option-Y and Option-N answer the exception question while it is shown.
-    static let yesKey: UInt16 = 16
-    static let noKey: UInt16 = 45
+    /// Updated on the tap’s lock when a question opens or a binding changes.
+    static let yesKey = UInt16(ConfirmationShortcuts.defaults.accept.keyCode)
+    static let noKey = UInt16(ConfirmationShortcuts.defaults.decline.keyCode)
+    var confirmations = ConfirmationShortcuts.defaults
 
     private let switcher: LayoutSwitcher
     /// Only one source can feed a word. When Whytap owns the keyboard the
@@ -271,9 +272,13 @@ final class SwitchSession {
 
     private func handle(keyCode: UInt16, modifiers: Modifiers, printed: String?, now: TimeInterval) -> SwitchKeyOutcome {
         count("keys")
-        if asking, modifiers.option, !modifiers.command, !modifiers.control, !modifiers.shift,
-           keyCode == Self.yesKey || keyCode == Self.noKey {
-            return SwitchKeyOutcome(swallow: true, answer: keyCode == Self.yesKey)
+        if asking, !modifiers.repeated,
+           !modifiers.function || HotkeyTapCombo.nonTypingBareKeyCodes.contains(UInt32(keyCode)) {
+            let pressed = SwitchShortcut(keyCode: keyCode, shift: modifiers.shift, command: modifiers.command,
+                                         control: modifiers.control, option: modifiers.option).combo
+            if pressed == confirmations.accept || pressed == confirmations.decline {
+                return SwitchKeyOutcome(swallow: true, answer: pressed == confirmations.accept)
+            }
         }
         // The character in the event is only counted, never trusted: in the
         // owner's trial it sometimes came from the layout before the switch

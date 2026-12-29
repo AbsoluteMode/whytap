@@ -257,17 +257,22 @@ struct APIAndModelsView: View {
                 }
             }
         }
-        .confirmationDialog(
-            pendingShared.map { Self.replaceQuestion($0) } ?? "",
-            isPresented: Binding(get: { pendingShared != nil }, set: { if !$0 { pendingShared = nil } }),
-            titleVisibility: .visible,
-            presenting: pendingShared
-        ) { pending in
-            Button("Keep custom models") { applyShared(pending, replaceCustom: false) }
-            Button("Replace them too") { applyShared(pending, replaceCustom: true) }
-            Button("Cancel", role: .cancel) { pendingShared = nil }
-        } message: { pending in
-            Text(pending.custom.map(\.title).joined(separator: ", "))
+        .sheet(item: $pendingShared) { pending in
+            ConfirmationDialog(title: Self.replaceQuestion(pending),
+                               message: pending.custom.map(\.title).joined(separator: ", "), symbol: "slider.horizontal.3") {
+                EmptyView()
+            } actions: {
+                ConfirmationActionButton(title: "Keep custom models", stretch: true) {
+                    pendingShared = nil
+                    applyShared(pending, replaceCustom: false)
+                }
+                ConfirmationActionButton(title: "Replace them too", stretch: true) {
+                    pendingShared = nil
+                    applyShared(pending, replaceCustom: true)
+                }
+                ConfirmationActionButton(title: "Cancel", stretch: true) { pendingShared = nil }
+                    .keyboardShortcut(.cancelAction)
+            }.padding(16)
         }
     }
 

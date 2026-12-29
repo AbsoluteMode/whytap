@@ -206,8 +206,8 @@ struct LayoutSwitchSettings: View {
                     MacRow(title: "You took “\(suggestion.typed)” → “\(suggestion.converted)” back twice",
                            subtitle: "Stop replacing it?") { EmptyView() } trailing: {
                         HStack(spacing: 8) {
-                            MacButton(title: "Keep replacing", style: .ghost) { controller.answerSuggestion(false) }
-                            MacButton(title: "Stop replacing", style: .primary) { controller.answerSuggestion(true) }
+                            ConfirmationActionButton(title: "Keep replacing") { controller.answerSuggestion(false) }
+                            ConfirmationActionButton(title: "Stop replacing") { controller.answerSuggestion(true) }
                         }
                         .fixedSize()
                     }

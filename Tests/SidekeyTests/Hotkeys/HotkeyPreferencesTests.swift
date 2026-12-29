@@ -291,7 +291,7 @@ final class HotkeyPreferencesTests: XCTestCase {
         ))
 
         let conflict = try! XCTUnwrap(configuration.conflicts.first)
-        XCTAssertEqual(conflict.actionTitles, ["Agent close", "Useful links open"])
+        XCTAssertEqual(conflict.actionTitles, ["Agent close", "Useful links open", "Confirm"])
         XCTAssertEqual(configuration.agentCloseShortcut, configuration.usefulLinksOpenShortcut)
     }
 

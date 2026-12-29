@@ -36,6 +36,8 @@ struct HotkeysSettingsView: View {
                     case .main:
                         MacGroupTitle(title: "Everyday")
                         everyday
+                        MacGroupTitle(title: "Confirmations")
+                        confirmations
                         MacGroupTitle(title: "Ask Whytap & search")
                         voice
                     case .answers:
@@ -80,6 +82,9 @@ struct HotkeysSettingsView: View {
         var result = draft
         result.screenshotArrowBindings = new.screenshotArrowBindings
         result.switchFlipShortcut = new.switchFlipShortcut
+        for answer in ConfirmationAction.allCases where draft.confirmations[answer] == old.confirmations[answer] {
+            result.confirmations[answer] = new.confirmations[answer]
+        }
         if draft.openEdgeShortcut == old.openEdgeShortcut {
             result.openEdgeShortcut = new.openEdgeShortcut
         }
@@ -142,6 +147,23 @@ struct HotkeysSettingsView: View {
             if typing.singleLanguage == nil {
                 MacRowSeparator()
                 ManualLayoutShortcut(controller: typing, inShortcuts: true)
+            }
+        }
+    }
+
+    private var confirmations: some View {
+        MacCard {
+            ForEach(ConfirmationAction.allCases) { action in
+                let target = RecordingTarget.confirmation(action)
+                if action != .accept { MacRowSeparator() }
+                HotkeySettingRow(
+                    iconName: action.icon, title: action.title,
+                    detail: recordingTarget == target ? "Use ⌘, ⌥ or ⌃ with another key. Escape cancels." : action.detail,
+                    gesture: .tap, allowsGestureSwitch: false,
+                    shortcutContents: shortcutContents(for: target, fallback: draft.confirmations[action].contents),
+                    isRecording: recordingTarget == target, hasConflict: hasConflict(for: target),
+                    onGestureChange: { _ in }, onRecord: { startRecording(target) }
+                )
             }
         }
     }
@@ -438,6 +460,13 @@ struct HotkeysSettingsView: View {
     }
 
     private func assignShortcut(_ shortcut: HotkeyShortcut, to target: RecordingTarget) {
+        if case .confirmation = target {
+            guard let combo = shortcut.combo, ConfirmationShortcuts.canUse(combo) else {
+                saveError = "Use Command, Option or Control with a key so typing cannot answer a request."
+                return
+            }
+            saveError = nil
+        }
         // Gate: `.holdSpace` is only valid for Drop. If the recorder emits it
         // for another target (e.g. a bare-Space on Agent close), silently ignore
         // it — the previous binding stays and the recording session remains open
@@ -447,6 +476,9 @@ struct HotkeysSettingsView: View {
             return
         }
         switch target {
+        case .confirmation(let answer):
+            guard let combo = shortcut.combo else { return }
+            draft.confirmations[answer] = combo
         case .agentText:
             draft.agentTextShortcut = shortcut
         case .agentVoice:
@@ -478,6 +510,8 @@ struct HotkeysSettingsView: View {
 
     private func shortcut(for target: RecordingTarget) -> HotkeyShortcut? {
         switch target {
+        case .confirmation(let answer):
+            return .combo(draft.confirmations[answer])
         case .agentText:
             return draft.agentTextShortcut
         case .agentVoice:
@@ -519,6 +553,8 @@ struct HotkeysSettingsView: View {
 
     private func binding(for target: RecordingTarget) -> HotkeyBinding? {
         switch target {
+        case .confirmation(let answer):
+            return HotkeyBinding(gesture: .tap, key: .combo(draft.confirmations[answer]))
         case .agentText:
             return HotkeyBinding(gesture: .tap, key: draft.agentTextShortcut.bindingKey)
         case .agentVoice:
@@ -617,7 +653,7 @@ struct HotkeysSettingsView: View {
     static func bareKeyCaption(for shortcut: HotkeyShortcut) -> String? {
         guard let combo = shortcut.combo,
               combo.modifiers == 0,
-              !nonTypingBareKeyCodes.contains(combo.keyCode) else { return nil }
+              !HotkeyTapCombo.nonTypingBareKeyCodes.contains(combo.keyCode) else { return nil }
         return "While assigned, \(combo.keyTitle) stops typing its character."
     }
 
@@ -633,34 +669,6 @@ struct HotkeysSettingsView: View {
         return base + " " + caption
     }
 
-    /// Bare keys that do not insert or erase text when typed: the four
-    /// arrows, the nav cluster (Home/End/Page Up/Page Down) and F1–F20.
-    /// Grabbing them globally doesn't break typing, so the bare-key caption
-    /// stays silent — "← stops typing its character" would be false, and the
-    /// default Links bindings are bare arrows (the default config must not
-    /// ship with four warnings out of the box). Delete and Forward Delete are
-    /// deliberately NOT here: they erase text, so a global grab does break
-    /// editing and the caption stays on.
-    private static let nonTypingBareKeyCodes: Set<UInt32> = {
-        var codes: Set<UInt32> = [
-            CarbonHotkeyMonitor.leftArrowKeyCode,
-            CarbonHotkeyMonitor.rightArrowKeyCode,
-            CarbonHotkeyMonitor.upArrowKeyCode,
-            CarbonHotkeyMonitor.downArrowKeyCode
-        ]
-        for navKey in [kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown] {
-            codes.insert(UInt32(navKey))
-        }
-        for fKey in [
-            kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8,
-            kVK_F9, kVK_F10, kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15,
-            kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20
-        ] {
-            codes.insert(UInt32(fKey))
-        }
-        return codes
-    }()
-
     /// Whether `.holdSpace` is a valid recording result for `target`. Only the
     /// Drop row may bind Space as a hold-only trigger — all other rows record
     /// Space-based shortcuts through the standard combo path if at all.
@@ -669,6 +677,7 @@ struct HotkeysSettingsView: View {
     }
 
     private enum RecordingTarget: Equatable {
+        case confirmation(ConfirmationAction)
         case agentText
         case agentVoice
         case googleText

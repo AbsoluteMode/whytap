@@ -94,9 +94,9 @@ enum HotkeyReference {
                 contents: configuration.agentCloseShortcut.contents
             ),
             HelpHotkeyRowSpec(title: "Agent — allow", detail: "Allow once for a typed request. For voice, say “Confirm”.",
-                              iconName: "checkmark.circle", prefix: nil, contents: HotkeyConfiguration.agentAccept.contents),
+                              iconName: "checkmark.circle", prefix: nil, contents: configuration.confirmations.accept.contents),
             HelpHotkeyRowSpec(title: "Agent — deny", detail: "Deny the action on the card.",
-                              iconName: "xmark.circle", prefix: nil, contents: HotkeyConfiguration.agentDecline.contents),
+                              iconName: "xmark.circle", prefix: nil, contents: configuration.confirmations.decline.contents),
             // Bare Escape is a fixed (non-configurable) close for the agent
             // answer window. While the window is up, Whytap registers a
             // scoped Escape interceptor, so the first press closes the answer
@@ -108,7 +108,7 @@ enum HotkeyReference {
                 prefix: nil,
                 contents: [.text("Esc")]
             ),
-            // Case Approve prompt: fixed physical keys (any layout), taken only
+            // Case Approve prompt: physical shortcuts (any layout), taken only
             // while a prompt is on screen, after 300 ms without key presses. One row
             // per answer so the caps never read as a chord.
             HelpHotkeyRowSpec(
@@ -116,21 +116,21 @@ enum HotkeyReference {
                 detail: "Allow one use of the requested keys. On a deletion card, permanently delete the listed projects and keys.",
                 iconName: "checkmark.circle",
                 prefix: nil,
-                contents: CaseApprovalKey.yes.contents
+                contents: configuration.confirmations.accept.contents
             ),
             HelpHotkeyRowSpec(
                 title: "Case — deny",
-                detail: "Decline key use with Option N. Escape still cancels project deletion or restores a duration being edited.",
+                detail: "Decline key use. Escape still cancels project deletion or restores a duration being edited.",
                 iconName: "xmark.octagon",
                 prefix: nil,
-                contents: CaseApprovalKey.no.contents
+                contents: configuration.confirmations.decline.contents
             ),
             HelpHotkeyRowSpec(
                 title: "Case — allow for minutes",
                 detail: "Allow all keys in this project for the displayed minutes. Return finishes editing without granting access.",
                 iconName: "timer",
                 prefix: nil,
-                contents: CaseApprovalKey.timed.contents
+                contents: configuration.confirmations.timed.contents
             ),
             HelpHotkeyRowSpec(
                 title: "Connection — allow",
@@ -167,14 +167,14 @@ enum HotkeyReference {
                 detail: "When Type Helper asks about a word you took back twice, keep that word as typed from now on.",
                 iconName: "checkmark.circle",
                 prefix: nil,
-                contents: [.text("\u{2325}"), .text("Y")]
+                contents: configuration.confirmations.accept.contents
             ),
             HelpHotkeyRowSpec(
                 title: "Type Helper — keep replacing",
                 detail: "Dismiss the question under the island and keep correcting the word.",
                 iconName: "xmark.circle",
                 prefix: nil,
-                contents: [.text("\u{2325}"), .text("N")]
+                contents: configuration.confirmations.decline.contents
             ),
             // Taken only while Adaptive Dictation asks.
             // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
@@ -183,14 +183,14 @@ enum HotkeyReference {
                 detail: "Accept the suggestion on Edge. If Vocab is full, open it to make room.",
                 iconName: "text.badge.checkmark",
                 prefix: nil,
-                contents: HotkeyConfiguration.agentAccept.contents
+                contents: configuration.confirmations.accept.contents
             ),
             HelpHotkeyRowSpec(
                 title: "Adaptive Dictation — decline",
                 detail: "Stop suggesting this change. Ignore the question to skip it for now.",
                 iconName: "xmark.circle",
                 prefix: nil,
-                contents: HotkeyConfiguration.agentDecline.contents
+                contents: configuration.confirmations.decline.contents
             ),
             HelpHotkeyRowSpec(
                 title: "History — next entry",

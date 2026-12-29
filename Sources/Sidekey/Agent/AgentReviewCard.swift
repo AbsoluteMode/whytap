@@ -101,6 +101,8 @@ enum AgentReviewIcon {
 struct AgentReviewCard: View {
     let prompt: PermissionPrompt
     @ObservedObject var keys: AgentApprovalKeys
+    @ObservedObject private var hotkeys = HotkeyPreferences.shared
+    @State private var availableWidth: CGFloat = 0
     let feedback: ApprovalFeedback.Frame?
     let maxHeight: CGFloat
     @Environment(\.islandAnswerHitBridge) private var bridge
@@ -129,54 +131,92 @@ struct AgentReviewCard: View {
     var body: some View {
         let ticket = keys.presentation
         let summary = AgentReviewSummary(prompt)
-        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
-            // Keep both rows still when the details open or the Option hints appear.
-            VStack(spacing: Layout.gap) {
-                heading(summary, ticket)
-                if spoken {
-                    Text(verbatim: spokenHint)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(voice ? 0.95 : 0.7))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 4)
+        let width = max(ConfirmationKeyLabel.width(hotkeys.confirmations.accept.contents),
+                        ConfirmationKeyLabel.width(hotkeys.confirmations.decline.contents))
+        let inline = !spoken && availableWidth >= max(340, 200 + 2 * width)
+        VStack(spacing: inline || spoken ? 0 : Layout.gap) {
+            HStack(alignment: .top, spacing: 7) {
+                VStack(alignment: .leading, spacing: 0) {
+                    heading(summary, ticket)
+                    if spoken {
+                        HStack(spacing: 7) {
+                            if voice {
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.86))
+                                    .accessibilityHidden(true)
+                            }
+                            Text(verbatim: spokenHint)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(voice ? 0.95 : 0.80))
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if feedback == nil {
+                                HotkeyHintView.confirmation(hotkeys.confirmations.decline.contents)
+                                    .accessibilityLabel("Cancel")
+                                    .accessibilityValue(hotkeys.confirmations.decline.title)
+                            }
+                        }
+                        .padding(.horizontal, 13)
                         .frame(height: Layout.button)
-                } else {
-                    HStack(spacing: 8) {
-                        decision(false, ticket)
-                        decision(true, ticket)
+                        .padding(.top, Layout.gap)
+                    }
+                    if expanded, !summary.details.isEmpty, inline || spoken {
+                        Divider().padding(.horizontal, 14).padding(.vertical, 6)
+                        details(summary)
                     }
                 }
-            }
-            .padding(.top, Layout.top)
-            .padding([.horizontal, .bottom], Layout.inset)
-            .onAppear { icon = AgentReviewIcon.image(for: summary, prompt: prompt) }
-            if expanded && !summary.details.isEmpty {
-                ScrollView(.vertical) {
-                    // Neither links nor Markdown from a tool are interactive.
-                    Text(verbatim: summary.details)
-                        .font(.system(size: 13, design: prompt.kind == .command || prompt.kind == .files ? .monospaced : .default))
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured = $0 }
+                .padding(.vertical, spoken ? 9 : inline ? 2 : 7)
+                .confirmationSurface(radius: 19)
+                .overlay {
+                    if spoken {
+                        ReviewRim(shape: RoundedRectangle(cornerRadius: 19, style: .continuous),
+                                  voice: voice && keys.armed, choice: feedback?.allow)
+                            .allowsHitTesting(false)
+                    }
                 }
-                .frame(height: min(limit, ceil(measured) + 1))
-                .scrollBounceBehavior(.basedOnSize)
-                .padding(.horizontal, 15)
-                .padding(.bottom, Layout.bottom)
-                .foregroundStyle(Color(white: 0.85))
-                .transition(.opacity)
+                if inline {
+                    decision(true, ticket, compact: true).frame(width: width)
+                    decision(false, ticket, compact: true).frame(width: width)
+                }
+            }
+            if !inline && !spoken {
+                HStack(spacing: 7) {
+                    decision(false, ticket, compact: false)
+                    decision(true, ticket, compact: false)
+                }
+                // Keep the two first-click targets still when the user
+                // opens a command in the narrow answer slot.
+                if expanded, !summary.details.isEmpty {
+                    details(summary)
+                        .padding(.vertical, 4)
+                        .confirmationSurface(radius: 16)
+                }
             }
         }
+        .padding(.vertical, spoken || inline ? 0 : 2)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+        .onAppear { icon = AgentReviewIcon.image(for: summary, prompt: prompt) }
         .foregroundStyle(.white)
-        .background(shape.fill(Color(red: 0.085, green: 0.086, blue: 0.105)))
-        .overlay {
-            ReviewRim(shape: shape, voice: voice && keys.armed, choice: feedback?.allow)
-                .allowsHitTesting(false)
-        }
         .environment(\.colorScheme, .dark)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: expanded)
+    }
+
+    private func details(_ summary: AgentReviewSummary) -> some View {
+        ScrollView(.vertical) {
+            // Neither links nor Markdown from a tool are interactive.
+            Text(verbatim: summary.details)
+                .font(.system(size: 13, design: prompt.kind == .command || prompt.kind == .files ? .monospaced : .default))
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured = $0 }
+        }
+        .frame(height: min(limit, ceil(measured) + 1))
+        .scrollBounceBehavior(.basedOnSize)
+        .padding(.horizontal, 14)
+        .foregroundStyle(.white.opacity(0.90))
+        .transition(.opacity)
     }
 
     private var spokenHint: String {
@@ -214,7 +254,7 @@ struct AgentReviewCard: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 3)
+        .padding(.horizontal, 12)
         .frame(height: Layout.header)
         .contentShape(Rectangle())
         if summary.details.isEmpty {
@@ -225,7 +265,7 @@ struct AgentReviewCard: View {
                 expanded.toggle()
             }
             let button = Button(action: toggle) { label }
-                .buttonStyle(ReviewButtonStyle(kind: .heading, focused: focus == .details))
+                .buttonStyle(ReviewButtonStyle(focused: focus == .details))
                 .focused($focus, equals: .details)
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 .accessibilityHint(expanded ? "Hide details" : "Show details")
@@ -234,29 +274,25 @@ struct AgentReviewCard: View {
         }
     }
 
-    private func decision(_ allow: Bool, _ ticket: UUID) -> some View {
+    private func decision(_ allow: Bool, _ ticket: UUID, compact: Bool) -> some View {
         let action = { keys.choose(allow, for: ticket) }
         let enabled = active && (!allow || keys.armed)
         let title = allow ? "Allow" : "Deny"
-        let shortcut = allow ? HotkeyConfiguration.agentAccept.contents : HotkeyConfiguration.agentDecline.contents
+        let shortcut = (allow ? hotkeys.confirmations.accept : hotkeys.confirmations.decline).contents
         let button = Button(action: action) {
-            Group {
-                if active && keys.optionHeld {
-                    HotkeyHintView(contents: shortcut, style: .flat, size: .regular)
-                        .environment(\.colorScheme, allow ? .light : .dark)
-                        .fixedSize()
-                        .accessibilityHidden(true)
-                } else {
-                    Text(verbatim: title)
-                        .font(.system(size: 13, weight: .semibold))
-                }
+            if compact {
+                ConfirmationKeyLabel(affirmative: allow, keys: shortcut,
+                                     selected: feedback?.allow == allow, height: 38)
+            } else if ConfirmationKeyLabel.width(shortcut) > 84 {
+                ConfirmationKeyLabel(affirmative: allow, keys: shortcut,
+                                     selected: feedback?.allow == allow, height: Layout.button)
+            } else {
+                ConfirmationLabel(title: title, contents: shortcut, selected: feedback?.allow == allow,
+                                  height: Layout.button)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: Layout.button)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(ReviewButtonStyle(kind: allow ? .allow : .deny, focused: focus == (allow ? .allow : .deny),
-                                       chosen: feedback?.allow == allow))
+        .buttonStyle(ConfirmationButtonStyle(focused: focus == (allow ? .allow : .deny),
+                                             selected: feedback?.allow == allow))
         .focused($focus, equals: allow ? .allow : .deny)
         .accessibilityLabel(title)
         .accessibilityHint(shortcut.map(\.spokenName).joined(separator: " "))
@@ -266,10 +302,7 @@ struct AgentReviewCard: View {
 }
 
 private struct ReviewButtonStyle: ButtonStyle {
-    enum Kind { case heading, allow, deny }
-    let kind: Kind
     let focused: Bool
-    var chosen = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.islandHoverNativePressed) private var nativePressed
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -278,17 +311,15 @@ private struct ReviewButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = enabled && (nativePressed || configuration.isPressed)
         let active = enabled && hover
-        let primary = kind == .allow
-        let fill = primary ? Color(white: pressed ? 0.72 : active ? 1 : 0.92)
-            : Color.white.opacity(pressed ? 0.24 : active ? 0.17 : kind == .heading ? 0 : 0.095)
+        let fill = Color.white.opacity(pressed ? 0.20 : active ? 0.12 : 0)
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         configuration.label
-            .foregroundStyle(primary ? Color(white: 0.07) : .white)
+            .foregroundStyle(.white)
             .background(fill, in: shape)
             .overlay {
-                if enabled && focused { shape.strokeBorder(.cyan, lineWidth: 2) }
+                if enabled && focused { shape.strokeBorder(.white.opacity(0.90), lineWidth: 1.5) }
             }
-            .opacity(enabled || chosen ? 1 : 0.45)
+            .opacity(enabled ? 1 : 0.6)
             .focusEffectDisabled()
             .onHover { hover = $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: active)
@@ -304,8 +335,8 @@ private struct ReviewRim: View {
     var body: some View {
         let moving = voice && choice == nil && !reduceMotion
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { tick in
-            if let choice {
-                shape.strokeBorder(choice ? Color.mint : Color.orange, lineWidth: 1.5)
+            if choice != nil {
+                shape.fill(.white.opacity(0.12))
             } else if voice {
                 let angle = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) * 90 : 210
                 let colors = [Color.white.opacity(0.17), Color(red: 0.62, green: 0.54, blue: 1),

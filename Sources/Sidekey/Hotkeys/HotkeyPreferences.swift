@@ -657,6 +657,34 @@ struct HotkeyTapCombo: Codable, Hashable, Identifiable, RawRepresentable {
     /// `charactersIgnoringModifiers` (`NSF5FunctionKey` & co), which survive
     /// the whitespace trim above and would render as tofu keycaps. The Carbon
     /// key codes are non-contiguous, hence an explicit table.
+    /// Bare keys that do not insert or erase text when typed: the four
+    /// arrows, the nav cluster (Home/End/Page Up/Page Down) and F1–F20.
+    /// Grabbing them globally doesn't break typing, so the bare-key caption
+    /// stays silent — "← stops typing its character" would be false, and the
+    /// default Links bindings are bare arrows (the default config must not
+    /// ship with four warnings out of the box). Delete and Forward Delete are
+    /// deliberately NOT here: they erase text, so a global grab does break
+    /// editing and the caption stays on.
+    static let nonTypingBareKeyCodes: Set<UInt32> = {
+        var codes: Set<UInt32> = [
+            CarbonHotkeyMonitor.leftArrowKeyCode,
+            CarbonHotkeyMonitor.rightArrowKeyCode,
+            CarbonHotkeyMonitor.upArrowKeyCode,
+            CarbonHotkeyMonitor.downArrowKeyCode
+        ]
+        for navKey in [kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown] {
+            codes.insert(UInt32(navKey))
+        }
+        for fKey in [
+            kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8,
+            kVK_F9, kVK_F10, kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15,
+            kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20
+        ] {
+            codes.insert(UInt32(fKey))
+        }
+        return codes
+    }()
+
     private static let functionKeyTitles: [UInt32: String] = [
         UInt32(kVK_F1): "F1",
         UInt32(kVK_F2): "F2",
@@ -971,18 +999,11 @@ struct HotkeyShortcutRecorder {
 }
 
 struct HotkeyConfiguration: Equatable {
-    // Fixed shortcuts of the Agent approval card, active only while it is shown.
-    static let agentAccept = HotkeyTapCombo(keyCode: UInt32(kVK_ANSI_Y), modifiers: UInt32(optionKey), keyTitle: "Y")
-    static let agentDecline = HotkeyTapCombo(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(optionKey), keyTitle: "N")
+    var confirmations: ConfirmationShortcuts = .defaults
 
-    static func agentDecision(keyCode: UInt32, flags: NSEvent.ModifierFlags) -> Bool? {
-        guard !flags.contains(.function) else { return nil }
-        let modifiers = HotkeyTapCombo.carbonModifiers(from: flags)
-        if keyCode == kVK_Escape && modifiers == 0 { return false }
-        if keyCode == agentAccept.keyCode && modifiers == agentAccept.modifiers { return true }
-        if keyCode == agentDecline.keyCode && modifiers == agentDecline.modifiers { return false }
-        return nil
-    }
+    // The shipped bindings are also used to describe defaults in tests.
+    static let agentAccept = ConfirmationShortcuts.defaults.accept
+    static let agentDecline = ConfirmationShortcuts.defaults.decline
 
     /// Type Helper stores its own setting. Include the live assignment in
     /// conflict checks without writing it from a Hotkeys draft.
@@ -1307,6 +1328,7 @@ struct HotkeyConflict: Equatable, Identifiable {
 
 enum HotkeyConfigurationError: Error, Equatable {
     case conflictingBindings([HotkeyConflict])
+    case invalidConfirmation
 }
 
 extension HotkeyConfiguration {
@@ -1375,6 +1397,10 @@ extension HotkeyConfiguration {
             rows.append(HotkeyBindingAssignment(actionTitle: "Type Helper",
                 binding: HotkeyBinding(gesture: .tap, key: .combo(switchFlipShortcut))))
         }
+        for answer in ConfirmationAction.allCases {
+            rows.append(HotkeyBindingAssignment(actionTitle: answer.title,
+                binding: HotkeyBinding(gesture: .tap, key: .combo(confirmations[answer]))))
+        }
         return rows
     }
 
@@ -1433,6 +1459,13 @@ enum HotkeyDisplay {
 @MainActor
 final class HotkeyPreferences: ObservableObject {
     static let shared = HotkeyPreferences()
+
+    static let confirmationDefaultsKey = "hotkeys.confirmations"
+    @Published private(set) var confirmations: ConfirmationShortcuts {
+        didSet {
+            if let saved = confirmations.saved { defaults.set(saved, forKey: Self.confirmationDefaultsKey) }
+        }
+    }
 
     @Published var agentTextShortcut: HotkeyShortcut {
         didSet { save(agentTextShortcut.rawValue, forKey: Self.agentTextShortcutDefaultsKey) }
@@ -1543,6 +1576,7 @@ final class HotkeyPreferences: ObservableObject {
             screenshotArrowBindings: screenshotArrowBindings
         )
         configuration.switchFlipShortcut = switchFlipShortcut
+        configuration.confirmations = confirmations
         return configuration
     }
 
@@ -1618,6 +1652,7 @@ final class HotkeyPreferences: ObservableObject {
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
+        confirmations = .load(defaults.string(forKey: Self.confirmationDefaultsKey))
         self.defaults = defaults
 
         let legacyAgentKey = defaults
@@ -1747,6 +1782,7 @@ final class HotkeyPreferences: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-20-settings-sync.md
     func reloadFromDefaults() {
         let loaded = HotkeyPreferences(defaults: defaults)
+        if confirmations != loaded.confirmations { confirmations = loaded.confirmations }
         if openEdgeShortcut != loaded.openEdgeShortcut { openEdgeShortcut = nil }
         if loaded.agentTextShortcut != agentTextShortcut { agentTextShortcut = loaded.agentTextShortcut }
         if loaded.agentVoiceShortcut != agentVoiceShortcut { agentVoiceShortcut = loaded.agentVoiceShortcut }
@@ -1841,6 +1877,8 @@ final class HotkeyPreferences: ObservableObject {
         guard conflicts.isEmpty else {
             throw HotkeyConfigurationError.conflictingBindings(conflicts)
         }
+        guard configuration.confirmations.isValid else { throw HotkeyConfigurationError.invalidConfirmation }
+        if configuration.confirmations != confirmations { confirmations = configuration.confirmations }
         // Release Edge first when another row takes its old keys in the same save.
         if openEdgeShortcut != configuration.openEdgeShortcut { openEdgeShortcut = nil }
         // Release old tool registrations before a core shortcut can take one
@@ -1870,6 +1908,7 @@ final class HotkeyPreferences: ObservableObject {
     }
 
     func resetToDefaults() {
+        confirmations = .defaults
         openEdgeShortcut = nil
         toolShortcuts = [:]
         agentTextShortcut = HotkeyConfiguration.defaults.agentTextShortcut

@@ -365,8 +365,8 @@ final class IslandHoverUnpinTests: XCTestCase {
     func testARemovedToolKeepsItsShortcutAndSearchStillFindsIt() async throws {
         let fixture = try await FeaturesFixture(.usual)
         addTeardownBlock { await MainActor.run { fixture.cleanUp() } }
-        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x2D, modifiers: CarbonHotkeyMonitor.optionModifier,
-                                                           keyTitle: "N"))
+        let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 0x26, modifiers: CarbonHotkeyMonitor.optionModifier,
+                                                           keyTitle: "J"))
         XCTAssertEqual(fixture.hotkeys.assignToolShortcut(shortcut, to: .notes), .saved)
         let bridge = IslandHoverHitBridge()
         bridge.layoutStore = fixture.hoverStore

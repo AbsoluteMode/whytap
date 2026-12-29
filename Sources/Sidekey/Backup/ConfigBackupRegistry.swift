@@ -61,7 +61,7 @@ enum ConfigBackupRegistry {
             "agentCloseCombo", "agentCloseShortcut", "usefulLinksInsertCombo", "usefulLinksInsertShortcut",
             "usefulLinksOpenCombo", "usefulLinksOpenShortcut", "usefulLinksNextCombo", "usefulLinksNextShortcut",
             "usefulLinksPreviousCombo", "usefulLinksPreviousShortcut", "hoverSlot1Shortcut", "hoverSlot2Shortcut",
-            "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut", "openEdgeShortcut",
+            "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut", "openEdgeShortcut", "confirmations",
             "googleSearchTextShortcut", "googleSearchVoiceShortcut", "googleSearchVoiceGesture"].map { "hotkeys." + $0 })
         // Vocab, the Filler words cut everywhere and the Replace rules.
         // Fillers cut only between pauses stay on this Mac: a version without

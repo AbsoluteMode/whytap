@@ -311,12 +311,13 @@ struct ServerSheet: View {
             }
             Spacer(minLength: 8)
             if saving { ProgressView().controlSize(.small) }
-            APIModelAction(title: "Cancel", style: .default, isEnabled: !saving) {
+            ConfirmationActionButton(title: "Cancel", isEnabled: !saving, hint: [.text("Esc")]) {
                 model.cancel()
                 onClose()
             }
             .keyboardShortcut(.cancelAction)
-            APIModelAction(title: failed.isEmpty ? "Save" : "Save anyway", style: .primary, isEnabled: canSave) {
+            ConfirmationActionButton(title: failed.isEmpty ? "Save" : "Save anyway", isEnabled: canSave,
+                                     hint: [.symbol("return", accessibilityLabel: "Return")]) {
                 Task { if await model.save() { onClose() } }
             }
             .keyboardShortcut(.defaultAction)

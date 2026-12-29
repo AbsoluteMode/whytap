@@ -121,35 +121,11 @@ struct IslandHoverHotkeyCell: View {
                 .frame(width: size, height: size)
                 .contentShape(Circle())
         }
-        .buttonStyle(HotkeyActionStyle(save: save, focused: editor.focused == action))
+        .buttonStyle(ConfirmationButtonStyle(focused: editor.focused == action, radius: size / 2))
         .islandHoverHitTarget(bridge: bridge, id: .init(hotkey: action, surface: editor.surface), context: context,
                               action: { editor.perform(action) })
         .help(label)
         .accessibilityLabel(label)
-    }
-
-    private struct HotkeyActionStyle: ButtonStyle {
-        let save: Bool
-        let focused: Bool
-        @State private var hovering = false
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.islandHoverNativePressed) private var nativePressed
-
-        func makeBody(configuration: Configuration) -> some View {
-            let pressed = configuration.isPressed || nativePressed
-            let tint = save ? Color.cyan : .white
-            return configuration.label
-                .foregroundStyle(save ? Color.black : Color.white)
-                .background {
-                    Circle().fill(tint.opacity(save ? 1 : 0.18))
-                        .overlay(Circle().fill(enabled && pressed ? .black.opacity(0.28)
-                                              : enabled && hovering ? .white.opacity(0.35)
-                                              : enabled && focused ? .white.opacity(0.55) : .clear))
-                        .overlay(Circle().strokeBorder(.white.opacity(save ? 0.25 : 0.6), lineWidth: 0.75))
-                }
-                .opacity(enabled ? 1 : 0.36)
-                .onHover { hovering = $0 }
-        }
     }
 }
 

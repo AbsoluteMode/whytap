@@ -159,7 +159,7 @@ final class ScreenshotCoordinator: NSObject {
         self.environment = environment ?? .system
         self.captureFailure = captureFailure ?? { message in
             let alert = NSAlert(); alert.messageText = "Screenshot unavailable"
-            alert.informativeText = message; alert.addButton(withTitle: "OK"); alert.runModal()
+            alert.informativeText = message; alert.addButton(withTitle: "OK"); ConfirmationPanel(alert, symbol: "camera").run()
         }
         super.init()
         observers.append(self.environment.applicationNotifications.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
@@ -306,7 +306,7 @@ final class ScreenshotCoordinator: NSObject {
         let alert = NSAlert(); alert.messageText = "Allow screenshots"
         alert.informativeText = "Enable Whytap in System Settings → Privacy & Security → Screen & System Audio Recording. If macOS asks you to reopen Whytap, finish your current work first."
         alert.addButton(withTitle: "Open System Settings"); alert.addButton(withTitle: "Cancel")
-        if alert.runModal() == .alertFirstButtonReturn,
+        if ConfirmationPanel(alert, symbol: "camera", cancelIndex: 1).run() == .alertFirstButtonReturn,
            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(url) }
     }
 

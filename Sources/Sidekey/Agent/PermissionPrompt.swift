@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// One action the agent wants to take, as the card shows it. Everything the
 /// action will do must be readable here: an argument is either in the title or
@@ -222,6 +223,8 @@ final class AgentApprovalKeys: ObservableObject {
     @Published var spokenRequestID: String?
     @Published var voiceRequestID: String?
     var requiresSpeech: Bool { spokenRequestID != nil && spokenRequestID == prompt?.id }
+    private let preferences: HotkeyPreferences
+    init(preferences: HotkeyPreferences? = nil) { self.preferences = preferences ?? .shared }
     @Published private(set) var optionHeld = false
     @Published private(set) var armed = false
     private var commit: ((Bool) -> Void)?
@@ -241,8 +244,8 @@ final class AgentApprovalKeys: ObservableObject {
         sampling = Task { [weak self] in
             while !Task.isCancelled, self != nil {
                 // Only advertise the shortcuts when the same modifiers would work.
-                let held = HotkeyConfiguration.agentDecision(
-                    keyCode: HotkeyConfiguration.agentAccept.keyCode, flags: flags()
+                let held = self?.preferences.confirmations.accept.matchesConfirmationFlags(
+                    CGEventFlags(rawValue: UInt64(flags().rawValue))
                 ) == true
                 if self?.optionHeld != held { self?.optionHeld = held }
                 if self?.armed == false, start.duration(to: .now) >= .milliseconds(500) {
@@ -284,18 +287,20 @@ final class AgentApprovalKeys: ObservableObject {
 
     func handle(keyCode: UInt32, flags: NSEvent.ModifierFlags, repeating: Bool,
                 caseKeyActive: Bool = false) -> Bool {
-        guard !HotkeyRecordingCapture.isActive, !caseKeyActive, commit != nil, let allow = HotkeyConfiguration.agentDecision(keyCode: keyCode, flags: flags) else { return false }
+        guard !HotkeyRecordingCapture.isActive, !caseKeyActive, commit != nil, let allow = preferences.confirmations.agentDecision(keyCode: keyCode, flags: flags) else { return false }
         if !repeating { choose(allow, for: presentation) }
         return true
     }
 }
 
-/// ⌥Y and ⌥N while a card is on screen. They work from any app, so the card
+/// The configured answers while a card is on screen. They work from any app, so the card
 /// never takes the keyboard away from what the user is typing.
 // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
 @MainActor
 final class AgentApprovalHotkeys {
     private var monitors: [CarbonHotkeyMonitor] = []
+    private var observation: AnyCancellable?
+    private var registration = 0
     private let acceptID: UInt32
     private let declineID: UInt32
 
@@ -320,24 +325,50 @@ final class AgentApprovalHotkeys {
     /// False when macOS refused a shortcut (another app holds it).
     func start(includeAccept: Bool = true, _ decide: @escaping @MainActor (Bool) -> Void) -> Bool {
         stop()
-        let pairs = [(HotkeyConfiguration.agentAccept, acceptID, true),
-                     (HotkeyConfiguration.agentDecline, declineID, false)]
+        let preferences = HotkeyPreferences.shared
+        observation = preferences.$confirmations.removeDuplicates().dropFirst().sink { [weak self] shortcuts in
+            guard let self else { return }
+            self.release()
+            let revision = self.registration
+            // Let Save release tool keys before registering a swapped chord.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.registration == revision else { return }
+                _ = self.register(shortcuts, includeAccept: includeAccept, decide)
+            }
+        }
+        return register(preferences.confirmations, includeAccept: includeAccept, decide)
+    }
+
+    private func register(_ shortcuts: ConfirmationShortcuts, includeAccept: Bool,
+                          _ decide: @escaping @MainActor (Bool) -> Void) -> Bool {
+        let revision = registration
+        let pairs = [(shortcuts.accept, acceptID, true), (shortcuts.decline, declineID, false)]
         for (combo, id, allow) in pairs {
             if allow && !includeAccept { continue }
             let press = Press(down: CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(combo.keyCode)))
             let monitor = CarbonHotkeyMonitor(
                 keyCode: combo.keyCode, modifiers: combo.modifiers, hotKeyIDValue: id,
-                onHotkey: { MainActor.assumeIsolated { if press.begin() { decide(allow) } } },
+                onHotkey: { [weak self] in MainActor.assumeIsolated {
+                    guard self?.registration == revision, !HotkeyRecordingCapture.isActive,
+                          press.begin() else { return }
+                    decide(allow)
+                } },
                 onHotkeyReleased: { MainActor.assumeIsolated { press.end() } },
                 shouldSuppress: { MainActor.assumeIsolated { AppState.shared.caseKeyApprovalActive } }
             )
-            do { try monitor.start() } catch { stop(); return false }
+            do { try monitor.start() } catch { release(); return false }
             monitors.append(monitor)
         }
         return true
     }
 
     func stop() {
+        observation = nil
+        release()
+    }
+
+    private func release() {
+        registration &+= 1
         monitors.forEach { $0.stop() }
         monitors = []
     }

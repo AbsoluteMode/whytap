@@ -79,7 +79,7 @@ struct IslandUpdateAvailablePill: View {
                 IslandUpdateSpinner()
                     .frame(width: 16, height: 16)
                     .frame(width: face.width, height: face.height)
-                    .background(EdgePanelSurface(capsule: true))
+                    .confirmationSurface(radius: IslandUpdateGeometry.height / 2)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Downloading update, version \(displayVersion)")
                     .allowsHitTesting(false)
@@ -154,19 +154,11 @@ struct IslandUpdatePillActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = enabled && (configuration.isPressed || nativePressed)
         let lit = enabled && (hovered || pressed)
-        let highlight = Color.white.opacity(pressed ? 0.68 : 0.96)
         configuration.label
-            .foregroundStyle(lit ? Color.black.opacity(0.92) : Color.white.opacity(enabled ? 0.98 : 0.42))
+            .foregroundStyle(.white.opacity(enabled ? 1 : 0.46))
             .background {
-                if isClose {
-                    Circle().fill(Color(white: lit ? (pressed ? 0.72 : 0.96) : 0.075))
-                        .overlay(Circle().strokeBorder(focused && lit ? .black : .white.opacity(focused ? 1 : 0.32),
-                                                   lineWidth: focused ? 1.7 : 0.7))
-                } else {
-                    EdgePanelSurface(capsule: true)
-                    Capsule().fill(lit ? highlight : .white.opacity(focused ? 0.1 : 0))
-                    if focused { Capsule().inset(by: 2).stroke(lit ? .black : .white, lineWidth: 1.6) }
-                }
+                ConfirmationSurface(radius: (isClose ? IslandUpdateGeometry.closeSize : IslandUpdateGeometry.height) / 2,
+                                    lit: lit || (enabled && focused), pressed: pressed, focused: enabled && focused)
             }
     }
 }

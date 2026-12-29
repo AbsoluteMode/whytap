@@ -4,10 +4,11 @@ import SwiftUI
 
 /// The question Switch asks under the island after the same replacement was
 /// taken back twice, in the look of the Case prompt: "Stop replacing X with
-/// Y?" with Option-Y and Option-N. It never takes keyboard focus, leaves by
+/// Y?" with the shared decision shortcuts. It never takes keyboard focus, leaves by
 /// itself after a few seconds, and nothing is saved without a Yes.
 // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
 struct SwitchExceptionView: View {
+    @ObservedObject private var hotkeys = HotkeyPreferences.shared
     let suggestion: SwitchSuggestion
     let width: CGFloat
     /// How long the question waits for an answer; the bar under the buttons runs out with it.
@@ -24,43 +25,44 @@ struct SwitchExceptionView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                Image(systemName: AppFeature.layoutSwitch.symbol)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.55))
-                Text("Type Helper")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                Text("you took this back twice")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Color.white.opacity(0.62))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
+        VStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 7) {
+                    Image(systemName: AppFeature.layoutSwitch.symbol).accessibilityHidden(true)
+                    Text("Stop replacing?").fontWeight(.semibold)
+                    Spacer(minLength: 0)
+                    Text("Type Helper").foregroundStyle(.white.opacity(0.72))
+                }
+                .font(.system(size: 12.5))
+                HStack(spacing: 6) {
+                    word(suggestion.typed)
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.70))
+                    word(suggestion.converted)
+                }
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.13))
+                        Capsule().fill(Color.white.opacity(0.85)).frame(width: proxy.size.width * remaining)
+                    }
+                }.frame(height: 1.5).accessibilityHidden(true)
             }
-            .frame(height: 16)
-            HStack(spacing: 6) {
-                word(suggestion.typed)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.5))
-                word(suggestion.converted)
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 6) {
-                SwitchExceptionButton(title: "Keep replacing", keys: ["\u{2325}", "N"], prominent: false) { onAnswer(false) }
-                SwitchExceptionButton(title: "Stop replacing", keys: ["\u{2325}", "Y"], prominent: true) { onAnswer(true) }
-            }
-            // The time left before the question leaves as "not now".
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.1))
-                    Capsule().fill(Color.white.opacity(0.45)).frame(width: proxy.size.width * remaining)
+            .padding(.horizontal, 13).padding(.vertical, 9)
+            .confirmationSurface()
+            .help("You took this replacement back twice.")
+            HStack(spacing: 7) {
+                Button { onAnswer(false) } label: {
+                    ConfirmationLabel(title: "Keep replacing", contents: hotkeys.confirmations.decline.contents)
+                }
+                Button { onAnswer(true) } label: {
+                    ConfirmationLabel(title: "Stop replacing", contents: hotkeys.confirmations.accept.contents)
                 }
             }
-            .frame(height: 2)
-            .accessibilityHidden(true)
+            .buttonStyle(ConfirmationButtonStyle())
         }
+        .frame(width: width)
+        .contentShape(Rectangle())
         .onAppear(perform: run)
         .onHover { hovering in
             onHold(hovering)
@@ -70,7 +72,6 @@ struct SwitchExceptionView: View {
                 run()
             }
         }
-        .switchExceptionCard(width: width)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Self.title(suggestion))
     }
@@ -114,52 +115,13 @@ struct SwitchExceptionSavedView: View {
                     .padding(.horizontal, 8)
                     .frame(height: 24)
             }
-            .modifier(EdgeButton())
+            .buttonStyle(ConfirmationButtonStyle())
             .font(.system(size: 11.5, weight: .semibold))
             .foregroundStyle(Color(red: 0.52, green: 0.79, blue: 1))
         }
-        .switchExceptionCard(width: width)
-    }
-}
-
-private extension View {
-    /// Share the Case question's backdrop and spacing.
-    func switchExceptionCard(width: CGFloat) -> some View {
-        padding(.horizontal, 12)
-            .padding(.top, 9)
-            .padding(.bottom, 12)
-            .frame(width: width, alignment: .leading)
-            .background(alignment: .top) {
-                EdgePanelSurface(radius: CaseApprovalView.bottomCornerRadius)
-            }
-            .environment(\.colorScheme, .dark)
-    }
-}
-
-private struct SwitchExceptionButton: View {
-    let title: String
-    let keys: [String]
-    let prominent: Bool
-    let action: () -> Void
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Text(title)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                HotkeyHintView(keys: keys, style: .keycaps, size: .compact)
-            }
-            .foregroundStyle(Color.white.opacity(prominent ? 1 : 0.88))
-            .frame(maxWidth: .infinity)
-            .frame(height: 28)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(CaseApprovalButtonStyle(prominent: prominent, focused: focused))
-        .focused($focused)
-        .accessibilityLabel(title)
+        .padding(8)
+        .frame(width: width)
+        .confirmationSurface()
     }
 }
 

@@ -41,9 +41,6 @@ private enum MeetingDeletionAlerts {
     }
 
     private static func present(_ alert: NSAlert, in window: NSWindow?) async -> NSApplication.ModalResponse {
-        guard let window else { return alert.runModal() }
-        return await withCheckedContinuation { continuation in
-            alert.beginSheetModal(for: window) { continuation.resume(returning: $0) }
-        }
+        await ConfirmationPanel(alert, symbol: "trash").present(in: window)
     }
 }

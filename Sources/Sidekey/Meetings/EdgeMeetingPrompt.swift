@@ -56,7 +56,6 @@ struct EdgeMeetingPrompt: View {
     let reduced: Bool
     let onAction: (MeetingNudgeAction) -> Void
 
-    @Environment(\.accessibilityReduceTransparency) private var opaque
     @State private var entered = false
     @State private var leaving = false
 
@@ -64,7 +63,7 @@ struct EdgeMeetingPrompt: View {
         let gap = ribbon.gapLabel
         let size = ribbon.size(fitting: maximumWidth)
         let stacked = size.height > ribbon.size.height
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 15))
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
@@ -85,6 +84,9 @@ struct EdgeMeetingPrompt: View {
                 EdgeMeetingCountdown(deadline: deadline, side: side, reduced: reduced)
             }
             .frame(width: stacked ? size.width - 32 : ribbon.headingWidth, alignment: .leading)
+            .padding(.horizontal, stacked ? 16 : 12)
+            .frame(height: 40)
+            .confirmationSurface(radius: 20)
 
             HStack(spacing: 4) {
                 if gap != nil {
@@ -98,17 +100,8 @@ struct EdgeMeetingPrompt: View {
                 choice(.skip, "Skip", width: 44)
             }
         }
-        .padding(.leading, stacked ? 0 : 17)
         .padding(.trailing, stacked ? 0 : 8)
         .frame(width: size.width, height: size.height)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 23, style: .circular)
-            shape.fill(LinearGradient(colors: [
-                Color(red: 0.153, green: 0.169, blue: 0.212).opacity(opaque ? 1 : 0.97),
-                Color(red: 0.078, green: 0.082, blue: 0.11).opacity(opaque ? 1 : 0.98)
-            ], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(shape.strokeBorder(.white.opacity(0.15), lineWidth: 0.75))
-        }
         .accessibilityElement(children: .contain)
         .background(MeetingNudgeKeyHandler { key in
             switch key {
@@ -134,9 +127,9 @@ struct EdgeMeetingPrompt: View {
             Text(label)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
-                .frame(width: width, height: primary ? 34 : 32)
+                .frame(width: width, height: primary ? 36 : 34)
         }
-        .buttonStyle(EdgeRibbonChoice(primary: primary))
+        .buttonStyle(ConfirmationButtonStyle(radius: primary ? 18 : 17))
     }
 
     private func choose(_ action: MeetingNudgeAction) {
@@ -147,36 +140,6 @@ struct EdgeMeetingPrompt: View {
         } else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) { onAction(action) }
         }
-    }
-}
-
-private struct EdgeRibbonChoice: ButtonStyle {
-    let primary: Bool
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.isFocused) private var focused
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var hovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .circular)
-        let down = enabled && configuration.isPressed
-        let over = enabled && hovered
-        let light = Color(red: 0.95, green: 0.945, blue: 0.99)
-        let hover = Color(red: 0.84, green: 0.855, blue: 1)
-        configuration.label
-            .foregroundStyle(primary ? Color(white: 0.10) : .white)
-            .background(primary ? (down ? Color(white: 0.75) : over ? hover : light)
-                                : .white.opacity(down ? 0.24 : over ? 0.11 : 0), in: shape)
-            .overlay {
-                if enabled && focused {
-                    shape.inset(by: 3).stroke(primary ? Color.blue : Color.cyan, lineWidth: 2)
-                }
-            }
-            .contentShape(shape)
-            .opacity(enabled ? 1 : 0.42)
-            .focusEffectDisabled()
-            .animation(reduced || down ? nil : .easeOut(duration: 0.12), value: over)
-            .onHover { hovered = $0 }
     }
 }
 

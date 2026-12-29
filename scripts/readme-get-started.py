@@ -20,32 +20,27 @@ TOOLS = (
      ("Hold *Space* in a text field.",
       "Dictate a reply, a long note,",
       "or a prompt for your agent.",
-      "Release to insert the text."),
-     ("“Can you review this", "before lunch?”"),
-     ("Allow Keyboard control", "and Microphone.")),
+      "Release to insert the text.")),
     ("meetings", "Meeting Notes",
      ("When a call starts, choose",
       "*Take notes* to record it.",
       "Open *Notes* for the transcript",
-      "or a recap with next steps."),
-     ("“Maya will send the", "quote by Friday.”"),
-     ("Allow Microphone", "and System audio.")),
+      "or a recap with next steps.")),
     ("agent", "Agent",
      ("Tap *Right Command* to type",
       "or hold it to speak. Find a file",
       "on your Mac or ask for help",
-      "answering a question mid-call."),
-     ("“How do I ask for more", "time politely?”"),
-     ("Keyboard control for shortcuts.",
-      "Microphone for voice.",
-      "Screen Recording is optional.")),
+      "answering a question mid-call.")),
 )
 
-# Each row names features that share the same pair of model requirements.
+# Match the guide order. Each mode has its own speech and LLM requirements.
 MODELS = (
-    (("Drop Fast", "Meeting transcripts"), True, False),
-    (("Drop Smart", "Meeting Notes", "Agent (voice)"), True, True),
-    (("Agent (text)",), False, True),
+    ("Drop Fast", True, False),
+    ("Drop Smart", True, True),
+    ("Meeting Transcribe", True, False),
+    ("Meeting Notes", True, True),
+    ("Agent Text", False, True),
+    ("Agent Voice", True, True),
 )
 CONNECTIONS = (
     ("Speech model",
@@ -110,20 +105,17 @@ def line(x, y, text, size, style="note", align="start"):
 
 
 def guide(compact):
-    w, h = (315, 643) if compact else (690, 372)
-    parts = ["""<style>
-  .strong {fill:var(--ink);font-weight:600}
-  .quote {fill:var(--accent);font-family:Georgia,'Times New Roman',serif;font-style:italic}
-</style>""", frame(w, h)]
+    w, h = (315, 451) if compact else (690, 270)
+    parts = ["<style>.strong {fill:var(--ink);font-weight:600}</style>", frame(w, h)]
     for i, text in enumerate(TOUR if compact else [" ".join(TOUR)]):
         parts.append(line(w/2, (28+i*19 if compact else 34), text, 13.5 if compact else 15,
                           "note", "middle"))
-    for i, (slug, title, action, quote, permissions) in enumerate(TOOLS):
+    for i, (slug, title, action) in enumerate(TOOLS):
         if compact:
-            cx, cy = 50, 124+i*180
+            cx, cy = 50, 131+i*128
             scale = .29 if slug == "drop" else .55
-            x, y, align = 96, cy-27, "start"
-            parts.append(rule(18, cy-57, 279))
+            x, y, align = 96, cy-34, "start"
+            parts.append(rule(18, cy-64, 279))
         else:
             cx, cy, scale = 115+i*230, 102, .71
             x, y, align = cx, 166, "middle"
@@ -132,16 +124,6 @@ def guide(compact):
         parts.append(line(x, y, title, 17 if compact else 18, "title", align))
         for j, text in enumerate(action):
             parts.append(line(x, y+23+j*18, text, 13.5 if compact else 14, "note", align))
-        if compact:
-            parts.append(line(w/2, y+107, " ".join(quote), 14, "quote", "middle"))
-            if slug != "agent":
-                permissions = (" ".join(permissions),)
-        else:
-            for j, text in enumerate(quote):
-                parts.append(line(x, y+104+j*17, text, 14, "quote", align))
-        for j, text in enumerate(permissions):
-            parts.append(line(w/2 if compact else x, y+(132 if compact else 147)+j*16,
-                              text, 12.5, "note", "middle"))
     return svg(w, h, "\n".join(parts), header=True)
 
 
@@ -170,15 +152,14 @@ def requirements(compact):
     for x, title in zip(columns, ("Speech", "LLM")):
         parts.append(line(x, 33, title, 13 if compact else 14, "strong", "middle"))
     y = 52
-    for features, speech, llm in MODELS:
-        height = 34 if compact else 42
-        for text in (features if compact else [" · ".join(features)]):
-            parts.append(rule(20, y, w-40))
-            center = y + height//2
-            parts.append(line(20, center+5, text, 13.5 if compact else 15, "mode"))
-            parts.append(requirement_mark(columns[0], center, speech))
-            parts.append(requirement_mark(columns[1], center, llm))
-            y += height
+    row_height = 34 if compact else 36
+    for feature, speech, llm in MODELS:
+        parts.append(rule(20, y, w-40))
+        center = y + row_height//2
+        parts.append(line(20, center+5, feature, 13.5 if compact else 15, "mode"))
+        parts.append(requirement_mark(columns[0], center, speech))
+        parts.append(requirement_mark(columns[1], center, llm))
+        y += row_height
     parts.append(rule(20, y, w-40))
     for i, (label, copy) in enumerate(CONNECTIONS):
         x = 20 if compact else 20+i*338
@@ -192,11 +173,9 @@ def requirements(compact):
 
 def requirements_alt():
     sentences = ["What you need."]
-    for features, speech, llm in MODELS:
+    for feature, speech, llm in MODELS:
         models = [name for name, needed in (("a speech model", speech), ("an LLM", llm)) if needed]
-        group = ", ".join(features[:-1]) + " and " + features[-1] if len(features) > 1 else features[0]
-        verb = "need" if len(features) > 1 else "needs"
-        sentences.append(f"{group} {verb} {' and '.join(models)}.")
+        sentences.append(f"For {feature}, use {' and '.join(models)}.")
     for title, copy in CONNECTIONS:
         sentences.extend([title + ".", *copy])
     return " ".join(sentences).replace("*", "")
@@ -363,8 +342,8 @@ def files():
         yield ART / f"models-{layout}.svg", requirements(compact)
         yield ART / f"help-card-{layout}.svg", help_card(compact)
     guide_text = list(TOUR)
-    for _, title, action, quote, permissions in TOOLS:
-        guide_text.extend([title + ".", *action, *quote, *permissions])
+    for _, title, action in TOOLS:
+        guide_text.extend([title + ".", *action])
     alt = " ".join(guide_text).replace("*", "")
     path = Path("README.md")
     text = (ROOT / path).read_text()

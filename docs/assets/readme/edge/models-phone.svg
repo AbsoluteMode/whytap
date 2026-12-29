@@ -30,24 +30,24 @@
 <g transform="translate(212 69)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <path d="M267 69h10" class="ink" opacity=".45"/>
 <path stroke="var(--line)" d="M20 86h275"/>
-<text x="20" y="108" text-anchor="start" font-size="13.5" class="mode">Meeting transcripts</text>
+<text x="20" y="108" text-anchor="start" font-size="13.5" class="mode">Drop Smart</text>
 <g transform="translate(212 103)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
-<path d="M267 103h10" class="ink" opacity=".45"/>
+<g transform="translate(272 103)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <path stroke="var(--line)" d="M20 120h275"/>
-<text x="20" y="142" text-anchor="start" font-size="13.5" class="mode">Drop Smart</text>
+<text x="20" y="142" text-anchor="start" font-size="13.5" class="mode">Meeting Transcribe</text>
 <g transform="translate(212 137)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
-<g transform="translate(272 137)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path d="M267 137h10" class="ink" opacity=".45"/>
 <path stroke="var(--line)" d="M20 154h275"/>
 <text x="20" y="176" text-anchor="start" font-size="13.5" class="mode">Meeting Notes</text>
 <g transform="translate(212 171)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <g transform="translate(272 171)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <path stroke="var(--line)" d="M20 188h275"/>
-<text x="20" y="210" text-anchor="start" font-size="13.5" class="mode">Agent (voice)</text>
-<g transform="translate(212 205)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<text x="20" y="210" text-anchor="start" font-size="13.5" class="mode">Agent Text</text>
+<path d="M207 205h10" class="ink" opacity=".45"/>
 <g transform="translate(272 205)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <path stroke="var(--line)" d="M20 222h275"/>
-<text x="20" y="244" text-anchor="start" font-size="13.5" class="mode">Agent (text)</text>
-<path d="M207 239h10" class="ink" opacity=".45"/>
+<text x="20" y="244" text-anchor="start" font-size="13.5" class="mode">Agent Voice</text>
+<g transform="translate(212 239)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <g transform="translate(272 239)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
 <path stroke="var(--line)" d="M20 256h275"/>
 <text x="20" y="286" text-anchor="start" font-size="15" class="title">Speech model</text>

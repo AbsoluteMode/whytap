@@ -9,11 +9,7 @@ ART = Path("docs/assets/readme/edge")
 # GitHub adds a sidebar at 768px, leaving a narrower column for the README.
 COMPACT = "(max-width: 639px), (min-width: 768px) and (max-width: 903px)"
 
-INSTALL = (
-    ("dmg", "https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg",
-     "Download the DMG. Open it and drag Whytap to Applications."),
-    ("brew", "docs/install.md#install-with-homebrew", "Homebrew installation command"),
-)
+DMG_URL = "https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"
 
 STEPS = (
     ("Set up speech", ("Choose *API keys* for a provider", "or *On this Mac* to work offline", "on Apple Silicon.")),
@@ -157,16 +153,19 @@ def guide(compact):
     return "\n".join(parts) + "\n</svg>\n"
 
 
-def install_button(method, compact):
-    """The DMG shows the drag gesture. Homebrew opens the copyable command."""
-    dmg = method == "dmg"
-    w, h = (160, 58) if compact else (340, 64)
-    # Each link occupies half a line. Inset only the edges facing each other.
-    gap = 4 if compact else 5
-    label = ("DMG" if compact else "Download DMG") if dmg else "Homebrew"
-    arrow = ("M0 -8V3M-5 -2L0 3L5 -2M-8 4V7Q-8 9 -6 9H6Q8 9 8 7V4"
-             if dmg else "M-6 6L6 -6M-5 -6H6V5")
+def install_row(dmg, compact):
+    """Only the DMG is a button. The Homebrew label introduces GitHub's copyable code block."""
+    w = 315 if compact else 690
     if dmg:
+        h = 54 if compact else 64
+        label = "Download DMG"
+        backdrop = f'<rect x=".5" y=".5" width="{w-1}" height="{h-1}" rx="12" class="face"/>'
+        arrow = (f'<path transform="translate({w-26} {h//2})" stroke-width="1.8" '
+                 'd="M0 -8V3M-5 -2L0 3L5 -2M-8 4V7Q-8 9 -6 9H6Q8 9 8 7V4"/>')
+        if not compact:
+            backdrop += '<g stroke="currentColor" fill="none" opacity=".28" stroke-width=".8">' + "".join(
+                f'<path d="M285 32C360 32 370 {32+k} 418 {32+k}S473 {32-k*2} 514 {32-k*2}S555 32 624 32"/>'
+                for k in range(-8, 11, 2)) + '</g>'
         left = """
   <rect x="-42" y="-15" width="30" height="30" rx="7.5" class="ink"/>
   <circle cx="-27" r="9.2" stroke-width="4" opacity=".23"/>
@@ -177,6 +176,11 @@ def install_button(method, compact):
   <path fill="url(#lines)" d="M-17 11L-14 -4Q-14 -6 -11 -6H16Q19 -6 18 -3L16 11Q16 13 13 13H-14Q-17 13 -17 11Z"/>
   <path class="bright" stroke-width="1.8" d="M-4 8L2 -2M0 -2L6 8M-6 5H7"/>"""
     else:
+        h = 30 if compact else 34
+        label = "Homebrew"
+        backdrop = (f'<path stroke="currentColor" opacity=".32" '
+                    f'd="M{186 if compact else 226} {h//2}H{w}"/>')
+        arrow = ""
         left = """
   <rect x="-37" y="-16" width="44" height="33" rx="5" class="ink"/>
   <path d="M-37 -7H7M-32 -11.5H-31M-27 -11.5H-26M-22 -11.5H-21"/>
@@ -187,18 +191,18 @@ def install_button(method, compact):
   <path fill="url(#lines)" d="M-12 -4H9V11H-12Z"/>
   <path class="bright" d="M-7 0V8M-2 -1V8M3 0V8"/>
   <path class="ink bright" d="M-14 -6Q-18 -12 -11 -13Q-9 -20 -2 -16Q4 -20 7 -14Q15 -14 11 -6Q8 -3 5 -6Q3 -8 0 -6Q-3 -4 -6 -6L-7 -3Q-10 1 -11 -4Z"/>"""
-    art_x = (32 if dmg else 23) if compact else 62
-    label_x = (63 if dmg else 46) if compact else 123
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w+gap}" height="{h+4}" viewBox="{0 if dmg else -gap} 0 {w+gap} {h+4}">
+    art_x, label_x = (46, 96) if compact else (62, 123)
+    scale = (.74 if compact else 1) if dmg else (.64 if compact else .8)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
 <style>
   svg {{color:#7052ae}}
-  .face {{fill:{"#f0ebff" if dmg else "#faf9fc"};stroke:{"#cfc2f2" if dmg else "#e0dfe8"}}}
+  .face {{fill:#f0ebff;stroke:#cfc2f2}}
   .ink {{fill:{"#ece5ff" if dmg else "#f0ecfa"}}}
   .bright {{stroke:#492988}}
-  text {{fill:#28203e;font:600 {14 if compact else 17}px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.3px}}
+  text {{fill:#28203e;font:600 {15 if compact else 17}px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.3px}}
   @media (prefers-color-scheme:dark) {{
     svg {{color:#b9a7f4}}
-    .face {{fill:{"#26213f" if dmg else "#1b1a29"};stroke:{"#54457e" if dmg else "#39364e"}}}
+    .face {{fill:#26213f;stroke:#54457e}}
     .ink {{fill:#292440}}
     .bright {{stroke:#f0eaff}}
     text {{fill:#f4f0ff}}
@@ -207,43 +211,43 @@ def install_button(method, compact):
 <defs><pattern id="lines" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
   <rect width="3" height="3" class="ink"/><path d="M1 0V3" stroke="currentColor" stroke-width=".65" opacity=".68"/>
 </pattern></defs>
-<rect x=".5" y=".5" width="{w-1}" height="{h-1}" rx="12" class="face"/>
+{backdrop}
 <g fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round">
-  <g transform="translate({art_x} {h//2}) scale({.81 if compact else 1})">{"" if compact else left}
-    <g transform="translate({0 if compact else 28} 0)">{symbol}
+  <g transform="translate({art_x} {h//2}) scale({scale})">{left}
+    <g transform="translate(28 0)">{symbol}
     </g>
   </g>
-  <path transform="translate({w-(17 if compact else 27)} {h//2}) scale({.73 if compact else .9})" d="{arrow}" stroke-width="1.9"/>
+{arrow}
 </g>
 <text x="{label_x}" y="{h//2+(5 if compact else 6)}">{label}</text>
 </svg>
 """
 
 
-def files():
-    links = []
-    for method, target, name in INSTALL:
-        for layout in ("wide", "phone"):
-            yield ART / f"install-{method}-{layout}.svg", install_button(method, layout == "phone")
-        links.append(f'<a href="{target}"><picture>'
-                     f'<source media="{COMPACT}" srcset="{ART}/install-{method}-phone.svg">'
-                     f'<img src="{ART}/install-{method}-wide.svg" width="50%" alt="{name}"></picture></a>')
-    for layout in ("wide", "phone"):
-        yield ART / f"start-{layout}.svg", guide(layout == "phone")
-    alt = " ".join(f"{title}. {' '.join(lines)}" for title, lines in STEPS).replace("*", "")
-    image = f"""<picture>
-  <source media="{COMPACT}" srcset="{ART}/start-phone.svg">
-  <img src="{ART}/start-wide.svg" width="100%" alt="{escape(alt)}">
+def picture(name, alt):
+    return f"""<picture>
+  <source media="{COMPACT}" srcset="{ART}/{name}-phone.svg">
+  <img src="{ART}/{name}-wide.svg" width="100%" alt="{escape(alt)}">
 </picture>"""
+
+
+def files():
+    for layout in ("wide", "phone"):
+        compact = layout == "phone"
+        yield ART / f"download-dmg-{layout}.svg", install_row(dmg=True, compact=compact)
+        yield ART / f"homebrew-label-{layout}.svg", install_row(dmg=False, compact=compact)
+        yield ART / f"start-{layout}.svg", guide(compact)
+    alt = " ".join(f"{title}. {' '.join(lines)}" for title, lines in STEPS).replace("*", "")
     path = Path("README.md")
     text = (ROOT / path).read_text()
     heading = text.index("## Get started\n")
     boundary = text.index("\n## ", heading)
     start = text.index("\n\n", heading, boundary) + 2
     end = text.index("<details>", start, boundary)
-    buttons = '<p align="center">\n' + "".join(links) + "\n</p>"
+    dmg = picture("download-dmg", "Download the DMG. Open it and drag Whytap to Applications.")
+    button = f'<p align="center">\n<a href="{DMG_URL}">{dmg}</a>\n</p>'
     command = "```sh\nbrew install absolutemode/tap/whytap\n```"
-    block = "\n\n".join((buttons, command, image))
+    block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command, picture("start", alt)))
     yield path, text[:start] + block + "\n\n" + text[end:]
 
 

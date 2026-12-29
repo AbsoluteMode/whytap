@@ -41,8 +41,16 @@
 ## Get started
 
 <p align="center">
-<a href="https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-dmg-phone.svg"><img src="docs/assets/readme/edge/install-dmg-wide.svg" width="50%" alt="Download the DMG. Open it and drag Whytap to Applications."></picture></a><a href="docs/install.md#install-with-homebrew"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-brew-phone.svg"><img src="docs/assets/readme/edge/install-brew-wide.svg" width="50%" alt="Homebrew installation command"></picture></a>
+<a href="https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/download-dmg-phone.svg">
+  <img src="docs/assets/readme/edge/download-dmg-wide.svg" width="100%" alt="Download the DMG. Open it and drag Whytap to Applications.">
+</picture></a>
 </p>
+
+<picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/homebrew-label-phone.svg">
+  <img src="docs/assets/readme/edge/homebrew-label-wide.svg" width="100%" alt="Homebrew">
+</picture>
 
 ```sh
 brew install absolutemode/tap/whytap

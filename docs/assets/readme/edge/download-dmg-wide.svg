@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="345" height="68" viewBox="0 0 345 68">
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="64" viewBox="0 0 690 64">
 <style>
   svg {color:#7052ae}
   .face {fill:#f0ebff;stroke:#cfc2f2}
@@ -16,7 +16,7 @@
 <defs><pattern id="lines" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
   <rect width="3" height="3" class="ink"/><path d="M1 0V3" stroke="currentColor" stroke-width=".65" opacity=".68"/>
 </pattern></defs>
-<rect x=".5" y=".5" width="339" height="63" rx="12" class="face"/>
+<rect x=".5" y=".5" width="689" height="63" rx="12" class="face"/><g stroke="currentColor" fill="none" opacity=".28" stroke-width=".8"><path d="M285 32C360 32 370 24 418 24S473 48 514 48S555 32 624 32"/><path d="M285 32C360 32 370 26 418 26S473 44 514 44S555 32 624 32"/><path d="M285 32C360 32 370 28 418 28S473 40 514 40S555 32 624 32"/><path d="M285 32C360 32 370 30 418 30S473 36 514 36S555 32 624 32"/><path d="M285 32C360 32 370 32 418 32S473 32 514 32S555 32 624 32"/><path d="M285 32C360 32 370 34 418 34S473 28 514 28S555 32 624 32"/><path d="M285 32C360 32 370 36 418 36S473 24 514 24S555 32 624 32"/><path d="M285 32C360 32 370 38 418 38S473 20 514 20S555 32 624 32"/><path d="M285 32C360 32 370 40 418 40S473 16 514 16S555 32 624 32"/><path d="M285 32C360 32 370 42 418 42S473 12 514 12S555 32 624 32"/></g>
 <g fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round">
   <g transform="translate(62 32) scale(1)">
   <rect x="-42" y="-15" width="30" height="30" rx="7.5" class="ink"/>
@@ -29,7 +29,7 @@
   <path class="bright" stroke-width="1.8" d="M-4 8L2 -2M0 -2L6 8M-6 5H7"/>
     </g>
   </g>
-  <path transform="translate(313 32) scale(0.9)" d="M0 -8V3M-5 -2L0 3L5 -2M-8 4V7Q-8 9 -6 9H6Q8 9 8 7V4" stroke-width="1.9"/>
+<path transform="translate(664 32)" stroke-width="1.8" d="M0 -8V3M-5 -2L0 3L5 -2M-8 4V7Q-8 9 -6 9H6Q8 9 8 7V4"/>
 </g>
 <text x="123" y="38">Download DMG</text>
 </svg>

@@ -167,7 +167,7 @@ final class EdgeFanPanel: NSPanel {
         appearance = NSAppearance(named: .darkAqua)
         collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .stationary,
                               .ignoresCycle, .fullScreenAuxiliary]
-        let view = NSHostingView(rootView: EdgeFanView(model: model, flow: flow, meeting: self.appState))
+        let view = NSHostingView(rootView: EdgeFanView(model: model, flow: flow, meeting: self.appState, placement: self.placement))
         view.sizingOptions = []
         view.frame = rect
         contentView = view
@@ -794,6 +794,7 @@ struct EdgeFanView: View {
     @ObservedObject var model: EdgeFanModel
     let flow: IslandAgentFlowStore
     var meeting: AppState = .shared
+    var placement: EdgeFanPreferences = .shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func reveal(_ target: EdgeFanTarget) -> AnyTransition {
@@ -865,6 +866,9 @@ struct EdgeFanView: View {
                                lightFrame: model.layout.rect(.orb, open: false))
                     .position(x: legend.frame.midX, y: model.layout.size.height - legend.frame.midY)
                     .transition(EdgeEditLegend.transition(from: side, reduced: reduceMotion))
+            }
+            if !model.expanded && !model.dragging && !model.status.showsFullRing && model.editLegend == nil {
+                OnboardingEdgeHint(placement: placement, layout: model.layout)
             }
             control(model.status.closesAnswer ? .closeAnswer : .orb)
         }

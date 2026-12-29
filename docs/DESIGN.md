@@ -106,9 +106,10 @@ ring. It reports speech and the waiting state. The approval card owns
 the actions. Agent errors have a single dark surface with a fine neutral
 border, a short English title and recovery text. Long messages scroll.
 
-Edge can move to any side of the selected display. New profiles start
-on the right. If an older profile lacks a valid side, use its last
-valid edge, then the right edge. In General, group “Dim edge light when
+Edge can move to any side of the selected display. New profiles start on
+the left edge, 16% below the top of the work area. Older profiles keep
+their placement. If the side is invalid, use the last valid edge, then
+the right edge. In General, group “Dim edge light when
 idle”, “Show tools on hover” and “Show edge light on” under Edge.
 Automatic display selection prefers a physical camera cutout. Each
 display uses the same four sides. Turning off hover leaves the light
@@ -2331,37 +2332,34 @@ inside the expanded row for tasks without a board.
 
 ## First-launch onboarding — 2026-11-21, redesigned 2026-11-22
 
-The former paid onboarding's look, with today's content. One always-dark
-960 × 600 pt window (OnboardingTheme tokens: near-black background, three
-surface steps, purple accent, green for success and free offers). Left pane
-380 pt: a mono step caption ("SPEECH · 1 / 5"), a 44 pt Instrument Serif
-headline with one italic word, at most one short line, the page's controls,
-and a footer aligned right (quiet text actions beside one white capsule), with a
-quiet ‹ Back on its left on every page but the first (← and ⌘[ outside text
-fields do the same).
-Right: a stage with a soft purple wash (green on the try page after success)
-showing mock windows with traffic lights, the real island orb, or a 16:9 clip
-with the person's own keycaps under it. Pages fade (0.28 s); the left pane
-slides 10 pt in; Reduce Motion keeps the fade and shows clip posters.
+### Current flow — 2026-12-29
 
-Speech: the language picker (a dark label opening a searchable list), the On
-this Mac card with its white button, and a card of seven provider tiles in a
-4-column grid (muted badge, logo, name, offer). Selected tiles get the accent
-outline; the key field and Save appear under the grid and Get offer beside the
-card title. The saved speech key Drop will use says For Drop in the accent with
-the same outline; the footer's right place is Continue with "Drop will use X"
-(or the refusal in orange) on its own line above, else the quiet Set up later. Permissions: two cards with Allow / Open Settings / a green check,
-and a dashed secondary row for Screen Recording ("Optional · for Shot").
-Try: three numbered italic verbs, the real field in a note window. Make it
-yours and Turn on more: selectable cards (accent outline) that pick the stage's
-clip, with switches, "Add a model" or Connect at the end of the row.
+Use one dark 520 × 440 pt window. Keep Back, the segmented progress rail
+and the step count in the header. Center the italic serif title, wire
+illustration and action. The rail adapts to the speech route, required
+permissions and optional language model setup.
 
-Why: the first contact should impress and read in seconds; the stage explains
-so the left side can stay short. Offscreen renders of every page were reviewed
-by the maintainer (`WHYTAP_ONBOARDING_RENDER_DIR`); live hover, focus, the
-native TCC dialogs, playing clips and the real island remain acceptance in the
-installed app. See
-`.project-docs/decisions/2026-11-21-first-launch-onboarding.md`.
+Start with the globe and a searchable language field. Once the field
+contains a full language name, show only distinct choices below it, such
+as regional variants. Follow with speech setup and the keyboard and
+microphone permissions. Include Input Monitoring only when needed.
+
+Try Drop shows the actual shortcut, a live waveform and a focused field.
+Set up access returns to a missing permission. After insertion, leave
+the text visible until Continue or Try again. Try again clears the field
+and restores focus.
+
+Smart & Edit uses one card with two English examples. Strike through
+“Um,” in the Smart example. Replay shows how “Move it to Friday.”
+changes Wednesday to Friday in the Edit example. Offer Add a model and
+Not now when a model is missing, or Continue when one is connected.
+
+The last screen shows the current Edge light on a wire laptop. The
+pointer approaches the light twice and settles. Reduce Motion keeps
+the illustration still. A label beside the actual light helps locate it
+on the selected display. Use “You’re all set.” when Drop access is ready
+and “Finish setup later.” otherwise. Place Finish above a single
+[Overview](https://whytap.ai/) link.
 
 ## Translate: target chips and loading fill — 2026-11-29
 

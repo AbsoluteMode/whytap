@@ -12,17 +12,41 @@ final class EdgeFanPreferences: ObservableObject {
     static let shared = EdgeFanPreferences()
     private let defaults: UserDefaults
     private let center: NotificationCenter
-    private static let positionKey = "sidekey.dynamicIsland.position"
-    private static let freeKey = "sidekey.dynamicIsland.freePosition"
-    private static let fractionKey = "sidekey.dynamicIsland.edgeFraction"
-    private static let lastEdgeKey = "sidekey.dynamicIsland.lastEdge"
+    private nonisolated static let positionKey = "sidekey.dynamicIsland.position"
+    private nonisolated static let freeKey = "sidekey.dynamicIsland.freePosition"
+    private nonisolated static let fractionKey = "sidekey.dynamicIsland.edgeFraction"
+    private nonisolated static let lastEdgeKey = "sidekey.dynamicIsland.lastEdge"
 
+    /// Temporary, scoped to the last page of the active setup window.
+    @Published var showsOnboardingHint = false
     @Published private(set) var position: IslandPosition
     private(set) var fraction: CGFloat
+
+    private nonisolated static func initialPlacement(in defaults: UserDefaults) -> EdgeAnchor? {
+        guard !OnboardingLaunch.hasRunBefore(in: defaults),
+              [positionKey, lastEdgeKey, fractionKey, freeKey].allSatisfy({ defaults.object(forKey: $0) == nil })
+        else { return nil }
+        // AppKit measures a vertical edge from the bottom. Start 16% below the top.
+        return EdgeAnchor(side: .left, fraction: 0.84)
+    }
+
+    /// The first launch marker would otherwise turn an untouched new profile
+    /// into a legacy one on restart. Keep its placement local like a drag.
+    nonisolated static func prepareForFirstLaunch(in defaults: UserDefaults) {
+        guard let anchor = initialPlacement(in: defaults) else { return }
+        defaults.set(anchor.side.rawValue, forKey: positionKey)
+        defaults.set(Double(anchor.fraction), forKey: fractionKey)
+    }
 
     init(defaults: UserDefaults = .standard, center: NotificationCenter = .default) {
         self.defaults = defaults
         self.center = center
+        // Edge may be rendered before the first launch is consumed.
+        if let initial = Self.initialPlacement(in: defaults) {
+            position = initial.side
+            fraction = initial.fraction
+            return
+        }
         // Older builds stored "notch" (or no position at all) and kept the
         // previous edge separately. Resolve it without rewriting either key
         // on launch. The next drag saves the user's new choice.

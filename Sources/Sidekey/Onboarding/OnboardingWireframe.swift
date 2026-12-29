@@ -607,7 +607,7 @@ final class OnboardingWireScene {
 
     private func home(_ figure: Figure) -> CGPoint {
         guard offersLaptop else { return CGPoint(x: midX, y: homeY) }
-        return CGPoint(x: midX + (figure == .laptop ? -112 : 112) * scale, y: homeY)
+        return CGPoint(x: midX + (figure == .key ? -112 : 112) * scale, y: homeY)
     }
 
     /// Step 1's pose of a figure (also held while step 2 shows: Back returns there).
@@ -616,7 +616,7 @@ final class OnboardingWireScene {
         let h = home(figure)
         if focus == figure { return (midX, homeY + 2, 0.68, 1, 1) }
         if focus != nil, offersLaptop {
-            return (midX + (figure == .laptop ? -106 : 106) * scale, homeY - 30, -1.22, 0.28, 0)
+            return (midX + (figure == .key ? -106 : 106) * scale, homeY - 30, -1.22, 0.28, 0)
         }
         return (h.x, h.y, 0, 1, 0)
     }
@@ -675,9 +675,9 @@ final class OnboardingWireScene {
             let dKey = hypot(point.x - keyHome.x, (point.y - homeY - 24 * s) * 0.78)
             if dLaptop < 118 * s, dLaptop < dKey { hovered = .laptop } else if dKey < 118 * s { hovered = .key }
         case .key:
-            if point.x < midX - 72 * s { hovered = .laptop }
+            if point.x > midX + 72 * s { hovered = .laptop }
         case .laptop:
-            if point.x > midX + 72 * s { hovered = .key }
+            if point.x < midX - 72 * s { hovered = .key }
         }
     }
 
@@ -944,11 +944,11 @@ final class OnboardingWireScene {
         caption.scaleBy(x: scale, y: scale)
         caption.draw(Text(text.0).font(OnboardingTheme.sans(14.5, weight: .medium)).foregroundColor(OnboardingTheme.ink),
                      at: .zero, anchor: .top)
-        let detailOpacity = min(1, max(0, (actor.lit.value - 0.18) / 0.72))
-        guard detailOpacity > 0.01 else { return }
-        caption.opacity = visible * detailOpacity
-        caption.draw(Text(text.1).font(OnboardingTheme.sans(12.5)).foregroundColor(OnboardingTheme.muted),
-                     at: CGPoint(x: 0, y: 22 + (1 - detailOpacity) * 4), anchor: .top)
+        // Both choices explain themselves before a pointer or keyboard focus.
+        for (line, words) in text.1.split(separator: "\n").enumerated() {
+            caption.draw(Text(String(words)).font(OnboardingTheme.sans(12.5)).foregroundColor(OnboardingTheme.muted),
+                         at: CGPoint(x: 0, y: 22 + CGFloat(line) * 16), anchor: .top)
+        }
     }
 }
 
@@ -1062,8 +1062,8 @@ struct OnboardingSourceStage: View {
         return ZStack {
             // Buttons for keyboard and VoiceOver; the pointer goes to the band.
             HStack(spacing: 0) {
-                if offersLaptop { choiceButton(.laptop, label: "On this Mac. \(laptopDetail)") }
                 choiceButton(.key, label: "API keys. \(keyDetail)")
+                if offersLaptop { choiceButton(.laptop, label: "On this Mac. \(laptopDetail)") }
             }
             .allowsHitTesting(false)
             // Return chooses the figure in front, like a click; no pill shows.
@@ -1086,7 +1086,7 @@ struct OnboardingSourceStage: View {
         }
         .onTapGesture(coordinateSpace: .named(OnboardingWireScene.space)) { point in
             scene.pointerMoved(to: point)
-            let figure = scene.hovered ?? (offersLaptop && point.x < scene.pageWidth / 2 ? .laptop : .key)
+            let figure = scene.hovered ?? (offersLaptop && point.x > scene.pageWidth / 2 ? .laptop : .key)
             choose(figure)
         }
     }
@@ -1096,16 +1096,14 @@ struct OnboardingSourceStage: View {
         case .downloading, .preparing where chosen == .laptop:
             return OnboardingModelProgressStrip.line(onDevice.status, timeLeft: onDevice.timeLeft) ?? ""
         case .ready where chosen == .laptop:
-            return "Speech model ready · nothing leaves this Mac"
+            return "Speech model ready"
         default:
-            return "Private speech on this Mac, even offline. \(OnDeviceSpeechModel.current.approximateSize.capitalized)."
+            return "Dictate offline after a download\n(\(OnDeviceSpeechModel.current.approximateSize))."
         }
     }
 
     private var keyDetail: String {
-        let names = model.speechProviders.map(\.displayName)
-        let list = names.count > 1 ? names.dropLast().joined(separator: ", ") + " or " + (names.last ?? "") : names.joined()
-        return "\(list), or your own server."
+        "Use a speech provider\nor your own server."
     }
 
     private func choose(_ figure: OnboardingWireScene.Figure) {
@@ -1250,8 +1248,8 @@ enum OnboardingKeyStageKind: Equatable {
     }
     var title: String {
         switch self {
-        case .speech: return "Paste your speech key."
-        case .languageModel: return "Paste a language model key."
+        case .speech: return "Connect speech."
+        case .languageModel: return "Connect a language model."
         case .search: return "Paste a Tavily key."
         }
     }
@@ -1613,6 +1611,10 @@ struct OnboardingKeyStage: View {
                 }
             } else if showsSavedLine {
                 savedLine
+            } else if kind != .search {
+                Text(kind == .speech ? "Your audio goes to the provider you choose."
+                     : "Smart and Edit send text to the model you choose.")
+                    .foregroundColor(OnboardingTheme.muted)
             } else {
                 Color.clear.frame(height: 1)
             }

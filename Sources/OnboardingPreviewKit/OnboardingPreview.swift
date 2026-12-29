@@ -196,8 +196,7 @@ final class OnboardingPreviewSession {
             dwellWait: dwellWait,
             tavily: tavily,
             hotkeys: HotkeyPreferences(defaults: defaults),
-            toolbox: HoverLayoutStore(defaults: defaults),
-            agentEnabled: { UserPreferencesCache(defaults: defaults).currentAgentEnabled },
+            edgePlacement: EdgeFanPreferences(defaults: defaults),
             requests: OnboardingPermissionRequests(
                 keyboard: { system.ask("keyboard") { $0.accessibility = true } },
                 microphone: { system.ask("microphone") { $0.microphone = true } },

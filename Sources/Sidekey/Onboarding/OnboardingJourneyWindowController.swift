@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Hosts the onboarding window and participates in the app switcher while visible.
@@ -10,6 +11,7 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
     private let onClosed: () -> Void
     private var didClose = false
     private var keyMonitor: Any?
+    private var edgeHintSubscription: AnyCancellable?
 
     /// Whytap lives without a Dock icon (`.accessory`), so ⌘Tab never lists
     /// it. While the onboarding is open the app is `.regular`: in ⌘Tab and the
@@ -103,9 +105,26 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
         super.noResponder(for: eventSelector)
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard !model.isPreview else { return }
+        edgeHintSubscription = model.$step.map { $0 == .thanks }.removeDuplicates()
+            .assign(to: \.showsOnboardingHint, on: model.edgePlacement)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        hideEdgeHint()
+    }
+
+    private func hideEdgeHint() {
+        guard edgeHintSubscription != nil else { return }
+        edgeHintSubscription = nil
+        model.edgePlacement.showsOnboardingHint = false
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard !didClose else { return }
         didClose = true
+        hideEdgeHint()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         model.stop()

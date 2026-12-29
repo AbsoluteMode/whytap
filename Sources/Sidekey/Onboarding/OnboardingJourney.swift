@@ -11,10 +11,6 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     case source
     /// Your key: the speech provider's key. Its pick sets the shared Speech row.
     case speechKey
-    /// Your key: an optional language model key. Its pick sets the shared LLM row.
-    case llmKey
-    /// An optional web search for the Agent. Shown only with a language model.
-    case search
     /// Accessibility ("Keyboard control"): the Drop shortcut, the Agent key and paste.
     case keyboard
     /// Microphone: Drop, Agent voice and Meetings.
@@ -26,9 +22,12 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     case screenRecording
     /// Hold the Drop shortcut and dictate into a real field.
     case tryDrop
-    /// The tools hovering the island shows.
-    case toolbox
-    /// Enjoy Whytap; questions go to the agent on whytap.ai; Finish.
+    /// Local examples. Only Add a model opens the LLM step.
+    case smartEdit
+    case llmKey
+    /// Legacy saved step, no longer on the way.
+    case search
+    /// Edge location, Finish and the website.
     case thanks
 
     /// A step the user can pass without doing it. Required steps still have
@@ -43,10 +42,10 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     /// The four acts of the progress bar: wider gaps separate them.
     var act: OnboardingAct {
         switch self {
-        case .source, .speechKey, .llmKey, .search, .language: return .engine
+        case .source, .speechKey, .search, .language: return .engine
         case .keyboard, .microphone, .inputMonitoring, .screenRecording: return .access
         case .tryDrop: return .tryDrop
-        case .toolbox, .thanks: return .island
+        case .smartEdit, .llmKey, .thanks: return .island
         }
     }
 
@@ -63,13 +62,13 @@ enum OnboardingStep: String, CaseIterable, Equatable {
         case .inputMonitoring: return "Keyboard access"
         case .screenRecording: return "Screen"
         case .tryDrop: return "Try Drop"
-        case .toolbox: return "Tools"
+        case .smartEdit: return "Smart & Edit"
         case .thanks: return "Finish"
         }
     }
 
     /// How long a success stays on screen before the next step (the dwell),
-    /// or `nil` for a step without an action: Toolbox and the last
+    /// or `nil` for a step without an action: Smart & Edit and the last
     /// step wait for Continue or Finish (or Return) and never move on by time.
     var dwell: TimeInterval? {
         switch self {
@@ -81,9 +80,9 @@ enum OnboardingStep: String, CaseIterable, Equatable {
         // The access figure plays its click first (the design pass moves on
         // after 1.05 s).
         case .keyboard, .microphone, .inputMonitoring, .screenRecording: return 1.05
-        case .tryDrop: return 1.35
+        case .tryDrop: return nil
         // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
-        case .toolbox, .thanks: return nil
+        case .smartEdit, .thanks: return nil
         }
     }
 
@@ -91,7 +90,7 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     /// Return), never after a pause or a success.
     var isInformational: Bool {
         switch self {
-        case .toolbox, .thanks: return true
+        case .smartEdit, .thanks: return true
         default: return false
         }
     }
@@ -111,16 +110,10 @@ struct OnboardingStart: Equatable {
     var speechReady = false
     /// The shared LLM already has a working route.
     var llmReady = false
-    /// A search for the Agent already works.
-    var searchReady = false
     /// The input language is set (not Auto).
     var languageChosen = false
     var keyboardGranted = false
     var microphoneGranted = false
-    var screenRecordingGranted = false
-    /// macOS 15+: system audio wasn't asked for yet (Meetings, Subtitles).
-    /// Screen & system audio is one step, so it stays even with the screen on.
-    var systemAudioPending = false
     /// This Mac can run speech locally (Apple Silicon).
     var onDeviceSupported = true
 
@@ -131,10 +124,7 @@ struct OnboardingStart: Equatable {
 /// the facts that change which steps are on the way.
 struct OnboardingProgress: Equatable {
     var source: OnboardingSpeechSource?
-    /// The language model runs on the person's own server (Self-hosted on
-    /// the language model step, or set so before the window opened). Such a
-    /// server has no web search of its own, so the Agent's Tavily step shows.
-    var languageModelSelfHosted = false
+    var wantsLanguageModel = false
     /// The Drop shortcut reports that it needs Input Monitoring.
     var needsInputMonitoring = false
     /// Speech is on the way: a working route, or the local model downloading.
@@ -159,14 +149,11 @@ enum OnboardingJourney {
             return !start.speechReady && start.onDeviceSupported
         case .speechKey:
             guard !start.speechReady else { return false }
-            return !start.onDeviceSupported || progress.source != .onThisMac
+            return !start.onDeviceSupported || progress.source == .yourKey
         case .llmKey:
-            return !start.llmReady
-        case .search:
-            // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
-            // Only after Self-hosted: Anthropic, OpenAI and OpenRouter search
-            // the web themselves (the owner, 2026-11-22).
-            return !start.searchReady && progress.languageModelSelfHosted
+            return progress.wantsLanguageModel && !start.llmReady
+        case .search, .screenRecording:
+            return false
         case .language:
             return !start.languageChosen
         case .keyboard:
@@ -175,11 +162,9 @@ enum OnboardingJourney {
             return !start.microphoneGranted || progress.permissionsMissing
         case .inputMonitoring:
             return progress.needsInputMonitoring
-        case .screenRecording:
-            return !start.screenRecordingGranted || start.systemAudioPending
         case .tryDrop:
             return start.speechReady || progress.speechExpected
-        case .toolbox, .thanks:
+        case .smartEdit, .thanks:
             return true
         }
     }
@@ -247,13 +232,15 @@ extension OnboardingJourney {
         return order.enumerated().compactMap { index, step in
             let onTheWay = isOnTheWay(step, start: start, progress: progress)
             // Steps that show only in one case have no segment otherwise.
-            if step == .inputMonitoring || step == .search, !onTheWay { return nil }
+            if [.inputMonitoring, .search, .screenRecording, .speechKey, .llmKey].contains(step), !onTheWay { return nil }
             let state: OnboardingSegmentState
             if step == current {
                 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
                 state = currentPassed ? .revisited : .current
             } else if done.contains(step) || (!onTheWay && doneAtStart(step, start)) {
                 state = .completed
+            } else if step == .tryDrop, [.language, .source, .speechKey].contains(current) {
+                state = .upcoming
             } else if !onTheWay {
                 state = .bypassed
             } else if index < currentIndex {
@@ -269,12 +256,11 @@ extension OnboardingJourney {
         switch step {
         case .source, .speechKey: return start.speechReady
         case .llmKey: return start.llmReady
-        case .search: return start.searchReady
         case .language: return start.languageChosen
         case .keyboard: return start.keyboardGranted
         case .microphone: return start.microphoneGranted
-        case .screenRecording: return start.screenRecordingGranted
-        case .inputMonitoring, .tryDrop, .toolbox, .thanks: return false
+        case .screenRecording, .search: return false
+        case .inputMonitoring, .tryDrop, .smartEdit, .thanks: return false
         }
     }
 }

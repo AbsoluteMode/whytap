@@ -1,18 +1,24 @@
 import SwiftUI
 
-/// The language step (the design pass's screen 03): the wireframe globe,
-/// one quiet field and the language under it. A click on a country and the
-/// typed text are equal ways in: either turns the globe to the country and
-/// lights it, and the line under the field offers its language, "Русский ·
-/// Russian", or its languages side by side. Only languages the speech route
-/// can take are offered; with nothing picked the line offers Auto-detect. No
-/// checkmark until a language is chosen; then the step moves on by itself.
+extension OnboardingGlobeSearch {
+    /// Keep the match for Return and the arrow, but don't echo a complete
+    /// language name below the field. Codes and country names still need a label.
+    static func namesLanguage(_ language: AppLanguage, query: String) -> Bool {
+        let text = fold(query)
+        return text == fold(language.englishName) || text == fold(language.displayName)
+    }
+}
+
+/// Typing and picking a country both aim the globe. The line below the
+/// field offers completions, alternative languages and regional variants.
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 struct OnboardingLanguageStage: View {
     @ObservedObject var model: OnboardingJourneyModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var motion = OnboardingGlobeMotion()
     @State private var query = ""
+    /// Confirmation belongs to this visit. Back lets us choose again.
+    @State private var confirmed = false
     /// The country the text points to, and the language when it named one.
     @State private var matched: OnboardingGlobeMatch?
     /// The country clicked on the globe.
@@ -30,7 +36,6 @@ struct OnboardingLanguageStage: View {
     /// `query` and `country` start the step typed or picked (offscreen renders).
     init(model: OnboardingJourneyModel, query: String = "", country: String? = nil) {
         self.model = model
-        _query = State(initialValue: query)
         _matched = State(initialValue: OnboardingGlobeSearch.best(query))
         // Back to a chosen language: its country is lit again.
         let chosenCountry = OnboardingLanguageVariant.all.first { $0.tag == model.languageVariant }?.country
@@ -38,19 +43,29 @@ struct OnboardingLanguageStage: View {
             ?? (query.isEmpty ? chosenCountry.flatMap(Self.mesh.index(of:))
                 ?? model.language.flatMap { OnboardingGlobeSearch.home(of: $0.code) } : nil)
         _picked = State(initialValue: picked)
+        let fieldName = picked.flatMap { Self.singleLanguage(in: $0, supported: model.speechLanguages) }
+        _query = State(initialValue: query.isEmpty ? fieldName?.englishName ?? "" : query)
     }
 
     private var active: Int? { picked ?? matched?.country }
     private var country: OnboardingGlobeCountry? { active.map { Self.mesh.countries[$0] } }
     private var supported: [AppLanguage] { model.speechLanguages }
 
+    private static func languages(in index: Int, supported: [AppLanguage]) -> [AppLanguage] {
+        mesh.countries[index].languages.compactMap { code in supported.first { $0.code == code } }
+    }
+
+    private static func singleLanguage(in index: Int, supported: [AppLanguage]) -> AppLanguage? {
+        let options = languages(in: index, supported: supported)
+        return options.count == 1 ? options.first : nil
+    }
+
     /// The languages the line offers for the lit country.
     private var choices: [AppLanguage] {
         if let code = matched?.language, picked == nil {
             return supported.filter { $0.code == code }
         }
-        guard let country else { return [] }
-        return country.languages.compactMap { code in supported.first { $0.code == code } }
+        return active.map { Self.languages(in: $0, supported: supported) } ?? []
     }
 
     /// The lit country's languages the speech route cannot take.
@@ -82,7 +97,6 @@ struct OnboardingLanguageStage: View {
         hoveredVariant.flatMap { tag in variants.first { $0.tag == tag } }.flatMap { Self.mesh.index(of: $0.country) }
     }
 
-    private var chosen: Bool { model.outcome(.language).isDone }
     /// The language Return takes: the one under the pointer, else the first.
     private var preferred: AppLanguage? {
         choices.first { $0.code == hoveredLanguage } ?? choices.first
@@ -102,11 +116,6 @@ struct OnboardingLanguageStage: View {
             lit = preview
         }
         return OnboardingGlobeLight(active: lit, siblings: siblings, hovered: hovered, confirmed: confirmed)
-    }
-
-    private var confirmed: Bool {
-        guard chosen, let language = model.language, choices.contains(language) else { return false }
-        return variants.isEmpty || variants.contains { $0.tag == model.languageVariant }
     }
 
     var body: some View {
@@ -149,56 +158,74 @@ struct OnboardingLanguageStage: View {
 
     private var placeholder: String {
         if let country, picked != nil { return "\(country.name) — or type another…" }
-        return "Language or country, or click the globe…"
+        return "Language or country"
+    }
+
+    // Only typing should clear the country. Filling the field from the
+    // globe must preserve that country's regional variant.
+    private var searchText: Binding<String> {
+        Binding(get: { query }, set: { text in
+            query = text
+            confirmed = false
+            picked = nil
+            hoveredLanguage = nil
+            hoveredVariant = nil
+            matched = OnboardingGlobeSearch.best(text)
+        })
+    }
+
+    private var canAutoDetect: Bool {
+        active == nil && query.trimmingCharacters(in: .whitespaces).isEmpty && model.speechDetectsLanguage
     }
 
     private var field: some View {
         HStack(spacing: 10) {
-            TextField("", text: $query, prompt: Text(placeholder).foregroundColor(OnboardingTheme.faint))
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(OnboardingTheme.muted)
+                .accessibilityHidden(true)
+            TextField("", text: searchText, prompt: Text(placeholder).foregroundColor(OnboardingTheme.faint))
                 .switchLayoutOnTyping()
                 .textFieldStyle(.plain)
                 .font(OnboardingTheme.sans(14))
                 .foregroundColor(OnboardingTheme.ink)
                 .focused($focused)
                 .onSubmit(submit)
-                .onChange(of: query) { _, new in
-                    picked = nil
-                    hoveredLanguage = nil
-                    hoveredVariant = nil
-                    matched = OnboardingGlobeSearch.best(new, languages: AppLanguage.all)
-                }
                 .accessibilityLabel("Language or country")
-            let ready = preferred != nil || (query.isEmpty && active == nil && model.speechDetectsLanguage)
+            let ready = preferred != nil || canAutoDetect
             Button(action: submit) {
-                Image(systemName: light.confirmed ? "checkmark" : "arrow.right")
+                Image(systemName: confirmed ? "checkmark" : "arrow.right")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(light.confirmed ? OnboardingTheme.green : ready ? .black : OnboardingTheme.muted)
+                    .foregroundColor(confirmed ? OnboardingTheme.green : ready ? .black : OnboardingTheme.muted)
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(light.confirmed ? OnboardingTheme.green.opacity(0.16)
+                    .background(Circle().fill(confirmed ? OnboardingTheme.green.opacity(0.16)
                                               : ready ? Color.white : Color.white.opacity(0.08)))
             }
-            .buttonStyle(.plain)
-            .disabled(!ready || light.confirmed)
-            .accessibilityLabel(light.confirmed ? "Language chosen" : preferred.map { "Use \($0.englishName)" } ?? "Choose")
+            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .circle))
+            .disabled(!ready || confirmed)
+            .accessibilityLabel(confirmed ? "Language chosen" : preferred.map { "Use \($0.englishName)" } ?? "Choose")
         }
         .padding(.leading, 20)
         .padding(.trailing, 8)
         .frame(height: 50)
-        .background(Capsule().fill(Color(red: 0.086, green: 0.086, blue: 0.098)))
-        .overlay(Capsule().strokeBorder(light.confirmed ? OnboardingTheme.green.opacity(0.55)
+        .background(Capsule(style: .circular).fill(Color(red: 0.086, green: 0.086, blue: 0.098)))
+        .overlay(Capsule(style: .circular).strokeBorder(confirmed ? OnboardingTheme.green.opacity(0.55)
                                         : Color.white.opacity(focused ? 0.16 : 0.10), lineWidth: 1))
         .shadow(color: .black.opacity(0.30), radius: 16, x: 0, y: 10)
-        .animation(OnboardingMotion.resolve(OnboardingMotion.pressRelease, reduceMotion: reduceMotion), value: light.confirmed)
+        .animation(OnboardingMotion.resolve(OnboardingMotion.pressRelease, reduceMotion: reduceMotion), value: confirmed)
     }
 
     // MARK: The line under the field
 
     @ViewBuilder private var line: some View {
-        if let language = variantLanguage {
+        if confirmed {
+            EmptyView()
+        } else if let language = variantLanguage {
             // The language, then its variants (the prototype's dialect row).
             VStack(spacing: 6) {
-                names(language, strong: true)
-                HStack(spacing: 12) {
+                if !OnboardingGlobeSearch.namesLanguage(language, query: query) {
+                    names(language, strong: true)
+                }
+                HStack(spacing: 2) {
                     ForEach(Array(variants.enumerated()), id: \.element.tag) { index, variant in
                         if index > 0 {
                             Text("·").foregroundColor(OnboardingTheme.faint).accessibilityHidden(true)
@@ -208,8 +235,7 @@ struct OnboardingLanguageStage: View {
                             HStack(alignment: .firstTextBaseline, spacing: 5) {
                                 Text(variant.label)
                                     .font(OnboardingTheme.sans(14, weight: focused ? .medium : .regular))
-                                    .foregroundColor(light.confirmed && focused ? OnboardingTheme.green
-                                                     : focused ? OnboardingTheme.ink : OnboardingTheme.muted)
+                                    .foregroundColor(focused ? OnboardingTheme.ink : OnboardingTheme.muted)
                                 Text(variant.code)
                                     .font(OnboardingTheme.sans(10.5, weight: .medium))
                                     .foregroundColor(OnboardingTheme.faint)
@@ -220,8 +246,7 @@ struct OnboardingLanguageStage: View {
                                 Rectangle().fill(OnboardingTheme.ink.opacity(focused ? 0.55 : 0)).frame(height: 1)
                             }
                         }
-                        .buttonStyle(.plain)
-                        .disabled(light.confirmed)
+                        .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
                         .onHover { inside in
                             if inside { hoveredVariant = variant.tag } else if hoveredVariant == variant.tag { hoveredVariant = nil }
                         }
@@ -229,22 +254,21 @@ struct OnboardingLanguageStage: View {
                     }
                 }
             }
-        } else if let first = choices.first, choices.count == 1 {
+        } else if let first = choices.first, choices.count == 1,
+                  !OnboardingGlobeSearch.namesLanguage(first, query: query) {
             Button { choose(first) } label: {
                 HStack(spacing: 8) {
                     names(first, strong: true)
                     Image(systemName: "arrow.right")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(OnboardingTheme.muted)
-                        .opacity(light.confirmed ? 0 : 1)
                 }
             }
-            .buttonStyle(.plain)
-            .disabled(light.confirmed)
+            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
             .accessibilityLabel("Use \(first.englishName)")
         } else if choices.count > 1 {
             // A country of several languages: each one its own choice.
-            HStack(spacing: 14) {
+            HStack(spacing: 4) {
                 ForEach(Array(choices.enumerated()), id: \.element.code) { index, language in
                     if index > 0 {
                         Text("·").foregroundColor(OnboardingTheme.faint).accessibilityHidden(true)
@@ -257,8 +281,7 @@ struct OnboardingLanguageStage: View {
                                     .frame(height: 1)
                             }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(light.confirmed)
+                    .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
                     .onHover { inside in
                         if inside { hoveredLanguage = language.code } else if hoveredLanguage == language.code { hoveredLanguage = nil }
                     }
@@ -267,7 +290,8 @@ struct OnboardingLanguageStage: View {
             }
         } else if let language = unavailable.first {
             VStack(spacing: 5) {
-                Text("\(language.displayName) · \(language.englishName) \(model.speechLanguageLimit)")
+                let name = OnboardingGlobeSearch.namesLanguage(language, query: query) ? "This language" : language.englishName
+                Text("\(name) \(model.speechLanguageLimit)")
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                     .font(OnboardingTheme.sans(12.5))
@@ -292,9 +316,9 @@ struct OnboardingLanguageStage: View {
                     Image(systemName: "arrow.right").font(.system(size: 10.5, weight: .medium))
                 }
                 .font(OnboardingTheme.sans(13))
-                .foregroundColor(chosen && model.language == nil ? OnboardingTheme.green : OnboardingTheme.muted)
+                .foregroundColor(OnboardingTheme.muted)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
             .accessibilityLabel("Auto-detect any language")
         }
     }
@@ -303,7 +327,7 @@ struct OnboardingLanguageStage: View {
         HStack(spacing: 8) {
             Text(language.displayName)
                 .font(OnboardingTheme.sans(15.5, weight: .semibold))
-                .foregroundColor(light.confirmed ? OnboardingTheme.green : strong ? OnboardingTheme.ink : OnboardingTheme.muted)
+                .foregroundColor(strong ? OnboardingTheme.ink : OnboardingTheme.muted)
             if language.displayName != language.englishName {
                 Text("·").foregroundColor(OnboardingTheme.faint)
                 Text(language.englishName)
@@ -321,7 +345,7 @@ struct OnboardingLanguageStage: View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(language.displayName)
                 .font(OnboardingTheme.sans(15, weight: strong ? .semibold : .regular))
-                .foregroundColor(light.confirmed ? OnboardingTheme.green : strong ? OnboardingTheme.ink : OnboardingTheme.muted)
+                .foregroundColor(strong ? OnboardingTheme.ink : OnboardingTheme.muted)
             Text(language.code.uppercased())
                 .font(OnboardingTheme.sans(10.5, weight: .medium))
                 .foregroundColor(OnboardingTheme.faint)
@@ -334,17 +358,20 @@ struct OnboardingLanguageStage: View {
     // MARK: Actions
 
     private func pick(_ index: Int) {
-        query = ""
+        confirmed = false
         matched = nil
         hoveredLanguage = nil
+        hoveredVariant = nil
         picked = index
+        query = Self.singleLanguage(in: index, supported: supported)?.englishName ?? ""
         focused = true
     }
 
     private func submit() {
+        guard !confirmed else { return }
         if let language = variantLanguage, let variant = focusedVariant { return choose(language, variant: variant) }
         if let preferred { return choose(preferred) }
-        if query.trimmingCharacters(in: .whitespaces).isEmpty, active == nil, model.speechDetectsLanguage { choose(nil) }
+        if canAutoDetect { choose(nil) }
     }
 
     private func choose(_ language: AppLanguage?, variant: OnboardingLanguageVariant? = nil) {
@@ -357,6 +384,8 @@ struct OnboardingLanguageStage: View {
         hoveredVariant = nil
         // A language with variants is always chosen with one.
         let tag = variant?.tag ?? language.flatMap { OnboardingLanguageVariant.variant(of: $0.code, in: country?.code)?.tag }
+        query = language?.englishName ?? "Auto-detect"
+        confirmed = true
         model.setLanguage(language, variant: tag)
     }
 }

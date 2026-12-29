@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Hosts the onboarding window and participates in the app switcher while visible.
@@ -10,6 +11,7 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
     private let onClosed: () -> Void
     private var didClose = false
     private var keyMonitor: Any?
+    private var edgeHintSubscription: AnyCancellable?
 
     /// Whytap lives without a Dock icon (`.accessory`), so ⌘Tab never lists
     /// it. While the onboarding is open the app is `.regular`: in ⌘Tab and the
@@ -59,6 +61,14 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
 
     var isVisible: Bool { window?.isVisible == true }
 
+    /// Use the app's existing shortcut dispatch. No extra hotkey monitor,
+    /// keyboard permission or persistent binding is needed for an example.
+    func practiceShortcut(_ shortcut: OnboardingCallPractice.Shortcut, recording: Bool = false) -> Bool {
+        guard let window, NSApp.isActive, window.isKeyWindow, window.isVisible,
+              window.attachedSheet == nil, model.route?.goal == nil else { return false }
+        return model.callPractice.handle(shortcut, on: model.step, recording: recording)
+    }
+
     /// ⌘Tab or a Dock click brought Whytap back: the onboarding comes forward.
     func bringForward() {
         guard let window, window.isVisible else { return }
@@ -103,9 +113,27 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
         super.noResponder(for: eventSelector)
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard !model.isPreview else { return }
+        model.refreshPractice()
+        edgeHintSubscription = model.$step.map { $0 == .thanks }.removeDuplicates()
+            .assign(to: \.showsOnboardingHint, on: model.edgePlacement)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        hideEdgeHint()
+    }
+
+    private func hideEdgeHint() {
+        guard edgeHintSubscription != nil else { return }
+        edgeHintSubscription = nil
+        model.edgePlacement.showsOnboardingHint = false
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard !didClose else { return }
         didClose = true
+        hideEdgeHint()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         model.stop()

@@ -42,8 +42,21 @@ enum OnboardingWireDisc: Equatable {
     case arrow, check, finish, none
 }
 
+/// Preserve the footer height without extending the clickable area past the button.
+struct OnboardingContinueButton: View {
+    var isDefault = true
+    let action: () -> Void
+
+    var body: some View {
+        Button("Continue", action: action)
+            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .primary))
+            .keyboardShortcut(isDefault ? .defaultAction : nil)
+            .frame(height: 46)
+    }
+}
+
 /// The dark capsule of the wire steps: a label and a white disc (Allow →,
-/// Continue →, Finish ✓), or a status with no disc. Never a spinner.
+/// Finish ✓), or a status with no disc. Never a spinner.
 struct OnboardingWirePill<Label: View>: View {
     let tone: OnboardingWireTone
     let disc: OnboardingWireDisc
@@ -70,11 +83,11 @@ struct OnboardingWirePill<Label: View>: View {
         .frame(minWidth: 196)
         .frame(height: 46)
         .fixedSize()
-        .background(Capsule(style: .continuous)
+        .background(Capsule(style: .circular)
             .fill(Color(red: 0.106, green: 0.106, blue: 0.122).opacity(lit ? 0.75 : 1)))
-        .background(Capsule(style: .continuous).fill(Color.white.opacity(lit ? 0.06 : 0)))
-        .overlay(Capsule(style: .continuous).strokeBorder(tone.border, lineWidth: 1))
-        .overlay(Capsule(style: .continuous).strokeBorder(focused ? OnboardingTheme.accent : .clear, lineWidth: 2))
+        .background(Capsule(style: .circular).fill(Color.white.opacity(lit ? 0.06 : 0)))
+        .overlay(Capsule(style: .circular).strokeBorder(tone.border, lineWidth: 1))
+        .overlay(Capsule(style: .circular).strokeBorder(focused ? OnboardingTheme.accent : .clear, lineWidth: 2))
         .contentShape(Capsule())
         if interactive {
             Button(action: action) { content }
@@ -134,7 +147,7 @@ struct OnboardingWireLink: View {
             .foregroundColor(hovered || focused ? OnboardingTheme.ink2 : OnboardingTheme.muted)
             .padding(.horizontal, 8)
             .frame(height: 26)
-            .overlay(Capsule(style: .continuous).strokeBorder(focused ? OnboardingTheme.accent : .clear, lineWidth: 2))
+            .overlay(Capsule(style: .circular).strokeBorder(focused ? OnboardingTheme.accent : .clear, lineWidth: 2))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

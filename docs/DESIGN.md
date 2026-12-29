@@ -106,9 +106,10 @@ ring. It reports speech and the waiting state. The approval card owns
 the actions. Agent errors have a single dark surface with a fine neutral
 border, a short English title and recovery text. Long messages scroll.
 
-Edge can move to any side of the selected display. New profiles start
-on the right. If an older profile lacks a valid side, use its last
-valid edge, then the right edge. In General, group “Dim edge light when
+Edge can move to any side of the selected display. New profiles start on
+the left edge, 16% below the top of the work area. Older profiles keep
+their placement. If the side is invalid, use the last valid edge, then
+the right edge. In General, group “Dim edge light when
 idle”, “Show tools on hover” and “Show edge light on” under Edge.
 Automatic display selection prefers a physical camera cutout. Each
 display uses the same four sides. Turning off hover leaves the light
@@ -2331,37 +2332,37 @@ inside the expanded row for tasks without a board.
 
 ## First-launch onboarding — 2026-11-21, redesigned 2026-11-22
 
-The former paid onboarding's look, with today's content. One always-dark
-960 × 600 pt window (OnboardingTheme tokens: near-black background, three
-surface steps, purple accent, green for success and free offers). Left pane
-380 pt: a mono step caption ("SPEECH · 1 / 5"), a 44 pt Instrument Serif
-headline with one italic word, at most one short line, the page's controls,
-and a footer aligned right (quiet text actions beside one white capsule), with a
-quiet ‹ Back on its left on every page but the first (← and ⌘[ outside text
-fields do the same).
-Right: a stage with a soft purple wash (green on the try page after success)
-showing mock windows with traffic lights, the real island orb, or a 16:9 clip
-with the person's own keycaps under it. Pages fade (0.28 s); the left pane
-slides 10 pt in; Reduce Motion keeps the fade and shows clip posters.
+### Current flow — 2026-12-29
 
-Speech: the language picker (a dark label opening a searchable list), the On
-this Mac card with its white button, and a card of seven provider tiles in a
-4-column grid (muted badge, logo, name, offer). Selected tiles get the accent
-outline; the key field and Save appear under the grid and Get offer beside the
-card title. The saved speech key Drop will use says For Drop in the accent with
-the same outline; the footer's right place is Continue with "Drop will use X"
-(or the refusal in orange) on its own line above, else the quiet Set up later. Permissions: two cards with Allow / Open Settings / a green check,
-and a dashed secondary row for Screen Recording ("Optional · for Shot").
-Try: three numbered italic verbs, the real field in a note window. Make it
-yours and Turn on more: selectable cards (accent outline) that pick the stage's
-clip, with switches, "Add a model" or Connect at the end of the row.
+Use one native 520 × 440 pt window with four pages. Keep the progress
+rail and Continue in place when the example changes. Continue is a light
+132 × 38 pt button with a centered label and 10 pt corners. Keep the 46 pt
+footer height. Back returns to the previous feature. Switching the example,
+finishing a take or waiting never changes the page.
 
-Why: the first contact should impress and read in seconds; the stage explains
-so the left side can stay short. Offscreen renders of every page were reviewed
-by the maintainer (`WHYTAP_ONBOARDING_RENDER_DIR`); live hover, focus, the
-native TCC dialogs, playing clips and the real island remain acceptance in the
-installed app. See
-`.project-docs/decisions/2026-11-21-first-launch-onboarding.md`.
+- **Type with your voice.** The key and waveform play one example on entry.
+  Keep the field clear for dictation. Try again clears a real take.
+- **Take meeting notes.** Put the real Edge prompt under a two-person
+  sample call. Take notes starts the scene. The red Stop square reveals
+  the decision and owner. Skip shows how to start manually. A first-time
+  user can learn the controls before they have meetings of their own.
+- **Get help during a call.** Let the user click their current shortcut
+  to see how to ask. Include the context in the example question, since
+  a typed prompt alone gives the agent no access to the conversation.
+  Return shows the answer with Whytap’s own renderer inside the tour.
+  The keys shown on both call pages work in the focused example. Keep
+  the clickable versions available before a user has granted any access.
+- **Your tools live in Edge.** Mirror the saved position on a small Mac and
+  light the real Edge while the window is key. The To Do field is blank
+  until the user types. Confirm a save in place. Finish closes the window and
+  [Overview](https://whytap.ai/) opens the site.
+
+Reduce Motion shows completed examples without typing or automatic changes.
+Setup is a secondary action. Return to the same page after setup so the
+newly configured feature is available immediately. Keep the animated globe,
+search, speech choice, key and permission illustrations in Drop setup.
+An exact language match only appears once. Show the current keyboard
+permission action and one microphone button.
 
 ## Translate: target chips and loading fill — 2026-11-29
 

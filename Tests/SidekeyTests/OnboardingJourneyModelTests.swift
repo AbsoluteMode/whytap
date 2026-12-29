@@ -55,7 +55,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
             return preparing.value ? .preparing : .ready
         }
         func prepare() async -> Bool {
-            while preparing.value { try? await Task.sleep(nanoseconds: 5_000_000) }
+            while preparing.value && !Task.isCancelled { try? await Task.sleep(nanoseconds: 5_000_000) }
             return present.value
         }
         func download(progress: (@Sendable (Double) -> Void)?) async throws {
@@ -97,7 +97,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let started: Box<Int>
         func probe(_ route: ResolvedRoute, use: ModelUse, catalog: CatalogModel?) async -> ProbeOutcome {
             started.value += 1
-            while held.value { try? await Task.sleep(nanoseconds: 5_000_000) }
+            while held.value && !Task.isCancelled { try? await Task.sleep(nanoseconds: 5_000_000) }
             return .passed
         }
     }
@@ -140,7 +140,6 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let keys: ProviderKeyStore
         let modelPresent: Box<Bool>
         let snapshot: Box<PermissionsHelper.Snapshot>
-        let screen: Box<Bool>
         let downloadHeld = Box(false)
         let preparationHeld = Box(false)
         let beat = Beat()
@@ -155,8 +154,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         return Env(defaults: defaults, routing: AIRoutingStore(defaults: defaults),
                    keys: ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) }),
                    modelPresent: Box(modelPresent),
-                   snapshot: Box(.init(accessibilityGranted: accessibility, microphoneStatus: microphone)),
-                   screen: Box(false))
+                   snapshot: Box(.init(accessibilityGranted: accessibility, microphoneStatus: microphone)))
     }
 
     private func makeModel(_ env: Env, refusing: [ProviderAccount] = [], supportsOnDevice: Bool = true,
@@ -174,6 +172,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
                            asksSystemAudio: Bool = false,
                            screenRequest: @escaping () async -> Void = {},
                            resumeDefaults: UserDefaults? = nil,
+                           taskActions: OnboardingTaskActions? = nil,
                            skipLanguage: Bool = true) throws -> OnboardingJourneyModel {
         AppState.shared.dropHotkeyStatus = hotkey
         let catalogURL = FileManager.default.temporaryDirectory.appendingPathComponent("journey-\(UUID().uuidString).json")
@@ -196,21 +195,16 @@ final class OnboardingJourneyModelTests: XCTestCase {
             keyChecker: keyChecker ?? offline, probe: probe ?? offline, serverModelChecker: OnboardingPreviewProviders(),
             endpoints: offline, inputLanguage: { nil }, onDevice: readiness)
         let snapshot = env.snapshot
-        let screen = env.screen
         let permissions = PermissionsSettingsViewModel(
             onComplete: {}, autoComplete: false,
-            snapshotProvider: { snapshot.value }, screenRecordingAccessProvider: { screen.value },
-            screenRecordingRequester: {}, accessibilityRequester: {}, openAccessibilitySettings: openKeyboardSettings,
+            snapshotProvider: { snapshot.value }, screenRecordingAccessProvider: { false },
+            screenRecordingRequester: { XCTFail("Drop setup does not request screen access") },
+            accessibilityRequester: {}, openAccessibilitySettings: openKeyboardSettings,
             usesProtectionOverridePane: { settingsOnly },
-            openScreenRecordingSettings: {},
+            openScreenRecordingSettings: openScreenSettings,
             launchGrants: launch, relaunch: relaunch,
             runtimeRefresh: { _, _ in })
         let beat = env.beat
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [OnboardingPreviewURLProtocol.self]
-        // Tavily's stand-in answers after 60 ms instead of the preview's 600 ms.
-        OnboardingPreviewURLProtocol.pace = 0.1
-        let tavily = TavilySettings(keys: env.keys, search: TavilySearch(http: NativeAgentHTTP(session: URLSession(configuration: configuration))))
         let model = OnboardingJourneyModel(
             models: models, permissions: permissions,
             onDevice: OnDeviceSpeechModelController(store: FakeStore(
@@ -218,19 +212,147 @@ final class OnboardingJourneyModelTests: XCTestCase {
             dropSpeech: OnboardingDropSpeech(routing: env.routing, keys: env.keys, onDevice: readiness, mode: { .fast }),
             supportsOnDevice: supportsOnDevice,
             preferences: PrivacyPreferences(defaults: env.defaults),
-            screenRecording: ScreenRecordingAccess(isGranted: { screen.value }, request: screenRequest),
+            screenRecording: ScreenRecordingAccess(isGranted: {
+                XCTFail("Drop setup does not check screen access")
+                return false
+            }, request: screenRequest),
             openScreenRecordingSettings: openScreenSettings,
             defaultsChanges: NotificationCenter(),
             dwellWait: { _ in await beat.wait() },
-            tavily: tavily,
+            hotkeys: HotkeyPreferences(defaults: env.defaults),
+            edgePlacement: EdgeFanPreferences(defaults: env.defaults),
             isPreview: isPreview,
             offersOpenAISpeech: offersOpenAISpeech,
             resumeDefaults: resumeDefaults,
+            taskActions: taskActions,
             systemAudioProbe: systemAudioProbe,
             asksSystemAudio: asksSystemAudio)
         if skipLanguage, model.step == .language { model.skip() }
-        if heldForTeardown { addTeardownBlock { model.stop() } }
+        if heldForTeardown {
+            addTeardownBlock {
+                model.stop()
+                beat.end()
+            }
+        }
         return model
+    }
+
+    private var tourActions: OnboardingTaskActions {
+        OnboardingTaskActions(
+            meetingsEnabled: { false }, enableMeetings: { XCTFail() },
+            agentEnabled: { false }, enableAgent: { XCTFail(); return nil },
+            addTask: { _ in XCTFail(); return false })
+    }
+
+    func testTourDropSetupReturnsToTheLiveFieldAndWaitsForContinue() async throws {
+        let env = try makeEnv(modelPresent: true, accessibility: true)
+        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions)
+        XCTAssertFalse(model.canDictate)
+        model.beginSetup(.dictate)
+        XCTAssertEqual(model.step, .language)
+        model.setLanguage(nil)
+        try await endBeat(env, until: .source, in: model)
+        model.chooseOnThisMac()
+        try await endBeat(env, until: .microphone, in: model)
+        try await eventually { env.routing.route(for: .dropFast)?.account == .thisMac }
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+        model.permissions.refresh(restartRecoveryPolling: false)
+        try await endBeat(env, until: .tryDrop, in: model)
+        XCTAssertTrue(model.canDictate)
+        XCTAssertNil(model.route?.goal)
+        XCTAssertFalse(model.dwell.isCounting)
+        model.next()
+        XCTAssertEqual(model.step, .meetingSample)
+    }
+
+    func testTourResumingAfterKeyboardGrantStillAsksForTheMicrophone() throws {
+        let env = try makeEnv(modelPresent: true, accessibility: true)
+        env.defaults.set(OnboardingStep.keyboard.rawValue, forKey: OnboardingLaunch.stepKey)
+        let model = try makeModel(env, hotkey: .ready, resumeDefaults: env.defaults, taskActions: tourActions)
+        XCTAssertEqual(model.step, .microphone)
+        XCTAssertEqual(model.route?.goal, .dictate)
+        model.deferSetup()
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertEqual(model.steps, OnboardingTaskRoute.pages)
+    }
+
+    func testConfiguredDictationStartsWithALiveFieldAndBackPreservesTheRoute() throws {
+        let env = try makeEnv(accessibility: true, microphone: .authorized)
+        let account = try XCTUnwrap(APIAndModelsViewModel.builtInAccount(for: .soniox)?.keychainAccount(in: env.routing))
+        try env.keys.save("sx", account: account)
+        let route = FeatureRoute(account: .soniox, model: ModelRegistry.sonioxRealtimeModel)
+        env.routing.setRoute(route, for: .dropFast)
+        let model = try makeModel(env, hotkey: .ready, taskActions: tourActions, skipLanguage: false)
+        XCTAssertEqual(model.steps, [.tryDrop, .meetingSample, .callSample, .thanks])
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertTrue(model.canDictate)
+        XCTAssertFalse(model.canGoBack)
+        model.lastDropText = "Keep this message"
+        model.noteDictated()
+        XCTAssertFalse(model.dwell.isCounting)
+        model.next()
+        XCTAssertEqual(model.step, .meetingSample)
+        model.back()
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertEqual(model.lastDropText, "Keep this message")
+        XCTAssertEqual(env.routing.route(for: .dropFast), route)
+        XCTAssertNil(env.defaults.object(forKey: OnboardingLaunch.stepKey))
+    }
+
+    func testFirstTaskResumesOnlyItsPageAndReplayLeavesTheBookmarkAlone() throws {
+        let env = try makeEnv()
+        var writes = 0
+        let actions = OnboardingTaskActions(
+            meetingsEnabled: { false }, enableMeetings: { XCTFail() },
+            agentEnabled: { false }, enableAgent: { XCTFail(); return nil },
+            addTask: { _ in
+                writes += 1
+                if writes == 1 { throw CocoaError(.fileWriteUnknown) }
+                return true
+            })
+        XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
+        let first = try makeModel(env, resumeDefaults: env.defaults, taskActions: actions)
+        XCTAssertEqual(first.step, .tryDrop)
+        first.beginSetup(.dictate)
+        XCTAssertEqual(first.step, .language)
+        first.back()
+        first.next()
+        first.next()
+        first.next()
+        XCTAssertEqual(first.step, .thanks)
+        first.saveTask("Private title")
+        XCTAssertNotNil(first.taskError)
+        XCTAssertNil(first.savedTask)
+        first.saveTask("Private title")
+        XCTAssertEqual(first.savedTask, "Private title")
+        XCTAssertNil(first.taskError)
+        first.stop()
+
+        let data = try XCTUnwrap(env.defaults.data(forKey: OnboardingLaunch.taskKey))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("Private title"))
+        let replay = try makeModel(env, taskActions: actions)
+        XCTAssertEqual(replay.step, .tryDrop)
+        replay.next()
+        replay.beginSetup(.notes)
+        replay.finish()
+        XCTAssertEqual(env.defaults.data(forKey: OnboardingLaunch.taskKey), data)
+        XCTAssertEqual(env.defaults.string(forKey: OnboardingLaunch.stepKey), OnboardingStep.thanks.rawValue)
+        XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
+        let resumed = try makeModel(env, resumeDefaults: env.defaults, taskActions: actions)
+        XCTAssertEqual(resumed.step, .thanks)
+        XCTAssertTrue(resumed.taskDraft.isEmpty)
+        XCTAssertNil(resumed.savedTask)
+        XCTAssertEqual(writes, 2)
+        resumed.back()
+        resumed.back()
+        XCTAssertEqual(resumed.step, .meetingSample)
+        resumed.back()
+        XCTAssertEqual(resumed.step, .tryDrop)
+        XCTAssertNil(resumed.route?.goal)
+        OnboardingLaunch.finish(in: env.defaults)
+        XCTAssertFalse(OnboardingLaunch.consume(in: env.defaults))
+        XCTAssertNil(env.defaults.object(forKey: OnboardingLaunch.stepKey))
+        XCTAssertNil(env.defaults.object(forKey: OnboardingLaunch.taskKey))
     }
 
     private func eventually(_ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
@@ -244,6 +366,24 @@ final class OnboardingJourneyModelTests: XCTestCase {
         try await eventually({ env.beat.count > 0 }, file: file, line: line)
         env.beat.end()
         try await eventually({ model.step == step }, file: file, line: line)
+    }
+
+    /// Bound navigation so a removed or conditional step fails the test instead of hanging it.
+    private func advance(to target: OnboardingStep, in model: OnboardingJourneyModel,
+                         file: StaticString = #filePath, line: UInt = #line) {
+        for _ in OnboardingStep.allCases {
+            if model.step == target || model.step == .thanks { break }
+            model.skip()
+        }
+        XCTAssertEqual(model.step, target, file: file, line: line)
+    }
+
+    private func resumeLanguageModel(in model: OnboardingJourneyModel,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        advance(to: .thanks, in: model, file: file, line: line)
+        XCTAssertFalse(model.steps.contains(.llmKey), file: file, line: line)
+        model.restore(savedStep: "llmKey")
+        XCTAssertEqual(model.step, .llmKey, file: file, line: line)
     }
 
     private let speechFeatures: [AIFeature] = [.dropFast, .dropSmart, .agentVoice, .voiceSearch, .meetings]
@@ -273,6 +413,29 @@ final class OnboardingJourneyModelTests: XCTestCase {
         window.close()
         XCTAssertEqual(calls, [false])
         XCTAssertEqual(closed, 1)
+    }
+
+    func testEdgeLocatorOnlyWhileTheFinalStepIsActive() throws {
+        _ = NSApplication.shared
+        let env = try makeEnv()
+        let model = try makeModel(env)
+        let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
+        let note = Notification(name: NSWindow.didBecomeKeyNotification, object: controller.window)
+        defer { controller.close() }
+        controller.windowDidBecomeKey(note)
+        advance(to: .microphone, in: model)
+        XCTAssertFalse(model.edgePlacement.showsOnboardingHint)
+        model.skip()
+        XCTAssertTrue(model.edgePlacement.showsOnboardingHint)
+        model.back()
+        XCTAssertFalse(model.edgePlacement.showsOnboardingHint)
+        model.skip()
+        controller.windowDidResignKey(note)
+        XCTAssertFalse(model.edgePlacement.showsOnboardingHint)
+        controller.windowDidBecomeKey(note)
+        XCTAssertTrue(model.edgePlacement.showsOnboardingHint)
+        controller.windowWillClose(note)
+        XCTAssertFalse(model.edgePlacement.showsOnboardingHint)
     }
 
     /// A key press nothing in the window takes is dropped without the system
@@ -359,15 +522,12 @@ final class OnboardingJourneyModelTests: XCTestCase {
 
     func testTheServerLinkChangesTheStepInPlace() throws {
         let model = try makeModel(makeEnv())
-        var settings: [SettingsWindowTab] = []
-        model.openSettings = { tab, _ in settings.append(tab) }
         model.chooseYourKey()
         model.useOwnServer(.speech)
         XCTAssertTrue(model.showsServerForm(.speech))
         XCTAssertFalse(model.showsServerForm(.languageModel))
         model.useOwnServer(.search)
         XCTAssertFalse(model.showsServerForm(.search), "search has no server")
-        XCTAssertTrue(settings.isEmpty)
         model.closeServerForm(.speech)
         XCTAssertFalse(model.showsServerForm(.speech))
     }
@@ -379,8 +539,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let model = try makeModel(env)
         model.chooseYourKey()
         try await endBeat(env, until: .speechKey, in: model)
-        model.next()
-        XCTAssertEqual(model.step, .llmKey)
+        resumeLanguageModel(in: model)
         model.useOwnServer(.languageModel)
         var server = OnboardingServerDraft(address: "localhost:11434/v1", model: "bad-model")
         await model.saveServer(server, on: .languageModel)
@@ -396,8 +555,9 @@ final class OnboardingJourneyModelTests: XCTestCase {
             guard case .server = route.account else { return XCTFail("text features run on the added server") }
         }
         XCTAssertEqual(env.routing.state.servers.count, 1, "the second try reused the server")
-        XCTAssertTrue(model.steps.contains(.search), "a server model has no known web search")
-        try await endBeat(env, until: .search, in: model)
+        XCTAssertTrue(model.outcome(.llmKey).isDone)
+        XCTAssertFalse(model.steps.contains(.search))
+        try await endBeat(env, until: .thanks, in: model)
     }
 
     // MARK: - OpenAI for speech and text
@@ -417,13 +577,15 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let model = try makeModel(env, offersOpenAISpeech: true)
         model.chooseYourKey()
         try await endBeat(env, until: .speechKey, in: model)
-        model.next()
-        XCTAssertEqual(model.step, .llmKey, "speech set up later")
+        resumeLanguageModel(in: model)
         model.llmProvider = .openAI
         await model.useLLMKey("sk-openai-0123456789abcdef", provider: .openAI)
         XCTAssertTrue(model.outcome(.llmKey).isDone)
 
-        model.back()
+        for _ in OnboardingStep.allCases {
+            if model.step == .speechKey || !model.canGoBack { break }
+            model.back()
+        }
         XCTAssertEqual(model.step, .speechKey)
         XCTAssertEqual(model.speechProvider, .openAI, "the speech step opens on the key it already has")
         XCTAssertTrue(model.keySaved(.openAI), "Use saved, no second paste")
@@ -437,8 +599,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         model.chooseYourKey()
         try await endBeat(env, until: .speechKey, in: model)
         model.speechProvider = .openAI
-        model.next()
-        XCTAssertEqual(model.step, .llmKey)
+        resumeLanguageModel(in: model)
         XCTAssertEqual(model.llmProvider, .openAI, "the saved OpenAI key is offered, not asked again")
     }
 
@@ -460,7 +621,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertEqual(env.routing.route(for: .meetings)?.model, ModelRegistry.recommended(for: .meetings, kind: .elevenLabs),
                        "Meetings gets the recorded counterpart")
         XCTAssertEqual(model.step, .speechKey, "the success shows for a beat first")
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
         XCTAssertTrue(model.steps.contains(.tryDrop), "speech is on the way, so Try Drop is too")
     }
 
@@ -501,7 +662,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         env.snapshot.value = none
         let model = try makeModel(env, settingsOnly: true, launch: .init(snapshot: none, screenRecording: false),
                                   openKeyboardSettings: { opened += 1 }, relaunch: { restarts += 1; return nil })
-        for _ in 0..<20 where model.step != .keyboard { model.next() }
+        advance(to: .keyboard, in: model)
         XCTAssertEqual(model.step, .keyboard)
         XCTAssertEqual(model.keyboardSetup, .addWhytap)
         model.requestAccess(.keyboard)
@@ -541,35 +702,17 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertEqual(model.keyboardSetup, .chooseAppsOnly)
     }
 
-    // Screen & system audio on 27.3: the press opens the pane (the request
-    // shows nothing), a grant after launch restarts Whytap; leaving the
-    // step first cancels the restart. "Ask for system audio" asks once.
-    func testOnMacOS27_3TheScreenStepOpensThePaneRestartsAndAsksForSystemAudio() async throws {
-        for leave in [false, true] {
-            let env = try makeEnv(accessibility: true, microphone: .authorized)
-            var opened = 0, restarts = 0, asked = 0, requests = 0
-            let model = try makeModel(env, openScreenSettings: { opened += 1 }, settingsOnly: true,
-                                      launch: .init(snapshot: env.snapshot.value, screenRecording: false),
-                                      relaunch: { restarts += 1; return nil }, systemAudioProbe: { asked += 1 },
-                                      screenRequest: { requests += 1 })
-            for _ in 0..<20 where model.step != .screenRecording { model.next() }
-            XCTAssertEqual(model.step, .screenRecording)
-            model.requestAccess(.screenRecording)
-            try await Task.sleep(for: .milliseconds(50))
-            XCTAssertEqual(opened, 1)
-            XCTAssertEqual(requests, 0, "no request that shows nothing")
-            model.askSystemAudio()
-            model.askSystemAudio()
-            try await eventually { asked == 1 }
-            XCTAssertTrue(model.systemAudioAsked)
-            env.screen.value = true
-            model.permissions.refresh(restartRecoveryPolling: false)
-            XCTAssertEqual(model.accessState(.screenRecording), .restarting)
-            try await eventually { env.beat.count > 0 }
-            if leave { model.back() }
-            env.beat.end()
-            try await Task.sleep(for: .milliseconds(100))
-            XCTAssertEqual(restarts, leave ? 0 : 1, "leave=\(leave)")
+    func testDropSetupNeverRequestsScreenOrSystemAudio() throws {
+        for settingsOnly in [false, true] {
+            let env = try makeEnv()
+            let model = try makeModel(env, openScreenSettings: { XCTFail("Unexpected Screen Recording pane") },
+                                      settingsOnly: settingsOnly,
+                                      systemAudioProbe: { XCTFail("Unexpected system audio probe") },
+                                      asksSystemAudio: true,
+                                      screenRequest: { XCTFail("Unexpected screen request") })
+            XCTAssertFalse(model.steps.contains(.screenRecording))
+            XCTAssertFalse(model.steps.contains(.search))
+            advance(to: .thanks, in: model)
         }
     }
 
@@ -578,7 +721,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let env = try makeEnv(accessibility: false, microphone: .notDetermined)
         var restarts = 0
         let model = try makeModel(env, relaunch: { restarts += 1; return nil })
-        for _ in 0..<20 where model.step != .keyboard { model.next() }
+        advance(to: .keyboard, in: model)
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .notDetermined)
         model.permissions.refresh(restartRecoveryPolling: false)
         XCTAssertEqual(model.accessState(.keyboard), .granted)
@@ -600,7 +743,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
             let model = try makeModel(env, settingsOnly: true, launch: .init(snapshot: none, screenRecording: false),
                                       openKeyboardSettings: { opened += 1 },
                                       relaunch: { attempts += 1; return "Ready. Finish the meeting recording, then choose Restart." })
-            for _ in 0..<20 where model.step != .keyboard { model.next() }
+            advance(to: .keyboard, in: model)
             if pressed {
                 model.requestAccess(.keyboard)
                 model.openSystemSettings(for: .keyboard)
@@ -627,54 +770,25 @@ final class OnboardingJourneyModelTests: XCTestCase {
         }
     }
 
-    // Builder review #503: screen granted first (before the step, or after
-    // the restart) keeps Screen & system audio for its system audio ask, with
-    // the window's Next; asked once, it stays asked across a relaunch.
-    func testScreenOnFirstKeepsTheStepForSystemAudioUntilAsked() async throws {
-        let suite = "journey-audio-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
-        let env = try makeEnv(accessibility: true, microphone: .authorized)
-        env.screen.value = true
-        var asked = 0
-        let model = try makeModel(env, systemAudioProbe: { asked += 1 }, asksSystemAudio: true, resumeDefaults: defaults)
-        XCTAssertTrue(model.steps.contains(.screenRecording), "screen on, system audio not asked yet")
-        for _ in 0..<20 where model.step != .screenRecording { model.next() }
-        XCTAssertEqual(model.step, .screenRecording)
-        XCTAssertEqual(model.accessState(.screenRecording), .granted)
-        XCTAssertTrue(model.systemAudioPending)
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(env.beat.count, 0, "held: no automatic move while the audio ask is open")
-        XCTAssertEqual(model.step, .screenRecording)
-        model.askSystemAudio()
-        try await eventually { asked == 1 }
-        let again = try makeModel(env, asksSystemAudio: true, resumeDefaults: defaults)
-        XCTAssertFalse(again.steps.contains(.screenRecording), "asked once: the relaunch skips the step")
-        model.next()
-        XCTAssertNotEqual(model.step, .screenRecording, "Next leaves")
-    }
-
-    func testPendingScreenRequestOpensNoPaneAfterSkipOrClose() async throws {
-        for close in [false, true] {
-            let env = try makeEnv()
-            var opened = 0
-            let request = Beat()
-            var returned = false
-            let model = try makeModel(env, openScreenSettings: { opened += 1 },
-                                      screenRequest: {
-                await request.wait()
-                returned = true
-            })
-            for _ in 0..<20 where model.step != .screenRecording { model.next() }
-            model.requestScreenRecording()
-            try await eventually { request.count == 1 }
-            model.requestScreenRecording()
-            XCTAssertEqual(opened, 0, "a second press while asking must not open Settings")
-            if close { model.stop() } else { model.skip() }
-            request.end()
-            try await eventually { returned }
-            XCTAssertEqual(opened, 0)
-        }
+    func testTryDropCanReturnToMissingAccessAndRetryAfterASetupFailure() async throws {
+        let env = try makeEnv(modelPresent: true, accessibility: true)
+        let model = try makeModel(env, hotkey: .ready)
+        model.chooseOnThisMac()
+        try await endBeat(env, until: .microphone, in: model)
+        model.skip()
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertTrue(model.dropAccessMissing)
+        model.returnToAccess()
+        XCTAssertEqual(model.step, .microphone)
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+        model.permissions.refresh(restartRecoveryPolling: false)
+        try await endBeat(env, until: .tryDrop, in: model)
+        XCTAssertFalse(model.dropAccessMissing)
+        model.noteDropSetupFailure(.dropFast)
+        XCTAssertNotNil(model.outcome(.tryDrop).failureText)
+        model.retryDrop()
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertEqual(model.outcome(.tryDrop), .idle)
     }
 
     // System Settings' Quit & Reopen after a privacy switch: the relaunch
@@ -685,7 +799,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let env = try makeEnv()
         let first = try makeModel(env, resumeDefaults: defaults)
-        for _ in 0..<20 where first.step != .microphone { first.next() }
+        advance(to: .microphone, in: first)
         XCTAssertEqual(first.step, .microphone)
         XCTAssertEqual(defaults.string(forKey: OnboardingLaunch.stepKey), "microphone")
         let again = try makeModel(env, resumeDefaults: defaults)
@@ -693,10 +807,12 @@ final class OnboardingJourneyModelTests: XCTestCase {
         OnboardingLaunch.finish(in: defaults)
         XCTAssertNil(defaults.string(forKey: OnboardingLaunch.stepKey))
 
-        let steps: [OnboardingStep] = [.keyboard, .microphone, .toolbox, .thanks]
+        let steps: [OnboardingStep] = [.keyboard, .microphone, .thanks]
         XCTAssertEqual(OnboardingLaunch.resumedStep(saved: "microphone", on: steps), .microphone)
-        // Screen Recording turned on before the relaunch: the next step on the way.
-        XCTAssertEqual(OnboardingLaunch.resumedStep(saved: "screenRecording", on: steps), .toolbox)
+        // Older builds may have quit while showing the removed screen step.
+        for legacy in ["screenRecording", "toolbox", "search", "smartEdit"] {
+            XCTAssertEqual(OnboardingLaunch.resumedStep(saved: legacy, on: steps), .thanks)
+        }
         XCTAssertEqual(OnboardingLaunch.resumedStep(saved: nil, on: steps), .keyboard)
         XCTAssertEqual(OnboardingLaunch.resumedStep(saved: "gone", on: steps), .keyboard)
     }
@@ -750,7 +866,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let box = InMemoryTokenStore.Box()
         let keys = ProviderKeyStore(makeStore: { CountingStore(InMemoryTokenStore(account: $0, box: box), reads: reads) })
         let env = Env(defaults: base.defaults, routing: base.routing, keys: keys, modelPresent: base.modelPresent,
-                      snapshot: base.snapshot, screen: base.screen)
+                      snapshot: base.snapshot)
         for provider in [AIProviderKind.soniox, .elevenLabs] {
             let account = try XCTUnwrap(APIAndModelsViewModel.builtInAccount(for: provider)?.keychainAccount(in: env.routing))
             try keys.save("key-\(provider)", account: account)
@@ -801,7 +917,8 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertNil(env.routing.route(for: .dropFast))
         await model.useSavedKey(on: .speech)
         XCTAssertEqual(env.routing.route(for: .dropFast)?.account, .elevenLabs)
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
+        resumeLanguageModel(in: model)
         XCTAssertEqual(model.savedKeyProviders(.languageModel), [.anthropic])
         await model.useSavedKey(on: .languageModel)
         XCTAssertEqual(env.routing.route(for: .dropSmartCleanup)?.account, .anthropic)
@@ -851,7 +968,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let env = try makeEnv()
         let checker = GatedChecker(gated: ["sk-ant-api03-0123456789abcdef"])
         let model = try makeModel(env, keyChecker: checker)
-        while model.step != .llmKey { model.next() }
+        resumeLanguageModel(in: model)
         let check = Task { await model.useLLMKey("sk-ant-api03-0123456789abcdef", provider: .anthropic) }
         try await eventually { checker.isWaiting("sk-ant-api03-0123456789abcdef") }
         model.skip()
@@ -865,26 +982,18 @@ final class OnboardingJourneyModelTests: XCTestCase {
     /// Skip during the model check that follows an accepted key: nothing is
     /// assigned when the check ends. (Speech models need no such check.)
     func testSkippingDuringTheModelCheckSetsNoRoute() async throws {
-        for kind in [SharedModelKind.llm] {
-            let env = try makeEnv()
-            let held = Box(true), started = Box(0)
-            let model = try makeModel(env, probe: HeldProbe(held: held, started: started))
-            let task: Task<Void, Never>
-            if kind == .speech {
-                model.chooseYourKey()
-                try await endBeat(env, until: .speechKey, in: model)
-                task = Task { await model.useSpeechKey("sk-soniox-0123456789abcdef", provider: .soniox) }
-            } else {
-                while model.step != .llmKey { model.next() }
-                task = Task { await model.useLLMKey("sk-ant-api03-0123456789abcdef", provider: .anthropic) }
-            }
-            try await eventually { started.value > 0 }
-            model.skip()
-            held.value = false
-            await task.value
-            for feature in kind == .speech ? speechFeatures : llmFeatures {
-                XCTAssertNil(env.routing.route(for: feature), "\(kind) \(feature): skipped during the model check")
-            }
+        let env = try makeEnv()
+        let held = Box(true), started = Box(0)
+        defer { held.value = false }
+        let model = try makeModel(env, probe: HeldProbe(held: held, started: started))
+        resumeLanguageModel(in: model)
+        let task = Task { await model.useLLMKey("sk-ant-api03-0123456789abcdef", provider: .anthropic) }
+        try await eventually { started.value > 0 }
+        model.skip()
+        held.value = false
+        await task.value
+        for feature in llmFeatures {
+            XCTAssertNil(env.routing.route(for: feature), "\(feature): skipped during the model check")
         }
     }
 
@@ -893,17 +1002,15 @@ final class OnboardingJourneyModelTests: XCTestCase {
     /// Recreate the process with only the persisted choices. The previous
     /// fake download is still held and cannot assign the resumed routes.
     func testRelaunchDuringDownloadKeepsTryDropAfterGrantedSteps() async throws {
-        for permission in [OnboardingStep.keyboard, .screenRecording] {
+        for permission in [OnboardingStep.keyboard, .microphone] {
             let env = try makeEnv()
             env.downloadHeld.value = true
             defer { env.downloadHeld.value = false }
             let first = try makeModel(env, resumeDefaults: env.defaults)
             first.chooseOnThisMac()
-            for _ in 0..<12 where first.step != permission { first.next() }
-            XCTAssertEqual(first.step, permission)
+            advance(to: permission, in: first)
             first.stop()
             let next = try makeEnv(accessibility: true, microphone: .authorized)
-            next.screen.value = true
             next.downloadHeld.value = true
             defer { next.downloadHeld.value = false }
             for key in [OnboardingLaunch.stepKey, PendingOnboardingSpeech.key] {
@@ -923,13 +1030,11 @@ final class OnboardingJourneyModelTests: XCTestCase {
 
     func testFinishingDuringPreparationAlreadyHasDropAndKeepsTryDropOnRelaunch() async throws {
         let env = try makeEnv(accessibility: true, microphone: .authorized)
-        env.screen.value = true
         env.preparationHeld.value = true
         defer { env.preparationHeld.value = false }
         let first = try makeModel(env, hotkey: .ready, resumeDefaults: env.defaults)
         first.chooseOnThisMac()
-        first.next()
-        first.next()
+        try await endBeat(env, until: .tryDrop, in: first)
         XCTAssertEqual(first.step, .tryDrop)
         try await eventually { first.onDevice.status == .preparing }
         first.finish()
@@ -1036,17 +1141,12 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertEqual(env.routing.route(for: .dropFast), newer)
     }
 
-    // MARK: - Language model and search
+    // MARK: - Optional language model
 
-    /// Anthropic searches the web itself: the Tavily step is left out.
-    func testAnLLMKeySetsEveryTextFeatureAndSkipsSearchWhenItsProviderSearches() async throws {
+    func testAnOptedInLanguageModelSetsEveryTextFeatureAndEndsSetup() async throws {
         let env = try makeEnv()
         let model = try makeModel(env)
-        XCTAssertFalse(model.steps.contains(.search))
-        model.chooseYourKey()
-        try await endBeat(env, until: .speechKey, in: model)
-        model.next() // Set up later for speech
-        XCTAssertEqual(model.step, .llmKey)
+        resumeLanguageModel(in: model)
 
         await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
         let expected = try XCTUnwrap(model.preselectedModel(.anthropic))
@@ -1055,61 +1155,55 @@ final class OnboardingJourneyModelTests: XCTestCase {
                            "\(feature) follows the shared LLM")
         }
         XCTAssertEqual(model.summary, "LLM: Anthropic \(expected)")
-        XCTAssertFalse(model.steps.contains(.search), "Anthropic searches the web itself")
-        try await endBeat(env, until: .keyboard, in: model)
+        XCTAssertTrue(model.outcome(.llmKey).isDone)
+        XCTAssertFalse(model.steps.contains(.search))
+        try await endBeat(env, until: .thanks, in: model)
+
+        let again = try makeModel(env)
+        XCTAssertTrue(again.start.llmReady)
+        XCTAssertFalse(again.steps.contains(.llmKey))
+        again.restore(savedStep: "llmKey")
+        XCTAssertEqual(again.step, .thanks)
     }
 
-    /// A server's model has no web search: the Tavily step comes after it;
-    /// Back and a provider's key take the step away again.
-    func testOnlyASelfHostedLanguageModelAsksForTavily() async throws {
-        let env = try makeEnv()
-        let model = try makeModel(env, isPreview: true)
-        model.chooseYourKey()
-        try await endBeat(env, until: .speechKey, in: model)
-        model.next()
-        XCTAssertEqual(model.step, .llmKey)
-        model.useOwnServer(.languageModel)
-        await model.saveServer(OnboardingServerDraft(address: "localhost:11434/v1", model: "qwen3"), on: .languageModel)
-        XCTAssertTrue(model.steps.contains(.search), "a server has no known web search")
-        try await endBeat(env, until: .search, in: model)
+    func testTryDropGoesStraightToEdgeWithoutChangingRoutes() async throws {
+        let env = try makeEnv(modelPresent: true, accessibility: true, microphone: .authorized)
+        let model = try makeModel(env, hotkey: .ready)
+        model.chooseOnThisMac()
+        try await endBeat(env, until: .tryDrop, in: model)
+        try await eventually { env.routing.route(for: .dropFast)?.account == .thisMac }
+        XCTAssertEqual(model.steps, [.language, .source, .tryDrop, .thanks])
+        model.skip()
+        XCTAssertEqual(model.step, .thanks)
         model.back()
-        XCTAssertEqual(model.step, .llmKey)
-        model.closeServerForm(.languageModel)
-        await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
-        XCTAssertFalse(model.steps.contains(.search), "Anthropic searches the web itself: the step goes away")
-    }
-
-    /// The Tavily step names the five problems from the real answers.
-    func testTheSearchStepNamesTavilysAnswers() async throws {
-        let env = try makeEnv()
-        let model = try makeModel(env, isPreview: true)
-        model.rejectUnrecognizedKey(on: .search)
-        XCTAssertEqual(model.keyProblems[.search], .format, "one provider: a foreign key is a format problem")
-        let cases: [(String, OnboardingKeyProblem)] = [
-            ("tvly-bad-0123456789abcdef", .refused),
-            ("tvly-credit-0123456789abcdef", .noCredit),
-            ("tvly-busy-0123456789abcdef", .busy),
-            ("tvly-offline-0123456789abcdef", .unreachable),
-        ]
-        for (key, problem) in cases {
-            await model.useSearchKey(key)
-            XCTAssertEqual(model.keyProblems[.search], problem, key)
-            XCTAssertFalse(model.outcome(.search).isDone, key)
-        }
-        await model.useSearchKey("tvly-dev-0123456789abcdef")
-        XCTAssertNil(model.keyProblems[.search])
-        XCTAssertTrue(model.outcome(.search).isDone)
-        XCTAssertTrue(model.tavily.configured)
-    }
-
-    func testSkippingTheLLMSkipsSearchToo() async throws {
-        let env = try makeEnv()
-        let model = try makeModel(env)
-        model.chooseYourKey()
-        try await endBeat(env, until: .speechKey, in: model)
+        XCTAssertEqual(model.step, .tryDrop)
         model.next()
-        model.next() // skip the LLM
-        XCTAssertEqual(model.step, .keyboard)
+        XCTAssertEqual(model.step, .thanks)
+        XCTAssertEqual(env.routing.route(for: .dropFast)?.account, .thisMac)
+        for feature in llmFeatures { XCTAssertNil(env.routing.route(for: feature)) }
+    }
+
+    func testRelaunchFromRetiredDemoResumesAtEdgeWithoutAddingAStep() throws {
+        let env = try makeEnv()
+        env.defaults.set("smartEdit", forKey: OnboardingLaunch.stepKey)
+        let resumed = try makeModel(env, resumeDefaults: env.defaults)
+        XCTAssertEqual(resumed.step, .thanks)
+        XCTAssertFalse(resumed.steps.contains(.llmKey))
+        XCTAssertEqual(resumed.segments.last?.step, .thanks)
+        resumed.back()
+        XCTAssertEqual(resumed.step, .microphone)
+    }
+
+    func testRelaunchRestoresAnInterruptedModelSetupUntilBack() throws {
+        let env = try makeEnv()
+        env.defaults.set("llmKey", forKey: OnboardingLaunch.stepKey)
+        let resumed = try makeModel(env, resumeDefaults: env.defaults)
+        XCTAssertEqual(resumed.step, .llmKey)
+        resumed.back()
+        XCTAssertEqual(resumed.step, .microphone)
+        XCTAssertFalse(resumed.steps.contains(.llmKey))
+        resumed.skip()
+        XCTAssertEqual(resumed.step, .thanks)
     }
 
     func testTheSummaryNamesSpeechAndLLM() async throws {
@@ -1118,7 +1212,8 @@ final class OnboardingJourneyModelTests: XCTestCase {
         model.chooseYourKey()
         try await endBeat(env, until: .speechKey, in: model)
         await model.useSpeechKey("sk-0123456789abcdef", provider: .soniox)
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
+        resumeLanguageModel(in: model)
         await model.useLLMKey("sk-oa-0123456789abcdef", provider: .openAI)
         XCTAssertEqual(model.preselectedModel(.openAI), "gpt-5.6", "the newest model the Agent can use")
         XCTAssertEqual(model.summary, "Speech: Soniox · LLM: OpenAI gpt-5.6")
@@ -1130,7 +1225,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let env = try makeEnv(modelPresent: true)
         let model = try makeModel(env)
         model.chooseOnThisMac()
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
         XCTAssertFalse(model.steps.contains(.speechKey))
         // The step moves on at once; the routes land when the model is applied.
         try await eventually { env.routing.route(for: .voiceSearch)?.account == .thisMac }
@@ -1143,7 +1238,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let env = try makeEnv()
         let model = try makeModel(env)
         model.chooseOnThisMac()
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
         try await eventually { env.routing.route(for: .dropFast)?.account == .thisMac }
         XCTAssertEqual(model.outcome(.source), .done("Speech on this Mac"))
     }
@@ -1195,7 +1290,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         model.chooseOnThisMac()
         try await eventually { env.beat.count > 1 }
         env.beat.end()
-        try await eventually { model.step == .llmKey }
+        try await eventually { model.step == .keyboard }
         XCTAssertEqual(model.progress.source, .onThisMac, "only the last choice moves on")
     }
 
@@ -1207,19 +1302,19 @@ final class OnboardingJourneyModelTests: XCTestCase {
         await model.useSpeechKey("sk-0123456789abcdef", provider: .soniox)
         func state(_ step: OnboardingStep) -> OnboardingSegmentState? { model.segments.first { $0.step == step }?.state }
         XCTAssertEqual(state(.speechKey), .current, "a fresh success fills the current segment during the beat")
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
         model.back()
         XCTAssertEqual(model.step, .speechKey)
         // The owner, 2026-11-22: a passed step reached by Back stays green
         // and is only highlighted, never reset to "in progress".
         XCTAssertEqual(state(.speechKey), .revisited)
         XCTAssertEqual(state(.source), .completed)
-        let following = OnboardingStep.llmKey.shortTitle
+        let following = OnboardingStep.keyboard.shortTitle
         XCTAssertEqual(model.dwell.state, .reviewing(next: following), "Continue · \(following), no jump forward")
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(model.step, .speechKey)
         model.dwell.commitNow() // Return
-        XCTAssertEqual(model.step, .llmKey)
+        XCTAssertEqual(model.step, .keyboard)
         XCTAssertEqual(state(.speechKey), .completed)
         model.back()
         model.back()
@@ -1240,23 +1335,30 @@ final class OnboardingJourneyModelTests: XCTestCase {
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(model.step, .speechKey, "held as long as the person needs")
         model.dwell.resume() // pointer left
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
     }
 
-    func testTourChaptersWaitForContinue() async throws {
-        let env = try makeEnv(accessibility: true, microphone: .authorized)
+    func testContinueAfterDictationOpensEdgeAndBackRestoresTheTake() async throws {
+        let env = try makeEnv(modelPresent: true, accessibility: true, microphone: .authorized)
         let model = try makeModel(env, hotkey: .ready)
-        while model.step != .tryDrop && model.step != .toolbox { model.next() }
-        if model.step == .tryDrop { model.next() }
-        XCTAssertEqual(model.step, .toolbox, "Try Drop leads straight to Toolbox (REV 64)")
-        XCTAssertFalse(model.dwell.isCounting, "Toolbox has no timer")
-        env.beat.end()
-        try await Task.sleep(nanoseconds: 50_000_000)
-        XCTAssertEqual(model.step, .toolbox, "it waits however long the person reads")
+        model.chooseOnThisMac()
+        try await endBeat(env, until: .tryDrop, in: model)
+        model.noteDictated()
+        XCTAssertTrue(model.outcome(.tryDrop).isDone)
+        XCTAssertFalse(model.dwell.isCounting, "A successful take waits for Continue or Try again")
+        model.retryDrop()
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertEqual(model.outcome(.tryDrop), .idle)
+        XCTAssertNil(model.tryDropSeconds)
+        model.noteDictated()
         model.next()
         XCTAssertEqual(model.step, .thanks)
+        XCTAssertFalse(model.dwell.isCounting)
+        XCTAssertEqual(env.beat.count, 0)
         model.back()
-        XCTAssertEqual(model.dwell.state, .reviewing(next: "Finish"), "Back to a chapter offers Continue again")
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertTrue(model.outcome(.tryDrop).isDone)
+        XCTAssertFalse(model.dwell.isCounting)
     }
 
     // MARK: - Language
@@ -1271,7 +1373,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertEqual(model.step, .language)
         XCTAssertFalse(model.canGoBack)
         model.setLanguage(AppLanguage.find(code: "ru"))
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
         XCTAssertEqual(PrivacyPreferences(defaults: env.defaults).selectedLanguage?.code, "ru")
     }
 
@@ -1281,27 +1383,27 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let env = try makeEnv()
         let model = try makeModel(env)
         // Jump to the permissions by skipping what comes before.
-        while model.step != .keyboard { model.next() }
+        advance(to: .keyboard, in: model)
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .notDetermined)
         model.permissions.refresh(restartRecoveryPolling: false)
         try await endBeat(env, until: .microphone, in: model)
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
         model.permissions.refresh(restartRecoveryPolling: false)
-        try await endBeat(env, until: .screenRecording, in: model)
+        try await endBeat(env, until: .thanks, in: model)
         XCTAssertFalse(model.steps.contains(.inputMonitoring))
     }
 
     func testAnEarlyMicrophoneGrantAdvancesWhenItsStepIsReached() async throws {
         let env = try makeEnv()
         let model = try makeModel(env)
-        while model.step != .keyboard { model.next() }
+        advance(to: .keyboard, in: model)
         env.snapshot.value = .init(accessibilityGranted: false, microphoneStatus: .authorized)
         model.permissions.refresh(restartRecoveryPolling: false)
         XCTAssertEqual(model.step, .keyboard)
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
         model.permissions.refresh(restartRecoveryPolling: false)
         try await endBeat(env, until: .microphone, in: model)
-        try await endBeat(env, until: .screenRecording, in: model)
+        try await endBeat(env, until: .thanks, in: model)
         model.back()
         XCTAssertEqual(model.step, .microphone)
         XCTAssertFalse(model.dwell.isCounting, "Back lets the person review the granted step")
@@ -1317,28 +1419,25 @@ final class OnboardingJourneyModelTests: XCTestCase {
             env.snapshot.value = .init(accessibilityGranted: keyboard, microphoneStatus: microphone ? .authorized : .denied)
         }
         grant(keyboard: true, microphone: true)
-        env.screen.value = true
         refresh()
         AppState.shared.dropHotkeyStatus = .ready
         try await eventually {
-            [.keyboard, .microphone, .screenRecording, .inputMonitoring].allSatisfy { model.accessState($0) == .granted }
+            [.keyboard, .microphone, .inputMonitoring].allSatisfy { model.accessState($0) == .granted }
         }
         grant(keyboard: false, microphone: false)
-        env.screen.value = false
         refresh()
         AppState.shared.dropHotkeyStatus = .inputMonitoringRequired
         try await eventually {
-            [.keyboard, .microphone, .screenRecording, .inputMonitoring].allSatisfy { model.accessState($0) != .granted }
+            [.keyboard, .microphone, .inputMonitoring].allSatisfy { model.accessState($0) != .granted }
         }
-        for step in [OnboardingStep.keyboard, .microphone, .screenRecording, .inputMonitoring] {
+        for step in [OnboardingStep.keyboard, .microphone, .inputMonitoring] {
             XCTAssertFalse(model.outcome(step).isDone, "\(step) no longer says allowed")
         }
         grant(keyboard: true, microphone: true)
-        env.screen.value = true
         refresh()
         AppState.shared.dropHotkeyStatus = .ready
         try await eventually {
-            [.keyboard, .microphone, .screenRecording, .inputMonitoring].allSatisfy { model.accessState($0) == .granted }
+            [.keyboard, .microphone, .inputMonitoring].allSatisfy { model.accessState($0) == .granted }
         }
     }
 
@@ -1364,23 +1463,17 @@ final class OnboardingJourneyModelTests: XCTestCase {
 
     // MARK: - Informational steps and the end
 
-    func testInformationalStepsNeedNextAndTheLastOneFinishes() throws {
+    func testEdgeWaitsForFinish() throws {
         let env = try makeEnv(accessibility: true, microphone: .authorized)
         let model = try makeModel(env, hotkey: .ready)
         var finished = false
         model.onFinish = { finished = true }
-        while model.step != .toolbox { model.next() }
-        XCTAssertEqual(model.steps.suffix(2), [.toolbox, .thanks], "no Shortcuts; whytap.ai is part of the last step")
-        XCTAssertFalse(model.steps.contains(where: { $0.shortTitle == "Shortcuts" }))
-        let tour: [OnboardingStep] = [.toolbox]
-        for step in tour {
-            XCTAssertEqual(model.step, step)
-            XCTAssertEqual(model.dwell.state, OnboardingDwellController.State.idle, "\(step) has no timer")
-            XCTAssertEqual(model.dwell.fraction, 0, "its segment does not fill by time")
-            model.next()
-        }
-        XCTAssertEqual(model.step, .thanks)
-        XCTAssertFalse(model.dwell.isCounting, "the last step has no timer either")
+        advance(to: .thanks, in: model)
+        XCTAssertEqual(model.steps.filter(\.isInformational), [.thanks])
+        XCTAssertEqual(model.dwell.state, .idle)
+        XCTAssertEqual(model.dwell.fraction, 0, "the segment does not fill by time")
+        XCTAssertFalse(finished)
+        XCTAssertFalse(model.dwell.isCounting)
         XCTAssertEqual(model.fraction, 1)
         model.next()
         XCTAssertTrue(finished)
@@ -1450,6 +1543,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         }
         let env = try makeEnv()
         env.downloadHeld.value = true
+        defer { env.downloadHeld.value = false }
         let model = try makeModel(env, isPreview: true)
         let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
         let window = try XCTUnwrap(controller.window)
@@ -1465,6 +1559,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
                 .write(to: directory.appendingPathComponent("model-strip-\(name).png"))
         }
         model.chooseOnThisMac()
+        try await endBeat(env, until: .keyboard, in: model)
         try await snap("downloading")
         env.downloadHeld.value = false
         try await snap("ready")
@@ -1488,7 +1583,9 @@ final class OnboardingJourneyModelTests: XCTestCase {
         defer { ProviderBrandIconAsset.setResourceDirectoryForTesting(nil) }
 
         let env = try makeEnv()
-        let model = try makeModel(env, refusing: [.deepgram], offersOpenAISpeech: true, isPreview: true, realCatalogs: true, asksSystemAudio: true, skipLanguage: false)
+        let placement = EdgeFanPreferences(defaults: env.defaults)
+        let model = try makeModel(env, refusing: [.deepgram], offersOpenAISpeech: true, isPreview: true,
+                                  realCatalogs: true, skipLanguage: false)
         let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
         var window = try XCTUnwrap(controller.window)
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
@@ -1530,7 +1627,22 @@ final class OnboardingJourneyModelTests: XCTestCase {
         model.speechProvider = .elevenLabs
         await model.useSpeechKey("sk-0123456789abcdef", provider: .elevenLabs)
         try await snap("speech-key-done")
-        try await endBeat(env, until: .llmKey, in: model)
+        try await endBeat(env, until: .keyboard, in: model)
+        try await snap("keyboard")
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .notDetermined)
+        AppState.shared.dropHotkeyStatus = .ready
+        model.permissions.refresh(restartRecoveryPolling: false)
+        try await endBeat(env, until: .microphone, in: model)
+        try await snap("microphone")
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+        model.permissions.refresh(restartRecoveryPolling: false)
+        try await endBeat(env, until: .tryDrop, in: model)
+        try await snap("try-drop")
+        model.skip()
+        XCTAssertEqual(model.step, .thanks)
+        try await snap("edge")
+        // A previously interrupted text model setup can still be resumed.
+        resumeLanguageModel(in: model)
         try await snap("llm-key")
         await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
         // The key worked: the recommended Sonnet is set and the person can pick.
@@ -1545,15 +1657,8 @@ final class OnboardingJourneyModelTests: XCTestCase {
         try await snap("llm-key-back-anthropic")
         await model.chooseModel("claude-fable-5-2", on: .llmKey)
         try await snap("llm-key-model-picked")
-        // Anthropic searches the web itself: no Tavily step.
-        try await endBeat(env, until: .keyboard, in: model)
-        while true {
-            try await snap(model.step.rawValue)
-            if model.step == .thanks { break }
-            model.next()
-        }
-        model.back()
-        try await snap("tour-review")
+        try await endBeat(env, until: .thanks, in: model)
+        try await snap("thanks")
 
         // The language globe in its states (REV 50), the springs landed.
         OnboardingGlobeMotion.settlesAtOnce = true
@@ -1581,11 +1686,11 @@ final class OnboardingJourneyModelTests: XCTestCase {
         // The access steps in their four states (REV 57), the springs landed.
         OnboardingAccessMotion.settlesAtOnce = true
         defer { OnboardingAccessMotion.settlesAtOnce = false }
-        for kind in OnboardingAccessKind.allCases {
+        for kind in [OnboardingAccessKind.keyboard, .microphone, .inputMonitoring] {
             var states: [(String, OnboardingAccessState)] = [("rest", .rest), ("waiting", .waiting), ("granted", .granted),
                                                                ("not-on", .notOn)]
             // REV 78: macOS 27.3, given in System Settings and restarting after it.
-            if kind == .keyboard || kind == .screenRecording { states.append(("restarting", .restarting)) }
+            if kind == .keyboard { states.append(("restarting", .restarting)) }
             for (name, state) in states {
                 let stage = OnboardingAccessStage(kind: kind, model: model, shownState: state)
                     .frame(width: 520, height: 320)
@@ -1603,23 +1708,6 @@ final class OnboardingJourneyModelTests: XCTestCase {
                     .write(to: directory.appendingPathComponent(String(format: "%02d-access-%@-%@.png", index,
                                                                        kind.pane.replacingOccurrences(of: " ", with: "-"), name)))
             }
-        }
-
-        // Builder review #503: Screen & system audio with the screen on and
-        // system audio still to ask (Continue, the ask).
-        do {
-            let stage = OnboardingAccessStage(kind: .screenRecording, model: model, shownState: .granted)
-                .frame(width: 520, height: 320).background(OnboardingTheme.bg).preferredColorScheme(.dark)
-            let host = NSHostingView(rootView: stage)
-            host.frame = NSRect(x: 0, y: 0, width: 520, height: 320)
-            host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(80))
-            host.layoutSubtreeIfNeeded()
-            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            index += 1
-            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                .write(to: directory.appendingPathComponent(String(format: "%02d-access-screen-audio-held.png", index)))
         }
 
         // REV 78: the 27.3 keyboard guide at Choose Apps only and at Input Monitoring.
@@ -1641,11 +1729,11 @@ final class OnboardingJourneyModelTests: XCTestCase {
                 .write(to: directory.appendingPathComponent(String(format: "%02d-access-keyboard-guide-%@.png", index, name)))
         }
 
-        // The last five steps (REV 58), the springs landed.
+        // Try Drop states and the final screen with motion settled.
         OnboardingFinaleMotion.settlesAtOnce = true
         defer { OnboardingFinaleMotion.settlesAtOnce = false }
-        let hotkeys = HotkeyPreferences(defaults: UserDefaults(suiteName: "OnboardingRender-\(UUID().uuidString)")!)
-        let drop = hotkeys.configuration.dropVoiceShortcut, gesture = hotkeys.configuration.normalizedDropGesture
+        let drop = model.hotkeys.configuration.dropVoiceShortcut
+        let gesture = model.hotkeys.configuration.normalizedDropGesture
         let finale: [(String, AnyView)] = [
             ("try-waiting", AnyView(OnboardingTryDropStage(model: model, shortcut: drop, gesture: gesture, shownState: .waiting))),
             ("try-recording", AnyView(OnboardingTryDropStage(model: model, shortcut: drop, gesture: gesture,
@@ -1654,22 +1742,16 @@ final class OnboardingJourneyModelTests: XCTestCase {
                                                         shownText: "Moving our sync to Thursday at 3. I’ll send the new invite tonight."))),
             ("try-failed", AnyView(OnboardingTryDropStage(model: model, shortcut: drop, gesture: gesture,
                                                           shownState: .failed(OnboardingJourneyModel.noSpeech)))),
-            ("toolbox-idle", AnyView(OnboardingToolboxStage(model: model))),
-            ("toolbox-open", AnyView(OnboardingToolboxStage(model: model, shownTool: HoverTool.caseVault))),
-            ("finish", AnyView(OnboardingFinishStage(model: model, still: true))),
-            // REV 69: mid-drift (a row rising in, the top one leaving) with
-            // the pointer on the second row.
-            ("finish-drift-hover", AnyView(OnboardingFinishStage(model: model, still: true,
-                                                                 shownOffset: OnboardingQuestionList.step * 0.5,
-                                                                 shownPointed: 2))),
+            ("finish", AnyView(OnboardingFinishStage(model: model, still: true, placement: placement))),
         ]
         for (name, view) in finale {
+            let height: CGFloat = name.hasPrefix("try-") ? 320 : 372
             let stage = view
-                .frame(width: 520, height: 320)
+                .frame(width: 520, height: height)
                 .background(OnboardingTheme.bg)
                 .preferredColorScheme(.dark)
             let host = NSHostingView(rootView: stage)
-            host.frame = NSRect(x: 0, y: 0, width: 520, height: 320)
+            host.frame = NSRect(x: 0, y: 0, width: 520, height: height)
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(120))
             host.layoutSubtreeIfNeeded()
@@ -1694,8 +1776,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
                 .write(to: directory.appendingPathComponent(String(format: "%02d-model-list-%@.png", index, provider.rawValue)))
         }
 
-        // A language model on your own server has no known web search, so
-        // the Tavily step comes: the same key, padlock and lines.
+        // The optional server route ends at the same Edge screen.
         let env2 = try makeEnv()
         let second = try makeModel(env2, isPreview: true, realCatalogs: true)
         let controller2 = OnboardingJourneyWindowController(model: second, onClosed: {})
@@ -1703,28 +1784,13 @@ final class OnboardingJourneyModelTests: XCTestCase {
         window.close()
         window = try XCTUnwrap(controller2.window)
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-        second.chooseYourKey()
-        try await endBeat(env2, until: .speechKey, in: second)
-        second.next()
+        resumeLanguageModel(in: second)
         second.useOwnServer(.languageModel)
         try await snap("llm-server-fields")
         await second.saveServer(OnboardingServerDraft(address: "localhost:11434/v1", model: "qwen3"), on: .languageModel)
         try await snap("llm-server-added", after: 300)
-        try await endBeat(env2, until: .search, in: second)
-        try await snap("search-key")
-        second.rejectUnrecognizedKey(on: .search)
-        try await snap("search-key-format")
-        await second.useSearchKey("tvly-busy-0123456789abcdef")
-        try await snap("search-key-busy")
-        await second.useSearchKey("tvly-dev-0123456789abcdef")
-        try await snap("search-key-done")
-        // The owner's screenshot: back to the server, then Anthropic.
-        second.back()
-        XCTAssertEqual(second.step, .llmKey)
-        try await snap("llm-server-review")
-        second.closeServerForm(.languageModel)
-        second.llmProvider = .anthropic
-        try await snap("llm-server-then-anthropic")
+        try await endBeat(env2, until: .thanks, in: second)
+        try await snap("finish-setup-later")
     }
 }
 
@@ -1738,39 +1804,31 @@ extension OnboardingJourneyModelTests {
         let missingKeyboard = PermissionsHelper.Snapshot(accessibilityGranted: false, microphoneStatus: .authorized,
                                                          postEventGranted: false, listenEventGranted: false)
         let reason = "Ready. Finish the meeting recording, then choose Restart."
-        for step: OnboardingStep in [.keyboard, .screenRecording] {
-            let env = try makeEnv(accessibility: step == .screenRecording, microphone: .authorized)
-            if step == .keyboard { env.snapshot.value = missingKeyboard }
-            var busy = true
-            var attempts = 0
-            let model = try makeModel(env, settingsOnly: true,
-                                      launch: .init(snapshot: env.snapshot.value, screenRecording: false),
-                                      relaunch: { attempts += 1; return busy ? reason : nil }, asksSystemAudio: true)
-            defer { model.stop(); env.beat.end() }
-            for _ in 0..<20 where model.step != step { model.next() }
-            XCTAssertEqual(model.step, step)
-            model.requestAccess(step)
-            if step == .keyboard {
-                env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
-            } else {
-                env.screen.value = true
-            }
-            model.permissions.refresh(restartRecoveryPolling: false)
-            try await eventually { env.beat.count > 0 }
-            env.beat.end()
-            try await eventually { model.restartNote != nil }
-            XCTAssertEqual(model.restartNote, reason, "\(step)")
-            XCTAssertEqual(attempts, 1)
-            busy = false
-            for _ in 0..<3 { model.permissions.refresh(restartRecoveryPolling: false) }
-            try await Task.sleep(for: .milliseconds(80))
-            XCTAssertFalse(model.restartPending, "\(step) re-armed without a press")
-            XCTAssertEqual(attempts, 1, "\(step) restarted when the recording ended, without a press")
-            XCTAssertEqual(model.accessState(step), .restarting)
-            model.restartWhytap()
-            XCTAssertEqual(attempts, 2, "the button is the retry")
-            XCTAssertNil(model.restartNote)
-        }
+        let env = try makeEnv(microphone: .authorized)
+        env.snapshot.value = missingKeyboard
+        var busy = true
+        var attempts = 0
+        let model = try makeModel(env, settingsOnly: true,
+                                  launch: .init(snapshot: env.snapshot.value, screenRecording: false),
+                                  relaunch: { attempts += 1; return busy ? reason : nil })
+        advance(to: .keyboard, in: model)
+        model.requestAccess(.keyboard)
+        env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
+        model.permissions.refresh(restartRecoveryPolling: false)
+        try await eventually { env.beat.count > 0 }
+        env.beat.end()
+        try await eventually { model.restartNote != nil }
+        XCTAssertEqual(model.restartNote, reason)
+        XCTAssertEqual(attempts, 1)
+        busy = false
+        for _ in 0..<3 { model.permissions.refresh(restartRecoveryPolling: false) }
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertFalse(model.restartPending, "Keyboard grant re-armed without a press")
+        XCTAssertEqual(attempts, 1, "Whytap restarted when the recording ended without a press")
+        XCTAssertEqual(model.accessState(.keyboard), .restarting)
+        model.restartWhytap()
+        XCTAssertEqual(attempts, 2, "the button is the retry")
+        XCTAssertNil(model.restartNote)
     }
 
     // Restart Whytap pressed in the guide's Waiting while a recording runs:
@@ -1782,7 +1840,7 @@ extension OnboardingJourneyModelTests {
         env.snapshot.value = none
         let model = try makeModel(env, settingsOnly: true, launch: .init(snapshot: none, screenRecording: false),
                                   relaunch: { "Ready. Finish the meeting recording, then choose Restart." })
-        for _ in 0..<20 where model.step != .keyboard { model.next() }
+        advance(to: .keyboard, in: model)
         model.requestAccess(.keyboard)
         XCTAssertEqual(model.accessState(.keyboard), .waiting)
         model.restartWhytap()
@@ -1790,27 +1848,6 @@ extension OnboardingJourneyModelTests {
         XCTAssertEqual(model.accessState(.keyboard), .waiting)
         model.back()
         XCTAssertNil(model.restartNote, "leaving the step clears it")
-    }
-
-    // Request-first macOS: system audio is its own consent, offered on the
-    // step before (and without) the screen grant; asked first, a later screen
-    // grant moves on as any access step does.
-    func testRequestFirstMacOSOffersSystemAudioWithoutTheScreen() async throws {
-        let env = try makeEnv(accessibility: true, microphone: .authorized)
-        var asked = 0
-        let model = try makeModel(env, systemAudioProbe: { asked += 1 }, asksSystemAudio: true)
-        for _ in 0..<20 where model.step != .screenRecording { model.next() }
-        XCTAssertEqual(model.step, .screenRecording)
-        XCTAssertEqual(model.accessState(.screenRecording), .rest)
-        XCTAssertTrue(model.offersSystemAudio)
-        model.askSystemAudio()
-        try await eventually { asked == 1 }
-        XCTAssertEqual(model.accessState(.screenRecording), .rest, "the audio ask grants no screen")
-        XCTAssertTrue(model.offersSystemAudio, "the row stays, as its asked status")
-        env.screen.value = true
-        model.permissions.refresh(restartRecoveryPolling: false)
-        XCTAssertEqual(model.accessState(.screenRecording), .granted)
-        try await eventually { env.beat.count > 0 }
     }
 
     // Helper failure keeps Whytap open with a reason; a cancelled quit stops
@@ -1831,48 +1868,5 @@ extension OnboardingJourneyModelTests {
         XCTAssertTrue(acceptedDuringQuit)
         XCTAssertEqual(stopped, 1, "the quit returned (cancelled): the helper is stopped")
         XCTAssertFalse(AppRelauncher.restartAccepted)
-    }
-
-    /// Offscreen: request-first Screen & system audio in each state and the
-    /// whole window before and after the audio ask (one way on: Next).
-    func testRenderSystemAudioOnEveryScreenState() async throws {
-        guard let output = ProcessInfo.processInfo.environment["WHYTAP_ONBOARDING_RENDER_DIR"] else {
-            throw XCTSkip("Set WHYTAP_ONBOARDING_RENDER_DIR to save offscreen review images")
-        }
-        _ = NSApplication.shared
-        let previous = PermissionsHelper.usesProtectionOverridePane
-        PermissionsHelper.usesProtectionOverridePane = false
-        defer { PermissionsHelper.usesProtectionOverridePane = previous }
-        OnboardingAccessMotion.settlesAtOnce = true
-        defer { OnboardingAccessMotion.settlesAtOnce = false }
-        let directory = URL(fileURLWithPath: output, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        func write(_ view: NSView, _ name: String) async throws {
-            view.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(120))
-            view.layoutSubtreeIfNeeded()
-            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            view.cacheDisplay(in: view.bounds, to: bitmap)
-            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                .write(to: directory.appendingPathComponent("504-\(name).png"))
-        }
-        let env = try makeEnv(accessibility: true, microphone: .authorized)
-        let model = try makeModel(env, asksSystemAudio: true)
-        for (name, state) in [("rest", OnboardingAccessState.rest), ("waiting", .waiting), ("not-on", .notOn), ("granted", .granted)] {
-            let host = NSHostingView(rootView: OnboardingAccessStage(kind: .screenRecording, model: model, shownState: state)
-                .frame(width: 520, height: 320).background(OnboardingTheme.bg).preferredColorScheme(.dark))
-            host.frame = NSRect(x: 0, y: 0, width: 520, height: 320)
-            try await write(host, "audio-\(name)")
-        }
-        env.screen.value = true
-        let held = try makeModel(env, asksSystemAudio: true)
-        for _ in 0..<20 where held.step != .screenRecording { held.next() }
-        XCTAssertEqual(held.accessState(.screenRecording), .granted)
-        for asked in [false, true] {
-            if asked { held.askSystemAudio() }
-            let host = NSHostingView(rootView: OnboardingJourneyView(model: held))
-            host.frame = NSRect(origin: .zero, size: OnboardingJourneyView.size)
-            try await write(host, "window-audio-asked-\(asked)")
-        }
     }
 }

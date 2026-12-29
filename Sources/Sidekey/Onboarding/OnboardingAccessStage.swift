@@ -1,16 +1,10 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
-// The access steps (the design pass's screen 04, approved 2026-11-22): one
-// template for Keyboard control, Microphone, Input Monitoring and Screen
-// Recording. Each has its own wire figure in the key, padlock and globe
-// family: a ⌘ keycap on its switch stem, a microphone capsule on its yoke,
-// an aperture, a display with viewfinder corners. Rest: the purpose and
-// Allow. Waiting: where to turn Whytap on, with a quiet Open System Settings
-// and no spinner. Allowed: the figure plays its click and the step flows on.
-// Not on yet: one calm line and Allow again. Unavailable (27.3 beta refused
-// the request without a dialog): an honest line and Continue. Only the
-// system's own check moves a step on.
+// Access steps share an animated figure. Only a verified grant advances
+// the journey. The button follows the current permission, including grants
+// that change while System Settings is open.
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 
 /// The four access steps and their words.
@@ -97,46 +91,84 @@ enum OnboardingAccessKind: CaseIterable {
     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
     var addsByHand: Bool { (self == .keyboard || self == .screenRecording) && Self.protectionOverride }
 
-    /// The guide's lines, in order and with the names macOS shows. Keyboard
-    /// control needs the full Override (Choose Apps leaves Drop unable to
-    /// paste) and Input Monitoring for its shortcut.
-    func guide(_ setup: PermissionsSettingsViewModel.KeyboardSetup) -> [String] {
-        switch self {
-        case .keyboard:
-            return [
-                "Click + and choose Whytap.",
-                setup == .chooseAppsOnly
-                    ? "Typing isn’t on yet: pick Override System Protections."
-                    : "Pick Override System Protections, not Choose Apps.",
-                "Press OK five times, the red Allow, then your password.",
-                "Under Input Monitoring, click + and choose Whytap.",
-            ]
-        case .screenRecording:
-            return [
-                "Click + under Screen & System Audio Recording.",
-                "Choose Whytap. It restarts by itself to turn it on.",
-            ]
-        default: return []
+}
+
+/// The only action for the current permission. The preview and offscreen
+/// checks use the same decisions, with simulated status and callbacks.
+enum OnboardingAccessAction: Equatable {
+    case allowMicrophone, microphonePending, openMicrophoneSettings, restricted
+    case allowKeyboard, accessibility, addWhytap, overrideProtection, inputMonitoring
+    case restart, next
+
+    static func microphone(_ status: AVAuthorizationStatus, state: OnboardingAccessState) -> Self {
+        if state == .granted { return .next }
+        switch status {
+        case .authorized: return .next
+        case .restricted: return .restricted
+        case .denied: return .openMicrophoneSettings
+        case .notDetermined:
+            if state == .notOn { return .openMicrophoneSettings }
+            return state == .waiting ? .microphonePending : .allowMicrophone
+        @unknown default: return .openMicrophoneSettings
         }
     }
 
-    /// The guide line the person is on (27.3 keyboard control).
-    static func guideFocus(_ setup: PermissionsSettingsViewModel.KeyboardSetup) -> Int {
+    static func keyboard(settingsOnly: Bool, setup: PermissionsSettingsViewModel.KeyboardSetup,
+                         state: OnboardingAccessState, opensSettings: Bool) -> Self {
+        if state == .granted { return .next }
+        guard settingsOnly else { return opensSettings || state != .rest ? .accessibility : .allowKeyboard }
         switch setup {
-        case .addWhytap: return 0
-        case .chooseAppsOnly: return 1
-        case .inputMonitoring: return 3
-        case .restart, .ready: return 4
+        case .addWhytap: return .addWhytap
+        case .chooseAppsOnly: return .overrideProtection
+        case .inputMonitoring: return .inputMonitoring
+        case .restart: return .restart
+        case .ready: return .next
         }
     }
 
-    /// One short purpose line above the guide. Keyboard control names its
-    /// scope before System Settings opens: the grant covers every app.
-    var guidePurpose: String {
-        self == .keyboard ? "Drop types in any app, so this covers your whole Mac."
-            : "Shot uses the screen; Meetings and Subtitles, system audio."
+    var title: String {
+        switch self {
+        case .allowMicrophone, .microphonePending: return "Allow Microphone"
+        case .restricted: return "Continue without microphone"
+        case .allowKeyboard: return "Allow Keyboard Control"
+        case .inputMonitoring: return "Open Input Monitoring"
+        case .restart: return "Restart Whytap"
+        case .next: return "Next"
+        case .openMicrophoneSettings, .accessibility, .addWhytap, .overrideProtection:
+            return "Open System Settings"
+        }
     }
 
+    func instruction(for goal: OnboardingGoal?) -> String? {
+        guard goal == .call else { return instruction }
+        switch self {
+        case .allowKeyboard, .accessibility:
+            return "Allow Whytap in Accessibility to hear your shortcut\nand paste answers in any app."
+        case .addWhytap:
+            return "Click + and add Whytap to paste answers in any app.\nChoose Override System Protections."
+        case .overrideProtection:
+            return "Choose Override System Protections\nto paste answers in any app."
+        case .inputMonitoring:
+            return "Add Whytap in Input Monitoring to use your shortcut."
+        default: return instruction
+        }
+    }
+
+    var instruction: String? {
+        switch self {
+        case .allowKeyboard, .accessibility:
+            return "Allow Whytap in Accessibility so Drop can type in any app."
+        case .addWhytap:
+            return "Click + and choose Whytap.\nSelect Override System Protections to type in any app."
+        case .overrideProtection:
+            return "Choose Override System Protections\nso Whytap can type in any app."
+        case .inputMonitoring:
+            return "Add Whytap in Input Monitoring so Drop can hear your shortcut."
+        case .restart:
+            return "Restart to apply keyboard access and return to setup."
+        default: return nil
+        }
+    }
 }
 
 // MARK: - Figures
@@ -631,20 +663,73 @@ struct OnboardingAccessFigure: View {
 
 // MARK: - The step
 
-/// One access step: the title, its figure, one line of copy, the Allow
-/// capsule and, under it, the quiet links. On 27.3 keyboard control and
-/// Screen & system audio show the clicks in System Settings instead.
 struct OnboardingAccessStage: View {
     let kind: OnboardingAccessKind
     @ObservedObject var model: OnboardingJourneyModel
-    /// Offscreen renders show a state without asking the system.
-    var shownState: OnboardingAccessState?
-    var shownSetup: PermissionsSettingsViewModel.KeyboardSetup?
+    @ObservedObject private var permissions: PermissionsSettingsViewModel
+    let shownState: OnboardingAccessState?
+    let shownSetup: PermissionsSettingsViewModel.KeyboardSetup?
     @State private var motion = OnboardingAccessMotion()
 
+    init(kind: OnboardingAccessKind, model: OnboardingJourneyModel,
+         shownState: OnboardingAccessState? = nil, shownSetup: PermissionsSettingsViewModel.KeyboardSetup? = nil) {
+        self.kind = kind
+        self.model = model
+        self.permissions = model.permissions
+        self.shownState = shownState
+        self.shownSetup = shownSetup
+    }
+
     private var state: OnboardingAccessState { shownState ?? model.accessState(kind.step) }
-    private var setup: PermissionsSettingsViewModel.KeyboardSetup { shownSetup ?? model.keyboardSetup }
-    private var guided: Bool { kind.addsByHand && state != .granted }
+    private var guided: Bool { kind == .screenRecording && kind.addsByHand && state != .granted }
+
+    private var primaryAction: OnboardingAccessAction? {
+        switch kind {
+        case .microphone:
+            // Offscreen renders reuse a model that may have completed setup.
+            let status = shownState == nil ? permissions.snapshot.microphoneStatus : .notDetermined
+            return .microphone(status, state: state)
+        case .keyboard:
+            // The standalone preview simulates grants without a real restart.
+            let modern = model.isPreview ? OnboardingAccessKind.protectionOverride : permissions.settingsOnly
+            let setup = shownState == nil ? permissions.keyboardSetup : (state == .restarting ? .restart : .addWhytap)
+            return .keyboard(settingsOnly: shownSetup != nil || modern, setup: shownSetup ?? setup, state: state,
+                             opensSettings: shownState == nil && permissions.keyboardOpensSettings)
+        default: return nil
+        }
+    }
+
+    private func perform(_ action: OnboardingAccessAction) {
+        guard model.step == kind.step, action == primaryAction else { return }
+        motion.nudge()
+        switch action {
+        case .microphonePending: break
+        case .allowMicrophone: model.requestMicrophone()
+        case .openMicrophoneSettings: model.openSystemSettings(for: .microphone)
+        case .restricted: model.skip()
+        case .allowKeyboard, .addWhytap, .overrideProtection: model.requestKeyboard()
+        case .accessibility: model.openSystemSettings(for: .keyboard)
+        case .inputMonitoring: model.openInputMonitoring()
+        case .restart: if !model.isPreview && !model.restartPending { model.restartWhytap() }
+        case .next: model.next()
+        }
+    }
+
+    @ViewBuilder private func primary(_ action: OnboardingAccessAction) -> some View {
+        let inactive = action == .microphonePending || (action == .restart && model.restartPending)
+        if kind == .keyboard, let instruction = model.restartNote ?? action.instruction(for: model.route?.goal) {
+            line(instruction, color: model.restartNote == nil ? OnboardingTheme.muted : OnboardingWireframeInk.amberColor)
+                .frame(height: 46)
+                .padding(.horizontal, 42)
+        }
+        OnboardingWirePill(action.title, tone: action == .next ? .done : .rest,
+                           disc: action == .next ? .check : .arrow,
+                           isDefault: !inactive, interactive: !inactive) { perform(action) }
+            .disabled(inactive)
+            .opacity(inactive ? 0.4 : 1)
+            .padding(.top, kind == .microphone ? 30 : 10)
+    }
+
     /// Screen & system audio: the audio ask sits under the step's line in
     /// every state, independent of the screen grant (two consents in macOS).
     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
@@ -662,33 +747,37 @@ struct OnboardingAccessStage: View {
                 .frame(height: 138)
                 .scaleEffect(guided ? 0.5 : 1)
                 .frame(height: guided ? 70 : 138)
-            if guided {
-                guide.padding(.horizontal, 36)
-            } else if showsAudioRow {
-                VStack(spacing: 8) {
-                    copy
-                    systemAudioRow
-                }
-                .frame(height: 64, alignment: .top)
-                .padding(.horizontal, 36)
+            if let action = primaryAction {
+                primary(action)
             } else {
-                copy
-                    .frame(height: 46, alignment: .top)
+                if guided {
+                    guide.padding(.horizontal, 36)
+                } else if showsAudioRow {
+                    VStack(spacing: 8) {
+                        copy
+                        systemAudioRow
+                    }
+                    .frame(height: 64, alignment: .top)
                     .padding(.horizontal, 36)
-            }
-            OnboardingAccessPill(kind: kind, state: state, guided: guided) {
-                switch state {
-                case .rest, .notOn: model.requestAccess(kind.step)
-                case .waiting: model.recheckPermissions()
-                case .restarting: model.restartWhytap()
-                // The window's Next is the one way on, before and after the audio ask.
-                case .granted: break
+                } else {
+                    copy
+                        .frame(height: 46, alignment: .top)
+                        .padding(.horizontal, 36)
                 }
+                OnboardingAccessPill(kind: kind, state: state, guided: guided) {
+                    switch state {
+                    case .rest, .notOn: model.requestAccess(kind.step)
+                    case .waiting: model.recheckPermissions()
+                    case .restarting: model.restartWhytap()
+                    // The window's Next is the one way on, before and after the audio ask.
+                    case .granted: break
+                    }
+                }
+                .padding(.top, 4)
+                links
+                    .frame(height: 30)
+                    .padding(.top, 6)
             }
-            .padding(.top, 4)
-            links
-                .frame(height: 30)
-                .padding(.top, 6)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
@@ -697,43 +786,18 @@ struct OnboardingAccessStage: View {
         }
     }
 
-    /// 27.3: what to click in System Settings, numbered, the current line in
-    /// ink. After the grant: one line, and Whytap restarts.
-    // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
+    /// Only the legacy screen recording step has a second, audio-only grant.
     @ViewBuilder private var guide: some View {
-        if state == .restarting {
-            line(restartLine, color: model.restartNote == nil ? OnboardingWireframeInk.greenColor : OnboardingWireframeInk.amberColor)
-                .frame(height: 104, alignment: .center)
-        } else {
-            let lines = kind.guide(setup)
-            // Screen Recording has no partial grant to read: the first line leads.
-            let focus = kind == .keyboard ? OnboardingAccessKind.guideFocus(setup) : 0
-            VStack(alignment: .center, spacing: 8) {
-                // Restart Whytap pressed while an activity runs: why it waits.
-                Text(model.restartNote ?? kind.guidePurpose)
-                    .font(OnboardingTheme.sans(13))
-                    .foregroundColor(model.restartNote == nil ? OnboardingTheme.muted : OnboardingWireframeInk.amberColor)
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { index, text in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(index + 1)")
-                                .font(OnboardingTheme.mono(11, weight: .medium))
-                                .foregroundColor(index < focus ? OnboardingWireframeInk.greenColor : OnboardingTheme.faint)
-                                .frame(width: 12, alignment: .trailing)
-                            Text(text)
-                                .font(OnboardingTheme.sans(13, weight: index == focus ? .semibold : .regular))
-                                .foregroundColor(index == focus
-                                    ? (setup == .chooseAppsOnly && kind == .keyboard ? OnboardingWireframeInk.amberColor : OnboardingTheme.ink)
-                                    : OnboardingTheme.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .accessibilityElement(children: .combine)
+        VStack(spacing: 8) {
+            if state == .restarting {
+                line(restartLine, color: model.restartNote == nil ? OnboardingWireframeInk.greenColor : OnboardingWireframeInk.amberColor)
+            } else {
+                line(model.restartNote ?? "Click + under Screen & System Audio Recording and choose Whytap.",
+                     color: model.restartNote == nil ? OnboardingTheme.muted : OnboardingWireframeInk.amberColor)
                 if showsAudioRow { systemAudioRow }
             }
-            .frame(height: 104, alignment: .top)
         }
+        .frame(height: 104)
     }
 
     /// After the grant: restarting by itself, waiting for an activity, or
@@ -810,9 +874,6 @@ struct OnboardingAccessStage: View {
                 OnboardingWireLink(title: "System Settings", arrow: "arrow.up.right") {
                     motion.nudge()
                     model.openSystemSettings(for: kind.step)
-                }
-                if kind == .keyboard {
-                    OnboardingWireLink(title: "Input Monitoring", arrow: "arrow.up.right", action: model.openInputMonitoring)
                 }
                 // A grant only a new process sees: the person can restart now.
                 OnboardingWireLink(title: "Restart Whytap", arrow: "arrow.clockwise", action: model.restartWhytap)

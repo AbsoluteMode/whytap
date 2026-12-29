@@ -9,18 +9,31 @@ final class EdgeFanTests: XCTestCase {
     let sides: [IslandPosition] = [.left, .right, .top, .bottom]
     let slots: [HoverTool] = [.clipboard, .notes, .inputLang, .tasks, .monitor, .settings]
 
-    func testNewMacStartsOnRightEdgeAndKeepsItAcrossOnboarding() throws {
+    func testNewMacStartsOnUpperLeftEdgeAndKeepsItAcrossOnboarding() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let center = NotificationCenter()
         let first = EdgeFanPreferences(defaults: defaults, center: center)
-        XCTAssertEqual(first.edge, EdgeAnchor(side: .right, fraction: 0.47))
+        XCTAssertEqual(first.edge, EdgeAnchor(side: .left, fraction: 0.84))
+        let point = first.edge.orbCenter(in: area)
+        XCTAssertEqual(point.x, area.minX)
+        XCTAssertEqual(area.maxY - point.y, area.height * 0.16, accuracy: 0.5)
         XCTAssertTrue(OnboardingLaunch.consume(in: defaults))
         XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, first.edge)
         OnboardingLaunch.finish(in: defaults)
         XCTAssertFalse(OnboardingLaunch.consume(in: defaults))
         XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, first.edge)
+    }
+
+    func testOnboardingBeforeEdgeInitializationKeepsFirstLaunchPlacement() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(OnboardingLaunch.consume(in: defaults))
+        XCTAssertTrue(OnboardingLaunch.consume(in: defaults))
+        let current = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
+        XCTAssertEqual(current.edge, EdgeAnchor(side: .left, fraction: 0.84))
     }
 
     func testUpdateUsesRightEdgeRegardlessOfOnboardingState() throws {
@@ -43,9 +56,37 @@ final class EdgeFanTests: XCTestCase {
             defaults.set(side.rawValue, forKey: "sidekey.dynamicIsland.position")
             defaults.set("top", forKey: "sidekey.dynamicIsland.lastEdge")
             defaults.set(0.23, forKey: "sidekey.dynamicIsland.edgeFraction")
+            XCTAssertTrue(OnboardingLaunch.consume(in: defaults))
             let current = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
             XCTAssertEqual(current.position, side)
             XCTAssertEqual(current.fraction, 0.23)
+        }
+    }
+
+    func testFirstLaunchLeavesPartialLegacyPlacementIntact() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(0.31, forKey: "sidekey.dynamicIsland.edgeFraction")
+        let before = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
+        XCTAssertEqual(before.edge, EdgeAnchor(side: .right, fraction: 0.31))
+        XCTAssertTrue(OnboardingLaunch.consume(in: defaults))
+        XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: NotificationCenter()).edge, before.edge)
+        XCTAssertNil(defaults.object(forKey: "sidekey.dynamicIsland.position"))
+    }
+
+    func testSetupLabelSitsBesideTheActualIndicatorOnEachEdge() {
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            let layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.84), slots: [], in: area)
+            let label = OnboardingEdgeHint.center(in: layout)
+            let light = layout.rect(.orb, open: false)
+            XCTAssertTrue(CGRect(origin: .zero, size: layout.size).contains(label))
+            switch side {
+            case .left: XCTAssertGreaterThan(label.x - 38, light.maxX)
+            case .right: XCTAssertLessThan(label.x + 38, light.minX)
+            case .top: XCTAssertGreaterThan(label.y - 15, layout.size.height - light.minY)
+            case .bottom: XCTAssertLessThan(label.y + 15, layout.size.height - light.maxY)
+            }
         }
     }
 
@@ -55,7 +96,7 @@ final class EdgeFanTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let center = NotificationCenter()
         let settings = EdgeFanPreferences(defaults: defaults, center: center)
-        XCTAssertEqual(settings.position, .right)
+        XCTAssertEqual(settings.position, .left)
         let changed = expectation(forNotification: IslandScreenResolver.selectionDidChangeNotification,
                                   object: nil, notificationCenter: center)
         settings.set(.bottom, fraction: 0.25)

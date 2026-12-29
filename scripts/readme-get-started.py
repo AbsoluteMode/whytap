@@ -222,35 +222,44 @@ HELP_ACTION = "Talk to the agent"
 
 
 def help_card(compact):
-    # Match the adjacent demo window on wide screens. Stack on narrow ones.
-    w, h = (328, 211) if compact else (400, 338)
-    x, top = (21, 30) if compact else (30, 53)
-    title_y, copy_y, button_y = (73, 99, 155) if compact else (124, 163, 251)
+    # The 1040×878 demo has a 1008×844 window at (16, 10). Match its
+    # visible frame at half scale. Stacked cards need only the side insets.
+    if compact:
+        width, height, left, top = 328, 216, 5, 0
+        w, h, scale = 318, 211, 1
+        x, label_y, title_y, copy_y, button_y = 21, 30, 73, 99, 155
+    else:
+        width, height, left, top = 520, 439, 8, 5
+        w, h, scale = 504, 422, 1.3
+        x, label_y, title_y, copy_y, button_y = 29, 50, 118, 157, 242
     copy = "".join(f'<text x="{x}" y="{copy_y+i*(18 if compact else 24)}" class="body" '
                    f'font-size="{14 if compact else 17}">{escape(line)}</text>'
                    for i, line in enumerate(HELP_LINES))
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{-left} {-top} {width} {height}">
 {DEFS}
 <defs>
+  <clipPath id="card"><rect width="{w}" height="{h}" rx="8"/></clipPath>
   <linearGradient id="violet" x2="1" y2="1">
     <stop stop-color="#7753ea"/><stop offset="1" stop-color="#5732da"/>
   </linearGradient>
 </defs>
-<rect x=".5" y=".5" width="{w-1}" height="{h-1}" class="paper" rx="14"/>
-<use href="#sky" transform="translate({x+18} {top})"/>
-<g transform="translate({x+16} {top}) rotate(-8)" class="ink">
+<rect x=".5" y=".5" width="{w-1}" height="{h-1}" class="paper" rx="8"/>
+<g clip-path="url(#card)">
+<g transform="scale({scale})">
+<use href="#sky" transform="translate({x+18} {label_y})"/>
+<g transform="translate({x+16} {label_y}) rotate(-8)" class="ink">
   <path class="foil" fill="url(#hatch)" d="M-2-5H7Q13-5 13 1V6Q13 10 9 11V15L3 11H-2Q-7 11-7 6V1Q-7-5-2-5Z"/>
   <path class="wash" d="M-7-12H1Q8-12 8-5V0Q8 6 1 6H-4L-11 11V5Q-14 4-14 0V-6Q-14-12-7-12Z"/>
   <path class="foil" stroke-width="1.65" d="M-6-6C-6-10 1-10 0-6Q0-5-2-4Q-3-3-3-2M-3 1V1.3"/>
 </g>
-<text x="{x+41}" y="{top+5}" class="strong" font-size="{15 if compact else 17}">Help Center</text>
+<text x="{x+41}" y="{label_y+5}" class="strong" font-size="{15 if compact else 17}">Help Center</text>
 <text x="{x}" y="{title_y}" class="title" font-size="{22 if compact else 27}">{HELP_TITLE}</text>
 {copy}
 <g transform="translate({x} {button_y}) scale({.92 if compact else 1})">
-  <rect width="192" height="44" rx="22" fill="url(#violet)"/>
-  <text x="19" y="28" fill="white" font-size="16" font-weight="600">{HELP_ACTION}</text>
-  <path d="M160 27L170 17M160 17H170V27" stroke="white" stroke-linecap="round"
-        stroke-linejoin="round" stroke-width="1.8" fill="none"/>
+  <rect width="168" height="44" rx="8" fill="url(#violet)"/>
+  <text x="84" y="28" text-anchor="middle" fill="white" font-size="16" font-weight="600">{HELP_ACTION}</text>
+</g>
+</g>
 </g>
 </svg>
 """

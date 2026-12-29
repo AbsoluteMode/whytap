@@ -20,6 +20,6 @@
 </style>
   <g transform="translate(5 10.0) scale(.78)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path class="accent" stroke-width="1.8" d="M3 9 H21 M12 5 V9 M17 9 Q15.5 19 4 24 M7 13 Q9 18 15 20"/><path stroke-linejoin="miter" stroke-width="1.6" d="M15 30 L23.5 12 H24 L31 30 M18 24 H28 M12.5 30 H18 M27 30 H33"/><path d="M23 14 L29.4 29.8"/></g>
   <text class="name" font-size="16" x="45" y="30">Translate</text>
-  <text class="desc" font-size="14" x="190" y="29">Read and write in another language</text>
+  <text class="desc" font-size="14" x="190" y="29">Read and reply in another language</text>
   <path d="M1 47.5H678" class="panel" fill="none"/>
 </svg>

@@ -8,6 +8,7 @@ import html
 from dataclasses import dataclass
 from pathlib import Path
 
+from readme_examples import example_card
 from readme_figures import figure
 from readme_panels import picture_summary
 
@@ -22,128 +23,155 @@ class Story:
     key: str
     title: str
     subtitle: str
-    body: str
-    alt: str
+    headline: str
+    lines: tuple[str, ...]
+    example: str
     chapter: str
     link: str
-    related: tuple[str, str] | None = None
 
 
-# Each key identifies a pair of local preview images. Chapter IDs match
-# desktop/mac/edge/cases.js in the landing project, including capitalization.
+# One destination per open card. Chapter IDs follow the Edge landing page.
+# Line breaks are intentional for the wide and stacked illustrations.
 STORIES = (
     Story(
-        "agent", "Agent", "Give your Mac a task by voice or text",
-        "Tap **Right Command** to type or hold it to speak. Use connectors to search Gmail, "
-        "read Slack threads or check GitHub issues. With **Computer Use** enabled, Agent can click "
-        "and type in your apps to fill out forms and handle other quick tasks.",
-        "Agent fills in a hotel expense report using the dates, booking ID and $486 total from a Gmail receipt.",
-        "agent/form", "Computer Use",
-        ("Connectors", "agent/custom"),
+        "agent", "Agent", "Ask by voice or text and get things done",
+        "Talk to your apps.",
+        ("Tap Right Command to type or hold it to talk.",
+         "Connect Slack, Gmail or a database via MCP.",
+         "Turn on Computer Use to let Agent click",
+         "and type in your apps."),
+        "Ask your connected data source how many people signed up today. Agent finds 38, up from 26 yesterday.",
+        "agent/custom", "See how connectors work",
     ),
     Story(
-        "meetings", "Meeting Notes", "Turn calls and recordings into notes",
-        "Whytap detects a supported call and offers to record it. Once everyone agrees, click **Take notes**. "
-        "After the call, open the notification for a summary, decisions, tasks and a transcript. "
-        "Already have a recording? Drag an audio or video file to Edge and choose **Note** or **Transcribe**.",
-        "Alex promises to send the timetable by April 8. The notes capture the deadline and the task goes into To Do.",
-        "notes/save", "Meeting notes",
-        ("Import a file", "record/import"),
+        "meetings", "Meeting Notes", "Get a transcript, decisions and tasks",
+        "Who agreed to do what?",
+        ("Whytap detects calls and asks to record.",
+         "Choose Take notes with everyone’s consent,",
+         "or drop a recording onto Edge. Get a transcript,",
+         "decisions and tasks with owners and dates."),
+        "Maya says she’ll send the brief by Friday. The notes capture the task, owner and deadline.",
+        "record/finish", "See a meeting recap",
     ),
     Story(
         "drop", "Drop", "Dictate wherever you type",
-        "Click in a text field, hold **Space** and speak. Release to insert your words at the cursor. "
-        "Choose **Fast** for a quick transcript or **Smart** to clean up hesitations and corrections.",
-        "Say “Check slide twelve, actually slide fourteen.” Drop Smart writes “Check slide fourteen.”",
+        "Write as you speak.",
+        ("Hold Space to speak. Release to insert text.",
+         "Smart cleans up false starts. If you keep",
+         "correcting a name, Drop can offer to save",
+         "your spelling for next time."),
+        "Say “Check slide twelve, actually fourteen.” Drop Smart writes “Check slide fourteen.”",
         "drop/correction", "Try voice typing",
     ),
     Story(
         "edit", "Edit", "Revise your last dictation by voice",
-        "With **Edit** enabled, leave the cursor at the end of your dictation. Hold **Space** again "
-        "within ten seconds and say what to change. You can rephrase a sentence, change a date or add a detail.",
-        "“Move it to Friday. Keep it at three.” The draft changes the day and keeps the time.",
-        "edit/date", "Try a voice edit",
+        "Say what to change.",
+        ("With Edit on, hold Space again within",
+         "ten seconds to revise or extend the draft.",
+         "Each edit restarts the timer."),
+        "Say “Move it to Friday.” Tuesday at 3 PM becomes Friday at 3 PM.",
+        "edit/date", "See a voice edit",
     ),
     Story(
-        "translate", "Translate", "Read and write in another language",
-        "Type or paste a message into **Translate**, then click the translation to copy it. "
-        "To dictate in one language and write in another, choose an output language in **Drop Smart**.",
-        "Ask for the final deck in English. Drop Smart writes the request in German in the email draft.",
-        "outputLang/german", "Dictation",
-        ("Text translation", "translate/read"),
+        "translate", "Translate", "Read and reply in another language",
+        "Reply in their language.",
+        ("Select text, press your Translate shortcut",
+         "and hit Return. To dictate a reply in another",
+         "language, set it as the output in Drop Smart."),
+        "Dictate “See you tomorrow.” The message appears in German as “Bis morgen.”",
+        "outputLang/german", "See translated dictation",
     ),
     Story(
-        "type-helper", "Type Helper", "Fix typos and keyboard layout slips",
-        "Choose which fixes you want for keyboard layout, typos and punctuation. Whytap checks "
-        "each word when you press Space. Press **Backspace** while the undo hint is visible to keep your original.",
-        "Typing Sounds with the Russian keyboard layout produces Ыщгтвы. Type Helper restores Sounds and switches to English.",
-        "layoutSwitch/layout", "See Type Helper in action",
+        "type-helper", "Type Helper", "Fix typos, punctuation and keyboard layout",
+        "The next word matters.",
+        ("Whytap uses context to fix English and",
+         "Russian typos right on your Mac. Choose",
+         "which fixes you want for spelling, punctuation",
+         "and keyboard layout."),
+        "In “I need thi money,” Whytap corrects “thi” to “the.” In “I need thi one,” it chooses “this.”",
+        "layoutSwitch/typo", "See typing corrections",
     ),
     Story(
-        "subtitles", "Subtitles", "Follow a call or video in two languages",
-        "Choose the spoken language and your translation language, then click **Start**. "
-        "Whytap captions audio playing on your Mac and shows the translation alongside it. "
-        "Scroll back to reread a line without pausing the video.",
-        "An astronomy talk plays in English with live French captions.",
+        "subtitles", "Subtitles", "Follow calls and videos in two languages",
+        "Catch every line.",
+        ("See live captions and a translation side by",
+         "side over a call or video. Scroll back to",
+         "reread a line without pausing."),
+        "An English astronomy talk says “That’s Earth’s shadow.” The live French translation reads “C’est l’ombre de la Terre.”",
         "subtitles/live", "See live subtitles",
     ),
     Story(
-        "calendar", "Calendar", "See your day across calendars",
-        "Open **Calendar** in Edge, click **Connect** and choose which calendars to show. "
-        "Check your schedule across accounts or hover over an event to see its location and guests.",
-        "Hovering over the 10:30 API latency review reveals Room 3 and two attendees.",
-        "calendar/place", "Explore Calendar",
+        "calendar", "Calendar", "Connect multiple calendars in one place",
+        "One day, all your calendars.",
+        ("Connect once to see your Mac’s calendars",
+         "in Whytap. Mix work and personal calendars",
+         "in one schedule and click an event to join."),
+        "One agenda combines a Google team sync, an Outlook review and a personal appointment from iCloud.",
+        "calendar/connect", "See how to add calendars",
     ),
     Story(
-        "notes", "To Do", "Keep track of follow-ups",
-        "Open **To Do** in Edge, type a task and press Return. You can also send an action item "
-        "straight from a meeting with **Add to To Do**. Check it off when you finish or restore it from History.",
-        "The call sheet is sent. Booking the studio and picking up the backdrop are still on the list.",
-        "tasks/done", "Explore To Do",
+        "notes", "To Do", "Turn meeting follow-ups into tasks",
+        "Keep tasks in sight.",
+        ("Save a task from Meeting Notes or ask your",
+         "agent to add it. Drag the list out of Edge to",
+         "keep it above your other windows."),
+        "Send the brief is done. Book the studio and confirm the shoot are next.",
+        "tasks/add", "See To Do",
     ),
     Story(
-        "history", "History", "Find something you copied or dictated",
-        "Open **History** to revisit clipboard items, past dictations and Agent conversations. "
-        "To paste something you copied earlier, click in the destination field, select it under "
-        "**Clipboard** and press Return.",
-        "An address copied earlier is selected for pasting into Messages.",
-        "history/reuse", "See clipboard history",
+        "history", "History", "Find and reuse things you copied or said",
+        "Paste it all in one go.",
+        ("Find clipboard items, dictations and Agent",
+         "replies in History. To combine several clips,",
+         "Command-click them in the order you want",
+         "and press Return to paste them together."),
+        "Combine a time, a venue and a street address into one invitation.",
+        "history/combine", "See multi-paste",
     ),
     Story(
         "shot", "Shot", "Capture, annotate and redact screenshots",
-        "Capture an area, the whole screen or a scrolling page. Add arrows and shapes to point out "
-        "a detail, then use **Redact** to cover anything private before you copy the image.",
-        "A train ticket shows the departure time with an arrow and the booking code covered.",
-        "screenshot/redact", "Explore screenshots",
+        "Hide the booking code.",
+        ("Capture a screen or a scrolling page.",
+         "Mark it up, hide private details or copy",
+         "text straight from the image."),
+        "A train ticket has the departure time circled and the booking code hidden.",
+        "screenshot/redact", "See screenshot tools",
     ),
     Story(
         "notify", "Notify", "Get alerts from your scripts and builds",
-        "Copy the setup prompt from **Notifications** and give it to your coding agent to connect a script. "
-        "When a job finishes, its alert appears beside Edge. Click to open the attached link or find it later in History.",
-        "A build notification in Edge opens the Pacific Rail preview after 212 tests pass.",
-        "notifs/preview", "See build alerts",
+        "Know when it’s ready.",
+        ("Ask your coding agent to connect a script",
+         "or build to Notify. When the job finishes,",
+         "click the alert in Edge to open the result."),
+        "A notification tells you that all 212 tests passed and the preview is ready.",
+        "notifs/preview", "See a build alert",
     ),
     Story(
         "dash", "Dash", "Track live metrics in Edge",
-        "Tell your coding agent what to track and where to get the data. It can build a custom dashboard "
-        "for your project. Open **Dash** to check live charts and expand a board for a closer look.",
-        "The API dashboard shows a latency spike at 642 ms and the current reading of 124 ms.",
+        "Did the fix work?",
+        ("Ask your coding agent to build a dashboard",
+         "from your data. Track live metrics in Edge",
+         "and expand a chart to see what changed."),
+        "A chart shows API latency dropping from a peak of 642 ms to 124 ms.",
         "monitor/latency", "Explore Dash",
     ),
     Story(
-        "case", "Case", "Control which keys your agents can use",
-        "Save API keys by project in a local vault. Your agent can request a key by name. "
-        "Review the command and choose **Allow once** to run it without pasting the key into chat.",
-        "The Kiln House project lists two keys by name. You can grant access to BOOKINGS_READ separately.",
-        "caseVault/find", "Explore Case",
+        "case", "Case", "Choose which keys your agents can use",
+        "Keep API keys out of chat.",
+        ("Store keys by project on your Mac. Review",
+         "a command and approve it once, or choose",
+         "which keys each agent can use."),
+        "The booking script requests BOOKINGS_READ by name. The value stays out of the conversation.",
+        "caseVault/project", "See a key request",
     ),
     Story(
         "plugins", "Plugins", "Control Whytap with your own AI agent",
-        "Connect your AI agent to Whytap through local **MCP**. Ask it to switch dictation modes, "
-        "request a key from Case or, with your permission, turn meeting notes into tasks.",
-        "An agent asks to use the BOOKINGS_READ key for one booking check. Whytap lets you approve or deny the request.",
-        "caseVault/project", "Key requests",
-        ("Plugin setup", "#plugins"),
+        "Use the agent you know.",
+        ("Connect your agent to Whytap over local",
+         "MCP. Change shortcuts, switch models or",
+         "add tasks from the chat you already use."),
+        "Tell your agent to switch Drop to Smart. The Plugins section has copyable setup instructions.",
+        "#plugins", "Connect your agent",
     ),
 )
 
@@ -248,34 +276,26 @@ def story_label(slug, title, description, phone):
 '''
 
 
-def chapter_link(label, chapter):
-    if chapter.startswith("#"):
-        return f'<a href="{chapter}">{html.escape(label)}&nbsp;↓</a>'
-    return f'<a href="https://whytap.ai/#{chapter}">{html.escape(label)}&nbsp;↗</a>'
-
-
 def generate():
     sections = ["## Features"]
     for story in STORIES:
         name = f"story-{story.key}"
+        panel = f"example-{story.key}"
         for layout in ("wide", "phone"):
-            path = ASSETS / f"{name}-{layout}"
-            if not (ROOT / path.with_suffix(".webp")).is_file():
-                raise SystemExit(f"Missing feature still: {path}.webp")
-            label = story_label(story.key, story.title, story.subtitle, layout == "phone")
-            yield ROOT / path.with_suffix(".svg"), label
+            phone = layout == "phone"
+            label = story_label(story.key, story.title, story.subtitle, phone)
+            yield ROOT / ASSETS / f"{name}-{layout}.svg", label
+            yield ROOT / ASSETS / f"{panel}-{layout}.svg", example_card(story, phone)
         summary = picture_summary(name, f"{story.title} — {story.subtitle}")
         opened = " open" if story.key == "agent" else ""
-        links = [chapter_link(story.link, story.chapter)]
-        if story.related:
-            links.append(chapter_link(*story.related))
+        url = story.chapter if story.chapter.startswith("#") else f"https://whytap.ai/#{story.chapter}"
+        alt = " ".join((*story.lines, story.example, story.link))
         sections.append(
-            f'<details{opened}>\n{summary}\n\n{story.body}\n\n'
-            f'<p align="center"><a href="https://whytap.ai/#{story.chapter}"><picture>'
-            f'<source media="{COMPACT}" srcset="{ASSETS}/{name}-phone.webp">'
-            f'<img src="{ASSETS}/{name}-wide.webp" width="100%" alt="{html.escape(story.alt)}">'
-            '</picture></a></p>\n\n'
-            f'<p align="right">{" · ".join(links)}</p>\n</details>'
+            f'<details{opened}>\n{summary}\n\n'
+            f'<a href="{url}"><picture>\n'
+            f'  <source media="{COMPACT}" srcset="{ASSETS}/{panel}-phone.svg">\n'
+            f'  <img src="{ASSETS}/{panel}-wide.svg" width="100%" alt="{html.escape(alt)}">\n'
+            '</picture></a>\n\n</details>'
         )
 
     path = ROOT / "README.md"

@@ -2,12 +2,18 @@
 id: readme-tool-accordion-2026-11-20
 type: decision
 title: README feature cards and demos
-summary: Each feature in the Edge README has an expandable description, a local example and a direct link to a landing page demo.
+summary: Each feature in the Edge README opens one illustrated example with a link to the demo or setup.
 status: confirmed
 tags: [readme, github, demos, documentation]
 canonical_for: [readme-tool-demos]
 verified_at: 2026-12-29
 sources:
+  - type: user-confirmed
+    reference: The maintainer requested one self-contained card per feature, with the explanation inside the card. Calendar should show multiple accounts together and Type Helper should reflect the latest typing corrections.
+    confirmed_at: 2026-12-29
+  - type: repository
+    reference: scripts/readme_examples.py
+    confirmed_at: 2026-12-29
   - type: user-confirmed
     reference: The maintainer chose a compact showcase with three illustrated features and twelve smaller cards, including Translate, Notify and Plugins.
     confirmed_at: 2026-12-28
@@ -26,15 +32,16 @@ related: []
 ## Edge release
 
 All 15 features use native GitHub disclosures. Agent starts open. Each
-summary names the feature and its purpose. Inside, a short explanation and
-a local example show how to use it. The image and a visible text link open
-the matching chapter on the new Edge homepage. Plugins links to the Case
-key approval example and to installation instructions in the README.
+summary names the feature and its purpose. Opening it reveals one linked
+illustration with a short explanation, an example and the destination.
+The link opens the matching demo on the new Edge homepage. Plugins goes
+straight to the copyable installation instructions in the README.
 
-Keep the wide and phone WebP stills in `docs/assets/readme/edge/story-*`
-in sync with the landing scenes listed in `STORIES`. Run
-`python3 scripts/readme-tool-cards.py` to regenerate the labels, tool
-cards and README markup. The script checks for both stills per example.
+Edit the copy, image descriptions and destinations in `STORIES` in
+`scripts/readme-tool-cards.py` and the artwork in `scripts/readme_examples.py`.
+Run `python3 scripts/readme-tool-cards.py` to regenerate the wide and phone
+SVGs and README markup, then run it with `--check` to verify them.
+
 The original accordion decision follows for reference.
 
 ## Context

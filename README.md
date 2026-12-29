@@ -3,7 +3,7 @@
     <source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/summit-phone-still.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/summit-still.webp">
     <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/summit-phone.webp">
-    <img src="docs/assets/readme/edge/summit.webp" width="100%" alt="Whytap — Space to think. Hold Right Command to ask Agent to find a document on your Mac and send it to Sasha on Slack. Agent finds Brief.pdf and asks for voice confirmation before sending. Computer Use fills out a form from an email. Hold Space to dictate with Drop and hold it again to edit. Take notes records a meeting and captures decisions and tasks.">
+    <img src="docs/assets/readme/edge/summit.webp" width="100%" alt="Whytap — Space to think. Agent finds the launch brief in #launch and asks before sending Sasha the link on Slack. Computer Use fills in a form from an open email for you to review. Drop types a meeting invitation and Edit makes it a question. Meeting Notes records a call and captures the launch date and pricing deadline.">
   </picture>
 </p>
 
@@ -40,7 +40,7 @@ brew install absolutemode/tap/whytap
 
 <picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/start-phone.svg">
-  <img src="docs/assets/readme/edge/start-wide.svg" width="100%" alt="Set up speech. Choose API keys for a provider or On this Mac to work offline on Apple Silicon. Allow access. Enable Keyboard control to insert text and Microphone to record your voice. Try Drop. Click a text field. Hold Space while you speak, then release to insert your words.">
+  <img src="docs/assets/readme/edge/start-wide.svg" width="100%" alt="Use Continue to browse the tour. Set up only the tools you want. Drop. Hold Space in a text field. Speak, then release the key to insert your words. Meeting Notes. When a call starts, choose Take notes to record it. Open Notes for the recap. Agent. Tap Right Command to type. To ask by voice, hold it while you speak.">
 </picture>
 
 <details>
@@ -52,13 +52,13 @@ brew install absolutemode/tap/whytap
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/panel-setup-wide.svg" width="92%" align="absmiddle" alt="Step-by-step setup · 6 steps">
+  <img src="docs/assets/readme/edge/panel-setup-wide.svg" width="92%" align="absmiddle" alt="Setup by feature · 3 guides">
 </picture></summary>
 <p></p>
 
 <picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/setup-steps-phone.svg">
-  <img src="docs/assets/readme/edge/setup-steps-wide.svg" width="100%" alt="1. Pick a language. Type a language or click a country on the globe. If available, Auto-detect any language lets Whytap choose for you. 2. Set up speech. Pick one speech source. On Intel, you start at the key field. Choose API keys, paste your speech key and press Return. For your own server, choose Self-hosted under the key field, enter the base URL, optional key and transcription model. On Apple Silicon, On this Mac downloads the model for offline speech. 3. Allow access. Follow the macOS prompts. Enable Input Monitoring only if asked. Allow Keyboard Control and Microphone. 4. Try Drop. Click the test field. Hold Space to dictate, then release to insert text. Once the text appears, choose Continue. 5. Language model. For Smart, Edit, Translate and meeting summaries. Select Drop Smart or Edit, then Add a model. Paste your API key and press Return. Select Next to keep the recommended model or Choose model to pick another. For basic dictation, select Drop Fast and Continue. To set up Agent separately, open Settings → Features → Agent, choose a model that supports tools and turn on Agent. 6. Open Edge. Hover over the light at the edge of your screen. Choose Finish.">
+  <img src="docs/assets/readme/edge/setup-steps-wide.svg" width="100%" alt="Drop. Pick a language. Use your speech provider’s API key to dictate. For offline dictation on Apple Silicon, choose On this Mac. Allow Keyboard control and Microphone. Meeting Notes. Choose a speech model for the transcript. Add a text model for decisions and tasks. Allow Microphone and System audio. Agent. Choose a model that can use tools. Allow Keyboard control for the shortcut. For voice, set up speech recognition and allow Microphone.">
 </picture>
 
 </details>
@@ -78,15 +78,15 @@ brew install absolutemode/tap/whytap
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-agent-wide.svg" width="92%" align="absmiddle" alt="Agent — Give your Mac a task by voice or text">
+  <img src="docs/assets/readme/edge/story-agent-wide.svg" width="92%" align="absmiddle" alt="Agent — Ask by voice or text and get things done">
 </picture></summary>
 <p></p>
 
-Tap **Right Command** to type or hold it to speak. Use connectors to search Gmail, read Slack threads or check GitHub issues. With **Computer Use** enabled, Agent can click and type in your apps to fill out forms and handle other quick tasks.
+<a href="https://whytap.ai/#agent/custom"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-agent-phone.svg">
+  <img src="docs/assets/readme/edge/example-agent-wide.svg" width="100%" alt="Tap Right Command to type or hold it to talk. Connect Slack, Gmail or a database via MCP. Turn on Computer Use to let Agent click and type in your apps. Ask your connected data source how many people signed up today. Agent finds 38, up from 26 yesterday. See how connectors work">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#agent/form"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-agent-phone.webp"><img src="docs/assets/readme/edge/story-agent-wide.webp" width="100%" alt="Agent fills in a hotel expense report using the dates, booking ID and $486 total from a Gmail receipt."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#agent/form">Computer Use&nbsp;↗</a> · <a href="https://whytap.ai/#agent/custom">Connectors&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -98,15 +98,15 @@ Tap **Right Command** to type or hold it to speak. Use connectors to search Gmai
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-meetings-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-meetings-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-meetings-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-meetings-wide.svg" width="92%" align="absmiddle" alt="Meeting Notes — Turn calls and recordings into notes">
+  <img src="docs/assets/readme/edge/story-meetings-wide.svg" width="92%" align="absmiddle" alt="Meeting Notes — Get a transcript, decisions and tasks">
 </picture></summary>
 <p></p>
 
-Whytap detects a supported call and offers to record it. Once everyone agrees, click **Take notes**. After the call, open the notification for a summary, decisions, tasks and a transcript. Already have a recording? Drag an audio or video file to Edge and choose **Note** or **Transcribe**.
+<a href="https://whytap.ai/#record/finish"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-meetings-phone.svg">
+  <img src="docs/assets/readme/edge/example-meetings-wide.svg" width="100%" alt="Whytap detects calls and asks to record. Choose Take notes with everyone’s consent, or drop a recording onto Edge. Get a transcript, decisions and tasks with owners and dates. Maya says she’ll send the brief by Friday. The notes capture the task, owner and deadline. See a meeting recap">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#notes/save"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-meetings-phone.webp"><img src="docs/assets/readme/edge/story-meetings-wide.webp" width="100%" alt="Alex promises to send the timetable by April 8. The notes capture the deadline and the task goes into To Do."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#notes/save">Meeting notes&nbsp;↗</a> · <a href="https://whytap.ai/#record/import">Import a file&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -122,11 +122,11 @@ Whytap detects a supported call and offers to record it. Once everyone agrees, c
 </picture></summary>
 <p></p>
 
-Click in a text field, hold **Space** and speak. Release to insert your words at the cursor. Choose **Fast** for a quick transcript or **Smart** to clean up hesitations and corrections.
+<a href="https://whytap.ai/#drop/correction"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-drop-phone.svg">
+  <img src="docs/assets/readme/edge/example-drop-wide.svg" width="100%" alt="Hold Space to speak. Release to insert text. Smart cleans up false starts. If you keep correcting a name, Drop can offer to save your spelling for next time. Say “Check slide twelve, actually fourteen.” Drop Smart writes “Check slide fourteen.” Try voice typing">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#drop/correction"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-drop-phone.webp"><img src="docs/assets/readme/edge/story-drop-wide.webp" width="100%" alt="Say “Check slide twelve, actually slide fourteen.” Drop Smart writes “Check slide fourteen.”"></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#drop/correction">Try voice typing&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -142,11 +142,11 @@ Click in a text field, hold **Space** and speak. Release to insert your words at
 </picture></summary>
 <p></p>
 
-With **Edit** enabled, leave the cursor at the end of your dictation. Hold **Space** again within ten seconds and say what to change. You can rephrase a sentence, change a date or add a detail.
+<a href="https://whytap.ai/#edit/date"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-edit-phone.svg">
+  <img src="docs/assets/readme/edge/example-edit-wide.svg" width="100%" alt="With Edit on, hold Space again within ten seconds to revise or extend the draft. Each edit restarts the timer. Say “Move it to Friday.” Tuesday at 3 PM becomes Friday at 3 PM. See a voice edit">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#edit/date"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-edit-phone.webp"><img src="docs/assets/readme/edge/story-edit-wide.webp" width="100%" alt="“Move it to Friday. Keep it at three.” The draft changes the day and keeps the time."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#edit/date">Try a voice edit&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -158,15 +158,15 @@ With **Edit** enabled, leave the cursor at the end of your dictation. Hold **Spa
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-translate-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-translate-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-translate-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-translate-wide.svg" width="92%" align="absmiddle" alt="Translate — Read and write in another language">
+  <img src="docs/assets/readme/edge/story-translate-wide.svg" width="92%" align="absmiddle" alt="Translate — Read and reply in another language">
 </picture></summary>
 <p></p>
 
-Type or paste a message into **Translate**, then click the translation to copy it. To dictate in one language and write in another, choose an output language in **Drop Smart**.
+<a href="https://whytap.ai/#outputLang/german"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-translate-phone.svg">
+  <img src="docs/assets/readme/edge/example-translate-wide.svg" width="100%" alt="Select text, press your Translate shortcut and hit Return. To dictate a reply in another language, set it as the output in Drop Smart. Dictate “See you tomorrow.” The message appears in German as “Bis morgen.” See translated dictation">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#outputLang/german"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-translate-phone.webp"><img src="docs/assets/readme/edge/story-translate-wide.webp" width="100%" alt="Ask for the final deck in English. Drop Smart writes the request in German in the email draft."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#outputLang/german">Dictation&nbsp;↗</a> · <a href="https://whytap.ai/#translate/read">Text translation&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -178,15 +178,15 @@ Type or paste a message into **Translate**, then click the translation to copy i
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-type-helper-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-type-helper-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-type-helper-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-type-helper-wide.svg" width="92%" align="absmiddle" alt="Type Helper — Fix typos and keyboard layout slips">
+  <img src="docs/assets/readme/edge/story-type-helper-wide.svg" width="92%" align="absmiddle" alt="Type Helper — Fix typos, punctuation and keyboard layout">
 </picture></summary>
 <p></p>
 
-Choose which fixes you want for keyboard layout, typos and punctuation. Whytap checks each word when you press Space. Press **Backspace** while the undo hint is visible to keep your original.
+<a href="https://whytap.ai/#layoutSwitch/typo"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-type-helper-phone.svg">
+  <img src="docs/assets/readme/edge/example-type-helper-wide.svg" width="100%" alt="Whytap uses context to fix English and Russian typos right on your Mac. Choose which fixes you want for spelling, punctuation and keyboard layout. In “I need thi money,” Whytap corrects “thi” to “the.” In “I need thi one,” it chooses “this.” See typing corrections">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#layoutSwitch/layout"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-type-helper-phone.webp"><img src="docs/assets/readme/edge/story-type-helper-wide.webp" width="100%" alt="Typing Sounds with the Russian keyboard layout produces Ыщгтвы. Type Helper restores Sounds and switches to English."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#layoutSwitch/layout">See Type Helper in action&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -198,15 +198,15 @@ Choose which fixes you want for keyboard layout, typos and punctuation. Whytap c
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-subtitles-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-subtitles-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-subtitles-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-subtitles-wide.svg" width="92%" align="absmiddle" alt="Subtitles — Follow a call or video in two languages">
+  <img src="docs/assets/readme/edge/story-subtitles-wide.svg" width="92%" align="absmiddle" alt="Subtitles — Follow calls and videos in two languages">
 </picture></summary>
 <p></p>
 
-Choose the spoken language and your translation language, then click **Start**. Whytap captions audio playing on your Mac and shows the translation alongside it. Scroll back to reread a line without pausing the video.
+<a href="https://whytap.ai/#subtitles/live"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-subtitles-phone.svg">
+  <img src="docs/assets/readme/edge/example-subtitles-wide.svg" width="100%" alt="See live captions and a translation side by side over a call or video. Scroll back to reread a line without pausing. An English astronomy talk says “That’s Earth’s shadow.” The live French translation reads “C’est l’ombre de la Terre.” See live subtitles">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#subtitles/live"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-subtitles-phone.webp"><img src="docs/assets/readme/edge/story-subtitles-wide.webp" width="100%" alt="An astronomy talk plays in English with live French captions."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#subtitles/live">See live subtitles&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -218,15 +218,15 @@ Choose the spoken language and your translation language, then click **Start**. 
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-calendar-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-calendar-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-calendar-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-calendar-wide.svg" width="92%" align="absmiddle" alt="Calendar — See your day across calendars">
+  <img src="docs/assets/readme/edge/story-calendar-wide.svg" width="92%" align="absmiddle" alt="Calendar — Connect multiple calendars in one place">
 </picture></summary>
 <p></p>
 
-Open **Calendar** in Edge, click **Connect** and choose which calendars to show. Check your schedule across accounts or hover over an event to see its location and guests.
+<a href="https://whytap.ai/#calendar/connect"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-calendar-phone.svg">
+  <img src="docs/assets/readme/edge/example-calendar-wide.svg" width="100%" alt="Connect once to see your Mac’s calendars in Whytap. Mix work and personal calendars in one schedule and click an event to join. One agenda combines a Google team sync, an Outlook review and a personal appointment from iCloud. See how to add calendars">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#calendar/place"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-calendar-phone.webp"><img src="docs/assets/readme/edge/story-calendar-wide.webp" width="100%" alt="Hovering over the 10:30 API latency review reveals Room 3 and two attendees."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#calendar/place">Explore Calendar&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -238,15 +238,15 @@ Open **Calendar** in Edge, click **Connect** and choose which calendars to show.
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-notes-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-notes-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-notes-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-notes-wide.svg" width="92%" align="absmiddle" alt="To Do — Keep track of follow-ups">
+  <img src="docs/assets/readme/edge/story-notes-wide.svg" width="92%" align="absmiddle" alt="To Do — Turn meeting follow-ups into tasks">
 </picture></summary>
 <p></p>
 
-Open **To Do** in Edge, type a task and press Return. You can also send an action item straight from a meeting with **Add to To Do**. Check it off when you finish or restore it from History.
+<a href="https://whytap.ai/#tasks/add"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-notes-phone.svg">
+  <img src="docs/assets/readme/edge/example-notes-wide.svg" width="100%" alt="Save a task from Meeting Notes or ask your agent to add it. Drag the list out of Edge to keep it above your other windows. Send the brief is done. Book the studio and confirm the shoot are next. See To Do">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#tasks/done"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-notes-phone.webp"><img src="docs/assets/readme/edge/story-notes-wide.webp" width="100%" alt="The call sheet is sent. Booking the studio and picking up the backdrop are still on the list."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#tasks/done">Explore To Do&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -258,15 +258,15 @@ Open **To Do** in Edge, type a task and press Return. You can also send an actio
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-history-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-history-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-history-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-history-wide.svg" width="92%" align="absmiddle" alt="History — Find something you copied or dictated">
+  <img src="docs/assets/readme/edge/story-history-wide.svg" width="92%" align="absmiddle" alt="History — Find and reuse things you copied or said">
 </picture></summary>
 <p></p>
 
-Open **History** to revisit clipboard items, past dictations and Agent conversations. To paste something you copied earlier, click in the destination field, select it under **Clipboard** and press Return.
+<a href="https://whytap.ai/#history/combine"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-history-phone.svg">
+  <img src="docs/assets/readme/edge/example-history-wide.svg" width="100%" alt="Find clipboard items, dictations and Agent replies in History. To combine several clips, Command-click them in the order you want and press Return to paste them together. Combine a time, a venue and a street address into one invitation. See multi-paste">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#history/reuse"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-history-phone.webp"><img src="docs/assets/readme/edge/story-history-wide.webp" width="100%" alt="An address copied earlier is selected for pasting into Messages."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#history/reuse">See clipboard history&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -282,11 +282,11 @@ Open **History** to revisit clipboard items, past dictations and Agent conversat
 </picture></summary>
 <p></p>
 
-Capture an area, the whole screen or a scrolling page. Add arrows and shapes to point out a detail, then use **Redact** to cover anything private before you copy the image.
+<a href="https://whytap.ai/#screenshot/redact"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-shot-phone.svg">
+  <img src="docs/assets/readme/edge/example-shot-wide.svg" width="100%" alt="Capture a screen or a scrolling page. Mark it up, hide private details or copy text straight from the image. A train ticket has the departure time circled and the booking code hidden. See screenshot tools">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#screenshot/redact"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-shot-phone.webp"><img src="docs/assets/readme/edge/story-shot-wide.webp" width="100%" alt="A train ticket shows the departure time with an arrow and the booking code covered."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#screenshot/redact">Explore screenshots&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -302,11 +302,11 @@ Capture an area, the whole screen or a scrolling page. Add arrows and shapes to 
 </picture></summary>
 <p></p>
 
-Copy the setup prompt from **Notifications** and give it to your coding agent to connect a script. When a job finishes, its alert appears beside Edge. Click to open the attached link or find it later in History.
+<a href="https://whytap.ai/#notifs/preview"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-notify-phone.svg">
+  <img src="docs/assets/readme/edge/example-notify-wide.svg" width="100%" alt="Ask your coding agent to connect a script or build to Notify. When the job finishes, click the alert in Edge to open the result. A notification tells you that all 212 tests passed and the preview is ready. See a build alert">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#notifs/preview"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-notify-phone.webp"><img src="docs/assets/readme/edge/story-notify-wide.webp" width="100%" alt="A build notification in Edge opens the Pacific Rail preview after 212 tests pass."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#notifs/preview">See build alerts&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -322,11 +322,11 @@ Copy the setup prompt from **Notifications** and give it to your coding agent to
 </picture></summary>
 <p></p>
 
-Tell your coding agent what to track and where to get the data. It can build a custom dashboard for your project. Open **Dash** to check live charts and expand a board for a closer look.
+<a href="https://whytap.ai/#monitor/latency"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-dash-phone.svg">
+  <img src="docs/assets/readme/edge/example-dash-wide.svg" width="100%" alt="Ask your coding agent to build a dashboard from your data. Track live metrics in Edge and expand a chart to see what changed. A chart shows API latency dropping from a peak of 642 ms to 124 ms. Explore Dash">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#monitor/latency"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-dash-phone.webp"><img src="docs/assets/readme/edge/story-dash-wide.webp" width="100%" alt="The API dashboard shows a latency spike at 642 ms and the current reading of 124 ms."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#monitor/latency">Explore Dash&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -338,15 +338,15 @@ Tell your coding agent what to track and where to get the data. It can build a c
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-case-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-case-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-case-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-case-wide.svg" width="92%" align="absmiddle" alt="Case — Control which keys your agents can use">
+  <img src="docs/assets/readme/edge/story-case-wide.svg" width="92%" align="absmiddle" alt="Case — Choose which keys your agents can use">
 </picture></summary>
 <p></p>
 
-Save API keys by project in a local vault. Your agent can request a key by name. Review the command and choose **Allow once** to run it without pasting the key into chat.
+<a href="https://whytap.ai/#caseVault/project"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-case-phone.svg">
+  <img src="docs/assets/readme/edge/example-case-wide.svg" width="100%" alt="Store keys by project on your Mac. Review a command and approve it once, or choose which keys each agent can use. The booking script requests BOOKINGS_READ by name. The value stays out of the conversation. See a key request">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#caseVault/find"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-case-phone.webp"><img src="docs/assets/readme/edge/story-case-wide.webp" width="100%" alt="The Kiln House project lists two keys by name. You can grant access to BOOKINGS_READ separately."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#caseVault/find">Explore Case&nbsp;↗</a></p>
 </details>
 
 <details>
@@ -362,11 +362,11 @@ Save API keys by project in a local vault. Your agent can request a key by name.
 </picture></summary>
 <p></p>
 
-Connect your AI agent to Whytap through local **MCP**. Ask it to switch dictation modes, request a key from Case or, with your permission, turn meeting notes into tasks.
+<a href="#plugins"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-plugins-phone.svg">
+  <img src="docs/assets/readme/edge/example-plugins-wide.svg" width="100%" alt="Connect your agent to Whytap over local MCP. Change shortcuts, switch models or add tasks from the chat you already use. Tell your agent to switch Drop to Smart. The Plugins section has copyable setup instructions. Connect your agent">
+</picture></a>
 
-<p align="center"><a href="https://whytap.ai/#caseVault/project"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/story-plugins-phone.webp"><img src="docs/assets/readme/edge/story-plugins-wide.webp" width="100%" alt="An agent asks to use the BOOKINGS_READ key for one booking check. Whytap lets you approve or deny the request."></picture></a></p>
-
-<p align="right"><a href="https://whytap.ai/#caseVault/project">Key requests&nbsp;↗</a> · <a href="#plugins">Plugin setup&nbsp;↓</a></p>
 </details>
 
 ## Plugins

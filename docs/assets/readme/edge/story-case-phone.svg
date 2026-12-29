@@ -20,6 +20,6 @@
 </style>
   <g transform="translate(5 15.0) scale(.78)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="26" height="20" rx="3"/><path d="M12 10V7 Q12 5 14 5 H22 Q24 5 24 7 V10"/><g class="accent"><circle cx="18" cy="18.5" r="3"/><path stroke-width="2" d="M18 21.5 V25"/></g></g>
   <text class="name" font-size="15" x="45" y="24">Case</text>
-  <text class="desc" font-size="12" x="45" y="43">Control which keys your agents can use</text>
+  <text class="desc" font-size="12" x="45" y="43">Choose which keys your agents can use</text>
   <path d="M1 57.5H318" class="panel" fill="none"/>
 </svg>

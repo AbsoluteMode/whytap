@@ -83,6 +83,6 @@
 <path d="M174.6379 67.7327A20 8.2 379.103 0 1 136.8406 54.6420A20 8.2 379.103 0 1 174.6379 67.7327Z"/></g>
 </g></svg>
   <text class="name" font-size="15" x="45" y="24">Agent</text>
-  <text class="desc" font-size="12" x="45" y="43">Give your Mac a task by voice or text</text>
+  <text class="desc" font-size="12" x="45" y="43">Ask by voice or text and get things done</text>
   <path d="M1 57.5H318" class="panel" fill="none"/>
 </svg>

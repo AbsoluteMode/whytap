@@ -20,6 +20,6 @@
 </style>
   <g transform="translate(5 10.0) scale(.78)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path stroke-linejoin="miter" d="M4 12 L4.5 7 H22 L22.5 12 M12 7 V28 M14.4 7V28 M8.5 28 H18.5"/><path class="accent" stroke-width="1.65" d="M25 5 Q28 5 28 8 V28 Q28 31 25 31 M31 5 Q28 5 28 8 M31 31 Q28 31 28 28 M25 18H31"/></g>
   <text class="name" font-size="16" x="45" y="30">Type Helper</text><g transform="translate(141 19)"><rect class="beta" width="31" height="14" rx="4"/><text class="badge" font-size="10" font-weight="600" text-anchor="middle" x="15.5" y="10.5">beta</text></g>
-  <text class="desc" font-size="14" x="190" y="29">Fix typos and keyboard layout slips</text>
+  <text class="desc" font-size="14" x="190" y="29">Fix typos, punctuation and keyboard layout</text>
   <path d="M1 47.5H678" class="panel" fill="none"/>
 </svg>

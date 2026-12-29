@@ -20,6 +20,6 @@
 </style>
   <g transform="translate(5 10.0) scale(.78)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6 V13 H12 M5 13 A13 13 0 1 1 9 27 M5 18h.1 M6.6 23h.1"/><path class="accent" stroke-width="1.8" d="M18 10 V18 L24 22"/></g>
   <text class="name" font-size="16" x="45" y="30">History</text>
-  <text class="desc" font-size="14" x="190" y="29">Find something you copied or dictated</text>
+  <text class="desc" font-size="14" x="190" y="29">Find and reuse things you copied or said</text>
   <path d="M1 47.5H678" class="panel" fill="none"/>
 </svg>

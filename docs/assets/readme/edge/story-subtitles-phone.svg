@@ -20,6 +20,6 @@
 </style>
   <g transform="translate(5 15.0) scale(.78)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6H28 Q32 6 32 10 V23 Q32 27 28 27 H17 L10 32 V27 H8 Q4 27 4 23 V10 Q4 6 8 6Z"/><path class="accent" stroke-width="1.85" d="M9 15 H15 M19 15H26 M9 20H21 M25 20H26"/></g>
   <text class="name" font-size="15" x="45" y="24">Subtitles</text>
-  <text class="desc" font-size="12" x="45" y="43">Follow a call or video in two languages</text>
+  <text class="desc" font-size="12" x="45" y="43">Follow calls and videos in two languages</text>
   <path d="M1 57.5H318" class="panel" fill="none"/>
 </svg>

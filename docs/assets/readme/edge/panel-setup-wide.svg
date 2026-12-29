@@ -42,7 +42,7 @@
   <circle cx="12" cy="-13" r="2.7" class="violet paper"/>
 </g></g>
 </g>
-<text x="78" y="38" font-size="17" text-anchor="start" class="title">Step-by-step setup</text><text x="657" y="37" font-size="14" text-anchor="end" class="note">6 steps</text><g transform="translate(312 32)" class="ink violet">
+<text x="78" y="38" font-size="17" text-anchor="start" class="title">Setup by feature</text><text x="657" y="37" font-size="14" text-anchor="end" class="note">3 guides</text><g transform="translate(312 32)" class="ink violet">
   <path stroke-dasharray="1.6 4" d="M0 2C15-5 30-9 48-9S79-6 96 0S127 10 144 10S176 8 192 3S224-5 240-5"/>
   <circle cx="0" cy="2" r="3.7" class="paper"/><circle cx="48" cy="-9" r="3.7" class="paper"/><circle cx="96" cy="0" r="3.7" class="paper"/><circle cx="144" cy="10" r="3.7" class="paper"/><circle cx="192" cy="3" r="3.7" class="paper"/><circle cx="240" cy="-5" r="3.7" class="paper"/><circle cx="240" cy="-5" r="1.8" fill="var(--accent)" stroke="none"/>
 </g>

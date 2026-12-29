@@ -20,6 +20,6 @@
 </style>
   <g transform="translate(5 15.0) scale(.78)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7 H29 Q32 7 32 10 V27 Q32 30 29 30 H7 Q4 30 4 27 V10 Q4 7 7 7 Z M4 13 H32 M11 4 V10 M25 4 V10"/><path class="accent" stroke-width="1.95" d="M14 19 V17 H22 L17.5 26"/></g>
   <text class="name" font-size="15" x="45" y="24">Calendar</text>
-  <text class="desc" font-size="12" x="45" y="43">See your day across calendars</text>
+  <text class="desc" font-size="12" x="45" y="43">Connect multiple calendars in one place</text>
   <path d="M1 57.5H318" class="panel" fill="none"/>
 </svg>

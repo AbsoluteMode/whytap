@@ -819,6 +819,9 @@ struct HotkeyComboRecorder {
 }
 
 struct HotkeyShortcutRecorder {
+    // Ordinary editors reserve Return for completion. A confirmation
+    // shortcut can explicitly include a modified Return or keypad Enter.
+    var allowsModifiedReturn = false
     // High-water snapshot of the combination built since the field was last
     // empty. Survives key release — release is the COMMIT signal, never a
     // clear (the B1/B8 regression was clearing the modifier on release).
@@ -928,7 +931,15 @@ struct HotkeyShortcutRecorder {
             heldKeyCodes.remove(code)
             return commitIfReleased()
         }
-        guard let title = HotkeyTapCombo.keyTitle(for: code, event: event) else { return nil }
+        let title: String
+        if allowsModifiedReturn, modifiers != 0, code == UInt32(kVK_Return) {
+            title = "Return"
+        } else if allowsModifiedReturn, modifiers != 0, code == UInt32(kVK_ANSI_KeypadEnter) {
+            title = "Enter"
+        } else {
+            guard let key = HotkeyTapCombo.keyTitle(for: code, event: event) else { return nil }
+            title = key
+        }
         if !building {
             resetCaptured()
             building = true

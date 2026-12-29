@@ -12,7 +12,7 @@ enum ConfirmationAction: String, CaseIterable, Identifiable {
         switch self {
         case .accept: "Confirm"
         case .decline: "Decline"
-        case .timed: "Allow for minutes"
+        case .timed: "Temporary access"
         }
     }
 
@@ -20,7 +20,7 @@ enum ConfirmationAction: String, CaseIterable, Identifiable {
         switch self {
         case .accept: "Accept a request or save a suggestion."
         case .decline: "Decline a request or skip a suggestion."
-        case .timed: "Give access to all keys in a Case project for the time shown."
+        case .timed: "Allow access to all keys in a Case project for the time shown."
         }
     }
 
@@ -67,8 +67,9 @@ struct ConfirmationShortcuts: Equatable, Codable {
         let required = UInt32(controlKey | cmdKey | optionKey)
         return combo.modifiers & required != 0
             && combo.modifiers & ~(required | UInt32(shiftKey)) == 0
-            && combo.keyCode < 128 && combo.keyCode != UInt32(kVK_Escape)
-            && !combo.keyTitle.isEmpty
+            && combo.keyCode < 127 && combo.keyCode != UInt32(kVK_Escape)
+            && !(UInt32(kVK_RightCommand)...UInt32(kVK_Function)).contains(combo.keyCode)
+            && !combo.keyTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var isValid: Bool {

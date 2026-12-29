@@ -119,7 +119,7 @@ struct AgentReviewCard: View {
         static let gap: CGFloat = 6
         static let compact: CGFloat = 38
         static let regular: CGFloat = 90
-        static let disclosureInset: CGFloat = 8
+        static let disclosureInset: CGFloat = 22
         static let horizontalGap: CGFloat = 7
     }
 
@@ -204,6 +204,7 @@ struct AgentReviewCard: View {
         .padding(.vertical, spoken || inline ? 0 : 2)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
         .onAppear { icon = AgentReviewIcon.image(for: summary, prompt: prompt) }
+        .environment(\.confirmationModifierFlags, keys.heldModifiers)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: expanded)

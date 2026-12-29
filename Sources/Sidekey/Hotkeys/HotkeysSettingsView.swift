@@ -446,7 +446,10 @@ struct HotkeysSettingsView: View {
 
     private func startRecording(_ target: RecordingTarget) {
         saveError = nil
-        recording.start(target, current: shortcut(for: target)) { shortcut, target in
+        let confirmation: Bool
+        if case .confirmation = target { confirmation = true } else { confirmation = false }
+        recording.start(target, current: shortcut(for: target), allowsModifiedReturn: confirmation,
+                        onStop: { if confirmation { saveError = nil } }) { shortcut, target in
             assignShortcut(shortcut, to: target)
         }
     }
@@ -479,6 +482,7 @@ struct HotkeysSettingsView: View {
         case .confirmation(let answer):
             guard let combo = shortcut.combo else { return }
             draft.confirmations[answer] = combo
+            stopRecording()
         case .agentText:
             draft.agentTextShortcut = shortcut
         case .agentVoice:

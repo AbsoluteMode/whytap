@@ -86,6 +86,7 @@ struct ConfirmationButtonStyle: ButtonStyle {
 
 extension EnvironmentValues {
     @Entry var confirmationHover = false
+    @Entry var confirmationModifierFlags: NSEvent.ModifierFlags? = nil
 }
 
 /// No keyboard event monitor. Share a sample of the modifier flags only
@@ -97,6 +98,7 @@ private struct ConfirmationModifierHint: View {
     let forcedOption: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.confirmationModifierFlags) private var providedFlags
     @State private var flags: NSEvent.ModifierFlags = []
     private static var modifiers: NSEvent.ModifierFlags {
         NSEvent.modifierFlags.intersection([.option, .command, .shift, .control])
@@ -106,12 +108,12 @@ private struct ConfirmationModifierHint: View {
         .autoconnect().map { _ in modifiers }.removeDuplicates().share()
 
     var body: some View {
-        let held = enabled && !HotkeyRecordingCapture.isActive ? flags : []
+        let held = enabled && !HotkeyRecordingCapture.isActive ? (providedFlags ?? flags) : []
         var hint = HotkeyHintView(contents: IslandHoverHotkeyHint.compactKeys(contents), style: embedded ? .answerChip : .answer)
         hint.highlightedCaps = selected ? contents : Self.highlighted(held, forceOption: enabled && forcedOption)
         hint.highlightColor = Color(white: 0.97)
         return Group {
-            if contents.count > 1 && !selected && enabled {
+            if providedFlags == nil && contents.count > 1 && !selected && enabled {
                 hint
                     .onAppear { flags = Self.modifiers }
                     .onReceive(Self.changes) { flags = $0 }
@@ -231,6 +233,8 @@ struct ConfirmationKeyLabel: View {
             }
             width += capWidth + 2
         }
-        return max(56, width + 16)
+        let defaults = ConfirmationShortcuts.defaults
+        let named = contents != defaults.accept.contents && contents != defaults.decline.contents
+        return named ? max(64, width + 22) : 56
     }
 }

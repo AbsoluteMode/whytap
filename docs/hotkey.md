@@ -16,7 +16,7 @@ tap/hold split until remapped. A remapped voice shortcut uses its saved Hold or
 Toggle setting. Settings → Shortcuts shows the saved bindings.
 
 In **Settings → Shortcuts → Main → Confirmations**, select the keys beside
-**Confirm**, **Decline** or **Allow for minutes**, press a new combination
+**Confirm**, **Decline** or **Temporary access**, press a new combination
 and click **Save**. Include Command, Option or Control. Shift can be added.
 A single letter could answer a request while you type in another app.
 Resolve any conflicts before saving. You can swap two shortcuts in one save.

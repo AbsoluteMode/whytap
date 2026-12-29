@@ -225,7 +225,8 @@ final class AgentApprovalKeys: ObservableObject {
     var requiresSpeech: Bool { spokenRequestID != nil && spokenRequestID == prompt?.id }
     private let preferences: HotkeyPreferences
     init(preferences: HotkeyPreferences? = nil) { self.preferences = preferences ?? .shared }
-    @Published private(set) var optionHeld = false
+    @Published private(set) var heldModifiers: NSEvent.ModifierFlags = []
+    var optionHeld: Bool { heldModifiers == .option }
     @Published private(set) var armed = false
     private var commit: ((Bool) -> Void)?
     private var sampling: Task<Void, Never>?
@@ -243,11 +244,8 @@ final class AgentApprovalKeys: ObservableObject {
         // modifier state while visible, without installing a keyboard tap.
         sampling = Task { [weak self] in
             while !Task.isCancelled, self != nil {
-                // Only advertise the shortcuts when the same modifiers would work.
-                let held = self?.preferences.confirmations.accept.matchesConfirmationFlags(
-                    CGEventFlags(rawValue: UInt64(flags().rawValue))
-                ) == true
-                if self?.optionHeld != held { self?.optionHeld = held }
+                let held = flags().intersection([.command, .control, .option, .shift, .function])
+                if self?.heldModifiers != held { self?.heldModifiers = held }
                 if self?.armed == false, start.duration(to: .now) >= .milliseconds(500) {
                     self?.armed = true
                 }
@@ -263,10 +261,10 @@ final class AgentApprovalKeys: ObservableObject {
         prompt = nil
         presentation = UUID()
         armed = false
-        optionHeld = false
+        heldModifiers = []
     }
 
-    func clearModifier() { optionHeld = false }
+    func clearModifier() { heldModifiers = [] }
 
     func choose(_ allow: Bool, for ticket: UUID) {
         guard !allow || !requiresSpeech else { return }

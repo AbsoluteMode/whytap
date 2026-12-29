@@ -21,11 +21,12 @@ final class HotkeyRecordingSession<Target: Equatable>: ObservableObject {
     /// `onStop` runs once whenever recording ends: Escape, `stop()` or a new
     /// `start`. Tests pass `monitorsEvents: false` and call `monitorHandler()`.
     func start(_ target: Target, current: HotkeyShortcut?, monitorsEvents: Bool = true,
-               onStop: (() -> Void)? = nil,
+               allowsModifiedReturn: Bool = false, onStop: (() -> Void)? = nil,
                onRegistered: HotkeyRecordingCapture.Receiver? = nil,
                onRecord: @escaping (HotkeyShortcut, Target) -> Void) {
         stop()
         recorder = HotkeyShortcutRecorder(shortcut: current)
+        recorder.allowsModifiedReturn = allowsModifiedReturn
         contents = current?.contents ?? []
         self.target = target
         self.onRecord = onRecord

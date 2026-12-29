@@ -15,6 +15,22 @@ final class ConfirmationShortcutTests: XCTestCase {
               timed: combo(kVK_ANSI_L, cmdKey | shiftKey | controlKey, "Д"))
     }
 
+    func testModifiedReturnAndKeypadEnterAreRecordableAndEscapeStaysReserved() async throws {
+        for (code, title) in [(kVK_Return, "Return"), (kVK_ANSI_KeypadEnter, "Enter")] {
+            var recorder = HotkeyShortcutRecorder()
+            recorder.allowsModifiedReturn = true
+            XCTAssertNil(recorder.recordKey(code: UInt32(code), modifiers: UInt32(cmdKey), down: true))
+            let shortcut = recorder.recordKey(code: UInt32(code), modifiers: 0, down: false)
+            let expected = combo(code, cmdKey, title)
+            XCTAssertEqual(shortcut, .combo(expected))
+            XCTAssertTrue(ConfirmationShortcuts.canUse(expected))
+            XCTAssertFalse(ConfirmationShortcuts.canUse(combo(code, 0, title)))
+        }
+        for code in [kVK_Escape, kVK_CapsLock, kVK_RightOption, kVK_Function, 255] {
+            XCTAssertFalse(ConfirmationShortcuts.canUse(combo(code, optionKey, "Reserved")))
+        }
+    }
+
     func testSavingReopeningSyncAndResetUseOnePhysicalMapping() async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

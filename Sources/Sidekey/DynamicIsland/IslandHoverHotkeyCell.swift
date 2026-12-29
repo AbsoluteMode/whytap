@@ -141,7 +141,8 @@ struct IslandHoverHotkeyHint: View {
     private static let symbols = [
         "Forward Delete": "delete.forward", "Delete": "delete.left", "Space": "space",
         "Page Up": "arrow.up.to.line", "Page Down": "arrow.down.to.line",
-        "Home": "arrow.up.left", "End": "arrow.down.right", "Tab": "arrow.right.to.line"
+        "Home": "arrow.up.left", "End": "arrow.down.right", "Tab": "arrow.right.to.line",
+        "Return": "return", "Enter": "arrow.turn.down.left"
     ]
 
     static func compactKeys(_ contents: [KeycapContent]) -> [KeycapContent] {

@@ -101,15 +101,19 @@ struct IslandCaseProjectDeleteConfirmation: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(IslandCaseProjectRow.deleteConfirmation(name: name, keyCount: keyCount))
-                .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .medium))
-                .foregroundStyle(.white.opacity(0.86))
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .confirmationSurface(radius: 14)
+            VStack(alignment: .leading, spacing: 4) {
+                Label(IslandCaseProjectRow.deleteConfirmation(name: name, keyCount: keyCount), systemImage: "trash")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("This can’t be undone.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .confirmationSurface(radius: 16)
             HStack(spacing: 7) {
                 Button(action: onCancel) {
                     ConfirmationLabel(title: "Cancel", contents: hotkeys.confirmations.decline.contents)

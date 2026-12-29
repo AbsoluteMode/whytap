@@ -125,7 +125,7 @@ struct CaseApprovalView: View {
         return ApprovalCard(heading: longName ? "Case · Delete" : "\(request.appName) · Case",
                             title: Self.deletionTitle(projects), subtitle: "Only on this Mac. This can’t be undone.",
                             detail: detail, pendingCount: pendingCount, reviewLimit: reviewLimit, choices: choices) {
-            Image(systemName: "trash.fill").foregroundStyle(.red)
+            Image(systemName: "trash").foregroundStyle(Color(red: 1, green: 0.83, blue: 0.85))
         } footer: { EmptyView() }
     }
 

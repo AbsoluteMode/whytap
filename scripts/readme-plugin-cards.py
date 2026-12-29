@@ -2,7 +2,7 @@
 """Generate the Plugins examples and grouped, copyable client setups for the README."""
 # WHY: .project-docs/decisions/2026-10-21-app-control-plugin.md
 import html, math, pathlib, re, sys
-from readme_panels import disclosure, emit, label, picture_summary, svg as panel_svg
+from readme_panels import disclosure, emit, ink_picture, label, picture_summary, svg as panel_svg
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 README = REPO / "README.md"
@@ -97,21 +97,21 @@ COMMANDS = {
 HINTS = {
     "Claude Desktop": ("Settings → Developer → Edit Config · Restart Claude after saving",),
     "Codex App": ("<code>$HOME/.codex/config.toml</code> · Skip if you used the CLI",),
-    "Gemini CLI": ("Terminal · Use a trusted folder.",),
-    "Devin CLI": ("Terminal · User scope",),
+    "Gemini CLI": ("Use a trusted folder.",),
+    "Devin CLI": ("User scope",),
     "Windsurf": ("Cascade → MCP → Open MCP config file",),
     "Cursor": ("<code>$HOME/.cursor/mcp.json</code>",),
-    "Cline": ("Terminal · Confirm the prefilled fields.", "Extension → MCP Servers → Configure → Configure MCP Servers"),
+    "Cline": ("Confirm the prefilled fields.", "Extension → MCP Servers → Configure → Configure MCP Servers"),
     "Kiro": ("<code>$HOME/.kiro/settings/mcp.json</code>",),
     "Zed": ("Command palette → <code>zed: open settings file</code>",),
     "Kimi Code": ("<code>$HOME/.kimi-code/mcp.json</code> or <code>$KIMI_CODE_HOME/mcp.json</code>",),
     "Muse Code": ("<code>$HOME/.config/muse/settings.json</code> or <code>$XDG_CONFIG_HOME/muse/settings.json</code>",),
-    "OpenCode": ("v2 · Terminal", "v1 · <code>$HOME/.config/opencode/opencode.json</code> or <code>opencode.jsonc</code>"),
-    "Antigravity": ("Terminal · Shared with the app and IDE.", "Without agy · <code>$HOME/.gemini/config/mcp_config.json</code>"),
-    "Grok Build CLI": ("Terminal · Skip if Whytap is already listed.",),
-    "Hermes Agent": ("Terminal · Choose which tools to enable.",),
-    "Pi": ("Terminal · Run <code>/reload</code> in open sessions.",),
-    "Other MCP clients": ("Local stdio · Name <code>whytap</code> · Full command",),
+    "OpenCode": ("", "<code>$HOME/.config/opencode/opencode.json</code> or <code>opencode.jsonc</code>"),
+    "Antigravity": ("Shared with the app and IDE.", "Without <code>agy</code> · <code>$HOME/.gemini/config/mcp_config.json</code>"),
+    "Grok Build CLI": ("Skip if Whytap is already listed.",),
+    "Hermes Agent": ("Choose which tools to enable.",),
+    "Pi": ("Run <code>/reload</code> in open sessions.",),
+    "Other MCP clients": ("Name <code>whytap</code> · Full command",),
 }
 
 
@@ -232,20 +232,72 @@ def provider_header(provider, names):
     return picture_summary(key, " · ".join((provider, *names)))
 
 
+def install_note():
+    title = "Keep Whytap open."
+    lines = ("Pick your client and copy the snippet.", "Or send it with your client’s name",
+             "to an agent with access to your Mac.")
+    for layout in ("phone", "wide"):
+        phone = layout == "phone"
+        width, height = (320, 110) if phone else (700, 92)
+        x = 43 if phone else 66
+        copy = lines if phone else (lines[0], " ".join(lines[1:]))
+        mark = f"""<g class="ink" transform="translate({20 if phone else 32} 24) scale({.8 if phone else 1})">
+  <rect x="-16" y="-10" width="25" height="30" rx="3" transform="rotate(-10)" class="wash"/>
+  <rect x="-9" y="-15" width="25" height="30" rx="3" class="paper"/>
+  <path d="M-3-6H10M-3-1H7M-3 4H5" class="violet"/>
+  <path d="M13 0Q13 8 21 8Q13 8 13 16Q13 8 5 8Q13 8 13 0Z" class="wash violet"/>
+</g>"""
+        words = [label(x, 24, title, 17 if phone else 19, "title")]
+        words.extend(label(x, 48+i*20, line, 14 if phone else 15) for i, line in enumerate(copy))
+        emit(f"setup-mcp-note-{layout}", panel_svg(width, height, mark + "\n".join(words)))
+    return ink_picture("setup-mcp-note-wide", " ".join((title, *lines)), "100%",
+                       ((", ".join(COMPACT), "setup-mcp-note-phone", "100%"),))
+
+
+def paste_labels():
+    # Fixed-size ink labels let the native client names and selectable paths
+    # wrap independently, without a separate image for each client and width.
+    marks = {
+        "Terminal": '<rect x="1" y="5" width="22" height="17" rx="3" class="wash"/>'
+                    '<path d="M6 10L10 13.5 6 17M13 17H18" class="violet" stroke-width="1.6"/>',
+        "Settings": '<path class="wash" d="M4 3H15L21 9V24H4Z"/>'
+                    '<path d="M15 3V9H21M8 13H17M8 17H14" class="violet"/>',
+        "Local stdio": '<path class="wash" d="M5 9H19V12A7 7 0 0 1 5 12Z"/>'
+                       '<path d="M9 4V9M15 4V9M12 19V24M8 12H16" class="violet"/>',
+    }
+    tags = {}
+    for title, mark in marks.items():
+        slug = "setup-mcp-in-" + title.lower().replace(" ", "-")
+        emit(slug, panel_svg(114, 28, f"""<g class="ink">{mark}</g>
+<text x="31" y="19" font-size="15" fill="var(--accent)"
+      style="font-family:Georgia,'Times New Roman',serif;font-style:italic">{title}</text>
+<path d="M111 5V23" stroke="var(--line)"/>"""))
+        tags[title] = ink_picture(slug, title, 114)
+    return tags
+
+
 def client_directory():
     blocks = client_blocks()
+    tags = paste_labels()
     rows = []
     for provider, names in GROUPS:
         content = []
         for name in names:
-            hints = HINTS.get(name, ("Terminal",))
+            hints = HINTS.get(name, ("",))
             if len(hints) != len(blocks[name]):
                 raise ValueError(f"Missing paste destination for {name}")
-            for index, (hint, block) in enumerate(zip(hints, blocks[name])):
-                if block.startswith(("```json", "```toml")):
-                    hint += " · Merge with existing settings"
-                title = "" if index else f"<b>{html.escape(name)}</b> &nbsp; "
-                content += [f'<p>{title}<sub>{hint}</sub></p>', block]
+            for hint, block in zip(hints, blocks[name]):
+                settings = block.startswith(("```json", "```toml"))
+                target = "Settings" if settings else "Local stdio" if name == "Other MCP clients" else "Terminal"
+                title = name
+                if name == "OpenCode":
+                    title += " v1" if settings else " v2"
+                heading = f'{tags[target]} &nbsp;<b>{html.escape(title)}</b>'
+                if settings:
+                    heading += " &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em>"
+                if hint:
+                    heading += f"<br>{hint}" if settings else f"<br><em>{hint}</em>"
+                content += [f"<p>{heading}</p>", block]
         # Independent rows avoid shifting a later header when a previous
         # snippet closes. Each code fence gets GitHub's own copy action.
         header = provider_header(provider, names)
@@ -280,7 +332,7 @@ def section():
         "",
         "## Installation",
         "",
-        '<sub>Keep Whytap open. You can send the snippet and client name to an agent with access to your Mac.</sub>',
+        install_note(),
         "",
         client_directory(),
         "",

@@ -170,6 +170,40 @@ def emit(name, content, directory=ROOT / ART):
         path.write_text(content)
 
 
+def ink_picture(name, alt, width=None, sizes=()):
+    """Use separate image cache entries so WebKit repaints transparent text on theme changes."""
+    def width_attr(value):
+        return f' width="{value}"' if value else ""
+
+    sources = []
+    for media, asset, size in (*sizes, ("", name, width)):
+        queries = media.split(", ") if media else ()
+        dark = ", ".join(f"{q} and (prefers-color-scheme: dark)" for q in queries)
+        dark = dark or "(prefers-color-scheme: dark)"
+        attr = width_attr(size)
+        sources.append(f'<source media="{dark}" srcset="{ART}/{asset}.svg?theme=dark"{attr}>')
+        if media:
+            sources.append(f'<source media="{media}" srcset="{ART}/{asset}.svg"{attr}>')
+    return (f'<picture>{"".join(sources)}<img src="{ART}/{name}.svg" alt="{escape(alt)}"'
+            f'{width_attr(width)} align="absmiddle"></picture>')
+
+
+def ink_row(items):
+    """Keep each caption independently clickable and fit the row on phones."""
+    total = sum(width + 20 for _, _, _, width in items)
+    links = []
+    for name, url, title, width in items:
+        asset = f"link-{name}"
+        emit(asset, svg(width+20, 35, ink_link(10, 21, title, width, 16)))
+        # GitHub narrows the content column to 254 px at a 320 px viewport.
+        narrow = int((width+20) * 252 / total)
+        small = min(width+20, int((width+20) * 302 / total))
+        picture = ink_picture(asset, title, sizes=(("(max-width: 369px)", asset, narrow),
+                                                  ("(max-width: 449px)", asset, small)))
+        links.append(f'<a href="{escape(url)}">{picture}</a>')
+    return "".join(links)
+
+
 def disclosure(key, title, detail, *, phone_labels=None):
     name = f"panel-{key}"
     emit(f"{name}-wide", bar(key, title, detail, compact=False))
@@ -207,12 +241,66 @@ def usage():
 
 
 def star():
-    return svg(32, 24, """
-<g class="ink" transform="translate(15 12) rotate(-11)">
+    return svg(322, 34, """
+<g class="ink" transform="translate(15 16) rotate(-11)">
   <path class="wash" d="M0-10 3-3 10-3 5 2 6 9 0 5-6 9-5 2-10-3-3-3Z"/>
   <path class="violet" stroke-width=".75" d="M0 0V-9M0 0-6 8M0 0 6 8M0 0-9-3M0 0 9-3"/>
   <path class="violet" d="M10-8H14M12-10V-6M-13 3H-10M-11.5 1.5V4.5"/>
-</g>""")
+</g>
+<text x="36" y="22" font-size="14" class="note"><tspan class="title">Star this repo</tspan> to help others find Whytap.</text>""")
+
+
+def header_notes():
+    info = "macOS 14.2+ · Apple Silicon & Intel · Notarized"
+    emit("platform", svg(375, 33, f"""
+<g class="ink" transform="translate(3 6)">
+  <rect x="2" y="1" width="22" height="15" rx="2" class="wash"/>
+  <path d="M2 16L0 19Q0 20 2 20H24Q26 20 26 19L24 16Z"/>
+  <path class="violet" d="M10 17H16M5 4H7"/>
+</g>
+{label(38, 21, "macOS 14.2+", 14, "title")}
+{label(135, 21, "Apple Silicon & Intel", 14)}
+<g class="ink violet" transform="translate(282 16)">
+  <circle r="8.5" class="wash"/><path d="M-4 0L-1 3L4-3" stroke-width="1.65"/>
+</g>
+{ink_link(299, 21, "Notarized", 72, 16)}"""))
+    emit("star", star())
+    links = ink_row((
+        ("brew", "#get-started", "Homebrew", 80),
+        ("help", "https://whytap.ai/help/", "Help", 34),
+        ("privacy", "docs/privacy.md", "Privacy", 56),
+        ("license", "LICENSE", "Apache 2.0", 80),
+    ))
+    return f'''<p align="center">
+  <a href="docs/install.md#download-and-open">{ink_picture("platform", info)}</a><br>
+  {links}
+</p>
+
+<p align="center">{ink_picture("star", "Star this repo to help others find Whytap.")}</p>'''
+
+
+def license_notes():
+    from readme_examples import linked_note
+
+    current = linked_note("terms-current", "LICENSE", "book", "Apache 2.0", 95, (
+        "Whytap’s open-source core covers the",
+        "code in this repository. It excludes",
+        "third-party material and separately",
+        "distributed modules.",
+    ), "Since 2.3.1")
+    earlier = linked_note("terms-original", "docs/licenses/Whytap-through-2.3.0.txt", "timeglass",
+                          "Original terms", 126, (
+        "Earlier releases keep their original",
+        "terms. Material carried forward from",
+        "those releases is also available under",
+        "those terms.",
+    ), "Through 2.3.0")
+    links = ink_row((
+        ("notice", "NOTICE", "NOTICE", 61),
+        ("third-party", "THIRD_PARTY_LICENSES.md", "Third-party licenses", 145),
+        ("trademarks", "TRADEMARK.md", "Trademarks", 89),
+    ))
+    return f'<p align="center">{current}{earlier}</p>\n\n<p align="center">{links}</p>'
 
 
 SIGNOFF = ("I hope Whytap makes", "your workday better <3")
@@ -282,17 +370,17 @@ def horizon(compact=False):
 
 
 if __name__ == "__main__":
-    emit("star", star())
     emit("horizon-wide", horizon())
     emit("horizon-phone", horizon(compact=True))
     license_bar = disclosure("license", "Apache 2.0", "Whytap core since 2.3.1")
     path = ROOT / "README.md"
     text = path.read_text()
-    start = text.index("<summary>", text.index("## License\n"))
-    end = text.index("</summary>", start) + len("</summary>")
-    if text.startswith("\n<p></p>", end):
-        end += len("\n<p></p>")
-    updated = text[:start] + license_bar + text[end:]
+    start = text.index("</p>", text.index(f"{ART}/author.svg")) + len("</p>")
+    end = text.index("## Get started\n", start)
+    updated = text[:start] + "\n\n" + header_notes() + "\n\n" + text[end:]
+    start = updated.index("<summary>", updated.index("## License\n"))
+    end = updated.index("</details>", start)
+    updated = updated[:start] + license_bar + "\n\n" + license_notes() + "\n\n" + updated[end:]
     footer = f"""<p align="center"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="{ART}/horizon-phone.svg">
   <img src="{ART}/horizon-wide.svg" alt="{escape(' '.join(SIGNOFF))}" width="100%">
@@ -303,6 +391,6 @@ if __name__ == "__main__":
     updated = updated[:start] + footer + updated[end:]
     if "--check" in sys.argv:
         if updated != text:
-            raise SystemExit("The license or footer is stale. Run python3 scripts/readme_panels.py.")
+            raise SystemExit("The header, license or footer is stale. Run python3 scripts/readme_panels.py.")
     else:
         path.write_text(updated)

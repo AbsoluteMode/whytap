@@ -4,7 +4,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from readme_ink_art import illustration
-from readme_panels import ink_link
+from readme_panels import emit, ink_link, ink_picture
 
 # Inline only the seven drawings each GitHub image needs. A README image can't
 # depend on external <use> references, fonts, scripts or the page's theme CSS.
@@ -68,6 +68,29 @@ def drawing(key, x, y, w, h, *, hero=False):
 
 def text(x, y, value, size, style=""):
     return f'<text class="{style}" x="{x}" y="{y}" font-size="{size}">{escape(value)}</text>'
+
+
+def linked_note(key, href, symbol, title, title_width, lines, period=""):
+    """Give each half its own GitHub link. Stack the pair in narrow columns."""
+    w, h = (340, 163) if period else (340, 80)
+    mark = drawing(symbol, 13, 12 if period else 15, 44 if period else 50,
+                   44 if period else 50, hero=symbol == "agent")
+    x, y = (66, 39) if period else (76, 31)
+    parts = [mark, ink_link(x, y, title, title_width, 19)]
+    if period:
+        parts.append(f'<text x="325" y="38" class="intro" font-size="13" text-anchor="end">{escape(period)}</text>')
+    for index, line in enumerate(lines):
+        parts.append(text(16 if period else x, (78 if period else 62)+index*22, line, 15, "intro"))
+    emit(key, f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"
+     stroke-linecap="round" stroke-linejoin="round">
+{STYLE}
+{''.join(parts)}
+</svg>
+''')
+    alt = ". ".join(filter(None, (title, period, " ".join(lines))))
+    narrow = "(max-width: 639px), (min-width: 768px) and (max-width: 903px)"
+    picture = ink_picture(key, alt, "49.5%", ((narrow, key, "100%"),))
+    return f'<a href="{escape(href)}">{picture}</a>'
 
 
 def balanced(value, count):

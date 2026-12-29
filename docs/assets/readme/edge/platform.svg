@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="375" height="33" viewBox="0 0 375 33">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+       --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
+       --title:#1f2328;--body:#555e6d}
+  @media (prefers-color-scheme:dark) {
+    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}
+  }
+  .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .violet {stroke:var(--accent)}
+  .wash {fill:var(--wash)}
+  .paper {fill:var(--bg)}
+  .title {fill:var(--title);font-weight:600;letter-spacing:-.35px}
+  .note {fill:var(--body);letter-spacing:-.1px}
+</style>
+
+<g class="ink" transform="translate(3 6)">
+  <rect x="2" y="1" width="22" height="15" rx="2" class="wash"/>
+  <path d="M2 16L0 19Q0 20 2 20H24Q26 20 26 19L24 16Z"/>
+  <path class="violet" d="M10 17H16M5 4H7"/>
+</g>
+<text x="38" y="21" font-size="14" text-anchor="start" class="title">macOS 14.2+</text>
+<text x="135" y="21" font-size="14" text-anchor="start" class="note">Apple Silicon &amp; Intel</text>
+<g class="ink violet" transform="translate(282 16)">
+  <circle r="8.5" class="wash"/><path d="M-4 0L-1 3L4-3" stroke-width="1.65"/>
+</g>
+<g transform="translate(299 21)">
+  <text class="action" font-size="16" textLength="72" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Notarized</text>
+  <path transform="translate(-1 6) scale(0.72 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
+</svg>

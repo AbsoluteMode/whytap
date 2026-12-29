@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <sub><b>macOS 14.2+</b> · Apple Silicon &amp; Intel · <a href="docs/install.md#download-and-open">Notarized</a></sub><br>
-  <sub><a href="#get-started">Homebrew</a> · <a href="https://whytap.ai/help/"><b>Help</b></a> · <a href="docs/privacy.md">Privacy</a> · <a href="LICENSE">Apache&nbsp;2.0</a></sub>
+  <a href="docs/install.md#download-and-open"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/platform.svg?theme=dark"><img src="docs/assets/readme/edge/platform.svg" alt="macOS 14.2+ · Apple Silicon &amp; Intel · Notarized" align="absmiddle"></picture></a><br>
+  <a href="#get-started"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-brew.svg?theme=dark" width="76"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-brew.svg" width="76"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-brew.svg?theme=dark" width="91"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-brew.svg" width="91"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-brew.svg?theme=dark"><img src="docs/assets/readme/edge/link-brew.svg" alt="Homebrew" align="absmiddle"></picture></a><a href="https://whytap.ai/help/"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-help.svg?theme=dark" width="41"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-help.svg" width="41"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-help.svg?theme=dark" width="49"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-help.svg" width="49"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-help.svg?theme=dark"><img src="docs/assets/readme/edge/link-help.svg" alt="Help" align="absmiddle"></picture></a><a href="docs/privacy.md"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-privacy.svg?theme=dark" width="58"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-privacy.svg" width="58"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-privacy.svg?theme=dark" width="69"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-privacy.svg" width="69"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-privacy.svg?theme=dark"><img src="docs/assets/readme/edge/link-privacy.svg" alt="Privacy" align="absmiddle"></picture></a><a href="LICENSE"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-license.svg?theme=dark" width="76"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-license.svg" width="76"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-license.svg?theme=dark" width="91"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-license.svg" width="91"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-license.svg?theme=dark"><img src="docs/assets/readme/edge/link-license.svg" alt="Apache 2.0" align="absmiddle"></picture></a>
 </p>
 
-<p align="center"><picture><img src="docs/assets/readme/edge/star.svg" alt="" width="29" align="absmiddle"></picture> <sub><b>Star this repo</b> to help others find Whytap.</sub></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/star.svg?theme=dark"><img src="docs/assets/readme/edge/star.svg" alt="Star this repo to help others find Whytap." align="absmiddle"></picture></p>
 
 ## Get started
 
@@ -388,7 +388,7 @@ brew install absolutemode/tap/whytap
 
 ## Installation
 
-<sub>Keep Whytap open. You can send the snippet and client name to an agent with access to your Mac.</sub>
+<picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-note-phone.svg?theme=dark" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/setup-mcp-note-phone.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-note-wide.svg?theme=dark" width="100%"><img src="docs/assets/readme/edge/setup-mcp-note-wide.svg" alt="Keep Whytap open. Pick your client and copy the snippet. Or send it with your client’s name to an agent with access to your Mac." width="100%" align="absmiddle"></picture>
 
 <details>
 <summary><picture>
@@ -403,13 +403,13 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<p><b>Claude Code</b> &nbsp; <sub>Terminal</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Claude Code</b></p>
 
 ```bash
 claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><b>Claude Desktop</b> &nbsp; <sub>Settings → Developer → Edit Config · Restart Claude after saving · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Claude Desktop</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br>Settings → Developer → Edit Config · Restart Claude after saving</p>
 
 ```json
 {
@@ -437,13 +437,13 @@ claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/
 </picture></summary>
 <p></p>
 
-<p><b>Codex CLI</b> &nbsp; <sub>Terminal</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Codex CLI</b></p>
 
 ```bash
 codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><b>Codex App</b> &nbsp; <sub><code>$HOME/.codex/config.toml</code> · Skip if you used the CLI · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Codex App</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br><code>$HOME/.codex/config.toml</code> · Skip if you used the CLI</p>
 
 ```toml
 [mcp_servers.whytap]
@@ -466,19 +466,19 @@ args = ["mcp"]
 </picture></summary>
 <p></p>
 
-<p><b>Gemini CLI</b> &nbsp; <sub>Terminal · Use a trusted folder.</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Gemini CLI</b><br><em>Use a trusted folder.</em></p>
 
 ```sh
 gemini mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><b>Antigravity</b> &nbsp; <sub>Terminal · Shared with the app and IDE.</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Antigravity</b><br><em>Shared with the app and IDE.</em></p>
 
 ```sh
 agy mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><sub>Without agy · <code>$HOME/.gemini/config/mcp_config.json</code> · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Antigravity</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br>Without <code>agy</code> · <code>$HOME/.gemini/config/mcp_config.json</code></p>
 
 ```json
 {
@@ -506,13 +506,13 @@ agy mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 </picture></summary>
 <p></p>
 
-<p><b>Copilot CLI</b> &nbsp; <sub>Terminal</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Copilot CLI</b></p>
 
 ```sh
 copilot mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><b>VS Code</b> &nbsp; <sub>Terminal</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>VS Code</b></p>
 
 ```sh
 code --add-mcp '{"name":"whytap","type":"stdio","command":"/Applications/Whytap.app/Contents/Helpers/whytap","args":["mcp"]}'
@@ -533,13 +533,13 @@ code --add-mcp '{"name":"whytap","type":"stdio","command":"/Applications/Whytap.
 </picture></summary>
 <p></p>
 
-<p><b>Devin CLI</b> &nbsp; <sub>Terminal · User scope</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Devin CLI</b><br><em>User scope</em></p>
 
 ```sh
 devin mcp add -s user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><b>Windsurf</b> &nbsp; <sub>Cascade → MCP → Open MCP config file · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Windsurf</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br>Cascade → MCP → Open MCP config file</p>
 
 ```json
 {
@@ -567,7 +567,7 @@ devin mcp add -s user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap
 </picture></summary>
 <p></p>
 
-<p><b>Cursor</b> &nbsp; <sub><code>$HOME/.cursor/mcp.json</code> · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Cursor</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br><code>$HOME/.cursor/mcp.json</code></p>
 
 ```json
 {
@@ -580,13 +580,13 @@ devin mcp add -s user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap
 }
 ```
 
-<p><b>Cline</b> &nbsp; <sub>Terminal · Confirm the prefilled fields.</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Cline</b><br><em>Confirm the prefilled fields.</em></p>
 
 ```sh
 cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><sub>Extension → MCP Servers → Configure → Configure MCP Servers · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Cline</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br>Extension → MCP Servers → Configure → Configure MCP Servers</p>
 
 ```json
 {
@@ -599,7 +599,7 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 }
 ```
 
-<p><b>Kiro</b> &nbsp; <sub><code>$HOME/.kiro/settings/mcp.json</code> · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Kiro</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br><code>$HOME/.kiro/settings/mcp.json</code></p>
 
 ```json
 {
@@ -612,7 +612,7 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 }
 ```
 
-<p><b>Zed</b> &nbsp; <sub>Command palette → <code>zed: open settings file</code> · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Zed</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br>Command palette → <code>zed: open settings file</code></p>
 
 ```json
 {
@@ -641,7 +641,7 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 </picture></summary>
 <p></p>
 
-<p><b>Kimi Code</b> &nbsp; <sub><code>$HOME/.kimi-code/mcp.json</code> or <code>$KIMI_CODE_HOME/mcp.json</code> · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Kimi Code</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br><code>$HOME/.kimi-code/mcp.json</code> or <code>$KIMI_CODE_HOME/mcp.json</code></p>
 
 ```json
 {
@@ -654,7 +654,7 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 }
 ```
 
-<p><b>Muse Code</b> &nbsp; <sub><code>$HOME/.config/muse/settings.json</code> or <code>$XDG_CONFIG_HOME/muse/settings.json</code> · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>Muse Code</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br><code>$HOME/.config/muse/settings.json</code> or <code>$XDG_CONFIG_HOME/muse/settings.json</code></p>
 
 ```json
 {
@@ -668,13 +668,13 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 }
 ```
 
-<p><b>OpenCode</b> &nbsp; <sub>v2 · Terminal</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>OpenCode v2</b></p>
 
 ```sh
 opencode mcp add whytap --global -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><sub>v1 · <code>$HOME/.config/opencode/opencode.json</code> or <code>opencode.jsonc</code> · Merge with existing settings</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-settings.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-settings.svg" alt="Settings" width="114" align="absmiddle"></picture> &nbsp;<b>OpenCode v1</b> &ensp;<em>Merge&nbsp;with&nbsp;existing&nbsp;settings</em><br><code>$HOME/.config/opencode/opencode.json</code> or <code>opencode.jsonc</code></p>
 
 ```json
 {
@@ -688,7 +688,7 @@ opencode mcp add whytap --global -- /Applications/Whytap.app/Contents/Helpers/wh
 }
 ```
 
-<p><b>Qwen Code</b> &nbsp; <sub>Terminal</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Qwen Code</b></p>
 
 ```sh
 qwen mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whytap mcp
@@ -709,25 +709,25 @@ qwen mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whyta
 </picture></summary>
 <p></p>
 
-<p><b>Factory Droid</b> &nbsp; <sub>Terminal</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Factory Droid</b></p>
 
 ```sh
 droid mcp add whytap "/Applications/Whytap.app/Contents/Helpers/whytap mcp" --type stdio
 ```
 
-<p><b>Grok Build CLI</b> &nbsp; <sub>Terminal · Skip if Whytap is already listed.</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Grok Build CLI</b><br><em>Skip if Whytap is already listed.</em></p>
 
 ```sh
 grok mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><b>Hermes Agent</b> &nbsp; <sub>Terminal · Choose which tools to enable.</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Hermes Agent</b><br><em>Choose which tools to enable.</em></p>
 
 ```sh
 hermes mcp add whytap --command /Applications/Whytap.app/Contents/Helpers/whytap --args mcp
 ```
 
-<p><b>Pi</b> &nbsp; <sub>Terminal · Run <code>/reload</code> in open sessions.</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-terminal.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-terminal.svg" alt="Terminal" width="114" align="absmiddle"></picture> &nbsp;<b>Pi</b><br><em>Run <code>/reload</code> in open sessions.</em></p>
 
 ```sh
 pi mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
@@ -748,7 +748,7 @@ pi mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 </picture></summary>
 <p></p>
 
-<p><b>Other MCP clients</b> &nbsp; <sub>Local stdio · Name <code>whytap</code> · Full command</sub></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-mcp-in-local-stdio.svg?theme=dark" width="114"><img src="docs/assets/readme/edge/setup-mcp-in-local-stdio.svg" alt="Local stdio" width="114" align="absmiddle"></picture> &nbsp;<b>Other MCP clients</b><br><em>Name <code>whytap</code> · Full command</em></p>
 
 ```sh
 /Applications/Whytap.app/Contents/Helpers/whytap mcp
@@ -805,7 +805,7 @@ pi mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 </picture></summary>
 <p></p>
 
-The [built-in Agent](docs/agent.md#connect) now uses your chosen model. Connect Codex via the [plugin](#plugins).
+<p align="center"><a href="docs/agent.md#connect"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/archive-agent.svg?theme=dark" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/archive-agent.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/archive-agent.svg?theme=dark" width="49.5%"><img src="docs/assets/readme/edge/archive-agent.svg" alt="Built-in Agent. Now uses your chosen model." width="49.5%" align="absmiddle"></picture></a><a href="#plugins"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/archive-codex.svg?theme=dark" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/archive-codex.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/archive-codex.svg?theme=dark" width="49.5%"><img src="docs/assets/readme/edge/archive-codex.svg" alt="Codex plugin. Connect Codex to Whytap." width="49.5%" align="absmiddle"></picture></a></p>
 
 <p align="center"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-phone-dark.svg" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/free-api-setup-phone-light.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-setup-wide-light.svg"><img alt="Setup archive. Keys: ElevenLabs, OpenAI. Drop Fast: Scribe v3 Live; Drop Smart: Scribe v3 Live + GPT-6.2 Sol; Meetings: Scribe v3 + GPT-6.2 Sol; Agent: Scribe v3 Live + Codex; Google: Scribe v3 Live; Translation: GPT-6.2 Sol; Subtitles: gpt-realtime-translate (speech and translation in one model). Last checked December 17, 2026." src="docs/assets/readme/free-api-setup-wide-dark.svg" width="100%"></picture></p>
 
@@ -826,13 +826,9 @@ The [built-in Agent](docs/agent.md#connect) now uses your chosen model. Connect 
 </picture></summary>
 <p></p>
 
-**[Apache 2.0](LICENSE) · Since 2.3.1**<br>
-Whytap’s open-source core covers the code in this repository. It excludes third-party material and separately distributed modules.
+<p align="center"><a href="LICENSE"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/terms-current.svg?theme=dark" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/terms-current.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/terms-current.svg?theme=dark" width="49.5%"><img src="docs/assets/readme/edge/terms-current.svg" alt="Apache 2.0. Since 2.3.1. Whytap’s open-source core covers the code in this repository. It excludes third-party material and separately distributed modules." width="49.5%" align="absmiddle"></picture></a><a href="docs/licenses/Whytap-through-2.3.0.txt"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/terms-original.svg?theme=dark" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/terms-original.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/terms-original.svg?theme=dark" width="49.5%"><img src="docs/assets/readme/edge/terms-original.svg" alt="Original terms. Through 2.3.0. Earlier releases keep their original terms. Material carried forward from those releases is also available under those terms." width="49.5%" align="absmiddle"></picture></a></p>
 
-**[Original terms](docs/licenses/Whytap-through-2.3.0.txt) · Through 2.3.0**<br>
-Earlier releases keep their original terms. Material carried forward from those releases is also available under those terms.
-
-<p align="center"><a href="NOTICE">NOTICE</a> &nbsp;·&nbsp; <a href="THIRD_PARTY_LICENSES.md">Third-party licenses</a> &nbsp;·&nbsp; <a href="TRADEMARK.md">Trademarks</a></p>
+<p align="center"><a href="NOTICE"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-notice.svg?theme=dark" width="57"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-notice.svg" width="57"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-notice.svg?theme=dark" width="68"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-notice.svg" width="68"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-notice.svg?theme=dark"><img src="docs/assets/readme/edge/link-notice.svg" alt="NOTICE" align="absmiddle"></picture></a><a href="THIRD_PARTY_LICENSES.md"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-third-party.svg?theme=dark" width="117"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-third-party.svg" width="117"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-third-party.svg?theme=dark" width="140"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-third-party.svg" width="140"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-third-party.svg?theme=dark"><img src="docs/assets/readme/edge/link-third-party.svg" alt="Third-party licenses" align="absmiddle"></picture></a><a href="TRADEMARK.md"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-trademarks.svg?theme=dark" width="77"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-trademarks.svg" width="77"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-trademarks.svg?theme=dark" width="92"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-trademarks.svg" width="92"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-trademarks.svg?theme=dark"><img src="docs/assets/readme/edge/link-trademarks.svg" alt="Trademarks" align="absmiddle"></picture></a></p>
 
 </details>
 
@@ -842,4 +838,4 @@ Earlier releases keep their original terms. Material carried forward from those 
 </picture></p>
 
 <!-- Related projects -->
-<p align="center"><sub><a href="https://github.com/AbsoluteMode/session-recall">Session Recall</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/flora">flora</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/harness-link">Harness Link</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/whycode">whycode</a></sub></p>
+<p align="center"><a href="https://github.com/AbsoluteMode/session-recall"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-session-recall.svg?theme=dark" width="80"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-session-recall.svg" width="80"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-session-recall.svg?theme=dark" width="96"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-session-recall.svg" width="96"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-session-recall.svg?theme=dark"><img src="docs/assets/readme/edge/link-session-recall.svg" alt="Session Recall" align="absmiddle"></picture></a><a href="https://github.com/AbsoluteMode/flora"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-flora.svg?theme=dark" width="36"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-flora.svg" width="36"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-flora.svg?theme=dark" width="44"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-flora.svg" width="44"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-flora.svg?theme=dark"><img src="docs/assets/readme/edge/link-flora.svg" alt="flora" align="absmiddle"></picture></a><a href="https://github.com/AbsoluteMode/harness-link"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-harness-link.svg?theme=dark" width="78"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-harness-link.svg" width="78"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-harness-link.svg?theme=dark" width="93"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-harness-link.svg" width="93"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-harness-link.svg?theme=dark"><img src="docs/assets/readme/edge/link-harness-link.svg" alt="Harness Link" align="absmiddle"></picture></a><a href="https://github.com/AbsoluteMode/whycode"><picture><source media="(max-width: 369px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-whycode.svg?theme=dark" width="56"><source media="(max-width: 369px)" srcset="docs/assets/readme/edge/link-whycode.svg" width="56"><source media="(max-width: 449px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-whycode.svg?theme=dark" width="67"><source media="(max-width: 449px)" srcset="docs/assets/readme/edge/link-whycode.svg" width="67"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/link-whycode.svg?theme=dark"><img src="docs/assets/readme/edge/link-whycode.svg" alt="whycode" align="absmiddle"></picture></a></p>

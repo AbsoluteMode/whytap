@@ -333,6 +333,7 @@ def plan_html(o):
 
 
 def section():
+    from readme_examples import linked_note
     from readme_panels import disclosure, emit, usage
 
     rows = [o for o in offers() if o["access"] == "noCard"]
@@ -351,6 +352,10 @@ def section():
         alt = f"{o['provider']}: {o['allowance']} {o['cadence']} ({CATEGORY[o['category']]})"
         cards.append(f'<a href="{o["url"]}">' + responsive(slug, alt, "32.5%", compact_suffix="") + "</a>")
     plans = [plan_html(o) for o in paid_plans()]
+    agent = linked_note("archive-agent", "docs/agent.md#connect", "agent", "Built-in Agent", 120,
+                        ("Now uses your chosen model.",))
+    codex = linked_note("archive-codex", "#plugins", "plug", "Codex plugin", 111,
+                        ("Connect Codex to Whytap.",))
     for lay in WIDTH:
         for t in THEMES:
             emit(f"free-api-summary-{lay}-{t}", banner(t, lay, newest), OUT)
@@ -382,8 +387,7 @@ def section():
         "<details>",
         disclosure("archive", "Setup archive", display(SETUP_CHECKED)),
         "",
-        "The [built-in Agent](docs/agent.md#connect) now uses your chosen model. "
-        "Connect Codex via the [plugin](#plugins).",
+        f'<p align="center">{agent}{codex}</p>',
         "",
         f"<p align=\"center\">{responsive('setup', setup_alt(), '100%')}</p>",
         "",

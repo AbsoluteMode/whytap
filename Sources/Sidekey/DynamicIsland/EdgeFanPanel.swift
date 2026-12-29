@@ -1116,7 +1116,7 @@ private struct EdgeFanControl: View {
         }
         .opacity(indicator ? 1 : disabled && !showLight ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(reduceMotion ? 1 : lifted ? 1.035 : center && down ? 0.96 : 1)
-        .shadow(color: .black.opacity(showLight ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
+        .shadow(color: .black.opacity(center && !closeOnly ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
         .position(x: rect.midX, y: layout.size.height - rect.midY)
         .zIndex(lifted ? 2 : 0)

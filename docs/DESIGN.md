@@ -119,6 +119,7 @@ backgrounds. The strip brightens on hover without casting a glow beyond
 the outline. The menu bar and a visible Dock keep their space. The center
 can approach to within 24 pt of each corner. The tools turn inward.
 After 110 ms of hover the stroke opens into the standard 48 pt Whytap ring.
+The ring sits flush against the display edge without a drop shadow.
 The pointer target extends 17 pt into the display and stays active through
 the movement. The ring center stays clear until a command is active.
 Each glass button is 32 pt high and fits the title, icon and available

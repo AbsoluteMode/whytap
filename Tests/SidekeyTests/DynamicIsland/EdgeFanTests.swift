@@ -317,6 +317,31 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
+    func testExpandedRingLeavesTheDesktopClearOnHover() throws {
+        let area = CGRect(x: 0, y: 0, width: 260, height: 180)
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+        let state = AppState()
+        for side in sides {
+            let model = EdgeFanModel()
+            model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5), slots: [], in: area)
+            model.expanded = true
+            model.hovered = .orb
+            let view = EdgeFanView(model: model, flow: flow, meeting: state)
+            let size = model.layout.size
+            let name = "ring-\(side.rawValue).png"
+            let image = try FeaturesFixture.render(view, size: size, dark: false,
+                to: FeaturesFixture.renderDirectory?.appendingPathComponent(name), settle: 0.08)
+            let ring = model.layout.rect(.orb, open: true)
+            let scale = CGFloat(image.pixelsWide) / size.width
+            func alpha(_ x: CGFloat, _ y: CGFloat) throws -> CGFloat {
+                try XCTUnwrap(image.colorAt(x: Int(x * scale), y: Int((size.height - y) * scale)), name).alphaComponent
+            }
+            XCTAssertGreaterThan(try alpha(ring.midX, ring.midY), 0.9, name)
+            // Inside the button's bounding box but outside the circular face.
+            XCTAssertLessThan(try alpha(ring.minX + 4, ring.maxY - 4), 0.01, name)
+        }
+    }
+
     func testReviewKeepsThePassiveOrbOpaqueAndInTheInputRing() throws {
         let work = CGRect(x: 0, y: 0, width: 260, height: 156)
         let state = AppState()

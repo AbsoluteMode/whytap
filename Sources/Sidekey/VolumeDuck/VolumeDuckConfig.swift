@@ -1,8 +1,7 @@
 import Foundation
 
 /// UserDefaults-backed toggle for lowering the system output volume while the
-/// user records voice (Drop / agent). Default ON (missing key = enabled),
-/// mirroring `NowPlayingConfig`.
+/// user records voice (Drop / agent). Enabled by default.
 @MainActor
 final class VolumeDuckConfig {
     /// `UserDefaults` key. Centralised so

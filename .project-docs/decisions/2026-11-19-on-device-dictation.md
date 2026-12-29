@@ -91,8 +91,10 @@ through Core ML with no further dependency.
 
 - An independent review of the first commit found eight defects, fixed in
   the second: a take past the engine's 20 MB turn buffer (about 11 minutes)
-  was pasted cut short, so the session keeps its own copy of the stream; live
-  text counted a scrolled window as new text, which held Drop auto-stop
+  was pasted cut short, so the session originally kept a separate copy
+  of the entire stream. The current [capture path](../../docs/architecture.md)
+  shares the contiguous prefix with recovery and retains the full stream
+  independently once the engine rejects a packet. Live text counted a scrolled window as new text, which held Drop auto-stop
   through a pause, so only a changed ending counts; idle eviction or Remove
   could unload the model under a decode, so decodes hold the model
   (`acquire`/`release`); a download finishing replaced another provider's

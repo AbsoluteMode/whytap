@@ -100,6 +100,10 @@ final class CarbonHotkeyMonitor {
     /// The approval card's Yes and No, registered only while it is shown.
     static let agentAcceptHotKeyID: UInt32 = 21
     static let agentDeclineHotKeyID: UInt32 = 22
+    static let openEdgeHotKeyID: UInt32 = 23
+    /// Adaptive Dictation's Yes and No, registered only while it asks.
+    static let adaptiveYesHotKeyID: UInt32 = 24
+    static let adaptiveNoHotKeyID: UInt32 = 25
 
     /// kVK_Escape from Carbon HIToolbox/Events.h. Consumed by
     /// `EscapeCloseEventMonitor`'s bare-Escape predicate.
@@ -120,9 +124,10 @@ final class CarbonHotkeyMonitor {
     private let dispatchOnMain: DispatchFn
     private let shouldSuppress: SuppressionGate?
 
+    private var openEdgeHeld = false
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
-    private var recordingOwnsPress = false
+    private var recordingReceiver: HotkeyRecordingCapture.Receiver?
 
     convenience init(
         onHotkey: @escaping Callback,
@@ -284,6 +289,7 @@ final class CarbonHotkeyMonitor {
     }
 
     func stop() {
+        recordingReceiver = nil
         if let hotKeyRef = self.hotKeyRef {
             _ = unregisterHotKey(hotKeyRef)
             self.hotKeyRef = nil
@@ -292,6 +298,7 @@ final class CarbonHotkeyMonitor {
             _ = removeHandler(handlerRef)
             self.handlerRef = nil
         }
+        openEdgeHeld = false
         os_log("tap_unregistered", log: Self.log, type: .info)
     }
 
@@ -304,8 +311,14 @@ final class CarbonHotkeyMonitor {
     /// coordinator's `isMeetingRecording` flag so Option+/ cannot start
     /// dictation while a meeting recorder owns the mic.
     func handleHotKeyEvent() {
-        recordingOwnsPress = HotkeyRecordingCapture.redirect(code: keyCode, modifiers: modifiers, down: true)
-        guard !recordingOwnsPress else { return }
+        guard recordingReceiver == nil else { return }
+        if let receive = HotkeyRecordingCapture.receiver {
+            recordingReceiver = receive
+            MainActor.assumeIsolated { receive(keyCode, modifiers, true) }
+            return
+        }
+        guard let generation = HotkeyRecordingCapture.actionGeneration else { return }
+        HotkeyFlags.noteConsumedChord()
         // The key arrived, so the Secure Input indicator must not blame
         // anyone for this press, even when the gate drops it.
         // WHY: .project-docs/decisions/2026-11-26-secure-input-holder.md
@@ -314,16 +327,24 @@ final class CarbonHotkeyMonitor {
             os_log("hotkey suppressed", log: Self.log, type: .info)
             return
         }
+        // Open Edge toggles once per physical press. A release immediately
+        // rearms the next press, including two presses before search mounts.
+        if hotKeyIDValue == Self.openEdgeHotKeyID {
+            guard !openEdgeHeld else { return }
+            openEdgeHeld = true
+        }
         let callback = self.onHotkey
         dispatchOnMain {
+            guard generation == HotkeyRecordingCapture.actionGeneration else { return }
             callback()
         }
     }
 
     func handleHotKeyReleaseEvent() {
-        if recordingOwnsPress {
-            recordingOwnsPress = false
-            _ = HotkeyRecordingCapture.redirect(code: keyCode, modifiers: modifiers, down: false)
+        openEdgeHeld = false
+        if let receive = recordingReceiver {
+            recordingReceiver = nil
+            MainActor.assumeIsolated { receive(keyCode, modifiers, false) }
             return
         }
         guard let callback = onHotkeyReleased else { return }

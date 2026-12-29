@@ -183,23 +183,31 @@ protocol OnDeviceSpeechPreparationHistory: Sendable {
 
 final class UserDefaultsPreparationHistory: OnDeviceSpeechPreparationHistory, @unchecked Sendable {
     private let defaults: UserDefaults
-    private static let compiledKey = "sidekey.onDeviceSpeech.compiled.v1"
-    private static func durationKey(_ kind: OnDeviceSpeechPreparationKind) -> String {
-        "sidekey.onDeviceSpeech.preparationSeconds.\(kind.rawValue).v1"
+    private let model: @Sendable () -> OnDeviceSpeechModel
+    private var suffix: String {
+        let version = model()
+        return version == .parakeetTdtV3 ? "v1" : "\(version.rawValue).v1"
+    }
+    private var compiledKey: String { "sidekey.onDeviceSpeech.compiled.\(suffix)" }
+    private func durationKey(_ kind: OnDeviceSpeechPreparationKind) -> String {
+        "sidekey.onDeviceSpeech.preparationSeconds.\(kind.rawValue).\(suffix)"
     }
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .standard, model: @escaping @Sendable () -> OnDeviceSpeechModel) {
+        self.defaults = defaults
+        self.model = model
+    }
 
-    var hasCompiled: Bool { defaults.bool(forKey: Self.compiledKey) }
-    func setCompiled(_ value: Bool) { defaults.set(value, forKey: Self.compiledKey) }
+    var hasCompiled: Bool { defaults.bool(forKey: compiledKey) }
+    func setCompiled(_ value: Bool) { defaults.set(value, forKey: compiledKey) }
 
     func lastDuration(_ kind: OnDeviceSpeechPreparationKind) -> TimeInterval? {
-        let value = defaults.double(forKey: Self.durationKey(kind))
+        let value = defaults.double(forKey: durationKey(kind))
         return value > 0 ? value : nil
     }
 
     func record(_ kind: OnDeviceSpeechPreparationKind, seconds: TimeInterval) {
-        defaults.set(seconds, forKey: Self.durationKey(kind))
+        defaults.set(seconds, forKey: durationKey(kind))
     }
 }
 

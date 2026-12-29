@@ -103,6 +103,26 @@ final class MeetingsStoreDeleteTests: XCTestCase {
         XCTAssertEqual(note, "# Kept\n\nBody.", "a listed meeting keeps its note")
     }
 
+    func testReaderBlockingDeleteCannotStripSidecarsFromExistingRow() async throws {
+        let store = try MeetingsStore(rootDirectory: root)
+        let id = UUID()
+        let transcript = [TranscriptSegment(speaker: nil, start: 0, end: 1, text: "Test")]
+        try await store.insert(meta: meta(id: id), markdown: "# Test", transcript: transcript)
+        var reader: OpaquePointer?, query: OpaquePointer?
+        let path = root.appendingPathComponent("meetings.sqlite").path
+        XCTAssertEqual(sqlite3_open_v2(path, &reader, SQLITE_OPEN_READONLY, nil), SQLITE_OK)
+        defer { sqlite3_finalize(query); sqlite3_close(reader) }
+        XCTAssertEqual(sqlite3_prepare_v2(reader, "SELECT * FROM meetings", -1, &query, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_step(query), SQLITE_ROW)
+        do {
+            try await store.delete(id: id)
+            XCTFail("An active read transaction must still block this delete")
+        } catch {}
+        let detail = try await store.detailSnapshot(id: id)
+        XCTAssertEqual(detail?.markdown, "# Test")
+        XCTAssertEqual(detail?.transcript, transcript)
+    }
+
     /// Break caught: the files go before the row's own delete has succeeded,
     /// so a database failure leaves the meeting listed without its note.
     func test_delete_whose_row_cannot_be_deleted_keeps_the_note_and_the_transcript() async throws {

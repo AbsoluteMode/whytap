@@ -43,7 +43,6 @@ struct FeaturesFixture {
     let routing: AIRoutingStore
     let models: APIAndModelsViewModel
     let permissions: PermissionsSettingsViewModel
-    let agent: AgentModeViewModel
     let hotkeys: HotkeyPreferences
     let environment: FeaturesEnvironment
     /// Hover, Notify and Monitor read only these: a layout in the test's own
@@ -64,7 +63,8 @@ struct FeaturesFixture {
 
     init(_ state: State, dropMode: TranscriptionMode = .fast,
          onDevice status: OnDeviceSpeechModelStatus? = nil,
-         keys injectedKeys: ProviderKeyStore? = nil) async throws {
+         keys injectedKeys: ProviderKeyStore? = nil,
+         layoutSwitch: LayoutSwitchController? = nil) async throws {
         suite = "Features-\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         catalogURL = FileManager.default.temporaryDirectory.appendingPathComponent(suite + ".json")
@@ -111,8 +111,6 @@ struct FeaturesFixture {
             relaunch: { nil },
             runtimeRefresh: { _, _ in })
 
-        agent = AgentModeViewModel(store: AgentProviderStore(defaults: defaults),
-                                   probe: { _ in .notInstalled }, notify: { _ in })
         hotkeys = HotkeyPreferences(defaults: defaults)
         let controller = OnDeviceSpeechModelController(store: FixedStore(modelStatus))
         await controller.refresh()
@@ -141,6 +139,8 @@ struct FeaturesFixture {
             volumeDuck: VolumeDuckConfig(defaults: defaults),
             autoStop: DropAutoStopPreferences(defaults: defaults),
             dropEdit: DropEditPreferences(defaults: defaults),
+            adaptive: AdaptiveDictation(dependencies: .init(defaults: defaults, watcher: .init(fields: AXAdaptiveFieldAccess()))),
+            replacements: DropReplacementStore(defaults: defaults),
             agentOn: { usual }, meetingsOn: { false }, googleOn: { usual },
             supportsOnDevice: state != .freshIntel,
             onDevice: controller,
@@ -148,11 +148,22 @@ struct FeaturesFixture {
             hoverStore: hoverStore,
             notifySupervisor: notifySupervisor,
             meetingNotifications: MeetingReadyNotifications(defaults: defaults, hub: hub),
+            taskNotifications: TaskStatusNotifications(defaults: defaults, hub: hub),
             notificationSounds: NotificationSoundSettings(defaults: defaults),
             monitor: monitor,
             notifyRoot: notifyRoot,
             copyText: { clipboard.texts.append($0) })
+        let translation = TranslationSettingsModels(text: TextTranslationModel(), subtitles: LiveSubtitleModel())
+        environment.translationModels = { translation }
+        environment.vocabulary = VocabularyCache(defaults: defaults)
+        environment.filler = FillerTermsStore(defaults: defaults)
+        environment.edgePlacement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         environment.calendarConnections = calendars
+        if let layoutSwitch {
+            environment.layoutSwitch = layoutSwitch
+            environment.switchOn = { layoutSwitch.isEnabled }
+            environment.setSwitch = layoutSwitch.setEnabled
+        }
         self.environment = environment
     }
 
@@ -162,6 +173,11 @@ struct FeaturesFixture {
         try? FileManager.default.removeItem(at: catalogURL)
         notifySupervisor.stop()
         try? FileManager.default.removeItem(at: files)
+    }
+
+    func context(_ selection: SettingsWindowSelection) -> FeatureScreenContext {
+        FeatureScreenContext(snapshot: snapshot, selection: selection, models: models,
+                             permissions: permissions, environment: environment)
     }
 
     var snapshot: FeatureSetupSnapshot {
@@ -177,7 +193,7 @@ struct FeaturesFixture {
     func shell(selection: SettingsWindowSelection, codingTools: CodingToolsAccess? = nil) -> SettingsWindowView {
         SettingsWindowView(
             permissionsViewModel: permissions, apiAndModelsViewModel: models,
-            selection: selection, agentModeViewModel: agent,
+            selection: selection,
             otherVolumeDuckConfig: VolumeDuckConfig(defaults: defaults),
             privacyPreferences: PrivacyPreferences(defaults: defaults),
             featuresEnvironment: environment,

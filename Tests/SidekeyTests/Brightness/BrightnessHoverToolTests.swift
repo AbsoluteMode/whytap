@@ -49,36 +49,10 @@ final class BrightnessHoverToolTests: XCTestCase {
 
     // MARK: Island
 
-    func testStripBandIsShortWithAndWithoutMusic() {
-        for count in [1, 6, 13] {
-            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, musicActive: false, toolCount: count), 76)
-            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, musicActive: true, toolCount: count), 126)
-        }
-        XCTAssertEqual(IslandDropModeControl.detachedPanelGap + IslandBrightnessStrip.contentHeight, 76)
-    }
-
-    func testHeldZoneKeepsTheTallerHeightUntilReleased() {
-        XCTAssertEqual(IslandView.heldHoverPanelHeight(76, hold: 243), 243)
-        XCTAssertEqual(IslandView.heldHoverPanelHeight(76, hold: nil), 76)
-        XCTAssertEqual(IslandView.heldHoverPanelHeight(243, hold: 76), 243)
-    }
-
-    func testHeldZoneIsTransparentSpaceReleasedOnReachingTheStrip() throws {
-        let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent("Sources/Sidekey/DynamicIsland/IslandView.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(source.contains(".frame(width: compactWidth, height: activeHoverPanelHeight, alignment: .top)"),
-                      "The drawer stays top-aligned; the held height extends below it.")
-        let release = try XCTUnwrap(source.range(of: ".onContinuousHover { phase in"))
-        let releaseEnd = try XCTUnwrap(source.range(
-            of: ".frame(width: compactWidth, height: activeHoverPanelHeight, alignment: .top)",
-            range: release.upperBound..<source.endIndex
-        ))
-        let releaseBody = source[release.upperBound..<releaseEnd.lowerBound]
-        XCTAssertTrue(releaseBody.contains("hoverPanelHeightHold = nil"),
-                      "Reaching the visible strip releases the held zone.")
-        XCTAssertTrue(releaseBody.contains("releasesHeldHoverZone(pointerY: location.y"),
-                      "Only a pointer over the drawer's final frame releases it.")
+    func testStripUsesItsOwnHeightEvenAfterATallCommand() {
+        let previous = EdgeContentHeight(mode: .monitor, height: 340)
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, measured: previous), 96)
+        XCTAssertEqual(IslandDropModeControl.detachedPanelGap + IslandBrightnessStrip.contentHeight, 96)
     }
 
     func testHeldZoneIsReleasedOnlyOverTheDrawersFinalFrame() {
@@ -98,7 +72,7 @@ final class BrightnessHoverToolTests: XCTestCase {
 
     // MARK: Strip
 
-    func testSliderMapsThePointerFromTheSunToTheEnd() {
+    func testSliderMapsThePointerBetweenTheRoundedEnds() {
         XCTAssertEqual(BrightnessCapsuleSlider.level(atX: 12, width: 200), 0)
         XCTAssertEqual(BrightnessCapsuleSlider.level(atX: 188, width: 200), 1)
         XCTAssertEqual(BrightnessCapsuleSlider.level(atX: 100, width: 200), 0.5)
@@ -107,7 +81,7 @@ final class BrightnessHoverToolTests: XCTestCase {
         XCTAssertEqual(BrightnessCapsuleSlider.level(atX: 10, width: 20), 0)
     }
 
-    func testFillAlwaysCoversTheSun() {
+    func testFillAlwaysKeepsItsRoundedLeadingCap() {
         XCTAssertEqual(BrightnessCapsuleSlider.fillWidth(level: 0, width: 200), 24)
         XCTAssertEqual(BrightnessCapsuleSlider.fillWidth(level: 0.5, width: 200), 112)
         XCTAssertEqual(BrightnessCapsuleSlider.fillWidth(level: 1, width: 200), 200)
@@ -115,9 +89,7 @@ final class BrightnessHoverToolTests: XCTestCase {
     }
 
     func testEveryStatusLineFitsTheNarrowestIsland() {
-        // 310 pt island, 10 pt padding on both sides, 32 pt under the back button.
-        let lineWidth: CGFloat = 310 - 20 - 32
-        let iconAndSpacing: CGFloat = 19
+        let lineWidth = BrightnessStripLayout.width - 18
         let notices = [ScreenBrightnessController.writeFailedNotice,
                        ScreenBrightnessController.extraUnavailableNotice,
                        ScreenBrightnessController.otherAppNotice,
@@ -125,7 +97,7 @@ final class BrightnessHoverToolTests: XCTestCase {
                        ScreenBrightnessController.holdFailedNotice,
                        ScreenBrightnessController.holdCoolingNotice]
         for notice in notices {
-            XCTAssertLessThanOrEqual(Self.width(notice, size: 10) + iconAndSpacing, lineWidth, notice)
+            XCTAssertLessThanOrEqual(Self.width(notice, size: 10), lineWidth, notice)
         }
         XCTAssertLessThanOrEqual(Self.width(IslandBrightnessStrip.unavailableText, size: 11), lineWidth)
     }
@@ -137,35 +109,77 @@ final class BrightnessHoverToolTests: XCTestCase {
                 let fixture = StripFixture(state: state, width: width)
                 defer { fixture.close() }
                 fixture.settle()
-                // Without a status line only the control row and its padding remain.
-                let expected: CGFloat = [.notice, .unavailable].contains(state) ? IslandBrightnessStrip.contentHeight : 44
+                // A 26 pt control group sits 5 pt above a 24 pt track with 4 pt breathing room.
+                let expected: CGFloat = [.notice, .unavailable].contains(state) ? 88 : 63
                 XCTAssertEqual(fixture.idealHeight, expected, accuracy: 0.5, "\(state) at \(width) pt")
                 try saveProofImage(of: fixture.host, named: "brightness-\(state)-\(Int(width))")
             }
         }
     }
 
-    /// The island never becomes the active app's key window, and there the native switch drew
-    /// Extra's on state gray (user screenshot, 2026-10-19). The unordered fixture window is not key.
-    func testExtraSwitchShowsTheAccentColorOnlyWhenOnInAnInactiveWindow() throws {
-        for state in [StripState.extraOn, .extraOff] {
-            let fixture = StripFixture(state: state, width: 310)
+    func testKeyOpenedStripUsesTheBackButtonSpaceForTheSlider() throws {
+        for state in [StripState.extraOn, .notice] {
+            let fixture = StripFixture(state: state, width: 310, openedByKey: true)
             defer { fixture.close() }
             fixture.settle()
-            XCTAssertFalse(fixture.window.isKeyWindow)
-            // The switch ends the control row: 10 pt padding, then the 24 pt row.
-            // The compact island switch stays fixed blue (#0064D2) in both themes.
-            // Adaptive Settings accent resolves against the caller's appearance and
-            // can differ from this fill; it is not the inactive-island contract.
-            let fixedBlue = NSColor(srgbRed: 0, green: 100.0 / 255, blue: 210.0 / 255, alpha: 1)
-            let accent = try fixture.pixelCount(in: CGRect(x: 310 - 10 - 44, y: 10, width: 44, height: 24),
-                                                near: fixedBlue)
-            if state == .extraOn {
-                XCTAssertGreaterThan(accent, 40, "On draws the accent color without key status.")
-            } else {
-                XCTAssertEqual(accent, 0, "Off stays neutral.")
+            let gap = CGRect(x: 9, y: fixture.top + 43, width: 8, height: 8)
+            XCTAssertGreaterThan(try fixture.pixelCount(in: gap, near: .white), 50)
+            let menu = StripFixture(state: state, width: 310)
+            defer { menu.close() }
+            menu.settle()
+            XCTAssertLessThan(try menu.pixelCount(in: gap, near: .white), 50,
+                              "Only the menu entry keeps its Back button")
+            try saveProofImage(of: fixture.host, named: "brightness-key-\(state)-310")
+        }
+    }
+
+    func testExtraWordAndSteadyLineAreVisibleOnlyWhenActiveOnEveryEdge() throws {
+        let gold = NSColor(srgbRed: 1, green: 0.82, blue: 0.52, alpha: 1)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            for state in [StripState.extraOn, .extraOff] {
+                let fixture = StripFixture(state: state, width: 310, side: side)
+                defer { fixture.close() }
+                fixture.settle()
+                XCTAssertFalse(fixture.window.isKeyWindow)
+                let x: CGFloat = side == .right ? 63 : side.horizontal ? 228 : 197
+                let letters = CGRect(x: x, y: fixture.top + 9, width: 50, height: 14)
+                let line = CGRect(x: x + 13, y: fixture.top + 24, width: 24, height: 3)
+                if state == .extraOn {
+                    XCTAssertGreaterThan(try fixture.pixelCount(in: letters, near: gold), 8, "\(side)")
+                    XCTAssertGreaterThan(try fixture.pixelCount(in: line, near: gold), 5, "\(side)")
+                } else {
+                    XCTAssertEqual(try fixture.pixelCount(in: letters.union(line), near: gold), 0)
+                    XCTAssertGreaterThan(try fixture.pixelCount(in: letters, near: .white), 8)
+                }
+                let emptyX: CGFloat = side == .right ? 180 : 105
+                let clear = CGRect(x: emptyX, y: fixture.top + 10, width: 20, height: 10)
+                XCTAssertGreaterThan(try fixture.pixelCount(in: clear, near: .cyan), 180,
+                                     "The desktop remains visible above the track")
+                try saveProofImage(of: fixture.host, named: "edge-\(side)-\(state)")
             }
         }
+    }
+
+    func testExtraAndHoldKeepTheirFirstMouseTargetsAndIndependentStates() throws {
+        let fixture = StripFixture(state: .extraOff, width: 310)
+        defer { fixture.close() }
+        fixture.settle()
+        func click(_ x: CGFloat) {
+            let point = fixture.host.convert(CGPoint(x: x, y: fixture.top + 17), to: nil)
+            XCTAssertTrue(fixture.bridge.mouseDown(at: point, in: fixture.window, allowed: true))
+            fixture.bridge.mouseUp(at: point, in: fixture.window, allowed: true)
+            fixture.settle()
+        }
+        click(222)
+        XCTAssertTrue(fixture.controller.isExtraOn)
+        click(182)
+        XCTAssertTrue(fixture.controller.isHoldingLevel)
+        XCTAssertTrue(fixture.controller.isExtraOn)
+        click(244)
+        XCTAssertFalse(fixture.controller.isExtraOn)
+        XCTAssertTrue(fixture.controller.isHoldingLevel)
+        click(182)
+        XCTAssertFalse(fixture.controller.isHoldingLevel)
     }
 
     func testOnlyAShownStripPollsTheDisplay() {
@@ -200,10 +214,31 @@ final class BrightnessHoverToolTests: XCTestCase {
                 host.layoutSubtreeIfNeeded()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             }
-            let point = host.convert(CGPoint(x: 20, y: 20), to: nil)
-            XCTAssertEqual(bridge.mouseDown(at: point, in: window, allowed: true), local && inherited)
-            bridge.mouseUp(at: point, in: window, allowed: true)
-            XCTAssertEqual(activations, local && inherited ? 1 : 0)
+            // The 24 pt target starts at x = 8. Its transparent edge is still clickable.
+            for x: CGFloat in [20, 9] {
+                let point = host.convert(CGPoint(x: x, y: 20), to: nil)
+                XCTAssertEqual(bridge.mouseDown(at: point, in: window, allowed: true), local && inherited)
+                bridge.mouseUp(at: point, in: window, allowed: true)
+            }
+            XCTAssertEqual(activations, local && inherited ? 2 : 0)
+        }
+    }
+
+    func testHoldButtonLeavesBackgroundVisibleAroundEitherLock() throws {
+        for isOn in [false, true] {
+            let host = NSHostingView(rootView:
+                BrightnessHoldButton(isOn: isOn, isEnabled: true, action: {})
+                    .padding(8).background(Color(white: 0.11)))
+            host.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+            let y = bitmap.pixelsHigh / 2
+            let outside = try XCTUnwrap(bitmap.colorAt(x: Int(4 * scale), y: y))
+            for x: CGFloat in [8, 10, 29, 31] {
+                XCTAssertEqual(bitmap.colorAt(x: Int(x * scale), y: y), outside)
+            }
         }
     }
 
@@ -213,11 +248,9 @@ final class BrightnessHoverToolTests: XCTestCase {
                 let host = NSHostingView(rootView:
                     Image(systemName: isOn ? "lock.fill" : "lock.open")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.96))
                         .frame(width: 24, height: 24)
-                        .background(BrightnessHoldSurface(isOn: isOn, hovered: state == "hover" || state == "disabled",
+                        .modifier(BrightnessHoldAppearance(isOn: isOn, hovered: state == "hover" || state == "disabled",
                             pressed: state == "pressed", focused: state == "focus", enabled: state != "disabled"))
-                        .opacity(state == "disabled" ? 0.42 : 1)
                         .padding(8).background(Color(white: 0.11)))
                 host.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
                 host.layoutSubtreeIfNeeded()
@@ -297,7 +330,7 @@ private enum StripState: String, CaseIterable {
             level: self == .unavailable ? nil : 0.62,
             canWrite: self != .notice)
         return ScreenBrightnessController(device: device, selectedDisplayID: { 1 }, observeSystem: false,
-                                          isDisplayAwake: { _ in true })
+                                          extraAllowed: { true }, isDisplayAwake: { _ in true })
     }
 
     @MainActor
@@ -331,7 +364,13 @@ private final class StripFixture {
     let window: NSWindow
     let host: NSHostingView<AnyView>
 
-    init(state: StripState, width: CGFloat) {
+    let bridge = IslandHoverHitBridge()
+    var top: CGFloat { (host.bounds.height - idealHeight) / 2 }
+
+    init(state: StripState, width: CGFloat, openedByKey: Bool = false, side: IslandPosition = .left) {
+        bridge.setEnabled(true)
+        bridge.setSurface(.navigation)
+        bridge.setContext("brightness")
         let controller = state.makeController()
         self.controller = controller
         state.prepare(controller)
@@ -343,8 +382,13 @@ private final class StripFixture {
         window.appearance = NSAppearance(named: .darkAqua)
         host = NSHostingView(rootView: AnyView(
             IslandBrightnessStrip(controller: controller, onBack: {})
+                .environment(\.brightnessOpenedByKey, openedByKey)
+                .environment(\.islandHoverNavigation, .init(bridge: bridge, context: "brightness"))
+                .islandHoverHitRegion(bridge: bridge, surface: .navigation)
                 .frame(width: width)
-                .background(Color(white: 0.11))
+                .islandHoverGlassSurface(reportingDrawerTo: bridge)
+                .environment(\.brightnessEdgeSide, side)
+                .background(Color(cgColor: NSColor.cyan.cgColor))
                 .environment(\.colorScheme, .dark)))
         // Default sizing options keep fittingSize at the strip's ideal size (with none it is zero);
         // the drawer gives the strip exactly its content height.

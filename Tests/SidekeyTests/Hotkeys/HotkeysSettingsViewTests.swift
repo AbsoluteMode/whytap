@@ -22,8 +22,8 @@ final class HotkeysSettingsViewTests: XCTestCase {
     func testUsefulLinksInsertAndOpenAreEditableRows() throws {
         let source = try hotkeysSettingsViewSource()
 
-        XCTAssertTrue(source.contains("title: \"Links insert\""))
-        XCTAssertTrue(source.contains("title: \"Links open\""))
+        XCTAssertTrue(source.contains("title: \"Paste selected link\""))
+        XCTAssertTrue(source.contains("title: \"Open selected link\""))
         XCTAssertTrue(source.contains("case usefulLinksInsert"))
         XCTAssertTrue(source.contains("case usefulLinksOpen"))
     }
@@ -35,7 +35,7 @@ final class HotkeysSettingsViewTests: XCTestCase {
         // combos. `resetDropToHoldSpace()` is gone from the view source.
         let source = try hotkeysSettingsViewSource()
 
-        XCTAssertTrue(source.contains("title: \"Drop voice\""))
+        XCTAssertTrue(source.contains("title: \"Dictate\""))
         // Drop still starts the recorder.
         XCTAssertTrue(source.contains("onRecord: { startRecording(.dropVoice) }"))
         XCTAssertTrue(source.contains("isRecording: recordingTarget == .dropVoice"))
@@ -101,15 +101,15 @@ final class HotkeysSettingsViewTests: XCTestCase {
         // through `rowDetail(base:for:)`, which appends the shared
         // `bareKeyCaption` when the row's CURRENT binding is a bare printable
         // combo. Call sites: agent text, agent voice, google x2, meeting
-        // record, links x4, agent close, and the hover-slot row builder (one
-        // site serving five rows). Drop is deliberately excluded —
+        // record, Open Edge, links x4, agent close, and the tool row builder (one
+        // site serving all tools). Drop is deliberately excluded —
         // `dropDetail` owns its warning (bare+tap only; bare+hold rides the
         // swallow, typing kept).
         let source = try hotkeysSettingsViewSource()
         let rowDetailCallCount = source.components(separatedBy: "Self.rowDetail(").count - 1
         XCTAssertEqual(
-            rowDetailCallCount, 11,
-            "every non-Drop row must assemble detail via rowDetail (10 fixed rows + hover builder)"
+            rowDetailCallCount, 12,
+            "every non-Drop row must assemble detail via rowDetail (11 action rows + tool builder)"
         )
         // Single copy source: both assembly paths delegate to bareKeyCaption.
         XCTAssertTrue(source.contains("bareKeyCaption(for: shortcut)"),

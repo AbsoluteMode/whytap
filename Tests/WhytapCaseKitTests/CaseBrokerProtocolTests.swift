@@ -2,6 +2,18 @@ import XCTest
 @testable import WhytapCaseKit
 
 final class CaseBrokerProtocolTests: XCTestCase {
+    func test_only_default_case_run_reads_wait_for_the_five_minute_timeout_reply() {
+        let socket = URL(fileURLWithPath: "/nonexistent/fixture.sock")
+        let client = UnixSocketBrokerClient(socketURL: socket)
+        let run = CaseBrokerRequest.resolveRun(project: "demo", only: ["FAKE"], command: "true", cwd: "/tmp")
+        XCTAssertEqual(client.receiveTimeout(for: run), 305)
+        XCTAssertEqual(client.receiveTimeout(for: .listProjects), 120)
+        XCTAssertEqual(client.receiveTimeout(for: .requestAllowlist([])), 120)
+        XCTAssertEqual(client.receiveTimeout(for: .deleteProjects([])), 120)
+        XCTAssertEqual(UnixSocketBrokerClient(socketURL: socket, timeout: 15).receiveTimeout(for: run), 15)
+        XCTAssertEqual(UnixSocketBrokerClient(socketURL: socket, timeout: 120).receiveTimeout(for: run), 120)
+    }
+
     func test_requests_and_responses_round_trip_as_single_json_lines() throws {
         let requests: [CaseBrokerRequest] = [
             .listProjects,
@@ -11,6 +23,7 @@ final class CaseBrokerProtocolTests: XCTestCase {
             .openKeyForm(.init(project: "App")),
             .createProject(name: "App"),
             .deleteProjects([.init(name: "App / dev", keyCount: 2)]),
+            .requestAllowlist([.init(project: "App / dev", name: "API_KEY")]),
             .resolveRun(project: "App", only: ["A_B", "C"], command: "echo \"hi\"\nls", cwd: "/tmp/a b"),
             .resolveRun(project: nil, only: nil, command: "", cwd: "")
         ]
@@ -26,7 +39,7 @@ final class CaseBrokerProtocolTests: XCTestCase {
             .keys([CaseKeyInfo(name: "K", description: "d", project: "A")]),
             .keyFormAccepted, .denied(reason: .keyFormUnavailable), .denied(reason: .invalidKeyDraft),
             .projectCreated, .denied(reason: .projectAlreadyExists), .denied(reason: .projectCreationDenied),
-            .projectsDeleted, .denied(reason: .projectSelectionChanged),
+            .projectsDeleted, .allowlistSaved, .denied(reason: .projectSelectionChanged),
             .runEnvironment(["K": "multi\nline\u{2028}value"]),
             .ambiguous(key: "K", projects: [p]),
             .denied(reason: .touchIDFailed)
@@ -36,6 +49,17 @@ final class CaseBrokerProtocolTests: XCTestCase {
             XCTAssertFalse(line.dropLast().contains(0x0A))
             XCTAssertEqual(try CaseBrokerCodec.decodeLine(CaseBrokerResponse.self, from: line), r)
         }
+    }
+
+    func testAllowlistBoundsAndStrictWireMetadata() throws {
+        let keys = (0..<CaseAllowlistKey.maxKeys).map {
+            CaseAllowlistKey(project: "Example", name: "TOKEN_\($0)")
+        }
+        XCTAssertTrue(CaseAllowlistKey.isValid(keys))
+        XCTAssertFalse(CaseAllowlistKey.isValid(keys + [.init(project: "Example", name: "EXTRA")]))
+        XCTAssertFalse(CaseAllowlistKey.isValid([]))
+        let extra = #"{"requestAllowlist":{"_0":[{"project":"Example","name":"API_KEY","agent":"unknown"}]}}"#
+        XCTAssertThrowsError(try CaseBrokerCodec.decodeLine(CaseBrokerRequest.self, from: Data(extra.utf8)))
     }
 
     func test_garbage_and_unknown_deny_reason_fail_to_decode() {

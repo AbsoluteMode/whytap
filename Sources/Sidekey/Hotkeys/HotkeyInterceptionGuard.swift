@@ -366,6 +366,7 @@ extension HotkeyInterceptionGuard {
             configuration.usefulLinksPreviousShortcut,
             configuration.meetingRecordShortcut
         ] + Array(configuration.toolShortcuts.values)
+        if let edge = configuration.openEdgeShortcut { shortcuts.append(edge) }
         if agentEnabled { shortcuts += [configuration.agentTextShortcut, configuration.agentVoiceShortcut] }
         if googleEnabled {
             shortcuts += [configuration.googleSearchTextShortcut, configuration.googleSearchVoiceShortcut]

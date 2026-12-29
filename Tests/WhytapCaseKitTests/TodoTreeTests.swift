@@ -45,6 +45,58 @@ final class TodoTreeTests: XCTestCase {
                 {"title": "Согласовать план со Светой", "status": "жду фидбека Светы"}]}]}]
         """#
 
+    func testProjectFlagsCreateMoveAndKeepClosedDescendantsOnDisk() throws {
+        let added = run(["add", "--project", "Alpha", "--json", meeting]).1
+        XCTAssertEqual(added["added"], .int(3))
+        let parent = id("Исследовать клин")
+        let child = id("Запустить проверку на последних 30 картах")
+        XCTAssertEqual(run(["done", child]).0, 0)
+        XCTAssertEqual(run(["set", parent, "--project", "Whytap", "--status", "In review"]).0, 0)
+        XCTAssertEqual(list(all: true).compactMap { $0["project"]?.string }, Array(repeating: "Whytap", count: 3))
+        XCTAssertEqual(run(["list"]).1["projects"], .array([.string("Alpha"), .string("Whytap")]))
+        XCTAssertEqual(list().first?["status"], .string("In review"))
+        XCTAssertEqual(list(all: true).last?["completed"], .bool(true))
+        XCTAssertEqual(run(["set", parent, "--no-project"]).0, 0)
+        XCTAssertTrue(list(all: true).allSatisfy { $0["project"] == .null })
+        XCTAssertEqual(run(["set", parent, "--project", "whytap"]).0, 0)
+        XCTAssertEqual(list().first?["project"], .string("Whytap"))
+        XCTAssertEqual(run(["add", "--project", "Alpha", "Исследовать клин"]).1["added"], .int(1))
+        XCTAssertEqual(run(["add", "--project", "Whytap", "Исследовать клин"]).1["added"], .int(0))
+        XCTAssertEqual(run(["add", "Исследовать клин"]).1["added"], .int(1))
+        XCTAssertEqual(list().count, 3)
+    }
+
+    func testStepsInheritDestinationProjectAndConflictingChangesAreAtomic() throws {
+        run(["add", "--project", "Alpha", "One"])
+        run(["add", "--project", "Beta", "Two"])
+        let first = id("One"), second = id("Two")
+        run(["add", "--parent", first, "Step"])
+        let step = id("Step")
+        run(["add", "--parent", step, "Substep"])
+        let before = try Data(contentsOf: url)
+        XCTAssertEqual(run(["set", step, "--status", "Changed", "--project", "Beta"]).1["code"], .string("project_mismatch"))
+        XCTAssertEqual(run(["add", "--parent", first, "--project", "Gamma", "Bad"]).1["code"], .string("project_mismatch"))
+        XCTAssertEqual(run(["set", first, "--project", "   "]).1["code"], .string("invalid_project"))
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        XCTAssertEqual(run(["set", step, "--parent", second]).0, 0)
+        XCTAssertEqual(list().compactMap { $0["project"]?.string }, ["Alpha", "Beta", "Beta", "Beta"])
+        XCTAssertEqual(run(["set", step, "--top", "--no-project"]).0, 0)
+        XCTAssertTrue(list().suffix(2).allSatisfy { $0["project"] == .null })
+    }
+
+    func testSourceReferenceSurvivesFilingAndCannotBeRetargetedByRetry() throws {
+        let task = #"[{"title":"Thread","source":"Inbox","ref":"a"}]"#
+        run(["add", "--json", task])
+        run(["set", id("Thread"), "--project", "Alpha"])
+        let updated = #"[{"title":"Thread again","source":"Inbox","ref":"a","status":"Waiting","children":[{"title":"Check"}]}]"#
+        XCTAssertEqual(run(["add", "--json", updated]).1["existing"], .int(1))
+        XCTAssertEqual(list().compactMap { $0["project"]?.string }, ["Alpha", "Alpha"])
+        XCTAssertEqual(list().first?["status"], .string("Waiting"))
+        let before = try Data(contentsOf: url)
+        XCTAssertEqual(run(["add", "--project", "Beta", "--json", updated]).1["code"], .string("project_mismatch"))
+        XCTAssertEqual(try Data(contentsOf: url), before)
+    }
+
     func testMeetingTreeWithStatusesIsListedAsFoldersAndRetryAddsNothing() throws {
         let (status, added) = run(["add", "--json", meeting])
         XCTAssertEqual(status, 0)
@@ -152,6 +204,39 @@ final class TodoTreeTests: XCTestCase {
         XCTAssertEqual(run(["add", "--parent", root, "Under closed"]).1["code"], .string("parent_completed"))
         rows = list(all: true)
         XCTAssertFalse(rows.contains { $0["title"] == .string("Level 6") || $0["title"] == .string("Under closed") })
+    }
+
+    func testDashHandoffSurvivesOtherEditsAndDoesNotSpreadToSubtasks() throws {
+        run(["add", "--project", "Sales", "--json", meeting])
+        let root = String(id("Исследовать клин").prefix(8))
+        let board = "sales.Q2_2026-weekly"
+        let handoff = run(["set", root, "--dash", board, "--status", "Review"])
+        XCTAssertEqual(handoff.0, 0)
+        XCTAssertEqual(handoff.1["task"]?.object?["dashID"], .string(board))
+        XCTAssertEqual(handoff.1["task"]?.object?["status"], .string("Review"))
+        XCTAssertEqual(run(["set", root, "--project", "Team", "--title", "Report"]).0, 0)
+        XCTAssertEqual(run(["log", root, "Updated totals"]).0, 0)
+        XCTAssertEqual(run(["done", root]).0, 0)
+        let closed = list(all: true)
+        XCTAssertEqual(closed.compactMap { $0["dashID"]?.string }, [board])
+        XCTAssertEqual(closed.first?["project"], .string("Team"))
+        XCTAssertEqual(run(["reopen", root]).0, 0)
+        XCTAssertEqual(run(["set", root, "--dash", "server-status"]).0, 0)
+        XCTAssertEqual(list().first?["dashID"], .string("server-status"))
+        for _ in 1...2 { XCTAssertEqual(run(["set", root, "--no-dash"]).0, 0) }
+        XCTAssertNil(list().first?["dashID"])
+        XCTAssertEqual(list().first?["details"]?.object?["log"]?.array?.count, 1)
+    }
+
+    func testInvalidDashIDRejectsWholeEditBeforeDelivery() throws {
+        let client = Closed()
+        for id in ["", ".", "../outside", "file:///tmp", "x\n", "x/board", "test 2", "⚡️", String(repeating: "a", count: 121)] {
+            XCTAssertEqual(run(["set", "abcdefgh", "--title", "A", "--dash", id], client: client).0, 2, id)
+        }
+        XCTAssertTrue(DashIdentifier.isValid(String(repeating: "a", count: 120)))
+        XCTAssertEqual(run(["set", "abcdefgh", "--dash", "a", "--no-dash"], client: client).0, 2)
+        XCTAssertTrue(client.requests.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
     func testInvalidRequestsTouchNeitherAppNorFile() throws {

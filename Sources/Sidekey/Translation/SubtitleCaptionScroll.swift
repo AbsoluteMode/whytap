@@ -5,7 +5,7 @@ import SwiftUI
 /// follows (the usual state) the newest pair stays at the bottom and new
 /// lines push older ones up. A wheel or trackpad scroll toward older pairs
 /// anchors the caption to the pair at its top: new lines then arrive below
-/// without moving what is being read, and "Latest" brings the caption back.
+/// without moving what is being read, and the down arrow brings the caption back.
 /// Scrolling down to the newest pair follows again.
 ///
 /// The panel's `sendEvent` hands scroll events here: the overlay is never key

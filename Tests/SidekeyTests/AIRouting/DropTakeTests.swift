@@ -1,28 +1,28 @@
 import XCTest
 @testable import Sidekey
 
-/// A Drop take keeps the mode and route it started with, so switching the mode
-/// in the island mid-take never moves the take to another provider.
+/// Text processing can change during capture. Audio always stays on the
+/// feature and provider that started the recording.
 @MainActor
 final class DropTakeTests: XCTestCase {
     func test_before_the_first_take_the_mode_is_fast_and_no_route_is_held() {
         let take = DropTake()
-        XCTAssertEqual(take.mode, .fast)
+        XCTAssertEqual(take.outputMode, .fast)
         XCTAssertEqual(take.feature, .dropFast)
         XCTAssertNil(take.route)
     }
 
-    func test_begin_latches_mode_and_route() {
+    func test_begin_sets_output_mode_and_latches_speech_feature_and_route() {
         let take = DropTake()
         let fast = FeatureRoute(account: .soniox, model: "stt-rt-v4")
         take.begin(mode: .fast, route: fast)
-        XCTAssertEqual(take.mode, .fast)
+        XCTAssertEqual(take.outputMode, .fast)
         XCTAssertEqual(take.feature, .dropFast)
         XCTAssertEqual(take.route, fast)
 
         let smart = FeatureRoute(account: .deepgram, model: "nova-3")
         take.begin(mode: .smart, route: smart)
-        XCTAssertEqual(take.mode, .smart)
+        XCTAssertEqual(take.outputMode, .smart)
         XCTAssertEqual(take.feature, .dropSmart)
         XCTAssertEqual(take.route, smart)
     }
@@ -31,8 +31,74 @@ final class DropTakeTests: XCTestCase {
         let take = DropTake()
         take.begin(mode: .fast, route: FeatureRoute(account: .soniox, model: "stt-rt-v4"))
         take.begin(mode: .smart, route: nil)
-        XCTAssertEqual(take.mode, .smart)
+        XCTAssertEqual(take.outputMode, .smart)
         XCTAssertNil(take.route)
+    }
+
+    func testFastToSmartHotkeyProcessesEntireTakeWithoutMovingAudio() async throws {
+        let suite = "drop.mode.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UserPreferencesCache(defaults: defaults)
+        let take = DropTake()
+        let speech = FeatureRoute(account: .soniox, model: "stt-rt-v4")
+        take.begin(mode: preferences.currentMode, route: speech)
+        let generation = take.generation
+
+        let shown = AppDelegate.toggleDropMode(from: .hotkey, preferences: preferences, recording: take)
+        XCTAssertEqual(shown, .smart)
+        XCTAssertEqual(preferences.currentMode, shown)
+        XCTAssertEqual(take.outputMode, shown)
+        XCTAssertEqual(take.feature, .dropFast)
+        XCTAssertEqual(take.route, speech)
+        XCTAssertEqual(take.generation, generation)
+
+        // Stop has been requested. A switch before the transcript arrives
+        // changes the next take, even if audio recovery or Retry is needed.
+        take.pendingRetry = .audio(Data([1]), app: "Notes", pid: 1)
+        XCTAssertEqual(AppDelegate.toggleDropMode(from: .hotkey, preferences: preferences, recording: nil), .fast)
+        XCTAssertEqual(take.outputMode, .smart)
+        var calls = 0
+        let text = try await DropOutputPolicy(mode: take.outputMode).prepare(
+            rawText: "first apples second pears", fillerTerms: []
+        ) {
+            calls += 1
+            return "1. Apples\n2. Pears"
+        }
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(text, "1. Apples\n2. Pears")
+        take.begin(mode: preferences.currentMode, route: speech)
+        XCTAssertEqual(take.outputMode, .fast)
+        XCTAssertNil(take.pendingRetry)
+    }
+
+    func testLastManualSwitchWinsAndSmartToFastSkipsCleanup() async throws {
+        let suite = "drop.mode.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UserPreferencesCache(defaults: defaults)
+        preferences.setMode(.smart)
+        let take = DropTake()
+        let speech = FeatureRoute(account: .deepgram, model: "nova-3")
+        take.begin(mode: preferences.currentMode, route: speech)
+        for source in [DropModeSource.island, .settings, .hotkey] {
+            let shown = AppDelegate.toggleDropMode(from: source, preferences: preferences, recording: take)
+            XCTAssertEqual(take.outputMode, shown)
+            XCTAssertEqual(preferences.currentMode, shown)
+        }
+        XCTAssertEqual(take.feature, .dropSmart)
+        XCTAssertEqual(take.route, speech)
+        XCTAssertEqual(take.outputMode, .fast)
+
+        // A background preference write is not a request to process this text.
+        preferences.setMode(.smart, source: .appControl)
+        let text = try await DropOutputPolicy(mode: take.outputMode).prepare(
+            rawText: "Already typed", fillerTerms: []
+        ) {
+            XCTFail("An ordinary Fast take must skip cleanup")
+            return "Changed"
+        }
+        XCTAssertEqual(text, "Already typed")
     }
 
     func testSleepPreservesEachParkedRetryUntilCloseOrNewTake() throws {

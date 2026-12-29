@@ -6,7 +6,7 @@ import os.log
 enum NativeAgentDiagnostics {
     enum Stage: String, Codable { case request, failed, accepted }
     enum Failure: String, Codable { case cancelled, timeout, network, response }
-    enum Provider: String, Codable { case openRouter, openAI, anthropic }
+    enum Provider: String, Codable { case openRouter, openAI, anthropic, server }
     enum Scope: String, Codable { case agent }
     enum Finish: String, Codable { case stop, tool_calls, length, error, end_turn, tool_use, completed, other }
     enum Envelope: String, Codable { case http, root200, choice200 }
@@ -245,7 +245,7 @@ enum NativeAgentDiagnostics {
                       output: count(usage["output_tokens"] ?? usage["completion_tokens"]),
                       thinking: count(outputDetails?["thinking_tokens"] ?? outputDetails?["reasoning_tokens"]),
                       cacheRead: count(usage["cache_read_input_tokens"] ?? inputDetails?["cached_tokens"]),
-                      cacheWrite: count(usage["cache_creation_input_tokens"]))
+                      cacheWrite: count(usage["cache_creation_input_tokens"] ?? inputDetails?["cache_write_tokens"]))
         }
     }
     struct Event: Encodable {
@@ -294,7 +294,12 @@ enum NativeAgentDiagnostics {
                   error: ErrorShape? = nil, failure: Failure? = nil, finish: Finish? = nil, usage: Usage? = nil) {
             let elapsed = started.duration(to: .now).components
             let service: Provider
-            switch provider { case .openRouter: service = .openRouter; case .openAI: service = .openAI; case .anthropic: service = .anthropic }
+            switch provider {
+            case .openRouter: service = .openRouter
+            case .openAI: service = .openAI
+            case .anthropic: service = .anthropic
+            case .server: service = .server
+            }
             sink(Event(turn: turn, request: request, provider: service,
                 scope: .agent,
                 pinned: pinned, toolsCount: toolsCount, outputLimit: outputLimit, stage: stage,

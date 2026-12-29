@@ -62,6 +62,14 @@ final class FeaturesRelocationRegressionTests: XCTestCase {
     }
 
     func testOpenDropScreenTracksOutputLanguageChangedElsewhere() async throws {
+        try await verifyLiveLanguage(on: .feature(.drop))
+    }
+
+    func testTranslationSegmentTracksTheSameSavedOutputLanguage() async throws {
+        try await verifyLiveLanguage(on: .outputLanguage)
+    }
+
+    private func verifyLiveLanguage(on page: SettingsPage) async throws {
         let fixture = try await FeaturesFixture(.usual, dropMode: .smart)
         defer { fixture.cleanUp() }
         let prefs = PrivacyPreferences(defaults: fixture.defaults)
@@ -72,12 +80,20 @@ final class FeaturesRelocationRegressionTests: XCTestCase {
         environment.targetLanguage = { prefs.targetLanguage }
         environment.setTargetLanguage = { prefs.targetLanguage = $0 }
         let selection = SettingsWindowSelection(selectedTab: .features)
-        selection.open(.drop)
-
-        try withMounted(DropFeatureView(snapshot: fixture.snapshot, selection: selection, models: fixture.models,
-                    permissions: fixture.permissions, environment: environment)) { read in
+        selection.visit(page)
+        let context = FeatureScreenContext(snapshot: fixture.snapshot, selection: selection,
+                                           models: fixture.models, permissions: fixture.permissions, environment: environment)
+        let view = Group {
+            if page == .outputLanguage {
+                TranslationSettings(context: context)
+            } else {
+                DropFeatureView(snapshot: fixture.snapshot, selection: selection, models: fixture.models,
+                                permissions: fixture.permissions, environment: environment)
+            }
+        }
+        try withMounted(view) { read in
             let initial = try read()
-            XCTAssertTrue(initial.contains("Language Drop writes in"), "Missing row: \(initial)")
+            XCTAssertTrue(initial.contains("Output Language"), "Missing row: \(initial)")
             XCTAssertTrue(initial.components(separatedBy: " | ").contains(french.displayName), "Wrong initial value: \(initial)")
             for language in [german, nil] as [AppLanguage?] {
                 prefs.targetLanguage = language

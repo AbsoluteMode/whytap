@@ -232,6 +232,7 @@ struct OnboardingTryDropStage: View {
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 struct OnboardingToolboxStage: View {
     @ObservedObject var model: OnboardingJourneyModel
+    @ObservedObject private var placement = EdgeFanPreferences.shared
     /// Offscreen renders show the card on a tool.
     var shownTool: HoverTool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -246,8 +247,8 @@ struct OnboardingToolboxStage: View {
         self.shownTool = shownTool
     }
 
-    /// The whole Toolbox catalog, as Settings → Toolbox lists it: every tool
-    /// but Settings (always on the island), tools not out yet included.
+    /// The Hover catalog, including tools that are off: every tool
+    /// but Settings (the light already opens it), tools not out yet included.
     // Help is not a ring tile: the last step already says where to ask.
     // Switch's word lists are a tool of a feature that is off until turned on,
     // and the ring has room for the catalog as it was.
@@ -270,10 +271,21 @@ struct OnboardingToolboxStage: View {
 
     private var selected: HoverTool? { hovered ?? focused ?? shownTool }
 
+    static func guidance(for position: IslandPosition) -> (title: String, lede: String) {
+        let location: String
+        switch position {
+        case .right: location = "on the right"
+        case .left: location = "on the left"
+        case .top: location = "at the top"
+        case .bottom: location = "at the bottom"
+        }
+        return ("Tools at the edge.", "Hover over the light \(location). Click + to choose your tools.")
+    }
+
     var body: some View {
+        let guidance = Self.guidance(for: placement.position)
         VStack(spacing: 0) {
-            OnboardingWireTitle(title: "Tools above the island.",
-                                lede: "Hover the island at the top of the screen. Pick yours in Settings → Toolbox.")
+            OnboardingWireTitle(title: guidance.title, lede: guidance.lede)
             ring
                 .frame(maxHeight: .infinity)
             OnboardingWirePill("Continue", isDefault: true, action: model.next)
@@ -387,7 +399,7 @@ struct OnboardingToolboxStage: View {
     private func card(_ tool: HoverTool?) -> some View {
         let text = Self.card(for: tool)
         return VStack(spacing: 3) {
-            Text("TOOLBOX")
+            Text("TOOLS")
                 .font(OnboardingTheme.mono(9, weight: .medium))
                 .tracking(1.4)
                 .foregroundColor(tool == nil ? OnboardingTheme.muted : OnboardingWireframeInk.roseColor)

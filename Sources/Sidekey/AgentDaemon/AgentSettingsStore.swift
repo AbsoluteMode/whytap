@@ -15,6 +15,8 @@ enum AgentWebSearchChoice: String, Sendable {
 final class AgentSettingsStore: ObservableObject {
     static let shared = AgentSettingsStore()
     static let webSearchChoiceKey = "agent.native.webSearch"
+    static let computerUseKey = "agent.native.computerUse"
+    @Published var computerUse: Bool { didSet { defaults.set(computerUse, forKey: Self.computerUseKey) } }
     // A paid tier is an explicit choice on this Mac, scoped to one provider and model.
     private static let nativeOptionsKey = "agent.native.modelOptions"
     @Published private var nativeOptions: [String: String] {
@@ -32,8 +34,7 @@ final class AgentSettingsStore: ObservableObject {
     @Published var codexModel: String?        { didSet { write(Keys.codexModel, codexModel) } }
     @Published var codexEffort: String?       { didSet { write(Keys.codexEffort, codexEffort) } }
     @Published var codexServiceTier: String?  { didSet { write(Keys.codexServiceTier, codexServiceTier) } }
-    /// MCP servers of each harness the user keeps away from the Agent
-    /// (Features → Agent → Integrations), by the harness's own server name.
+    /// Keep earlier CLI integration preferences for compatibility.
     // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
     @Published var claudeDisabledIntegrations: [String] { didSet { defaults.set(claudeDisabledIntegrations, forKey: Keys.claudeDisabledIntegrations) } }
     @Published var codexDisabledIntegrations: [String] { didSet { defaults.set(codexDisabledIntegrations, forKey: Keys.codexDisabledIntegrations) } }
@@ -80,7 +81,7 @@ final class AgentSettingsStore: ObservableObject {
     /// The running app's `whytap mcp` helper for Claude Code and Codex turns.
     private let whytapMCPCommand: () -> [String]?
 
-    init(defaults: UserDefaults = .standard, codexConfig: CodexConfigSnapshot = CodexConfigReader().read(), routing: AIRoutingStore? = nil,
+    init(defaults: UserDefaults = .standard, codexConfig: CodexConfigSnapshot = .init(), routing: AIRoutingStore? = nil,
          catalogs: ModelCatalogStore? = nil,
          whytapMCPCommand: @escaping () -> [String]? = { AgentHarnessFlags.bundledWhytapMCPCommand }) {
         self.codexConfig = codexConfig
@@ -89,6 +90,7 @@ final class AgentSettingsStore: ObservableObject {
         self.injectedRouting = routing
         self.injectedCatalogs = catalogs
         self.whytapMCPCommand = whytapMCPCommand
+        self.computerUse = defaults.bool(forKey: Self.computerUseKey)
         self.bypassMode = defaults.bool(forKey: Keys.bypassMode)
         self.allowActions = defaults.object(forKey: Keys.allowActions) as? Bool ?? true
         self.claudeDisabledIntegrations = defaults.stringArray(forKey: Keys.claudeDisabledIntegrations) ?? []
@@ -172,6 +174,11 @@ final class AgentSettingsStore: ObservableObject {
         return NativeAgentEffort.choices(provider: provider, model: model, entry: selectedCatalogEntry)
     }
 
+    var pendingNativeEffort: String? {
+        guard selectedOpenCodeProvider == .openRouter, let key = nativeKey("effort") else { return nil }
+        return NativeAgentEffort.pendingOpenRouterEffort(saved: nativeOptions[key], entry: selectedCatalogEntry)
+    }
+
     var nativeEffort: String? {
         get {
             guard let key = nativeKey("effort"), let value = nativeOptions[key], nativeEfforts.contains(value) else { return nil }
@@ -195,7 +202,7 @@ final class AgentSettingsStore: ObservableObject {
         guard let model = selectedOpenCodeModel, let provider = selectedOpenCodeProvider else { return false }
         switch provider {
         case .openAI: return NativeAgentEffort.openAIPriority(model)
-        case .anthropic: return false // Priority contracts are applied automatically.
+        case .anthropic, .server: return false
         case .openRouter:
             guard routing.route(for: .agent)?.provider == nil, let key = nativeKey("tier") else { return false }
             // Preserve a previously verified opt-in across launches until the next refresh.
@@ -214,15 +221,31 @@ final class AgentSettingsStore: ObservableObject {
         }
     }
 
-    /// The native Agent supports OpenRouter, OpenAI and Anthropic.
     /// The type and property names predate the direct API runtime.
     var selectedOpenCodeProvider: OpenCodeModelProvider? {
-        routing.route(for: .agent).flatMap { OpenCodeModelProvider(account: $0.account) }
+        routing.route(for: .agent).flatMap { OpenCodeModelProvider(account: $0.account, routing: routing) }
+    }
+
+    /// Check the same model and credential used at dispatch before starting
+    /// voice capture. A private server may legitimately return a nil key.
+    func canRunNativeAgent(keys: ProviderKeyStore) -> Bool {
+        guard selectedOpenCodeModel != nil, selectedCatalogEntry?.supportsTools != false else { return false }
+        do {
+            _ = try options(for: .native).nativeAPIKey(keys: keys, routing: routing)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// The dedicated Agent model. Only migration reads `agent.opencode.model`.
     var selectedOpenCodeModel: String? {
-        guard let route = routing.route(for: .agent), selectedOpenCodeProvider != nil else { return nil }
+        guard let route = routing.route(for: .agent), let provider = selectedOpenCodeProvider else { return nil }
+        if case .server(let endpoint) = provider {
+            // A server's ID is opaque, even when it starts with "openrouter/".
+            guard endpoint.hasModel(route.model, kind: .llm), endpoint.apiURL("chat/completions") != nil else { return nil }
+            return route.model
+        }
         let value = OpenCodeEnvironment.normalizeModel(route.model)
         guard !value.isEmpty, !value.contains(where: \.isWhitespace) else { return nil }
         return value
@@ -231,18 +254,14 @@ final class AgentSettingsStore: ObservableObject {
     /// `"<provider> · <model id>"` for the agent route, or `nil` without a
     /// usable model. New agent providers add a case to `OpenCodeModelProvider`.
     var selectedOpenCodeModelLabel: String? {
-        guard let route = routing.route(for: .agent), let model = selectedOpenCodeModel else { return nil }
-        return "\(route.account.kind.displayName) · \(model)"
+        guard let provider = selectedOpenCodeProvider, let model = selectedOpenCodeModel else { return nil }
+        return "\(provider.displayName) · \(model)"
     }
 
     /// The selected model's limits from the route provider's catalog snapshot;
     /// `nil` when the catalog does not give a context length.
     var selectedOpenCodeModelSpec: OpenCodeModelSpec? {
-        guard let id = selectedOpenCodeModel, let provider = selectedOpenCodeProvider,
-              let entry = catalogs.snapshot(for: provider.account)?.models.first(where: {
-                  OpenCodeEnvironment.normalizeModel($0.id) == id
-              }),
-              let context = entry.contextLength else { return nil }
+        guard let entry = selectedCatalogEntry, let context = entry.contextLength else { return nil }
         return OpenCodeModelSpec(toolCall: entry.supportsTools ?? true,
                                  reasoning: entry.supportsReasoning ?? false,
                                  contextLimit: context,
@@ -257,6 +276,7 @@ final class AgentSettingsStore: ObservableObject {
     /// The Agent model's entry in its route provider's catalog snapshot.
     var selectedCatalogEntry: CatalogModel? {
         guard let id = selectedOpenCodeModel, let provider = selectedOpenCodeProvider else { return nil }
+        if case .server = provider { return nil }
         return catalogs.snapshot(for: provider.account)?.models.first {
             OpenCodeEnvironment.normalizeModel($0.id) == id
         }

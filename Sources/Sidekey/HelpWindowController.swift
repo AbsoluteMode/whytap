@@ -37,6 +37,13 @@ enum HelpWindowContent {
                 contents: configuration.dropVoiceShortcut.contents
             ),
             HelpHotkeyRowSpec(
+                title: "Edit — cancel",
+                detail: "Stop waits for the last edit. Escape cancels it and restores the original if the draft still matches.",
+                iconName: "escape",
+                prefix: nil,
+                contents: [.text("Esc")]
+            ),
+            HelpHotkeyRowSpec(
                 title: "Agent — text",
                 detail: "\(configuration.agentTextShortcut.title) — tap to open the input panel and type.",
                 iconName: "sparkles",
@@ -59,7 +66,9 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Google — voice",
-                detail: "\(configuration.googleSearchVoiceShortcut.title) — \(configuration.googleSearchVoiceGesture.voiceTitle.lowercased()) voice search.",
+                detail: configuration.googleSearchVoiceGesture == .tap
+                    ? "Press once to speak and again to search."
+                    : "\(configuration.googleSearchVoiceShortcut.title) — hold voice search.",
                 iconName: "magnifyingglass",
                 prefix: nil,
                 contents: configuration.googleSearchVoiceShortcut.contents
@@ -97,7 +106,7 @@ enum HelpWindowContent {
             // instead of reaching the app underneath.
             HelpHotkeyRowSpec(
                 title: "Close",
-                detail: "The first Escape closes the visible Agent answer. The next reaches your app.",
+                detail: "Escape clears marks or closes History first. Then it closes the Agent answer.",
                 iconName: "escape",
                 prefix: nil,
                 contents: [.text("Esc")]
@@ -114,14 +123,14 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Case — deny",
-                detail: "Decline key use or cancel deletion. Escape also cancels unless you’re editing the duration.",
+                detail: "Decline key use with Option N. Escape still cancels project deletion or restores a duration being edited.",
                 iconName: "xmark.octagon",
                 prefix: nil,
                 contents: CaseApprovalKey.no.contents
             ),
             HelpHotkeyRowSpec(
                 title: "Case — allow for minutes",
-                detail: "Edit the minutes, then press Return to finish editing. Use this shortcut to grant temporary access.",
+                detail: "Allow all keys in this project for the displayed minutes. Return finishes editing without granting access.",
                 iconName: "timer",
                 prefix: nil,
                 contents: CaseApprovalKey.timed.contents
@@ -140,46 +149,88 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: [.text(CaseApprovalKey.no.keycap)]
             ),
-            // Switch: fixed keys, taken only while Switch is on.
+            // Type Helper shortcuts are active only while the feature is on.
             // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
             HelpHotkeyRowSpec(
-                title: "Switch — take back",
-                detail: "Right after Switch retypes a word, while the island shows the layout: the word and the layout return.",
+                title: "Type Helper — take back",
+                detail: "Restore the original text and layout while the island shows the Backspace icon.",
                 iconName: "delete.left",
                 prefix: nil,
                 contents: [.text("\u{232B}")]
             ),
             HelpHotkeyRowSpec(
-                title: "Switch — turn the last word",
-                detail: "Retypes the last word in the other layout. Backspace right after a change takes it back.",
+                title: "Type Helper — turn the last word",
+                detail: "Retypes the last word in the other layout even when automatic switching is off.",
                 iconName: "arrow.left.arrow.right",
                 prefix: nil,
                 contents: LayoutSwitchController.shared.flipKeycaps.map { .text($0) }
             ),
             HelpHotkeyRowSpec(
-                title: "Switch — stop replacing",
-                detail: "While Switch asks under the island about a word you took back twice: leave that word as typed from now on.",
+                title: "Type Helper — stop replacing",
+                detail: "When Type Helper asks about a word you took back twice, keep that word as typed from now on.",
                 iconName: "checkmark.circle",
                 prefix: nil,
                 contents: [.text("\u{2325}"), .text("Y")]
             ),
             HelpHotkeyRowSpec(
-                title: "Switch — keep replacing",
-                detail: "While Switch asks under the island: dismiss the question. It also leaves by itself.",
+                title: "Type Helper — keep replacing",
+                detail: "Dismiss the question under the island and keep correcting the word.",
                 iconName: "xmark.circle",
                 prefix: nil,
                 contents: [.text("\u{2325}"), .text("N")]
             ),
+            // Taken only while Adaptive Dictation asks.
+            // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+            HelpHotkeyRowSpec(
+                title: "Adaptive Dictation — accept",
+                detail: "Accept the suggestion on Edge. If Vocab is full, open it to make room.",
+                iconName: "text.badge.checkmark",
+                prefix: nil,
+                contents: HotkeyConfiguration.agentAccept.contents
+            ),
+            HelpHotkeyRowSpec(
+                title: "Adaptive Dictation — decline",
+                detail: "Stop suggesting this change. Ignore the question to skip it for now.",
+                iconName: "xmark.circle",
+                prefix: nil,
+                contents: HotkeyConfiguration.agentDecline.contents
+            ),
+            HelpHotkeyRowSpec(
+                title: "History — next entry",
+                detail: "History starts on the newest entry. Move down to preview an older one.",
+                iconName: "arrow.down", prefix: nil, contents: [.text("↓")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "History — previous entry",
+                detail: "Move up to preview a newer entry. Stop at the newest one.",
+                iconName: "arrow.up", prefix: nil, contents: [.text("↑")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "History — left",
+                detail: "Switch to the previous tab. Stop at Agent.",
+                iconName: "arrow.left", prefix: nil, contents: [.text("←")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "History — right",
+                detail: "Switch to the next tab. Stop at Clipboard.",
+                iconName: "arrow.right", prefix: nil, contents: [.text("→")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "History — select",
+                detail: "Hold Command and press Return or keypad Enter to mark or unmark an entry. Command-click works too.",
+                iconName: "checkmark.circle", prefix: nil,
+                contents: [.text(HotkeyGlyph.command), HistoryNavigationHints.enter]
+            ),
             HelpHotkeyRowSpec(
                 title: "History — paste",
-                detail: "Hover a card in the island’s History and press Return to paste it into the previously focused app. ⌘-click several cards first to paste them all in that order; a click then copies them all instead.",
+                detail: "Paste marked entries in order into the previous app, or paste the current entry if none are marked.",
                 iconName: "return",
                 prefix: nil,
-                contents: [.text("\u{21A9}")]
+                contents: [HistoryNavigationHints.enter]
             ),
             HelpHotkeyRowSpec(
                 title: "Help",
-                detail: "Open this window.",
+                detail: "Open or close this window.",
                 iconName: "questionmark.circle",
                 prefix: nil,
                 contents: [.text(HotkeyGlyph.option), .text("H")]
@@ -211,17 +262,43 @@ enum HelpWindowContent {
                 iconName: "arrow.up",
                 prefix: nil,
                 contents: configuration.usefulLinksPreviousShortcut.contents
+            ),
+            HelpHotkeyRowSpec(
+                title: "Find a setting",
+                detail: "Search inside Settings. Press Return to open the first result.",
+                iconName: "magnifyingglass",
+                prefix: nil,
+                contents: [.text(HotkeyGlyph.command), .text("F")]
             )
-        ] + toolHotkeyRows(for: configuration) + screenshotEditorRows(for: configuration)
+        ] + edgeHotkeyRows(for: configuration) + toolHotkeyRows(for: configuration) + screenshotEditorRows(for: configuration)
         guard !includeAgent else { return rows }
         return rows.filter { !$0.title.hasPrefix("Agent") }
+    }
+
+    private static func edgeHotkeyRows(for configuration: HotkeyConfiguration) -> [HelpHotkeyRowSpec] {
+        guard let shortcut = configuration.openEdgeShortcut else { return [] }
+        return [HelpHotkeyRowSpec(title: "Open Edge", detail: "Search or use the arrow keys and Return. Press the shortcut again to close Edge.",
+                                  iconName: "sidebar.right", prefix: nil, contents: shortcut.contents)]
     }
 
     private static func toolHotkeyRows(for configuration: HotkeyConfiguration) -> [HelpHotkeyRowSpec] {
         HoverTool.allCases.compactMap { tool in
             guard let shortcut = configuration.toolShortcuts[tool], !tool.isComingSoon else { return nil }
             let info = HoverToolRegistry.info(for: tool)
-            return HelpHotkeyRowSpec(title: "Tool — \(info.title)", detail: info.description,
+            let detail: String
+            switch HoverSlotRouter.effect(for: tool) {
+            case .openPanel:
+                detail = info.description + ". Press again to close the island panel."
+            case .openSettings, .openHotkeys, .openNotes:
+                detail = info.description + ". Press again on that screen to close the window."
+            case .openTranslate:
+                detail = info.description + ". Press again to close Translate and keep subtitles running."
+            case .openSubtitles:
+                detail = info.description + ". Press Start to listen. Press the shortcut again to close only Subtitles."
+            default:
+                detail = info.description
+            }
+            return HelpHotkeyRowSpec(title: "Tool — \(info.title)", detail: detail,
                                      iconName: info.sfSymbol, prefix: nil, contents: shortcut.contents)
         }
     }
@@ -232,12 +309,18 @@ enum HelpWindowContent {
             return HelpHotkeyRowSpec(title: "Screenshot — \(arrow.glyph)", detail: "\(action.title). Screenshot takes priority over Agent. Arrows can switch tools from a new empty label.",
                                      iconName: action.symbol, prefix: nil, contents: [.text(arrow.glyph)])
         } + ScreenshotEditorKeys.tools.map { entry in
-            HelpHotkeyRowSpec(title: "Screenshot — \(entry.title)", detail: entry.tool == .text ? "Click inside the selection to type. Click a label to edit; drag its hover handle to move." : "While the screenshot editor is open.",
-                              iconName: "viewfinder", prefix: nil, contents: [.text(entry.key.uppercased())])
+            let detail: String
+            switch entry.tool {
+            case .text: detail = "Click inside the selection to type. Click a label to edit it or drag its handle to move it."
+            case .blur: detail = "Drag to cover an area in black. In Text and numbers mode, check for missed details."
+            default: detail = "While the screenshot editor is open."
+            }
+            return HelpHotkeyRowSpec(title: "Screenshot — \(entry.title)", detail: detail,
+                                     iconName: "viewfinder", prefix: nil, contents: [.text(entry.key.uppercased())])
         } + [
-            HelpHotkeyRowSpec(title: "Screenshot — copy", detail: "Copy the edited image and finish capture.", iconName: "doc.on.doc", prefix: nil, contents: [.text(HotkeyGlyph.command), .text("C")]),
+            HelpHotkeyRowSpec(title: "Screenshot — copy", detail: "Copy the edited image and close Shot. Select an area, click Scroll, then scroll vertically or horizontally. Click Done before copying.", iconName: "doc.on.doc", prefix: nil, contents: [.text(HotkeyGlyph.command), .text("C")]),
             HelpHotkeyRowSpec(title: "Screenshot — download", detail: "Download PNG to Downloads and show its filename.", iconName: "arrow.down.to.line", prefix: nil, contents: [.text(HotkeyGlyph.command), .text("S")]),
-            HelpHotkeyRowSpec(title: "Screenshot — copy and close", detail: "After selecting an area, copy the edited image and close the editor. Waits for pending Blur or Download.", iconName: "return", prefix: nil, contents: [.text("Return")]),
+            HelpHotkeyRowSpec(title: "Screenshot — copy and close", detail: "Press the Shot shortcut twice to select the screen under the pointer. Return copies the selection and closes Shot after any pending redaction or download.", iconName: "return", prefix: nil, contents: [.text("Return")]),
             HelpHotkeyRowSpec(title: "Screenshot — new text line", detail: "Insert a line break while editing a label directly on the screenshot.", iconName: "textformat", prefix: nil, contents: [.text(HotkeyGlyph.shift), .text("Return")]),
             HelpHotkeyRowSpec(title: "Screenshot — move text", detail: "Tab to the visible label handle, then use arrows (Shift: 10 points). Return edits the label.", iconName: "arrow.up.and.down.and.arrow.left.and.right", prefix: nil, contents: [.text("←"), .text("↑"), .text("↓"), .text("→")]),
             HelpHotkeyRowSpec(title: "Screenshot — undo", detail: "Undo a crop or annotation.", iconName: "arrow.uturn.backward", prefix: nil, contents: [.text(HotkeyGlyph.command), .text("Z")]),
@@ -345,7 +428,7 @@ private struct HelpView: View {
                     ForEach(
                         HelpWindowContent.hotkeyRows(
                         for: hotkeys.configuration,
-                        includeAgent: agentProviders.activeProvider != nil
+                        includeAgent: agentProviders.activeProvider == .native
                     )
                     ) { row in
                         HotkeyRow(row: row)

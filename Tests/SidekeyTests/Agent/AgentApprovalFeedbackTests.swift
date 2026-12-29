@@ -178,6 +178,28 @@ final class AgentApprovalFeedbackTests: XCTestCase {
         }
     }
 
+    func testImmediateFailureClearsAnApprovalCheckBeforeShowingTheResult() async throws {
+        for issue in [AgentActionIssue.deliveryUnconfirmed, .connectorError, .actionUnconfirmed, .actionFailed] {
+            let store = AskResponseStore()
+            let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
+            flow.agentPhaseChanged(.executing)
+            await store.consume(AsyncStream { stream in
+                stream.yield(.permissionRequest(id: "test", toolName: "Example", summary: "", inputJSON: "{}"))
+                stream.finish()
+            })
+            store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
+            XCTAssertEqual(store.approvalFeedback?.allow, true)
+            await store.consume(AsyncStream { $0.yield(issue.event); $0.finish() })
+            flow.agentPhaseChanged(.idle)
+            flow.refreshFromResponseStore()
+            XCTAssertEqual(store.status, .failed)
+            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertFalse(store.actionCompleted)
+            XCTAssertNil(store.approvalFeedback)
+            XCTAssertNil(store.displayedPermission)
+        }
+    }
+
     func testTerminalDuringFeedbackAndReset() async throws {
         let request = AgentSSEEvent.permissionRequest(id: "test", toolName: "Bash", summary: "", inputJSON: "{}")
         let done = AgentSSEEvent.done(sources: [])
@@ -215,6 +237,35 @@ final class AgentApprovalFeedbackTests: XCTestCase {
         XCTAssertFalse(flows[2].answerPanelVisible)
     }
 
+    func testDecisionEscapeKeyIsLegibleInBothAppearancesAndDisplayScales() throws {
+        for appearance in [ColorScheme.light, .dark] {
+            for scale: CGFloat in [1, 2] {
+                let renderer = ImageRenderer(content: EdgeCloseLabel.escape
+                    .fixedSize()
+                    .environment(\.colorScheme, appearance)
+                    .background(Color.black))
+                renderer.scale = scale
+                let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                // Ignore the bright rim. Each letter must contribute light pixels
+                // inside the fixed dark key, even in a light window.
+                let inset = Int(4 * scale)
+                let third = (image.pixelsWide - 2 * inset) / 3
+                for letter in 0..<3 {
+                    let first = inset + letter * third
+                    var bright = 0
+                    for x in first..<(first + third) {
+                        for y in inset..<(image.pixelsHigh - inset) {
+                            let color = try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                            if color.blueComponent > 0.5 { bright += 1 }
+                        }
+                    }
+                    XCTAssertGreaterThanOrEqual(bright, Int(2 * scale * scale),
+                                                "Esc letter \(letter), \(appearance) at \(scale)×")
+                }
+            }
+        }
+    }
+
     func testLiveCardOffscreen() async throws {
         for allow in [true, false] {
             let store = AskResponseStore()
@@ -235,8 +286,7 @@ final class AgentApprovalFeedbackTests: XCTestCase {
                 decisions.append($0)
                 store.respond(to: card, allow: $0)
             }
-            // Mount the production island, including the camera surface, orb,
-            // answer panel and both wings. Only the unused host margins are cropped.
+            // Mount the production Edge host, including the answer and controls.
             let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
             flow.agentPhaseChanged(.executing)
             flow.refreshFromResponseStore()
@@ -245,12 +295,11 @@ final class AgentApprovalFeedbackTests: XCTestCase {
             let suite = "ApprovalWing." + UUID().uuidString
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
-            let notch: CGFloat = allow ? IslandFrameLayout.syntheticNotchWidth : 204
-            let height: CGFloat = allow ? IslandFrameLayout.minCompactHeight : 36
-            let width = notch + IslandFrameLayout.leftSideWidth + IslandFrameLayout.rightSideWidth
+            let height: CGFloat = 38
+            let width: CGFloat = 310
             let size = CGSize(width: 400, height: 472)
             let left = IslandHoverPanelHitZone.leftHostReservation(compactWidth: width)
-            let view = IslandView(compactHeight: height, compactWidth: width, notchWidth: notch,
+            let view = IslandView(compactHeight: height, compactWidth: width,
                                   appState: state, hoverHitBridge: bridge, agentFlow: flow,
                                   displayPreferences: DisplayPreferences(defaults: defaults),
                                   hoverLayout: HoverLayoutStore(defaults: defaults))
@@ -283,10 +332,12 @@ final class AgentApprovalFeedbackTests: XCTestCase {
                     // Verify the live wing, not a stand-alone symbol. Scan a
                     // small area to locate its colored pixels in backing space.
                     let scale = CGFloat(bitmap.pixelsWide) / size.width
-                    let center = size.width / 2 + notch / 2 + flow.wingFaceWidth / 2
+                    let start = (size.width + width) / 2 - IslandFrameLayout.rightSideWidth
+                    let center = start + flow.visibleWingWidth / 2
                     var bounds = CGRect.null
                     var peakBlue: CGFloat = 0
                     var hintBlue: CGFloat = 0
+                    var peakInkByColumn: [Int: CGFloat] = [:]
                     for y in 0..<Int(height * scale) {
                         for x in Int((center - 30) * scale)..<Int((center + 30) * scale) {
                             guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
@@ -294,22 +345,29 @@ final class AgentApprovalFeedbackTests: XCTestCase {
                             let dx = CGFloat(x) / scale - center
                             if abs(dx) <= height * 0.36 { peakBlue = max(peakBlue, c.blueComponent) }
                             if dx < -16 { hintBlue = max(hintBlue, c.blueComponent) }
-                            guard (allow ? c.greenComponent - c.redComponent : c.redComponent - c.greenComponent) > 0.25
-                            else { continue }
+                            let ink = allow ? c.greenComponent - c.redComponent : c.redComponent - c.greenComponent
+                            peakInkByColumn[x] = max(peakInkByColumn[x, default: 0], ink)
+                            guard ink > 0.25 else { continue }
                             bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
                         }
                     }
-                    guard !bounds.isNull else { return XCTFail("Missing decision ring") }
+                    guard !bounds.isNull else { return XCTFail("Missing decision mark") }
                     XCTAssertEqual(bounds.midX / scale, center, accuracy: 1)
                     XCTAssertEqual(bounds.midY / scale, height / 2, accuracy: 1)
-                    XCTAssertGreaterThan(bounds.minX / scale, size.width / 2 + notch / 2)
+                    XCTAssertGreaterThan(bounds.minX / scale, start)
                     // Neither the ring nor the symbol should have a white or cool highlight.
                     XCTAssertLessThan(peakBlue, 0.45)
                     XCTAssertGreaterThan(hintBlue, 0.5, "Esc remains visible beside the mark")
-                    // The ring clears both edges. A colored mark is visible
-                    // inside it even at minimum menu bar height.
-                    XCTAssertGreaterThan(bounds.width / scale, height * 0.50)
-                    XCTAssertLessThan(bounds.width / scale, height * 0.75)
+                    // A plain check and a circled cross have distinct footprints.
+                    let expectedWidth = height * (height < 30 ? 0.665 : 0.61) * (allow ? 0.57 : 0.928)
+                    // The solid mask can exclude both rounded ends at 1×. Only
+                    // for width, count fractional coverage just outside the mask.
+                    var widthPixels = bounds.width
+                    if scale == 1, let solid = peakInkByColumn.values.max(), solid > 0.25 {
+                        widthPixels += peakInkByColumn[Int(bounds.minX) - 1, default: 0] / solid
+                        widthPixels += peakInkByColumn[Int(bounds.maxX), default: 0] / solid
+                    }
+                    XCTAssertEqual(widthPixels / scale, expectedWidth, accuracy: 1)
                     XCTAssertGreaterThan(bounds.minY / scale, 2)
                     XCTAssertLessThan(bounds.maxY / scale, height - 2)
                     let inner = bounds.insetBy(dx: bounds.width * 0.22, dy: bounds.height * 0.22)

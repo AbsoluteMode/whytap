@@ -54,7 +54,7 @@ final class MeetingsStoreSidebarSource: MeetingsSidebarSource, MeetingDetailSnap
     }
 
     func loadList() async throws -> [MeetingMetaWithLocalState] {
-        try await store.list()
+        try await store.list(identifyingNoSpeechInNewest: MeetingListModel.overviewLimit)
     }
 
     func loadDetail(id: UUID) async throws -> MeetingDetailSnapshot? {

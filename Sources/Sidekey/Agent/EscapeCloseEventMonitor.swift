@@ -2,6 +2,17 @@ import AppKit
 import CoreGraphics
 import os
 
+/// Shot owns Escape while its editor has the keyboard. Both Drop and the
+/// answer/Edit taps run off main and must never wait for AppKit.
+enum ShotHotkeyRouting {
+    private static let active = OSAllocatedUnfairLock(initialState: false)
+
+    static var isActive: Bool {
+        get { active.withLock { $0 } }
+        set { active.withLock { $0 = newValue } }
+    }
+}
+
 /// One visible answer owns one fresh bare Escape press. Repeats and key-up
 /// belong to that same press; a later press belongs to the underlying app.
 struct EscapeCloseKeyFilter {
@@ -27,7 +38,8 @@ struct EscapeCloseKeyFilter {
 
     mutating func releasePress() { consumingPress = false }
 
-    mutating func decide(type: CGEventType, keyCode: Int64, flags: CGEventFlags, isRepeat: Bool) -> Decision {
+    mutating func decide(type: CGEventType, keyCode: Int64, flags: CGEventFlags, isRepeat: Bool,
+                         shotOwnsPress: Bool = false) -> Decision {
         guard keyCode == 53 else { return Decision() }
         switch type {
         case .keyUp:
@@ -39,7 +51,7 @@ struct EscapeCloseKeyFilter {
             // A new physical press also clears a stale latch if a tap outage
             // lost the old key-up. It must never steal an extra Escape.
             if !isRepeat { consumingPress = false }
-            guard answerVisible, !isRepeat,
+            guard answerVisible, !isRepeat, !shotOwnsPress,
                   flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
             else { return Decision() }
             answerVisible = false
@@ -119,6 +131,25 @@ final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
 
     func setOnHotkey(_ handler: @escaping () -> Void) { onHotkey = handler }
 
+    /// Suspend Agent synchronously before claiming its monitor, including
+    /// a short take that stopped during setup. Release before notifying it.
+    func startEdit(in state: AppState, cancel: @escaping () -> Void) throws {
+        guard !state.editEscapeActive else { return }
+        state.editEscapeActive = true
+        setOnHotkey(cancel)
+        do { try start() }
+        catch {
+            state.editEscapeActive = false
+            throw error
+        }
+    }
+
+    func stopEdit(in state: AppState) {
+        guard state.editEscapeActive else { return }
+        stop()
+        state.editEscapeActive = false
+    }
+
     func start() throws {
         guard onHotkey != nil else { throw EscapeCloseEventMonitorError.unavailable }
         releaseTimer?.invalidate()
@@ -127,7 +158,7 @@ final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
             session.filter.withLock { $0.showAnswer() }
             return
         }
-        let next = EscapeCloseTapSession()
+        let next = EscapeCloseTapSession(priority: priority)
         next.owner = self
         next.filter.withLock { $0.showAnswer() }
         // Capturing the driver in a main-queue disposal closure keeps native
@@ -206,6 +237,9 @@ private let activeEscapeCloseTapSession = OSAllocatedUnfairLock<EscapeCloseTapSe
 private let pinnedEscapeSession = OSAllocatedUnfairLock<EscapeCloseTapSession?>(initialState: nil)
 
 private final class EscapeCloseTapSession: @unchecked Sendable {
+    let priority: Bool
+    init(priority: Bool) { self.priority = priority }
+
     let filter = OSAllocatedUnfairLock(initialState: EscapeCloseKeyFilter())
     let reenables = OSAllocatedUnfairLock(initialState: 0)
     // Accessed on the main queue only.
@@ -213,9 +247,30 @@ private final class EscapeCloseTapSession: @unchecked Sendable {
     var dispose: () -> Void = {}
 }
 
+/// Publish just the focused field identity. The tap runs off the main
+/// thread and cannot ask AppKit for the current first responder.
+enum LanguageSearchEscapeRouting {
+    private static let owner = OSAllocatedUnfairLock<ObjectIdentifier?>(initialState: nil)
+
+    @MainActor static func setFocused(_ field: NSTextView, _ focused: Bool) {
+        let id = ObjectIdentifier(field)
+        owner.withLock {
+            if focused { $0 = id }
+            else if $0 == id { $0 = nil }
+        }
+    }
+
+    static var isFocused: Bool { owner.withLock { $0 != nil } }
+}
+
 private func escapeCloseTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                                     userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    handleEscapeEvent(type, event, session: activeEscapeCloseTapSession.withLock { $0 })
+    // A foreground drawer handles Escape before the underlying Agent answer
+    // or Toggle Edit. Pinned approvals have their own priority tap.
+    if type == .keyDown, HistoryHotkeyRouting.isKey || LanguageSearchEscapeRouting.isFocused {
+        return Unmanaged.passUnretained(event)
+    }
+    return handleEscapeEvent(type, event, session: activeEscapeCloseTapSession.withLock { $0 })
 }
 
 private func pinnedEscapeTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
@@ -236,6 +291,7 @@ private func handleEscapeEvent(_ type: CGEventType, _ event: CGEvent,
                                session: EscapeCloseTapSession?) -> Unmanaged<CGEvent>? {
     let unchanged = Unmanaged.passUnretained(event)
     guard let session else { return unchanged }
+    if type == .keyDown && HotkeyRecordingCapture.isActive { return unchanged }
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         let attempt = session.reenables.withLock { $0 += 1; return $0 }
         DispatchQueue.main.async {
@@ -245,9 +301,11 @@ private func handleEscapeEvent(_ type: CGEventType, _ event: CGEvent,
     }
     guard type == .keyDown || type == .keyUp else { return unchanged }
     session.reenables.withLock { $0 = 0 }
+    let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+    let shotOwnsPress = keyCode == 53 && !session.priority && ShotHotkeyRouting.isActive
     let decision = session.filter.withLock {
-        $0.decide(type: type, keyCode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags,
-                  isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+        $0.decide(type: type, keyCode: keyCode, flags: event.flags,
+                  isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0, shotOwnsPress: shotOwnsPress)
     }
     if let generation = decision.closeGeneration {
         DispatchQueue.main.async {

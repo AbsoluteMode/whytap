@@ -14,6 +14,7 @@ extension FeatureHotkey {
         case .googleText: configuration.googleSearchTextShortcut = shortcut
         case .googleVoice: configuration.googleSearchVoiceShortcut = shortcut
         case .meetingRecord: configuration.meetingRecordShortcut = shortcut
+        case .openEdge: configuration.openEdgeShortcut = shortcut
         case .agentLinkInsert: configuration.usefulLinksInsertShortcut = shortcut
         case .agentLinkOpen: configuration.usefulLinksOpenShortcut = shortcut
         case .agentLinkNext: configuration.usefulLinksNextShortcut = shortcut
@@ -31,7 +32,7 @@ extension FeatureHotkey {
                 shortcut: configuration.dropVoiceShortcut, gesture: gesture)
         case .agentVoice: configuration.agentVoiceGesture = gesture
         case .googleVoice: configuration.googleSearchVoiceGesture = gesture
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: break
         }
     }
@@ -42,7 +43,7 @@ extension FeatureHotkey {
         switch self {
         case .dropVoice: return configuration.dropVoiceShortcut != .holdSpace
         case .agentVoice, .googleVoice: return true
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: return false
         }
     }
@@ -77,6 +78,10 @@ final class FeatureShortcutEditor: ObservableObject {
     /// What the row says under its controls while something needs saying.
     var notice: String? {
         if let conflict = conflicts.first { return conflict.message }
+        if hotkey == .openEdge, !isRecording, preferences.openEdgeShortcutUnavailable,
+           configuration.openEdgeShortcut != nil {
+            return "Another app is using this shortcut. Choose a different one."
+        }
         return problem
     }
 
@@ -102,6 +107,14 @@ final class FeatureShortcutEditor: ObservableObject {
         if recording.isRecording(hotkey) { recording.stop() }
         isRecording = false
         conflicts = []
+    }
+
+    func clearOptionalShortcut() {
+        guard hotkey == .openEdge else { return }
+        cancel()
+        var candidate = configuration
+        candidate.openEdgeShortcut = nil
+        save(candidate)
     }
 
     func setGesture(_ gesture: HotkeyGesture) {
@@ -145,10 +158,11 @@ struct FeatureShortcutRow: View {
                     Text(editor.hotkey.label)
                         .font(.system(size: 13))
                         .foregroundStyle(MacSettingsTheme.text)
-                    Text(detail)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if !detail.isEmpty {
+                        Text(detail).font(.system(size: 11.5))
+                            .foregroundStyle(MacSettingsTheme.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 12)
                 if editor.isRecording {
@@ -166,6 +180,9 @@ struct FeatureShortcutRow: View {
                     MacButton(title: "Cancel") { editor.cancel() }.fixedSize()
                 } else {
                     FeatureShortcutKeys(contents: editor.contents)
+                    if editor.hotkey == .openEdge, !editor.contents.isEmpty {
+                        MacButton(title: "Clear", style: .ghost, action: editor.clearOptionalShortcut)
+                    }
                     if editor.hotkey.isVoice {
                         MacSegmented(
                             items: [.init(value: HotkeyGesture.hold, label: HotkeyGesture.hold.voiceTitle),

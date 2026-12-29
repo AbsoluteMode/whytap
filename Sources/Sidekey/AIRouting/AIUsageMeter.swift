@@ -49,6 +49,7 @@ final class AIUsageMeteredSession: BYOKUpstreamSession {
     init(upstream: BYOKUpstreamSession, context: AIUsageContext, record: @escaping (AIUsageEvent) -> Void) {
         self.upstream = upstream; self.context = context; self.record = record
     }
+    var commandInputConfirmed: Bool { upstream.commandInputConfirmed }
     var events: AsyncStream<BYOKStreamEvent> { upstream.events }
     var finalsJoin: BYOKTranscriptJoin { upstream.finalsJoin }
     var partialsSpanSegment: Bool { upstream.partialsSpanSegment }

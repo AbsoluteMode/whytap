@@ -1,5 +1,15 @@
 # Interface decisions
 
+## Voice orb · 2026-12-23
+
+Keep the dark center visible even at the smallest ring size. Three ribbons
+of light share a fixed footprint. Loudness bends the strands and lights
+them up. Recent accents change how fast the wave travels so a quick,
+quiet phrase can still look quick. Pauses soften the light. Drop uses
+silver on black and dark strands on light backgrounds. Agent uses pink,
+violet and blue. Reduce Motion holds the folds still and varies brightness.
+Idle and text entry keep their existing rings.
+
 ## Drop Edit · Silk · 2026-12-21
 
 Use the same Drop gesture for a follow-up. Keep attention in the editor.
@@ -89,67 +99,212 @@ new server's first check and 16 models (scrolling) in light and dark, plus
 the tiles. Real pointer,
 keyboard focus order and VoiceOver in the installed app remain acceptance.
 
-## More tools in Hover — 2026-12-16
+## Edge commands — 2026-12-23
 
-- Each 30 pt capsule retains its symbol and name. The main button launches
-  the tool. A separate circular plus at the right adds it before Settings.
-  The footer explains the action under the pointer, including Quit Whytap
-  and Add Quit to Hover.
-- Reserve 25–27 pt for the plus. The symbol fits a 13–18 pt square, sized
-  from the column and the title. A two-word title can wrap between words.
-  Hover and press leave all three columns and the glass panel in place.
-- Only the active side highlights. Pressing darkens it. The plus switches
-  to a light disk with a dark glyph on hover or focus. Each native button
-  has its own focus ring and accessible name. Reduce Motion skips the fade.
-  A tool marked Soon cannot launch. Its plus still controls placement.
-- Bind Hotkey replaces the capsule in place. The strip above the grid names
-  the tool or explains a conflict. One or two keycaps and the 21 pt cancel
-  and confirm buttons fit in a single column. Longer combinations extend
-  over one disabled neighbour, to the left in the last column. The rounded
-  outline clips to the capsule. Rows and panel bounds stay fixed.
-- Hovering the main button shows saved keycaps beside the description in
-  the strip. Moving onto the plus or away from the tool clears them.
+During review, the Orb stays centered at full brightness in the input
+ring. It reports speech and the waiting state. The approval card owns
+the actions. Agent errors have a single dark surface with a fine neutral
+border, a short English title and recovery text. Long messages scroll.
 
-## Set Hotkey in Hover — 2026-12-15
+Edge can move to any side of the selected display. New profiles start
+on the right. If an older profile lacks a valid side, use its last
+valid edge, then the right edge. In General, group “Dim edge light when
+idle”, “Show tools on hover” and “Show edge light on” under Edge.
+Automatic display selection prefers a physical camera cutout. Each
+display uses the same four sides. Turning off hover leaves the light
+clickable and disables file drops.
+The resting light is 4 × 30 pt, parallel to the selected edge and 2 pt
+inside the work area. A thin dark outline keeps it visible on light
+backgrounds. The menu bar and a visible Dock keep their space. The center
+can approach to within 24 pt of each corner. The tools turn inward.
+After 110 ms of hover the stroke opens into the standard 48 pt Whytap ring.
+The pointer target extends 17 pt into the display and stays active through
+the movement. The ring center stays clear until a command is active.
+Each glass button is 32 pt high and fits the title, icon and available
+keycaps. The fan wraps into rows or columns as needed. All labels stay
+horizontal. Crossing a gap keeps the fan open and lets the app underneath
+receive the click.
 
-- The selected capsule becomes a 62 pt recorder in its 68 pt row. Its
-  centre and column width stay fixed so the rest of the grid stays still.
-- A keyboard symbol and “Press keys” give way to live keycaps. On release
-  the same cell shows Cancel and a cyan checkmark in 26 pt targets. The
-  footer names the tool because its title is temporarily hidden.
-- A conflict turns the outline orange, dims the unavailable checkmark
-  and names the owner in the footer. Pressing another chord retries.
-- Each button highlights on hover, darkens on press and has a separate
-  keyboard focus ring. Reduce Motion skips the 150 ms crossfade.
-- Updated 2026-12-16. Only the capsule under the pointer shows keycaps
-  2 pt above it. They disappear in the gaps, while editing and on close.
-  Switching tools replaces the hint immediately, without a crossfade.
-  VoiceOver includes the shortcut in the tool description. Long shortcuts
-  scale within the column. The overlay leaves all hit targets in place.
+During a meeting, the recorder's recent audio levels extend inward from
+the resting light. Silence leaves the light steady. Show a pause mark
+instead of the waveform when paused. On the left and right edges, the
+waveform spans the full height of the light. Keep Stop and elapsed time
+together in a 90 × 32 pt panel, visible whether tools are open or closed.
+Reserve its position before placing notifications. Only the Stop button
+ends recording. Hide Record in the fan and search until recording ends,
+preserving the saved order and key assignments.
 
-## Toolbox: tool hotkey and selected tile — 2026-11-22
+Hover brightens a button and grows it by about 10% toward the desktop.
+Its neighbors stay still. The hit area includes the enlarged part.
+Pressing increases contrast. Unavailable tools stay dim. Reduce Motion
+skips both movement and enlargement. Clicking the idle light or the center
+of the ring opens Settings directly, even with hover turned off. When a
+command is open, clicking the ring still closes it. Dragging by 5 pt or
+more moves the light and snaps it to the nearest edge on release. The
+display choice stays intact.
 
-The user selects a tool in Toolbox and wants to give it a key there, then
-change the tool's settings below.
+Island panels use the insertion point to show where typing will go.
+Focusing a field leaves its background in place, so opening Case or Tasks
+doesn't draw a bright outline above the list. Hover brightens the field.
+A rejected entry keeps its error feedback. Keyboard focus on buttons and
+rows changes the fill or the icon brightness. Selection marks still show
+which items are selected.
 
-- A selected tool pins its title row and a Hotkey block above the scrolling
-  tool panel: a soft hover-tinted band with a keyboard glyph and "Hotkey"
-  ("Extra hotkey" for Record), and on the right Set (tinted), or the keycaps,
+The fan, **+** picker and **Settings → Features → Hover** share one order.
+Show up to five commands plus a separate add control. Keep the add control
+available with an empty selection. Show a scroll indicator for a longer list.
+Scroll one command at a time. Keep the host and the opening direction stable.
+Hold or drag a card to lift it. Slide the intervening cards one place
+toward the vacancy. Mark the insertion point with a dashed outline.
+Keep the card opaque and within the command area as the pointer moves
+or the list scrolls. A straight vertical drag follows the rows even
+when the fan curves away from the pointer. On either vertical edge, pause
+over the first or last visible command to scroll during a drag. Increase
+the pace toward the outside of that row. Stop when the pointer leaves
+it or reaches the end of the list. Release over a command or between
+two commands to save. Escape or release outside to cancel.
+A secondary click opens Set Hotkey and Remove from Edge. The plus opens
+Edge shortcuts. Keep tool selection and hotkey recording separate.
+
+At rest, hovering or using Open Edge focuses a 184 × 32 pt search field.
+During dictation or Agent work, hover leaves the original input focused.
+The loupe or Open Edge requests search explicitly. Give the field the
+cards’ dark tint, 10 pt corners and gentle hover. Make it opaque so text
+underneath cannot show through. Use a white loupe, text and
+insertion point. Soften the placeholder to distinguish it from a query.
+At the top the field shares the ring's band when there is room. Otherwise
+it moves below the ring. At the bottom it sits above the highest row.
+On either vertical edge it leads the column.
+Keep the field still as matches change. Arrow keys highlight a saved card
+even before typing. A query replaces the cards with up to five results
+and moves the scroll indicator from the plus to the field. Give the
+selected card a lighter fill. Only a nonempty query changes the ring
+to × so the idle ring still opens Settings and can be dragged.
+Clearing the query restores the saved viewport. Dismissing search while
+hovering leaves a compact loupe to reopen the field.
+
+During dictation the ring follows the voice level. When voice editing is
+available after a verified paste, place the Drop key and Edit beside the
+light in one short, passive label. The resting light is red while recording
+a meeting and amber while paused. The timer also turns amber on pause.
+Opening tools next to a completed answer moves that answer toward the
+center of the display.
+
+On meeting detection the existing Edge light signals a pending request.
+Keep the title and countdown together in a 290 × 52 pt dark ribbon.
+Place the seconds beside a thin bar under the title. Take notes is light
+and Skip is secondary. A reconnect offer widens to show the gap, Notes for
+a new meeting, Reconnect for the previous one and Skip. On narrow displays
+the buttons move below the countdown at their original size. A manual
+request while the feature is off asks to enable Meeting Notes.
+
+An Adaptive Dictation offer is one 52 pt line on the same surface: what to
+do, the word or both words, the reason with a thin countdown under it, and
+the Agent request's two keycaps. It is an offer, so the light keeps its
+resting look and the tools stay open. After a Yes, a 44 pt line names the
+change and holds Undo for 3 seconds. Shorten a long word in the middle.
+
+Center each card on the light along the selected edge. Move only as far
+as the visible display bounds and other surfaces require. A live speech
+strip reserves space for the whole line until input ends.
+
+Use the edge facing the light as the fixed side of a detached card. Keep
+its final pointer target during entry. Notify grows inward on hover, including
+its hit area. Secure Input shakes only its icon. History, Calendar and To-do
+previews start beside their row. A timer tick, streamed word or layout update
+leaves the current presentation in place. Reduce Motion skips the pulse,
+travel and expansion. Keep labels and the remaining time readable.
+
+| Concurrent activity | Presentation in Edge |
+| --- | --- |
+| Voice and meeting recording | Voice animates in place. The transcript grows inward. Stop and the timer stay together, clear of the transcript. |
+| Fast or Smart and a keyboard layout change | The panel and highlight move together on entry. Only the highlight changes position on repeat presses. Mode and keyboard layout feedback expire independently. |
+| Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
+| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. When Close is available, center a plain × in the existing 48 pt target and show the Esc key below it only while Escape can close the answer. |
+| Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
+| Meeting, Case or Type Helper question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
+| Adaptive Dictation offer during any of these | A take, an Agent run or a waiting request takes the place at once. The offer returns when Edge is quiet, for up to 2 minutes, and starts its countdown again. |
+
+A brief amber bolt marks Fast. Two small stars glint in sequence around
+the Smart symbol. Keep the effect inside the selected segment so both
+labels stay readable. Reduce Motion shows the final selection immediately.
+
+A 12 pt gap separates the active ring and the input capsule. Agent text has
+a 248 × 36 pt field with a centered line, a matching placeholder and
+horizontal scrolling. Live speech grows inward up to 360 pt wide and leaves
+12 pt after the text. Side anchors stack cards above and below the voice
+line. At the top and bottom the timer and Notify can sit on opposite
+sides of the orb. The transcript and larger cards extend toward the
+center of the display.
+Near a corner or on a short display, the next card can use a free column.
+The usable display frame excludes a visible menu bar and Dock.
+
+Agent accepts pasted images, dropped files and the editor menu’s Attach File…
+action. Show each preview in a 54 × 44 pt frame above the field, without a
+caption. Use a document symbol when there is no thumbnail. Hover or Tab
+reveals the × on the right edge. Removing an item keeps the insertion point.
+Scroll the row horizontally as needed and keep read errors visible. At a
+top corner, lower the field just enough for the row and restore its position
+when the row disappears. The ring stays in place.
+
+A shortcut opens its command directly. The ring carries its symbol while
+the card is open. The top-level Back button, Escape and the ring dismiss
+the command. A nested Back stays within that tool. The outgoing card keeps
+its contents while fading out, including when another command opens quickly.
+Transition directly between commands. The plus button opens Edge shortcuts.
+
+Keep the input and output language lists at the same height. Preserve
+native names and variants. Give the current choice a checkmark and the
+keyboard selection a separate highlight. Escape clears a query before
+closing the picker. Use a globe for input and a text box for output.
+Duplicate terms keep the edit visible with the explanation by its field.
+
+Put the History back button and three tabs in one row. Keep up to five results between this row
+and the hints. Reserve a separate line for the paste target. Escape clears
+marks before dismissing the drawer. The calendar picker fits its connected accounts.
+In Tasks the input replaces Add a step while a subtask is being entered.
+
+A card measures its own contents. A short brightness control and an empty
+task list take only the room they need. The recording timer, attached
+requests and notifications use the remaining space. Keep the hover icon
+for secure input under the pointer when the label opens.
+
+Each panel enters from the ring in one motion with its background.
+A brightness track extends along its length, lists travel 8–13 pt, and
+editable fields move without scaling the text. Entry takes 200–270 ms.
+Reduce Motion places the content directly. Launches of separate windows
+briefly show their symbol. Capture and Quit skip that feedback.
+
+## Edge shortcuts and the Hover settings list
+
+The fan shows the icon, name and assigned keys in each command. Measure
+the label again after a shortcut changes. VoiceOver announces the
+shortcut and the selected state. The scroll indicator on **+** leaves
+the add action available.
+
+The picker gives membership and shortcut recording separate targets.
+**Set Hotkey** from the fan opens the same editor. Keep keyboard capture
+with that editor until confirmation or cancellation. Review buttons
+show hover, pressed and keyboard focus states. A conflict names the
+owner and leaves recording open. Escape discards the draft. Hiding a
+tool preserves its assigned keys.
+
+**Settings → Features → Hover** shows **In Edge** in fan order, followed
+by the remaining tools. When no command is selected, show **Tools**.
+Move commands through the row menu or the corresponding accessibility
+actions. The Settings shortcut can move or be hidden like other tools.
+The idle light still opens Settings. Changes appear in the fan and
+Settings together. Respect Reduce Motion when moving rows.
+
+- Expand a tool row to show a Hotkey block and its settings destination.
+  Show the keyboard glyph and “Hotkey” (“Extra hotkey” for Record).
+  On the right present Set or the saved keycaps,
   Change and a remove glyph. Recording shows dashed live keycaps, a hint and
   Cancel; a conflict turns them red with an orange warning line and keeps
   recording. It saves without a Save step.
-- Selected tile: 20 % accent wash on the circle, accent symbol, semibold
-  label-color caption, no outline. Keyboard focus is a 2 pt accent ring 4 pt
-  outside the circle; focus a click gives draws nothing. Why: the system
-  click-focus ring drew a thick rectangle around circle and caption;
-  ring/solid variants were rejected because a ring reads as focus and a solid
-  fill as an "on" state. Hover and press anywhere on the tile tint the circle
-  with MacButton's 10 % / 18 % label-color highlight; hover also lifts the
-  caption to the label color. Tiles stay draggable: the feedback is observed,
-  never a gesture (`2026-11-22-toolbox-tile-drag.md`). Variants and reasons:
-  `.project-docs/decisions/2026-11-22-toolbox-tool-hotkey.md`.
-- Offscreen renders cover the minimum content size in both appearances; the
-  live focus ring and VoiceOver remain installed-app checks.
+- Highlight the full clickable area of a row on hover. Keep keyboard
+  focus visible and disabled actions inactive. The menu offers Move Up,
+  Move Down and Move to Top when applicable.
 
 ## Shared Speech and LLM rows — 2026-11-22
 
@@ -188,27 +343,35 @@ See the [shared model rows decision](../.project-docs/decisions/2026-11-22-share
 
 See the [provider web search decision](../.project-docs/decisions/2026-11-22-agent-provider-web-search.md).
 
-## History: several rows in one paste — 2026-11-22
+## History · 2026-12-25
 
-- ⌘-click marks a History row; a blue badge at its right edge shows its paste
-  number and the row gets a blue tint and border. ⌘-click again unmarks and the
-  others renumber. Marking works everywhere, also without a paste target and
-  in Toolbox (2026-11-22, after the user marked three rows, clicked and got
-  nothing copied).
-- With marks, a plain click on any row copies all marked rows in mark order
-  and clears the marks; Enter pastes them where there is a target.
-- The footer is separate plain-text blocks with a thin vertical hairline
-  between them, no icons or keycaps: "Click to copy | ⌘-click for several |
-  Enter to paste to <app>"; with marks "Click to copy N | Enter to paste N to
-  <app> | Esc to clear" (no Enter block without a target; Toolbox ends with
-  "⌘-click to unmark"). The row steps from 9.5 pt down to 8 pt to fit; only
-  then the app name, never a hint, shortens with "…" (2026-11-23: the
-  one-line footer read as one sentence; a keycap/icon version shipped in
-  build 1724 and the maintainer asked to remove the icons;
+- Back and the three tabs share one line. Underline the active name and
+  flank it with the available directions. Each arrow opens the adjacent tab.
+- Keep five entries in view. Place time below the title and the thumbnail
+  on the right. Keyboard focus uses a short leading mark and stronger text.
+  Pointer hover changes the text. Leave the row surface clear.
+- Show the vertical navigation hints beside the active entry's time.
+  The pressed arrow briefly brightens. Reduce Motion keeps geometry fixed.
+  Keep titles, arrows and numbered marks monochrome. Give each number
+  strong contrast against its disk in both appearances. The saved Drop
+  marker and clipboard previews retain their colors.
+- Pair “Click to copy” with “⌘-click or ⌘Enter to select”. With marks,
+  show the count beside Copy and “Esc to clear” on the same line.
+- Keep focus distinct from selection. ↑ and ↓ move the preview. ← and →
+  change tabs without wrapping. Open on the newest entry unless a saved
+  dictation was requested by ID. Respect that ID even after deletion.
+- ⌘Return and ⌘ with keypad Enter toggle the focused row. ⌘-click toggles
+  the pointed row. Keep History open and show the same numbered badge for
+  both inputs. Preserve mark order across Agent, Drop and Clipboard.
+  A row unmarked and marked again joins the end. Avoid filling the row.
+- A click copies the marked set and clears it. Without marks it copies
+  the clicked row. Escape clears marks before dismissing History.
+  Keep marking and copying available even without a paste destination.
+- Show the destination and Enter together only when a target is available.
+  Plain Return or keypad Enter pastes the marks in order or the focused
+  row alone. Never submit the message in the receiving app.
+- Keep pointer hints in plain text (see the
   [decision](../.project-docs/decisions/2026-11-22-history-hint-keycaps.md)).
-  Without marks plain click and Enter keep their meaning.
-- Marked rows stay marked while switching Agent, Drop and Clipboard, so text
-  and files from different tabs can go out together in mark order.
 
 See the [History multi-paste decision](../.project-docs/decisions/2026-11-22-history-multi-paste.md).
 
@@ -223,6 +386,10 @@ See the [History multi-paste decision](../.project-docs/decisions/2026-11-22-his
   item, beginning with its name.
 - After eight rows, a full-width button reveals the remaining rows beneath it.
   The button stays in place and has visible hover, press and keyboard focus.
+- In Edge, keep the icon and title of each suggestion on the left of an
+  inset row. The selected row has a lighter fill. Separate the keyboard hint
+  on the right from the clickable title. Reserve the widest configured hint
+  so the title stays in place as the actions change.
 - Note and Warning use a tinted surface, a text label and an icon so their
   meaning is available without color. Code and source cards retain their
   existing controls.
@@ -240,6 +407,20 @@ During a correction, the reader's attention stays on the word being dictated.
 Only first reveals at the advancing edge use particles. Earlier corrections
 appear legibly in place. In a full wing, any scroll adjustment tapers to zero
 at the current word. Reduce Motion fits each visible transcript update immediately.
+
+## Live and editable screenshots — 2026-12-26
+
+Computer Use changes one thing on screen. The existing Agent ring turns
+blue while the Agent has control of the Mac. It keeps its size, position,
+motion and hit area. Keep the standard Agent colors while listening, during
+an ordinary reply and after control ends. The composer has no Live button.
+Use the existing Agent surface for progress, answers, errors and approvals.
+
+A Shot preview fits the answer width. Enlarge opens a popover. Undo and
+Redo sit on the left, Copy and Save on the right. Narrow cards retain
+symbols, accessible names and help. All controls show hover, press,
+keyboard focus and disabled states. Both panels handle the first click
+while another app stays active.
 
 ## Agent voice model mark — 2026-10-22
 
@@ -603,25 +784,25 @@ popover dismissal or VoiceOver on the installed app; those remain acceptance.
 The interpretation that a family plus size is the useful search input follows
 the user's example; typo correction and model aliases are outside this change.
 
-## Update actions and first mouse — 2026-10-27
+## Update actions and first mouse — 2026-12-26
 
-The user reported repeatedly clicking Update before anything happened. The
-nonactivating island already dispatches measured down/up sequences through
-NSWindow for tools; update actions now use that same path, with distinct
-Download, Skip, Restart and Later identities. Why: an inactive SwiftUI gesture
-can lose first mouse. The existing 24 pt targets and 5 pt gap stay fixed;
-hover and press change the circle fill rather than scaling its hit geometry.
-Native Button retains keyboard and accessibility activation and a visible focus
-outline. Disabled controls have no active hover or registered pointer target.
+The Edge update chip is an 88 × 38 pt capsule. Its 22 pt close button
+straddles the upper-right arc, mirrored on the left edge. Update begins
+the download. The close button means Not now before download and Later
+when a downloaded update is waiting. During an activity that defers restart,
+Restart is disabled and Later stays available. Stop remains separate.
 
-Update actions remain clickable alongside another open hover tool; they do not
-enable that tool's disabled pointer targets. A drag out, removed target,
-stage change or new build cancels the press; the gap activates neither action.
-The compact label remains a status; its hover actions perform the update.
-The controller publishes the downloading spinner as soon as it accepts the
-click, before invoking Sparkle, so there is feedback before the first bytes.
-The existing render-server spinner and reduced-motion glyph stay unchanged.
-Download/Skip and safe Restart/Later behavior and version guards are preserved.
+Keep the capsule and disc visible with hover widgets hidden. Hover, keyboard
+focus and a press change the target's fill or outline in place. VoiceOver
+announces the action, version and any live restart deferral. The nonactivating
+window captures measured down/up sequences so the first click works. The disc
+owns the overlap. Entering it from a pressed face cancels the press, as does
+leaving the control, changing stage or replacing the build. Transparent corners
+pass clicks to the app underneath. The existing spinner is passive and the
+five-second Updated confirmation retains its mint checkmark.
+The first click works alongside an open tool without enabling any of its
+disabled targets. The controller starts the spinner before Sparkle receives
+the first bytes. Reduce Motion still uses a static glyph.
 
 The reproduced failure is at the native-dispatch seam and immediate feedback,
 not evidence that the exact physical user click was captured. Native offscreen
@@ -839,7 +1020,7 @@ Readers need the outcome first. Give the subject a 31 pt system serif heading
 and the short lead 16 pt. Use a single 630 pt reading column. Put decisions
 before numbered tasks and finish with open questions. Omit empty sections.
 Small tracked headings and a shared 28 pt gutter align the lists. Keep owner
-and deadline together under the task with room for Add to-do at the right.
+and deadline together under the task with room for Add to Tasks at the right.
 
 Instructions opens the writing brief. Edit changes this note. Download shows
 the actual HTML after 180 ms of hover. Leave 240 ms to cross to the preview.
@@ -847,7 +1028,16 @@ Click to hold it open, read either format or save. This keeps the reader in
 place, even on a narrow pane. Both formats follow the same reading order.
 HTML uses the same typography and muted palette with narrower margins on phones.
 
-## Meetings overview — 2026-10-20
+## Back navigation in Settings and notes — 2026-12-24
+
+Use a neutral 30 pt capsule with a leading chevron and the destination name.
+The owner chose the labelled variant so the next screen is clear before
+hovering. In Settings the button starts 24 pt from the content edge, with
+14 pt above and 12 pt before the title. In an open note it shares the bar
+with Note and Transcribe. Show hover and press across the entire capsule,
+a visible keyboard focus ring and a muted disabled state.
+
+## Meetings overview — updated 2026-12-24
 
 The user approved the Overview composition: recent meetings first, History
 beside the screen title.
@@ -857,8 +1047,13 @@ meetings, then they can open a note or browse the complete history.
 - Keep one source, selection and refresh path for overview and history.
   Why: continuing a call, deleting a meeting and opening a notification must
   describe the same meeting in every surface.
-- Show five meetings in descending start time, with a date/time on every row.
-  Why: the overview should be quick to scan without losing temporal context.
+- Show one Recent meetings heading. Take the five newest recordings first,
+  then group by local date. Put the month and day in a left column and include
+  the year for older years. Within each day align start times beside titles,
+  then show duration when known and a disclosure chevron. One date per group
+  makes several calls on the same day easy to distinguish.
+- Use secondary text and a crossed-out microphone for an unchanged silent
+  recording. Keep the row actionable. A title alone cannot identify silence.
 - History keeps every date-grouped meeting. The header stays visible while
   scrolling. Back from a note returns to the page that opened it; the Settings
   Meetings entry and direct note links use the overview as their parent.
@@ -867,15 +1062,16 @@ meetings, then they can open a note or browse the complete history.
   Notes settings. History links to Meetings. A note keeps Back beside Note and
   Transcribe, including while loading. Removing the outer row on nested screens
   keeps the destination clear and the top of the pane available for navigation.
-- Each task has Add to-do at bottom right. The assignee and deadline can stack
+- Each task has Add to Tasks at bottom right. The assignee and deadline can stack
   and wrap beside it. The button has hover, press and keyboard focus feedback.
   A saved task gets a green checkmark and Added in the same space. A failed
   save keeps the button available with a retry message on that task alone.
   This lets readers choose individual commitments and see which ones they kept.
-- Use the current adaptive Settings tokens and the system font. Screen title is
-  23 pt semibold, section headings 13 pt semibold, titles 13 pt medium, dates
-  and statuses 12 pt. Titles wrap to two lines; full text is available through
-  the native help tooltip. Rows have 14 pt horizontal and 13 pt vertical insets.
+- Use the adaptive Settings palette and system font. Screen titles are 23 pt
+  semibold. Day groups are 16 pt apart with a 14 pt corner radius. Recent
+  rows are at least 60 pt high with 18 pt side insets, 14 pt titles, 13 pt
+  times and 12 pt durations. History keeps its 13 pt titles and 12 pt dates.
+  Titles wrap to two lines with the full text in the native help tooltip.
   Why: long Russian meeting titles need room while date/status remain readable.
 - Each row is a native Button with stable hover/selection geometry. Preserve
   deletion's context menu, status restrictions and confirmation. Return to the
@@ -937,31 +1133,29 @@ contrast. Green/red/amber status text has separate light and dark values.
 `MacSettingsThemeTests` measures normal text and status labels at 4.5:1 or better
 against their intended surfaces. Disabled controls are explicitly dimmed.
 
-### Feature status in words
+### Feature setup and examples
 
-As amended 2026-11-24: the Features list and every feature screen say a
-feature's state as a sign, a word and a reason, never as colour or glow.
+Overview groups the sixteen destinations under Voice Control, Meetings &
+Planning, Mac Tools and Workspace. Each row opens a setting. Show a key
+hint when it fits or a short warning for a known problem. Keep unused
+tools and healthy features quiet, including in VoiceOver.
 
-- **Ready**: a check mark and "Ready" in normal text; a short note under it
-  when a part does not work ("typing only").
-- **Off** and **Not set up**: a dash and the word in tertiary grey, and the
-  row's name and phrase at 78% opacity. Off is a feature whose switch is off;
-  Not set up is an island tool that lacks something. Neither shows a reason in
-  the list: a feature the person does not use asks nothing.
-- **Needs setup**: an open circle and "Needs setup" in semibold normal text,
-  with the first missing step and the count of the rest under it ("No
-  speech-to-text model +2"). Only a feature that is on can need setup.
-- On a feature's screen each requirement has a mark (done, missing, optional,
-  asked later by macOS), its name, one sentence and one action in place.
-- Amber stays for something that broke after it worked (a refused key, a
-  shortcut that could not be saved), always with words beside it.
-- VoiceOver reads the name, then the word, the reason and what the feature
-  does.
+On the feature screen, show **Needs attention** only for unmet checks
+that apply to that action. Name the problem and put its fix beside it.
+Permission granted, a missing optional setup for a different tool or a
+permission that macOS checks only on first use needs no status row.
+Configured model selectors remain editable. Keep a single actionable
+choice for a missing model. Open the key editor only on explicit request.
 
-Why: the first outside tester saw orange outlines on models of features he
-did not use, could not tell what they meant and closed Settings. The outline
-below remains on the older Keys & models rows until those rows move to the
-feature screens; new screens do not use it.
+Use **Show in Edge** and an independent shortcut control. A check changes
+membership in the live Edge list. Removing a tool keeps its shortcut.
+A user can drag the panel from either side in the preview or on the desktop.
+Keep drag handles separate from command activation and tool reordering.
+
+Show **Watch demo** only for an available, relevant clip. Label local
+examples and keep them separate from real actions. A sample never reads
+personal history, starts a capture or calls a provider. The dictation test
+field accepts real dictation through the user's configured shortcut.
 
 An unconfigured model function in Keys & models uses a static orange outline and a soft 5 pt
 outer glow (12% light, 18% dark). The outline has at least 3:1 contrast on both
@@ -997,34 +1191,33 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
 
 ### Agent confirmation in the island — 2026-12-13
 
-The user checks who will receive a message, reads the exact text, then decides.
-The answer slot shows one dark card with a 12 pt service and action label, a
-16 pt recipient, title or file name and 14 pt literal text. Only the body scrolls
-so long messages never push the buttons offscreen. Known services use local
-marks, including the Gmail M and Telegram plane. Other tools use an action
-symbol. On narrow cards the service and action can occupy separate lines.
-Gmail puts recipients above the subject and shows copy recipients, attachments,
-readable body text and link destinations. Group related fields with indentation
-and put permissions and destructive flags before prose. Keep scheduled times
-in the supplied zone. Commands and file changes use 12 pt monospaced text. The
-agent's own words about a command come after it, marked as a note. No clickable
-links in a draft.
+Use a 90 pt card with two rows. The top row shows the real app icon
+when available, a short English label such as “Action in Discord” and
+a disclosure chevron when there are details. The second row has two
+equal buttons, Deny and Allow. Reserve outlines for keyboard focus.
+Commands, file changes and destructive operations keep explicit names.
+Use the same English controls for every request language.
 
-The header keeps ⌥Y and ⌥N visible at the right edge. Each pair uses the island
-hit bridge, a 46 × 30 pt target, hover, pressed and focus feedback. The recipient
-stays visible unless the name itself needs to scroll. An inline path shows the
-folder in gray and the file name in semibold. Long drafts have a scroll hint and
-character count. Yes waits half a second, so a key meant for something else does
-not confirm. The shortcuts work from any app and the card takes no keyboard
-focus. Holding Option lights both modifier caps. A keypress or click sends the
-choice immediately. The selected pair lights up as the content fades. The
-Esc hint and close glyph disappear before a matte ring fades into the right
-wing. The ring and the strokes inside it share one solid color, green for a
-check and red for a cross. The mark stays still for 3.25 seconds before a
-400 ms fade. It shares the 76 pt face with the close controls.
+Click the top row to see the recipient, draft and other details below the buttons.
+Only the body scrolls. Keep links inert and commands and changes in a
+monospaced font. Deny works immediately. Allow waits half a second.
+Both buttons and the top row have hover, press and keyboard focus states.
+Holding Option replaces Deny and Allow with ⌥N and ⌥Y in place. Both
+shortcuts work while another app has focus.
+
+In Live, the rim moves when voice approval is ready and acknowledges the
+choice on the card itself. Reduce Motion keeps it still. Outside Live,
+Case and Agent use one result mark on Edge. An approval
+shows a plain green check. A refusal shows a circled red cross. The mark
+stays still for 3.25 seconds before a 400 ms fade. In the full row it
+shares the 76 pt face with the close controls.
 It acknowledges the decision only. The card releases its hit area immediately.
 The mark is passive. Escape and VoiceOver can still close the answer while
 the pointer close target is hidden. Reduce Motion fades in the full mark.
+
+Once the Agent is idle, show only the decision mark in the 70 pt Edge
+capsule. An action completed without a text reply uses the same plain
+check on its own timer. The active Agent keeps its indicator and controls.
 
 Since 2026-12-15 asking is how the Agent works, not a mode. Settings show the
 exception instead: **Bypass mode** under Allow file edits and commands, with an
@@ -1084,43 +1277,26 @@ installed app. Older-macOS fallback needs device acceptance.
   glow: the user requested a calm setup cue, plus clearer separation of rows.
   Each model function gets its own contour because its routes form one setting.
 
-## Text-only Settings sidebar — 2026-10-20
+## Settings navigation
 
-The user requested removal of the sidebar icons and animation on hover.
-Keep section names, order and 220 pt sidebar width. As amended 2026-10-21,
-rows have 30 pt hit targets, 4 pt gaps and 10 pt vertical list insets. The eleven
-sections (Features first, since 2026-11-24) and pinned footer fit at the minimum Settings size without scrolling;
-the ScrollView remains a fallback if the section list grows. Why: the user
-requested smaller buttons so every section is immediately visible.
-Removing the icon and gap gives labels 180 pt instead of 144 pt, without
-changing text size or moving any row during interaction.
+The 220 pt sidebar starts with **Find a setting** (⌘F), then Overview,
+Shortcuts, General, Models & keys and Permissions. Pin the version, Whytap,
+GitHub, Help and Quit in that order below the list. Help opens troubleshooting
+with a link to online help. Keep Overview visible at 960 × 560 pt.
+Use the same title in search results, the destination and the Back button.
+Preserve existing links and the previous page when following a setup link.
 
-- Hover fades the rounded background in/out over 140 ms with ease-out. It
-  signals which row is clickable, accepts reversals immediately, and affects
-  only background opacity. Text and hit geometry stay fixed.
-- Unselected rows use the existing adaptive hover color at 85% opacity; the
-  selected blue row gets a 10% white overlay (white-label contrast 4.67:1).
-  Selection remains recognizable during hover.
-  FAQ and Quit use the same feedback. Existing navigation highlights remain.
-- Reduce Motion makes the hover response immediate. Native Button actions,
-  keyboard access and focus are preserved. Press adds a stronger full-row
-  fill; keyboard focus has an inset outline, and the selected row exposes its
-  selection to accessibility. Disabled buttons dim and suppress hover/press/focus
-  highlights. No function requires hovering.
+Highlight the full target on hover, with a stronger pressed state and a
+distinct keyboard focus ring. Disabled controls stay dim and ignore hover.
+The segmented controls also support left and right arrows.
 
-Offscreen native Settings fixtures cover the minimum 960 × 560 pt and larger
-1280 × 760 pt window in both appearances. Physical hover, focus/VoiceOver and
-system Reduce Motion acceptance remain on the shared installed app after
-builder promotion; the feature session does not launch another app instance.
-Offscreen cacheDisplay captures intermittently omit sidebar glyphs, including
-the selected label on the unmodified base. These images establish layout only;
-check every label in both appearances on the installed app.
+See the [Settings decision](../.project-docs/decisions/2026-12-28-settings-overview.md).
 
 ## Case and persistent hover menus — 2026-10-20
 
-The person comes to find a key, then use it or configure access. The existing
-native SwiftUI/AppKit surface, notch-derived width and 320 pt Case viewport
-remain. Search, projects and keys get the available space.
+The Case panel uses the 310 pt Edge command width. Its native content
+reports the height it needs. Search, projects and keys share the available
+space within the panel's height limits.
 
 - Connected apps appear as their icons, without a status lamp or text caption.
   The icons describe saved Case registrations, not whether a process is running.
@@ -1352,12 +1528,12 @@ The user comes to notice a completed event and open its result. First they see
 the source, title and short message. They can click to open the destination or
 hover to keep the card visible while reading.
 
-- All sources use the existing left-side card. Small notifications and the type
-  selector are removed at the user's request; older icon sources become cards.
-- Hover retains the 3% enlargement, brightness and paused expiry. It grows left
-  and down from the top-trailing corner, preserving top alignment and the 8 pt
-  island gap. Transparent panel overflow fits the whole card; the click region
-  follows its transformed size. The inset border stays within the rounded shape.
+- All sources use a card beside Edge, including earlier icon-only sources.
+  Place it in the space left by the open panels on the selected display.
+- Hover brightens the card, pauses expiry and enlarges the card by 3%.
+  Keep the side facing the light fixed. The hit area follows the enlarged
+  bounds. Keep the inset border inside the rounded shape. Reduce Motion
+  disables enlargement.
 - Each source has a speaker icon left of its enable switch (no separate sound
   row, at the user's request on 2026-11-20). Off, the default, shows a dimmed
   crossed-out speaker; a chosen sound shows a plain speaker in the text color.
@@ -1396,7 +1572,7 @@ rights. No alternative composition or decorative screen is needed.
 | Rights | Default Accept asks before use; Bypass allows use without prompts. All projects includes future projects (explained in native help); Selected shows searchable checkboxes and denies unchecked projects at the broker. Filtering preserves the full draft selection. Existing per-project overrides remain visible/editable. An empty saved scope closes access; a new connection needs at least one project or All. |
 | Save | One transaction stores mode and scope; registration, widening access and enabling Bypass require Touch ID. Pending authentication disables edits and Back. Failure preserves the draft and explains recovery; connector errors remain visible after registration, with Retry setup reusing the same registration and rights. |
 | Back / disconnect | Back discards unsaved rights. Disconnect revokes access before editing client config. Existing island outside-click and Escape dismissal still apply. |
-| Approval | The header identifies the caller and offers ⌥Y once or ⌥N to deny. Escape also denies outside editing. Keys and project appear together above the complete command. The secondary row offers ⌥A with inline editable minutes (1–240, default 15). Editing alone grants nothing. Grants are scoped to app/project and disappear at expiry, policy change or restart. |
+| Approval | Click the project header to review the command. The list offers Allow once (⌥Y), Allow all project keys (⌥A) for the displayed duration and Deny (⌥N). Edit minutes directly in the numeric field (1–240 min, default 15). Editing alone grants nothing. Grants expire on timeout, policy change or restart. |
 
 Display metadata and project sections are rebuilt when the vault changes and
 reused for renders. Search only filters/ranks metadata; values never enter its
@@ -1452,7 +1628,10 @@ Project editing and Case in Settings keep their inline editors.
 In the island, + and the key pencil pin the selected project, clear the
 search filter and replace the project list with that project's keys. The editor
 stays mounted above the list when focus moves to another app. Save or Cancel
-returns to + Key in the same project. Esc and × in the right wing close the pin.
+returns to + Key in the same project. Esc and × share a single 70 pt
+control for closing the pin. The activity indicator stays at the screen
+boundary. The editor reserves its active size and an 8 pt gap
+so recording can start and stop without moving the form or its close target.
 A vault lock discards the draft and removes the pin.
 
 A connected harness can request the same form by project ID with a suggested
@@ -1470,33 +1649,39 @@ Later query parts that start a key-name word add to a partial match; parts of th
 `docs/decisions/2026-10-21-case-search-project-ranking.md`.
 
 
-## To-do tree and statuses — 2026-11-03
+## Tasks list and statuses — 2026-12-25
 
-- Subtasks indent 14pt per level (at most five levels) inside the same rounded
-  row cards; a 12pt chevron column keeps titles aligned and shows a direct-child
-  count capsule when collapsed. Parents use a medium title weight.
-- Titles wrap to two lines; the status sits under the title in 10.5pt at 68%
-  white after a small branch glyph, up to two lines, with the full text in a
-  tooltip. Why: progress notes read as part of the task without competing with it.
-- Row actions: the check circle or title toggles completion (a folder closes its
-  subtasks, which stay struck through until the panel closes); a hover "+" adds a
-  subtask in an inline field under the row; the context menu edits status and
-  title in place. Return commits, Escape cancels, an empty status clears it.
-- Hovering a row whose title or status is cut off (more than two lines) shows a
-  280pt full-text bubble left of the drawer, placed like the History preview:
-  parent title, full title, full status and open subtask count. It is
-  non-interactive and clears on leave, inline editing and panel changes.
-  Use an opaque charcoal surface for the bubble so its white text stays
-  legible over light and dark windows behind the island.
-  User feedback 2026-11-03: hover must show the whole text, as in History.
+- The island and detached panel share one monochrome list. Draw a 0.5 pt
+  separator between top-level tasks, starting at the title. Leave room
+  to drag the window between rows. Keep the row background clear.
+- Put the 13 pt title beside the completion circle. Use the second line
+  for an 11.5 pt status or step count when available. Otherwise the title
+  can use both lines. Hover brightens only the title text. Keyboard
+  focus uses a solid underline when the pointer is elsewhere.
+- Review rows show “Готово” and up to three lines of the requested check.
+  Clicking the title reveals longer text in place. The task stays open
+  until the user confirms it with the circle. Hover brightens and enlarges
+  the circle within a fixed hit target.
+- Click the title to read the full instruction, project, source and recent
+  updates. Steps align with the title. Further levels indent by 14 pt.
+  Add a step, Move to project and an optional source link follow the steps.
+  Right-click to rename or edit status. Return saves and Escape cancels.
+- Hover previews show the full text without shifting the list. The island
+  uses its opaque charcoal bubble. The detached panel uses a native tooltip.
 
-## Floating To-do — 2026-12-16
+## Tasks projects — 2026-12-24
+
+The filter button beside History opens the project and status menu.
+Changing the filters leaves assignments intact. The separate Move to project
+action opens the destination list and a field for creating a project.
+
+## Floating Tasks — 2026-12-16
 
 Drag the existing title and the space beside it, between Back and History.
-Inset both To-do and History by 8 pt inside the same full-width drag region.
-The highlight, press and keyboard ring never move the text. A four-point
+Inset both Tasks and History by 8 pt inside the same full-width drag region.
+The hover, press and keyboard highlights never move the text. A four-point
 drag closes Hover immediately and moves the list without animation. A new
-pill entry can open Hover again. × closes quietly until the next To-do call.
+pill entry can open Hover again. × closes quietly until the next Tasks call.
 Clip the frame and host to the glass's 16 pt corners and omit the rectangular
 window shadow so activation cannot expose a second outline.
 Back becomes × in the same 32 × 24 pt slot. This keeps History and the input
@@ -1512,15 +1697,14 @@ active tasks and the input; History is secondary. This replaces only the To-do
 catalog entry's former large-window direction.
 
 - Use the existing island width (including 310pt) and a 290pt content band inside
-  the shared glass drawer. A 26pt header contains Back, To-do and History. Rows
-  scroll within the panel; titles use 12pt, history dates 10pt. Why: the list stays
-  compact and its native pointer band matches visible content.
-- Input has a stable 32pt height and a visible focus outline. Return adds; empty
+  the shared glass drawer. The 26 pt header includes Back, Tasks, the filter
+  button and History. Rows scroll within the panel. History dates use 10 pt.
+- Input stays 32pt high and shows a caret on focus. Return adds. Empty
   input does nothing; invalid input or failed persistence keeps the draft.
   A successful Return scrolls the new row into view, including in a long list.
   Opening the tool explicitly acquires keyboard focus, ordinary hover does not.
   Why: capture takes one action without stealing focus from the user's editor.
-- Clicking the entire task row toggles completion. Completed rows stay at the
+- Clicking the circle toggles completion. Completed rows stay at the
   bottom during this opening, with a checkmark and strikethrough; the next opening
   shows active tasks only. History sorts completed tasks by completion time and
   supports reopening. Why: accidental completion is reversible before closing.
@@ -1566,21 +1750,16 @@ button; their empty space is not clickable. Header heights and Monitor's title
 centering stay fixed. Contextual accessibility labels still name the destination.
 Why: navigation must look consistent without shifting neighboring controls.
 
-The full target has a 6% white resting fill, 15% hover fill, 23% pressed fill
-and a separate 1.5pt focus outline. Disabled buttons use 42% opacity and no
-active feedback or native pointer registration. Navigation waits for mouse-up;
-dragging out, Escape, hiding the panel, a changed page/destination or a disabled
-button cancels the old press. Root tool/search targets cannot dispatch through the submenu surface. Reduce Motion removes the brief
-hover color transition; target geometry never animates.
+Use a standalone left arrow in panel headers. Calendar keeps the short
+chevrons for moving between days. Hover brightens the arrow and shifts it
+1.5 pt left. The capsule fill is 10% white on hover, 17% for keyboard focus
+and 23% while pressed. Reduce Motion keeps the arrow stationary. Disabled
+buttons use 42% opacity and have no active feedback or pointer registration.
 
-Synthetic invisible-panel checks exercise the actual To-do and Monitor labels
-at 310/360pt, their padding, repeated clicks and cancellation. Offscreen fixtures
-cover both appearances, disabled transactions and all five feedback states.
-These verify local event dispatch and layout; physical first mouse, keyboard
-navigation and native glass remain acceptance on the installed app after the
-shared builder promotes the change. Calculated white-label contrast over the
-synthetic 12% gray backdrop is 12.97:1 at rest, 9.67:1 on hover and 7.34:1 while
-pressed; this does not establish contrast on every native glass backdrop.
+Navigation waits for mouse-up. Dragging out, Escape, hiding the panel,
+changing the destination or disabling the button cancels the press.
+Offscreen tests cover both appearances, five feedback states and repeated
+first clicks on To-do and Monitor at widths of 310 and 360 pt.
 
 ### Case Connect polish — 2026-10-21
 
@@ -1633,8 +1812,8 @@ user's chosen direction; they have not been tested with other people.
 
 Case control feedback follow-up — 2026-10-21: every custom/plain access control,
 including Back, retry, mode, scope, project rows, disconnect and Save/Connect,
-uses a shared full-target hover overlay, stronger pressed fill and keyboard-focus
-outline. Disabled controls are dimmed and ignore hover/pressed/focus highlights.
+uses a shared full-target hover overlay and distinct pressed and keyboard
+focus fills. Disabled controls are dimmed and ignore hover/pressed/focus highlights.
 Why: the user requires visible evidence of interactivity, beyond a button shape
 or tooltip. Picker rows use the same feedback family. Offscreen state fixtures
 cover normal/hover/pressed/focus/disabled at 310 pt; physical focus remains
@@ -1649,7 +1828,7 @@ without case or diacritic sensitivity. General remains searchable. No matches
 shows "No matching projects". Why: a long project list needs filtering while the
 current layout already satisfies the user. Search affects only visible rows;
 hidden selections remain in the saved draft. The field has full-area hover,
-native text editing and a focus outline; clear and project rows retain shared
+native text editing and a caret. Clear and project rows retain shared
 hover/press/focus/disabled feedback. Escape keeps the existing panel dismissal.
 Synthetic offscreen fixtures cover 310/390 pt, long names, matches, no matches
 and disabled controls; native field edits verify search never writes the scope.
@@ -1666,29 +1845,62 @@ Case", "connect Cursor to Case") because macOS shows them as "Whytap is trying
 to <reason>." Hover search keeps the old Russian aliases and adds English key
 terms. Why: Case was the only Russian surface in an English app and website.
 
+## Case key Bypass — 2026-12-22
+
+Keep Allow next to Connect below the keys. In the 320 pt drawer, anchor
+the back action, agent marks, search and confirmation around a scrolling
+list of projects and keys. Search preserves selection. The search field
+brightens on hover and shows the insertion point without a focus border.
+The count filters
+to selected rows for a final check. The footer states the number of keys
+and recipients and explains that future use skips prompts. Allow Bypass
+requires both selections.
+
+The plugin card starts with the requester's name. Its mark is selected
+and locked. Other connected agents remain available. Both surfaces use
+the same brand marks, restrained glow and blue check for selection. Keep
+the name below the mark and use the full name for VoiceOver. Group exact
+key names by project in monospaced text. Cancel and Allow Bypass stay
+visible as the list scrolls. A successful save triggers the checkmark.
+Individual grants appear under Allowed keys in the agent editor.
+
+Case buttons track the entire clickable area. Hover raises the contrast of
+the action text or symbol only. In Allowed keys, the name stays still and
+Remove or Undo brightens. Keyboard focus underlines the action. White labels
+on primary blue buttons keep full contrast and use an underline on hover.
+Selected modes, selected keys and drop targets keep their persistent marks.
+Disabled controls ignore hover, and Reduce Motion skips the transition.
+
 ## Case approval controls — 2026-10-21
 
-Agent actions and Case key-use requests share `ApprovalCard` and
-`ApprovalChoices`. Both cards match the island width and sit 22 pt below
-its rounded edge when the space is free. Only harness connection keeps
-the joined black card with its own confirmation.
+App and harness connections retain their own confirmation. Ordinary Case
+key requests use an action list beside Edge.
+Agent action prompts keep their own review and choices.
 
-- Explicit key-use decisions reuse the Agent mark in the right wing for 3.25 s.
-  Allow and temporary access show a green check. Deny shows a red cross.
+- Explicit key-use decisions show for 3.25 s. On idle Edge, center one
+  mark in a 70 pt capsule without the orb. Allow and temporary access show
+  a plain green check. Deny keeps the circled red cross.
   A new question replaces the mark immediately. Agent, meeting, update and
   mode statuses take priority. Automatic grants and technical dismissals stay
   silent. Connecting a harness keeps its separate confirmation.
-- The 12 pt header names the caller and action. Both cards use ⌥Y and ⌥N.
-  Case key use has keyboard priority when both are open. Holding Option
-  highlights the available ⌥ caps. The queue badge stays beside the choices.
-  Key names lead the review with the project inline in secondary text.
-  The full command wraps in 12 pt monospaced text with line breaks intact.
-  Long content scrolls independently of the choices and duration field.
-- “Allow for 15 min” and ⌥A form one left-aligned group. The native minutes
-  editor has a visible fill and border at rest. Clicking the number or its
-  border selects the duration for replacement. Only the 46×30 pt ⌥A button
-  after “min” accepts a click for temporary access. Labels and gaps are inert.
-  The default is 15 minutes and the supported range is 1–240.
+- The header shows the project, caller, key count and queue count.
+  Each complete key name occupies a monospaced branch below the header.
+  Wrap long names, including the project. Scroll large key lists independently
+  of the actions. Open the header to inspect the complete command.
+  The command keeps literal text, line breaks and punctuation. Its 12 pt
+  monospaced viewport wraps long lines and scrolls independently of the
+  decisions. Colors are a reading aid. Arrows step through case-sensitive
+  identifier matches in the received text. An occurrence does not establish
+  runtime access. The viewer never looks up referenced files.
+- Separate the keys from three rows with a single hairline. Order the rows
+  Allow once (⌥Y), Allow all project keys (⌥A) and Deny (⌥N). The second
+  action is available only when temporary access is supported. Give each
+  action a leading symbol and a right-aligned shortcut. Holding Option
+  highlights the available modifier hints. Case takes shortcut priority
+  over simultaneous Agent actions. Escape never answers key-use prompts.
+- Show a directly editable number with its unit “min” in the temporary row.
+  Selecting the number or its border edits only the duration. Only the action
+  or ⌥A grants timed access. The default is 15 minutes, range 1–240.
 - Invalid/empty drafts remain editable, show warning text color and disable the
   temporary action. They never change the grant duration; blur/Return restores
   the last valid number. Escape restores the pre-edit number and does not deny
@@ -1701,11 +1913,10 @@ the joined black card with its own confirmation.
   timeout, hide or replacement by a queued prompt releases the old field editor
   and key status. Why: numeric entry must not trigger approval answers or trap later
   typing in a panel that no longer contains the original field.
-- Buttons visibly highlight their full target on hover, change fill while
-  pressed and show a keyboard-focus outline. Disabled/unarmed buttons dim and
-  suppress active hover/pressed feedback. The number field shows hover and focus
-  feedback. No geometry shifts or new motion are added; the existing arming fade
-  respects Reduce Motion. Why: every interactive target must show feedback.
+- Action labels brighten and shift slightly on hover, dim on press and show
+  a ring for keyboard focus. Keep the minutes field outside the action target.
+  Disabled buttons stay dim without hover feedback. The number field shows
+  hover and focus feedback. Button motion respects Reduce Motion.
 - Tool ergonomics: names-only `case_list_keys(query:)` matches all query words
   across authorized key name, description and project name, ignoring case and
   diacritics. Instructions show the existing `case run --only KEY` route for a
@@ -1744,7 +1955,7 @@ Final English offscreen fixtures and the combined full suite are builder gates;
 physical pointer/keyboard/VoiceOver and the real Touch ID panel remain separate.
 
 Approval minutes correction — 2026-10-21 (shortcuts updated 2026-12-16):
-⌥Y allows, ⌥N denies and ⌥A grants temporary access. Escape denies outside duration editing. Only the minutes
+⌥Y allows, ⌥N denies and ⌥A grants temporary access. Escape leaves the request pending. Only the minutes
 editor rejects letters and mixed pastes, using native partial-string validation.
 Empty/out-of-range digit drafts retain existing recovery; Return confirms and
 Escape restores the previous duration, without answering the request.
@@ -1822,7 +2033,7 @@ own calendar with one click.
 - The grid opens an hour before now (or before the first event, or at 8 AM).
   The hour label above the line stays visible.
 - A click joins the meeting, else opens the original. A block without either
-  is not a button. The tooltip names the action. There is a 1.5 pt focus outline.
+  is not a button. The tooltip names the action. Focus brightens the block.
 - The empty day keeps the grid with a centered dark note. The copy is the
   former empty state.
 - Superseded on 2026-11-21 (below): calendar colours and the calendar list.
@@ -1860,7 +2071,7 @@ The user can inspect an event or connect another provider without losing Hover.
   further connections are disabled, and Cancel is available on the source list.
   Empty, loading, disconnected, stale/error and busy states retain a path back.
 - All rows and header actions use a full-target rounded highlight (6% normal,
-  15% hover, 23% pressed white), 1.5pt focus outline and 42% disabled opacity.
+  15% hover, 23% pressed white), a brighter fill on focus and 42% disabled opacity.
   Disabled controls suppress active hover/press. Foreground is 96% white, secondary
   text at least 76%. Reduce Motion removes the short hover color animation and
   disables panel transactions; geometry never changes during hover/press.
@@ -1952,34 +2163,54 @@ supersedes the former window presentation. See
 
 
 
+## Translate and Subtitles in Edge — 2026-12-24
+
+Keep the call visible while the user translates a reply. Center the whole
+new panel on the ring along the selected edge. Preserve manual positions.
+Allow 460 pt of visible width for both tools, excluding the subtitle
+resize border. Use the same dark glass, 16 pt corners and 12 pt gap as the
+other commands. Show the full ring, field, caret and language buttons together
+in their final positions. Sliding the editor inside its window clips the
+outermost button. Only captions use the 9 pt slide when motion is enabled.
+
+In Edge the first line gets the ring’s 48 pt height. Put the language chips
+on their own backgrounds 8 pt below the glass, aligned toward the ring.
+This keeps the document visible around the controls on light and dark pages.
+On submission, replace the chips with a separate rounded result 8 pt below
+the input. Keep the gap and corners clear of glass, shadows, loading and
+hover effects. Only the visible result copies on click. Both rows use 20 pt
+text, with medium weight for the result. Long text still wraps and scrolls
+independently. Embedded views retain their own typography and measurements.
+
+The initial subtitle setup uses one compact row of languages, a white Start
+button and a short hint below. At Start, give the captions their reading
+height once. Retain the 15 pt original and 18 pt translation and reveal
+controls over the top of the live box so phrases stay still. Preserve the
+user’s saved size and position. The second panel uses free space, shrinking
+the viewport for long text before covering the first panel.
+
+The ring carries the Translate glyph while editing, then returns to Subtitles.
+Hover reveals ×. The ring closes just the indicated tool. An active command,
+voice, a pending request and search keep their existing controls. The fan
+remains available to open the other tool.
+
 ## Quick Translate: two text rows — 2026-10-26
 
-The user explicitly chose the standalone Realtime Translator layout: input and
-translation only. This is a quick working palette, so remove the title, mode
-selector, language toolbar, field labels, cards and button footer from text
-mode, including its embedded Toolbox view. A plain 22pt input and a 24pt medium
-result carry the task; embedded typography is 17/18pt. The user then chose two
-full-width horizontal tones: a slightly lighter input band above the darker
-result. Remove outer text-mode padding and the gap between rows; keep 26pt
-horizontal text insets (12pt embedded). The input has 18pt vertical padding
-(12pt embedded), result content 14pt (12pt embedded). No animation is needed. The compact floating frame starts
-at 560×140pt and remains resizable down to 360×120pt; its new autosave key avoids
-restoring the old tall form. These dimensions are implementation choices.
+The text palette has an input row and a result row. Keep the title bar,
+mode selector and footer out of the editing area. The language chips
+share the result area while idle. Use the Edge spacing and typography
+above for floating windows. Embedded content uses its own 17/18 pt
+typography. The floating window accepts a minimum width of 360 pt.
+Use a previous manual width when available. The older 560 pt default
+alone does not indicate a manual resize.
 
-Return submits; Command-Return remains supported. Each floating Text show or
-return from Subtitles issues a fresh focus request after the panel becomes key.
-Focus the native editor after a yield. A visibility and generation check
-rejects requests after dismissal or a mode change. Embedded panes retain their own focus.
-This restores the caret even after selecting output and reopening the palette.
-The user rejected the input hint and blue outline after seeing the installed
-window; on 2026-11-29 the user asked for the hint back ("Type your text here")
-and for target-language chips in place of the "Translation" placeholder: see
-"Translate: target chips and loading fill" below. Keep the input with no
-border; a subtle
-full-width white tint (6.5%) lightens the input, rising to 10% on hover. The
-result uses an 8% black tint over the same material. Their flush boundary forms
-the horizontal division without an extra border or inset field container; the
-native caret indicates input focus.
+Return and Command-Return submit. Give the native editor focus before showing
+the palette, including when reopening after selecting output. The first key
+goes to the editor and a subsequent Tab keeps its destination. Embedded
+panes retain their own focus.
+An empty editor shows “Type your text here”. The native caret indicates
+focus. Use the available result area for target language chips while idle.
+Keep each row's hover treatment inside its rounded surface.
 Use a borderless rounded text panel to remove the empty title bar and native rim.
 Secondary text on the dark fixture remains 5.45:1.
 A click anywhere in the result block copies the whole translation and shows a
@@ -1993,22 +2224,23 @@ than adding rows. Setup failures are actionable with full-area hover/press and
 keyboard focus feedback. The floating palette grows with the actual wrapped
 input and result (2026-12-16). Keep about ten lines of each before scrolling
 each band independently. Reserve room for the language chips, and share the
-available height on short displays. Grow equally above and below the centre
-of the display’s usable area, or the centre chosen by dragging the palette.
-Near an edge, shift only as far as needed to fit and return to the chosen
-centre when the text shrinks. Preserve a manual scroll when the result arrives. The embedded Toolbox field keeps its
+available height on short displays. Keep the initial Edge anchor or the
+position chosen by dragging. Shift only as far as needed to fit and
+return to the intended position when the text shrinks. Preserve a manual
+scroll when the result arrives. The embedded Toolbox field keeps its
 existing height. Escape uses the panel’s existing
 close/cancellation path. An outside mouse click dismisses only the floating text
 palette, cancels its request and still reaches its original target. Local and
 global pointer observers are installed only while it is visible and removed on
-close, settings repair or switching to Subtitles. Native menu tracking and modal
+close or settings repair. Clicks in Subtitles and the Edge fan leave the editor
+open. Native menu tracking and modal
 interaction suspend outside dismissal; subtitles retain their existing floating
 behavior. Embedded Toolbox controls never install dismissal observers. No request
 starts merely by opening or hovering.
 
 Keep native selection/copy and existing target preferences. Right-click offers
 secondary copy/clear/cancel/language actions; the floating palette also offers
-access to active subtitles (Toolbox uses its separate tool tile);
+access to Subtitles in a separate window (Toolbox uses its own tile);
 the input’s accessibility hint describes Return and these menu options. Do not
 change provider routes, read the clipboard automatically or trigger audio.
 Subtitles keep their separate Speech/LLM setup and explicit Start/Stop journey.
@@ -2030,7 +2262,8 @@ each phrase.
 Status (Connecting…, Waiting for speech…, Translating…, an error with Open API &
 Models) replaces the caption. One row inside the box holds source → target,
 Start/Stop (Cancel while connecting/finishing) and ×; it shows while idle and on
-hover while running, easing over 0.15 s (none with Reduce Motion). No title,
+hover while running, easing over 0.15 s (none with Reduce Motion).
+With VoiceOver or keyboard focus the row stays available. No title,
 mode switch, labels, audio status, Original/Follow, empty-state screen or
 footer. Copy translation, Clear and Translate text live in the context menu.
 Showing subtitles does not make the panel key. Toolbox shows the same row and
@@ -2038,43 +2271,28 @@ box (15 pt caption) only when there is text. Offscreen renders cover idle,
 result and Toolbox listening; hover and live focus are unverified. WHY:
 `.project-docs/decisions/2026-11-21-compact-subtitle-overlay.md`.
 
-## Display: brightness hold (2026-10-28)
+## Display in Edge · Silk
 
-The user opens Display to keep a chosen brightness steady. The slider remains
-the first control to notice; the adjacent lock shows whether that level is held.
-The next action is to adjust in Whytap or unlock for macOS controls.
+The 48 pt ring carries the only sun. Keep the desktop visible around the
+white 24 pt track. Reserve 248 pt along the track, including Back for menu
+entry. A brightness key opens the full track with focus left in the app.
+The dark 26 pt group above the far end contains the Hold lock and the word
+Extra. On the right edge the group moves to the left end and mirrors its
+two controls. On the top and bottom edges keep the group above the right
+end. The fill always grows from left to right.
 
-This extends the existing compact native strip rather than changing its
-composition: Back, white slider, 24 pt Hold lock, Extra. The strip stays 68 pt
-and the band stays 76/126 pt. Hold and Extra are separate because a fixed
-backlight and an EDR boost have different meanings. Settings names the same
-choice explicitly as Hold brightness, above Extra and Brightness keys, within
-the existing scrollable Toolbox viewport. Contract and rationale:
+An open white lock means Hold is off. A closed blue lock holds the current
+level while Whytap controls remain usable. Extra is a separate boost.
+Enabling it sweeps warm light over the letters once over 0.92 s. Gold text
+and a fine line show the active state. Reopening the panel keeps that state
+still. Reduce Motion shows it immediately. Each button highlights its full
+area on hover, dims on press and shows a focus ring for keyboard use.
+Reduce Transparency makes the surfaces opaque.
+
+A notice adds a single line below the track. Unreadable displays disable
+the track and lock and show an explanation. Extra appears only on supported
+displays. Settings keeps its existing switches. See
 [Brightness hold](../.project-docs/decisions/2026-10-28-brightness-hold.md).
-
-The lock is always visible. Off uses an open lock; selected uses a closed lock
-and the island's fixed blue accent. The entire 24 pt target highlights on
-hover, brightens while pressed and receives a distinct focus ring. Disabled
-uses 42% opacity with no hover response or native first-mouse activation,
-including inherited disabled state. The native Button retains keyboard and
-accessibility semantics with an On/Off value and an explanation. A second
-activation unlocks without moving focus or restoring an older level. Reduced
-motion removes the 0.1 s hover fade. Errors appear in the existing status line.
-
-Verification: 126 focused controller, brightness-key, strip and native hit-bridge
-tests pass. Offscreen native fixtures cover strip widths 310/330/500 pt, the
-268x188 pt Settings viewport with scrolling, and lock idle/hover/pressed/focus/
-disabled states. Reviewed PNGs show no new clipping. A same-engine independent
-review found an inherited-disabled activation bypass; it is fixed and covered
-by actual native bridge dispatch tests. These fixtures do not establish physical
-keyboard/VoiceOver behavior, native glass or a second-Mac brightness result.
-Different-engine review is pending; Claude consultation requires an explicit
-user request in this environment. White icon contrast against the active blue
-and neutral control backgrounds measures at least 4.26:1 across enabled states
-from the rendered sRGB pixels (3:1 non-text control requirement).
-No new screen-level layout or animation is introduced. The remaining assumption
-is that a separate opt-in lock is clearer than changing Extra's existing role.
-
 
 ### Failed dictation: Close and content width (2026-10-29)
 
@@ -2082,10 +2300,11 @@ The persistent “Couldn't deliver” face keeps Retry and adds a separate × bu
 Close returns Drop to idle and discards only that failed take's in-memory retry
 payload and paste target; saved history is untouched. A stale Close is ignored
 once Retry or a fresh recording has started.
-
-The face measures its message and fixed Retry/Close footprints, with 12 pt edge
-insets and 8 pt gaps, up to the existing 290 pt cap. Long messages truncate before
-the controls. The black surface and the host hit zone use that same measured
+Use the shared plain × with its full 22 pt target. Measure the message
+and the fixed Retry and Close controls with 12 pt insets and 8 pt gaps.
+Keep the leading inset at the 290 pt cap. Tighten the text before
+truncating it. The complete message remains available on hover.
+The black surface and the host hit zone use that same measured
 width; transparent host-window reservation does not add a black trailing tail.
 Both actions use measured window down/up dispatch, including with the hover drawer
 closed. Dragging away cancels activation. Native buttons retain accessibility and
@@ -2096,6 +2315,18 @@ Validation uses invisible non-key native fixtures for distinct first-mouse targe
 text/gap exclusion, drag cancellation, removed/disabled controls, content width and
 rest/pressed/disabled images. Physical pointer, keyboard and VoiceOver behavior
 remain shared-app acceptance.
+
+## Dash · 2026-12-26
+
+The board is the result. Use the native title bar for window controls so
+the author's composition has the entire content area. Start at the author's
+width and fit the measured height on the selected display. Keep the top
+edge steady when details open and respect manual resizing. The compact
+picker retains the muted island surface, 12 pt titles, 10 pt context and a
+small outward arrow for documents. Keep the remove target separate.
+In Tasks the open action sits directly under the status and stays available
+in History. The neighboring menu changes the link. Keep the attach action
+inside the expanded row for tasks without a board.
 
 ## First-launch onboarding — 2026-11-21, redesigned 2026-11-22
 

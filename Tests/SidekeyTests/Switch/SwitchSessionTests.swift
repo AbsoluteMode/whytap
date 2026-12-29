@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Sidekey
 
@@ -186,11 +187,35 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(desk.text, "ghbdtn ghbdtn ")
     }
 
+    func testUnusedFlipPassesThrough() {
+        let desk = Desk(layout: 0)
+        XCTAssertEqual(desk.session.keyDown(keyCode: 6, modifiers: .init(option: true), now: 500), .pass)
+    }
+
     func testASavedExceptionIsNeverRetyped() {
         let desk = Desk(layout: 0, exceptions: ["ghbdtn"])
         desk.type("привет ", keysOf: 1)
         XCTAssertEqual(desk.text, "ghbdtn ")
         XCTAssertEqual(desk.layout, 0)
+    }
+
+    func testManualShortcutNeedsBothALayoutPairAndAFreeBindingEvenWithAutomaticSwitchingOff() {
+        for hasPair in [false, true] {
+            for free in [false, true] {
+                let switcher = LayoutSwitcher(layouts: Self.layouts, models: Self.models, active: 0)
+                let session = SwitchSession(switcher: switcher, hasSecondLayout: hasPair)
+                session.automaticLayout = false
+                session.flipEnabled = free
+                _ = session.keyDown(keyCode: 5, modifiers: .init(), now: 0)
+                let result = session.keyDown(keyCode: 6, modifiers: .init(option: true), now: 1)
+                if hasPair && free {
+                    XCTAssertEqual(result.edit?.text, "п")
+                    XCTAssertTrue(result.swallow)
+                } else {
+                    XCTAssertEqual(result, .pass)
+                }
+            }
+        }
     }
 
     func testTheShortcutTurnsTheLastWordByHand() {
@@ -472,6 +497,89 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(other.text, "ghbdtn ")
     }
 
+    @MainActor
+    func testBackgroundAppLaunchAndExitKeepTheWordAndItsUndo() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.external, frontPID: 11, for: nil)
+        desk.type("прив", keysOf: 1)
+        let revision = desk.session.focusRevision
+        controller.updateDestination(.external, frontPID: 11, for: NSWorkspace.didLaunchApplicationNotification)
+        desk.session.syncSystemLayout(0)
+        desk.type("ет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет ")
+        XCTAssertEqual(desk.layout, 1)
+        controller.updateDestination(.external, frontPID: 11, for: NSWorkspace.didTerminateApplicationNotification)
+        XCTAssertEqual(desk.session.focusRevision, revision)
+        desk.backspace()
+        XCTAssertEqual(desk.text, "ghbdtn ")
+        XCTAssertEqual(desk.layout, 0)
+    }
+
+    @MainActor
+    func testBackgroundExitCannotRestoreAnUnavailableLayout() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.external, frontPID: 11, for: nil)
+        desk.type("прив", keysOf: 1)
+        desk.session.syncSystemLayout(nil)
+        controller.updateDestination(.external, frontPID: 11, for: NSWorkspace.didTerminateApplicationNotification)
+        desk.type("ет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ghbdtn ")
+        desk.session.syncSystemLayout(0)
+        desk.type("привет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ghbdtn привет ")
+    }
+
+    @MainActor
+    func testBackgroundSwitcherPausesAndResumesOnlyAfterTheLastOneQuits() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.external, frontPID: 11, for: nil)
+        controller.updateDestination(.paused, frontPID: 11, other: "Punto Switcher",
+                                     for: NSWorkspace.didLaunchApplicationNotification)
+        XCTAssertEqual(controller.state, .pausedBy("Punto Switcher"))
+        XCTAssertEqual(desk.session.destination, .paused)
+        controller.updateDestination(.paused, frontPID: 11, other: "Caramba Switcher",
+                                     for: NSWorkspace.didTerminateApplicationNotification)
+        XCTAssertEqual(controller.state, .pausedBy("Caramba Switcher"))
+        controller.updateDestination(.external, frontPID: 11, for: NSWorkspace.didTerminateApplicationNotification)
+        XCTAssertEqual(controller.state, .working)
+        XCTAssertEqual(desk.session.destination, .external)
+    }
+
+    @MainActor
+    func testAppOrKeyboardFocusChangesStillForgetTheWord() {
+        let changes: [(Notification.Name, pid_t?, SwitchSession.Destination)] = [
+            (NSWorkspace.didActivateApplicationNotification, 12, .external),
+            (NSWorkspace.didActivateApplicationNotification, 11, .external),
+            (NSWorkspace.didLaunchApplicationNotification, 12, .external),
+            (NSWorkspace.didTerminateApplicationNotification, nil, .external),
+            (NSWorkspace.didLaunchApplicationNotification, 11, .paused),
+            (NSWindow.didBecomeKeyNotification, 11, .local),
+            (NSWindow.didResignKeyNotification, 11, .external),
+        ]
+        for (notification, pid, destination) in changes {
+            let desk = Desk(layout: 0)
+            let controller = makeController(for: desk)
+            controller.updateDestination(.external, frontPID: 11, for: nil)
+            desk.type("прив", keysOf: 1)
+            let revision = desk.session.focusRevision
+            controller.updateDestination(destination, frontPID: pid, for: notification)
+            XCTAssertEqual(desk.session.destination, destination)
+            XCTAssertNotEqual(desk.session.focusRevision, revision)
+            desk.type("ет ", keysOf: 1)
+            XCTAssertEqual(desk.text, "ghbdtn ", notification.rawValue)
+        }
+    }
+
+    @MainActor
+    private func makeController(for desk: Desk) -> LayoutSwitchController {
+        let tap = NoTap()
+        tap.session = desk.session
+        return LayoutSwitchController(defaults: UserDefaults(suiteName: "switch-focus-\(UUID().uuidString)")!, tap: tap)
+    }
+
     func testAShortcutOrAnArrowForgetsTheWordInProgress() {
         let desk = Desk(layout: 0)
         desk.type("прив", keysOf: 1)
@@ -484,6 +592,81 @@ final class SwitchSessionTests: XCTestCase {
         shortcut.key(0, SwitchSession.Modifiers(command: true))
         shortcut.type("ет ", keysOf: 1)
         XCTAssertEqual(shortcut.text, "ghbdtn ")
+    }
+
+    @MainActor
+    func testSwitchYieldsAnswerKeysToPromptsInEitherOrder() {
+        let name = UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        let tap = NoTap()
+        let desk = Desk(layout: 0)
+        tap.session = desk.session
+        let state = AppState.shared
+        let controller = LayoutSwitchController(defaults: defaults, tap: tap)
+        defer {
+            controller.stop()
+            state.agentApprovalActive = false
+            state.caseApprovalActive = false
+            defaults.removePersistentDomain(forName: name)
+        }
+        controller.start(showStatus: { _ in })
+        let question = SwitchSuggestion(typed: "ghbdtn", converted: "привет")
+        func undoWord() {
+            desk.session.forget()
+            desk.type("привет ", keysOf: 1)
+            desk.backspace()
+        }
+        undoWord()
+        for keyPath in [\AppState.agentApprovalActive, \AppState.caseApprovalActive] {
+            undoWord()
+            controller.ask(question)
+            XCTAssertTrue(desk.session.asking)
+            state[keyPath: keyPath] = true
+            XCTAssertNil(controller.suggestion)
+            XCTAssertFalse(desk.session.asking)
+            controller.ask(question)
+            XCTAssertNil(controller.suggestion)
+            for key in [SwitchSession.yesKey, SwitchSession.noKey] {
+                XCTAssertEqual(desk.session.keyDown(keyCode: key, modifiers: .init(option: true), now: 100), .pass)
+            }
+            state[keyPath: keyPath] = false
+        }
+        XCTAssertEqual(desk.asked.count, 2)
+        undoWord()
+        XCTAssertEqual(desk.asked.count, 3, "Interruptions must not count as unanswered questions")
+        XCTAssertEqual(desk.text, String(repeating: "ghbdtn ", count: 4))
+        for _ in 0..<2 {
+            controller.ask(question)
+            controller.answerSuggestion(false, timedOut: true)
+            undoWord()
+        }
+        XCTAssertEqual(desk.asked.count, 4, "Two actual timeouts still silence the question")
+        XCTAssertEqual(controller.exceptions, [])
+    }
+
+    @MainActor
+    func testSwitchConflictChecksWorkInBothDirections() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let preferences = HotkeyPreferences(defaults: defaults)
+        var draft = preferences.configuration
+        draft.meetingRecordShortcut = .combo(SwitchShortcut.standard.combo)
+        XCTAssertTrue(draft.conflicts.isEmpty)
+        defaults.set(true, forKey: LayoutSwitchController.defaultsKey)
+        XCTAssertThrowsError(try preferences.apply(draft), "A stale draft must recheck Switch")
+        var current = preferences.configuration
+        current.meetingRecordShortcut = .combo(SwitchShortcut.standard.combo)
+        XCTAssertEqual(current.conflicts.first?.actionTitles, ["Meeting record", "Type Helper"])
+        preferences.typeHelperHasLayoutPair = false
+        XCTAssertNil(preferences.configuration.switchFlipShortcut)
+        preferences.typeHelperHasLayoutPair = true
+        let controller = LayoutSwitchController(defaults: defaults, tap: NoTap())
+        XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 46, option: true)))
+        let replacement = SwitchShortcut(keyCode: 47, option: true)
+        XCTAssertTrue(controller.setFlipShortcut(replacement))
+        XCTAssertEqual(SwitchShortcut(shortcut: .combo(replacement.combo)), replacement)
+        XCTAssertNoThrow(try preferences.apply(draft))
     }
 
     func testControllerWithoutLayoutsOrTapStaysOffAndKeepsExceptions() async {
@@ -510,6 +693,7 @@ final class SwitchSessionTests: XCTestCase {
             }
             // The hand-flip shortcut: Option-Z by default, saved, never a bare key or the question's keys.
             XCTAssertEqual(controller.flipShortcut, .standard)
+            XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 46, option: true)))
             XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 6)))
             XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 6, shift: true)))
             XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 16, option: true)))
@@ -524,10 +708,11 @@ final class SwitchSessionTests: XCTestCase {
 
 @MainActor
 private final class NoTap: SwitchKeyTapping {
+    var session: SwitchSession?
     func start(session: SwitchSession, select: @escaping @MainActor (Int) -> Void,
                applied: @escaping @MainActor (SwitchKeyOutcome) -> Void,
                onFailure: @escaping @MainActor () -> Void) -> Bool { false }
     func stop() {}
-    func withSession(_ body: (SwitchSession) -> Void) {}
+    func withSession(_ body: (SwitchSession) -> Void) { if let session { body(session) } }
     var eventCount: Int { -1 }
 }

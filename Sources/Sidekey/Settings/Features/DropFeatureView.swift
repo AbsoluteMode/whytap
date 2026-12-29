@@ -51,24 +51,30 @@ struct DropFeatureView: View {
     }
 
     var body: some View {
+        let issues = FeatureNeedsGroup(page: .feature(.drop), context: context)
         FeatureScreenScaffold {
-            FeatureScreenHeader(info: info, about: FeatureCatalog.dropAbout(gesture: gesture)) {
-                selection.shownFeature = nil
-            }
-            FeatureNeedsBanner(feature: .drop, context: context)
-            FeatureVideoStrip(info: info)
-            shortcutGroup
-            // A newcomer meets the steps before the field they unlock;
-            // once Drop is ready the field comes first.
-            if status.isReady {
-                tryGroup
-                FeatureNeedsGroup(feature: .drop, context: context)
+            if selection.detail == .words {
+                FeatureScreenHeader(page: .words, selection: selection)
+                FeatureEdgeAccess(.words, context: context)
+                DictationWordsSettings(environment: environment)
             } else {
-                FeatureNeedsGroup(feature: .drop, context: context)
-                tryGroup
+                FeatureScreenHeader(page: .feature(.drop), selection: selection,
+                                    shortcuts: SettingsOtherView.dropVideoShortcuts(hotkeys.configuration))
+                issues
+                shortcutGroup
+                if status.isReady { tryGroup }
+                settingsGroup
+                FeatureEdgeAccess(.feature(.drop), context: context)
+                MacCard {
+                    SettingsLink(title: SettingsPage.words.title, symbol: SettingsPage.words.symbol,
+                                 detail: "Adaptive Dictation and saved replacements") {
+                        selection.follow(.words)
+                    }
+                }
+                SettingsDisclosure(title: "Edit a dictation", detail: edit ? "On" : nil) { editRow }
+                SettingsDisclosure(title: "Recording options") { audioSettings }
+                issues.configuredModels
             }
-            settingsGroup
-            wordsGroup
         }
         .onAppear(perform: reload)
         // Output Lang and Input Lang in the island write the same preferences:
@@ -103,7 +109,6 @@ struct DropFeatureView: View {
 
     private var shortcutGroup: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Shortcut")
             MacCard {
                 FeatureShortcutRow(
                     editor: shortcut,
@@ -119,22 +124,16 @@ struct DropFeatureView: View {
             MacGroupTitle(title: "Try it here")
             MacCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    if status.isReady {
-                        OnboardingTryField(placeholder: "Click here, then use the shortcut and say a sentence.",
-                                           onDictated: {})
-                            .frame(height: 46)
-                        HStack(spacing: 6) {
-                            Text(gesture == .hold ? "Your shortcut: hold" : "Your shortcut: press")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(MacSettingsTheme.text2)
-                            FeatureShortcutKeys(contents: shortcut.contents)
-                        }
-                    } else {
-                        Text("Finish “What it needs” above, then try dictation here.")
-                            .font(.system(size: 13))
-                            .foregroundStyle(MacSettingsTheme.text3)
-                            .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
+                    OnboardingTryField(placeholder: "Click here, then use the shortcut and say a sentence.",
+                                       onDictated: {})
+                        .frame(height: 46)
+                    HStack(spacing: 6) {
+                        Text(gesture == .hold ? "Hold" : "Press")
+                        FeatureShortcutKeys(contents: shortcut.contents)
+                        Text(gesture == .hold ? "and release to insert text." : "again to finish.")
                     }
+                    .font(.system(size: 12))
+                    .foregroundStyle(MacSettingsTheme.text2)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -142,20 +141,13 @@ struct DropFeatureView: View {
         }
     }
 
-    // MARK: - What it needs
-
-    static func requiredSummary(_ checks: [FeatureCheck]) -> String {
-        FeatureNeedsGroup.requiredSummary(checks)
-    }
-
     // MARK: - Settings
 
     private var settingsGroup: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Settings")
             MacCard {
                 MacRow(title: "Mode",
-                       subtitle: "Fast types exactly what you said. Smart also fixes slips and punctuation with a text model.") {
+                       subtitle: "Fast keeps your words. Smart also fixes slips and punctuation.") {
                     MacSegmented(
                         items: [.init(value: TranscriptionMode.fast, label: "Fast"),
                                 .init(value: TranscriptionMode.smart, label: "Smart")],
@@ -165,10 +157,7 @@ struct DropFeatureView: View {
                     .accessibilityLabel("Drop mode")
                 }
                 MacRowSeparator()
-                editRow
-                MacRowSeparator()
-                MacRow(title: "Language you speak",
-                       subtitle: "Detect automatically suits most people; choose one if Drop mixes languages up.") {
+                MacRow(title: "Spoken language") {
                     MacPopup(
                         items: [.init(value: "", label: "Detect automatically")]
                             + AppLanguage.all.map { .init(value: $0.code, label: $0.displayName) },
@@ -183,29 +172,23 @@ struct DropFeatureView: View {
                     .accessibilityLabel("Language you speak")
                 }
                 MacRowSeparator()
-                // Smart's output language lived only in the island (Output Lang).
-                // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
-                MacRow(title: Self.writesInTitle, subtitle: Self.writesInSubtitle(mode: snapshot.dropMode)) {
-                    MacPopup(
-                        items: [.init(value: "", label: Self.writesInOff)]
-                            + AppLanguage.all.map { .init(value: $0.code, label: $0.displayName) },
-                        selection: Binding(
-                            get: { targetLanguage?.code ?? "" },
-                            set: { code in
-                                let chosen = AppLanguage.all.first { $0.code == code }
-                                targetLanguage = chosen
-                                environment.setTargetLanguage(chosen)
-                            })
-                    )
-                    .accessibilityLabel(Self.writesInTitle)
+                SettingsLink(title: SettingsPage.outputLanguage.title, symbol: SettingsPage.outputLanguage.symbol,
+                             detail: snapshot.dropMode == .smart ? (targetLanguage?.displayName ?? Self.writesInOff)
+                                : "Switch to Smart to translate dictation.") {
+                    selection.follow(.outputLanguage)
                 }
-                MacRowSeparator()
+            }
+        }
+    }
+
+    private var audioSettings: some View {
+        MacCard {
                 MacRow(title: "Lower other audio while speaking",
-                       subtitle: "Lowers built-in-speaker volume while you record voice, restores after. External outputs (USB/Bluetooth DACs) are never touched.") {
+                       subtitle: "Applies to built-in speakers only. Restores volume when you finish.") {
                     MacSwitch(isOn: Binding(get: { volumeDuck }, set: {
                         volumeDuck = $0
                         environment.volumeDuck.isEnabled = $0
-                    }), label: "Lower other audio while speaking")
+                    }), size: .compact, label: "Lower other audio while speaking")
                 }
                 MacRowSeparator()
                 // Auto-stop acts only on a Toggle shortcut; with Hold the
@@ -215,30 +198,41 @@ struct DropFeatureView: View {
                            ? "Press once, speak, and dictation ends when you stop. Press again to stop sooner."
                            : "Works when the shortcut above is set to Toggle. With Hold, letting go already stops it.") {
                     FeatureVideoButton(video: .dropAutoStop, shortcuts: {
-                        SettingsOtherView.dropAutoStopVideoShortcuts(hotkeys.configuration)
+                        SettingsOtherView.dropVideoShortcuts(hotkeys.configuration)
                     })
                 } trailing: {
                     MacSwitch(isOn: Binding(get: { gesture == .tap && autoStop }, set: {
                         autoStop = $0
                         environment.autoStop.isEnabled = $0
-                    }), isEnabled: gesture == .tap, label: "Stop Drop automatically")
+                    }), isEnabled: gesture == .tap, size: .compact, label: "Stop Drop automatically")
                 }
-            }
         }
     }
 
     private var editRow: some View {
-        let ready = FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet
-        let detail = ready
-            ? "Repeat Drop within 10 seconds to revise or add text. Whytap sends both dictations to Smart’s text model, even in Fast."
-            : "To revise or add text with a second Drop, set up Smart’s text model in Keys & models."
-        return MacRow(title: "Edit", subtitle: detail) {
-            // A disconnected model never prevents revoking a previous opt-in.
-            MacSwitch(isOn: Binding(get: { edit }, set: {
-                edit = $0
-                environment.dropEdit.isEnabled = $0
-            }), isEnabled: ready || edit, label: "Edit")
-            .accessibilityHint(detail)
+        let ready = FeatureCatalog.modelState(.dropEdit, snapshot: snapshot).isMet
+        return MacCard {
+            MacRow(title: "Revise with your voice",
+                   subtitle: "Dictate again within 10 seconds. Both takes go to the edit model, even in Fast.") {
+                FeatureVideoButton(video: .edit, shortcuts: {
+                    SettingsOtherView.dropVideoShortcuts(hotkeys.configuration)
+                })
+            } trailing: {
+                MacSwitch(isOn: Binding(get: { edit }, set: {
+                    edit = $0
+                    environment.dropEdit.isEnabled = $0
+                }), isEnabled: ready || edit, size: .compact, label: "Edit a dictation")
+            }
+            MacRowSeparator()
+            MacRow(title: "Edit model", subtitle: ready ? nil : "Choose a text model to use voice edits.") {
+                if snapshot.selectableModels.contains(.dropEdit) {
+                    ModelMenu(viewModel: models, feature: .dropEdit,
+                              label: models.rows.first { $0.feature == .dropEdit }?.selectionLabel ?? "Choose a model",
+                              onAddKey: selection.showAPIKeys, width: 230)
+                } else {
+                    MacButton(title: "Add a key", action: selection.showAPIKeys)
+                }
+            }
         }
     }
 
@@ -252,101 +246,14 @@ struct DropFeatureView: View {
         case .fast: return "Used in Smart mode. Fast types the language you spoke."
         }
     }
-
-    // MARK: - Your words
-
-    private var wordsGroup: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Your words")
-            MacCard {
-                MacRow(title: "Vocab", subtitle: "Names and terms Whytap should spell right. Opens in the island.") {
-                    MacButton(title: "Edit") { environment.openHoverPanel(.vocabularyEditor) }
-                        .fixedSize()
-                        .accessibilityLabel("Edit Vocab")
-                }
-                MacRowSeparator()
-                MacRow(title: "Filler", subtitle: "Words to cut from your dictation. Opens in the island.") {
-                    MacButton(title: "Edit") { environment.openHoverPanel(.fillerEditor) }
-                        .fixedSize()
-                        .accessibilityLabel("Edit Filler")
-                }
-            }
-        }
-    }
 }
 
-/// The first missing step of a feature that is on, said as what does not
-/// work, with the one action that fixes it. Neutral colours: it is a next
-/// step, not an alarm.
-// WHY: docs/DESIGN.md — Feature status in words.
-struct FeatureNeedsBox: View {
-    let consequence: String
-    let more: Int
-    let action: FeatureSetupAction?
-    /// The on-device download's progress while it runs.
-    let download: Double?
-    let modelSize: String
-    let perform: (FeatureSetupAction) -> Void
-
-    static func buttonTitle(_ action: FeatureSetupAction, modelSize: String) -> String {
-        if case .downloadOnDeviceModel = action {
-            return "Download the free model · \(modelSize.replacingOccurrences(of: "about ", with: ""))"
-        }
-        return action.title
-    }
-
-    static func text(consequence: String, more: Int) -> String {
-        more > 0 ? "\(consequence) \(more) more below." : consequence
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Needs setup")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(MacSettingsTheme.text)
-                    Text(Self.text(consequence: consequence, more: more))
-                        .font(.system(size: 12))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                if let download {
-                    Text(FeatureRequirementRow<EmptyView>.downloadText(download))
-                        .font(.system(size: 12))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                        .fixedSize()
-                } else if let action {
-                    MacButton(title: Self.buttonTitle(action, modelSize: modelSize), style: .primary) { perform(action) }
-                        .fixedSize()
-                }
-            }
-            if let download {
-                OnDeviceDownloadBar(fraction: download,
-                                    starting: OnDeviceSpeechCard.Presentation.isStarting(download))
-                    .accessibilityLabel("Download progress")
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(MacSettingsTheme.bgCard,
-                    in: RoundedRectangle(cornerRadius: MacSettingsTheme.radiusCard, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: MacSettingsTheme.radiusCard, style: .continuous)
-                .strokeBorder(MacSettingsTheme.sepStrong, lineWidth: 1)
-        }
-        .accessibilityElement(children: .contain)
-    }
-}
-
-/// One requirement: a mark, its name, one sentence, and its state or the
-/// action that satisfies it. A model requirement also carries the model
-/// dropdown (`menu`).
+/// A repair action appears only for a failed check.
 struct FeatureRequirementRow<Menu: View>: View {
     let check: FeatureCheck
     var note: String?
     var download: Double?
+    var hasChoices = false
     let perform: (FeatureSetupAction) -> Void
     @ViewBuilder var menu: Menu
 
@@ -356,23 +263,13 @@ struct FeatureRequirementRow<Menu: View>: View {
             : "Downloading… \(OnDeviceSpeechCard.Presentation.percent(fraction))%"
     }
 
-    /// The short word shown where a done requirement has no control.
-    static func doneWord(_ kind: FeatureRequirement.Kind) -> String {
-        switch kind {
-        case .permission: return "Allowed"
-        case .dropShortcut: return "Heard"
-        case .model, .subtitlesKey: return "Set"
-        case .harness: return "Chosen"
-        }
-    }
-
     /// The row carries a model list: a feature's model, or the Subtitles engine.
     private var isModel: Bool { Self.hasModelMenu(check.requirement.kind) }
 
     static func hasModelMenu(_ kind: FeatureRequirement.Kind) -> Bool {
         switch kind {
         case .model, .subtitlesKey: return true
-        case .permission, .dropShortcut, .harness: return false
+        case .permission, .dropShortcut, .agentModel: return false
         }
     }
 
@@ -393,10 +290,9 @@ struct FeatureRequirementRow<Menu: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 11) {
-            mark.frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(check.requirement.title)
+                    Text(check.requirement.kind == .dropShortcut ? "Dictation shortcut" : check.requirement.title)
                         .font(.system(size: 13))
                         .foregroundStyle(MacSettingsTheme.text)
                     if check.requirement.optional {
@@ -405,16 +301,10 @@ struct FeatureRequirementRow<Menu: View>: View {
                             .foregroundStyle(MacSettingsTheme.text3)
                     }
                 }
-                Text(check.requirement.detail)
+                Text(subtitle)
                     .font(.system(size: 11.5))
                     .foregroundStyle(MacSettingsTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
-                if let note {
-                    Text(note)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(MacSettingsTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
             Spacer(minLength: 10)
             trailing
@@ -426,23 +316,15 @@ struct FeatureRequirementRow<Menu: View>: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        switch check.state {
-        case .met:
-            if isModel {
-                menu
-            } else {
-                stateWord(Self.doneWord(check.requirement.kind))
-            }
-        case .waiting(let reason):
-            stateWord(reason)
-        case .askedLater(let note):
-            stateWord(note)
-        case .unmet(_, let action):
+        if case .unmet(_, let action) = check.state {
             HStack(spacing: 8) {
                 if isModel, download != nil, check.action == nil {
                     stateWord(Self.downloadText(download ?? 0))
                 }
                 if isModel { menu }
+                if isOnDeviceAction, !hasChoices, case .model(let model) = check.requirement.kind {
+                    MacButton(title: "Add a key") { perform(.addKey(model)) }.fixedSize()
+                }
                 if let action, !isModel || isOnDeviceAction || needsKey {
                     MacButton(title: Self.rowTitle(action)) { perform(action) }
                         .fixedSize()
@@ -462,6 +344,12 @@ struct FeatureRequirementRow<Menu: View>: View {
         }
     }
 
+    private var subtitle: String {
+        if let note, !note.isEmpty { return note }
+        if case .permission = check.requirement.kind { return check.requirement.detail }
+        return check.reason ?? check.requirement.detail
+    }
+
     private func stateWord(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 12))
@@ -469,26 +357,5 @@ struct FeatureRequirementRow<Menu: View>: View {
             .multilineTextAlignment(.trailing)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 220, alignment: .trailing)
-    }
-
-    @ViewBuilder private var mark: some View {
-        switch check.state {
-        case .met:
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(MacSettingsTheme.green)
-                .accessibilityLabel("Done")
-        case .askedLater:
-            Text("?")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(MacSettingsTheme.text3)
-                .accessibilityLabel("Asked later")
-        case .unmet, .waiting:
-            Circle()
-                .strokeBorder(check.requirement.optional ? MacSettingsTheme.text3 : MacSettingsTheme.text,
-                              style: StrokeStyle(lineWidth: 1.4, dash: check.requirement.optional ? [2.5, 2] : []))
-                .frame(width: 12, height: 12)
-                .accessibilityLabel(check.requirement.optional ? "Optional" : "Missing")
-        }
     }
 }

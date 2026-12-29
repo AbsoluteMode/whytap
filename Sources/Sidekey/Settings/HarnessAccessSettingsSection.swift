@@ -23,7 +23,7 @@ struct HarnessAccessSettingsSection: View {
             }
         }
         switch decision {
-        case .allow: return "Reads your meetings, adds Vocab and Filler words and changes settings through the Whytap plugin."
+        case .allow: return "Reads your meetings, sees connector names and status, edits Vocab and Filler and changes settings."
         case .deny: return "Not allowed to use Whytap."
         }
     }

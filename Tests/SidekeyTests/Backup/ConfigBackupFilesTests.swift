@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import Sidekey
 
@@ -62,4 +63,62 @@ final class ConfigBackupFilesTests: XCTestCase {
         XCTAssertEqual(Set(versions.map(\.id)), [first.id, second.id])
     }
 
+    func testHistoryScanChecksEachFileAndUsesOnlyTheSuppliedKeys() async throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = ConfigBackupFiles(root: root)
+        let previousKey = ConfigBackupArchive.makeKey()
+        let currentKey = ConfigBackupArchive.makeKey()
+        var old = ConfigBackupSnapshot(createdAt: Date(timeIntervalSinceReferenceDate: 1),
+                                       reason: "Legacy", preferences: [:])
+        old.schemaVersion = 1
+        old.knownKeys = nil
+        let current = ConfigBackupSnapshot(createdAt: Date(timeIntervalSinceReferenceDate: 2),
+                                           reason: "Today", preferences: ["setting": .string("☁️")])
+        _ = try await files.save(ConfigBackupArchive.seal(old, key: previousKey), id: old.id)
+        let data = try ConfigBackupArchive.seal(current, key: currentKey)
+        let url = try await files.save(data, id: current.id)
+        let envelope = try ConfigBackupArchive.readEnvelope(data)
+        var wrongFormat = envelope
+        wrongFormat.format = "other"
+        var unsupported = envelope
+        unsupported.version += 1
+        var modified = envelope.sealed
+        modified[modified.startIndex] ^= 1
+        let encoder = JSONEncoder()
+        var badData = try [
+            encoder.encode(wrongFormat),
+            encoder.encode(unsupported),
+            encoder.encode(ConfigBackupEnvelope(keyID: envelope.keyID, sealed: modified)),
+            encoder.encode(ConfigBackupEnvelope(keyID: ConfigBackupArchive.keyID(previousKey), sealed: envelope.sealed)),
+            ConfigBackupArchive.seal(current, key: ConfigBackupArchive.makeKey()),
+            Data("damaged".utf8), Data(repeating: 0, count: ConfigBackupArchive.maxBytes + 1)
+        ]
+        for version in [0, ConfigBackupSnapshot.version + 1] {
+            var unsupported = current
+            unsupported.schemaVersion = version
+            badData.append(try ConfigBackupArchive.seal(unsupported, key: currentKey))
+        }
+        let shortKeys = [16, 24].map { Data(repeating: 1, count: $0) }
+        for shortKey in shortKeys {
+            // Even an authenticated file must use the required 32-byte history key.
+            let id = ConfigBackupArchive.keyID(shortKey)
+            let box = try AES.GCM.seal(encoder.encode(current), using: SymmetricKey(data: shortKey),
+                                       authenticating: Data("exodia.settings.v1:\(id)".utf8))
+            badData.append(try encoder.encode(ConfigBackupEnvelope(keyID: id, sealed: XCTUnwrap(box.combined))))
+        }
+        for data in badData { try data.write(to: root.appendingPathComponent(UUID().uuidString + ".exodiabackup")) }
+
+        let keys = [currentKey, previousKey, currentKey, Data()] + shortKeys
+        let all = try await files.load(keys: keys)
+        XCTAssertEqual(all, [current, old])
+        let limited = try await files.load(key: previousKey)
+        XCTAssertEqual(limited, [old])
+        let none = try await files.load(keys: [])
+        XCTAssertTrue(none.isEmpty)
+        try Data("changed".utf8).write(to: url)
+        let afterChange = try await files.load(keys: keys)
+        XCTAssertEqual(afterChange, [old])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 2 + badData.count)
+    }
 }

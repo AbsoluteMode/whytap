@@ -28,6 +28,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
     case dropFast
     case dropSmart
     case dropSmartCleanup
+    case dropEdit
     // Retained only to decode historical usage and old routing documents.
     case dropSmartDecision
     case meetings
@@ -49,7 +50,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
 
     var isActive: Bool {
         switch self {
-        // Harness owns its optional text route outside the general Models list.
+        // Agent owns its text route outside the general Models list.
         case .agent,
              .dropSmartDecision, .retiredMeetingText, .retiredMeetingAudio,
              .subtitlesAudio, .subtitlesTranslation: return false
@@ -58,7 +59,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
     }
     static var activeCases: [AIFeature] { allCases.filter(\.isActive) }
 
-    /// Only the explicit Whytap harness picker uses the separate Agent route.
+    /// Only the Whytap Agent model picker uses the separate Agent route.
     /// Keep it out of shared defaults, onboarding and app-control assignments.
     // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
     var supportsModelRoute: Bool { isActive || self == .agent }
@@ -69,6 +70,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
         case .dropFast: return "Drop Fast"
         case .dropSmart: return "Drop Smart"
         case .dropSmartCleanup: return "Drop Smart cleanup"
+        case .dropEdit: return "Edit"
         case .dropSmartDecision: return "Drop Smart decision"
         case .meetings: return "Meetings"
         case .meetingNotes: return "Meeting notes"
@@ -87,7 +89,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
         switch self {
         case .dropFast, .dropSmart, .agentVoice, .voiceSearch, .subtitlesAudio, .retiredMeetingAudio: return .realtime
         case .meetings: return .recorded
-        case .dropSmartCleanup, .meetingNotes, .translation, .subtitlesTranslation: return .llm
+        case .dropSmartCleanup, .dropEdit, .meetingNotes, .translation, .subtitlesTranslation: return .llm
         case .agent, .retiredMeetingText: return .llmWithTools
         case .dropSmartDecision: return .decision
         }
@@ -154,8 +156,8 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
             }
         case .llmWithTools:
             switch kind {
-            case .openRouter, .openAI, .anthropic: return .chatWithTools
-            case .soniox, .deepgram, .elevenLabs, .openAICompatible, .onDevice: return nil
+            case .openRouter, .openAI, .anthropic, .openAICompatible: return .chatWithTools
+            case .soniox, .deepgram, .elevenLabs, .onDevice: return nil
             }
         }
     }

@@ -16,7 +16,7 @@ enum IslandHoverToolSearch {
         return HoverTool.allCases.enumerated().compactMap { index, tool -> (HoverTool, Int, Int)? in
             let info = HoverToolRegistry.info(for: tool)
             let title = normalized(info.title)
-            let aliases = normalized(aliases(for: tool) + (tool == .screenshot ? " " + copyTextAliases : ""))
+            let aliases = normalized(searchAliases(for: tool))
             let searchable = title + " " + aliases + " " + normalized(info.description)
             guard terms.allSatisfy({ searchable.contains($0) }) else { return nil }
             let rank: Int
@@ -73,8 +73,12 @@ enum IslandHoverToolSearch {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
-    private static func tokens(_ text: String) -> [String] {
+    static func tokens(_ text: String) -> [String] {
         normalized(text).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
+
+    static func searchAliases(for tool: HoverTool) -> String {
+        aliases(for: tool) + (tool == .screenshot ? " " + copyTextAliases : "")
     }
 
     private static func aliases(for tool: HoverTool) -> String {
@@ -84,20 +88,20 @@ enum IslandHoverToolSearch {
         case .vocab: return "vocabulary dictionary словарь"
         case .caseVault: return "secrets keys api tokens credentials snippets vault фразы кейс"
         case .filler: return "phrases snippets филлер"
-        case .layoutSwitch: return "layout keyboard switcher words exceptions раскладка переключатель слова исключения"
+        case .layoutSwitch: return "layout keyboard switch switcher words exceptions typos punctuation раскладка переключатель слова исключения опечатки пунктуация"
         case .inputLang: return "input language source язык ввода"
         case .outputLang: return "output language translation translate target язык вывода перевод"
         case .hotkeys: return "keyboard shortcuts горячие клавиши"
         case .notes: return "meetings meeting notes встречи заметки"
         case .meetingRecord: return "meeting recording record запись встречи"
         case .notifs: return "notify notification notifications alerts уведомления оповещения"
-        case .monitor: return "dashboard server status монитор серверы"
+        case .monitor: return "dashboard monitor monitoring server status мониторинг серверы даш дэш борд отчёт"
         case .tasks: return "todo to-do tasks checklist task list задачи список дел туду"
         case .calendar: return "calendar schedule events agenda google outlook apple teams zoom календарь расписание события встречи"
         case .brightness: return "screen brightness sun hdr xdr vivid extra boost яркость экран солнце"
         case .translate: return "translator translation text llm перевод переводчик текст"
         case .subtitles: return "translator live captions system audio video перевод субтитры системный звук"
-        case .screenshot: return "screenshot capture area crop blur text numbers redact annotation screen скриншот снимок область размытие текст числа блюр"
+        case .screenshot: return "screenshot capture area crop blur text numbers redact black out annotation full screen display scrolling long скриншот снимок область размытие текст числа блюр скрыть закрасить весь экран длинный прокрутка прокруткой"
         case .help: return "help ask question support faq docs contact how to помощь вопрос поддержка спросить"
         case .quit: return "exit выход"
         case .settings: return "preferences настройки"
@@ -112,12 +116,14 @@ enum IslandHoverToolSearch {
 // WHY: .project-docs/decisions/2026-11-25-hover-search-row-identity.md
 @MainActor
 struct IslandHoverSearchResultsList: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let query: String
     let matches: [HoverTool]
     let selectedIndex: Int
     @ObservedObject var bridge: IslandHoverHitBridge
     let hitContext: String
     let unreadNotifications: Int
+    var mode: TranscriptionMode = .fast
     let onActivate: (HoverTool) -> Void
     /// (tool, index, pointer inside)
     let onHover: (HoverTool, Int, Bool) -> Void
@@ -130,7 +136,7 @@ struct IslandHoverSearchResultsList: View {
                         Text("No tools found")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.white.opacity(0.85))
-                        Text("Try “language” or “monitor”.")
+                        Text("Try “language” or “dash”.")
                             .font(.system(size: 11))
                             .foregroundStyle(.white.opacity(0.5))
                     }
@@ -165,7 +171,7 @@ struct IslandHoverSearchResultsList: View {
         let showsUnread = tool == .notifs && unreadNotifications > 0
         return Button { onActivate(tool) } label: {
             HStack(spacing: 10) {
-                Image(systemName: info.sfSymbol)
+                Image(systemName: edge ? tool.edgeSymbol(mode: mode) : info.sfSymbol)
                     .font(.system(size: 15))
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
@@ -173,8 +179,9 @@ struct IslandHoverSearchResultsList: View {
                         .font(.system(size: 12, weight: .medium))
                     Text(label.description)
                         .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .lineLimit(1)
+                        .foregroundStyle(.white.opacity(edge ? 0.72 : 0.5))
+                        .lineLimit(edge ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: edge)
                 }
                 Spacer(minLength: 0)
                 if let soon = tool.comingSoonBadge {
@@ -187,12 +194,18 @@ struct IslandHoverSearchResultsList: View {
             }
             .foregroundStyle(.white.opacity(0.9))
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(.white.opacity(IslandHoverToolSearch.rowHighlight(
-                        isSelected: isSelected, isPressed: isPressed, isComingSoon: tool.isComingSoon)))
-            )
+            .frame(maxWidth: .infinity, minHeight: edge ? Self.edgeRowHeight : Self.rowHeight, alignment: .leading)
+            .background {
+                if edge {
+                    if !tool.isComingSoon && (isSelected || isPressed) {
+                        EdgeControlSurface(radius: 9, highlighted: isSelected, pressed: isPressed)
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(.white.opacity(IslandHoverToolSearch.rowHighlight(
+                            isSelected: isSelected, isPressed: isPressed, isComingSoon: tool.isComingSoon)))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -214,39 +227,55 @@ struct IslandHoverSearchResultsList: View {
     }
 
     static let rowHeight: CGFloat = 42
+    static let edgeRowHeight: CGFloat = 50
 }
 
 enum IslandHoverSearchCommand {
     case previous, next, activate, cancel
 }
 
-/// An explicit click acquires keyboard focus; merely opening Hover leaves the user's app focused.
+/// The drawer waits for a click. Edge requests focus once per opening.
 @MainActor
 struct IslandHoverSearchField: NSViewRepresentable {
     @Binding var text: String
     let onFocusChange: (Bool) -> Void
     let onCommand: (IslandHoverSearchCommand) -> Void
+    var takeFocusRequest: (() -> Bool)? = nil
+    var placeholder = "Search all tools"
+    var edgeStyle = false
+    var makeField: @MainActor () -> IslandHoverSearchNativeField = { IslandHoverSearchNativeField(frame: .zero) }
 
     func makeNSView(context: Context) -> IslandHoverSearchNativeField {
-        let field = IslandHoverSearchNativeField(frame: .zero)
+        let field = makeField()
+        // Edge needs the transparent interior on pre-Liquid Glass systems too.
+        if edgeStyle, !(field.cell is IslandHoverSearchGlassCell) {
+            field.cell = IslandHoverSearchGlassCell(textCell: "")
+        }
         field.delegate = context.coordinator
         field.stringValue = text
-        field.placeholderString = "Search all tools"
-        field.setAccessibilityLabel("Search all tools")
+        field.placeholderString = placeholder
+        field.setAccessibilityLabel(placeholder)
         field.sendsSearchStringImmediately = true
         field.sendsWholeSearchString = false
         field.focusRingType = .none
-        // Preserve native bezel geometry (text/search/cancel insets). The 26+
-        // cell omits only the opaque paint, leaving the SwiftUI glass visible.
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
+        if field.cell is IslandHoverSearchGlassCell {
             field.drawsBackground = false
             field.backgroundColor = .clear
         }
-        #endif
-        field.font = NSFont.systemFont(ofSize: 12)
-        field.textColor = NSColor.white.withAlphaComponent(0.92)
+        if edgeStyle {
+            field.appearance = NSAppearance(named: .darkAqua)
+            field.font = .systemFont(ofSize: 13, weight: .medium)
+            field.textColor = .white
+            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+                .foregroundColor: NSColor.white.withAlphaComponent(0.8)
+            ])
+            field.edgeInk = .white
+        } else {
+            field.font = .systemFont(ofSize: 12)
+            field.textColor = NSColor.white.withAlphaComponent(0.92)
+        }
         field.onFocusChange = onFocusChange
+        field.takeFocusRequest = takeFocusRequest
         return field
     }
 
@@ -268,11 +297,9 @@ struct IslandHoverSearchField: NSViewRepresentable {
         // the NSView, where a remounted transition layer can clip the icon.
         // Give the NSView the full field height on every layout pass;
         // AppKit still owns the text/search/cancel layout inside that frame.
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *), let width = proposal.width, width.isFinite {
+        if nsView.cell is IslandHoverSearchGlassCell, let width = proposal.width, width.isFinite {
             return CGSize(width: max(0, width), height: IslandHoverToolSearch.fieldHeight)
         }
-        #endif
         return nil
     }
 
@@ -328,7 +355,11 @@ final class IslandHoverSearchNativeField: NSSearchField {
     }
 
     var onFocusChange: (Bool) -> Void = { _ in }
+    var takeFocusRequest: (() -> Bool)?
     private var resignKeyObserver: NSObjectProtocol?
+    fileprivate var edgeInk: NSColor? {
+        didSet { updateSearchGlyph() }
+    }
     private var searchGlyph: IslandHoverSearchGlyphView?
 
     override init(frame frameRect: NSRect) {
@@ -360,11 +391,11 @@ final class IslandHoverSearchNativeField: NSSearchField {
             glyph.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
             glyph.imageScaling = .scaleProportionallyUpOrDown
-            glyph.contentTintColor = NSColor.white.withAlphaComponent(0.62)
             glyph.setAccessibilityElement(false)
             addSubview(glyph)
             searchGlyph = glyph
         }
+        glyph.contentTintColor = edgeInk?.withAlphaComponent(0.94) ?? NSColor.white.withAlphaComponent(0.62)
         let nativeButtonRect = cell.searchButtonRect(forBounds: bounds)
         let side = max(0, min(14, nativeButtonRect.width, nativeButtonRect.height))
         glyph.frame = NSRect(
@@ -388,6 +419,12 @@ final class IslandHoverSearchNativeField: NSSearchField {
         super.viewDidMoveToWindow()
         removeWindowObserver()
         guard let window else { return }
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, self.window === window, window.isVisible,
+                  self.isEnabled, self.takeFocusRequest?() == true else { return }
+            self.onFocusChange(true)
+            if !window.makeFirstResponder(self) { self.onFocusChange(false) }
+        }
         resignKeyObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: window, queue: .main
         ) { [weak self] _ in
@@ -424,6 +461,9 @@ final class IslandHoverSearchGlassCell: NSSearchFieldCell {
         let editor = super.setUpFieldEditorAttributes(textObj)
         editor.drawsBackground = false
         editor.backgroundColor = .clear
+        if let ink = (controlView as? IslandHoverSearchNativeField)?.edgeInk {
+            (editor as? NSTextView)?.insertionPointColor = ink
+        }
         return editor
     }
 }

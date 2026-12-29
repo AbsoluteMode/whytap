@@ -395,3 +395,31 @@ final class CalendarConnections: ObservableObject {
         if retained != hiddenFeeds { hiddenFeeds = retained; saveHiddenFeeds() }
     }
 }
+
+// A question about tomorrow must not replace today's open agenda or its
+// refresh generation. This takes a scoped read without opening a connection.
+// WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+extension CalendarConnections {
+    func agentEvents(in interval: DateInterval) async throws -> (events: [CalendarFeedEvent], partial: Bool) {
+        guard CalendarAvailability.isOpen, !isConnecting else { throw AgentWorkError.unavailable }
+        var result: [CalendarFeedEvent] = []
+        var partial = !metadataValid
+        let selected = accounts
+        for account in selected {
+            try Task.checkCancellation()
+            guard accounts.contains(account) else { throw AgentWorkError.stale }
+            do {
+                let snapshot = try await remote.snapshot(account: account, interval: interval)
+                result.append(contentsOf: snapshot.events)
+            } catch is CancellationError { throw AgentWorkError.cancelled }
+            catch { partial = true }
+        }
+        try Task.checkCancellation()
+        guard accounts == selected else { throw AgentWorkError.stale }
+        if appleEnabled {
+            if AppleCalendarAccess.canRead(apple.status()) { result += apple.read(interval).events }
+            else { partial = true }
+        }
+        return (result.filter { isShown(feedID: $0.feedID) }, partial)
+    }
+}

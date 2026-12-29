@@ -8,6 +8,9 @@ enum IslandCaseVaultStyle {
     static let horizontalPadding: CGFloat = 10
     static let topPadding: CGFloat = 8
     static let rowSpacing: CGFloat = 5
+    static let accessHeight: CGFloat = 30
+    static let accessTopPadding: CGFloat = 6
+    static let bottomPadding: CGFloat = 7
     static let inputHeight: CGFloat = 32
     static let rowHeight: CGFloat = 30
     static let childRowHeight: CGFloat = 28
@@ -64,19 +67,29 @@ struct IslandCaseVaultPanel: View {
     @State private var lastError: String?
     @StateObject private var copyFeedback = CaseCopyFeedback()
     @State private var showingAccess = false
+    @State private var showingAllow = false
+    @State private var allowedFeedback: UUID?
     @State private var accessAppID: UUID?
     private enum InputFocus: Hashable { case search, projectName, projectDescription, keyName, keyValue, keyDescription }
     @FocusState private var inputFocused: InputFocus?
 
     private let topScrollID = "case-list-top"
     private let bottomScrollID = "case-list-bottom"
+    @Environment(\.islandEdgeStyle) private var edge
     @State private var isUnlocking = false
     @State private var hasTriggeredInitialUnlock = false
 
     var body: some View {
         Group {
             if viewModel.isUnlocked {
-                if showingAccess {
+                if showingAllow {
+                    IslandCaseAllowPanel(viewModel: viewModel, projectID: casePin?.projectID, onBack: {
+                        showingAllow = false
+                    }, onSaved: {
+                        showingAllow = false
+                        allowedFeedback = UUID()
+                    })
+                } else if showingAccess {
                     IslandCaseAccessPanel(viewModel: viewModel, onBack: {
                         viewModel.dismissClientSetupProblems()
                         showingAccess = false
@@ -84,15 +97,29 @@ struct IslandCaseVaultPanel: View {
                 } else if let casePin {
                     pinnedPanel(casePin)
                 } else {
-                    unlockedPanel
+                    rootPanel
                 }
             } else {
-                lockedPanel
+                if edge && casePin == nil {
+                    VStack(spacing: 0) {
+                        edgeHeader
+                        lockedPanel
+                    }
+                    .preference(key: EdgeContentHeight.self, value: .init(mode: .caseVault, height: 154))
+                } else {
+                    lockedPanel
+                }
             }
         }
         .onExitCommand {
-            if casePin != nil { casePin = nil }
+            if showingAllow { showingAllow = false }
+            else if casePin != nil { casePin = nil }
             else if !viewModel.isSystemInteractionActive { onDismiss() }
+        }
+        .task(id: allowedFeedback) {
+            guard allowedFeedback != nil else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            allowedFeedback = nil
         }
         .onChange(of: viewModel.query) { _, _ in pendingDeletion = nil }
         .onChange(of: showingAccess) { _, active in
@@ -128,6 +155,28 @@ struct IslandCaseVaultPanel: View {
         }
     }
 
+    private var edgeHeader: some View {
+        EdgeCommandHeader(title: "Case", tool: .caseVault, back: onDismiss)
+            .disabled(busy || viewModel.isSystemInteractionActive)
+    }
+
+    @ViewBuilder private var rootPanel: some View {
+        if edge {
+            let needsEditorSpace = busy || lastError != nil
+            VStack(spacing: 0) {
+                edgeHeader
+                unlockedPanel
+            }
+            .transformPreference(EdgeContentHeight.self) { size in
+                if needsEditorSpace {
+                    size = .init(mode: .caseVault, height: IslandCaseVaultStyle.panelHeight + EdgeCommandHeader.height)
+                }
+            }
+        } else {
+            unlockedPanel
+        }
+    }
+
     private var lockedPanel: some View {
         VStack(spacing: 8) {
             Spacer(minLength: 6)
@@ -136,7 +185,7 @@ struct IslandCaseVaultPanel: View {
                 Button(action: resetCase) {
                     unlockPill(title: viewModel.isResetArmed ? "Confirm reset" : "Reset Case")
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 15))
+                .buttonStyle(CaseAccessButtonStyle())
                 .disabled(isUnlocking)
 
                 // Armed: describe the new vault and the encrypted file retained by reset().
@@ -161,18 +210,25 @@ struct IslandCaseVaultPanel: View {
                     .padding(.horizontal, 14)
             } else {
                 if isUnlocking || !hasTriggeredInitialUnlock {
-                    unlockPill(title: "Opening…")
+                    if edge {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Opening Case…").font(.system(size: 12, weight: .semibold))
+                        }
+                    } else {
+                        unlockPill(title: "Opening…")
+                    }
                 } else {
                     Button(action: unlock) {
                         unlockPill(title: "Try again")
                     }
-                    .buttonStyle(CaseAccessButtonStyle(cornerRadius: 15))
+                    .buttonStyle(CaseAccessButtonStyle())
                     .disabled(isUnlocking)
                 }
 
                 Text("Touch ID or your Mac password")
                     .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(IslandInk.color.opacity(0.46))
+                    .foregroundStyle(IslandInk.color.opacity(edge ? 0.70 : 0.46))
 
                 if case let .failed(message) = viewModel.unlockState {
                     Text(message)
@@ -196,7 +252,8 @@ struct IslandCaseVaultPanel: View {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
         }
-        .foregroundStyle(IslandInk.color.opacity(0.94))
+        .foregroundStyle(IslandInk.color)
+        .caseActionInk()
         .padding(.horizontal, 13)
         .frame(height: 30)
         .background(Capsule().fill(IslandInk.color.opacity(0.14)))
@@ -204,12 +261,14 @@ struct IslandCaseVaultPanel: View {
     }
 
     private var busy: Bool {
-        isCreatingOrEditing || editProjectID != nil || showingAccess || isUnlocking || pendingDeletion != nil
+        isCreatingOrEditing || editProjectID != nil || showingAccess || showingAllow || isUnlocking || pendingDeletion != nil
     }
 
     private var isCreatingOrEditing: Bool { creation != nil || editSecretID != nil }
 
     private func clearPin() {
+        showingAllow = false
+        allowedFeedback = nil
         showingAccess = false
         accessAppID = nil
         pendingDeletion = nil
@@ -231,6 +290,7 @@ struct IslandCaseVaultPanel: View {
     private func openRequestedDraft() {
         guard viewModel.isUnlocked, let pin = casePin, let intent = pin.pending, !isCreatingOrEditing else { return }
         casePin?.pending = nil
+        showingAllow = false
         guard viewModel.accessProjects.contains(where: { $0.id == pin.projectID }) else { return }
         if case let .edit(id) = intent {
             if let row = viewModel.secretRows(inProject: pin.projectID).first(where: { $0.id == id }) {
@@ -318,7 +378,9 @@ struct IslandCaseVaultPanel: View {
             }
             .environment(\.islandCasePinID, pin.id)
             .onPreferenceChange(PinnedHeight.self) { height in
-                guard height > 0, !showingAccess, casePin?.id == pin.id else { return }
+                // During the initial handoff this is still the project row.
+                // Its smaller height would leave Add Key below the mouse area.
+                guard pin.pending == nil, height > 0, !showingAccess, casePin?.id == pin.id else { return }
                 let gaps = (section.secrets.isEmpty ? 0 : 1) + (showsAccess ? 1 : 0)
                 let insets = 2 * IslandCaseVaultStyle.topPadding + CGFloat(gaps) * 7
                 let updated: CGFloat = min((height + insets).rounded(.up), IslandCaseVaultStyle.panelHeight)
@@ -396,8 +458,12 @@ struct IslandCaseVaultPanel: View {
                     .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
             }
         }
-        .padding(.bottom, 7)
+        .padding(.bottom, IslandCaseVaultStyle.bottomPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var inputShape: AnyShape {
+        edge ? AnyShape(RoundedRectangle(cornerRadius: 9)) : AnyShape(Capsule(style: .circular))
     }
 
     private var inputBar: some View {
@@ -405,7 +471,7 @@ struct IslandCaseVaultPanel: View {
             ZStack(alignment: .leading) {
                 if viewModel.query.isEmpty {
                     Text("Search keys and projects")
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: edge ? 11.5 : 10.5, weight: .medium))
                         .foregroundStyle(IslandInk.color.opacity(0.70))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -423,23 +489,25 @@ struct IslandCaseVaultPanel: View {
                     .focused($inputFocused, equals: .search)
             }
             .frame(height: IslandCaseVaultStyle.inputHeight)
-            .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.13)))
-            .modifier(CaseVaultFieldFeedback(focused: inputFocused == .search, border: inputBorderColor))
-            .contentShape(Capsule())
+            .modifier(EdgeEditorSurface(invalid: lastError != nil))
+            .contentShape(inputShape)
             .onTapGesture { if isEnabled { inputFocused = .search } }
 
             Button(action: startCreatingProject) {
                 Text("+ Project")
+                    .caseActionInk()
                     .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold))
                     .foregroundStyle(IslandInk.color.opacity(0.88))
                     .lineLimit(1)
                     .fixedSize()
                     .padding(.horizontal, 9)
                     .frame(height: IslandCaseVaultStyle.inputHeight)
-                    .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.10)))
-                    .overlay(Capsule(style: .circular).stroke(IslandInk.color.opacity(0.14), lineWidth: 0.7))
+                    .background(inputShape.fill(IslandInk.color.opacity(0.10)))
+                    .overlay(inputShape.stroke(IslandInk.color.opacity(0.14), lineWidth: 0.7))
+                    .contentShape(inputShape)
             }
-            .buttonStyle(CaseAccessButtonStyle(cornerRadius: IslandCaseVaultStyle.inputHeight / 2))
+            .buttonStyle(CaseAccessButtonStyle())
+            .accessibilityLabel("Create project")
             .accessibilityIdentifier("case.project.create")
             .disabled(creation != nil)
         }
@@ -507,12 +575,14 @@ struct IslandCaseVaultPanel: View {
             Spacer(minLength: 0)
             Button(action: cancel) {
                 Text("Cancel")
-                    .foregroundStyle(IslandInk.color.opacity(0.94))
+                    .foregroundStyle(IslandInk.color)
+                    .caseActionInk()
                     .padding(.horizontal, 12)
                     .frame(height: 28)
                     .background(Capsule().fill(IslandInk.color.opacity(0.10)))
                     .contentShape(Capsule())
             }
+            .buttonStyle(CaseAccessButtonStyle())
             .accessibilityIdentifier(cancelID)
             .modifier(IslandCasePinAction(action: .cancel(editSecretID), perform: cancel))
 
@@ -527,9 +597,9 @@ struct IslandCaseVaultPanel: View {
             .modifier(IslandCasePinAction(action: .submit(editSecretID), perform: submit))
             .disabled(!enabled)
             .accessibilityIdentifier("case.creation.submit")
+            .buttonStyle(CaseAccessButtonStyle(primary: true))
         }
         .font(.system(size: 12, weight: .semibold))
-        .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
     }
 
     private func keyContext(_ projectID: UUID, editing: String? = nil) -> some View {
@@ -583,14 +653,9 @@ struct IslandCaseVaultPanel: View {
         .font(.system(size: 13))
         .padding(.horizontal, 12)
         .frame(height: IslandCaseVaultStyle.inputHeight)
-        .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.08)))
-        .modifier(CaseVaultFieldFeedback(focused: inputFocused == focus, border: IslandInk.color.opacity(0.40)))
-        .contentShape(Capsule())
+        .modifier(EdgeEditorSurface(opacity: 0.08))
+        .contentShape(inputShape)
         .onTapGesture { if isEnabled { inputFocused = focus } }
-    }
-
-    private var inputBorderColor: Color {
-        lastError == nil ? IslandInk.color.opacity(0.18) : Color.red.opacity(0.60)
     }
 
     private var caseList: some View {
@@ -601,8 +666,8 @@ struct IslandCaseVaultPanel: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 4) {
                         Color.clear.frame(height: 1).id(topScrollID)
-                        if sections.isEmpty, searching {
-                            Text("No results")
+                        if sections.isEmpty, searching || (edge && !busy) {
+                            Text(searching ? "No results" : "Create a project to add your first key.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(IslandInk.color.opacity(0.78))
                                 .padding(.vertical, 12)
@@ -618,6 +683,13 @@ struct IslandCaseVaultPanel: View {
                         Color.clear.frame(height: 1).id(bottomScrollID)
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
+                    // The whole list must fit when collapsed. Even a clipped
+                    // bottom spacer can make LazyVStack alternate height estimates
+                    // and keep the previous viewport when a question opens.
+                    .edgeContentHeight(.caseVault, adding: EdgeCommandHeader.height
+                        + IslandCaseVaultStyle.topPadding + IslandCaseVaultStyle.inputHeight
+                        + IslandCaseVaultStyle.rowSpacing * 2 + IslandCaseVaultStyle.accessHeight
+                        + IslandCaseVaultStyle.accessTopPadding + IslandCaseVaultStyle.bottomPadding)
                 }
                 .onChange(of: pendingDeletion?.id) { _, ticket in
                     if let ticket { proxy.scrollTo(ticket) }
@@ -808,8 +880,15 @@ struct IslandCaseVaultPanel: View {
             accessAppID = nil
             showingAccess = true
             onOpenAccessScreen?()
-        })
-        .padding(.top, 6)
+        }, onAllow: {
+            inputFocused = nil
+            pendingDeletion = nil
+            allowedFeedback = nil
+            casePin?.panelHeight = IslandCaseVaultStyle.panelHeight
+            showingAllow = true
+            onOpenAccessScreen?()
+        }, justAllowed: allowedFeedback != nil)
+        .padding(.top, IslandCaseVaultStyle.accessTopPadding)
         .overlay(alignment: .top) {
             Rectangle().fill(IslandInk.color.opacity(0.10)).frame(height: 0.5)
         }
@@ -1119,25 +1198,6 @@ struct IslandCaseVaultPanel: View {
     }
 }
 
-/// Shared field feedback changes drawing only; bindings and submission stay with callers.
-// WHY: docs/DESIGN.md — Case English copy and interaction feedback.
-private struct CaseVaultFieldFeedback: ViewModifier {
-    let focused: Bool
-    var border: Color = IslandInk.color.opacity(0.18)
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovered = false
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(Capsule(style: .circular).strokeBorder(enabled && focused ? IslandInk.color.opacity(hovered ? 1 : 0.8)
-                : enabled && hovered ? IslandInk.color.opacity(0.55) : border, lineWidth: 1)
-                .allowsHitTesting(false))
-            .opacity(enabled ? 1 : 0.4)
-            .onHover { hovered = enabled && $0 }
-            .onChange(of: enabled) { _, active in if !active { hovered = false } }
-    }
-}
-
 private struct CaseVaultEditField<Content: View>: View {
     let content: Content
     @Environment(\.isEnabled) private var isEnabled
@@ -1150,8 +1210,8 @@ private struct CaseVaultEditField<Content: View>: View {
             .foregroundStyle(IslandInk.color.opacity(0.90))
             .padding(.horizontal, 7)
             .frame(height: 22)
-            .background(Capsule().fill(IslandInk.color.opacity(0.10)))
-            .modifier(CaseVaultFieldFeedback(focused: focused))
+            .modifier(IslandFieldSurface(radius: nil))
+            .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Capsule())
             .onTapGesture { if isEnabled { focused = true } }
     }

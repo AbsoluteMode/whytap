@@ -23,6 +23,96 @@ final class BackupKeysUnknownToWriterTests: XCTestCase {
         _ = try ArtifactBackupEngine.applyPendingRestore(environment: environment)
     }
 
+    func testLegacyAndCurrentToolboxArchivesPreserveTheRightSelection() async throws {
+        let target = try ArtifactBackupTestProfile()
+        defer { target.tearDown() }
+        let d = target.defaults
+        let edge = HoverLayoutStore.edgeKey
+        let legacy = HoverLayoutStore.defaultsKey
+        d.set([String](), forKey: edge)
+        d.set("left", forKey: "sidekey.dynamicIsland.position")
+        d.set(0.83, forKey: "sidekey.dynamicIsland.edgeFraction")
+        let order: [String: ConfigBackupValue] = [legacy: .strings(["notes", "settings"])]
+        let oldWriters: [[String]?] = [nil, [legacy]]
+        for keys in oldWriters {
+            try await restore(ArtifactSettingsPayload(values: order, selectedSections: [.toolbox], knownKeys: keys), into: target)
+            XCTAssertEqual(d.stringArray(forKey: edge), [])
+            XCTAssertEqual(d.stringArray(forKey: legacy), ["notes", "settings"])
+        }
+        let keys = ConfigBackupRegistry.entries.keys.sorted()
+        for selection in [["screenshot", "settings", "notes"], [String]()] {
+            d.set(selection, forKey: edge)
+            let captured = try ConfigBackupRegistry.capture(d)
+            XCTAssertNil(captured["sidekey.dynamicIsland.position"])
+            XCTAssertNil(captured["sidekey.dynamicIsland.edgeFraction"])
+            let tools = captured.filter { ConfigBackupRegistry.entries[$0.key]?.section == .toolbox }
+            let payload = ArtifactSettingsPayload(values: tools, selectedSections: [.toolbox], knownKeys: keys)
+            let bytes = try JSONEncoder.artifactBackup.encode(payload)
+            let previous = try JSONDecoder.artifactBackup.decode(PreviousSettings.self, from: bytes)
+            XCTAssertEqual(previous.values, order)
+            XCTAssertEqual(try JSONDecoder.artifactBackup.decode(ArtifactSettingsPayload.self, from: bytes), payload)
+            d.set(["monitor"], forKey: edge)
+            try await restore(payload, into: target)
+            XCTAssertEqual(d.stringArray(forKey: edge), selection)
+        }
+        try await restore(ArtifactSettingsPayload(values: order, selectedSections: [.toolbox], knownKeys: keys), into: target)
+        XCTAssertNil(d.object(forKey: edge))
+        XCTAssertEqual(HoverLayoutStore(defaults: d).edgeTools, [.notes, .settings])
+        XCTAssertEqual(EdgeFanPreferences(defaults: d, center: NotificationCenter()).edge, EdgeAnchor(side: .left, fraction: 0.83))
+    }
+
+    private struct PreviousSettings: Decodable {
+        let values: [String: ConfigBackupValue]
+    }
+
+    func testEdgeSelectionIsValidatedLikeOtherSettings() throws {
+        let key = HoverLayoutStore.edgeKey
+        let payload = ArtifactSettingsPayload(values: [key: .strings([])], selectedSections: [.toolbox])
+        let encoded = try JSONEncoder.artifactBackup.encode(payload)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        json["values"] = [key: try XCTUnwrap(json["edgeShortcuts"])]
+        let duplicate = try JSONSerialization.data(withJSONObject: json)
+        XCTAssertThrowsError(try JSONDecoder.artifactBackup.decode(ArtifactSettingsPayload.self, from: duplicate))
+        XCTAssertThrowsError(try ArtifactSettingsPayload(values: [key: .bool(true)]).validate())
+        XCTAssertThrowsError(try ArtifactSettingsPayload(values: [key: .strings([])], selectedSections: [.hotkeys]).validate())
+    }
+
+    func testLocalHistoryKeepsEdgeOutOfTheOlderValidatorAndRestoresItHere() async throws {
+        let target = try ArtifactBackupTestProfile()
+        defer { target.tearDown() }
+        let edge = HoverLayoutStore.edgeKey
+        let legacy = HoverLayoutStore.defaultsKey
+        let key = ArtifactBackupTestKeys.make()
+        let folder = target.root.appendingPathComponent("settings", isDirectory: true)
+        let previous: [String: ConfigBackupValue] = [legacy: .strings(["monitor", "settings"])]
+        struct PreviousHistory: Decodable { let preferences: [String: ConfigBackupValue] }
+        let choices: [[String]?] = [["settings", "notes"], [], nil]
+        for choice in choices {
+            var values = previous
+            values[edge] = choice.map(ConfigBackupValue.strings)
+            let snapshot = ConfigBackupSnapshot(reason: "Local history", preferences: values)
+            let data = try JSONEncoder().encode(snapshot)
+            XCTAssertEqual(try JSONDecoder().decode(PreviousHistory.self, from: data).preferences, previous)
+            let sealed = try ConfigBackupArchive.seal(snapshot, key: key)
+            let decoded = try ConfigBackupArchive.open(sealed, key: key)
+            XCTAssertEqual(decoded, snapshot)
+            let (file, group) = try BackupSettingsBlockRestore.archive(decoded, section: .toolbox,
+                                                                        key: key, directory: folder)
+            target.defaults.set(["help"], forKey: edge)
+            let environment = target.environment()
+            try await ArtifactBackupEngine(environment: environment).stageRestore(from: file, key: key, sections: [group])
+            _ = try ArtifactBackupEngine.applyPendingRestore(environment: environment)
+            XCTAssertEqual(target.defaults.stringArray(forKey: edge), choice)
+            XCTAssertEqual(target.defaults.stringArray(forKey: legacy), ["monitor", "settings"])
+            if choice != nil {
+                var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                json["preferences"] = [edge: try XCTUnwrap(json["edgeShortcuts"])]
+                let duplicate = try JSONSerialization.data(withJSONObject: json)
+                XCTAssertThrowsError(try JSONDecoder().decode(ConfigBackupSnapshot.self, from: duplicate))
+            }
+        }
+    }
+
     private func setGoogleShortcuts(_ defaults: UserDefaults) {
         defaults.set("google-text", forKey: googleText)
         defaults.set("google-voice", forKey: googleVoice)
@@ -50,6 +140,34 @@ final class BackupKeysUnknownToWriterTests: XCTestCase {
         XCTAssertEqual(target.defaults.string(forKey: googleGesture), "hold")
         XCTAssertEqual(target.defaults.string(forKey: agentText), "from-archive")
         XCTAssertNil(target.defaults.string(forKey: hoverSlot1), "a key 2.2.27 knew but had no value for is reset as before")
+    }
+
+    func testLegacySettingsKeepSwitchEdgeEditAndTaskNotificationsWithAndWithoutKnownKeys() async throws {
+        let target = try ArtifactBackupTestProfile()
+        defer { target.tearDown() }
+        let d = target.defaults
+        let new: [String: ConfigBackupValue] = [
+            LayoutSwitchController.defaultsKey: .bool(true),
+            LayoutSwitchController.languageKey: .string("uk"),
+            LayoutSwitchController.exceptionsKey: .strings(["keep"]),
+            LayoutSwitchController.alwaysKey: .strings(["turn"]),
+            LayoutSwitchController.flipShortcutKey: .data(try JSONEncoder().encode(SwitchShortcut(keyCode: 42, command: true))),
+            "hotkeys.openEdgeShortcut": .string("custom"),
+            DropEditPreferences.enabledDefaultsKey: .bool(true),
+            TaskStatusNotifications.enabledKey: .bool(false)
+        ]
+        let variant = "sidekey.preferences.selectedLanguageVariant"
+        let legacyLists: [[String]?] = [nil, [variant]]
+        for list in legacyLists {
+            for (key, value) in new { d.set(try value.propertyListValue(), forKey: key) }
+            d.set("old", forKey: variant)
+            try await restore(ArtifactSettingsPayload(values: [:], knownKeys: list), into: target)
+            let saved = try ConfigBackupRegistry.capture(d)
+            for (key, value) in new { XCTAssertEqual(saved[key], value, key) }
+            XCTAssertNil(saved[variant], "2.2.27 already knew this setting")
+        }
+        try await restore(ArtifactSettingsPayload(values: [:], knownKeys: Array(new.keys)), into: target)
+        for key in new.keys { XCTAssertNil(d.object(forKey: key), key) }
     }
 
     /// An archive from an app that knew the Google keys and had no value for

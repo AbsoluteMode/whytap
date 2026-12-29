@@ -29,11 +29,16 @@ final class SubtitleOverlayHitTargets: ObservableObject {
     /// (`SubtitleOverlayFrameTracker`).
     enum Control: Hashable { case close, session, copy, latest, controls, fix, audio }
 
+    /// The view belongs in the SwiftUI overlay so its layer survives caption updates.
+    lazy var resizeHint = PanelResizeHint(frame: .zero)
+
     /// The buttons this dispatches on the first click of a non-key panel.
     static let buttons: [Control] = [.close, .session, .latest, .fix, .audio]
 
     /// How far a press on the translation may move and still be a click.
     static let clickSlop: CGFloat = 3
+
+    var copyCornerRadius: CGFloat = 0
 
     /// The control under a press that would still act, for its pressed look.
     @Published private(set) var pressed: Control?
@@ -87,6 +92,12 @@ final class SubtitleOverlayHitTargets: ObservableObject {
         guard let view = shownView(control, in: window) else { return nil }
         let frame = control == .copy ? view.convert(view.visibleRect, to: nil) : frame(of: view)
         return frame.isEmpty ? nil : frame
+    }
+
+    private func containsCopyPoint(_ point: CGPoint, in window: NSWindow) -> Bool {
+        guard let frame = frame(of: .copy, in: window), frame.contains(point) else { return false }
+        guard copyCornerRadius > 0 else { return true }
+        return RoundedRectangle(cornerRadius: copyCornerRadius, style: .continuous).path(in: frame).contains(point)
     }
 
     /// True when `point` is on a shown control of the overlay: a press there
@@ -161,7 +172,7 @@ final class SubtitleOverlayHitTargets: ObservableObject {
             // Control-click is the context menu's; a double click selects a
             // word. The text keeps the press either way.
             if !event.modifierFlags.contains(.control), event.clickCount <= 1,
-               frame(of: .copy, in: window)?.contains(point) == true, !Self.isOnScroller(point, in: window),
+               containsCopyPoint(point, in: window), !Self.isOnScroller(point, in: window),
                let view = shownView(.copy, in: window) {
                 copyPress = (view, point)
                 pressed = .copy
@@ -179,7 +190,7 @@ final class SubtitleOverlayHitTargets: ObservableObject {
             let consumed = consumes
             var action = consumes && pressHolds(at: point, in: window) ? press?.view?.activate : nil
             if let copyPress, shownView(.copy, in: window) === copyPress.view,
-               frame(of: .copy, in: window)?.contains(point) == true,
+               containsCopyPoint(point, in: window),
                hypot(point.x - copyPress.start.x, point.y - copyPress.start.y) <= Self.clickSlop {
                 action = copyPress.view.activate
             }
@@ -243,4 +254,13 @@ struct SubtitleOverlayHitReporter: NSViewRepresentable {
     static func dismantleNSView(_ view: SubtitleOverlayHitReporterView, coordinator: ()) {
         MainActor.assumeIsolated { view.targets?.unregister(view) }
     }
+}
+
+struct SubtitleResizeOverlay: NSViewRepresentable {
+    let hint: PanelResizeHint
+    func makeNSView(context: Context) -> PanelResizeHint {
+        hint.cornerRadius = 14
+        return hint
+    }
+    func updateNSView(_ view: PanelResizeHint, context: Context) {}
 }

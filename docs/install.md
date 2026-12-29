@@ -128,8 +128,10 @@ steps you have already completed. You can set up permissions and keys later
 in Settings.
 
 1. **Language and speech.** Choose the language you speak or use automatic
-   detection. On Apple Silicon, **On this Mac** downloads a speech model
-   (about 470 MB) that works offline after setup. It supports 25 European
+   detection. On Apple Silicon, choosing **On this Mac** starts the download
+   of Parakeet Ultra (about 630 MB) for offline speech recognition. You can
+   also skip this step and click **Download** in Settings later.
+   Ultra supports 25 European
    languages (Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian,
    Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian,
    Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish,
@@ -143,7 +145,7 @@ in Settings.
    Whytap if macOS asks you to after changing a permission. Screen Recording
    is optional. Meeting recording also asks for System Audio Recording.
 4. **Try Drop and finish.** Focus the sample field, hold **Space**, speak,
-   then release. The Toolbox step shows the tools available when you hover
+   then release. The Tools step shows the tools available when you hover
    over the island. The last step offers help at whytap.ai and a **Finish**
    button.
 
@@ -153,20 +155,58 @@ without a model opens Keys & models on its row when you use it; Whytap never
 picks another provider for you. If you used **Local** before October 2026,
 choose a speech model again: the old local models were removed.
 
+### Automatic update from Parakeet v3 to Ultra
+
+If Parakeet v3 is installed on your Apple Silicon Mac, Whytap downloads
+Ultra from Hugging Face in the background when it starts (about 630 MB).
+You can keep dictating with v3 until Ultra loads successfully on your Mac.
+If you're offline or the update fails, Whytap keeps v3 available and tries
+again the next time it starts. Existing dictations finish on v3. The next
+one uses Ultra once it is ready. Your provider choices stay the same.
+Whytap keeps the old v3 files for rollback, so the two versions together
+take about 1.1 GB.
+
+To remove both versions, click **Remove** under **Settings → Keys & models →
+API keys → On this Mac**. This clears the model choice for features that
+used local speech. To reinstall Ultra, click **Download** in the same card.
+
+Moondream trained [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)
+from NVIDIA’s [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
+FluidInference [converted Ultra to Core ML](https://huggingface.co/FluidInference/parakeet-ultra-coreml)
+and quantized the encoder to 8 bits. The model weights are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ### Set up the optional Agent
 
-1. Install the CLI for [Claude Code](https://docs.claude.com/en/docs/claude-code/setup)
-   or [Codex](https://developers.openai.com/codex/cli/). In Terminal, run
-   `claude` or `codex login` and sign in.
-2. In **Settings → Keys & models → Models**, open **Harness** and select
-   the CLI you signed into. Whytap checks the sign-in. You can use the CLI's
-   default model or choose one in this row.
-3. In **Settings → Features → Agent**, turn on **Agent**. Tap **Right Command**
-   to ask by text. To ask by voice, set up speech and hold **Right Command**.
+1. In **Settings → Keys & models → API keys**, add your OpenAI, Anthropic or
+   OpenRouter key or an **LLM** under **Custom server**. Skip this step if
+   you already set up your model.
+2. In **Settings → Features → Agent**, choose a model that supports tools and
+   turn on **Agent**.
+3. Tap **Right Command** to type a question. To ask by voice, set up speech
+   and hold **Right Command**.
 
-The Agent uses your CLI sign-in and plan. **Allow file edits and commands**
-controls whether the harness can edit files and run commands. See the
-[Agent guide](agent.md#connect).
+Your provider may charge for model requests. See the [Agent guide](agent.md#connect)
+for setup after an update, action approvals and voice settings.
+
+### Choose a text model and its settings
+
+Open **Settings → Keys & models → Models → LLM**. Choose a provider and
+model in the same menu. Below it, set the options your model supports.
+
+- **Reasoning** sets how much the model reasons. **Auto** keeps each feature's usual behavior.
+- **Priority** requests faster processing and can cost more. OpenRouter requires
+  **Provider → Auto** and a working Priority endpoint.
+
+Open **Advanced** and expand a feature to override its provider, model or
+individual options. For example, set Priority to Off for Drop Smart while
+keeping the shared setting for meeting notes. Choose **Shared** in either
+menu to follow the common value again. For a different model, use
+**Use shared model and settings** to restore both together.
+
+This Mac remembers your choices for each provider and model. **Advanced →
+Agent LLM** and **Features → Agent** edit the same dedicated model for
+Whytap Agent. **Agent voice** selects speech recognition for spoken questions.
 
 ## What it costs
 
@@ -177,8 +217,6 @@ It is built for people and teams who already have one of these:
 - **Provider keys**, billed by the provider per use. Speech providers include
   Soniox, Deepgram, ElevenLabs and OpenAI. Language model providers include
   OpenRouter, OpenAI and Anthropic.
-- **Claude Code or Codex** for the Agent. Usage follows the sign-in and plan
-  configured in your CLI.
 - **A ChatGPT or Claude plan with monthly API credits.** OpenAI gives ChatGPT
   Pro ($100, $200 or $500 a month, by tier) and Business seats API credit;
   Anthropic gives Claude Max ($100), Ultra ($200) and Team seats. Both must be
@@ -196,13 +234,13 @@ It is built for people and teams who already have one of these:
 | --- | --- | --- |
 | Drop Fast | On this Mac | a speech provider or server on Intel |
 | Drop Smart | speech only | a language model for the cleanup |
-| Agent (text) | yes | a signed-in Claude Code or Codex CLI |
-| Agent (voice) | On this Mac for speech | a signed-in CLI and a speech provider or server on Intel |
+| Agent (text) | if your server accepts requests without a key | a model with tool support on OpenAI, Anthropic, OpenRouter or your own OpenAI-compatible server |
+| Agent (voice) | On this Mac for speech | the same Agent setup, plus a speech provider or server on Intel |
 | Voice search | On this Mac | a speech provider or server on Intel |
 | Meeting Notes | no: a meeting waits until both rows are set | a language model for the notes, plus speech (On this Mac gives no speaker labels; Soniox, Deepgram or ElevenLabs label speakers) |
 | Translate | no | a language model |
 | Subtitles | no | an OpenAI key, about $3 per hour of audio (from the version after 2.2.26; 2.2.26 uses a speech model plus a language model) |
-| Shot (OCR, blur), History, To-do, Case, Notify, Display | yes | nothing |
+| Shot (OCR, blur), History, Tasks, Case, Notify, Display | yes | nothing |
 | Switch (beta, off until you turn it on) | yes | nothing: an English layout and one of the thirteen supported ones, and Keyboard control |
 
 The free tiers listed under Keys & models → API hints and in the README are

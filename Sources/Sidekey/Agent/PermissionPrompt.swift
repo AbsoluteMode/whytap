@@ -228,7 +228,7 @@ final class AgentApprovalKeys: ObservableObject {
 
     func handle(keyCode: UInt32, flags: NSEvent.ModifierFlags, repeating: Bool,
                 caseKeyActive: Bool = false) -> Bool {
-        guard !caseKeyActive, commit != nil, let allow = HotkeyConfiguration.agentDecision(keyCode: keyCode, flags: flags) else { return false }
+        guard !HotkeyRecordingCapture.isActive, !caseKeyActive, commit != nil, let allow = HotkeyConfiguration.agentDecision(keyCode: keyCode, flags: flags) else { return false }
         if !repeating { choose(allow, for: presentation) }
         return true
     }
@@ -240,6 +240,14 @@ final class AgentApprovalKeys: ObservableObject {
 @MainActor
 final class AgentApprovalHotkeys {
     private var monitors: [CarbonHotkeyMonitor] = []
+    private let acceptID: UInt32
+    private let declineID: UInt32
+
+    init(acceptID: UInt32 = CarbonHotkeyMonitor.agentAcceptHotKeyID,
+         declineID: UInt32 = CarbonHotkeyMonitor.agentDeclineHotKeyID) {
+        self.acceptID = acceptID
+        self.declineID = declineID
+    }
 
     /// A chord already down when the queue advances needs a release first.
     final class Press {
@@ -256,8 +264,8 @@ final class AgentApprovalHotkeys {
     /// False when macOS refused a shortcut (another app holds it).
     func start(_ decide: @escaping @MainActor (Bool) -> Void) -> Bool {
         stop()
-        let pairs = [(HotkeyConfiguration.agentAccept, CarbonHotkeyMonitor.agentAcceptHotKeyID, true),
-                     (HotkeyConfiguration.agentDecline, CarbonHotkeyMonitor.agentDeclineHotKeyID, false)]
+        let pairs = [(HotkeyConfiguration.agentAccept, acceptID, true),
+                     (HotkeyConfiguration.agentDecline, declineID, false)]
         for (combo, id, allow) in pairs {
             let press = Press(down: CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(combo.keyCode)))
             let monitor = CarbonHotkeyMonitor(

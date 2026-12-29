@@ -103,7 +103,7 @@ final class OnboardingVoiceSignal: ObservableObject {
         appState.$phase
             .sink { [weak self] phase in self?.phaseChanged(phase) }
             .store(in: &subscriptions)
-        appState.$audioLevels
+        appState.dictationMeter.$levels
             .sink { [weak self] levels in self?.level = Double(levels.last ?? 0) }
             .store(in: &subscriptions)
     }
@@ -379,7 +379,7 @@ final class OnboardingJourneyModel: ObservableObject {
         start.llmReady = llm.map { $0.choice != nil || $0.isMixed } ?? false
         start.searchReady = tavily.configured
         start.languageChosen = preferences.selectedLanguage != nil
-        start.keyboardGranted = PermissionsHelper.keyboardReady(snapshot, settingsOnly: permissions.settingsOnly)
+        start.keyboardGranted = permissions.keyboardUsable
         start.microphoneGranted = snapshot.microphoneGranted
         start.screenRecordingGranted = permissions.screenRecordingGranted
         start.systemAudioPending = asksSystemAudio && !(resumeDefaults?.bool(forKey: Self.systemAudioAskedKey) ?? false)
@@ -387,8 +387,11 @@ final class OnboardingJourneyModel: ObservableObject {
         self.start = start
         var progress = OnboardingProgress()
         if case .server? = llm?.choice?.account { progress.languageModelSelfHosted = true }
-        progress.needsInputMonitoring = permissions.dropHotkeyStatus == .inputMonitoringRequired
-        progress.speechExpected = start.speechReady
+        progress.needsInputMonitoring = !permissions.settingsOnly && permissions.dropHotkeyStatus == .inputMonitoringRequired
+        let pending = PendingOnboardingSpeech.resume(in: resumeDefaults, models: models, supported: supportsOnDevice)
+        let local = start.speechReady && models.currentRoute(for: .drop(dropSpeech.mode()))?.account == .thisMac
+        if pending != nil || local { progress.source = .onThisMac }
+        progress.speechExpected = start.speechReady || pending != nil
         self.progress = progress
         step = OnboardingLaunch.resumedStep(saved: resumeDefaults?.string(forKey: OnboardingLaunch.stepKey),
                                             on: OnboardingJourney.steps(start: start, progress: progress))
@@ -401,6 +404,13 @@ final class OnboardingJourneyModel: ObservableObject {
             .sink { [weak self] _ in self?.revision += 1 }
             .store(in: &subscriptions)
         arrive(at: step)
+        if let pending {
+            startOnDevice(pending)
+        } else if local {
+            // The previous launch may have assigned the route just before
+            // quitting. Show preparation while the launch warmup runs.
+            Task { [onDevice = self.onDevice] in await onDevice.refresh() }
+        }
     }
 
     // MARK: - The way
@@ -602,7 +612,8 @@ final class OnboardingJourneyModel: ObservableObject {
         }
     }
 
-    private func begin(_ kind: SharedModelKind) -> Int {
+    private func begin(_ kind: SharedModelKind, keepingLocalSpeech: Bool = false) -> Int {
+        if kind == .speech, !keepingLocalSpeech { resumeDefaults?.removeObject(forKey: PendingOnboardingSpeech.key) }
         let action = (latest[kind] ?? 0) + 1
         latest[kind] = action
         return action
@@ -619,38 +630,27 @@ final class OnboardingJourneyModel: ObservableObject {
     /// a newer speech choice came first (here, or in Settings meanwhile).
     // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
     func chooseOnThisMac() {
-        let action = begin(.speech)
         progress.source = .onThisMac
         progress.speechExpected = true
-        if onDevice.status == .ready {
-            Task { @MainActor [weak self] in await self?.applyOnDevice(advance: true, action: action) }
-            return
-        }
-        outcomes[.source] = .working("Downloading the speech model…")
-        let controller = onDevice
-        let speech = SharedModelKind.speech.pickerFeature
-        let before = models.currentRoute(for: speech)
-        Task { @MainActor in
-            let landed = await controller.download()
-            guard self.isLatest(action, .speech) else { return }
-            guard self.models.currentRoute(for: speech) == before else { return }
-            if landed { await self.applyOnDevice(advance: false, action: action) } else { self.outcomes[.source] = .failed("The download did not finish. Try again or use your key.") }
-        }
-        // Starting the download is this step's success; it goes on in the background.
-        succeed(.source, "Speech on this Mac")
+        startOnDevice(PendingOnboardingSpeech(models: models, defaults: resumeDefaults))
     }
 
-    private func applyOnDevice(advance: Bool, action: Int) async {
-        guard isLatest(action, .speech) else { return }
-        let applied = await models.selectShared(model: OnDeviceSpeechModel.parakeetTdtV3.rawValue, account: .thisMac,
-                                                kind: .speech, replaceCustom: false,
-                                                stillWanted: { self.isLatest(action, .speech) })
-        guard isLatest(action, .speech) else { return }
-        notes = models.sharedRow(.speech)?.notes ?? []
-        if applied || dropSpeech.isReady {
-            if advance { succeed(.source, "Speech on this Mac") } else { outcomes[.source] = .done("Speech on this Mac") }
-        } else {
-            outcomes[.source] = .failed(notes.first ?? "Couldn't use the model on this Mac")
+    private func startOnDevice(_ pending: PendingOnboardingSpeech) {
+        let action = begin(.speech, keepingLocalSpeech: true)
+        let ready = onDevice.status == .ready
+        if !ready { succeed(.source, "Speech on this Mac") }
+        Task { @MainActor in
+            let applied = await pending.apply(in: resumeDefaults, models: models, controller: onDevice,
+                                              wanted: { self.isLatest(action, .speech) })
+            guard let applied, isLatest(action, .speech) else { return }
+            notes = models.sharedRow(.speech)?.notes ?? []
+            if applied || dropSpeech.isReady {
+                if ready { succeed(.source, "Speech on this Mac") }
+            } else if !OnDeviceSpeechModelController.filesInPlace(onDevice.status) {
+                outcomes[.source] = .failed("The download did not finish. Try again or use your key.")
+            } else {
+                outcomes[.source] = .failed(notes.first ?? "Couldn't use the model on this Mac")
+            }
         }
     }
 
@@ -715,8 +715,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// The model the LLM step preselects for `provider`: the recommended one
     /// for the shared LLM row's features when the registry has it, otherwise
     /// the newest catalog model they can use. OpenAI has no registry default:
-    /// its live catalog is the source. The Agent runs on the user's Claude Code
-    /// or Codex and takes no model from here.
+    /// its live catalog is the source. Whytap Agent has a separate model choice.
     func preselectedModel(_ provider: AIProviderKind) -> String? {
         // The provider's current catalog decides (its recommended family's
         // newest model); the registry only before the catalog is there.
@@ -1310,7 +1309,7 @@ final class OnboardingJourneyModel: ObservableObject {
     }
 
     private func permissionsChanged(snapshot: PermissionsHelper.Snapshot, screen: Bool, hotkey: DropHotkeyStatus) {
-        let needsInputMonitoring = hotkey == .inputMonitoringRequired
+        let needsInputMonitoring = !permissions.settingsOnly && hotkey == .inputMonitoringRequired
         if needsInputMonitoring, !progress.needsInputMonitoring { progress.needsInputMonitoring = true }
         // Granted, revoked (a switch turned off in System Settings), the step's text.
         let settingsOnly = permissions.settingsOnly
@@ -1401,8 +1400,8 @@ final class OnboardingJourneyModel: ObservableObject {
     /// onboarding shows the first missing one instead of a repair window.
     func showPermissions() {
         progress.permissionsMissing = true
-        let snapshot = permissions.snapshot
-        show(PermissionsHelper.keyboardReady(snapshot, settingsOnly: permissions.settingsOnly) ? .microphone : .keyboard, direction: .forward)
+        permissions.refresh(restartRecoveryPolling: false)
+        show(permissions.keyboardUsable ? .microphone : .keyboard, direction: .forward)
     }
 
     // MARK: - 9. Try Drop

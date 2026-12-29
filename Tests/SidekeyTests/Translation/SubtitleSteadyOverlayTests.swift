@@ -375,18 +375,22 @@ final class SubtitleSteadyOverlayTests: XCTestCase {
         let controller = TranslationWindowController(textModel: TextTranslationModel(makeService: { FixtureTranslator() }),
                                                      subtitleModel: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() }),
                                                      openSettings: { _ in }, activityChanged: { _ in })
-        let panel = try XCTUnwrap(controller.window)
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        let panel = try XCTUnwrap(controller.subtitleWindow)
         controller.resize(for: .subtitles)
-        XCTAssertEqual(panel.minSize, SubtitleOverlayFrame.minimumSize)
+        let setup = EdgeTranslationLayout.captionSize(setup: true)
+        XCTAssertEqual(panel.minSize, setup)
         controller.resize(for: .text)
-        XCTAssertEqual(panel.minSize.height, 120)
+        XCTAssertEqual(controller.window.minSize.height, EdgeTranslationLayout.editorSize.height)
+        XCTAssertEqual(panel.minSize, setup)
     }
 
     func testTheOverlayTakesTheFirstClickWithoutBeingKey() throws {
         let controller = TranslationWindowController(textModel: TextTranslationModel(makeService: { FixtureTranslator() }),
                                                      subtitleModel: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() }),
                                                      openSettings: { _ in }, activityChanged: { _ in })
-        let panel = try XCTUnwrap(controller.window)
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        let panel = try XCTUnwrap(controller.subtitleWindow)
         XCTAssertFalse(panel.isKeyWindow)
         XCTAssertEqual(panel.contentView?.acceptsFirstMouse(for: nil), true,
                        "Stop and × must work on the first click while the overlay is not key")

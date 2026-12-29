@@ -85,18 +85,18 @@ Two code paths created or kept such leftovers:
   left the meeting gone from the list while the alert said otherwise. With the
   row's delete committed only after the files, the alert is true: a failed row
   delete has touched no file yet, and a failed file removal is rolled back.
-- The transcript goes before the note, and the first failure stops the
-  removal. A meeting that stays listed after a failure therefore keeps its
-  note; at worst its transcript is already gone, which the user asked for,
-  and a second Delete finishes the job.
+- The transcript goes before the note. The store keeps both originals in
+  memory until the SQLite transaction commits. It restores changed files on
+  failure while the transaction still holds the writer lock.
 - A save that lands after Delete belongs to a note the user has just deleted,
   so Delete wins. Writing the file before the row update recreated the Markdown note
   without a row: the deleted text was back on disk with no way to remove it
   from the app. The save gets no alert because the user has nothing to do.
-- Known limit: if `COMMIT` itself fails after both files are gone (a disk I/O
-  error, or another process holding the database open; the app itself uses
-  one connection), the row stays without its note. The alert is still true,
-  and a second Delete succeeds because missing files are fine.
+- Updated 2026-12-26 after reproducing a blocked COMMIT with a second SQLite
+  reader. BEGIN EXCLUSIVE now checks the lock before any sidecar removal.
+  The same transaction protects the title and version against a failed note
+  write. A crash during a filesystem operation or a disk that also refuses
+  rollback can still leave files inconsistent.
 
 ## Verification
 

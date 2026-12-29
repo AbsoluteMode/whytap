@@ -1,8 +1,7 @@
 import XCTest
 @testable import Sidekey
 
-/// The harness choice and the move from the native agent.
-/// WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+/// WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
 final class AgentProviderStoreTests: XCTestCase {
     private func defaults(_ name: String = #function) -> UserDefaults {
@@ -12,33 +11,40 @@ final class AgentProviderStoreTests: XCTestCase {
         return defaults
     }
 
-    func testChoosingOneHarnessReplacesTheOtherAndPersists() {
+    func testOnlyExplicitNativeSetupCanConnect() {
         let d = defaults()
         let store = AgentProviderStore(defaults: d)
-        store.markConnected(.claude)
-        XCTAssertEqual(store.activeProvider, .claude)
-        store.markConnected(.codex)
-        XCTAssertEqual(store.activeProvider, .codex)
-        XCTAssertEqual(AgentProviderStore(defaults: d).activeProvider, .codex)
-        XCTAssertEqual(d.string(forKey: "agent.harness.active"), "codex")
-    }
-
-    func testWhytapIsAnExplicitPersistentChoiceAndOpenCodeRemainsUnavailable() {
-        let d = defaults()
-        let store = AgentProviderStore(defaults: d)
-        XCTAssertEqual(AgentProviderStore.harnesses, [.claude, .codex, .native])
-        store.markConnected(.codex)
+        for id in CLIProviderID.allCases where id != .native {
+            store.markConnected(id)
+            XCTAssertNil(store.activeProvider)
+            XCTAssertNil(d.string(forKey: AgentProviderStore.key))
+        }
         store.markConnected(.native)
-        store.markConnected(.opencode)
-        XCTAssertEqual(store.activeProvider, .native)
-        XCTAssertEqual(d.string(forKey: "agent.harness.active"), "native")
+        for id in CLIProviderID.allCases where id != .native {
+            store.markConnected(id)
+            XCTAssertEqual(store.activeProvider, .native)
+        }
+        XCTAssertEqual(d.string(forKey: AgentProviderStore.key), "native")
         XCTAssertEqual(AgentProviderStore(defaults: d).activeProvider, .native)
-        store.markConnected(.claude)
-        XCTAssertEqual(AgentProviderStore(defaults: d).activeProvider, .claude)
     }
 
-    /// Every legacy state lands on "no harness"; an earlier connection asks
-    /// once to choose, and the legacy key stays exactly as it was.
+    func testSavedCLIsNeedSetupAndRemainOnDiskForRollback() {
+        for id in [CLIProviderID.claude, .codex] {
+            let d = defaults()
+            d.set(id.rawValue, forKey: AgentProviderStore.key)
+            d.set(true, forKey: "agent.harness.chosen")
+            let store = AgentProviderStore(defaults: d)
+            XCTAssertNil(store.activeProvider)
+            XCTAssertTrue(store.needsModelSetup)
+            store.disconnect()
+            XCTAssertEqual(d.string(forKey: AgentProviderStore.key), id.rawValue)
+            store.markConnected(.native)
+            XCTAssertEqual(store.activeProvider, .native)
+            XCTAssertFalse(store.needsModelSetup)
+            XCTAssertEqual(d.string(forKey: AgentProviderStore.key), "native")
+        }
+    }
+
     func testMigrationMatrixNeverConnectsByItselfAndKeepsTheLegacyKey() {
         let cases: [(legacy: String?, needsSetup: Bool, asks: Bool)] = [
             (nil, false, false), ("opencode", false, true), ("native", false, true),
@@ -50,43 +56,56 @@ final class AgentProviderStoreTests: XCTestCase {
             if item.needsSetup { d.set(true, forKey: "agent.opencode.needsSetup") }
             let store = AgentProviderStore(defaults: d)
             XCTAssertNil(store.activeProvider, "\(item)")
-            XCTAssertEqual(store.needsHarnessChoice, item.asks, "\(item)")
+            XCTAssertEqual(store.needsModelSetup, item.asks, "\(item)")
             XCTAssertEqual(d.string(forKey: "agent.activeProvider"), item.legacy, "legacy key untouched: \(item)")
             XCTAssertEqual(d.bool(forKey: "agent.opencode.needsSetup"), item.needsSetup)
         }
     }
 
-    func testChoosingAHarnessEndsTheOneTimeAskButNeverWritesTheLegacyKey() {
+    func testConnectingWhytapEndsTheOneTimeAskButNeverWritesTheLegacyKey() {
         let d = defaults()
         d.set("opencode", forKey: "agent.activeProvider")
         d.set("anthropic/claude-sonnet", forKey: "agent.opencode.model")
         let store = AgentProviderStore(defaults: d)
-        XCTAssertTrue(store.needsHarnessChoice)
-        store.markConnected(.claude)
-        XCTAssertFalse(store.needsHarnessChoice)
-        XCTAssertFalse(AgentProviderStore(defaults: d).needsHarnessChoice)
+        XCTAssertTrue(store.needsModelSetup)
+        store.markConnected(.native)
+        XCTAssertFalse(store.needsModelSetup)
+        XCTAssertFalse(AgentProviderStore(defaults: d).needsModelSetup)
         store.disconnect()
         XCTAssertNil(AgentProviderStore(defaults: d).activeProvider)
-        XCTAssertFalse(AgentProviderStore(defaults: d).needsHarnessChoice, "the ask is one-time")
+        XCTAssertFalse(AgentProviderStore(defaults: d).needsModelSetup, "the ask is one-time")
         // Rollback: an earlier build reads its own key and finds the native agent as it left it.
         XCTAssertEqual(d.string(forKey: "agent.activeProvider"), "opencode")
         XCTAssertEqual(d.string(forKey: "agent.opencode.model"), "anthropic/claude-sonnet")
     }
 
-    func testAnUnknownStoredHarnessIsDropped() {
-        let d = defaults()
-        d.set("opencode", forKey: "agent.harness.active")
-        XCTAssertNil(AgentProviderStore(defaults: d).activeProvider)
-        XCTAssertNil(d.string(forKey: "agent.harness.active"))
+    func testUnknownAndOpenCodeChoicesAreStillDropped() {
+        for choice in ["unknown", "opencode"] {
+            let d = defaults()
+            d.set(choice, forKey: AgentProviderStore.key)
+            XCTAssertNil(AgentProviderStore(defaults: d).activeProvider)
+            XCTAssertNil(d.string(forKey: AgentProviderStore.key))
+        }
     }
 
-    func testReloadPicksUpASyncedChoice() {
+    func testSyncInvalidatesPendingSetupEvenBetweenTwoInactiveChoices() {
         let d = defaults()
-        d.set("opencode", forKey: "agent.activeProvider")
         let store = AgentProviderStore(defaults: d)
-        d.set("codex", forKey: "agent.harness.active")
+        for id in [CLIProviderID.claude, .codex, .native, .claude] {
+            let before = store.connectionRevision
+            d.set(id.rawValue, forKey: AgentProviderStore.key)
+            store.reload()
+            XCTAssertNotEqual(store.connectionRevision, before)
+            XCTAssertEqual(store.activeProvider, id == .native ? .native : nil)
+            XCTAssertEqual(store.needsModelSetup, id != .native)
+            XCTAssertEqual(d.string(forKey: AgentProviderStore.key), id.rawValue)
+            let current = store.connectionRevision
+            store.reload()
+            XCTAssertEqual(store.connectionRevision, current)
+        }
+        d.removeObject(forKey: AgentProviderStore.key)
         store.reload()
-        XCTAssertEqual(store.activeProvider, .codex)
-        XCTAssertFalse(store.needsHarnessChoice)
+        XCTAssertNil(store.activeProvider)
+        XCTAssertFalse(store.needsModelSetup)
     }
 }

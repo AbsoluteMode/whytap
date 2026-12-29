@@ -1,87 +1,176 @@
 import SwiftUI
 
-/// Switch's own part of its screen in Settings -> Features: why it is not
+/// One worked example follows the user's actual correction choices. No typing
+/// is injected into other applications and no test word is sent to a model.
+@MainActor
+struct TypeHelperCorrections: View {
+    @ObservedObject var controller: LayoutSwitchController
+    var enabled: Binding<Bool>?
+    @FocusState private var focus: UInt8?
+
+    static func example(_ options: TypeHelperOptions, mistyped: String?) -> String {
+        let first = options.contains(.layout) ? "Thanks" : (mistyped ?? "Thanks")
+        let article = options.contains(.typos) ? "the" : "teh"
+        let end = options.contains(.punctuation) ? "!" : " !"
+        return "\(first) for \(article) help\(end)"
+    }
+
+    var body: some View {
+        let selected = controller.activeCorrections
+        let mistyped = controller.counterpart(of: "Thanks")
+        let language = controller.currentLanguage?.uppercased()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                MacSwitch(isOn: enabled ?? Binding(get: { controller.isEnabled }, set: { controller.setEnabled($0) }),
+                          size: .compact, label: "Automatic corrections")
+                Text(controller.isEnabled ? "Corrections on" : "Corrections off")
+                    .font(.system(size: 13, weight: .medium))
+                Spacer()
+                MacButton(title: "Turn on all", style: .tinted, isEnabled: selected != .all) {
+                    controller.setCorrection(.all, enabled: true)
+                }
+            }
+            .padding(.horizontal, 4)
+            VStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text((selected.isEmpty ? "Example with all corrections · " : "Example · ") + Self.example([], mistyped: mistyped))
+                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.83))
+                    Text(Self.example(selected.isEmpty ? .all : selected, mistyped: mistyped))
+                        .font(.system(size: 21, weight: .medium, design: .rounded)).foregroundStyle(.white)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LinearGradient(colors: [Color(hexCSS: "#132644"), Color(hexCSS: "#284779")],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 10))
+                HStack(spacing: 10) {
+                    option(.layout, "Layout", symbol: language.map { "\($0) ↔ EN" } ?? "A ↔ А",
+                           detail: "Switch keyboard layouts automatically")
+                    option(.typos, "Typos", symbol: "Aa✓", detail: "Correct common spelling mistakes")
+                    option(.punctuation, "Punctuation", symbol: "!?", detail: "Fix spacing and punctuation")
+                }
+            }
+            .padding(10)
+            .background(MacSettingsTheme.segBg, in: RoundedRectangle(cornerRadius: 15))
+            if controller.singleLanguage != nil, selected.contains(.layout) {
+                Text("Add a second layout in System Settings → Keyboard for automatic switching.")
+                    .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.orange)
+            }
+            Text("Press Backspace while the correction is visible to undo it.")
+                .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private func option(_ option: TypeHelperOptions, _ title: String, symbol: String, detail: String) -> some View {
+        let selected = controller.activeCorrections.contains(option)
+        let tint = selected ? MacSettingsTheme.accent : MacSettingsTheme.text2
+        return Button {
+            controller.setCorrection(option, enabled: !selected)
+        } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text(symbol).font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Spacer(minLength: 2)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                }
+                Text(title).font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(tint)
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MacButtonInteractionStyle(
+            background: selected ? MacSettingsTheme.accent.opacity(0.12) : MacSettingsTheme.fieldBg,
+            outline: selected ? tint.opacity(0.68) : MacSettingsTheme.sepStrong,
+            focused: focus == option.rawValue, cornerRadius: 9))
+        .focused($focus, equals: option.rawValue)
+        .accessibilityLabel(title)
+        .accessibilityValue(selected ? "On" : "Off")
+        .accessibilityHint(detail)
+        .help(detail)
+    }
+}
+
+/// Type Helper's settings below the demo: why it is not
 /// working (if it is not), how to take a change back, and the words it leaves
 /// as typed.
 // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
 @MainActor
 struct LayoutSwitchSettings: View {
     @ObservedObject var controller: LayoutSwitchController
-    @State private var recording = false
-    @State private var refused = false
-    @State private var monitor: Any?
-
-    /// What stops Switch while its switch is on, in words for the person.
-    static func problem(_ state: LayoutSwitchController.State) -> (title: String, detail: String)? {
+    static func problem(_ state: LayoutSwitchController.State, writing: Bool = false) -> (title: String, detail: String)? {
         switch state {
         case .off, .working: return nil
         case .needsKeyboardControl:
-            return ("Switch is waiting for Keyboard control",
-                    "Allow it above; Switch starts on its own.")
+            return ("Type Helper needs Keyboard control",
+                    "Allow it above to start correcting text.")
         case .needsLayouts:
+            if writing {
+                return ("Add an English or Russian layout",
+                        "Choose an input source in System Settings → Keyboard to correct typos and punctuation.")
+            }
             return ("Add an English layout and a second one",
                     "System Settings → Keyboard → Input Sources. The second can be \(SwitchSystemLayouts.languageNames).")
         case .pausedBy(let other):
             return ("Paused while \(other) is running",
-                    "Two switchers would retype the same word twice. Quit \(other) to use Switch.")
+                    "Quit \(other) to use Type Helper and avoid correcting the same word twice.")
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Settings")
-            MacCard {
-                if controller.isEnabled, let problem = Self.problem(controller.state) {
-                    MacRow(title: problem.title, subtitle: problem.detail) { EmptyView() } trailing: { EmptyView() }
-                    MacRowSeparator()
+        VStack(alignment: .leading, spacing: 10) {
+            if controller.isEnabled, controller.state != .needsKeyboardControl, let problem = Self.problem(controller.state, writing: controller.corrections.writing != nil) {
+                MacCard {
+                    MacRow(title: problem.title, subtitle: problem.detail) { EmptyView() }
                 }
-                if controller.availableLanguages.count > 1, let current = controller.currentLanguage {
-                    MacRow(title: "Second language",
-                           subtitle: "Switch works between English and one more language at a time.") {
-                        EmptyView()
-                    } trailing: {
-                        Picker("Second language", selection: Binding(get: { current }, set: controller.setLanguage)) {
-                            ForEach(controller.availableLanguages, id: \.self) { code in
-                                Text(LayoutSwitchController.languageName(code)).tag(code)
+            }
+            SettingsDisclosure(title: "Languages & shortcuts") {
+                MacCard {
+                    if let single = controller.singleLanguage, controller.state != .needsLayouts {
+                        MacRow(title: LayoutSwitchController.languageName(single),
+                               subtitle: "Type Helper can correct typos and punctuation with this keyboard alone.") {
+                            EmptyView()
+                        } trailing: { EmptyView() }
+                        MacRowSeparator()
+                    } else if controller.availableLanguages.count > 1, let current = controller.currentLanguage {
+                        MacRow(title: "Second language",
+                               subtitle: "Type Helper works with English and one other language at a time.") {
+                            EmptyView()
+                        } trailing: {
+                            Picker("Second language", selection: Binding(get: { current }, set: controller.setLanguage)) {
+                                ForEach(controller.availableLanguages, id: \.self) { code in
+                                    Text(LayoutSwitchController.languageName(code)).tag(code)
+                                }
                             }
+                            .labelsHidden()
+                            .fixedSize()
                         }
-                        .labelsHidden()
-                        .fixedSize()
+                        MacRowSeparator()
+                    } else if let current = controller.currentLanguage {
+                        MacRow(title: "English and \(LayoutSwitchController.languageName(current))",
+                               subtitle: "Add another layout in System Settings to choose between them: \(SwitchSystemLayouts.languageNames).") {
+                            EmptyView()
+                        } trailing: { EmptyView() }
+                        MacRowSeparator()
                     }
-                    MacRowSeparator()
-                } else if let current = controller.currentLanguage {
-                    MacRow(title: "English and \(LayoutSwitchController.languageName(current))",
-                           subtitle: "Add another layout in System Settings to choose between them: \(SwitchSystemLayouts.languageNames).") {
+                    if controller.singleLanguage == nil {
+                        ManualLayoutShortcut(controller: controller)
+                    } else {
+                        MacRow(title: "Undo the last correction") { LayoutSwitchKeys(keys: ["⌫"]) }
+                    }
+                }
+            }
+            SettingsDisclosure(title: "Word exceptions") {
+                wordLists
+            }
+            SettingsDisclosure(title: "What is checked?") {
+                MacCard {
+                    MacRow(title: "English and Russian spelling and punctuation",
+                           subtitle: "Whytap checks words on this Mac. It skips terminals, code editors, password managers and password fields.") {
                         EmptyView()
-                    } trailing: { EmptyView() }
-                    MacRowSeparator()
-                }
-                MacRow(title: "Take a change back",
-                       subtitle: "Press Backspace right after a word is retyped, while the island shows the layout. "
-                           + "The word and the layout return as they were.") { EmptyView() } trailing: {
-                    LayoutSwitchKeys(keys: ["⌫"])
-                }
-                MacRowSeparator()
-                MacRow(title: "Turn the last word by hand",
-                       subtitle: recording
-                           ? "Press the new shortcut: a key with Option, Control or Command. Esc cancels."
-                           : (refused ? "That one can't be used: it needs Option, Control or Command, and Option-Y and Option-N answer Switch's question."
-                              : "For a word Switch left alone.")) {
-                    EmptyView()
-                } trailing: {
-                    HStack(spacing: 8) {
-                        if !recording { LayoutSwitchKeys(keys: controller.flipKeycaps) }
-                        MacButton(title: recording ? "Cancel" : "Change", style: .ghost) {
-                            recording ? stopRecording() : startRecording()
-                        }
                     }
-                    .fixedSize()
                 }
-                MacRowSeparator()
-                MacRow(title: "Stays out of terminals, code editors and password managers",
-                       subtitle: "And of password fields everywhere: there a word is a command or a secret.") {
-                    EmptyView()
-                } trailing: { EmptyView() }
             }
 
             // Behind a debug switch: counts of key presses by step, no keys and no text.
@@ -95,12 +184,20 @@ struct LayoutSwitchSettings: View {
                 }
             }
 
-            MacGroupTitle(title: "Always replace")
-                .padding(.top, 18)
-            SwitchWordList(words: controller.always, placeholder: "ддь", example: "ддь → llm",
-                           hint: "Type the word the way it comes out wrong, or the word you want. Switch always turns it.",
-                           counterpart: controller.counterpart(of:),
-                           add: { controller.addAlways($0) }, remove: controller.removeAlways)
+        }
+        .onAppear { controller.retryIfNeeded() }
+    }
+
+    private var wordLists: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if controller.singleLanguage == nil || !controller.always.isEmpty {
+                MacGroupTitle(title: "Always replace")
+                    .padding(.top, 18)
+                SwitchWordList(words: controller.always, placeholder: "ддь", example: "ддь → llm",
+                               hint: "With automatic layout switching on, always retype this word in the other layout.",
+                               counterpart: controller.counterpart(of:),
+                               add: { controller.addAlways($0) }, remove: controller.removeAlways)
+            }
 
             MacGroupTitle(title: "Never replace")
                 .padding(.top, 18)
@@ -117,39 +214,62 @@ struct LayoutSwitchSettings: View {
                 }
                 .padding(.bottom, 8)
             }
-            SwitchWordList(words: controller.exceptions, placeholder: ":D", example: ":D → ЖВ",
-                           hint: "Type the word the way you want it to stay. Switch leaves it alone.",
+            SwitchWordList(words: controller.exceptions, placeholder: ":D",
+                           example: controller.singleLanguage == nil ? ":D → ЖВ" : ":D",
+                           hint: "Type the word exactly as you want it to stay.",
                            counterpart: controller.counterpart(of:),
                            add: { controller.addException($0); return true }, remove: controller.removeException)
         }
-        .onAppear { controller.retryIfNeeded() }
-        .onDisappear { stopRecording() }
     }
 
-    /// The next key press in the Settings window becomes the shortcut.
+}
+
+/// Type Helper owns this binding. Its key tap and the two Settings pages
+/// share the same controller and the same conflict checks.
+@MainActor
+struct ManualLayoutShortcut: View {
+    @ObservedObject var controller: LayoutSwitchController
+    var inShortcuts = false
+    @StateObject private var recorder = HotkeyRecordingSession<Bool>()
+    @State private var refused = false
+    private var recording: Bool { recorder.target != nil }
+
+    var body: some View {
+        MacRow(title: "Switch the last word’s layout",
+               subtitle: recording
+                   ? "Press a key with Option, Control or Command. Esc cancels."
+                   : (refused || controller.flipConflict
+                      ? "Choose an unused key with Option, Control or Command. Option-Y and Option-N answer prompts."
+                      : inShortcuts ? "Type Helper saves this shortcut immediately."
+                      : "Change the last word’s layout even when automatic switching is off.")) {
+            EmptyView()
+        } trailing: {
+            HStack(spacing: 8) {
+                if !recording { LayoutSwitchKeys(keys: controller.flipKeycaps) }
+                MacButton(title: recording ? "Cancel" : "Change", style: .ghost) {
+                    recording ? stopRecording() : startRecording()
+                }
+            }
+            .fixedSize()
+        }
+        .onDisappear { if recording { stopRecording() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            if recording { stopRecording() }
+        }
+    }
+
     private func startRecording() {
         refused = false
         controller.recordingFlipShortcut = true
-        recording = true
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 { stopRecording(); return nil }
-            let flags = event.modifierFlags
-            let shortcut = SwitchShortcut(keyCode: event.keyCode, shift: flags.contains(.shift),
-                                          command: flags.contains(.command), control: flags.contains(.control),
-                                          option: flags.contains(.option))
-            refused = !controller.setFlipShortcut(shortcut)
+        recorder.start(true, current: nil, onStop: { controller.recordingFlipShortcut = false }) { shortcut, _ in
+            refused = !(SwitchShortcut(shortcut: shortcut).map(controller.setFlipShortcut) ?? false)
             stopRecording()
-            return nil
         }
     }
 
     private func stopRecording() {
-        controller.recordingFlipShortcut = false
-        recording = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+        recorder.stop()
     }
-
 }
 
 /// Fixed keys shown as caps.

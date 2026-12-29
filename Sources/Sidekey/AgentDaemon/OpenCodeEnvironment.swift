@@ -14,6 +14,7 @@ enum OpenCodeEnvironment {
                      screenMCPCommand: [String]? = nil,
                      openRouterProvider: String? = nil,
                      inherited: [String: String] = ProcessInfo.processInfo.environment) throws -> [String: String] {
+        guard let keyEnvironmentName = provider.keyEnvironmentName else { throw FeatureRouteError.notSet(.agent) }
         var env = inherited.filter { name, _ in
             !name.hasPrefix("OPENCODE_") && !name.hasPrefix("OPENROUTER_")
                 && !name.hasPrefix("ANTHROPIC_") && !name.hasPrefix("OPENAI_")
@@ -28,7 +29,7 @@ enum OpenCodeEnvironment {
                                                     attributes: [.posixPermissions: 0o700])
             env[name] = dir.path
         }
-        env[provider.keyEnvironmentName] = key
+        env[keyEnvironmentName] = key
         env["OPENCODE_DISABLE_CLAUDE_CODE"] = "true"
         env["OPENCODE_DISABLE_AUTOUPDATE"] = "true"
         env["OPENCODE_DISABLE_DEFAULT_PLUGINS"] = "true"
@@ -59,12 +60,12 @@ enum OpenCodeEnvironment {
         if provider == .openRouter, let pinned = openRouterProvider {
             declaration["options"] = ["provider": ["order": [pinned], "allow_fallbacks": false]]
         }
-        let id = provider.openCodeID
+        let id = provider.rawValue
         var config: [String: Any] = [
             "$schema": "https://opencode.ai/config.json", "model": "\(id)/\(normalized)",
             "enabled_providers": [id], "share": "disabled", "autoupdate": false,
             "permission": permissions,
-            "provider": [id: ["options": ["apiKey": "{env:\(provider.keyEnvironmentName)}"],
+            "provider": [id: ["options": ["apiKey": "{env:\(keyEnvironmentName)}"],
                               "models": [normalized: declaration]]]
         ]
         // Case requires registration; screen capture is independent. Entries
@@ -78,7 +79,7 @@ enum OpenCodeEnvironment {
         if provider == .openAI, modelSpec == nil {
             // /v1/models does not report limits. Let OpenCode use its own model
             // metadata instead of overriding it with an empty declaration.
-            config["provider"] = [id: ["options": ["apiKey": "{env:\(provider.keyEnvironmentName)}"]]]
+            config["provider"] = [id: ["options": ["apiKey": "{env:\(keyEnvironmentName)}"]]]
         }
         env["OPENCODE_CONFIG_CONTENT"] = String(decoding: try JSONSerialization.data(withJSONObject: config), as: UTF8.self)
         return env

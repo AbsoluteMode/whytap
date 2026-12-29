@@ -146,6 +146,77 @@ final class ProviderMarkConsistencyTests: XCTestCase {
         }
     }
 
+    func testCustomServerMarksInSmartAndModelPicker() throws {
+        let routing = routing()
+        let server = routing.addServer(name: "Local", baseURL: "http://localhost/v1")
+        let account = ProviderAccount.server(server.id)
+        let route = FeatureRoute(account: account, model: "local-editor")
+        routing.setRoute(route, for: .dropSmartCleanup)
+        let brand = try XCTUnwrap(TranscriptionProviderBrand.currentDropCleanup(routing: routing))
+        let pickerMark = TranscriptionProviderBrand.localModel(route, for: .dropSmartCleanup)
+        XCTAssertNil(ProviderKindIcon.assetName(for: .onDevice))
+        XCTAssertEqual(ProviderKindIcon.systemName(for: .onDevice), "circle")
+        XCTAssertEqual(ProviderKindIcon.systemName(for: .openAICompatible), "server.rack")
+        let ring = try XCTUnwrap(ProviderBreathingMarkView.markImageForTesting(brand: .whytapAgent)?.tiffRepresentation)
+        for local in [brand, .thisMac, try XCTUnwrap(pickerMark)] {
+            XCTAssertNil(local.assetName)
+            XCTAssertEqual(local.systemName, "circle")
+            let island = try XCTUnwrap(ProviderBreathingMarkView.markImageForTesting(brand: local)?.tiffRepresentation)
+            XCTAssertEqual(island, ring)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: island))
+            XCTAssertEqual(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.alphaComponent, 0)
+            XCTAssertEqual(bitmap.colorAt(x: 0, y: 0)?.alphaComponent, 0)
+        }
+        let qwen = FeatureRoute(account: account, model: "Qwen4-35B-A3B")
+        let author = try XCTUnwrap(TranscriptionProviderBrand.localModel(qwen, for: .dropSmartCleanup))
+        XCTAssertEqual(author.assetName, "model-qwen")
+        XCTAssertNotNil(ProviderBreathingMarkView.markImageForTesting(brand: author))
+        XCTAssertNotNil(ProviderBrandIconAsset.image(named: "model-qwen", pointSize: 15))
+
+        guard let output = ProcessInfo.processInfo.environment["EXODIA_MODEL_PICKER_RENDER_DIR"] else { return }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let section = PickerSection(account: account, title: server.name, options: [
+            PickerOption(model: route.model, state: .verified, isSelected: true, hint: nil),
+            PickerOption(model: qwen.model, state: .new, isSelected: false, hint: nil),
+            PickerOption(model: "DeepSeek-R1-Distill-Qwen-7B", state: .verified, isSelected: false, hint: nil),
+            PickerOption(model: "mistral:7b", state: .notSupported(reason: "Unavailable"), isSelected: false, hint: nil)
+        ], refreshFailed: false)
+        let speech = FeatureRoute(account: .thisMac, model: "parakeet-tdt-v3")
+        let speechMark = TranscriptionProviderBrand.localModel(speech, for: .dropFast)
+        XCTAssertEqual(speechMark, .thisMac)
+        let speechSection = PickerSection(account: .thisMac, title: "On this Mac", options: [
+            PickerOption(model: speech.model, state: .verified, isSelected: true, hint: nil)
+        ], refreshFailed: false)
+        for dark in [false, true] {
+            let sample = VStack(spacing: 10) {
+                IslandAgentWingView(wing: .acting, faceWidth: 110, activityLabel: "thinking…",
+                                    recordingProviderBrand: brand, height: 28, onComposingFocusChange: { _ in })
+                    .frame(width: 110, height: 28)
+                    .background(Color.black, in: Capsule())
+                MacPopupLabel(title: "\(server.name) · \(route.model)", maxWidth: 300, leadingBrand: pickerMark)
+                ModelPicker(sections: [section], feature: .dropSmartCleanup, missingProviderHint: nil,
+                            onSelect: { _, _ in }, onRefresh: {}, onAddKey: {}, onClose: {})
+            }
+            .padding(12)
+            .background(MacSettingsTheme.bgContent)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            try render(sample, size: NSSize(width: 464, height: 500), dark: dark, scale: 2,
+                       to: directory.appendingPathComponent("server-\(dark ? "dark" : "light").png"))
+
+            let speechSample = VStack(spacing: 10) {
+                MacPopupLabel(title: "\(speechSection.title) · \(speech.model)", maxWidth: 300, leadingBrand: speechMark)
+                ModelPicker(sections: [speechSection], feature: .dropFast, missingProviderHint: nil,
+                            onSelect: { _, _ in }, onRefresh: {}, onAddKey: {}, onClose: {})
+            }
+            .padding(12)
+            .background(MacSettingsTheme.bgContent)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            try render(speechSample, size: NSSize(width: 464, height: 464), dark: dark, scale: 2,
+                       to: directory.appendingPathComponent("speech-local-\(dark ? "dark" : "light").png"))
+        }
+    }
+
     private func render<V: View>(_ view: V, size: NSSize, dark: Bool, scale: CGFloat, to url: URL) throws {
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

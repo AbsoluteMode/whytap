@@ -14,6 +14,8 @@ final class CoreAudioSystemAudioSource: TerminalSystemAudioSourceStreaming, @unc
     // so terminal EOF cannot race a new capture into existence.
     private let lifecycleLock = NSLock()
     private var terminal = false
+    private var captureRequested = false
+    private let onUnavailable: (@MainActor @Sendable () -> Void)?
     private let ioQueue: DispatchQueue
     private let buffers: SystemAudioBufferBroadcast
     private let defaultOutputListenerQueue = DispatchQueue(
@@ -75,8 +77,10 @@ final class CoreAudioSystemAudioSource: TerminalSystemAudioSourceStreaming, @unc
         buffers: SystemAudioBufferBroadcast = SystemAudioBufferBroadcast(),
         targetSampleRate: Double = 16_000,
         antiAlias: Bool = false,
+        onUnavailable: (@MainActor @Sendable () -> Void)? = nil,
         onFirstSignal: @escaping @Sendable () -> Void = { SystemAudioAccess.recordHeard() }
     ) {
+        self.onUnavailable = onUnavailable
         self.onFirstSignal = onFirstSignal
         self.ioQueue = ioQueue
         self.buffers = buffers
@@ -100,7 +104,21 @@ final class CoreAudioSystemAudioSource: TerminalSystemAudioSourceStreaming, @unc
     }
 
     func start() async throws {
-        try lifecycleLock.withLock { try startCapture() }
+        try lifecycleLock.withLock {
+            try startCapture()
+            captureRequested = true
+        }
+    }
+
+    /// The meeting probe exhausted its startup retries. Keep just the
+    /// default-output listener until a new device appears or capture stops.
+    func watchForOutputChange() async {
+        lifecycleLock.withLock {
+            guard !terminal, !Task.isCancelled, !runningSnapshot() else { return }
+            captureRequested = true
+            installDefaultOutputDeviceListener()
+            restartMonitor.setActive(true)
+        }
     }
 
     /// Caller holds lifecycleLock. No suspension while hardware is being changed.
@@ -224,6 +242,7 @@ final class CoreAudioSystemAudioSource: TerminalSystemAudioSourceStreaming, @unc
     }
 
     private func stopCapture(preservePendingCallbacks: Bool = false) {
+        captureRequested = false
         restartMonitor.setActive(false)
         removeDefaultOutputDeviceListener()
         removeOutputDevicePropertyListeners()
@@ -316,7 +335,7 @@ final class CoreAudioSystemAudioSource: TerminalSystemAudioSourceStreaming, @unc
     }
 
     private func restartCapture() {
-        guard !terminal, runningSnapshot() else { return }
+        guard !terminal, captureRequested else { return }
         restartMonitor.setActive(false)
         os_log(
             "default output device changed; restarting CoreAudio process tap",
@@ -336,7 +355,16 @@ final class CoreAudioSystemAudioSource: TerminalSystemAudioSourceStreaming, @unc
                 type: .info
             )
         } catch {
-            restartMonitor.setActive(false)
+            // stopCapture clears the request under this same lock. Re-arm
+            // only meeting capture, never a stopped or terminal source.
+            if let onUnavailable {
+                restartMonitor.setActive(true)
+                Task { @MainActor [weak self] in
+                    guard let self, self.lifecycleLock.withLock({ self.captureRequested && !self.runningSnapshot() })
+                        else { return }
+                    onUnavailable()
+                }
+            }
             os_log(
                 "CoreAudio process tap restart failed after default output device change %{public}@",
                 log: Self.log,

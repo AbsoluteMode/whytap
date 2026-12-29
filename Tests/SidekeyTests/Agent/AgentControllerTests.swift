@@ -39,6 +39,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -94,6 +95,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             agentEnabled: { true }
         )
 
@@ -116,6 +118,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -146,6 +149,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -177,6 +181,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             voiceSessionFactory: { voice },
             responseStore: store,
             agentEnabled: { true },
@@ -239,6 +244,42 @@ final class AgentControllerTests: XCTestCase {
 
         XCTAssertEqual(AppState.shared.agentPhase, .idle)
         XCTAssertEqual(controller.state, .executing)
+    }
+
+    func testAttachmentComposerSendsOneExplicitSnapshotWithoutImplicitCopyOrLocalShortcut() async throws {
+        for question in ["", "   ", "Open History", "Show my Whytap tasks", "1 + 2", "/words", "/screen", "Explain"] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let item = try AgentAttachmentFixture.text(in: directory)
+            let (chat, history) = try makeTempChatStore()
+            let snapshot = makeSnapshot().withSelectionText(question == "Explain" ? nil : "private-selection")
+            let client = MockCLIProvider(events: [.finalAnswer(text: "Result"), .done(sources: [])])
+            client.id = .native
+            let controller = AgentController(gestureMonitor: MockRightCmdGestureMonitor(), snapshotProvider: { snapshot },
+                resolveProvider: { client }, resolveRunOptions: { _ in .init(model: "fixture") },
+                agentSessionStore: InMemoryAgentSessionStore(), chatStackStore: chat,
+                selectionFallbackInvoker: .init(invoke: { _, _ in XCTFail("Unexpected selection copy") }),
+                agentEnabled: { true })
+            XCTAssertTrue(controller.openTextComposer())
+            controller.submitIslandText(question, attachments: [item])
+            controller.submitIslandText(question, attachments: [item])
+            await waitUntil { chat.rows.first?.status == .done }
+            XCTAssertEqual(client.lastOptions?.attachments, [item])
+            XCTAssertNil(client.lastOptions?.panelRequest)
+            XCTAssertEqual(client.calls.count, 1)
+            let prompt = try XCTUnwrap(client.calls.first?.prompt)
+            let empty = question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            XCTAssertEqual(client.lastOptions?.describeAttachmentsOnly, empty)
+            XCTAssertEqual(prompt, NativeAgentQuickRequest.userPrefix +
+                (empty ? "Describe the attached content and summarize its key points." : question))
+            XCTAssertEqual(try history.latestAgentEntries(limit: 1).first?.queryText, empty ? "Attachments" : question)
+            controller.submitTextQuery("Next", snapshot: makeSnapshot())
+            XCTAssertEqual(client.lastOptions?.attachments, [])
+            XCTAssertEqual(client.lastOptions?.describeAttachmentsOnly, false)
+            XCTAssertTrue(client.calls.last?.prompt.contains("selection") == true)
+            await waitUntil { chat.rows.first?.status == .done }
+        }
     }
 
     func testFreshSessionPromptIncludesSystemPreamble() async throws {
@@ -463,7 +504,7 @@ final class AgentControllerTests: XCTestCase {
             if case .stateError(let b) = block, b.code == "not_connected" { return b.message }
             return nil
         }.first
-        XCTAssertEqual(notConnectedMessage, "Choose Whytap Agent, Claude Code or Codex in Settings → Keys & models → Models → Harness.")
+        XCTAssertEqual(notConnectedMessage, "Choose a model in Settings → Features → Agent.")
         XCTAssertEqual(controller.state, .idle)
         // The "connect first" prompt surfaces as a transient wing notice — the
         // turn never dispatched, so no answer panel opens.
@@ -641,6 +682,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             voiceSessionFactory: { voiceSession },
             responseStore: store,
             agentEnabled: { true },
@@ -825,6 +867,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: MockRightCmdGestureMonitor(),
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -1237,6 +1280,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -1324,6 +1368,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -1581,6 +1626,27 @@ final class AgentControllerTests: XCTestCase {
     }
 
     // MARK: - Cmd+C selection fallback wiring (v3)
+
+    func testNativeWhytapRequestSkipsSyntheticCopyButPreservesExplicitSelection() async {
+        for selection in [nil, "selected fixture"] {
+            let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
+                                         selectionText: selection, isEditable: false, capturedAt: Date())
+            let client = MockCLIProvider(events: [.finalAnswer(text: "ok"), .done(sources: [])])
+            client.id = .native
+            let store = AskResponseStore()
+            let controller = AgentController(
+                gestureMonitor: MockRightCmdGestureMonitor(), snapshotProvider: { snapshot },
+                resolveProvider: { client }, resolveRunOptions: { _ in .init(model: "example") }, responseStore: store,
+                selectionFallbackInvoker: SelectionFallbackInvoker(invoke: { _, _ in XCTFail("Unexpected copy") }),
+                agentEnabled: { true })
+            let command = "Ты можешь в проекте General создать мне несколько ключей?"
+            controller.submitTextQuery(command, snapshot: snapshot)
+            await waitUntil { store.streamCompleted }
+            let prompt = client.calls.first?.prompt ?? ""
+            XCTAssertTrue(prompt.hasSuffix("User request:\n" + command))
+            XCTAssertEqual(NativeAgentQuickRequest(prompt: prompt) != nil, selection == nil)
+        }
+    }
 
     func testNativeScreenCommandUsesInProcessToolWithoutCLIPreamble() async {
         let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
@@ -1865,6 +1931,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow
@@ -1879,7 +1946,7 @@ final class AgentControllerTests: XCTestCase {
         XCTAssertEqual(islandFlow.wing, .composing)
     }
 
-    func test_handleTap_requestsSetup_whenNoProviderIsConfigured() async {
+    func testTapRequestsSetupByDefaultWithoutAnInjectedProvider() async {
         let snapshot = makeSnapshot()
         let monitor = MockRightCmdGestureMonitor()
         let store = AskResponseStore()
@@ -1888,7 +1955,6 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
-            resolveProvider: { nil },
             responseStore: store,
             agentEnabled: { true },
             onAgentSetupRequired: { setupRequests += 1 },

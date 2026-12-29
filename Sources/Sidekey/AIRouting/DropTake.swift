@@ -1,17 +1,16 @@
 import Foundation
 
-/// The mode and route a Drop take started with. `begin` runs once, when the
-/// take starts; everything that happens to the take afterwards (finishing the
-/// stream, Retry, delivery) reads the mode from here, not from the current
-/// preference, so a mode switch in the island mid-take changes the next take
-/// and never this one. The Fast/Smart output rules stay in `DropOutputPolicy`.
+/// Audio stays on the speech feature and route chosen at the start, including
+/// batch recovery and Retry. A manual switch during capture changes only how
+/// the complete transcript will be processed.
+// WHY: docs/decisions/2026-12-23-drop-mode-during-recording.md
 // WHY: .project-docs/decisions/2026-10-19-api-and-models.md
 @MainActor
 final class DropTake {
     static let shared = DropTake()
 
-    /// `.fast` until the first take begins.
-    private(set) var mode: TranscriptionMode = .fast
+    private(set) var feature: AIFeature = .dropFast
+    var outputMode: TranscriptionMode = .fast
     /// The route `feature` had when the take began; `nil` when it was Not set.
     private(set) var route: FeatureRoute?
     /// An edited server can retain its UUID while changing recipients.
@@ -22,20 +21,23 @@ final class DropTake {
     /// cannot take precedence over a later recording.
     enum Retry {
         case audio(Data, app: String?, pid: pid_t?)
+        // Closed edits can recover speech and save it, never write to a field.
+        case editAudio(Data, app: String?, context: DropEditSession.Context)
+        case editHistory(DropProcessingRetry, context: DropEditSession.Context)
         case processing(DropProcessingRetry)
         case paste(DropPasteRetry)
     }
     var pendingRetry: Retry?
     var retryInFlight = false
+    /// The text request can be an Edit in either dictation mode.
+    var textFeature: AIFeature = .dropSmartCleanup
 
     init() {}
 
-    /// The feature the take runs on.
-    var feature: AIFeature { .drop(mode) }
-
     func begin(mode: TranscriptionMode, route: FeatureRoute?, routing: AIRoutingStore? = nil) {
         invalidate()
-        self.mode = mode
+        feature = .drop(mode)
+        outputMode = mode
         self.route = route
         if case .server(let id) = route?.account {
             serverBaseURL = (routing ?? .shared).server(id)?.baseURL
@@ -46,6 +48,7 @@ final class DropTake {
 
     func invalidate() {
         generation &+= 1
+        textFeature = .dropSmartCleanup
         serverBaseURL = nil
         pendingRetry = nil
         retryInFlight = false

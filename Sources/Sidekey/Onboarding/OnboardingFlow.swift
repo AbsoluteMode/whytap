@@ -85,10 +85,16 @@ enum OnboardingLaunch {
     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
     static let stepKey = "sidekey.onboarding.step.v1"
 
+    /// Read without consuming the first launch or interrupting a pending journey.
+    static func hasRunBefore(in defaults: UserDefaults) -> Bool {
+        defaults.bool(forKey: presentedKey) || defaults.bool(forKey: legacyCompletedKey)
+            || defaults.bool(forKey: pendingKey)
+    }
+
     /// `true` when the onboarding should open now. Marks the Mac as launched.
     static func consume(in defaults: UserDefaults) -> Bool {
         if defaults.bool(forKey: pendingKey) { return true }
-        let ranBefore = defaults.bool(forKey: presentedKey) || defaults.bool(forKey: legacyCompletedKey)
+        let ranBefore = hasRunBefore(in: defaults)
         defaults.set(true, forKey: presentedKey)
         guard !ranBefore else { return false }
         defaults.set(true, forKey: pendingKey)

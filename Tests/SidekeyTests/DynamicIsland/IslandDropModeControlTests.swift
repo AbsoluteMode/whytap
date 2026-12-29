@@ -286,9 +286,9 @@ final class IslandDropModeControlTests: XCTestCase {
             (.hotkeys, "Hotkeys", .openHotkeys),
             (.notes, "Notes", .openNotes),
             (.meetingRecord, "Record", .toggleMeetingRecord),
-            (.monitor, "Monitor", .openPanel(.monitor)),
+            (.monitor, "Dash", .openPanel(.monitor)),
             (.brightness, "Display", .openPanel(.brightness)),
-            (.tasks, "To-do", .openPanel(.tasks)),
+            (.tasks, "Tasks", .openPanel(.tasks)),
             (.calendar, "Calendar", .openPanel(.calendar)),
             (.translate, "Translate", .openTranslate),
             (.subtitles, "Subtitles", .openSubtitles),
@@ -296,7 +296,7 @@ final class IslandDropModeControlTests: XCTestCase {
             (.settings, "Settings", .openSettings),
             (.screenshot, "Shot", .openScreenshot),
             (.help, "Help", .openHelpCenter),
-            (.layoutSwitch, "Switch", .openPanel(.switchWords))
+            (.layoutSwitch, "Type Helper", .openPanel(.switchWords))
         ]
         XCTAssertEqual(Set(expected.map(\.tool)), Set(HoverTool.allCases))
         for entry in expected {

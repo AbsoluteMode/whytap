@@ -87,7 +87,7 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
 
     /// Legacy injection seam kept so older tests and coordinator setup
     /// can still construct the controller without churn. The suggesting
-    /// countdown now lives in `MeetingNudgeView` because it pauses while
+    /// countdown now lives in `EdgeMeetingPrompt` because it pauses while
     /// the user hovers either half of the nudge.
     typealias Scheduler = @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
 
@@ -105,7 +105,7 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
 
     /// Bumped every state transition. The value is still useful for
     /// keeping older state-machine paths explicit even though the
-    /// suggesting countdown now lives in `MeetingNudgeView`.
+    /// suggesting countdown now lives in `EdgeMeetingPrompt`.
     private var generation: UInt64 = 0
 
     init(
@@ -292,7 +292,7 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
         fireDismiss(reason: .user)
     }
 
-    /// Timeout path called by `MeetingNudgeView` when its hover-aware
+    /// Timeout path called by `EdgeMeetingPrompt` when its hover-aware
     /// countdown drains to zero.
     func _testSuggestionTimedOut() {
         switch state {
@@ -342,23 +342,12 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
             AppState.shared.meetingSuggestionDeadline = deadline
             AppState.shared.clearMeetingRecordingState()
 
-        case .recording(_, let audioLevel, let duration):
-            AppState.shared.meetingSuggestionActive = false
-            AppState.shared.meetingSuggestionDeadline = nil
-            AppState.shared.updateMeetingRecordingState(
-                audioLevel: audioLevel,
-                duration: duration,
-                paused: false
-            )
-
-        case .paused(_, let audioLevel, let duration):
-            AppState.shared.meetingSuggestionActive = false
-            AppState.shared.meetingSuggestionDeadline = nil
-            AppState.shared.updateMeetingRecordingState(
-                audioLevel: audioLevel,
-                duration: duration,
-                paused: true
-            )
+        case .recording(_, let audioLevel, let duration), .paused(_, let audioLevel, let duration):
+            let app = AppState.shared
+            if app.meetingSuggestionActive { app.meetingSuggestionActive = false }
+            if app.meetingSuggestionDeadline != nil { app.meetingSuggestionDeadline = nil }
+            let paused = if case .paused = newState { true } else { false }
+            app.updateMeetingRecordingState(audioLevel: audioLevel, duration: duration, paused: paused)
 
         case .hidden:
             AppState.shared.meetingSuggestionActive = false

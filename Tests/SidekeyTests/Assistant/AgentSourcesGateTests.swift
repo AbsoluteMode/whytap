@@ -2,21 +2,18 @@ import Foundation
 import XCTest
 @testable import Sidekey
 
-/// Connected sources ship gated off until the owner decides whether the
-/// feature stays. These tests prove that, with the shipped gate, the user
-/// sees no entry, the Agent is offered no source tool or context, no server
-/// process starts, no other app's configuration is read and nothing is
-/// written to Application Support or Keychain.
-/// WHY: .project-docs/decisions/2026-11-27-agent-sources-gated.md
+/// Settings and the native Agent ship with connectors. Explicitly disabled
+/// instances still must not start processes or reach the user's data.
+/// WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
 @MainActor
 final class AgentSourcesGateTests: XCTestCase {
     // MARK: - Shipped state
 
-    func testTheFeatureShipsGatedOff() {
-        XCTAssertFalse(AgentSourcesGate.isEnabled, "Connected sources stay hidden until the owner decides")
-        XCTAssertFalse(AgentFeatureSettings.showsSources, "Settings → Agent shows no Sources section or Add source…")
-        XCTAssertFalse(SourcesController.shared.isEnabled)
-        XCTAssertFalse(MCPConfigImporter().isEnabled)
+    func testConnectorsShipInAgentSettings() {
+        XCTAssertTrue(AgentSourcesGate.isEnabled)
+        XCTAssertTrue(AgentFeatureSettings.showsSources)
+        XCTAssertTrue(SourcesController.shared.isEnabled)
+        XCTAssertTrue(MCPConfigImporter().isEnabled)
     }
 
     // MARK: - Controller: no files, Keychain, processes or Agent tools
@@ -55,7 +52,7 @@ final class AgentSourcesGateTests: XCTestCase {
         let resolved = LockedCount()
         let environment = SourceProcessEnvironment(resolve: { resolved.increment(); return $0.hasPrefix("/") ? $0 : nil },
                                                    base: { ["PATH": "/usr/bin:/bin"] })
-        let controller = SourcesController(directory: directory, keys: keys, classifier: nil, environment: environment)
+        let controller = SourcesController(enabled: false, directory: directory, keys: keys, classifier: nil, environment: environment)
         addTeardownBlock { @MainActor in
             await controller.stopAll()
             try? FileManager.default.removeItem(at: fake.directory)
@@ -151,17 +148,17 @@ final class AgentSourcesGateTests: XCTestCase {
         let enabled = MCPConfigImporter(enabled: true, home: home).scan()
         XCTAssertFalse(enabled.candidates.isEmpty, "Control: the same files do produce candidates with the gate on")
         XCTAssertFalse(enabled.problems.isEmpty, "Control: the broken VS Code file is reported with the gate on")
-        XCTAssertEqual(MCPConfigImporter(home: home).scan(), SourceImportScan(), "Nothing is read with the gate off")
+        XCTAssertEqual(MCPConfigImporter(enabled: false, home: home).scan(), SourceImportScan(), "Nothing is read with the gate off")
     }
 
     func testGitHubSignInDoesNotRunGhWithTheGateOff() async {
-        let token = await GitHubCLISignIn.token()
+        let token = await GitHubCLISignIn.token(enabled: false)
         XCTAssertNil(token)
     }
 
     // MARK: - The Agent
 
-    func testTheAgentIsOfferedNoSourceToolOrContextEvenWhenACatalogIsInstalled() async throws {
+    func testTheAgentPicksUpAnInstalledCatalogByDefault() async throws {
         NativeAgentEffort.refusals.removeAll()
         StubURLProtocol.reset()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -183,10 +180,9 @@ final class AgentSourcesGateTests: XCTestCase {
             .init(id: "github__search_pull_requests", sourceID: "github-1", sourceName: "GitHub", tool: "search_pull_requests",
                   signature: "search_pull_requests(query*: string)", description: "Search pull requests."),
         ]) { _, _ in MCPToolResult(text: "x", isError: false, shortened: false) }
-        // As if something had wired the catalog in despite the gate.
         NativeAgentSources.installed = { asked += 1; return catalog }
-        XCTAssertNotNil(NativeAgentSources.offered(enabled: true), "Control: an enabled gate would offer it")
-        asked = 0
+        XCTAssertNil(NativeAgentSources.offered(enabled: false))
+        XCTAssertEqual(asked, 0)
 
         StubURLProtocol.handler = { _ in
             let finish: [String: Any] = ["id": "final", "type": "function", "function": [
@@ -203,15 +199,15 @@ final class AgentSourcesGateTests: XCTestCase {
         for await event in provider.run(prompt: "find the PR where we changed retry", resumeSessionID: nil,
                                         options: .init(model: "vendor/model", allowActions: true)) { events.append(event) }
         XCTAssertTrue(events.contains(.finalAnswer(text: "Done.")))
-        XCTAssertEqual(asked, 0, "The installed catalog is never consulted")
+        XCTAssertEqual(asked, 1)
         let request = try XCTUnwrap(StubURLProtocol.capturedBodies.first)
         let first = try XCTUnwrap(JSONSerialization.jsonObject(with: request) as? [String: Any])
         let names = (first["tools"] as? [[String: Any]] ?? []).compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
         XCTAssertFalse(names.isEmpty, "Control: the request did carry the Agent's other tools")
-        XCTAssertFalse(names.contains(NativeAgentSources.toolName), "No source_call tool")
+        XCTAssertTrue(names.contains(NativeAgentSources.toolName))
         let text = String(decoding: request, as: UTF8.self)
-        XCTAssertFalse(text.contains("Connected sources"), "No source context in the prompt")
-        XCTAssertFalse(text.contains("github__search_pull_requests"))
+        XCTAssertTrue(text.contains("Connected sources"))
+        XCTAssertTrue(text.contains("github__search_pull_requests"))
     }
 
     // MARK: - Every entry point checks the gate

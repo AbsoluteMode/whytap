@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -12,10 +13,8 @@ import XCTest
 /// 4. `test_no_button_emits_dismiss_with_reason_user`
 /// 5. `test_pill_position_top_center_on_active_screen`
 ///
-/// We never spin a real Yes/No button click in XCTest (would require a
-/// running RunLoop and key window) — tests poke the controller's
-/// internal `_testTapAccept` / `_testTapDismiss` entry points, which are
-/// the same code paths the SwiftUI button actions call into.
+/// Edge additionally exercises actual first clicks on a nonactivating
+/// panel. The panel never appears on a display or becomes the key window.
 @MainActor
 final class MeetingPillControllerTests: XCTestCase {
 
@@ -98,6 +97,122 @@ final class MeetingPillControllerTests: XCTestCase {
         // does not need a key window. The state machine + events stream
         // are fully exercisable without a real NSPanel on screen.
         MeetingPillController(buffer: buffer)
+    }
+
+    private final class OffscreenPrompt: NSPanel {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+    }
+
+    func testEdgeFirstClickSelectsOnlyTheVisibleChoice() async throws {
+        let current = UUID(), previous = UUID(), sample = Data([1, 2, 3])
+        let accept = MeetingPillEvent.accept(meetingId: current, bufferSnapshot: sample)
+        let reconnect = MeetingPillEvent.reconnect(previousMeetingId: previous, gapSeconds: 42, bufferSnapshot: sample)
+        let skip = MeetingPillEvent.dismiss(reason: .user)
+        let cases: [(IslandPosition, Bool, CGFloat, MeetingPillEvent)] = [
+            (.left, false, 102, accept), (.right, false, 30, skip),
+            (.right, true, 178, accept), (.left, true, 102, reconnect), (.left, true, 30, skip),
+            (.top, true, 190, accept), (.bottom, true, 114, reconnect), (.top, true, 42, skip)
+        ]
+        for (side, rejoining, trailing, expected) in cases {
+            let buffer = StubBuffer()
+            buffer.setSnapshotReturn(sample)
+            let controller = makeController(buffer: buffer)
+            let deadline = Date().addingTimeInterval(20)
+            controller.show(rejoining
+                ? .suggestingReconnect(meetingId: current, previousMeetingId: previous, gapSeconds: 42, deadline: deadline)
+                : .suggesting(meetingId: current, deadline: deadline))
+            let width: CGFloat = side == .top || side == .bottom ? 340 : .infinity
+            let size = controller.state.edgeRibbon.size(fitting: width)
+            let x = size.width - trailing
+            let window = OffscreenPrompt(
+                contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
+                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let host = MeetingPromptHost(rootView: MeetingPillView(controller: controller, edgeSide: side, edgeWidth: width))
+            host.sizingOptions = []
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(260))
+            XCTAssertTrue(host.acceptsFirstMouse(for: nil))
+            func click(_ point: CGPoint) async throws {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point,
+                        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                    window.sendEvent(event)
+                    try await Task.sleep(for: .milliseconds(30))
+                }
+            }
+            let stacked = size.height > 52
+            let before = controller.state
+            try await click(CGPoint(x: 30, y: size.height - 25)) // heading and countdown
+            try await click(CGPoint(x: size.width - (stacked ? 66 : 54), y: 26)) // gap before Skip
+            try await Task.sleep(for: .milliseconds(160))
+            XCTAssertEqual(controller.state, before)
+            XCTAssertEqual(buffer.snapshotCalls, 0)
+            try await click(CGPoint(x: x, y: 26))
+            let results = await collectEvents(from: controller.events, count: 1, within: 0.65)
+            XCTAssertEqual(results, [expected], "\(side) x=\(x)")
+            XCTAssertFalse(window.isKeyWindow)
+            XCTAssertEqual(buffer.snapshotCalls, expected == skip ? 0 : 1)
+            XCTAssertEqual(controller.state, .hidden)
+        }
+    }
+
+    func testEdgeReturnChoosesPrimaryActionOnlyOnce() async throws {
+        for ribbon: EdgeMeetingRibbon in [.detected, .enable, .reconnect(179)] {
+            var actions: [MeetingNudgeAction] = []
+            let size = ribbon.size(fitting: 321)
+            let window = OffscreenPrompt(
+                contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
+                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let view = EdgeMeetingPrompt(side: .left, deadline: .now.addingTimeInterval(20),
+                                         ribbon: ribbon, maximumWidth: 321, reduced: true) { actions.append($0) }
+            let host = NSHostingView(rootView: view)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+            let key = try XCTUnwrap(window.firstResponder as? MeetingNudgeKeyHandler.KeyView)
+            key.handler?(.return)
+            key.handler?(.escape)
+            XCTAssertEqual(actions, [ribbon.gapLabel == nil ? .takeNotes : .reconnect])
+            XCTAssertFalse(window.isKeyWindow)
+        }
+    }
+
+    func testEdgeKeyWhileClosingCannotAcceptAReplacementMeeting() async throws {
+        let buffer = StubBuffer()
+        let controller = makeController(buffer: buffer)
+        controller.show(.suggesting(meetingId: UUID(), deadline: .now.addingTimeInterval(20)))
+        let window = OffscreenPrompt(contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000),
+            size: controller.state.edgeRibbon.size), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
+        let host = MeetingPromptHost(rootView: MeetingPillView(controller: controller, edgeSide: .right))
+        window.isReleasedWhenClosed = false
+        host.sizingOptions = []
+        window.contentView = host
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(120))
+        let key = try XCTUnwrap(window.firstResponder as? MeetingNudgeKeyHandler.KeyView)
+        key.handler?(.return)
+        let replacement = MeetingPillState.suggesting(meetingId: UUID(), deadline: .now.addingTimeInterval(20))
+        controller.show(replacement)
+        try await Task.sleep(for: .milliseconds(240))
+        XCTAssertEqual(controller.state, replacement)
+        XCTAssertEqual(buffer.snapshotCalls, 0)
+        let newKey = try XCTUnwrap(window.firstResponder as? MeetingNudgeKeyHandler.KeyView)
+        newKey.handler?(.escape)
+        let result = await collectEvents(from: controller.events, count: 1, within: 0.5)
+        XCTAssertEqual(result, [.dismiss(reason: .user)])
+        XCTAssertFalse(window.isKeyWindow)
     }
 
     private func loadSource(named relativePath: String) throws -> String {
@@ -242,51 +357,63 @@ final class MeetingPillControllerTests: XCTestCase {
         XCTAssertTrue(AppState.shared.meetingRecordingLevels.isEmpty)
     }
 
-    func test_suggestion_nudge_positions_below_dynamic_island() {
+    func testMeterTicksKeepEverySampleWithoutInvalidatingTheWholeApp() {
+        let controller = makeController(buffer: StubBuffer())
+        let state = AppState.shared
+        controller.show(.recording(meetingId: UUID(), audioLevel: 0.2, duration: 0))
+        var changes = 0
+        let observer = state.objectWillChange.sink { changes += 1 }
+        defer { observer.cancel(); controller.hide() }
+        var history = state.meetingRecordingLevels
+        for i in 1...64 {
+            let duration = Double(i) / 32
+            let level = Double(i) / 64
+            history = IslandMeetingRecordingSlot.appendingLevel(to: history, level: level)
+            controller.updateLiveState(audioLevel: level, duration: duration)
+            XCTAssertEqual(state.meetingRecordingDuration, duration)
+            XCTAssertEqual(state.meetingRecordingLevels, history)
+            XCTAssertEqual(state.meetingMeter.elapsed, IslandMeetingRecordingSlot.formattedElapsed(duration))
+        }
+        XCTAssertEqual(changes, 0)
+        controller.pause()
+        XCTAssertTrue(state.meetingRecordingPaused)
+        XCTAssertEqual(changes, 1)
+        controller.resume()
+        XCTAssertFalse(state.meetingRecordingPaused)
+        XCTAssertEqual(changes, 2)
+        controller.updateLiveState(audioLevel: 0.5, duration: 3_661.125)
+        XCTAssertEqual(state.meetingRecordingDuration, 3_661.125)
+        XCTAssertEqual(state.meetingMeter.elapsed, "1:01")
+        controller.hide()
+        XCTAssertEqual(state.meetingMeter.elapsed, "00:00")
+        XCTAssertTrue(state.meetingRecordingLevels.isEmpty)
+    }
+
+    func test_suggestion_follows_edge_inside_the_usable_screen() {
         let frame = NSRect(x: 0, y: 0, width: 1512, height: 982)
         let visible = NSRect(x: 0, y: 76, width: 1512, height: 868)
         let auxLeft = NSRect(x: 0, y: 944, width: 670, height: 38)
         let auxRight = NSRect(x: 842, y: 944, width: 670, height: 38)
 
-        let islandFrame = IslandFrameLayout.islandFrame(
-            frame: frame,
-            visibleFrame: visible,
-            safeAreaTopInset: 38,
-            auxiliaryTopLeftArea: auxLeft,
-            auxiliaryTopRightArea: auxRight
-        )
-        let suggestionFrame = MeetingPillPanel.suggestionFrame(
-            frame: frame,
-            visibleFrame: visible,
-            safeAreaTopInset: 38,
-            auxiliaryTopLeftArea: auxLeft,
-            auxiliaryTopRightArea: auxRight
-        )
-
-        let nudgeSize = MeetingPillPanel.suggestionNudgeSize(forIslandFrame: islandFrame)
-        let panelSize = MeetingPillPanel.suggestionPanelSize(forIslandFrame: islandFrame)
-
-        XCTAssertEqual(MeetingPillPanel.suggestionGapBelowIsland, 0, accuracy: 0.001)
-        XCTAssertEqual(nudgeSize.width, islandFrame.width, accuracy: 0.001)
-        XCTAssertEqual(nudgeSize.height, 32, accuracy: 0.001)
-        XCTAssertEqual(MeetingPillPanel.suggestionNudgeTopCornerRadius, 0, accuracy: 0.001)
-        XCTAssertEqual(panelSize, nudgeSize)
-        XCTAssertEqual(suggestionFrame.width, panelSize.width, accuracy: 0.001)
-        XCTAssertEqual(suggestionFrame.height, panelSize.height, accuracy: 0.001)
-        XCTAssertEqual(suggestionFrame.midX, islandFrame.midX, accuracy: 0.001)
-        XCTAssertEqual(
-            suggestionFrame.maxY,
-            islandFrame.minY - MeetingPillPanel.suggestionGapBelowIsland,
-            accuracy: 0.001
-        )
+        var screen = IslandScreenDescriptor(uuid: "internal", frame: frame, visibleFrame: visible,
+            safeAreaTopInset: 38, auxiliaryTopLeftArea: auxLeft, auxiliaryTopRightArea: auxRight)
+        for side in [IslandPosition.left, .top, .right, .bottom] {
+            screen.edge = EdgeAnchor(side: side, fraction: 0.47)
+            let request = MeetingPillPanel.suggestionFrame(on: screen)
+            XCTAssertEqual(request.size, EdgeMeetingRibbon.detected.size)
+            XCTAssertTrue(visible.contains(request))
+            let orb = screen.edge.orbCenter(in: visible)
+            XCTAssertFalse(request.contains(orb))
+            XCTAssertEqual(side.horizontal ? request.midX : request.midY, side.horizontal ? orb.x : orb.y, accuracy: 0.5)
+        }
     }
 
     func test_suggestion_nudge_has_no_inline_progress_surface() throws {
-        let nudgeSource = try loadSource(named: "Meetings/MeetingNudgeView.swift")
+        let nudgeSource = try loadSource(named: "Meetings/EdgeMeetingPrompt.swift")
 
         XCTAssertFalse(
             nudgeSource.contains("DrainProgressSurface"),
-            "The meeting nudge should stay a clean two-action row; the countdown lives in the Dynamic Island right band."
+            "The Edge light announces the meeting."
         )
         XCTAssertFalse(
             nudgeSource.contains("Canvas"),
@@ -295,19 +422,12 @@ final class MeetingPillControllerTests: XCTestCase {
     }
 
     func test_suggestion_nudge_is_keyed_by_meeting_id_for_reconnects() throws {
-        let pillSource = try loadSource(named: "Meetings/MeetingPillView.swift")
-        let nudgeSource = try loadSource(named: "Meetings/MeetingNudgeView.swift")
-
-        XCTAssertTrue(
-            pillSource.contains("case .suggesting(let meetingId, let deadline):"),
-            "The suggesting branch must bind meetingId so each reconnect can get fresh SwiftUI state."
-        )
-        XCTAssertTrue(
-            pillSource.contains("MeetingNudgeHostView(")
-                && pillSource.contains("meetingId: meetingId")
-                && nudgeSource.contains(".id(meetingId)"),
-            "MeetingNudgeView must be keyed by meetingId; otherwise leaving/remaining @State can hide the next detected meeting."
-        )
+        let source = try loadSource(named: "Meetings/MeetingPillView.swift")
+        XCTAssertTrue(source.contains(".suggesting(let meetingId, let deadline)"))
+        XCTAssertTrue(source.contains(".suggestingReconnect(let meetingId, _, _, let deadline)"))
+        XCTAssertTrue(source.contains("EdgeMeetingPrompt("))
+        XCTAssertTrue(source.contains(".id(meetingId)"))
+        XCTAssertTrue(source.contains("guard controller.state == expected"))
     }
 
     func test_meeting_prompt_and_recording_states_do_not_draw_panel_shadow() {
@@ -391,8 +511,8 @@ final class MeetingPillControllerTests: XCTestCase {
     }
 
     func test_reconnect_gap_label_is_compact_and_exact() {
-        XCTAssertEqual(MeetingNudgeView.gapLabel(94), "after 1m 34s")
-        XCTAssertEqual(MeetingNudgeView.gapLabel(8), "after 8s")
+        XCTAssertEqual(EdgeMeetingRibbon.reconnect(94).gapLabel, "after 1m 34s")
+        XCTAssertEqual(EdgeMeetingRibbon.reconnect(8).gapLabel, "after 8s")
     }
 
     // MARK: - (4) No button emits .dismiss with reason .user
@@ -484,35 +604,17 @@ final class MeetingPillControllerTests: XCTestCase {
         }
     }
 
-    // MARK: - (5) Position top-center on active screen
-
-    /// The pill anchors at top-center, ~60pt below the menu bar (so it
-    /// does not collide with the system menu). We test the pure math
-    /// helper instead of the live panel so the test does not need a
-    /// real `NSScreen`.
-    func test_pill_position_top_center_on_active_screen() {
-        // Simulate a 1920×1200 visible frame (Retina MBP-ish).
-        let screenFrame = NSRect(x: 0, y: 0, width: 1920, height: 1200)
-        let pillSize = MeetingPillPanel.panelSize
-
-        let frame = MeetingPillPanel.topCenterFrame(
-            on: screenFrame,
-            pillSize: pillSize
-        )
-
-        // Centered horizontally on the screen midpoint.
-        XCTAssertEqual(frame.midX, screenFrame.midX, accuracy: 0.5,
-                       "Pill must be horizontally centered on the active screen")
-        // Anchored near the top — `frame.maxY` sits below `screenFrame.maxY`
-        // by exactly `MeetingPillPanel.topInset`.
-        XCTAssertEqual(
-            frame.maxY,
-            screenFrame.maxY - MeetingPillPanel.topInset,
-            accuracy: 0.5,
-            "Pill must hang `topInset` points below the top of the visible frame"
-        )
-        // Pill size unchanged by the position math.
-        XCTAssertEqual(frame.size, pillSize,
-                       "topCenterFrame must not resize the pill")
+    func test_narrow_external_screen_uses_two_rows_for_reconnect() {
+        let visible = NSRect(x: -22500, y: -20300, width: 380, height: 820)
+        var screen = IslandScreenDescriptor(uuid: "auxiliary", frame: visible, visibleFrame: visible,
+            safeAreaTopInset: 0, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+        let ribbon = EdgeMeetingRibbon.reconnect(42)
+        for side in [IslandPosition.top, .bottom, .left, .right] {
+            screen.edge = EdgeAnchor(side: side, fraction: 1)
+            let frame = MeetingPillPanel.suggestionFrame(on: screen, ribbon: ribbon)
+            XCTAssertEqual(frame.size, ribbon.size(fitting: MeetingPillPanel.edgeWidth(on: screen)))
+            XCTAssertEqual(frame.height, 92)
+            XCTAssertTrue(visible.contains(frame))
+        }
     }
 }

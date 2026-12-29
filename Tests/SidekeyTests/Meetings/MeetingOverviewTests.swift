@@ -42,6 +42,50 @@ final class MeetingOverviewTests: XCTestCase {
         XCTAssertEqual(model.recentRows.count, 5)
     }
 
+    private func recording(_ start: Date, title: String, seconds: Int, silent: Bool = false) -> MeetingMetaWithLocalState {
+        MeetingMetaWithLocalState(
+            id: UUID(), startedAt: start, endedAt: start.addingTimeInterval(Double(seconds)),
+            durationSeconds: seconds, title: title, syncStatus: .new, serverVersion: 1,
+            createdAt: start, isNoSpeech: silent
+        )
+    }
+
+    func testOverviewGroupsOnlyTheNewestFiveByLocalDayAndKeepsOlderYearsDistinct() async throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let lastYear = try XCTUnwrap(calendar.date(byAdding: .year, value: -1, to: today))
+        let source = Source()
+        let newest = recording(today.addingTimeInterval(60), title: "Morning", seconds: 2520)
+        let atMidnight = recording(today, title: "No speech detected", seconds: 48, silent: true)
+        let beforeMidnight = recording(today.addingTimeInterval(-1), title: "Late", seconds: 0)
+        let older = recording(lastYear, title: "Older", seconds: 3600)
+        let last = recording(lastYear.addingTimeInterval(-60), title: "Last", seconds: 90)
+        let outside = recording(lastYear.addingTimeInterval(-120), title: "Only in History", seconds: 60)
+        source.meetings = [outside, last, beforeMidnight, older, atMidnight, newest]
+        let model = MeetingListModel(source: source, nowProvider: { self.now })
+        model.refresh()
+        try await model.awaitLoad()
+
+        XCTAssertEqual(model.recentDays.map(\.id), [today, calendar.startOfDay(for: beforeMidnight.startedAt),
+                                                   lastYear, calendar.startOfDay(for: last.startedAt)])
+        XCTAssertEqual(model.recentDays.map { $0.rows.map(\.id) },
+                       [[newest.id, atMidnight.id], [beforeMidnight.id], [older.id], [last.id]])
+        XCTAssertNil(model.recentDays.first?.year)
+        XCTAssertEqual(model.recentDays.last?.year, last.startedAt.formatted(.dateTime.year()))
+        XCTAssertEqual(model.recentRows.map(\.isNoSpeech), [false, true, false, false, false])
+        XCTAssertEqual(model.recentRows.map(\.dateLabel), [newest, atMidnight, beforeMidnight, older, last].map {
+            DateFormatter.localizedString(from: $0.startedAt, dateStyle: .none, timeStyle: .short)
+        })
+        XCTAssertEqual(model.recentRows.map(\.durationLabel), [
+            Duration.seconds(2520).formatted(.units(allowed: [.minutes], width: .abbreviated)),
+            Duration.seconds(48).formatted(.units(allowed: [.seconds], width: .abbreviated)),
+            nil,
+            Duration.seconds(3600).formatted(.units(allowed: [.hours], width: .abbreviated)),
+            Duration.seconds(60).formatted(.units(allowed: [.minutes], width: .abbreviated))
+        ])
+        XCTAssertTrue(model.sections.flatMap(\.rows).contains { $0.id == outside.id })
+    }
+
     func testFailedRefreshKeepsReadableMeetingsAndAllowsRetry() async throws {
         let source = Source()
         source.meetings = [meeting(0)]
@@ -108,34 +152,39 @@ final class MeetingOverviewTests: XCTestCase {
         source.meetings = [item]
         let controller = makeController(source)
         let bar = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? NotesTopBar }.first)
-        let back = try XCTUnwrap(bar.subviews.compactMap { $0 as? NSButton }.first)
+        let back = try XCTUnwrap(bar.subviews.compactMap { $0 as? NSHostingView<SettingsBackButton> }.first)
+        let divider = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? NSBox }.first)
+        func pressBack(to title: String) {
+            XCTAssertFalse(bar.isHidden)
+            XCTAssertFalse(divider.isHidden)
+            XCTAssertEqual(back.rootView.title, title)
+            back.rootView.action()
+            XCTAssertTrue(bar.isHidden)
+            XCTAssertTrue(divider.isHidden)
+        }
         let selection = SettingsWindowSelection()
         selection.notesControllerProvider = { controller }
         selection.select(.notes)
         XCTAssertEqual(selection.backLink?.title, "Meeting Notes")
         XCTAssertTrue(bar.isHidden)
+        XCTAssertTrue(divider.isHidden)
 
         controller.sidebarDidSelectMeeting(id: item.id)
         XCTAssertNil(selection.backLink)
-        XCTAssertFalse(bar.isHidden)
-        back.performClick(nil)
-        XCTAssertTrue(bar.isHidden)
+        pressBack(to: "Meetings")
         XCTAssertEqual(selection.backLink?.title, "Meeting Notes")
 
         controller.showHistoryScreen()
         XCTAssertNil(selection.backLink, "History has its own Meetings button")
         controller.sidebarDidSelectMeeting(id: item.id)
         XCTAssertNil(selection.backLink)
-        XCTAssertFalse(bar.isHidden)
-        back.performClick(nil)
+        pressBack(to: "History")
         XCTAssertEqual(controller.listPage, .history)
-        XCTAssertTrue(bar.isHidden)
         XCTAssertNil(selection.backLink)
 
         controller.selectMeeting(id: item.id)
         XCTAssertNil(selection.backLink, "A direct link shows only the editor bar even before the list loads")
-        XCTAssertFalse(bar.isHidden)
-        back.performClick(nil)
+        pressBack(to: "Meetings")
         await Task.yield()
         XCTAssertEqual(controller.listPage, .overview)
         XCTAssertTrue(bar.isHidden)
@@ -190,13 +239,46 @@ final class MeetingOverviewTests: XCTestCase {
         try render(model, width: 600, to: folder.appendingPathComponent("load-error.png"))
     }
 
-    private func render(_ model: MeetingListModel, width: Int, to url: URL) throws {
+    func testOffscreenRecentDaysWithSettingsNavigation() async throws {
+        guard let path = ProcessInfo.processInfo.environment["MEETINGS_RENDER_DIR"] else {
+            throw XCTSkip("Set MEETINGS_RENDER_DIR for native layout inspection")
+        }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = Source()
+        let calendar = Calendar.current
+        let base = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 14)))
+        func at(_ days: Int, _ hour: Int, _ minute: Int) throws -> Date {
+            try XCTUnwrap(calendar.date(byAdding: DateComponents(day: -days, hour: hour, minute: minute), to: base))
+        }
+        source.meetings = try [
+            recording(at(0, 16, 40), title: "Презентация проекта", seconds: 2520),
+            recording(at(0, 13, 15), title: "Встреча без названия", seconds: 1080),
+            recording(at(0, 9, 30), title: "No speech detected", seconds: 48, silent: true),
+            recording(at(2, 17, 5), title: "No speech detected", seconds: 32, silent: true),
+            recording(at(3, 11, 20), title: "Короткий разговор о планах на неделю", seconds: 360)
+        ]
+        let model = MeetingListModel(source: source, nowProvider: { base })
+        model.refresh()
+        try await model.awaitLoad()
+        for width in [739, 1059] {
+            try render(model, width: width, to: folder.appendingPathComponent("recent-days-\(width).png"),
+                       settings: true)
+        }
+    }
+
+    private func render(_ model: MeetingListModel, width: Int, to url: URL, settings: Bool = false) throws {
         for scheme in [ColorScheme.light, .dark] {
-            let size = NSSize(width: width, height: 600)
+            let size = NSSize(width: width, height: settings ? 520 : 600)
             let appearanceName = scheme == .light ? "light" : "dark"
             let targetURL = url.deletingLastPathComponent().appendingPathComponent(
                 url.deletingPathExtension().lastPathComponent + "-" + appearanceName + ".png")
-            let view = MeetingListView(model: model, onSelect: { _ in })
+            let view = VStack(alignment: .leading, spacing: 0) {
+                if settings {
+                    SettingsBackBar(title: "Meeting Notes", action: {})
+                }
+                MeetingListView(model: model, onSelect: { _ in })
+            }
                 .frame(width: size.width, height: size.height)
                 .background(MacSettingsTheme.bgContent)
                 .environment(\.colorScheme, scheme)

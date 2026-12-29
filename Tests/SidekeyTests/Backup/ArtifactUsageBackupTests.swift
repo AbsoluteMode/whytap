@@ -93,6 +93,36 @@ final class ArtifactUsageBackupTests: XCTestCase {
         XCTAssertEqual(reread.first { $0.id == upgraded.id }, upgraded)
     }
 
+    func testHistoricalGoogleCostsDoNotBreakReadingOtherAccountsOrRestoringTheJournal() async throws {
+        let database = try await validJournal("prior")
+        try exec(database, """
+            INSERT INTO usage_events VALUES
+              ('historical', 1800001000, 'translation', 'google', 'gemini-4-live-translate',
+               'usd', 0.03675, 'estimated', 60)
+            """)
+        XCTAssertNil(ProviderAccount(storageID: "google"), "History must not enable an API provider")
+        XCTAssertEqual(try ArtifactUsageBackup.validate(database: database), everyKind.count + 1)
+        let rows = try await allEvents(database)
+        XCTAssertEqual(rows.filter { $0.id != "historical" }, everyKind)
+        let historical = try XCTUnwrap(rows.first { $0.id == "historical" })
+        XCTAssertNil(historical.context.account)
+        XCTAssertEqual(historical.context.storedAccountID, "google")
+        XCTAssertEqual(historical.amount, 0.03675)
+        XCTAssertEqual(historical.audioSeconds, 60)
+        let model = try XCTUnwrap(AIUsageCostRow.grouped(rows).flatMap(\.models)
+            .first { $0.model == "gemini-4-live-translate" })
+        XCTAssertEqual(model.provider, "Google")
+
+        let snapshot = try await exported(AIUsageStore(url: database), "snapshot")
+        let restored = try await validJournal("restored")
+        let warning = try ArtifactUsageBackup.mergePrior(database: snapshot, rollbackJournal: nil,
+                                                          into: restored, scratch: url("scratch"))
+        XCTAssertNil(warning)
+        let merged = try await allEvents(restored)
+        XCTAssertEqual(merged, rows)
+        XCTAssertEqual(try ArtifactUsageBackup.validate(database: restored), rows.count)
+    }
+
     func testUnchangedJournalExportsByteIdenticalSnapshotsForContentDeduplication() async throws {
         let store = AIUsageStore(url: url("live/ai-usage.sqlite"))
         for event in everyKind { try await store.insert(event) }
@@ -111,14 +141,43 @@ final class ArtifactUsageBackupTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: live.path))
     }
 
-    func testUnpersistedPendingRowsRefuseAnIncompleteSnapshot() async throws {
-        let store = AIUsageStore(url: url("pending/ai-usage.sqlite"))
-        await store.record(event("invalid-pending", 0.01, model: ""))
+    func testUnpersistedPendingRowsRefuseAnIncompleteSnapshotThenRetryWhenStorageRecovers() async throws {
+        let blocked = url("pending")
+        try Data().write(to: blocked) // A file temporarily occupies the database directory.
+        let store = AIUsageStore(url: blocked.appendingPathComponent("ai-usage.sqlite"))
+        let valid = event("pending-id", 0.01)
+        await store.record(valid)
         do {
             _ = try await store.exportArtifactGeneration(into: url("incomplete"))
             XCTFail("A snapshot must not silently omit rows still waiting in memory")
-        } catch { XCTAssertTrue(error is AIUsageStoreError) }
+        } catch { XCTAssertTrue(error is CocoaError) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: url("incomplete/ai-usage.sqlite").path))
+        try FileManager.default.removeItem(at: blocked)
+        let snapshot = try await exported(store, "retry")
+        let saved = try await allEvents(snapshot)
+        XCTAssertEqual(saved, [valid])
+    }
+
+    func testMalformedEventsCannotBlockLaterCostsQueriesOrSnapshots() async throws {
+        let store = AIUsageStore(url: url("live/ai-usage.sqlite"))
+        let invalid = [event("long-model", 0.01, model: String(repeating: "x", count: 513)),
+                       event("long-bytes", 0.01, model: String(repeating: "🇬🇧", count: 257)),
+                       event("bad-model", 0.01, model: "x\0y"), event("", 0.01),
+                       event(String(repeating: "i", count: 1025), 0.01), event("bad\0id", 0.01)]
+        for row in invalid {
+            do { try await store.insert(row); XCTFail("Invalid event was saved") }
+            catch AIUsageStoreError.invalidEvent {}
+            await store.record(row)
+        }
+        let valid = event("valid", 0.02, model: String(repeating: "x", count: 512))
+        await store.record(valid)
+        for index in 0..<2 {
+            let rows = try await store.events(from: .distantPast, to: .distantFuture)
+            XCTAssertEqual(rows, [valid])
+            let snapshot = try await exported(store, "export-\(index)")
+            let saved = try await allEvents(snapshot)
+            XCTAssertEqual(saved, [valid])
+        }
     }
 
     func testMergeIncludesCommittedRowsStillInThePriorWriteAheadLog() async throws {
@@ -217,6 +276,10 @@ final class ArtifactUsageBackupTests: XCTestCase {
             "UPDATE usage_events SET amount = -1 WHERE basis = 'reported'",
             "UPDATE usage_events SET feature = 'futureFeature' WHERE rowid = 1",
             "UPDATE usage_events SET account = 'server:NOT-A-UUID' WHERE rowid = 1",
+            "UPDATE usage_events SET account = 'google', feature = 'translation' WHERE rowid = 1",
+            "UPDATE usage_events SET account = 'google', model = 'gemini-4-live-translate' WHERE rowid = 1",
+            "UPDATE usage_events SET account = 'unknown', feature = 'translation', model = 'gemini-4-live-translate' WHERE rowid = 1",
+            "UPDATE usage_events SET account = 'google', feature = 'translation', model = 'gemini-4-live-translate', currency = 'elevenLabsCredits' WHERE rowid = 1",
             "UPDATE usage_events SET currency = 'elevenLabsCredits' WHERE account = 'openRouter'",
             "UPDATE usage_events SET audio_seconds = -2 WHERE rowid = 1",
             "UPDATE usage_events SET model = '' WHERE rowid = 1",

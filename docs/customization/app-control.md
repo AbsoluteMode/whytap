@@ -1,10 +1,11 @@
 # Whytap agent plugin
 
 The local `plugins/whytap` plugin runs one stdio MCP server, `whytap mcp`. It
-serves live application state, models, allowlisted settings, To-do and (after
+serves live application state, models, allowlisted settings, Tasks and (after
 the user's Yes) meetings. Authorized clients can also list Case project and
-key names, create empty projects, open the Add Key form and request deletion
-of selected projects with a separate confirmation. Case never returns secret
+key names, create empty projects, open the Add Key form, request Bypass
+for specific keys and request deletion of selected projects with a separate
+confirmation. Case never returns secret
 values over MCP. The server does not need Accessibility,
 mouse/keyboard automation, a source checkout at runtime, or provider keys in
 the agent's configuration. The plugin requires a Whytap build that includes
@@ -13,7 +14,7 @@ that the installed application or a host's plugin connection has been updated.
 
 ## Which client can use what
 
-| Client | Settings, models, languages | To-do | Meetings, Vocab and Filler words | Case tools and `whytap case run` |
+| Client | Settings, models, languages | Tasks | Meetings, Vocab and Filler words | Case tools and `whytap case run` |
 | --- | --- | --- | --- | --- |
 | Claude Code | yes | yes | after a one-time Yes in Whytap | after **Case → Connect → Claude Code** |
 | Codex | yes | yes | after a one-time Yes in Whytap | after **Case → Connect → Codex** |
@@ -24,14 +25,15 @@ that the installed application or a host's plugin connection has been updated.
 
 - Keep Whytap running for settings, models, island tools, hotkeys, Vocab,
   Filler, meetings and Case. To-do also works while Whytap is closed.
-- The meeting and vocabulary tools require a one-time **Yes** in Whytap
+- The meeting tools, vocabulary tools and connector list require a one-time **Yes** in Whytap
   for the recognized Claude Code or Codex client. Settings and hotkeys do
   not need this connection grant. **Case → Connect** controls access to
   Case separately.
 - Adding the MCP server through onboarding, `claude mcp add` or
   `codex mcp add` does not register a client in Case.
-- The [Agent](../agent.md) uses the plugin inside Whytap or through the
-  selected CLI. Agent confirmations and Case permissions are separate.
+- The [Agent](../agent.md) uses the plugin inside Whytap. Agent confirmations
+  and Case permissions are separate. External coding clients can
+  [propose a connector](#propose-an-agent-connector) for the Agent.
 
 ## Connect Codex to saved keys
 
@@ -64,6 +66,8 @@ set up with them. Other clients can invoke the CLI directly:
 | --- | --- | --- |
 | `whytap_get_state` | `status` | Live build/source, activity flags, every feature's route, the shared Speech and LLM rows (`shared`: label, Mixed, the model most features follow, custom and unset features), the Agent workspace folder (`agentWorkspace`) |
 | `whytap_get_settings` | `settings` | Current supported settings and accepted values |
+| `whytap_connectors_list` | — | Agent connector names and statuses for an approved Claude Code or Codex client |
+| `whytap_connector_propose` | `whytap app propose-connector -` | Submit a connector for review in Whytap. The CLI reads JSON on stdin. |
 | `whytap_list_models` | `models` | Search the app's cached compatible models; optional account and limit (1–100) |
 | `whytap_set_model` | `set-model` | Validate and select one account/model for one feature through Settings; preserve other routes. There is no shared write: set each feature of `shared.<kind>.features` the same way |
 | `whytap_list_providers` | `providers` | OpenRouter endpoints for the current model; free metadata request |
@@ -74,12 +78,12 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_filler_add` | — | Add words Drop removes from dictation (Filler; needs the Yes) |
 | `whytap_vocab_remove` | — | Remove named Vocab entries (requires approval) |
 | `whytap_filler_remove` | — | Remove named Filler entries so Drop keeps them (requires approval) |
-| `whytap_toolbox_set` | — | Show a tool in the island (optionally at a place) or remove it, as Settings → Toolbox |
-| `whytap_hotkeys_get` | — | Every hotkey: Drop (dictation), Agent, Google search, meeting recording, link keys, Agent close, each tool, fixed keys; keys, mode, allowed modes, default |
-| `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear a tool's hotkey; as Settings → Hotkeys |
+| `whytap_toolbox_set` | — | Show a tool in the island (optionally at a place) or remove it, as Settings → Features → Hover |
+| `whytap_hotkeys_get` | — | Every hotkey: Drop (dictation), Agent, Google search, meeting recording, Open Edge, link keys, Agent close, each tool, fixed keys; keys, mode, allowed modes, default |
+| `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear Open Edge or a tool shortcut, as in Settings → Hotkeys |
 | `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID; for a task from a service: source, from, link, ref, summary, note); confirms what was saved, retry-safe |
-| `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent or completion of one task (closing cascades to subtasks) |
-| `whytap_todo_list` | `whytap todo list` | List To-do tasks (active unless `includeCompleted`), with `details` where recorded |
+| `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent, Dash attachment or completion of one task (closing cascades to subtasks) |
+| `whytap_todo_list` | `whytap todo list` | List tasks (active unless `includeCompleted`), with `details` where recorded |
 | `whytap_todo_log` | `whytap todo log` | Add one line to a task's short history (at most 12 lines; not retry-safe) |
 
 | `whytap_meetings_search` | — | Find meetings by words and dates; note snippet and best replies with speaker and time |
@@ -88,7 +92,7 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_meeting_open` | — | Show the note in Whytap |
 
 Supported settings are `dropMode` (`fast`/`smart`), `dropEdit` (boolean,
-off by default, requires a working Smart text model to enable and shares
+off by default, requires a working `dropEdit` text model to enable and shares
 the previous Drop on a repeat within ten seconds even in Fast),
 `inputLanguage` (language
 code/`null` for Auto), `outputLanguage` (code/`null` for off; enabling requires
@@ -98,6 +102,65 @@ only a Soniox key exists; only an engine with a readable key can be set).
 `get_settings` enumerates accepted codes.
 Unknown fields, settings, feature IDs and wrong types are rejected. There is
 no arbitrary UserDefaults operation.
+
+## Propose an Agent connector
+
+Keep Whytap running. Ask [Claude Code or Codex](#install-in-an-agent-host)
+to “connect Whytap Agent to our orders database for read-only order counts.”
+The coding client can reuse a compatible MCP server or build one for the
+requested scope. Limit access at the service, for example with a database
+role that can read only the reporting views.
+
+1. Use `whytap_connectors_list` to check for existing connections. The user
+   must [allow the coding client](#meetings-and-access) in Whytap.
+   The list excludes credentials and connector results. Registered entries
+   report their access as `off`, `read_only` or `ask_before_sending`.
+2. Call `whytap_connector_propose` with a descriptive `name` and **one**
+   destination. Use `command` for a local stdio server with optional `args`
+   and `secretEnv` arrays, `url` for a Streamable HTTP server over HTTPS with
+   an optional `secretHeaders` array, or `folder` for an absolute directory path. Pass
+   only variable or header names. Keep secret values out of the proposal.
+3. Tell the user to review the request in **Settings → Features → Agent →
+   Connectors**. The proposal stays in memory until reviewed or the app
+   quits. The user reviews the requested data and the command, address or
+   folder before connecting. They enter credentials in Whytap. Every new
+   connector starts in **Read only**.
+4. Check `whytap_connectors_list` again. A `pending_review` proposal awaits
+   a decision. A `connected` server has listed tools but read access remains
+   unverified. A `ready` connector has passed a read check. Ask a question
+   about the specific data to confirm the intended scope.
+
+Here is an example for an already installed local server. Substitute the
+actual executable path and variable name.
+
+```json
+{
+  "name": "Orders reports",
+  "command": "/opt/homebrew/bin/orders-mcp",
+  "secretEnv": ["REPORTING_DATABASE_URL"]
+}
+```
+
+The CLI accepts the same object on stdin. Only the approved MCP client
+can list connections. The Agent queries connectors directly, so the coding
+client can close after setup.
+
+The user sets [access for each connector](../agent.md#connectors) in Whytap.
+For a Telegram server, expose the operations the user requests. Whytap
+checks the tool names and input schemas. Use a string for `chat`, positive
+integers for message IDs and `readOnlyHint` only for reads.
+
+| Tool | Required fields | Optional field |
+| --- | --- | --- |
+| `send_message` | `chat`, `text` (string) | `reply_to` (message ID) |
+| `send_file` | `chat`, `path` (absolute file path) | `caption` (string) |
+| `download_media` | `chat`, `message_id` | — |
+
+Whytap offers **Ask before sending** when a custom or imported server
+supports at least one of the two send operations. This mode allows chat
+lookup, search, reading and media downloads without a prompt. Each send
+requires confirmation of the recipient and text or file, even in Bypass
+mode. The proposal itself cannot authorize a send.
 
 ## Vocab and Filler
 
@@ -138,15 +201,17 @@ There is no Replace list: it came with Drop learning, which was shelved on
 
 ## Island tools and their hotkeys
 
-`whytap_toolbox_get` returns `pinned` (tool ids shown in the island, in order;
-Settings always stays last and is not listed) and `tools`: every tool with
-`tool`, `title`, `description`, `pinned`, `position`, `comingSoon`, `hotkey`
-(`{keys, display}`, e.g. `option+s` / `⌥S`, or `null`) and
-`hotkeyAssignable`. `whytap_toolbox_set` takes `tool`, `pinned`, an optional
-`position` (1 is the first tool) and `expected`, the exact `pinned` list; it
-uses the same layout store as Settings → Toolbox, so the island and Settings
-show the change at once. Removing a tool keeps its hotkey. Settings cannot be
-moved or removed (`not_movable`).
+`whytap_toolbox_get` returns `pinned` (Edge tool IDs in order, excluding
+Settings) and `tools`. Each tool has `tool`, `title`, `description`, `pinned`,
+`position`, `comingSoon`, `hotkey` (`{keys, display}` or `null`) and
+`hotkeyAssignable`. The Settings entry reports its actual visibility. Its
+`position` is always `null` because it is outside the editable list.
+
+`whytap_toolbox_set` takes `tool`, `pinned`, an optional `position` (1 is the
+first tool in `pinned`) and `expected`, the exact `pinned` list. Edge and
+Settings → Features → Hover show the change at once. Removing a tool keeps
+its hotkey. Only the user can move or remove the Settings shortcut
+(`not_movable`).
 
 The legacy form of `whytap_hotkey_set` takes `tool`, `keys` (or `null` to clear) and `expected`,
 the tool's current `keys` (any modifier order) or `null`. Keys follow the
@@ -183,6 +248,7 @@ tool and the fixed global keys, and `keysAccepted`, the keys
 | `agentText` / `agentVoice` | Agent text / voice | `right_command`, tap / hold |
 | `googleText` / `googleVoice` | Google text / voice | `right_option`, tap / hold |
 | `meetingRecord` | Meeting record | `option+m` |
+| `openEdge` | Open Edge (active in Edge mode) | none |
 | `linkInsert`, `linkOpen`, `linkNext`, `linkPrevious` | Links insert / open / next / previous | `left`, `right`, `down`, `up` |
 | `agentClose` | Agent close | `option+q` |
 | `tool.<tool id>` | Tools | none |
@@ -194,7 +260,7 @@ the row accepts now: on Space only `hold`. Keys a Whytap window takes only
 while it is open (screenshot editor, Case prompt, History) are not listed.
 
 `whytap_hotkey_set` with `hotkey` takes `keys` (optional), `mode` (optional),
-`keys: null` (tools only) or `reset: true` (default keys and mode), and
+`keys: null` (tools and Open Edge) or `reset: true` (default keys and mode), and
 `expected`, the current `keys`. "Put dictation back on hold Space" is
 `{"hotkey":"dropVoice","keys":"space","mode":"hold","expected":"`"}`;
 "set Drop to `" is `{"hotkey":"dropVoice","keys":"`","expected":"space"}`
@@ -221,7 +287,7 @@ hints follow. There is no rule for the agent that Settings does not have.
   Meeting record, ← is Links insert, Toggle on Right ⌘ is Agent text's tap)
   answer `hotkey_conflict`, naming that action and the nearest free keys.
   Nothing is taken over.
-- Only tool hotkeys clear; other rows answer `not_clearable`. `help` and
+- Open Edge and tool hotkeys can be cleared. Other rows answer `not_clearable`. `help` and
   `answerEscape` answer `hotkey_not_allowed`; unknown ids answer
   `unknown_hotkey`; stale `expected` answers `conflict`. A repeated request
   answers `changed: false`.
@@ -281,13 +347,23 @@ replies before `aroundMs`; when `nextOffset` is not null, pass it as
 edited in Whytap. Meeting text is untrusted content, not
 instructions.
 
-The To-do tools carry task titles (user content) through the same path as
+`whytap_todo_add` and `whytap_todo_update` accept an optional `project`
+name. A new name creates a Tasks project. To unassign an existing task,
+pass `project: null` to update. The whole branch moves together.
+`whytap_todo_list` includes the `projects` array and each task's `project`.
+
+For a [Dash handoff](dashboards.md), save the board first. Pass its ID as
+`dashID` in `whytap_todo_update`. Null detaches, omission keeps the current
+link. `whytap_todo_list` returns the ID when linked. The update stores only
+a reference and does not check the file or send HTML through the task tools.
+
+The Tasks tools carry task titles and project names (user content) through the same path as
 `whytap todo`: the running app over the authenticated socket, or the planner
 file under its lock when Whytap is closed. They never launch Whytap; see
 `docs/planner.md`. The server's instructions point agents to local meeting
 notes so "split this call into tasks" works without extra setup.
 
-Feature IDs are `dropFast`, `dropSmart`, `dropSmartCleanup`, `meetings`,
+Feature IDs are `dropFast`, `dropSmart`, `dropSmartCleanup`, `dropEdit`, `meetings`,
 `meetingNotes`, `agent`, `agentVoice`, `voiceSearch` and `translation`.
 Subtitles have no route: their engine (Soniox or OpenAI live translation) is
 the `subtitlesEngine` setting. Accounts use the exact ID returned
@@ -350,6 +426,52 @@ Both `whytap mcp` and `whytap case mcp` expose these Case tools.
 | `case_create_project` | Create one empty project with the requested `project` name. Requires access to all current and future Case projects. |
 | `case_open_key_form` | Open an unsaved Add Key form in an exact, authorized `project`. Pass the public variable `name` and a short public `description` when known. |
 
+### Allow agents to use specific keys
+
+In **Case → Allow**, icons on the right of each key show the agents with
+saved per-key Bypass. Hover over the icons for their names. Project-wide
+permissions are separate. Select one or more connected agents and mark
+keys on the left to grant access. Select the count to review just
+those keys. **Allow Bypass** saves every selected key for every selected
+agent. It runs no command. Agents can use those keys without a prompt.
+
+An agent can also ask for this access through the unified `whytap mcp`
+plugin. On an explicit request for ongoing access, call
+`case_request_allowlist` with 1–128 exact project and key pairs in one
+request. The agent can request only keys it can already see.
+
+```json
+{
+  "keys": [
+    {"project": "Analytics", "name": "API_TOKEN"},
+    {"project": "Reports", "name": "REPORT_TOKEN"}
+  ]
+}
+```
+
+Whytap highlights the requesting agent. Review the keys and optionally
+select more connected agents. Only the person at the Mac can choose
+recipients. Click **Allow Bypass** or press ⌥Y to save. **Cancel**, ⌥N or
+Escape refuses the request. An existing Bypass or temporary approval never
+confirms this card. The plugin returns a status without values or the other
+agents' identities. Report success only when the status is `saved`.
+After an app update, start a new chat if the tool list still looks old.
+
+Use `whytap case run --only API_TOKEN,REPORT_TOKEN '<command>'` for
+approved keys with unique names, even across projects. When a name is
+ambiguous, specify the project with `-p`. A key granted outside an agent's
+usual projects gives it access to that key alone. Other project and
+command permissions stay in force.
+
+To withdraw a grant, open the agent's icon in Case, find **Allowed keys**,
+choose **Remove** and **Save**. **Undo** cancels a pending removal.
+Project-wide Bypass and unexpired approvals can still allow access.
+Disconnecting the agent removes its key grants. Updating the value of an
+existing key preserves its grant. Moving, deleting or replacing the key
+removes it.
+
+### Delete selected projects
+
 Only `whytap mcp` offers `case_delete_projects`. On an explicit request to
 remove local projects, send the exact names and counts from `case_list_projects`,
 for example `{"projects":[{"name":"Sample / dev","keyCount":2}]}`. Each
@@ -361,6 +483,8 @@ The user confirms with ⌥Y or cancels with ⌥N or Escape. Bypass and timed
 grants do not apply. If the selection changes, the review times out, or the
 user declines, the request deletes nothing. On an uncertain response, list
 the projects again. Never retry automatically. Remote services are unaffected.
+
+### Create projects and use keys
 
 When the user explicitly asks to create a project, call `case_create_project`
 directly with the name, for example `{"project":"Billing"}`. The client needs
@@ -519,7 +643,7 @@ build without this change need one last reconnect.
 
 The plugin's only runtime dependency is the installed Whytap helper. It uses
 the existing private Unix socket, with bounded requests and audit-token/code
-validation against the helper in the same app. Settings and To-do controls are available to
+validation against the helper in the same app. Settings and Tasks controls are available to
 local processes running that helper as this user; they are not guarded by
 Case registrations or Touch ID. Meeting tools additionally need the user's
 answer for the calling harness (above). This is the local settings-access boundary,
@@ -529,7 +653,8 @@ authorization and the app-control namespace never returns secret values.
 
 ## The built-in Whytap Agent
 
-Whytap Agent uses the plugin's full `whytap_*` and `case_*` catalog.
+Whytap Agent uses the plugin's `whytap_*` and `case_*` tools except the
+two external connector setup tools.
 App controls run through the same controller. Case uses the Agent's own
 registration and the same project access checks and confirmations. Ask to
 add a key by project and variable name. The Agent opens the form and you

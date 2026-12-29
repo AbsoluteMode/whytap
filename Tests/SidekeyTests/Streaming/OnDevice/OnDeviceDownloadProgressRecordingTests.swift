@@ -6,7 +6,7 @@ import XCTest
 /// every progress callback with its time, phase and the bytes on disk, so the
 /// progress the user sees can be compared with what actually arrived.
 /// Set WHYTAP_ON_DEVICE_DOWNLOAD_LOG to a file path; the scratch folder is
-/// removed afterwards. Downloads about 470 MB from Hugging Face.
+/// removed afterwards. Downloads about 630 MB from Hugging Face.
 // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
 final class OnDeviceDownloadProgressRecordingTests: XCTestCase {
     private final class Log: @unchecked Sendable {
@@ -22,7 +22,7 @@ final class OnDeviceDownloadProgressRecordingTests: XCTestCase {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("whytap-download-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        let model = OnDeviceSpeechModel.parakeetTdtV3
+        let model = OnDeviceSpeechModel.parakeetUltra
         let log = Log()
         let started = Date()
         let repoPath = scratch.appendingPathComponent(model.repo.folderName, isDirectory: true)
@@ -36,7 +36,7 @@ final class OnDeviceDownloadProgressRecordingTests: XCTestCase {
             return total
         }
         log.add("t_s\traw\tphase\tbytes_on_disk")
-        try await DownloadUtils.downloadRepo(
+        try await ModelHub.download(
             model.repo, to: scratch, variant: model.encoderPrecision.rawValue,
             progressHandler: { progress in
                 let phase: String
@@ -62,11 +62,11 @@ final class OnDeviceDownloadProgressRecordingTests: XCTestCase {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("whytap-download-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        let downloader = OnDeviceModelDownloader(model: .parakeetTdtV3)
+        let downloader = OnDeviceModelDownloader(model: .parakeetUltra)
         let log = Log()
         for run in ["clean", "cached"] {
             if run == "cached" {
-                let repo = scratch.appendingPathComponent(OnDeviceSpeechModel.parakeetTdtV3.repo.folderName)
+                let repo = scratch.appendingPathComponent(OnDeviceSpeechModel.parakeetUltra.repo.folderName)
                 let files = try await downloader.listFiles()
                 let largest = try XCTUnwrap(files.max { $0.size < $1.size })
                 try FileManager.default.removeItem(at: repo.appendingPathComponent(largest.path))
@@ -76,7 +76,7 @@ final class OnDeviceDownloadProgressRecordingTests: XCTestCase {
                 log.add(String(format: "%@\t%.2f\t%lld\t%lld", run, Date().timeIntervalSince(started), done, total))
             }
         }
-        XCTAssertTrue(OnDeviceSpeechModelStore.modelFilesExist(.parakeetTdtV3, root: scratch))
+        XCTAssertTrue(OnDeviceSpeechModelStore.modelFilesExist(.parakeetUltra, root: scratch))
         try log.lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
     }
 }

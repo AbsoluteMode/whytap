@@ -25,7 +25,7 @@ final class SettingsProjectFooterTests: XCTestCase {
                                           downloadAction: {}, installAction: {})
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current, updateController: controller))
+        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current, updateController: controller, openHelp: {}))
         window.contentView = host
         defer { window.contentView = nil }
 
@@ -61,19 +61,26 @@ final class SettingsProjectFooterTests: XCTestCase {
     /// wide enough for their whole labels (a row of three truncated "Whytap"
     /// and "GitHub"). Set WHYTAP_FOOTER_SNAPSHOT to a path to also write a PNG.
     func test_linksAreStackedVerticallyWithFullLabels() throws {
-        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current)
+        let selection = SettingsWindowSelection(selectedTab: .other)
+        selection.query = "microphone"
+        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current) {
+            selection.visit(.help)
+        }
             .frame(width: 200).background(Color(nsColor: .windowBackgroundColor)))
         host.frame = NSRect(x: 0, y: 0, width: 200, height: 160)
-        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: host.frame.offsetBy(dx: -20_000, dy: -20_000),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
         window.contentView = host
-        defer { window.contentView = nil }
+        defer { window.contentView = nil; window.close() }
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         host.layoutSubtreeIfNeeded()
 
         func cursorFrames(in view: NSView) -> [NSRect] {
             var found: [NSRect] = []
             if String(reflecting: type(of: view)).hasSuffix("SettingsFooterLinkCursor.CursorView"), !view.bounds.isEmpty {
-                found.append(host.convert(view.bounds, from: view))
+                found.append(view.convert(view.bounds, to: nil))
             }
             return found + view.subviews.flatMap { cursorFrames(in: $0) }
         }
@@ -86,6 +93,20 @@ final class SettingsProjectFooterTests: XCTestCase {
         for (upper, lower) in zip(rows, rows.dropFirst()) {
             XCTAssertGreaterThanOrEqual(upper.minY, lower.maxY - 0.5, "one link per row, no overlap")
         }
+
+        // Window coordinates run bottom-up. The right edge of the last row
+        // must open the built-in Help page as well as its icon and label.
+        let help = try XCTUnwrap(rows.last)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: help.maxX - 12, y: help.midY), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertEqual(selection.page, .help)
+        XCTAssertTrue(selection.query.isEmpty)
+        XCTAssertFalse(window.isKeyWindow)
 
         if let path = ProcessInfo.processInfo.environment["WHYTAP_FOOTER_SNAPSHOT"],
            let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {

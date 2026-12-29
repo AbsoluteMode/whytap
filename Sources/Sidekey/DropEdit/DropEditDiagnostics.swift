@@ -13,7 +13,7 @@ struct DropEditDiagnostics: Sendable {
     }
 
     struct Decision: Equatable, Sendable {
-        enum Status: String, Sendable { case invalidInput, failed, rejected, accepted }
+        enum Status: String, Sendable { case invalidInput, cancelled, failed, rejected, accepted }
         let mode: TranscriptionMode
         let correctionOnly: Bool
         let previousCount: Int
@@ -24,14 +24,16 @@ struct DropEditDiagnostics: Sendable {
     }
 
     func decision(_ event: Decision) {
+        // A superseded or stopped request is not a provider failure.
+        let status: Decision.Status = event.status == .failed && Task.isCancelled ? .cancelled : event.status
         os_log("decision turn_id=%{public}@ mode=%{public}@ policy=%{public}@ action=%{public}@ status=%{public}@ previous_chars=%{public}d speech_chars=%{public}d output_chars=%{public}d",
                log: Self.log, type: .default, turnID.uuidString, event.mode.rawValue,
                event.correctionOnly ? "edit_only" : "automatic", event.action?.rawValue ?? "unknown",
-               event.status.rawValue, event.previousCount, event.speechCount, event.outputCount)
+               status.rawValue, event.previousCount, event.speechCount, event.outputCount)
     }
 
     enum Outcome: String {
-        case confirmed, unchanged, blocked, unconfirmed
+        case confirmed, unchanged, blocked, unconfirmed, partial
 
         init(delivered: Bool, mayHavePosted: Bool) {
             if delivered { self = mayHavePosted ? .confirmed : .unchanged }
@@ -43,6 +45,11 @@ struct DropEditDiagnostics: Sendable {
         os_log("delivery turn_id=%{public}@ action=%{public}@ outcome=%{public}@ new_draft=%{public}d cached=%{public}d",
                log: Self.log, type: .default, turnID.uuidString, action.rawValue, outcome.rawValue,
                newDraft ? 1 : 0, cached ? 1 : 0)
+    }
+
+    func fieldBlocked(_ check: DropEditTarget.Check, cached: Bool) {
+        os_log("field_blocked turn_id=%{public}@ check=%{public}@ cached=%{public}d",
+               log: Self.log, type: .default, turnID.uuidString, check.rawValue, cached ? 1 : 0)
     }
 
     func ordinaryDrop(hadOffer: Bool) {

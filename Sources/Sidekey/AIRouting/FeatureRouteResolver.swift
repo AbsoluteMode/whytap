@@ -96,7 +96,7 @@ struct FeatureRouteResolver {
             // the server may need it, so the route fails rather than connect
             // without it.
             let apiKey: String?
-            switch keys.lookup(account: server.keyAccount) {
+            switch try keys.lookup(account: server.keyAccount, for: feature) {
             case .key(let key): apiKey = key
             case .absent: apiKey = nil
             case .unreadable: throw FeatureRouteError.missingKey(feature)
@@ -110,14 +110,15 @@ struct FeatureRouteResolver {
                 throw FeatureRouteError.notSet(feature)
             }
             guard onDevice.isReady() else { throw FeatureRouteError.missingKey(feature) }
-            return ResolvedRoute(feature: feature, account: route.account, model: model, apiKey: nil, server: nil)
+            return ResolvedRoute(feature: feature, account: route.account,
+                                 model: ModelRegistry.onDeviceSpeechModel, apiKey: nil, server: nil)
 
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic:
             // A built-in provider cannot run without its own key, absent or
             // unreadable, and never borrows another provider's. (`keychainAccount`
             // answers `nil` only for a removed server.)
             guard let keyAccount = route.account.keychainAccount(in: routing),
-                  case .key(let key) = keys.lookup(account: keyAccount)
+                  case .key(let key) = try keys.lookup(account: keyAccount, for: feature)
             else { throw FeatureRouteError.missingKey(feature) }
             return ResolvedRoute(feature: feature, account: route.account, model: model, apiKey: key, server: nil)
         }

@@ -38,9 +38,11 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         }
     }
 
-    /// Settings and Case draw a hollow ring. The voice ticker uses the
-    /// system circle only when there is no model author to identify.
-    static let whytapAgent = TranscriptionProviderBrand(systemName: "circle", label: "Whytap Agent")
+    /// Settings and Case draw the ring at the slot size. The voice ticker
+    /// uses the matching SF Symbol and keeps the provider's accessible name.
+    static let whytapRingSymbol = "circle"
+    static let whytapAgent = TranscriptionProviderBrand(systemName: whytapRingSymbol, label: "Whytap Agent")
+    static let thisMac = TranscriptionProviderBrand(systemName: whytapRingSymbol, label: "On this Mac")
 
     /// Compatibility fallback when no model route is supplied.
     static func agent(_ provider: CLIProviderID) -> TranscriptionProviderBrand {
@@ -54,6 +56,7 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         case .claude:
             return TranscriptionProviderBrand(assetName: "claude-code", label: "Claude Code")
         case .native:
+            if let local = localModel(route, for: .agent) { return local }
             if let route, let model = AgentModelBrand.resolve(route) {
                 var brand = TranscriptionProviderBrand(assetName: model.assetName, label: model.label)
                 brand.modelBrand = model
@@ -82,9 +85,24 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     static let anthropic = TranscriptionProviderBrand(
         assetName: AgentModelBrand.anthropic.assetName, label: "Anthropic")
 
-    /// Brand shown while Drop's LLM cleanup runs through a custom
-    /// OpenAI-compatible endpoint.
-    static let customLLM = TranscriptionProviderBrand(systemName: "server.rack", label: "Custom LLM")
+    /// Only LLM names identify an author. A server may offer speech under
+    /// the very same ID. Unknown models use the Whytap ring.
+    static func localModel(_ route: FeatureRoute?, for feature: AIFeature,
+                           serverLabel: String = "Custom server") -> Self? {
+        guard let route else { return nil }
+        switch route.account {
+        case .thisMac:
+            return .thisMac
+        case .server:
+            if feature.mode == .llm || feature.mode == .llmWithTools,
+               let author = AgentModelBrand.serverModel(route.model) {
+                return Self(assetName: author.assetName, label: author.label)
+            }
+            return Self(systemName: whytapRingSymbol, label: serverLabel)
+        default:
+            return nil
+        }
+    }
 
     /// Brand for the provider account a route runs on: the built-in
     /// providers keep their own mark, a server shows the rack symbol with the
@@ -105,7 +123,7 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         case .anthropic:
             return .anthropic
         case .thisMac:
-            return TranscriptionProviderBrand(systemName: "laptopcomputer", label: "On this Mac")
+            return .thisMac
         case .server(let id):
             return TranscriptionProviderBrand(systemName: "server.rack", label: routing.server(id)?.name ?? "Server")
         }
@@ -116,17 +134,25 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     /// `nil` when the take had no route (Not set).
     @MainActor
     static func currentDrop(take: DropTake? = nil, routing: AIRoutingStore? = nil) -> TranscriptionProviderBrand? {
-        let routing = routing ?? .shared
-        guard let route = (take ?? .shared).route else { return nil }
-        return brand(for: route.account, in: routing)
+        let take = take ?? .shared
+        guard let route = take.route else { return nil }
+        return dropBrand(route, for: take.feature, in: routing ?? .shared)
     }
 
-    /// Brand of the provider Drop Smart's LLM cleanup runs on; `nil` when the
-    /// feature is Not set.
+    /// The text provider for a regular Smart take or a verified Edit.
     @MainActor
-    static func currentDropCleanup(routing: AIRoutingStore? = nil) -> TranscriptionProviderBrand? {
+    static func currentDropCleanup(routing: AIRoutingStore? = nil, take: DropTake? = nil) -> TranscriptionProviderBrand? {
         let routing = routing ?? .shared
+        if (take ?? .shared).textFeature == .dropEdit {
+            return routing.route(for: .dropEdit).map { brand(for: $0.account, in: routing) }
+        }
         guard let route = routing.route(for: .dropSmartCleanup) else { return nil }
-        return brand(for: route.account, in: routing)
+        return dropBrand(route, for: .dropSmartCleanup, in: routing)
+    }
+
+    @MainActor
+    private static func dropBrand(_ route: FeatureRoute, for feature: AIFeature, in routing: AIRoutingStore) -> Self {
+        let provider = brand(for: route.account, in: routing)
+        return localModel(route, for: feature, serverLabel: provider.label) ?? provider
     }
 }

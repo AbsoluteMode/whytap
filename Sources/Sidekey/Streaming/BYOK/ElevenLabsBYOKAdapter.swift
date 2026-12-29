@@ -104,6 +104,9 @@ struct ElevenLabsBYOKAdapter: BYOKTranscriptionAdapter {
 }
 
 final class ElevenLabsBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
+    private let commandInput = BYOKCommandInput()
+    var commandInputConfirmed: Bool { commandInput.confirmed }
+
     private let transport: StreamingTransporting
     private var continuation: AsyncStream<BYOKStreamEvent>.Continuation?
     private var receiveTask: Task<Void, Never>?
@@ -193,6 +196,7 @@ final class ElevenLabsBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
                         // terminal is delivered on our commit here, or on close above.
                         // WHY: docs/decisions/2026-06-30-elevenlabs-byok-segment-commit-truncation.md
                         guard self.endInputDidSend else { continue }
+                        self.commandInput.acknowledged()
                         self.emit(.done(self.finalParts.joined(separator: " ")))
                         self.continuation?.finish()
                         return
@@ -232,6 +236,7 @@ final class ElevenLabsBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
     func endInput() async {
         // Mark BEFORE the commit send so the receive loop treats the NEXT
         // committed_transcript as the true terminal, not a mid-hold auto-commit.
+        commandInput.endRequested()
         lock.lock(); _endInputSent = true; lock.unlock()
         // Under VAD the documentation does not say a manual commit is honoured:
         // a pause longer than the threshold lets the provider commit the tail
@@ -253,10 +258,11 @@ final class ElevenLabsBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
         // `previous_text` is model context ("prior segment closed, new start
         // ahead"), NOT transcript — it must never surface in committed_transcript.
         if let previousText, !previousText.isEmpty { msg["previous_text"] = previousText }
-        guard let data = try? JSONSerialization.data(withJSONObject: msg) else { return }
         do {
+            let data = try JSONSerialization.data(withJSONObject: msg)
             try await transport.send(.text(String(decoding: data, as: UTF8.self)))
         } catch {
+            commandInput.lostAudio()
             // Only the commit (end-of-stream) send failure is worth a line:
             // it means the receive side will never deliver the terminal
             // transcript, and the session's stop watchdog will fire. Per-audio

@@ -47,7 +47,9 @@ final class HelpWindowControllerTests: XCTestCase {
     func testHelpDoesNotAdvertiseOptionVForHistory() {
         let rows = HelpWindowContent.hotkeyRows
         XCTAssertFalse(rows.contains { $0.contents == [.text(HotkeyGlyph.option), .text("V")] })
-        XCTAssertTrue(rows.contains { $0.title == "History — paste" })
+        XCTAssertEqual(rows.first { $0.title == "History — select" }?.contents,
+                       [.text(HotkeyGlyph.command), HistoryNavigationHints.enter])
+        XCTAssertEqual(rows.first { $0.title == "History — paste" }?.contents, [HistoryNavigationHints.enter])
     }
 
     func testHelpWindowDocumentsEscapeCloseHotkey() {
@@ -58,7 +60,7 @@ final class HelpWindowControllerTests: XCTestCase {
 
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Close",
-            detail: "The first Escape closes the visible Agent answer. The next reaches your app.",
+            detail: "Escape clears marks or closes History first. Then it closes the Agent answer.",
             iconName: "escape",
             prefix: nil,
             contents: [.text("Esc")]
@@ -110,7 +112,7 @@ final class HelpWindowControllerTests: XCTestCase {
         // configuration) — it must appear regardless of the chosen combos.
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Close",
-            detail: "The first Escape closes the visible Agent answer. The next reaches your app.",
+            detail: "Escape clears marks or closes History first. Then it closes the Agent answer.",
             iconName: "escape",
             prefix: nil,
             contents: [.text("Esc")]

@@ -5,13 +5,19 @@ import SwiftUI
 @MainActor
 struct HotkeysSettingsView: View {
     @ObservedObject var preferences: HotkeyPreferences
+    @ObservedObject private var typing: LayoutSwitchController
     @State private var draft: HotkeyConfiguration
     @State private var saveError: String?
+    private enum Section: String, CaseIterable {
+        case main = "Main", answers = "Agent answers", edge = "Edge tools"
+    }
+    @State private var section: Section = .main
     /// Shared with the Toolbox Hotkey block: one recorder, Escape cancels.
     @StateObject private var recording = HotkeyRecordingSession<RecordingTarget>()
     private var recordingTarget: RecordingTarget? { recording.target }
 
-    init(preferences: HotkeyPreferences? = nil) {
+    init(preferences: HotkeyPreferences? = nil, typing: LayoutSwitchController? = nil) {
+        self.typing = typing ?? .shared
         let preferences = preferences ?? HotkeyPreferences.shared
         self.preferences = preferences
         _draft = State(initialValue: preferences.configuration)
@@ -25,228 +31,27 @@ struct HotkeysSettingsView: View {
                 .padding(.bottom, 12)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    HotkeySettingRow(
-                        iconName: "sparkles",
-                        title: "Agent text",
-                        detail: Self.rowDetail(
-                            base: "Tap opens the text input panel.",
-                            for: draft.agentTextShortcut
-                        ),
-                        gesture: .tap,
-                        allowsGestureSwitch: false,
-                        shortcutContents: shortcutContents(
-                            for: .agentText,
-                            fallback: draft.agentTextShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .agentText,
-                        hasConflict: hasConflict(for: .agentText),
-                        onGestureChange: { _ in },
-                        onRecord: { startRecording(.agentText) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "waveform",
-                        title: "Agent voice",
-                        detail: Self.rowDetail(
-                            base: voiceDetail(for: draft.agentVoiceGesture),
-                            for: draft.agentVoiceShortcut
-                        ),
-                        gesture: draft.agentVoiceGesture,
-                        gestureTitle: Self.voiceGestureTitle(for: draft.agentVoiceGesture),
-                        allowsGestureSwitch: true,
-                        shortcutContents: shortcutContents(
-                            for: .agentVoice,
-                            fallback: draft.agentVoiceShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .agentVoice,
-                        hasConflict: hasConflict(for: .agentVoice),
-                        onGestureChange: { draft.agentVoiceGesture = $0 },
-                        onRecord: { startRecording(.agentVoice) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "magnifyingglass",
-                        title: "Google text",
-                        detail: Self.rowDetail(
-                            base: "Tap opens a Google search box.",
-                            for: draft.googleSearchTextShortcut
-                        ),
-                        gesture: .tap,
-                        allowsGestureSwitch: false,
-                        shortcutContents: shortcutContents(
-                            for: .googleText,
-                            fallback: draft.googleSearchTextShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .googleText,
-                        hasConflict: hasConflict(for: .googleText),
-                        onGestureChange: { _ in },
-                        onRecord: { startRecording(.googleText) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "magnifyingglass",
-                        title: "Google voice",
-                        detail: Self.rowDetail(
-                            base: voiceDetail(for: draft.googleSearchVoiceGesture),
-                            for: draft.googleSearchVoiceShortcut
-                        ),
-                        gesture: draft.googleSearchVoiceGesture,
-                        gestureTitle: Self.voiceGestureTitle(for: draft.googleSearchVoiceGesture),
-                        allowsGestureSwitch: true,
-                        shortcutContents: shortcutContents(
-                            for: .googleVoice,
-                            fallback: draft.googleSearchVoiceShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .googleVoice,
-                        hasConflict: hasConflict(for: .googleVoice),
-                        onGestureChange: { draft.googleSearchVoiceGesture = $0 },
-                        onRecord: { startRecording(.googleVoice) }
-                    )
-
-                    // Drop is reassignable by recording a new key (bare Space →
-                    // `.holdSpace`, B1). The gesture switch is live for combos
-                    // and locked on Hold when the binding is Space (hold-only:
-                    // a tap-Space is indistinguishable from typing a space, B3).
-                    HotkeySettingRow(
-                        iconName: "mic",
-                        title: "Drop voice",
-                        detail: Self.dropDetail(for: displayedDropGesture, shortcut: draft.dropVoiceShortcut),
-                        gesture: displayedDropGesture,
-                        gestureTitle: Self.voiceGestureTitle(for: displayedDropGesture),
-                        allowsGestureSwitch: Self.dropGestureSwitchEnabled(shortcut: draft.dropVoiceShortcut),
-                        shortcutContents: shortcutContents(
-                            for: .dropVoice,
-                            fallback: draft.dropVoiceShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .dropVoice,
-                        hasConflict: hasConflict(for: .dropVoice),
-                        onGestureChange: { draft.dropVoiceGesture = $0 },
-                        onRecord: { startRecording(.dropVoice) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "record.circle",
-                        title: "Meeting record",
-                        detail: Self.rowDetail(
-                            base: "Start a meeting recording anytime; press again to stop.",
-                            for: draft.meetingRecordShortcut
-                        ),
-                        gesture: .tap,
-                        allowsGestureSwitch: false,
-                        shortcutContents: shortcutContents(
-                            for: .meetingRecord,
-                            fallback: draft.meetingRecordShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .meetingRecord,
-                        hasConflict: hasConflict(for: .meetingRecord),
-                        onGestureChange: { _ in },
-                        onRecord: { startRecording(.meetingRecord) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "link",
-                        title: "Links insert",
-                        detail: Self.rowDetail(
-                            base: "Paste the selected link URL into the focused app.",
-                            for: draft.usefulLinksInsertShortcut
-                        ),
-                        gesture: .tap,
-                        allowsGestureSwitch: false,
-                        shortcutContents: shortcutContents(
-                            for: .usefulLinksInsert,
-                            fallback: draft.usefulLinksInsertShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .usefulLinksInsert,
-                        hasConflict: hasConflict(for: .usefulLinksInsert),
-                        onGestureChange: { _ in },
-                        onRecord: { startRecording(.usefulLinksInsert) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "arrow.up.right.square",
-                        title: "Links open",
-                        detail: Self.rowDetail(
-                            base: "Open the selected link in the default browser.",
-                            for: draft.usefulLinksOpenShortcut
-                        ),
-                        gesture: .tap,
-                        allowsGestureSwitch: false,
-                        shortcutContents: shortcutContents(
-                            for: .usefulLinksOpen,
-                            fallback: draft.usefulLinksOpenShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .usefulLinksOpen,
-                        hasConflict: hasConflict(for: .usefulLinksOpen),
-                        onGestureChange: { _ in },
-                        onRecord: { startRecording(.usefulLinksOpen) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "arrow.down",
-                        title: "Links next",
-                        detail: Self.rowDetail(
-                            base: "Move the Agent useful-links selection to the next link.",
-                            for: draft.usefulLinksNextShortcut
-                        ),
-                        gesture: .tap,
-                        allowsGestureSwitch: false,
-                        shortcutContents: shortcutContents(
-                            for: .usefulLinksNext,
-                            fallback: draft.usefulLinksNextShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .usefulLinksNext,
-                        hasConflict: hasConflict(for: .usefulLinksNext),
-                        onGestureChange: { _ in },
-                        onRecord: { startRecording(.usefulLinksNext) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "arrow.up",
-                        title: "Links previous",
-                        detail: Self.rowDetail(
-                            base: "Move the Agent useful-links selection to the previous link.",
-                            for: draft.usefulLinksPreviousShortcut
-                        ),
-                        gesture: .tap,
-                        allowsGestureSwitch: false,
-                        shortcutContents: shortcutContents(
-                            for: .usefulLinksPrevious,
-                            fallback: draft.usefulLinksPreviousShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .usefulLinksPrevious,
-                        hasConflict: hasConflict(for: .usefulLinksPrevious),
-                        onGestureChange: { _ in },
-                        onRecord: { startRecording(.usefulLinksPrevious) }
-                    )
-
-                    HotkeySettingRow(
-                        iconName: "xmark.circle",
-                        title: "Agent close",
-                        detail: Self.rowDetail(
-                            base: "Close the Agent response window.",
-                            for: draft.agentCloseShortcut
-                        ),
-                        gesture: .tap,
-                        allowsGestureSwitch: false,
-                        shortcutContents: shortcutContents(
-                            for: .agentClose,
-                            fallback: draft.agentCloseShortcut.contents
-                        ),
-                        isRecording: recordingTarget == .agentClose,
-                        hasConflict: hasConflict(for: .agentClose),
-                        onGestureChange: { _ in },
-                        onRecord: { startRecording(.agentClose) }
-                    )
-
-                    toolShortcutSection
-
-                    conflictBlock
+                VStack(alignment: .leading, spacing: 12) {
+                    switch section {
+                    case .main:
+                        MacGroupTitle(title: "Everyday")
+                        everyday
+                        MacGroupTitle(title: "Ask Whytap & search")
+                        voice
+                    case .answers:
+                        answers
+                    case .edge:
+                        MacCard { openEdgeRow }
+                        toolShortcutSection
+                    }
                 }
+                .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .leading)
                 .padding(.horizontal, 24)
-                .padding(.vertical, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
             }
-
+            .id(section)
+            conflictBlock.padding(.horizontal, 24)
             footerBlock
                 .padding(.horizontal, 24)
                 .padding(.vertical, 14)
@@ -258,6 +63,7 @@ struct HotkeysSettingsView: View {
                 )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onChange(of: section) { _, _ in stopRecording() }
         .onChange(of: preferences.configuration) { old, new in
             draft = Self.reconciledDraft(draft, old: old, new: new)
         }
@@ -273,6 +79,10 @@ struct HotkeysSettingsView: View {
         if draft == old { return new }
         var result = draft
         result.screenshotArrowBindings = new.screenshotArrowBindings
+        result.switchFlipShortcut = new.switchFlipShortcut
+        if draft.openEdgeShortcut == old.openEdgeShortcut {
+            result.openEdgeShortcut = new.openEdgeShortcut
+        }
         for tool in HoverTool.allCases where draft.toolShortcuts[tool] == old.toolShortcuts[tool] {
             result.toolShortcuts[tool] = new.toolShortcuts[tool]
         }
@@ -280,15 +90,241 @@ struct HotkeysSettingsView: View {
     }
 
     private var headerBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Hotkeys")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(MacSettingsTheme.text)
-            Text("Change shortcuts, check conflicts, then save. Hints update after Save.")
-                .font(.system(size: 12))
-                .foregroundStyle(MacSettingsTheme.text2)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Shortcuts")
+                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .foregroundStyle(MacSettingsTheme.text).accessibilityAddTraits(.isHeader)
+            MacSegmented(items: Section.allCases.map { .init(value: $0, label: $0.rawValue) }, selection: $section)
+                .frame(width: 365)
+                .accessibilityLabel("Shortcut group")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .leading)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var everyday: some View {
+        MacCard {
+            HotkeySettingRow(
+                iconName: "mic",
+                title: "Dictate",
+                detail: Self.dropDetail(for: displayedDropGesture, shortcut: draft.dropVoiceShortcut),
+                gesture: displayedDropGesture,
+                gestureTitle: Self.voiceGestureTitle(for: displayedDropGesture),
+                allowsGestureSwitch: Self.dropGestureSwitchEnabled(shortcut: draft.dropVoiceShortcut),
+                shortcutContents: shortcutContents(
+                    for: .dropVoice,
+                    fallback: draft.dropVoiceShortcut.contents
+                ),
+                isRecording: recordingTarget == .dropVoice,
+                hasConflict: hasConflict(for: .dropVoice),
+                onGestureChange: { draft.dropVoiceGesture = $0 },
+                onRecord: { startRecording(.dropVoice) }
+            )
+            MacRowSeparator()
+            HotkeySettingRow(
+                iconName: "record.circle",
+                title: "Start or stop notes",
+                detail: Self.rowDetail(
+                    base: "Press again to stop recording.",
+                    for: draft.meetingRecordShortcut
+                ),
+                gesture: .tap,
+                allowsGestureSwitch: false,
+                shortcutContents: shortcutContents(
+                    for: .meetingRecord,
+                    fallback: draft.meetingRecordShortcut.contents
+                ),
+                isRecording: recordingTarget == .meetingRecord,
+                hasConflict: hasConflict(for: .meetingRecord),
+                onGestureChange: { _ in },
+                onRecord: { startRecording(.meetingRecord) }
+            )
+            if typing.singleLanguage == nil {
+                MacRowSeparator()
+                ManualLayoutShortcut(controller: typing, inShortcuts: true)
+            }
+        }
+    }
+
+    private var voice: some View {
+        MacCard {
+            HotkeySettingRow(
+                iconName: "sparkles",
+                title: "Type a question",
+                detail: Self.rowDetail(
+                    base: "Tap opens the text input panel.",
+                    for: draft.agentTextShortcut
+                ),
+                gesture: .tap,
+                allowsGestureSwitch: false,
+                shortcutContents: shortcutContents(
+                    for: .agentText,
+                    fallback: draft.agentTextShortcut.contents
+                ),
+                isRecording: recordingTarget == .agentText,
+                hasConflict: hasConflict(for: .agentText),
+                onGestureChange: { _ in },
+                onRecord: { startRecording(.agentText) }
+            )
+            MacRowSeparator()
+            HotkeySettingRow(
+                iconName: "waveform",
+                title: "Speak to Whytap",
+                detail: Self.rowDetail(
+                    base: voiceDetail(for: draft.agentVoiceGesture),
+                    for: draft.agentVoiceShortcut
+                ),
+                gesture: draft.agentVoiceGesture,
+                gestureTitle: Self.voiceGestureTitle(for: draft.agentVoiceGesture),
+                allowsGestureSwitch: true,
+                shortcutContents: shortcutContents(
+                    for: .agentVoice,
+                    fallback: draft.agentVoiceShortcut.contents
+                ),
+                isRecording: recordingTarget == .agentVoice,
+                hasConflict: hasConflict(for: .agentVoice),
+                onGestureChange: { draft.agentVoiceGesture = $0 },
+                onRecord: { startRecording(.agentVoice) }
+            )
+            MacRowSeparator()
+            HotkeySettingRow(
+                iconName: "magnifyingglass",
+                title: "Type a search",
+                detail: Self.rowDetail(
+                    base: "Tap opens a Google search box.",
+                    for: draft.googleSearchTextShortcut
+                ),
+                gesture: .tap,
+                allowsGestureSwitch: false,
+                shortcutContents: shortcutContents(
+                    for: .googleText,
+                    fallback: draft.googleSearchTextShortcut.contents
+                ),
+                isRecording: recordingTarget == .googleText,
+                hasConflict: hasConflict(for: .googleText),
+                onGestureChange: { _ in },
+                onRecord: { startRecording(.googleText) }
+            )
+            MacRowSeparator()
+            HotkeySettingRow(
+                iconName: "magnifyingglass",
+                title: "Say a search",
+                detail: Self.rowDetail(
+                    base: voiceDetail(for: draft.googleSearchVoiceGesture),
+                    for: draft.googleSearchVoiceShortcut
+                ),
+                gesture: draft.googleSearchVoiceGesture,
+                gestureTitle: Self.voiceGestureTitle(for: draft.googleSearchVoiceGesture),
+                allowsGestureSwitch: true,
+                shortcutContents: shortcutContents(
+                    for: .googleVoice,
+                    fallback: draft.googleSearchVoiceShortcut.contents
+                ),
+                isRecording: recordingTarget == .googleVoice,
+                hasConflict: hasConflict(for: .googleVoice),
+                onGestureChange: { draft.googleSearchVoiceGesture = $0 },
+                onRecord: { startRecording(.googleVoice) }
+            )
+        }
+    }
+
+    private var answers: some View {
+        MacCard {
+            HotkeySettingRow(
+                iconName: "xmark.circle",
+                title: "Close answer",
+                detail: Self.rowDetail(
+                    base: "Close the Agent response window.",
+                    for: draft.agentCloseShortcut
+                ),
+                gesture: .tap,
+                allowsGestureSwitch: false,
+                shortcutContents: shortcutContents(
+                    for: .agentClose,
+                    fallback: draft.agentCloseShortcut.contents
+                ),
+                isRecording: recordingTarget == .agentClose,
+                hasConflict: hasConflict(for: .agentClose),
+                onGestureChange: { _ in },
+                onRecord: { startRecording(.agentClose) }
+            )
+            MacRowSeparator()
+            HotkeySettingRow(
+                iconName: "link",
+                title: "Paste selected link",
+                detail: Self.rowDetail(
+                    base: "Paste the selected link URL into the focused app.",
+                    for: draft.usefulLinksInsertShortcut
+                ),
+                gesture: .tap,
+                allowsGestureSwitch: false,
+                shortcutContents: shortcutContents(
+                    for: .usefulLinksInsert,
+                    fallback: draft.usefulLinksInsertShortcut.contents
+                ),
+                isRecording: recordingTarget == .usefulLinksInsert,
+                hasConflict: hasConflict(for: .usefulLinksInsert),
+                onGestureChange: { _ in },
+                onRecord: { startRecording(.usefulLinksInsert) }
+            )
+            MacRowSeparator()
+            HotkeySettingRow(
+                iconName: "arrow.up.right.square",
+                title: "Open selected link",
+                detail: Self.rowDetail(
+                    base: "Open the selected link in the default browser.",
+                    for: draft.usefulLinksOpenShortcut
+                ),
+                gesture: .tap,
+                allowsGestureSwitch: false,
+                shortcutContents: shortcutContents(
+                    for: .usefulLinksOpen,
+                    fallback: draft.usefulLinksOpenShortcut.contents
+                ),
+                isRecording: recordingTarget == .usefulLinksOpen,
+                hasConflict: hasConflict(for: .usefulLinksOpen),
+                onGestureChange: { _ in },
+                onRecord: { startRecording(.usefulLinksOpen) }
+            )
+            MacRowSeparator()
+            HotkeySettingRow(
+                iconName: "arrow.down",
+                title: "Next link",
+                detail: Self.rowDetail(
+                    base: "Move the Agent useful-links selection to the next link.",
+                    for: draft.usefulLinksNextShortcut
+                ),
+                gesture: .tap,
+                allowsGestureSwitch: false,
+                shortcutContents: shortcutContents(
+                    for: .usefulLinksNext,
+                    fallback: draft.usefulLinksNextShortcut.contents
+                ),
+                isRecording: recordingTarget == .usefulLinksNext,
+                hasConflict: hasConflict(for: .usefulLinksNext),
+                onGestureChange: { _ in },
+                onRecord: { startRecording(.usefulLinksNext) }
+            )
+            MacRowSeparator()
+            HotkeySettingRow(
+                iconName: "arrow.up",
+                title: "Previous link",
+                detail: Self.rowDetail(
+                    base: "Move the Agent useful-links selection to the previous link.",
+                    for: draft.usefulLinksPreviousShortcut
+                ),
+                gesture: .tap,
+                allowsGestureSwitch: false,
+                shortcutContents: shortcutContents(
+                    for: .usefulLinksPrevious,
+                    fallback: draft.usefulLinksPreviousShortcut.contents
+                ),
+                isRecording: recordingTarget == .usefulLinksPrevious,
+                hasConflict: hasConflict(for: .usefulLinksPrevious),
+                onGestureChange: { _ in },
+                onRecord: { startRecording(.usefulLinksPrevious) }
+            )
+        }
     }
 
     @ViewBuilder
@@ -323,18 +359,38 @@ struct HotkeysSettingsView: View {
         }
     }
 
+    private var openEdgeRow: some View {
+        let shortcut = draft.openEdgeShortcut
+        let detail = "Search your tools. Press again to close Edge."
+        return HotkeySettingRow(
+            iconName: "sidebar.right",
+            title: "Open Edge",
+            detail: shortcut.map { Self.rowDetail(base: detail, for: $0) } ?? detail,
+            gesture: .tap,
+            allowsGestureSwitch: false,
+            shortcutContents: shortcutContents(for: .openEdge, fallback: shortcut?.contents ?? []),
+            isRecording: recordingTarget == .openEdge,
+            hasConflict: hasConflict(for: .openEdge),
+            onGestureChange: { _ in },
+            onRecord: { startRecording(.openEdge) },
+            registrationError: shortcut == preferences.openEdgeShortcut && preferences.openEdgeShortcutUnavailable
+                ? "Shortcut unavailable. Check Accessibility or record another shortcut." : nil,
+            onClear: shortcut == nil ? nil : {
+                stopRecording()
+                draft.openEdgeShortcut = nil
+            }
+        )
+    }
+
     private var toolShortcutSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Tools")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(MacSettingsTheme.text)
-                .padding(.top, 12)
-            Text("Shortcuts stay with the function, even when you move or remove its hover tile.")
-                .font(.system(size: 12))
-                .foregroundStyle(MacSettingsTheme.text2)
-                .padding(.bottom, 4)
-            ForEach(HoverTool.allCases, id: \.self) { tool in
-                toolShortcutRow(tool)
+            Text("Hiding a tool in Edge keeps its shortcut.")
+                .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+            MacCard {
+                ForEach(HoverTool.allCases, id: \.self) { tool in
+                    if tool != HoverTool.allCases.first { MacRowSeparator() }
+                    toolShortcutRow(tool)
+                }
             }
         }
     }
@@ -403,6 +459,8 @@ struct HotkeysSettingsView: View {
             draft.setDropShortcut(shortcut)
         case .meetingRecord:
             draft.meetingRecordShortcut = shortcut
+        case .openEdge:
+            draft.openEdgeShortcut = shortcut
         case .usefulLinksInsert:
             draft.usefulLinksInsertShortcut = shortcut
         case .usefulLinksOpen:
@@ -432,6 +490,8 @@ struct HotkeysSettingsView: View {
             return draft.dropVoiceShortcut
         case .meetingRecord:
             return draft.meetingRecordShortcut
+        case .openEdge:
+            return draft.openEdgeShortcut
         case .usefulLinksInsert:
             return draft.usefulLinksInsertShortcut
         case .usefulLinksOpen:
@@ -471,6 +531,8 @@ struct HotkeysSettingsView: View {
             return HotkeyBinding(gesture: draft.dropVoiceGesture, key: draft.dropVoiceShortcut.bindingKey)
         case .meetingRecord:
             return HotkeyBinding(gesture: .tap, key: draft.meetingRecordShortcut.bindingKey)
+        case .openEdge:
+            return draft.openEdgeShortcut.map { HotkeyBinding(gesture: .tap, key: $0.bindingKey) }
         case .usefulLinksInsert:
             return HotkeyBinding(gesture: .tap, key: draft.usefulLinksInsertShortcut.bindingKey)
         case .usefulLinksOpen:
@@ -526,14 +588,14 @@ struct HotkeysSettingsView: View {
 
     static func dropDetail(for gesture: HotkeyGesture, shortcut: HotkeyShortcut) -> String {
         if shortcut == .holdSpace {
-            return "Hold starts recording; release stops and pastes. Space is hold-only — a tap is indistinguishable from typing a space."
+            return "Space is hold-only. Tap to type a space."
         }
         var detail: String
         switch gesture {
         case .tap:
             detail = "Tap once to start recording, tap again to stop and paste."
         case .hold:
-            detail = "Hold starts recording; release stops and pastes."
+            detail = "Hold to dictate, release to insert."
         }
         // Bare+tap Drop is Carbon-registered (no swallow) — the key is grabbed
         // globally, same caption as the non-Drop rows. Bare+hold rides the
@@ -613,6 +675,7 @@ struct HotkeysSettingsView: View {
         case googleVoice
         case dropVoice
         case meetingRecord
+        case openEdge
         case usefulLinksInsert
         case usefulLinksOpen
         case usefulLinksNext
@@ -621,11 +684,17 @@ struct HotkeysSettingsView: View {
         case tool(HoverTool)
     }
 
+    private var resetConfiguration: HotkeyConfiguration {
+        var configuration = HotkeyConfiguration.defaults
+        configuration.switchFlipShortcut = preferences.configuration.switchFlipShortcut
+        return configuration
+    }
+
     private var footerBlock: some View {
         HStack(spacing: 10) {
-            MacButton(title: "Reset to defaults", style: .default, isEnabled: draft != .defaults) {
+            MacButton(title: "Reset to defaults", style: .default, isEnabled: draft != resetConfiguration) {
                 stopRecording()
-                draft = .defaults
+                draft = resetConfiguration
                 saveError = nil
             }
 
@@ -676,6 +745,8 @@ struct HotkeySettingRow: View {
     let onRecord: () -> Void
     var registrationError: String? = nil
     var onClear: (() -> Void)? = nil
+    @FocusState private var recordFocused: Bool
+    @FocusState private var clearFocused: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -716,7 +787,9 @@ struct HotkeySettingRow: View {
                 )
                 if shortcutContents.isEmpty && !isRecording {
                     Button("Record shortcut", action: onRecord)
-                        .buttonStyle(.borderless)
+                        .buttonStyle(MacButtonInteractionStyle(outline: MacSettingsTheme.accent, focused: recordFocused))
+                        .focused($recordFocused)
+                        .focusEffectDisabled()
                         .font(.system(size: 11))
                         .foregroundStyle(MacSettingsTheme.accent)
                         .help("Press a shortcut, then release all keys. Escape cancels.")
@@ -746,20 +819,16 @@ struct HotkeySettingRow: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(MacSettingsTheme.text2)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(MacButtonInteractionStyle(focused: clearFocused))
+                    .focused($clearFocused)
+                    .focusEffectDisabled()
                     .help("Remove shortcut")
                     .accessibilityLabel("Remove shortcut for \(title)")
                 }
             }
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .padding(.horizontal, 14)
-        .background(MacSettingsTheme.bgCard)
-        .overlay(
-            RoundedRectangle(cornerRadius: MacSettingsTheme.radiusCard, style: .continuous)
-                .strokeBorder(MacSettingsTheme.sepStrong, lineWidth: 0.5)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: MacSettingsTheme.radiusCard, style: .continuous))
     }
 
     /// The keys as one phrase for VoiceOver and automation ("Option M").
@@ -819,6 +888,7 @@ private struct ShortcutGestureSlot: View {
 
 @MainActor
 struct ShortcutKeySlot: View {
+    @FocusState private var focused: Bool
     let content: KeycapContent?
     let isRecording: Bool
     let hasConflict: Bool
@@ -836,7 +906,9 @@ struct ShortcutKeySlot: View {
             }
             .frame(width: 34, height: 30)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MacButtonInteractionStyle(focused: focused, cornerRadius: 7))
+        .focused($focused)
+        .focusEffectDisabled()
         .accessibilityLabel("Shortcut key")
     }
 

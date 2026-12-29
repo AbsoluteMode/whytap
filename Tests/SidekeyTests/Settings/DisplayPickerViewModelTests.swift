@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import Sidekey
 
-/// Settings → Other → "Show island on" picker view model. Fully DI'd:
+/// Settings → General → "Show edge light on" picker view model. Fully DI'd:
 /// ephemeral UserDefaults suite, fake display provider, private
 /// NotificationCenter — no real NSScreen involved.
 @MainActor

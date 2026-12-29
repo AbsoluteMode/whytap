@@ -121,6 +121,8 @@ final class SwitchLocalEditor {
             session.syncSystemLayout(index)
             outcome = session.keyDown(keyCode: event.keyCode, modifiers: modifiers,
                                       now: ProcessInfo.processInfo.systemUptime, local: true)
+            // The input source was checked for this very key.
+            session.preserveTypedPrefixOnLayoutChange()
         }
 
         guard let edit = outcome.edit else {
@@ -151,7 +153,7 @@ final class SwitchLocalEditor {
             return !untouched
         }
         nextCaret = NSMaxRange(inserted)
-        select(edit.layout)
+        if !outcome.keepsLayout { select(edit.layout) }
         applied(outcome)
         return true
     }

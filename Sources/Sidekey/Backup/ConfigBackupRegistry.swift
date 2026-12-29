@@ -8,7 +8,7 @@ enum ConfigBackupSection: String, Codable, CaseIterable, Identifiable {
         case .models: return "Keys & models · languages"
         case .hotkeys: return "Hotkeys"
         case .vocabulary: return "Vocabulary & replacements"
-        case .toolbox: return "Toolbox layout"
+        case .toolbox: return "Island tool layout"
         case .other: return "Display & features"
         case .agents: return "Agent preferences"
         case .credentials: return "Provider keys"
@@ -19,7 +19,7 @@ enum ConfigBackupSection: String, Codable, CaseIterable, Identifiable {
 /// An explicit import/export allowlist. Never copy the defaults domain: it also
 /// contains migrations, installation state, updater state and file bookmarks.
 enum ConfigBackupRegistry {
-    enum Kind { case string, bool, strings, data, propertyList, calendarAccounts }
+    enum Kind { case string, bool, strings, routing, switchShortcut, propertyList, calendarAccounts }
     static let aiRoutingKey = "sidekey.aiRouting.v1"
     static let aiRoutingPreservedKey = "sidekey.aiRouting.v1.unreadable"
     struct Entry {
@@ -41,7 +41,7 @@ enum ConfigBackupRegistry {
         add(.models, .bool, ["sidekey.translation.original"])
         add(.models, .strings, ["sidekey.translation.textLanguages"])
         add(.models, .string, [SubtitleAudioTranslate.Choice.defaultsKey])
-        add(.models, .data, [aiRoutingKey])
+        add(.models, .routing, [aiRoutingKey])
         add(.models, .propertyList, [aiRoutingPreservedKey])
         // Keep migration completion with the map so restore preserves deliberate old-stock assignments.
         // WHY: .project-docs/decisions/2026-10-20-screenshot-toolbar.md
@@ -50,32 +50,36 @@ enum ConfigBackupRegistry {
         add(.hotkeys, .bool, ["sidekey.preferences.brightnessKeys"])
         // Switch and the words it leaves as typed.
         // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
-        add(.hotkeys, .bool, ["sidekey.preferences.layoutSwitch"])
-        add(.hotkeys, .data, ["sidekey.preferences.layoutSwitchFlipShortcut"])
+        add(.hotkeys, .bool, ["sidekey.preferences.layoutSwitch", "sidekey.preferences.layoutSwitchAutomatic",
+                              "sidekey.preferences.layoutSwitchTypos",
+                              "sidekey.preferences.layoutSwitchPunctuation"])
+        add(.hotkeys, .switchShortcut, [LayoutSwitchController.flipShortcutKey])
         add(.hotkeys, .string, ["sidekey.preferences.layoutSwitchLanguage"])
-        add(.vocabulary, .strings, ["sidekey.preferences.layoutSwitchExceptions", "sidekey.preferences.layoutSwitchAlways"])
+        add(.vocabulary, .strings, [LayoutSwitchController.exceptionsKey, LayoutSwitchController.alwaysKey])
         add(.hotkeys, .string, ["agentGestureKey", "agentTextKey", "agentVoiceKey", "agentTextShortcut",
             "agentVoiceShortcut", "agentVoiceGesture", "dropVoiceGesture", "dropVoiceTapCombo", "dropVoiceShortcut",
             "agentCloseCombo", "agentCloseShortcut", "usefulLinksInsertCombo", "usefulLinksInsertShortcut",
             "usefulLinksOpenCombo", "usefulLinksOpenShortcut", "usefulLinksNextCombo", "usefulLinksNextShortcut",
             "usefulLinksPreviousCombo", "usefulLinksPreviousShortcut", "hoverSlot1Shortcut", "hoverSlot2Shortcut",
-            "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut",
+            "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut", "openEdgeShortcut",
             "googleSearchTextShortcut", "googleSearchVoiceShortcut", "googleSearchVoiceGesture"].map { "hotkeys." + $0 })
-        // The shelved Drop learning's Replace rules stay readable so older
-        // archives and settings history restore; nothing applies them.
-        // WHY: .project-docs/decisions/2026-11-23-drop-learning-shelved.md
-        add(.vocabulary, .strings, ["sidekey.preferences.vocabularyTerms", "sidekey.replace.terms",
-            ShelvedDropLearningData.replacementsKey])
-        add(.toolbox, .strings, ["sidekey.b2b.hover.layout"])
+        // Vocab, the Filler words cut everywhere and the Replace rules.
+        // Fillers cut only between pauses stay on this Mac: a version without
+        // them would cut the word inside sentences.
+        // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+        add(.vocabulary, .strings, [VocabularyCache.defaultsKey, "sidekey.replace.terms",
+            DropReplacementStore.key])
+        add(.toolbox, .strings, [HoverLayoutStore.defaultsKey, HoverLayoutStore.edgeKey])
         add(.other, .bool, ["sidekey.privacy.screenshotProtectionEnabled", "sidekey.preferences.hideHelpers",
             "sidekey.preferences.hideIslandHoverWidgets", "sidekey.preferences.agentEnabled", "sidekey.preferences.meetingsEnabled",
             "sidekey.preferences.googleEnabled", "com.sidekey.meetings.enabled", "com.sidekey.volumeduck.enabled",
-            "com.sidekey.nowplaying.enabled", "com.sidekey.island.idleHideEnabled", "notifications.meetingReady.enabled",
+            "com.sidekey.island.idleHideEnabled", "notifications.meetingReady.enabled",
             "com.sidekey.drop.autoStop.enabled", DropEditPreferences.enabledDefaultsKey])
         add(.other, .string, ["sidekey.dynamicIsland.preferredDisplayUUID"])
         add(.other, .calendarAccounts, [CalendarAccountSettings.accountsKey])
         add(.other, .strings, [CalendarAccountSettings.hiddenFeedsKey])
         add(.other, .bool, [CalendarAccountSettings.appleEnabledKey])
+        add(.other, .bool, [TaskStatusNotifications.enabledKey])
         add(.other, .propertyList, ["notifications.sourceSounds"])
         add(.agents, .string, ["agent.native.webSearch", "agent.opencode.model", "agent.claude.model", "agent.claude.effort", "agent.codex.model", "agent.codex.effort", "agent.codex.serviceTier", AgentProviderStore.key])
         // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
@@ -206,7 +210,12 @@ enum ConfigBackupRegistry {
             case .strings:
                 guard let value = value as? [String] else { throw ConfigBackupError.invalidArchive }
                 values[key] = .strings(value)
-            case .data:
+            case .switchShortcut:
+                // Preserve the exact bytes, including an unreadable shortcut.
+                // Switch supplies its own fallback without overwriting the original.
+                guard let data = value as? Data else { throw ConfigBackupError.invalidArchive }
+                values[key] = .data(data)
+            case .routing:
                 let captured = try capturedRouting(value)
                 values[key] = .data(captured.data)
                 if captured.repaired {
@@ -228,20 +237,37 @@ enum ConfigBackupRegistry {
         return values
     }
 
+    /// Accept the retired player flag in older archives. It is intentionally
+    /// absent from entries, so capture, restore and live sync all ignore it.
+    static func archiveEntry(for key: String) -> Entry? {
+        if key == "com.sidekey.nowplaying.enabled" { return Entry(section: .other, kind: .bool) }
+        return entries[key]
+    }
+
     static func validate(_ values: [String: ConfigBackupValue], credentials: [String: String]? = nil) throws {
         for (key, value) in values {
-            guard let entry = entries[key] else { throw ConfigBackupError.invalidArchive }
+            guard let entry = archiveEntry(for: key) else { throw ConfigBackupError.invalidArchive }
             switch (entry.kind, value) {
             case (.string, .string(let value)):
                 guard value.utf8.count <= 8192, !value.contains("\0") else { throw ConfigBackupError.invalidArchive }
             case (.bool, .bool): break
-            case (.data, .data(let data)): _ = try routingServers(data)
+            case (.routing, .data(let data)): _ = try routingServers(data)
+            case (.switchShortcut, .data(let data)):
+                guard data.count <= 262_144 else { throw ConfigBackupError.tooLarge }
             case (.calendarAccounts, .data(let data)): _ = try CalendarAccountSettings.decode(data)
             case (.propertyList, .propertyList(let data)):
                 guard data.count <= 524_288 else { throw ConfigBackupError.tooLarge }
                 _ = try value.propertyListValue()
             case (.strings, .strings(let values)):
-                let maximumCount = key == CalendarAccountSettings.hiddenFeedsKey ? CalendarAccountSettings.maximumHiddenFeeds : 256
+                // Switch has no word-count limit. Its lists are still bounded
+                // by the per-word and enclosing archive / Sync byte limits.
+                let maximumCount: Int
+                switch key {
+                case VocabularyCache.defaultsKey: maximumCount = VocabularyCache.maxTermCount
+                case LayoutSwitchController.exceptionsKey, LayoutSwitchController.alwaysKey: maximumCount = .max
+                case CalendarAccountSettings.hiddenFeedsKey: maximumCount = CalendarAccountSettings.maximumHiddenFeeds
+                default: maximumCount = 256
+                }
                 guard values.count <= maximumCount, values.allSatisfy({ $0.utf8.count <= 1024 && !$0.contains("\0") }) else {
                     throw ConfigBackupError.invalidArchive
                 }
@@ -264,20 +290,57 @@ enum ConfigBackupRegistry {
         }
     }
 
-    /// Keys added after 2.2.27, the last release whose archives carry no
-    /// `knownKeys`. Such an archive could not contain them, so restoring it
-    /// keeps their current values; for the Subtitles engine that means an old
-    /// backup never changes where subtitle audio goes. Closed with the
-    /// release that ships `knownKeys`: archives written since list their
-    /// known keys, which covers every later addition.
+    /// Local history and portable backups encode Edge separately so older
+    /// readers can validate their known keys. Reject conflicting copies
+    /// before the normal validation and section filtering run.
+    static func decodedPreferences(_ values: [String: ConfigBackupValue],
+                                   edgeShortcuts: ConfigBackupValue?) throws -> [String: ConfigBackupValue] {
+        guard let edgeShortcuts else { return values }
+        guard values[HoverLayoutStore.edgeKey] == nil else { throw ConfigBackupError.invalidArchive }
+        var decoded = values
+        decoded[HoverLayoutStore.edgeKey] = edgeShortcuts
+        return decoded
+    }
+
+    /// Frozen defaults names from v2.2.27, the last release without knownKeys.
+    /// Later additions must be preserved even if a future writer forgets to
+    /// update a migration list. This set never authorizes imports.
     /// WHY: .project-docs/decisions/2026-11-28-backup-keys-unknown-to-the-writer.md
-    static let keysAddedAfterUnlistedArchives: Set<String> = [
-        "hotkeys.googleSearchTextShortcut", "hotkeys.googleSearchVoiceShortcut", "hotkeys.googleSearchVoiceGesture",
-        SubtitleAudioTranslate.Choice.defaultsKey,
-        "sidekey.translation.textLanguages", "sidekey.translation.textPreviousTarget",
-        AgentProviderStore.key,
-        "agent.claude.disabledIntegrations", "agent.codex.disabledIntegrations", "agent.bypassMode",
+    private static let unlistedWriterKeys: Set<String> = [
+        "agent.claude.effort", "agent.claude.model", "agent.codex.effort", "agent.codex.model",
+        "agent.codex.serviceTier", "agent.native.webSearch", "agent.opencode.allowActions",
+        "agent.opencode.model", "com.sidekey.drop.autoStop.enabled", "com.sidekey.island.idleHideEnabled",
+        "com.sidekey.meetings.enabled", "com.sidekey.meetings.preferredLanguage",
+        "com.sidekey.nowplaying.enabled", "com.sidekey.volumeduck.enabled", "hotkeys.agentCloseCombo",
+        "hotkeys.agentCloseShortcut", "hotkeys.agentGestureKey", "hotkeys.agentTextKey",
+        "hotkeys.agentTextShortcut", "hotkeys.agentVoiceGesture", "hotkeys.agentVoiceKey",
+        "hotkeys.agentVoiceShortcut", "hotkeys.dropVoiceGesture", "hotkeys.dropVoiceShortcut",
+        "hotkeys.dropVoiceTapCombo", "hotkeys.hoverSlot1Shortcut", "hotkeys.hoverSlot2Shortcut",
+        "hotkeys.hoverSlot3Shortcut", "hotkeys.hoverSlot4Shortcut", "hotkeys.hoverSlot5Shortcut",
+        "hotkeys.meetingRecordShortcut", "hotkeys.screenshotArrowDefaultsVersion",
+        "hotkeys.screenshotArrows", "hotkeys.toolShortcuts.v1", "hotkeys.usefulLinksInsertCombo",
+        "hotkeys.usefulLinksInsertShortcut", "hotkeys.usefulLinksNextCombo",
+        "hotkeys.usefulLinksNextShortcut", "hotkeys.usefulLinksOpenCombo", "hotkeys.usefulLinksOpenShortcut",
+        "hotkeys.usefulLinksPreviousCombo", "hotkeys.usefulLinksPreviousShortcut",
+        "notifications.meetingReady.enabled", "notifications.sourceSounds", "planner.calendar.accounts.v1",
+        "planner.calendar.appleEnabled", "planner.calendar.hiddenFeeds", "sidekey.aiRouting.v1",
+        "sidekey.aiRouting.v1.unreadable", "sidekey.b2b.hover.layout", "sidekey.drop.replacements.v1",
+        "sidekey.dynamicIsland.preferredDisplayUUID", "sidekey.models.byokModel.deepgram",
+        "sidekey.models.byokModel.elevenLabs", "sidekey.models.byokModel.openAI",
+        "sidekey.models.byokModel.selfHosted", "sidekey.models.byokModel.soniox",
+        "sidekey.models.byokProvider", "sidekey.models.customLLMBaseURL", "sidekey.models.customLLMModel",
+        "sidekey.models.llmLevel", "sidekey.models.openRouterModel", "sidekey.models.selfHostedBaseURL",
+        "sidekey.models.selfHostedModel", "sidekey.models.transcriptionLevel",
+        "sidekey.preferences.agentEnabled", "sidekey.preferences.brightnessKeys",
+        "sidekey.preferences.googleEnabled", "sidekey.preferences.hideHelpers",
+        "sidekey.preferences.hideIslandHoverWidgets", "sidekey.preferences.meetingsEnabled",
+        "sidekey.preferences.selectedLanguage", "sidekey.preferences.selectedLanguageVariant",
+        "sidekey.preferences.targetLanguage", "sidekey.preferences.transcriptionMode",
+        "sidekey.preferences.vocabularyTerms", "sidekey.privacy.screenshotProtectionEnabled",
+        "sidekey.replace.terms", "sidekey.translation.original", "sidekey.translation.source",
+        "sidekey.translation.subtitleTarget", "sidekey.translation.textTarget",
     ]
+    static let keysAddedAfterUnlistedArchives = Set(entries.keys).subtracting(unlistedWriterKeys)
 
     static func restoreKeys(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,
                             preservingMissingKeys: Set<String>) -> [String] {

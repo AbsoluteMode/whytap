@@ -43,7 +43,7 @@ struct OnboardingDropSpeech {
     /// On this Mac after its model is in place.
     @discardableResult
     func useOnDevice() -> [AIFeature] {
-        use(.thisMac, model: OnDeviceSpeechModel.parakeetTdtV3.rawValue)
+        use(.thisMac, model: ModelRegistry.onDeviceSpeechModel)
     }
 
     /// The built-in provider's recommended live model, after its key was saved.
@@ -75,7 +75,7 @@ struct OnboardingDropSpeech {
 
     @discardableResult
     func chooseOnDevice() -> [AIFeature] {
-        choose(.thisMac, model: OnDeviceSpeechModel.parakeetTdtV3.rawValue)
+        choose(.thisMac, model: ModelRegistry.onDeviceSpeechModel)
     }
 
     /// The account the current Drop mode's speech row runs on now.
@@ -110,10 +110,75 @@ enum OnboardingFeatureAction: Equatable {
         return .toggle
     }
 
-    /// The Agent runs on a harness (Claude Code or Codex): without one, the
-    /// step opens Keys & models on Harness (`.agent` focuses that row).
-    // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-    static func agent(harness: CLIProviderID?) -> OnboardingFeatureAction {
-        harness == nil ? .addModel(.agent) : .toggle
+    /// A previous coding tool choice still needs explicit Agent model setup.
+    // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+    static func agent(activeProvider: CLIProviderID?) -> OnboardingFeatureAction {
+        activeProvider == .native ? .toggle : .addModel(.agent)
+    }
+}
+
+/// A user's explicit local speech choice can outlive the window and the
+/// process. Keep the pre-download routes on this Mac only. A newer speech
+/// choice in onboarding or Settings supersedes this one.
+/// WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
+@MainActor
+struct PendingOnboardingSpeech: Codable, Equatable {
+    static let key = "sidekey.onboarding.pendingLocalSpeech.v1"
+    private let id: UUID
+    private let routes: [FeatureRoute?]
+
+    init(models: APIAndModelsViewModel, defaults: UserDefaults?) {
+        id = UUID()
+        routes = SharedModelKind.speech.features.map(models.currentRoute(for:))
+        defaults?.set(try? JSONEncoder().encode(self), forKey: Self.key)
+    }
+
+    private static func read(_ defaults: UserDefaults) -> Self? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(Self.self, from: data)
+    }
+
+    static func resume(in defaults: UserDefaults?, models: APIAndModelsViewModel, supported: Bool) -> Self? {
+        guard let defaults, defaults.object(forKey: key) != nil else { return nil }
+        guard supported, let pending = read(defaults), pending.unchanged(in: models) else {
+            defaults.removeObject(forKey: key)
+            return nil
+        }
+        return pending
+    }
+
+    /// Closing the window ends the tour. A subsequent quit while the
+    /// download is running must still leave a resumable choice.
+    static func resumeAfterFinish(in defaults: UserDefaults, models: APIAndModelsViewModel? = nil,
+                                  controller: OnDeviceSpeechModelController? = nil,
+                                  supported: Bool = OnDeviceSpeechModelStore.isSupportedHost) {
+        guard defaults.object(forKey: key) != nil else { return }
+        let models = models ?? APIAndModelsViewModel()
+        guard let pending = resume(in: defaults, models: models, supported: supported) else { return }
+        Task { await pending.apply(in: defaults, models: models, controller: controller ?? .shared) }
+    }
+
+    private func unchanged(in models: APIAndModelsViewModel) -> Bool {
+        routes == SharedModelKind.speech.features.map(models.currentRoute(for:))
+    }
+
+    /// nil when superseded, false on a failed download or assignment.
+    func apply(in defaults: UserDefaults?, models: APIAndModelsViewModel,
+               controller: OnDeviceSpeechModelController,
+               wanted: @MainActor () -> Bool = { true }) async -> Bool? {
+        func current() -> Bool {
+            wanted() && (defaults.map { Self.read($0) == self } ?? true)
+        }
+        defer {
+            if let defaults, Self.read(defaults) == self { defaults.removeObject(forKey: Self.key) }
+        }
+        guard current() else { return nil }
+        if controller.status != .ready {
+            guard await controller.download(waitForPreparation: false) else { return current() ? false : nil }
+        }
+        guard current(), unchanged(in: models) else { return nil }
+        return await models.selectShared(model: ModelRegistry.onDeviceSpeechModel, account: .thisMac,
+                                         kind: .speech, replaceCustom: false,
+                                         stillWanted: { current() && unchanged(in: models) })
     }
 }

@@ -1,6 +1,6 @@
 import AppKit
+import Combine
 import SwiftUI
-import UserNotifications
 
 /// Owns the Settings `NSWindow`. Reuses the same window across activations —
 /// `show()` brings the existing window to front instead of constructing a
@@ -8,10 +8,35 @@ import UserNotifications
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let didStartVisit = Notification.Name("SettingsWindowController.didStartVisit")
+    private var activationObservation: AnyCancellable?
+    private var previousApp: NSRunningApplication?
+    private var returnObservation: AnyCancellable?
+    private var returningTo: NSRunningApplication?
+
+    /// A Drop hotkey can arrive between the close button and macOS
+    /// completing the activation. Only that handoff can supply a target.
+    var pendingDropRecipient: AutoPasteEngine.RememberedTarget? {
+        guard let app = returningTo, !app.isTerminated, !app.isHidden,
+              let name = app.localizedName, canFinishReturn else { return nil }
+        return .init(pid: app.processIdentifier, name: name)
+    }
+
+    private var canFinishReturn: Bool {
+        activationObservation == nil && Self.shouldReturnFocus(
+            isFrontmost: NSApp.isActive && NSWorkspace.shared.frontmostApplication == .current,
+            hasModalWindow: NSApp.modalWindow != nil,
+            windows: NSApp.windows.filter { $0 !== self.window }
+        )
+    }
+
+    private func endReturn() {
+        returningTo = nil
+        returnObservation = nil
+    }
+
     private let permissionsViewModel: PermissionsSettingsViewModel
     private let apiAndModelsViewModel: APIAndModelsViewModel
     let selection = SettingsWindowSelection()
-    private let agentModeViewModel: AgentModeViewModel
     private var toolboxDeps = ToolboxDeps()
     /// Deps threaded into the Other tab via `configureOtherDeps(...)`.
     /// Capability seeds are live getters so `SettingsOtherView` reads the
@@ -43,25 +68,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.apiAndModelsViewModel = apiAndModelsViewModel
         self.privacyPreferences = privacyPreferences ?? .shared
         self.screenshotProtectionChanged = screenshotProtectionChanged
-
-        let store = AgentProviderStore.shared
-        let agentModeViewModel = AgentModeViewModel(
-            store: store,
-            probe: { id in
-                switch id {
-                case .claude:
-                    return await ClaudeCodeProvider().probe()
-                case .codex:
-                    return await CodexProvider().probe()
-                case .opencode, .native:
-                    return await NativeAgentProvider().probe()
-                }
-            },
-            notify: { notice in
-                Self.postLocalNotification(for: notice)
-            }
-        )
-        self.agentModeViewModel = agentModeViewModel
 
         selection.notesControllerProvider = { notesControllerProvider() }
 
@@ -95,7 +101,18 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Bring the window forward and refresh the selected tab.
-    func show(tab: SettingsWindowTab = .apiAndModels, feature: AIFeature? = nil) {
+    func show(tab: SettingsWindowTab = .features, feature: AIFeature? = nil) {
+        endReturn()
+        rememberPreviousApp(NSWorkspace.shared.frontmostApplication)
+        if activationObservation == nil {
+            // Settings can stay open while the user works in a different app.
+            activationObservation = NSWorkspace.shared.notificationCenter
+                .publisher(for: NSWorkspace.didActivateApplicationNotification)
+                .sink { [weak self] notification in
+                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    self?.rememberPreviousApp(app)
+                }
+        }
         if window?.isVisible != true {
             NotificationCenter.default.post(name: Self.didStartVisit, object: self)
         }
@@ -107,10 +124,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             selection.select(tab)
         }
         if let window {
-            NSApp.activate(ignoringOtherApps: true)
+            // Notes can be consulted mid-dictation. Bring it forward
+            // without moving the caret until the user actually clicks it.
+            let keepFocus = tab == .notes && AppState.shared.phase.dropInFlight
+            if !keepFocus { NSApp.activate(ignoringOtherApps: true) }
             SidekeyWindowChrome.centerOnMainScreen(window)
             window.orderFrontRegardless()
-            window.makeKeyAndOrderFront(nil)
+            if !keepFocus { window.makeKeyAndOrderFront(nil) }
             SidekeyWindowChrome.centerOnMainScreen(window)
             SidekeyWindowChrome.centerOnMainScreenAfterNextLayout(window)
         }
@@ -121,6 +141,39 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         toolboxDeps.endToolSessions()
         // WHY: .project-docs/decisions/2026-11-27-settings-models-recompute-while-hidden.md
         apiAndModelsViewModel.setPresented(false)
+        activationObservation = nil
+        let target = previousApp
+        previousApp = nil
+        guard NSApp.isActive, let target else { return }
+
+        // WHY: docs/decisions/2026-12-24-settings-return-focus.md
+        returningTo = target
+        let center = NotificationCenter.default
+        returnObservation = center.publisher(for: NSApplication.didResignActiveNotification)
+            .merge(with: center.publisher(for: NSWindow.didBecomeKeyNotification))
+            .first()
+            .sink { [weak self] _ in self?.endReturn() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.returningTo == target else { return }
+            guard self.canFinishReturn, !target.isTerminated, !target.isHidden else {
+                self.endReturn()
+                return
+            }
+            NSApp.yieldActivation(to: target)
+            if !target.activate(options: []) { self.endReturn() }
+        }
+    }
+
+    private func rememberPreviousApp(_ app: NSRunningApplication?) {
+        guard let app, app != .current else { return }
+        previousApp = app
+    }
+
+    static func shouldReturnFocus(isFrontmost: Bool, hasModalWindow: Bool, windows: [NSWindow]) -> Bool {
+        isFrontmost && !hasModalWindow && !windows.contains { window in
+            guard window.isVisible, !window.isMiniaturized else { return false }
+            return window.isKeyWindow || (window.canBecomeKey && !window.styleMask.contains(.nonactivatingPanel))
+        }
     }
 
     func configure(toolboxDeps: ToolboxDeps) {
@@ -155,76 +208,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         selection.ensureNotesController()?.selectMeeting(id: id)
     }
 
-    private static func postLocalNotification(for notice: AgentConnectNotice) {
-        let content = UNMutableNotificationContent()
-        switch notice {
-        case .connected(let id):
-            content.title = "\(Self.label(id)) connected"
-            content.body = "Your agent is active. Right-Cmd to invoke."
-        case .notInstalled(let id):
-            content.title = "\(Self.label(id)) not found"
-            content.body = Self.installHint(id)
-        case .notLoggedIn(let id):
-            content.title = "\(Self.label(id)) not logged in"
-            content.body = Self.loginHint(id)
-        case .billing(let id):
-            content.title = "\(Self.label(id)) billing issue"
-            content.body = id == .claude
-                ? "Your Claude credit is exhausted. Top up or connect your own API key."
-                : "Your OpenAI credit is exhausted. Check your ChatGPT plan or API billing."
-        case .failed(let id, let message):
-            content.title = "\(Self.label(id)) connection failed"
-            content.body = message
-        }
-        let request = UNNotificationRequest(
-            identifier: "agent.connect.\(UUID().uuidString)",
-            content: content,
-            trigger: nil
-        )
-        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
-    }
-
-    private static func label(_ id: CLIProviderID) -> String {
-        switch id {
-        case .claude: return "Claude Code"
-        case .codex: return "Codex"
-        case .opencode: return "OpenCode"
-        case .native: return "Whytap Agent"
-        }
-    }
-
-    private static func installHint(_ id: CLIProviderID) -> String {
-        switch id {
-        case .claude:
-            return "Install Claude Code, sign in, then press Connect again. See docs.claude.com/claude-code."
-        case .codex:
-            return "Install Codex, run `codex login`, then press Connect again. See developers.openai.com/codex."
-        case .native:
-            return "Whytap Agent is included in the app. Choose a model in Keys & models."
-        case .opencode:
-            return "Install OpenCode, then turn on Agent in Settings → Features → Agent."
-        }
-    }
-
-    private static func loginHint(_ id: CLIProviderID) -> String {
-        switch id {
-        case .claude:
-            return "Open a terminal, run `claude`, log in, then press Connect again."
-        case .codex:
-            return "Open a terminal, run `codex login`, sign in, then press Connect again."
-        case .native:
-            return "Add the selected provider’s key in Settings → Keys & models, then connect."
-        case .opencode:
-            return "Add your OpenRouter key in Settings → Keys & models, then press Connect."
-        }
-    }
-
     private func makeRootView() -> SettingsWindowView {
         SettingsWindowView(
             permissionsViewModel: permissionsViewModel,
             apiAndModelsViewModel: apiAndModelsViewModel,
             selection: selection,
-            agentModeViewModel: agentModeViewModel,
             toolboxDeps: toolboxDeps,
             agentEnabled: agentEnabled,
             onAgentToggle: onAgentToggle,

@@ -176,6 +176,34 @@ final class CarbonHotkeyMonitorTests: XCTestCase {
         XCTAssertEqual(fireCount, 2)
     }
 
+    func testOpenEdgeDispatchesOncePerPressAndRearmsAfterRebuildingTheMonitor() throws {
+        let recorder = SeamRecorder()
+        var toggles = 0
+        let monitor = CarbonHotkeyMonitor(
+            keyCode: CarbonHotkeyMonitor.hKeyCode, modifiers: UInt32(optionKey),
+            hotKeyIDValue: CarbonHotkeyMonitor.openEdgeHotKeyID,
+            onHotkey: { toggles += 1 },
+            registerHotKey: recorder.register(slot: Self.fakeHotKeyRef),
+            unregisterHotKey: recorder.unregister(),
+            installHandler: recorder.install(slot: Self.fakeHandlerRef),
+            removeHandler: recorder.remove(),
+            dispatchOnMain: { $0() }
+        )
+        try monitor.start()
+        for _ in 0..<5 { monitor.handleHotKeyEvent() }
+        XCTAssertEqual(toggles, 1, "Holding Open Edge must not repeatedly toggle the fan")
+        monitor.handleHotKeyReleaseEvent()
+        monitor.handleHotKeyEvent()
+        monitor.handleHotKeyReleaseEvent()
+        XCTAssertEqual(toggles, 2, "Two separate presses can be immediate")
+        monitor.handleHotKeyEvent()
+        XCTAssertEqual(toggles, 3)
+        monitor.stop() // An outstanding release may be lost across sleep.
+        try monitor.start()
+        monitor.handleHotKeyEvent()
+        XCTAssertEqual(toggles, 4)
+    }
+
     func testHandleHotKeyReleaseEventDispatchesReleaseCallbackOnly() throws {
         let recorder = SeamRecorder()
         var pressCount = 0

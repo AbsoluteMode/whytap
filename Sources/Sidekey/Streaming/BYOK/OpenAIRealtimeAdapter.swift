@@ -187,6 +187,9 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
 /// fails the take.
 // WHY: .project-docs/decisions/2026-11-22-openai-speech-provider.md
 final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
+    private let commandInput = BYOKCommandInput()
+    var commandInputConfirmed: Bool { commandInput.confirmed }
+
     private let transport: StreamingTransporting
     private let dialect: OpenAIRealtimeDialect
     private let turns: OpenAIRealtimeTurns
@@ -310,8 +313,20 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
             if let delta = obj["delta"] as? String { deltas[item, default: ""] += delta }
             emitPartialLocked()
         case "conversation.item.input_audio_transcription.completed":
+            // A successful empty take releases the meeting's staged WAV.
+            // Require actual text or an explicit silence result. A server
+            // has one turn, so empty completion after words is ambiguous.
+            guard let transcript = obj["transcript"] as? String else {
+                failLocked(refusalCode)
+                return true
+            }
+            if dialect == .server, transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               !transcript.isEmpty || deltas.values.contains(where: { !$0.isEmpty }) {
+                failLocked(refusalCode)
+                return true
+            }
             place(item, after: nil)
-            completed[item] = (obj["transcript"] as? String) ?? ""
+            completed[item] = transcript
             // Push-to-talk has one turn: its completion is the take's end.
             if turns == .oneCommit { tailReached = true; endRequested = true }
             flushLocked()
@@ -396,6 +411,7 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
     private func finishIfDoneLocked() {
         guard !finished, endRequested, tailReached, flushed == order.count else { return }
         finished = true
+        commandInput.acknowledged()
         continuation?.yield(.done(finalParts.joined(separator: " ")))
         continuation?.finish()
     }
@@ -443,10 +459,12 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
 
     func sendAudio(_ pcm: Data) async {
         let upsampled = Self.upsample16kTo24k(pcm)
-        try? await send([
-            "type": "input_audio_buffer.append",
-            "audio": upsampled.base64EncodedString(),
-        ])
+        do {
+            try await send([
+                "type": "input_audio_buffer.append",
+                "audio": upsampled.base64EncodedString(),
+            ])
+        } catch { commandInput.lostAudio() }
     }
 
     /// Linear-interpolate mono PCM16 LE from 16 kHz to 24 kHz (3:2 ratio).
@@ -470,6 +488,7 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
     }
 
     func endInput() async {
+        commandInput.endRequested()
         lock.lock()
         endRequested = true
         lock.unlock()
@@ -486,6 +505,7 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
             // Log the event type only (no payload) on a failed commit so a
             // half-open socket is diagnosable; the session's stop watchdog
             // bounds the resulting receive-side wait.
+            commandInput.lostAudio()
             os_log("byok openai realtime endInput send failed", log: Self.log, type: .error)
             fail(BYOKStreamErrorCode.endOfStreamSendFailed)
         }

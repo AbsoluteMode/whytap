@@ -18,13 +18,27 @@ struct FillerTermsStore {
     private let defaults: UserDefaults
     // legacy key name kept across the Replace→Filler rename so saved lists survive
     private let key = "sidekey.replace.terms"
+    /// Terms cut only between pauses ("Завтра, короче, едем"), learned from
+    /// the user's own deletions. A list of its own, outside backup and sync:
+    /// a Mac or version that does not know it leaves the word in, instead of
+    /// cutting it inside sentences too.
+    // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+    private let betweenPausesKey = "sidekey.filler.betweenPauses.v1"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
-    func terms() -> [String] {
-        defaults.stringArray(forKey: key) ?? []
+    /// Every term, for the editors. What Drop cuts where: `everywhere` and
+    /// `betweenPauses`.
+    func terms() -> [String] { betweenPauses() + everywhere() }
+
+    func everywhere() -> [String] { defaults.stringArray(forKey: key) ?? [] }
+
+    func betweenPauses() -> [String] {
+        let whole = everywhere()
+        return (defaults.stringArray(forKey: betweenPausesKey) ?? [])
+            .filter { term in !whole.contains { $0.caseInsensitiveCompare(term) == .orderedSame } }
     }
 
     /// The editor's rules for one term against `current`. Pure: callers that
@@ -41,20 +55,21 @@ struct FillerTermsStore {
     }
 
     @discardableResult
-    func add(_ raw: String) -> AddResult {
+    func add(_ raw: String, betweenPauses: Bool = false) -> AddResult {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        var current = terms()
-        let result = Self.validate(trimmed, against: current)
+        let result = Self.validate(trimmed, against: terms())
         guard result == .added else { return result }
-        current.append(trimmed)
-        defaults.set(current, forKey: key)
+        if betweenPauses { defaults.set(self.betweenPauses() + [trimmed], forKey: betweenPausesKey) }
+        else { defaults.set(everywhere() + [trimmed], forKey: key) }
         NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
         return .added
     }
 
     func remove(_ term: String) {
-        let next = terms().filter { $0.caseInsensitiveCompare(term) != .orderedSame }
-        defaults.set(next, forKey: key)
+        let other = { (saved: String) in saved.caseInsensitiveCompare(term) != .orderedSame }
+        let pauses = betweenPauses()
+        defaults.set(everywhere().filter(other), forKey: key)
+        if !pauses.isEmpty { defaults.set(pauses.filter(other), forKey: betweenPausesKey) }
         NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
     }
 }

@@ -9,6 +9,7 @@ enum FeatureVideo: String, CaseIterable {
     case agent
     case meetings
     case googleSearch = "google-search"
+    case edit
     case dropAutoStop = "drop-auto-stop"
     case screenshotProtection = "screen-protect"
     case autoHide = "auto-hide"
@@ -42,19 +43,20 @@ enum FeatureVideo: String, CaseIterable {
         case .agent: return "Agent"
         case .meetings: return "Meeting Notes"
         case .googleSearch: return "Google search"
+        case .edit: return "Edit"
         case .dropAutoStop: return "Stop Drop automatically"
         case .screenshotProtection: return "Screenshot protection"
-        case .autoHide: return "Auto-hide island"
+        case .autoHide: return "Dim edge light when idle"
         case .dropFast: return "Drop"
         case .screenshot: return "Shot"
         case .translate: return "Translate"
         case .subtitles: return "Subtitles"
         case .notify: return "Notify"
-        case .monitor: return "Monitor"
-        case .layoutSwitch: return "Switch"
+        case .monitor: return "Dash"
+        case .layoutSwitch: return "Type Helper"
         case .history: return "History"
         case .display: return "Display"
-        case .todo: return "To-do"
+        case .todo: return HoverToolRegistry.info(for: .tasks).title
         case .calendar: return "Calendar"
         case .caseVault: return "Case"
         case .hover: return "Hover"
@@ -69,6 +71,7 @@ enum FeatureVideo: String, CaseIterable {
         case .agent: return 10
         case .meetings: return 10
         case .googleSearch: return 6
+        case .edit: return 15.58
         case .dropAutoStop: return 6
         case .screenshotProtection: return 6
         case .autoHide: return 4
@@ -85,6 +88,15 @@ enum FeatureVideo: String, CaseIterable {
         case .calendar: return 4
         case .caseVault: return 26
         case .hover: return 4.1
+        }
+    }
+
+    /// These bundled demos walk through removed controls. Retain the resource
+    /// identifiers for existing release notes and replace the clips in place.
+    var showsRetiredControls: Bool {
+        switch self {
+        case .hover, .autoHide, .screenshotProtection: true
+        default: false
         }
     }
 
@@ -112,7 +124,7 @@ struct FeatureVideoButton: View {
     @State private var presented = false
 
     var body: some View {
-        if let url = video.url(in: bundle) {
+        if !video.showsRetiredControls, let url = video.url(in: bundle) {
             Button { presented.toggle() } label: {
                 Image(systemName: "play.circle")
                     .font(.system(size: 17, weight: .regular))

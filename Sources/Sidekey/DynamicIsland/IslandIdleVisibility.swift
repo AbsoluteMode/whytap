@@ -67,8 +67,6 @@ struct IslandIdleBlockers: Equatable {
     /// hides it well before the idle timeout, but holding `.active` while it is
     /// up guarantees idle-hide never races it away early.
     var justUpdatedVisible: Bool
-    /// B9 — Now Playing strip active (`nowPlaying != nil`).
-    var nowPlayingActive: Bool
     /// B11 — Right ⌘/⌥ held right now (`rightCommandHeld || rightOptionHeld`).
     var rightModifierHeld: Bool
     /// B12 — Programmatic hover expansion via ⌥N (`programmaticHoverExpansion`).
@@ -87,7 +85,6 @@ struct IslandIdleBlockers: Equatable {
             || meetingRecordingActive
             || updateAvailable
             || justUpdatedVisible
-            || nowPlayingActive
             || rightModifierHeld
             || programmaticHoverExpansion
             || notificationActive

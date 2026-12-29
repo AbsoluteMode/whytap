@@ -91,6 +91,26 @@ final class StreamingFinishGateTests: XCTestCase {
         XCTAssertEqual(reason, .maxTail)
     }
 
+    func testBufferCrossingStopDoesNotSpendTheWordTailBudget() {
+        var gate = StreamingFinishGate()
+        _ = gate.observe(level: 0.02, durationMs: 200)
+        gate.beginFinish()
+        // The first 93 ms block ends just 6 ms after Stop. At the fifth
+        // callback a 400 ms ending still has 22 ms to go.
+        for elapsed in [6.0, 99, 192, 285, 378] {
+            XCTAssertNil(gate.observe(level: 0.5, durationMs: 93, elapsedSinceReleaseMs: elapsed))
+        }
+        XCTAssertEqual(gate.observe(level: 0.3, durationMs: 93, elapsedSinceReleaseMs: 471), .maxTail)
+    }
+
+    func testCapStillRequiresSamplesAndDoesNotDelayNormalSilence() {
+        var gate = StreamingFinishGate()
+        _ = gate.observe(level: 0.02, durationMs: 200)
+        gate.beginFinish()
+        XCTAssertNil(gate.observe(level: 0.4, durationMs: 20, elapsedSinceReleaseMs: 470))
+        XCTAssertEqual(gate.observe(level: 0.02, durationMs: 140, elapsedSinceReleaseMs: 520), .silence)
+    }
+
     /// Constant ambient noise for the whole session: the floor estimate
     /// equals the noise level, so post-release the same level reads as
     /// "no speech" and the gate fires .silence (NOT .maxTail) — adaptive

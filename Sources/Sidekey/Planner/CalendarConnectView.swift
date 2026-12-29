@@ -149,7 +149,7 @@ struct CalendarConnectView: View {
                 Text(provider.integrationTitle).font(.system(size: 13, weight: .semibold))
                 Text(provider.permissionSummary).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
                 if provider != .apple {
-                    TextField("Account name (optional)", text: $label).textFieldStyle(.roundedBorder)
+                    TextField("Account name (optional)", text: $label)
                         .modifier(CalendarHoverFieldFeedback()).disabled(working)
                     Text("Connects your calendar only. No Whytap account or app sign-in.")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.76))
@@ -161,10 +161,10 @@ struct CalendarConnectView: View {
                         if showSetup {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("For source builds using your own provider registration.").font(.system(size: 11))
-                                TextField("OAuth client ID", text: $clientID).textFieldStyle(.roundedBorder)
+                                TextField("OAuth client ID", text: $clientID)
                                     .modifier(CalendarHoverFieldFeedback()).disabled(working)
                                 if provider == .google {
-                                    SecureField("Desktop client secret", text: $clientSecret).textFieldStyle(.roundedBorder)
+                                    SecureField("Desktop client secret", text: $clientSecret)
                                         .modifier(CalendarHoverFieldFeedback()).disabled(working)
                                 }
                                 Text(setupText).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)

@@ -145,7 +145,7 @@ final class ClipboardWatcherTests: XCTestCase {
 
     // MARK: - Suppression
 
-    func testPollSkipsCaptureWhenSuppressionFlagIsSet() throws {
+    func testPollSkipsCaptureWhenSuppressionFlagIsSet() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
@@ -153,16 +153,20 @@ final class ClipboardWatcherTests: XCTestCase {
         let suppression = ClipboardSuppression()
         suppression.setSuppressed(true)
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 1_000) }
+            clock: { Date(timeIntervalSince1970: 1_000) },
+            pasteboard: input
         )
         watcher.handleChange(
             snapshot: .init(text: "should be ignored", tiffData: nil, pngData: nil, fileURLs: []),
             changeCount: 1
         )
+        await watcher.waitForPendingWrites()
 
         let entries = try store.latestClipboardEntries(limit: 10)
         XCTAssertTrue(entries.isEmpty, "suppression flag must block capture")
@@ -172,16 +176,19 @@ final class ClipboardWatcherTests: XCTestCase {
     /// another owner still holds suppression must not let the watcher record
     /// that owner's writes; once the last hold is released, a real copy is
     /// recorded again.
-    func testAnotherOwnerReleasingItsHoldDoesNotLiftSuppression() throws {
+    func testAnotherOwnerReleasingItsHoldDoesNotLiftSuppression() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
         let store = try makeStore()
         let suppression = ClipboardSuppression()
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 1_000) }
+            clock: { Date(timeIntervalSince1970: 1_000) },
+            pasteboard: input
         )
         suppression.setSuppressed(true)      // selection fallback's Cmd+C dance
         suppression.setSuppressed(true)      // a Drop restore starts...
@@ -190,6 +197,7 @@ final class ClipboardWatcherTests: XCTestCase {
             snapshot: .init(text: "synthetic copy", tiffData: nil, pngData: nil, fileURLs: []),
             changeCount: 1
         )
+        await watcher.waitForPendingWrites()
         XCTAssertTrue(try store.latestClipboardEntries(limit: 10).isEmpty,
                       "the dance's own write stays out of history while its hold is held")
         suppression.setSuppressed(false)     // the dance releases its hold
@@ -199,6 +207,7 @@ final class ClipboardWatcherTests: XCTestCase {
             snapshot: .init(text: "user copy", tiffData: nil, pngData: nil, fileURLs: []),
             changeCount: 2
         )
+        await watcher.waitForPendingWrites()
         XCTAssertEqual(try store.latestClipboardEntries(limit: 10).count, 1)
         suppression.setSuppressed(true)
         XCTAssertTrue(suppression.isSuppressed, "a release without a hold never goes negative")
@@ -212,7 +221,7 @@ final class ClipboardWatcherTests: XCTestCase {
     /// itself (write + restore) that landed entirely between two poll
     /// ticks; without the threshold those bumps would be classified as
     /// fresh user copies and inserted as Sidekey artifacts.
-    func testHandleChangeSkipsWhenChangeCountAtOrBelowSuppressionThreshold() throws {
+    func testHandleChangeSkipsWhenChangeCountAtOrBelowSuppressionThreshold() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
@@ -225,11 +234,14 @@ final class ClipboardWatcherTests: XCTestCase {
         suppression.setSuppressed(false)
         suppression.suppressThrough(changeCount: 5)
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 1_000) }
+            clock: { Date(timeIntervalSince1970: 1_000) },
+            pasteboard: input
         )
         // The first poll after drop sees changeCount = 5 (the restored
         // snapshot bumped it twice from baseline). Must NOT insert.
@@ -237,6 +249,7 @@ final class ClipboardWatcherTests: XCTestCase {
             snapshot: .init(text: "user-original-clipboard", tiffData: nil, pngData: nil, fileURLs: []),
             changeCount: 5
         )
+        await watcher.waitForPendingWrites()
 
         XCTAssertTrue(
             try store.latestClipboardEntries(limit: 10).isEmpty,
@@ -247,7 +260,7 @@ final class ClipboardWatcherTests: XCTestCase {
     /// Once the user does a genuine copy AFTER the threshold, the
     /// watcher must resume capture. Threshold = 5 → user copy bumps
     /// changeCount to 6 → must classify and insert.
-    func testHandleChangeCapturesWhenChangeCountExceedsSuppressionThreshold() throws {
+    func testHandleChangeCapturesWhenChangeCountExceedsSuppressionThreshold() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
@@ -256,16 +269,20 @@ final class ClipboardWatcherTests: XCTestCase {
         suppression.setSuppressed(false)
         suppression.suppressThrough(changeCount: 5)
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 1_000) }
+            clock: { Date(timeIntervalSince1970: 1_000) },
+            pasteboard: input
         )
         watcher.handleChange(
             snapshot: .init(text: "real user copy", tiffData: nil, pngData: nil, fileURLs: []),
             changeCount: 6
         )
+        await watcher.waitForPendingWrites()
 
         let entries = try store.latestClipboardEntries(limit: 10)
         XCTAssertEqual(entries.count, 1, "post-threshold copies must be recorded")
@@ -300,7 +317,7 @@ final class ClipboardWatcherTests: XCTestCase {
     /// While the suppression flag is set, the watcher must skip
     /// regardless of the threshold. Flag wins — threshold is a
     /// secondary guard for the post-flag-clearing race window.
-    func testFlagOverridesThresholdWhenBothPresent() throws {
+    func testFlagOverridesThresholdWhenBothPresent() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
@@ -310,38 +327,46 @@ final class ClipboardWatcherTests: XCTestCase {
         // threshold left at default (-1) — flag must still suppress.
         XCTAssertEqual(suppression.skipThroughChangeCount, -1)
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 1_000) }
+            clock: { Date(timeIntervalSince1970: 1_000) },
+            pasteboard: input
         )
         watcher.handleChange(
             snapshot: .init(text: "ignored", tiffData: nil, pngData: nil, fileURLs: []),
             changeCount: 9_999
         )
+        await watcher.waitForPendingWrites()
         XCTAssertTrue(try store.latestClipboardEntries(limit: 10).isEmpty)
     }
 
     // MARK: - Insert flow
 
-    func testHandleChangeInsertsTextEntry() throws {
+    func testHandleChangeInsertsTextEntry() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
         let store = try makeStore()
         let suppression = ClipboardSuppression()
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 2_000) }
+            clock: { Date(timeIntervalSince1970: 2_000) },
+            pasteboard: input
         )
         watcher.handleChange(
             snapshot: .init(text: "captured", tiffData: nil, pngData: nil, fileURLs: []),
             changeCount: 1
         )
+        await watcher.waitForPendingWrites()
 
         let entries = try store.latestClipboardEntries(limit: 10)
         XCTAssertEqual(entries.count, 1)
@@ -352,18 +377,21 @@ final class ClipboardWatcherTests: XCTestCase {
         XCTAssertEqual(s, "captured")
     }
 
-    func testHandleChangeDeduplicatesSameChangeCount() throws {
+    func testHandleChangeDeduplicatesSameChangeCount() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
         let store = try makeStore()
         let suppression = ClipboardSuppression()
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 3_000) }
+            clock: { Date(timeIntervalSince1970: 3_000) },
+            pasteboard: input
         )
         let snapshot = ClipboardWatcher.PasteboardSnapshotInput(
             text: "once",
@@ -374,30 +402,35 @@ final class ClipboardWatcherTests: XCTestCase {
         watcher.handleChange(snapshot: snapshot, changeCount: 7)
         watcher.handleChange(snapshot: snapshot, changeCount: 7)
         watcher.handleChange(snapshot: snapshot, changeCount: 7)
+        await watcher.waitForPendingWrites()
 
         let entries = try store.latestClipboardEntries(limit: 10)
         XCTAssertEqual(entries.count, 1, "same changeCount must not produce duplicates")
     }
 
-    func testHandleChangeInsertsImageEntry() throws {
+    func testHandleChangeInsertsImageEntry() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
         let store = try makeStore()
         let suppression = ClipboardSuppression()
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 4_000) }
+            clock: { Date(timeIntervalSince1970: 4_000) },
+            pasteboard: input
         )
-        let pngBytes = ClipboardWatcherTests.makeSimplePNG()
+        let pngBytes = try Self.makeWidePNG()
         watcher.handleChange(
             snapshot: .init(text: nil, tiffData: nil, pngData: pngBytes, fileURLs: []),
             changeCount: 1
         )
 
+        await watcher.waitForPendingWrites()
         let entries = try store.latestClipboardEntries(limit: 10)
         XCTAssertEqual(entries.count, 1)
         guard case .image(let payload) = entries.first?.payload else {
@@ -405,30 +438,91 @@ final class ClipboardWatcherTests: XCTestCase {
             return
         }
         XCTAssertEqual(payload.fileExtension, "png")
-        XCTAssertFalse(payload.thumbnailData.isEmpty)
-
-        let sidecar = payload.sidecarURL(in: assetsDir)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: sidecar.path))
+        try Self.checkWideThumbnail(payload.thumbnailData, original: pngBytes)
+        XCTAssertEqual(try Data(contentsOf: payload.sidecarURL(in: assetsDir)), pngBytes)
     }
 
-    func testHandleChangeInsertsFileURLsEntry() throws {
+    func testThumbnailDecodeFailureKeepsOnlyTheSidecar() async throws {
+        let assetsDir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: assetsDir) }
+        let store = try makeStore()
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
+        let watcher = ClipboardWatcher(store: store, assetsDirectory: assetsDir, suppression: ClipboardSuppression(), pasteboard: input)
+        let invalid = Data(repeating: 0x41, count: 8192)
+        watcher.handleChange(
+            snapshot: .init(text: nil, tiffData: nil, pngData: invalid, fileURLs: []),
+            changeCount: 123_456
+        )
+        await watcher.waitForPendingWrites()
+
+        guard case .image(let image) = try store.latestClipboardEntries(limit: 1).first?.payload else {
+            return XCTFail("Expected the original to remain available")
+        }
+        XCTAssertTrue(image.thumbnailData.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: image.sidecarURL(in: assetsDir)), invalid)
+    }
+
+    func testThumbnailPreservesAspectRatioOffMain() async throws {
+        let original = try Self.makeWidePNG()
+        let thumbnail = await Task.detached {
+            XCTAssertFalse(Thread.isMainThread)
+            return ClipboardWatcher.makeThumbnail(from: original)
+        }.value
+        try Self.checkWideThumbnail(XCTUnwrap(thumbnail), original: original)
+    }
+
+    func testStopDrainsMixedCopiesInOrderAndPrunesEvictedImage() throws {
+        let assetsDir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: assetsDir) }
+        let store = try makeStore()
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
+        let watcher = ClipboardWatcher(
+            store: store, assetsDirectory: assetsDir, suppression: ClipboardSuppression(),
+            clock: { Date(timeIntervalSince1970: 4_000) }, maxEntries: 2, pasteboard: input
+        )
+        let file = assetsDir.appendingPathComponent("file.txt")
+        watcher.handleChange(
+            snapshot: .init(text: nil, tiffData: nil, pngData: try Self.makeWidePNG(), fileURLs: []),
+            changeCount: 123_456
+        )
+        watcher.handleChange(
+            snapshot: .init(text: "next", tiffData: nil, pngData: nil, fileURLs: []), changeCount: 123_457
+        )
+        watcher.handleChange(
+            snapshot: .init(text: nil, tiffData: nil, pngData: nil, fileURLs: [file]), changeCount: 123_458
+        )
+        watcher.stop()
+
+        let rows = try store.latestClipboardEntries(limit: 10)
+        XCTAssertEqual(rows.map(\.payload), [.fileURLs([file]), .text("next")])
+        XCTAssertEqual(rows.map(\.id), [3, 2])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: assetsDir.path), [])
+    }
+
+    func testHandleChangeInsertsFileURLsEntry() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
         let store = try makeStore()
         let suppression = ClipboardSuppression()
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
-            clock: { Date(timeIntervalSince1970: 5_000) }
+            clock: { Date(timeIntervalSince1970: 5_000) },
+            pasteboard: input
         )
         let urls = [URL(fileURLWithPath: "/tmp/a.txt"), URL(fileURLWithPath: "/tmp/b.txt")]
         watcher.handleChange(
             snapshot: .init(text: nil, tiffData: nil, pngData: nil, fileURLs: urls),
             changeCount: 1
         )
+        await watcher.waitForPendingWrites()
 
         let entries = try store.latestClipboardEntries(limit: 10)
         XCTAssertEqual(entries.count, 1)
@@ -439,23 +533,27 @@ final class ClipboardWatcherTests: XCTestCase {
         XCTAssertEqual(returned, urls)
     }
 
-    func testHandleChangeEnforcesCapAfterInsert() throws {
+    func testHandleChangeEnforcesCapAfterInsert() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
 
         let store = try makeStore()
         let suppression = ClipboardSuppression()
 
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: suppression,
             clock: { Date() },
-            maxEntries: 2
+            maxEntries: 2,
+            pasteboard: input
         )
         watcher.handleChange(snapshot: .init(text: "a", tiffData: nil, pngData: nil, fileURLs: []), changeCount: 1)
         watcher.handleChange(snapshot: .init(text: "b", tiffData: nil, pngData: nil, fileURLs: []), changeCount: 2)
         watcher.handleChange(snapshot: .init(text: "c", tiffData: nil, pngData: nil, fileURLs: []), changeCount: 3)
+        await watcher.waitForPendingWrites()
 
         let entries = try store.latestClipboardEntries(limit: 10)
         XCTAssertEqual(entries.count, 2, "max=2 cap must evict oldest")
@@ -503,15 +601,18 @@ final class ClipboardWatcherTests: XCTestCase {
 
     /// Concealed, transient, both and auto-generated changes write no row
     /// and no image sidecar, whatever their payload.
-    func testHandleChangeStoresNothingForMarkedChanges() throws {
+    func testHandleChangeStoresNothingForMarkedChanges() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
         let store = try makeStore()
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: ClipboardSuppression(),
-            clock: { Date(timeIntervalSince1970: 6_000) }
+            clock: { Date(timeIntervalSince1970: 6_000) },
+            pasteboard: input
         )
         var changeCount = 100
         for markers in Self.markerSets {
@@ -520,6 +621,7 @@ final class ClipboardWatcherTests: XCTestCase {
                 watcher.handleChange(snapshot: Self.marked(payload, markers), changeCount: changeCount)
             }
         }
+        await watcher.waitForPendingWrites()
 
         XCTAssertTrue(try store.latestClipboardEntries(limit: 100).isEmpty)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: assetsDir.path), [])
@@ -527,26 +629,31 @@ final class ClipboardWatcherTests: XCTestCase {
 
     /// A skipped change still counts as seen: replaying it does not record
     /// its payload, while the next ordinary copy is recorded.
-    func testMarkedChangeAdvancesLastSeenChangeCount() throws {
+    func testMarkedChangeAdvancesLastSeenChangeCount() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
         let store = try makeStore()
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: ClipboardSuppression(),
-            clock: { Date(timeIntervalSince1970: 7_000) }
+            clock: { Date(timeIntervalSince1970: 7_000) },
+            pasteboard: input
         )
         let secret = ClipboardWatcher.PasteboardSnapshotInput(text: "secret", tiffData: nil, pngData: nil, fileURLs: [])
 
         watcher.handleChange(snapshot: Self.marked(secret, [.concealed]), changeCount: 41)
         watcher.handleChange(snapshot: secret, changeCount: 41)
+        await watcher.waitForPendingWrites()
         XCTAssertTrue(try store.latestClipboardEntries(limit: 10).isEmpty)
 
         watcher.handleChange(
             snapshot: .init(text: "ordinary", tiffData: nil, pngData: nil, fileURLs: []),
             changeCount: 42
         )
+        await watcher.waitForPendingWrites()
         let entries = try store.latestClipboardEntries(limit: 10)
         XCTAssertEqual(entries.count, 1)
         guard case .text(let s) = entries.first?.payload else {
@@ -562,6 +669,22 @@ final class ClipboardWatcherTests: XCTestCase {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         try body(board)
+    }
+
+    func testReadSnapshotSkipsPromisedTIFFWhenPNGIsAlreadyPresent() {
+        withBoard { board in
+            let source = LazySource()
+            let item = NSPasteboardItem()
+            let png = Self.makeSimplePNG()
+            item.setData(png, forType: .png)
+            item.setDataProvider(source, forTypes: [.tiff])
+            board.clearContents()
+            board.writeObjects([item])
+            let snapshot = ClipboardWatcher.readSnapshot(from: board)
+            XCTAssertEqual(snapshot.pngData, png)
+            XCTAssertNil(snapshot.tiffData)
+            XCTAssertFalse(source.requestedTypes.contains(.tiff))
+        }
     }
 
     func testReadSnapshotReportsMarkersWithoutReadingThePayload() {
@@ -602,15 +725,18 @@ final class ClipboardWatcherTests: XCTestCase {
         }
     }
 
-    func testUnmarkedTextImageAndFileCopiesAreRecordedFromThePasteboard() throws {
+    func testUnmarkedTextImageAndFileCopiesAreRecordedFromThePasteboard() async throws {
         let assetsDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: assetsDir) }
         let store = try makeStore()
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
         let watcher = ClipboardWatcher(
             store: store,
             assetsDirectory: assetsDir,
             suppression: ClipboardSuppression(),
-            clock: { Date(timeIntervalSince1970: 8_000) }
+            clock: { Date(timeIntervalSince1970: 8_000) },
+            pasteboard: input
         )
         let fileURL = assetsDir.appendingPathComponent("report.pdf")
         let writes: [(NSPasteboard) -> Void] = [
@@ -620,7 +746,7 @@ final class ClipboardWatcherTests: XCTestCase {
         ]
         var changeCount = 200
         for write in writes {
-            try withBoard { board in
+            withBoard { board in
                 board.clearContents()
                 write(board)
                 let snapshot = ClipboardWatcher.readSnapshot(from: board)
@@ -629,6 +755,7 @@ final class ClipboardWatcherTests: XCTestCase {
                 watcher.handleChange(snapshot: snapshot, changeCount: changeCount)
             }
         }
+        await watcher.waitForPendingWrites()
 
         let payloads = try store.latestClipboardEntries(limit: 10).map(\.payload)
         XCTAssertEqual(payloads.count, 3)
@@ -787,6 +914,76 @@ final class ClipboardWatcherTests: XCTestCase {
         }
     }
 
+    func testBusyWriterDefersReadingTheNextCopyWithoutBlockingPoll() async throws {
+        let assetsDir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: assetsDir) }
+        let store = try makeStore()
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let release = DispatchSemaphore(value: 0)
+        let started = DispatchSemaphore(value: 0)
+        let watcher = ClipboardWatcher(
+            store: store, assetsDirectory: assetsDir, suppression: ClipboardSuppression(),
+            pasteboard: board,
+            thumbnail: { bytes in
+                XCTAssertFalse(Thread.isMainThread)
+                started.signal()
+                XCTAssertEqual(release.wait(timeout: .now() + 3), .success)
+                return ClipboardWatcher.makeThumbnail(from: bytes)
+            }
+        )
+        board.clearContents()
+        watcher.handleChange(
+            snapshot: .init(text: nil, tiffData: nil, pngData: Self.makeSimplePNG(), fileURLs: []),
+            changeCount: board.changeCount
+        )
+        XCTAssertEqual(started.wait(timeout: .now() + 3), .success)
+        board.clearContents()
+        board.setString("new copy", forType: .string)
+        watcher.poll()
+        XCTAssertFalse(watcher.isReadingPasteboard)
+        release.signal()
+        await watcher.waitForPendingWrites()
+
+        watcher.poll()
+        await waitForRead(watcher)
+        await watcher.waitForPendingWrites()
+        XCTAssertEqual(try texts(in: store), ["new copy"])
+        XCTAssertEqual(try store.latestClipboardEntries(limit: 10).count, 2)
+    }
+
+    func testStopDropsAnOutstandingReadWithoutWaitingForTheOwner() async throws {
+        let assetsDir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: assetsDir) }
+        let store = try makeStore()
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let release = DispatchSemaphore(value: 0)
+        let watcher = ClipboardWatcher(
+            store: store, assetsDirectory: assetsDir, suppression: ClipboardSuppression(),
+            pasteboard: board,
+            readSnapshot: { _ in
+                XCTAssertEqual(release.wait(timeout: .now() + 3), .success)
+                return .init(text: "stale copy", tiffData: nil, pngData: nil, fileURLs: [])
+            }
+        )
+        board.clearContents()
+        watcher.poll()
+        XCTAssertTrue(watcher.isReadingPasteboard)
+        await watcher.waitForPendingWrites()
+        watcher.stop()
+        release.signal()
+        await waitForRead(watcher)
+        await watcher.waitForPendingWrites()
+        XCTAssertTrue(try store.latestClipboardEntries(limit: 10).isEmpty)
+    }
+
+    private func waitForRead(_ watcher: ClipboardWatcher) async {
+        let deadline = Date().addingTimeInterval(3)
+        while watcher.isReadingPasteboard && Date() < deadline { await Task.yield() }
+        XCTAssertFalse(watcher.isReadingPasteboard)
+    }
+
     /// The clipboard changed while the first copy was being read: that
     /// read is dropped whole and the next poll records the newer copy.
     func testPollDropsAReadThatTheNextCopyOvertook() throws {
@@ -928,6 +1125,27 @@ final class ClipboardWatcherTests: XCTestCase {
 
     // MARK: - Helpers
 
+    private static func makeWidePNG() throws -> Data {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 860, height: 240, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        for x in 0..<860 {
+            context.setFillColor(red: CGFloat(x % 13) / 12, green: CGFloat(x % 17) / 16, blue: 0.5, alpha: 1)
+            context.fill(CGRect(x: x, y: 0, width: 1, height: 240))
+        }
+        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    }
+
+    private static func checkWideThumbnail(_ data: Data, original: Data) throws {
+        XCTAssertTrue(data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]))
+        XCTAssertLessThan(data.count, original.count / 2)
+        let image = try XCTUnwrap(NSBitmapImageRep(data: data))
+        XCTAssertEqual(image.pixelsWide, 128)
+        XCTAssertEqual(Double(image.pixelsHigh), 128 * 240 / 860.0, accuracy: 1)
+    }
+
     /// Generates a 1×1 PNG using NSImage / NSBitmapImageRep so the
     /// thumbnail generator and CGImageSource have something legal to
     /// parse. Pure-Swift Data-of-bytes won't pass NSImage(data:) when
@@ -946,5 +1164,73 @@ final class ClipboardWatcherTests: XCTestCase {
             return Data()
         }
         return png
+    }
+}
+
+extension ClipboardWatcherTests {
+    func test4KImageAndNewerCopyKeepOrderAndOnlyTheSidecarContainsTheOriginal() async throws {
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
+        let assets = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: assets) }
+        let store = try makeStore()
+        let watcher = ClipboardWatcher(store: store, assetsDirectory: assets, suppression: ClipboardSuppression(),
+                                       clock: { Date(timeIntervalSince1970: 1) }, pasteboard: input)
+        let image = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 3840, pixelsHigh: 2160, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 3840 * 4, bitsPerPixel: 32
+        ))
+        memset(try XCTUnwrap(image.bitmapData), 0x77, image.bytesPerRow * image.pixelsHigh)
+        let data = try XCTUnwrap(image.representation(using: .tiff, properties: [:]))
+        let generation = input.changeCount + 1
+        watcher.handleChange(snapshot: .init(text: nil, tiffData: data, pngData: nil, fileURLs: []), changeCount: generation)
+        watcher.handleChange(snapshot: .init(text: "next", tiffData: nil, pngData: nil, fileURLs: []), changeCount: generation + 1)
+        await watcher.waitForPendingWrites()
+        let entries = try store.latestClipboardEntries(limit: 2)
+        XCTAssertEqual(entries.first?.payload, .text("next"))
+        guard case .image(let payload) = entries.last?.payload else { return XCTFail("expected image") }
+        XCTAssertLessThan(payload.thumbnailData.count, 128 * 1024)
+        let thumbnail = try XCTUnwrap(NSBitmapImageRep(data: payload.thumbnailData))
+        XCTAssertEqual(thumbnail.pixelsWide, 128)
+        XCTAssertEqual(thumbnail.pixelsHigh, 72)
+        XCTAssertEqual(try Data(contentsOf: payload.sidecarURL(in: assets)), data)
+    }
+
+    func testBadImageNeverFallsBackToEmbeddingItsOriginalBytes() async throws {
+        let input = NSPasteboard.withUniqueName()
+        defer { input.releaseGlobally() }
+        let assets = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: assets) }
+        let store = try makeStore()
+        let watcher = ClipboardWatcher(store: store, assetsDirectory: assets,
+                                       suppression: ClipboardSuppression(), pasteboard: input,
+                                       thumbnail: { _ in nil })
+        let data = try Self.makeWidePNG()
+        watcher.handleChange(snapshot: .init(text: nil, tiffData: nil, pngData: data, fileURLs: []),
+                             changeCount: input.changeCount + 1)
+        await watcher.waitForPendingWrites()
+        guard case .image(let payload) = try store.latestClipboardEntries(limit: 1).first?.payload
+        else { return XCTFail("expected image with original sidecar") }
+        XCTAssertTrue(payload.thumbnailData.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: payload.sidecarURL(in: assets)), data)
+    }
+
+    func testPNGDoesNotMaterializeAnUnneededTIFF() {
+        withBoard { board in
+            let provider = LazySource()
+            let item = NSPasteboardItem()
+            let png = Self.makeSimplePNG()
+            item.setString("fallback", forType: .string)
+            item.setData(png, forType: .png)
+            item.setDataProvider(provider, forTypes: [.tiff])
+            board.clearContents()
+            XCTAssertTrue(board.writeObjects([item]))
+            let snapshot = ClipboardWatcher.readSnapshot(from: board)
+            XCTAssertEqual(snapshot.text, "fallback")
+            XCTAssertEqual(ClipboardWatcher.classify(snapshot), .image(png, "png"))
+            XCTAssertNil(snapshot.tiffData)
+            XCTAssertFalse(provider.requestedTypes.contains(.tiff))
+        }
     }
 }

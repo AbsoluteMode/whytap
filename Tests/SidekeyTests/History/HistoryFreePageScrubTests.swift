@@ -230,6 +230,96 @@ final class HistoryFreePageScrubTests: XCTestCase {
         XCTAssertEqual(Set(texts.prefix(20)), Set((0..<20).map { "during \($0)" }))
     }
 
+    /// The scrub holds the store queue until the caller has submitted both
+    /// pastes. A synchronous insert would hit the timeout inside the scrub.
+    @MainActor
+    func testDropEnqueuesDuringScrubAndQuitDrainsBeforeReopening() throws {
+        let path = makeTempDir().appendingPathComponent("history.sqlite").path
+        let store = try SQLiteHistoryStore(path: path)
+        var timestamp = date(100)
+        let recorder = DropHistoryRecorder(store: store, clock: { timestamp })
+        let entered = DispatchSemaphore(value: 0)
+        let submitted = DispatchSemaphore(value: 0)
+        let finished = expectation(description: "scrub completed")
+        DispatchQueue.global(qos: .utility).async {
+            defer { finished.fulfill() }
+            do {
+                let outcome = try store.scrubFreePagesIfNeeded { _ in
+                    entered.signal()
+                    XCTAssertEqual(submitted.wait(timeout: .now() + 3), .success)
+                    return .max
+                }
+                guard case .scrubbed = outcome else { return XCTFail("scrub skipped") }
+            } catch { XCTFail("scrub failed") }
+        }
+        XCTAssertEqual(entered.wait(timeout: .now() + 3), .success)
+        recorder.recordDelivery(pasted: true, rawTranscript: "first", formattedText: "First.", targetApp: "Editor")
+        timestamp = date(101)
+        recorder.recordDelivery(pasted: true, rawTranscript: "second", formattedText: "Second.", targetApp: nil)
+        timestamp = date(102)
+        submitted.signal()
+
+        store.waitForPendingDropWrites()
+        let reopened = try SQLiteHistoryStore(path: path)
+        let rows = try reopened.latestDropEntries(limit: 10)
+        XCTAssertEqual(rows.map(\.id), [2, 1])
+        XCTAssertEqual(rows.map(\.createdAt), [date(101), date(100)])
+        XCTAssertEqual(rows.map(\.rawTranscript), ["second", "first"])
+        XCTAssertEqual(rows.map(\.formattedText), ["Second.", "First."])
+        XCTAssertEqual(rows.map(\.targetApp), [nil, "Editor"])
+        XCTAssertEqual(try reopened.scrubFreePagesIfNeeded(), .alreadyScrubbed)
+        wait(for: [finished], timeout: 3)
+    }
+
+    func testFailedDropWithoutRetryCommitsBeforeReturning() throws {
+        let path = makeTempDir().appendingPathComponent("history.sqlite").path
+        let store = try SQLiteHistoryStore(path: path)
+        let reader = try SQLiteHistoryStore(path: path)
+        let entered = DispatchSemaphore(value: 0)
+        let requested = DispatchSemaphore(value: 0)
+        let returned = DispatchSemaphore(value: 0)
+        let recorder = DropHistoryRecorder(store: store, clock: {
+            requested.signal()
+            return Date(timeIntervalSince1970: 100)
+        })
+        let finished = expectation(description: "scrub completed")
+        DispatchQueue.global(qos: .utility).async {
+            defer { finished.fulfill() }
+            do {
+                _ = try store.scrubFreePagesIfNeeded { _ in
+                    entered.signal()
+                    XCTAssertEqual(requested.wait(timeout: .now() + 3), .success)
+                    // While SQLite is held, only a successful delivery could
+                    // return. Start the deadline at the recorder's clock read.
+                    XCTAssertEqual(returned.wait(timeout: .now() + .milliseconds(100)), .timedOut)
+                    return .max
+                }
+            } catch { XCTFail("scrub failed") }
+        }
+        XCTAssertEqual(entered.wait(timeout: .now() + 3), .success)
+        recorder.recordDelivery(pasted: false, rawTranscript: "raw", formattedText: "Only copy", targetApp: nil)
+        returned.signal()
+        // Independent connection, no implicit drain through the writer's queue.
+        XCTAssertEqual(try reader.latestDropEntries(limit: 10).map(\.formattedText), ["Only copy"])
+        wait(for: [finished], timeout: 3)
+    }
+
+    func testImmediateHistoryEditAndTrimmingFollowSubmittedDrops() throws {
+        let store = try SQLiteHistoryStore(path: ":memory:")
+        let recorder = DropHistoryRecorder(store: store, clock: { Date(timeIntervalSince1970: 200) })
+        recorder.recordDelivery(pasted: true, rawTranscript: "one", formattedText: "One", targetApp: nil)
+        XCTAssertEqual(try store.latestDropEntries(limit: 1).first?.formattedText, "One")
+        recorder.recordDelivery(pasted: true, rawTranscript: "two", formattedText: "Two", targetApp: nil)
+        let id = try XCTUnwrap(recorder.recordID(rawTranscript: "edit", formattedText: "Edited", targetApp: nil))
+        XCTAssertEqual(id, 3)
+        recorder.recordDelivery(pasted: true, rawTranscript: "three", formattedText: "Three", targetApp: nil)
+        XCTAssertEqual(try store.dropEntries(limit: 1, startingWith: id).first?.formattedText, "Edited")
+        XCTAssertEqual(try store.latestDropEntries(limit: 4).map(\.formattedText), ["Three", "Edited", "Two", "One"])
+        recorder.recordDelivery(pasted: true, rawTranscript: "four", formattedText: "Four", targetApp: nil)
+        try store.enforceDropCap(maxRows: 0)
+        XCTAssertTrue(try store.latestDropEntries(limit: 10).isEmpty)
+    }
+
     // MARK: - Helpers
 
     private final class Report: @unchecked Sendable {

@@ -6,6 +6,8 @@ struct IslandCaseConnectedApps: View {
     let registrations: [CaseAppRegistration]
     let onOpenAccess: (UUID) -> Void
     let onConnect: () -> Void
+    var onAllow: (() -> Void)? = nil
+    var justAllowed = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -24,22 +26,40 @@ struct IslandCaseConnectedApps: View {
                     }
                 }
             }
+            if let onAllow, !registrations.isEmpty {
+                Button(action: onAllow) {
+                    Label(justAllowed ? "Added" : "Allow", systemImage: justAllowed ? "checkmark" : "key.horizontal.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .caseActionInk()
+                        .padding(.horizontal, 9)
+                        .frame(height: 28)
+                        .foregroundStyle(justAllowed ? Color.green : Color(red: 0.60, green: 0.81, blue: 1))
+                        .background(Capsule().fill(justAllowed ? Color.green.opacity(0.13) : Color.blue.opacity(0.17)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(CaseAccessButtonStyle())
+                .fixedSize()
+                .modifier(IslandCasePinAction(action: .allow, perform: onAllow))
+                .help("Allow agents to use selected keys without asking")
+                .accessibilityIdentifier("case.allow.open")
+            }
             Button(action: onConnect) {
                 Label("Connect", systemImage: "plus")
                     .font(.system(size: 10.5, weight: .semibold))
+                    .caseActionInk()
                     .padding(.horizontal, 9)
                     .frame(height: 28)
                     .background(Capsule().fill(.white.opacity(0.10)))
                     .contentShape(Capsule())
             }
-            .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+            .buttonStyle(CaseAccessButtonStyle())
             .foregroundStyle(.white.opacity(0.92))
             .fixedSize()
             .modifier(IslandCasePinAction(action: .connect, perform: onConnect))
             .help("Connect an agent and choose its access")
             .accessibilityIdentifier("case.access.open")
         }
-        .frame(height: 30)
+        .frame(height: IslandCaseVaultStyle.accessHeight)
     }
 
     /// Only external clients use bundled artwork. Whytap draws its ring at the slot size.
@@ -89,9 +109,9 @@ private struct CaseConnectedAppButton: View {
 
     var body: some View {
         Button(action: action) {
-            CaseConnectedAppIcon(app: app, isHighlighted: active, isFocused: focused && isEnabled)
+            CaseConnectedAppIcon(app: app, isHighlighted: hovering && isEnabled, isFocused: focused && isEnabled)
         }
-        .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+        .buttonStyle(CaseAccessButtonStyle())
         .focused($focused)
         .modifier(IslandCasePinAction(action: .access(app.id), perform: action))
         .onHover { hovering = $0 }
@@ -109,16 +129,14 @@ struct CaseConnectedAppIcon: View {
     let app: CaseAppRegistration
     let isHighlighted: Bool
     var isFocused = false
-    private var active: Bool { isHighlighted }
+    private var active: Bool { isHighlighted || isFocused }
     private var accent: Color { IslandCaseConnectedApps.highlight(for: app.identity).color }
 
     var body: some View {
             CaseAppBrandIcon(identity: app.identity, size: 18, color: active ? accent : .white.opacity(0.88))
                 .foregroundStyle(active ? accent : .white.opacity(0.88))
+                .caseActionInk()
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(active ? accent.opacity(0.15) : .clear))
-                .overlay(Circle().strokeBorder(isFocused ? accent : .clear, lineWidth: 1))
-                .shadow(color: active ? accent.opacity(0.45) : .clear, radius: 4)
                 .contentShape(Rectangle())
     }
 

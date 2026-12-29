@@ -1239,19 +1239,22 @@ outgoing action separately, including its destination and content.
 
 ### Agent confirmation in the island — 2026-12-13
 
-Use a 90 pt card with two rows. The top row shows the real app icon
-when available, a short English label such as “Action in Discord” and
-a disclosure chevron when there are details. The second row has two
-equal buttons, Deny and Allow. Reserve outlines for keyboard focus.
-Commands, file changes and destructive operations keep explicit names.
-Use the same English controls for every request language.
+Use independent glass surfaces for the question and each action. A thin
+neutral highlight follows the light. Keep destructive action text a soft
+rose. Show a stronger rim for keyboard focus. Increase contrast and Reduce
+Transparency use an opaque dark surface. Keep hit targets still on hover,
+press and shortcut feedback. Disabled controls stay quiet.
 
-Click the top row to see the recipient, draft and other details below the buttons.
-Only the body scrolls. Keep links inert and commands and changes in a
-monospaced font. Deny works immediately. Allow waits half a second.
-Both buttons and the top row have hover, press and keyboard focus states.
-Holding Option replaces Deny and Allow with ⌥N and ⌥Y in place. Both
-shortcuts work while another app has focus.
+Keep the real app icon, a short English label and a disclosure chevron when
+details exist. A narrow answer uses a 90 pt card with equal Deny and Allow
+buttons beneath its heading. With room to spare, put the two shortcuts next
+to the heading. The check and cross appear on hover and stay visible for
+custom keys. Modifier keycaps light as their keys go down.
+
+Click the heading to review the recipient, draft or command. Only the
+details scroll. Keep links inert and use a monospaced font for commands and
+changes. Deny works immediately. Allow waits half a second. Neither
+expansion nor holding a modifier moves the actions.
 
 In Live, the rim moves when voice approval is ready and acknowledges the
 choice on the card itself. Reduce Motion keeps it still. Outside Live,
@@ -1476,7 +1479,7 @@ feature, add an account or disconnect an existing one.
 - A backup operation, staged restore or pending backup maintenance also blocks
   new calendar connection changes, with a reason above the cards and inline after an attempted connection.
   Why: restored account metadata must not overwrite a newly connected account.
-- Disconnect uses a native confirmation alert and keeps original provider events.
+- Disconnect uses the shared confirmation sheet and keeps original provider events.
   Corrupt connection metadata stays preserved with a visible error. Long labels
   and permission/error text wrap. Why: recovery must not silently discard accounts.
 - Scoped Integrations buttons/links share full-area hover,
@@ -1613,8 +1616,8 @@ with an agent. The picker explains plugin installation before approval.
 Connecting shows the restart step and a sample request with the key name
 when the selected scope includes it. Done returns to the same project.
 
-The project deletion question shows the project name and key count. The grey
-⌥N button cancels and the red ⌥Y button confirms. Only the current visible
+The project deletion question shows the project name and key count.
+Cancel and Delete show their current shortcuts. Only the current visible
 question in the focused window accepts these shortcuts. Agent and Case
 approval prompts retain their own shortcuts.
 
@@ -1894,13 +1897,13 @@ Agent action prompts keep their own review and choices.
   decisions. Colors are a reading aid. Arrows step through case-sensitive
   identifier matches in the received text. An occurrence does not establish
   runtime access. The viewer never looks up referenced files.
-- Separate the keys from three rows with a single hairline. Order the rows
+- Give the keys and each decision a separate glass surface. Order the rows
   Allow once (⌥Y), Allow all project keys (⌥A) and Deny (⌥N). The second
   action is available only when temporary access is supported. Give each
-  action a leading symbol and a right-aligned shortcut. Holding Option
-  highlights the available modifier hints. Case takes shortcut priority
+  action a leading symbol and the current right-aligned shortcut. The
+  shortcuts in this section are defaults. Holding a modifier lights its keycap. Case takes shortcut priority
   over simultaneous Agent actions. Escape never answers key-use prompts.
-- Show a directly editable number with its unit “min” in the temporary row.
+- Show the editable number and its unit “min” in a separate surface beside the temporary action.
   Selecting the number or its border edits only the duration. Only the action
   or ⌥A grants timed access. The default is 15 minutes, range 1–240.
 - Invalid/empty drafts remain editable, show warning text color and disable the

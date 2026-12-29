@@ -73,6 +73,18 @@ final class AgentReviewCardTests: XCTestCase {
         XCTAssertTrue(summary.details.contains("1234.56"))
     }
 
+    func testActualEdgeWidthUsesSingleRowUntilTheKeysOrTitleNeedMoreRoom() {
+        let keys = ConfirmationShortcuts.defaults.accept.contents
+        let standard = ConfirmationKeyLabel.width(keys)
+        let long = ConfirmationKeyLabel.width([.text(HotkeyGlyph.command), .text(HotkeyGlyph.control),
+                                                .text(HotkeyGlyph.shift), .text(HotkeyGlyph.option), .text("Forward Delete")])
+        let title = AgentReviewSummary(chat).label
+        XCTAssertTrue(AgentReviewCard.fitsInline(title: title, width: EdgeAnchor.answerWidth, choiceWidth: standard))
+        XCTAssertFalse(AgentReviewCard.fitsInline(title: title, width: EdgeAnchor.answerWidth, choiceWidth: long))
+        XCTAssertFalse(AgentReviewCard.fitsInline(title: String(repeating: title, count: 4),
+                                                  width: EdgeAnchor.answerWidth, choiceWidth: standard))
+    }
+
     func testApprovalHitAreasAndDisclosureStayInsideTheCard() async throws {
         let long = PermissionPrompt(id: "long", toolName: chat.toolName, summary: chat.summary,
             inputJSON: chat.inputJSON.replacingOccurrences(of: "Буду", with: String(repeating: "Много текста. ", count: 90)))
@@ -132,7 +144,8 @@ final class AgentReviewCardTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(550))
             try await layout()
             let size = host.fittingSize
-            XCTAssertEqual(size.height, 90, accuracy: 1)
+            let inline = width >= 291
+            XCTAssertEqual(size.height, inline ? 38 : 90, accuracy: 1)
             // Switching to a spoken card must remove both first-mouse targets,
             // including when the user releases the voice key to read it.
             keys.spokenRequestID = prompt.id
@@ -141,7 +154,7 @@ final class AgentReviewCardTests: XCTestCase {
             XCTAssertNil(bridge.targetFrame(approve, in: window))
             XCTAssertNil(bridge.targetFrame(cancel, in: window))
             XCTAssertNotNil(bridge.targetFrame(details, in: window))
-            XCTAssertEqual(host.fittingSize, size)
+            XCTAssertEqual(host.fittingSize, CGSize(width: width, height: 90))
             try capture("spoken")
             keys.voiceRequestID = nil
             try await layout()
@@ -151,14 +164,23 @@ final class AgentReviewCardTests: XCTestCase {
             try await layout()
             let allowFrame = try XCTUnwrap(bridge.targetFrame(approve, in: window))
             let denyFrame = try XCTUnwrap(bridge.targetFrame(cancel, in: window))
-            XCTAssertGreaterThan(allowFrame.minX, denyFrame.maxX)
             XCTAssertEqual(allowFrame.midY, denyFrame.midY, accuracy: 1)
             let header = try XCTUnwrap(bridge.targetFrame(details, in: window))
-            XCTAssertGreaterThan(header.minY, allowFrame.maxY)
-            XCTAssertEqual(header.minX, denyFrame.minX, accuracy: 1)
-            XCTAssertEqual(header.maxX, allowFrame.maxX, accuracy: 1)
             XCTAssertEqual(allowFrame.width, denyFrame.width, accuracy: 1)
-            XCTAssertGreaterThanOrEqual(denyFrame.width, 110)
+            if inline {
+                XCTAssertEqual(header.midY, allowFrame.midY, accuracy: 1)
+                XCTAssertEqual(header.minX, 0, accuracy: 1)
+                XCTAssertEqual(allowFrame.minX - header.maxX, 7, accuracy: 1)
+                XCTAssertEqual(denyFrame.minX - allowFrame.maxX, 7, accuracy: 1)
+                XCTAssertEqual(denyFrame.maxX, width, accuracy: 1)
+                XCTAssertGreaterThanOrEqual(denyFrame.width, 56)
+            } else {
+                XCTAssertGreaterThan(allowFrame.minX, denyFrame.maxX)
+                XCTAssertGreaterThan(header.minY, allowFrame.maxY)
+                XCTAssertEqual(header.minX, denyFrame.minX, accuracy: 1)
+                XCTAssertEqual(header.maxX, allowFrame.maxX, accuracy: 1)
+                XCTAssertGreaterThanOrEqual(denyFrame.width, 110)
+            }
             try capture("collapsed")
             flags = .option
             try await layout()

@@ -60,8 +60,8 @@ struct AdaptiveQuestionCopy: Equatable {
 /// The question or its result in one line: the words stand out, the rest is quiet.
 private struct AdaptiveChipTitle: View {
     let copy: AdaptiveQuestionCopy
-    @ObservedObject var press = AdaptiveChipPress()
     let saved: Bool
+    var limit: Int = 32
 
     var body: some View {
         // A question mark stands right behind the last word.
@@ -74,7 +74,7 @@ private struct AdaptiveChipTitle: View {
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.white.opacity(0.6))
                 }
-                Text((saved ? "" : "“") + AdaptiveQuestionCopy.short(word, limit: copy.words.count > 1 ? 17 : 32)
+                Text((saved ? "" : "“") + AdaptiveQuestionCopy.short(word, limit: copy.words.count > 1 ? min(limit, 17) : limit)
                     + (saved ? "" : "”") + (joined && index == copy.words.count - 1 ? "?" : ""))
                     .fontWeight(.semibold)
                     .foregroundStyle(.white)
@@ -119,6 +119,16 @@ struct AdaptiveQuestionChip: View {
     var onHold: (Bool) -> Void = { _ in }
     var onAnswersFrame: (CGRect) -> Void = { _ in }
 
+    private var wordLimit: Int {
+        let shortcuts = hotkeys.confirmations
+        let longest = max(ConfirmationKeyLabel.width(shortcuts.accept.contents),
+                          ConfirmationKeyLabel.width(shortcuts.decline.contents))
+        if copy.saved.isEmpty { return 12 }
+        if longest > 85 { return copy.words.count > 1 ? 10 : 19 }
+        if longest > 56 { return copy.words.count > 1 ? 14 : 26 }
+        return 32
+    }
+
     @State private var remaining: CGFloat = 1
     @State private var pointed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -135,7 +145,7 @@ struct AdaptiveQuestionChip: View {
                                                endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 6))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    AdaptiveChipTitle(copy: copy, saved: false)
+                    AdaptiveChipTitle(copy: copy, saved: false, limit: wordLimit)
                     if copy.after.contains("Filler") || copy.saved.isEmpty {
                         Text(copy.caption).font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.white.opacity(0.82)).lineLimit(1)

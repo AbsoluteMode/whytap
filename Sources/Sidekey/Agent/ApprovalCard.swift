@@ -159,7 +159,7 @@ struct ApprovalChoices: View {
                                              selected: selected == allow, optionHeld: optionHeld)
                     }
                 }
-                .frame(width: destructive ? nil : named ? max(146, width + 90) : width)
+                .frame(width: destructive ? nil : named ? max(146, min(156, width + 90)) : width)
                 .buttonStyle(ConfirmationButtonStyle(selected: selected == allow, destructive: allow && destructive))
                 .accessibilityLabel(title)
                 .accessibilityHint(keys.map(\.spokenName).joined(separator: " "))

@@ -102,7 +102,7 @@ struct AgentReviewCard: View {
     let prompt: PermissionPrompt
     @ObservedObject var keys: AgentApprovalKeys
     @ObservedObject private var hotkeys = HotkeyPreferences.shared
-    @State private var availableWidth: CGFloat = 0
+    @State private var availableWidth = EdgeAnchor.answerWidth
     let feedback: ApprovalFeedback.Frame?
     let maxHeight: CGFloat
     @Environment(\.islandAnswerHitBridge) private var bridge
@@ -117,27 +117,37 @@ struct AgentReviewCard: View {
         static let header: CGFloat = 34
         static let button: CGFloat = 32
         static let gap: CGFloat = 6
-        static let top: CGFloat = 8
-        static let inset: CGFloat = 10
-        static let bottom: CGFloat = 14
-        static let controls = top + header + gap + button + inset
+        static let compact: CGFloat = 38
+        static let regular: CGFloat = 90
+        static let disclosureInset: CGFloat = 8
+        static let horizontalGap: CGFloat = 7
     }
 
     private var voice: Bool { feedback?.voice ?? (keys.voiceRequestID == prompt.id && keys.prompt == prompt) }
     private var spoken: Bool { feedback?.voice ?? (keys.spokenRequestID == prompt.id) }
     private var active: Bool { keys.prompt == prompt && feedback == nil }
-    private var limit: CGFloat { max(1, min(300, maxHeight - Layout.controls - Layout.bottom)) }
+    /// The Edge answer slot is normally 292 pt. Keep the three lenses
+    /// together whenever the title can be read in full on two lines.
+    static func fitsInline(title: String, width: CGFloat, choiceWidth: CGFloat) -> Bool {
+        let labelWidth = width - 2 * (choiceWidth + Layout.horizontalGap) - 68
+        guard labelWidth >= 86 else { return false }
+        let font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        let bounds = (title as NSString).boundingRect(
+            with: NSSize(width: labelWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+        return ceil(bounds.height) <= Layout.header
+    }
 
     var body: some View {
         let ticket = keys.presentation
         let summary = AgentReviewSummary(prompt)
         let width = max(ConfirmationKeyLabel.width(hotkeys.confirmations.accept.contents),
                         ConfirmationKeyLabel.width(hotkeys.confirmations.decline.contents))
-        let inline = !spoken && availableWidth >= max(340, 200 + 2 * width)
-        VStack(spacing: inline || spoken ? 0 : Layout.gap) {
-            HStack(alignment: .top, spacing: 7) {
+        let inline = !spoken && Self.fitsInline(title: summary.label, width: availableWidth, choiceWidth: width)
+        VStack(spacing: Layout.gap) {
+            HStack(alignment: .top, spacing: Layout.horizontalGap) {
                 VStack(alignment: .leading, spacing: 0) {
-                    heading(summary, ticket)
+                    heading(summary, ticket, inline: inline)
                     if spoken {
                         HStack(spacing: 7) {
                             if voice {
@@ -161,10 +171,6 @@ struct AgentReviewCard: View {
                         .frame(height: Layout.button)
                         .padding(.top, Layout.gap)
                     }
-                    if expanded, !summary.details.isEmpty, inline || spoken {
-                        Divider().padding(.horizontal, 14).padding(.vertical, 6)
-                        details(summary)
-                    }
                 }
                 .padding(.vertical, spoken ? 9 : inline ? 2 : 7)
                 .confirmationSurface(radius: 19)
@@ -185,13 +191,14 @@ struct AgentReviewCard: View {
                     decision(false, ticket, compact: false)
                     decision(true, ticket, compact: false)
                 }
-                // Keep the two first-click targets still when the user
-                // opens a command in the narrow answer slot.
-                if expanded, !summary.details.isEmpty {
-                    details(summary)
-                        .padding(.vertical, 4)
-                        .confirmationSurface(radius: 16)
-                }
+            }
+            // Keep all first-click targets still. Commands and messages
+            // always get the full slot, including on a compact card.
+            if expanded, !summary.details.isEmpty {
+                let controls = inline ? Layout.compact : Layout.regular
+                details(summary, limit: max(1, maxHeight - controls - Layout.gap - Layout.disclosureInset))
+                    .padding(.vertical, Layout.disclosureInset / 2)
+                    .confirmationSurface(radius: 16)
             }
         }
         .padding(.vertical, spoken || inline ? 0 : 2)
@@ -202,7 +209,7 @@ struct AgentReviewCard: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: expanded)
     }
 
-    private func details(_ summary: AgentReviewSummary) -> some View {
+    private func details(_ summary: AgentReviewSummary, limit: CGFloat) -> some View {
         ScrollView(.vertical) {
             // Neither links nor Markdown from a tool are interactive.
             Text(verbatim: summary.details)
@@ -232,15 +239,15 @@ struct AgentReviewCard: View {
         } else { button }
     }
 
-    @ViewBuilder private func heading(_ summary: AgentReviewSummary, _ ticket: UUID) -> some View {
-        let label = HStack(spacing: 7) {
+    @ViewBuilder private func heading(_ summary: AgentReviewSummary, _ ticket: UUID, inline: Bool) -> some View {
+        let label = HStack(spacing: inline ? 5 : 7) {
             if let icon {
                 Image(nsImage: icon).resizable().scaledToFit()
-                    .frame(width: 27, height: 27)
+                    .frame(width: inline ? 22 : 27, height: inline ? 22 : 27)
                     .accessibilityHidden(true)
             }
             Text(verbatim: spoken ? summary.spokenLabel(for: prompt) : summary.label)
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.system(size: inline ? 12.5 : 13.5, weight: .medium))
                 .lineLimit(2)
                 .minimumScaleFactor(0.9)
                 .multilineTextAlignment(.leading)
@@ -250,11 +257,11 @@ struct AgentReviewCard: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.7))
                     .rotationEffect(.degrees(expanded ? 180 : 0))
-                    .frame(width: 22)
+                    .frame(width: inline ? 14 : 22)
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, inline ? 10 : 12)
         .frame(height: Layout.header)
         .contentShape(Rectangle())
         if summary.details.isEmpty {
@@ -282,7 +289,7 @@ struct AgentReviewCard: View {
         let button = Button(action: action) {
             if compact {
                 ConfirmationKeyLabel(affirmative: allow, keys: shortcut,
-                                     selected: feedback?.allow == allow, height: 38)
+                                     selected: feedback?.allow == allow, height: Layout.compact)
             } else if ConfirmationKeyLabel.width(shortcut) > 84 {
                 ConfirmationKeyLabel(affirmative: allow, keys: shortcut,
                                      selected: feedback?.allow == allow, height: Layout.button)

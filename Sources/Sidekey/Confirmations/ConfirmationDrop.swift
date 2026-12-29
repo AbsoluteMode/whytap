@@ -107,14 +107,20 @@ private struct ConfirmationModifierHint: View {
 
     var body: some View {
         let held = enabled && !HotkeyRecordingCapture.isActive ? flags : []
-        var hint = HotkeyHintView(contents: contents, style: embedded ? .answerChip : .answer)
+        var hint = HotkeyHintView(contents: IslandHoverHotkeyHint.compactKeys(contents), style: embedded ? .answerChip : .answer)
         hint.highlightedCaps = selected ? contents : Self.highlighted(held, forceOption: enabled && forcedOption)
         hint.highlightColor = Color(white: 0.97)
-        return hint
-            .fixedSize()
-            .onAppear { flags = Self.modifiers }
-            .onReceive(Self.changes) { flags = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: hint.highlightedCaps)
+        return Group {
+            if contents.count > 1 && !selected && enabled {
+                hint
+                    .onAppear { flags = Self.modifiers }
+                    .onReceive(Self.changes) { flags = $0 }
+            } else {
+                hint
+            }
+        }
+        .fixedSize()
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: hint.highlightedCaps)
     }
 
     static func highlighted(_ flags: NSEvent.ModifierFlags, forceOption: Bool) -> [KeycapContent] {
@@ -217,7 +223,7 @@ struct ConfirmationKeyLabel: View {
 
     static func width(_ contents: [KeycapContent]) -> CGFloat {
         var width: CGFloat = 0
-        for key in contents {
+        for key in IslandHoverHotkeyHint.compactKeys(contents) {
             var capWidth: CGFloat = 18
             if case let .text(text) = key {
                 let font = NSFont.systemFont(ofSize: 13.5, weight: .semibold)

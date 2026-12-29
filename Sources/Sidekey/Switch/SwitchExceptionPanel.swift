@@ -162,6 +162,15 @@ final class SwitchExceptionPanel: NSPanel {
                 }
                 .store(in: &cancellables)
         }
+        // A longer binding can move the keycaps to a second line.
+        // Remeasure the visible card without starting its deadline again.
+        HotkeyPreferences.shared.$confirmations.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.isVisible, let suggestion = self.controller.suggestion else { return }
+                self.show(suggestion: suggestion, confirmed: nil)
+            }
+            .store(in: &cancellables)
         controller.$suggestion
             .combineLatest(controller.$confirmed)
             .receive(on: DispatchQueue.main)

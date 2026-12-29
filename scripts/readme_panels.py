@@ -57,17 +57,6 @@ DEFS = """
 
 # One 48-point copperplate drawing per subject, centred on the origin.
 ICONS = {
-    "setup": """
-<g class="ink" transform="rotate(-9)">
-  <path class="paper" d="M-20-12-7-17 7-11 20-16V12L7 17-7 11-20 16Z"/>
-  <path class="wash" d="M-7-17 7-11V17L-7 11Z"/>
-  <path stroke="none" fill="url(#hatch)" d="M-20 8-7 2V11L-20 16ZM7 9 20 4V12L7 17Z"/>
-  <path class="violet" stroke-dasharray="1.5 3.2" stroke-width="1.65"
-        d="M-15 3C-15-8-6-7-4-1S7 8 12-2"/>
-  <circle cx="-15" cy="3" r="2" class="paper"/>
-  <path class="wash" d="M12-2Q5-9 5-13A7 7 0 1 1 19-13Q19-9 12-2Z"/>
-  <circle cx="12" cy="-13" r="2.7" class="violet paper"/>
-</g>""",
     "agent-control": """
 <g class="ink" transform="rotate(37)">
   <path d="M-6-7V-19Q-4-22-2-19V-7M6-7V-19Q4-22 2-19V-7" class="wash"/>
@@ -139,22 +128,9 @@ def ink_link(x, baseline, caption, width, size=18):
 </g>'''
 
 
-def trail():
-    # One dot per screen, following a single continuous path.
-    points = ((0, 2), (48, -9), (96, 0), (144, 10), (192, 3), (240, -5))
-    path = "M0 2C15-5 30-9 48-9S79-6 96 0S127 10 144 10S176 8 192 3S224-5 240-5"
-    nodes = ''.join(f'<circle cx="{x}" cy="{y}" r="3.7" class="paper"/>'
-                    for x, y in points)
-    return f"""<g transform="translate(312 32)" class="ink violet">
-  <path stroke-dasharray="1.6 4" d="{path}"/>
-  {nodes}<circle cx="240" cy="-5" r="1.8" fill="var(--accent)" stroke="none"/>
-</g>"""
-
-
 def bar(key, title, detail, compact):
     w, h = (284, 60) if compact else (678, 64)
     x = 60 if compact else 78
-    art = trail() if key == "setup" and not compact else ""
     text = (label(x, 26, title, 15.5, "title") + label(x, 44, detail, 12.5) if compact else
             label(x, 38, title, 17, "title") + label(w-21, 37, detail, 14, align="end"))
     return svg(w, h, f"""{DEFS}
@@ -164,7 +140,7 @@ def bar(key, title, detail, compact):
     <rect x="-30" y="-28" width="90" height="56" fill="var(--accent)" opacity=".14"/></g>
   <g transform="scale({.8 if compact else 1})">{ICONS[key]}</g>
 </g>
-{text}{art}""")
+{text}""")
 
 
 def emit(name, content, directory=ROOT / ART):

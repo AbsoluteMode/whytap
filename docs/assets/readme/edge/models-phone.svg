@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="315" height="477" viewBox="0 0 315 477" id="dark">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+       --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
+       --title:#1f2328;--body:#555e6d}
+  @media (prefers-color-scheme:dark) {
+    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}
+  }
+  .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .violet {stroke:var(--accent)}
+  .wash {fill:var(--wash)}
+  .paper {fill:var(--bg)}
+  .title {fill:var(--title);font-weight:600;letter-spacing:-.35px}
+  .note {fill:var(--body);letter-spacing:-.1px}
+</style>
+<style>svg:target {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}</style>
+<rect class="paper" x=".5" y=".5" width="314" height="476" stroke="var(--line)" rx="14"/>
+<style>
+  .strong {fill:var(--ink);font-weight:600}
+  .mode {fill:var(--ink);letter-spacing:-.15px;font-weight:500}
+</style>
+<text x="20" y="34" text-anchor="start" font-size="17" class="title">What you need</text>
+<text x="212" y="33" text-anchor="middle" font-size="13" class="strong">Speech</text>
+<text x="272" y="33" text-anchor="middle" font-size="13" class="strong">LLM</text>
+<path stroke="var(--line)" d="M20 52h275"/>
+<text x="20" y="74" text-anchor="start" font-size="13.5" class="mode">Drop Fast</text>
+<g transform="translate(212 69)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path d="M267 69h10" class="ink" opacity=".45"/>
+<path stroke="var(--line)" d="M20 86h275"/>
+<text x="20" y="108" text-anchor="start" font-size="13.5" class="mode">Meeting transcripts</text>
+<g transform="translate(212 103)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path d="M267 103h10" class="ink" opacity=".45"/>
+<path stroke="var(--line)" d="M20 120h275"/>
+<text x="20" y="142" text-anchor="start" font-size="13.5" class="mode">Drop Smart</text>
+<g transform="translate(212 137)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(272 137)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 154h275"/>
+<text x="20" y="176" text-anchor="start" font-size="13.5" class="mode">Meeting Notes</text>
+<g transform="translate(212 171)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(272 171)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 188h275"/>
+<text x="20" y="210" text-anchor="start" font-size="13.5" class="mode">Agent (voice)</text>
+<g transform="translate(212 205)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<g transform="translate(272 205)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 222h275"/>
+<text x="20" y="244" text-anchor="start" font-size="13.5" class="mode">Agent (text)</text>
+<path d="M207 239h10" class="ink" opacity=".45"/>
+<g transform="translate(272 239)"><circle r="10" class="wash"/><path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>
+<path stroke="var(--line)" d="M20 256h275"/>
+<text x="20" y="286" text-anchor="start" font-size="15" class="title">Speech model</text>
+<text x="20" y="309" text-anchor="start" font-size="13.5" class="note">Use a speech provider’s API key.</text>
+<text x="20" y="328" text-anchor="start" font-size="13.5" class="note">On Apple Silicon, select <tspan class="strong">On this Mac</tspan></text>
+<text x="20" y="347" text-anchor="start" font-size="13.5" class="note">to download the offline speech model.</text>
+<text x="20" y="392" text-anchor="start" font-size="15" class="title">Language model (LLM)</text>
+<text x="20" y="415" text-anchor="start" font-size="13.5" class="note">Connect with an API key or a self-hosted</text>
+<text x="20" y="434" text-anchor="start" font-size="13.5" class="note">OpenAI-compatible server. For Agent,</text>
+<text x="20" y="453" text-anchor="start" font-size="13.5" class="note">choose a model that supports tools.</text>
+</svg>

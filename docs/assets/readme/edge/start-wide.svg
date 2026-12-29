@@ -1,54 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="690" height="258" viewBox="0 0 690 258">
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="372" viewBox="0 0 690 372" id="dark">
 
 <style>
-  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-  .paper {fill:#faf9fc;stroke:#e0dfe8}
-  .plate {fill:#faf9fc}
-  .ink {stroke:#413660;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;fill:none}
-  .foil {stroke:#7254b5}
-  .wash {fill:#eee9fa}
-  .tint {fill:#7c62bf}
-  .label {fill:#413660;font-weight:500}
-  .title {fill:#1f2328;font-weight:600;letter-spacing:-.45px}
-  .body {fill:#535e6d;letter-spacing:-.1px}
-  .strong {fill:#302749;font-weight:600}
-  .thread {stroke:#937fc1}
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+       --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
+       --title:#1f2328;--body:#555e6d}
   @media (prefers-color-scheme:dark) {
-    .paper {fill:#161720;stroke:#2b2d3e}
-    .plate {fill:#161720}
-    .ink {stroke:#e5dffa}
-    .foil {stroke:#b7a2fb}
-    .wash {fill:#2b2945}
-    .tint {fill:#a890f2}
-    .label {fill:#f0eaff}
-    .title {fill:#f0f4f8}
-    .body {fill:#b5bfcd}
-    .strong {fill:#e4ddf9}
-    .thread {stroke:#9886c7}
+    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}
   }
+  .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .violet {stroke:var(--accent)}
+  .wash {fill:var(--wash)}
+  .paper {fill:var(--bg)}
+  .title {fill:var(--title);font-weight:600;letter-spacing:-.35px}
+  .note {fill:var(--body);letter-spacing:-.1px}
 </style>
-<defs>
-  <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
-    <circle cx="1" cy="1" r=".57" class="tint" opacity=".35"/>
-  </pattern>
-  <pattern id="hatch" width="2.4" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(29)">
-    <path class="foil" stroke-width=".67" d="M.3 0V3"/>
-  </pattern>
-  <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
-  <mask id="mist"><ellipse cx="0" cy="0" rx="119" ry="62" fill="url(#fade)"/></mask>
-  <g id="sky" mask="url(#mist)">
-    <ellipse cx="0" cy="0" rx="118" ry="61" class="tint" opacity=".13"/>
-    <rect fill="url(#dots)" x="-119" y="-62" width="238" height="124"/>
-  </g>
-</defs>
-<rect class="paper" x=".5" y=".5" width="689" height="257" rx="14"/>
-<text x="345.0" y="34" text-anchor="middle" font-size="15" class="body">Use <tspan class="strong">Continue</tspan> to browse the tour. Set up only the tools you want.</text>
+<style>svg:target {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}</style>
+<style>
+  .strong {fill:var(--ink);font-weight:600}
+  .quote {fill:var(--accent);font-family:Georgia,'Times New Roman',serif;font-style:italic}
+</style>
+<rect class="paper" x=".5" y=".5" width="689" height="371" stroke="var(--line)" rx="14"/>
+<text x="345.0" y="34" text-anchor="middle" font-size="15" class="note">Use <tspan class="strong">Continue</tspan> to browse the tour. Set up only the tools you want.</text>
 <g transform="translate(115 102) scale(0.71) translate(-128 -64)"><g id="wt-figure-drop" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <style>
   #wt-figure-drop { --hi:#201a40; --mid:#6550a4; --far:#8a7fb1; --paper:#eeebfa; --glow:#9982dc16; --dot:#2612572a }
   @media (prefers-color-scheme:dark) {
     #wt-figure-drop { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35 }
   }
+  svg:target #wt-figure-drop { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35 }
 </style>
 <defs>
   <radialGradient id="wt-figure-drop-light">
@@ -98,15 +79,21 @@
 <path stroke-opacity="0.5500" d="M-5 63.96C-2 64.03 1 64.16 4 64.40S10 65.00 13 65.49S19 66.61 22 67.32S28 68.82 31 69.55S37 70.94 40 71.32S46 71.80 49 71.46S55 70.36 58 69.22S64 66.56 67 65.01S73 61.90 76 60.82S82 59.20 85 59.57S91 61.27 94 63.56S100 69.11 103 72.85S109 80.81 112 84.69S118 92.08 121 94.53S127 98.34 130 98.38S136 97.15 139 94.90S145 89.46 148 86.02S154 78.90 157 75.68S163 69.68 166 67.68S172 64.45 175 63.89S181 63.45 184 63.89S190 65.08 193 65.80S199 67.22 202 67.70S208 68.45 211 68.49S217 68.38 220 68.09S226 67.41 229 67.01S235 66.20 238 65.85S244 65.20 247 64.96S253 64.56 256 64.44S262 64.24 265 64.19"/></g>
 </g></g>
 <text x="115" y="166" text-anchor="middle" font-size="18" class="title">Drop</text>
-<text x="115" y="189" text-anchor="middle" font-size="14" class="body">Hold <tspan class="strong">Space</tspan> in a text field.</text>
-<text x="115" y="207" text-anchor="middle" font-size="14" class="body">Speak, then release the key</text>
-<text x="115" y="225" text-anchor="middle" font-size="14" class="body">to insert your words.</text>
+<text x="115" y="189" text-anchor="middle" font-size="14" class="note">Hold <tspan class="strong">Space</tspan> in a text field.</text>
+<text x="115" y="207" text-anchor="middle" font-size="14" class="note">Dictate a reply, a long note,</text>
+<text x="115" y="225" text-anchor="middle" font-size="14" class="note">or a prompt for your agent.</text>
+<text x="115" y="243" text-anchor="middle" font-size="14" class="note">Release to insert the text.</text>
+<text x="115" y="270" text-anchor="middle" font-size="14" class="quote">“Can you review this</text>
+<text x="115" y="287" text-anchor="middle" font-size="14" class="quote">before lunch?”</text>
+<text x="115" y="313" text-anchor="middle" font-size="12.5" class="note">Allow Keyboard control</text>
+<text x="115" y="329" text-anchor="middle" font-size="12.5" class="note">and Microphone.</text>
 <g transform="translate(345 102) scale(0.71) translate(-128 -64)"><g id="wt-figure-meetings" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <style>
   #wt-figure-meetings { --hi:#201a40; --mid:#6550a4; --far:#8a7fb1; --paper:#eeebfa; --glow:#9982dc16; --dot:#2612572a }
   @media (prefers-color-scheme:dark) {
     #wt-figure-meetings { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35 }
   }
+  svg:target #wt-figure-meetings { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35 }
 </style>
 <defs>
   <radialGradient id="wt-figure-meetings-light">
@@ -139,15 +126,21 @@
 </g>
 </g></g>
 <text x="345" y="166" text-anchor="middle" font-size="18" class="title">Meeting Notes</text>
-<text x="345" y="189" text-anchor="middle" font-size="14" class="body">When a call starts, choose</text>
-<text x="345" y="207" text-anchor="middle" font-size="14" class="body"><tspan class="strong">Take notes</tspan> to record it.</text>
-<text x="345" y="225" text-anchor="middle" font-size="14" class="body">Open <tspan class="strong">Notes</tspan> for the recap.</text>
+<text x="345" y="189" text-anchor="middle" font-size="14" class="note">When a call starts, choose</text>
+<text x="345" y="207" text-anchor="middle" font-size="14" class="note"><tspan class="strong">Take notes</tspan> to record it.</text>
+<text x="345" y="225" text-anchor="middle" font-size="14" class="note">Open <tspan class="strong">Notes</tspan> for the transcript</text>
+<text x="345" y="243" text-anchor="middle" font-size="14" class="note">or a recap with next steps.</text>
+<text x="345" y="270" text-anchor="middle" font-size="14" class="quote">“Maya will send the</text>
+<text x="345" y="287" text-anchor="middle" font-size="14" class="quote">quote by Friday.”</text>
+<text x="345" y="313" text-anchor="middle" font-size="12.5" class="note">Allow Microphone</text>
+<text x="345" y="329" text-anchor="middle" font-size="12.5" class="note">and System audio.</text>
 <g transform="translate(575 102) scale(0.71) translate(-128 -64)"><g id="wt-figure-agent" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <style>
   #wt-figure-agent { --hi:#201a40; --mid:#6550a4; --far:#8a7fb1; --paper:#eeebfa; --glow:#9982dc16; --dot:#2612572a }
   @media (prefers-color-scheme:dark) {
     #wt-figure-agent { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35 }
   }
+  svg:target #wt-figure-agent { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35 }
 </style>
 <defs>
   <radialGradient id="wt-figure-agent-light">
@@ -207,7 +200,13 @@
 <path d="M174.6379 67.7327A20 8.2 379.103 0 1 136.8406 54.6420A20 8.2 379.103 0 1 174.6379 67.7327Z"/></g>
 </g></g>
 <text x="575" y="166" text-anchor="middle" font-size="18" class="title">Agent</text>
-<text x="575" y="189" text-anchor="middle" font-size="14" class="body">Tap <tspan class="strong">Right Command</tspan> to type.</text>
-<text x="575" y="207" text-anchor="middle" font-size="14" class="body">To ask by voice, hold it</text>
-<text x="575" y="225" text-anchor="middle" font-size="14" class="body">while you speak.</text>
+<text x="575" y="189" text-anchor="middle" font-size="14" class="note">Tap <tspan class="strong">Right Command</tspan> to type</text>
+<text x="575" y="207" text-anchor="middle" font-size="14" class="note">or hold it to speak. Find a file</text>
+<text x="575" y="225" text-anchor="middle" font-size="14" class="note">on your Mac or ask for help</text>
+<text x="575" y="243" text-anchor="middle" font-size="14" class="note">answering a question mid-call.</text>
+<text x="575" y="270" text-anchor="middle" font-size="14" class="quote">“How do I ask for more</text>
+<text x="575" y="287" text-anchor="middle" font-size="14" class="quote">time politely?”</text>
+<text x="575" y="313" text-anchor="middle" font-size="12.5" class="note">Keyboard control for shortcuts.</text>
+<text x="575" y="329" text-anchor="middle" font-size="12.5" class="note">Microphone for voice.</text>
+<text x="575" y="345" text-anchor="middle" font-size="12.5" class="note">Screen Recording is optional.</text>
 </svg>

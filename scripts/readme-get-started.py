@@ -4,7 +4,7 @@ import argparse
 from html import escape
 from pathlib import Path
 from readme_figures import figure
-from readme_panels import disclosure, ink_link, svg
+from readme_panels import ink_link, svg
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = Path("docs/assets/readme/edge")
@@ -13,35 +13,49 @@ COMPACT = "(max-width: 639px), (min-width: 768px) and (max-width: 903px)"
 
 DMG_URL = "https://github.com/AbsoluteMode/whytap/releases/latest/download/Whytap-latest.dmg"
 
-# The first-run tour offers independent setups, in this order. A vertical bar
-# marks a line break only on phones. Asterisks mark the words to emphasize.
-TOUR = "Use *Continue* to browse the tour.|Set up only the tools you want."
+# Match the order in the first-run tour. Asterisks highlight actions in the UI.
+TOUR = ("Use *Continue* to browse the tour.", "Set up only the tools you want.")
 TOOLS = (
     ("drop", "Drop",
-     ("Hold *Space* in a text field.", "Speak, then release the key", "to insert your words."),
-     ("Dictate a full page of notes, reply to",
-      "a teammate, or prompt your agent."),
-     "Can you review this before lunch?",
-     ("Pick a language. Use a speech API key",
-      "or dictate offline on Apple Silicon|with *On this Mac*.",
-      "Allow *Keyboard control* and *Microphone*.")),
+     ("Hold *Space* in a text field.",
+      "Dictate a reply, a long note,",
+      "or a prompt for your agent.",
+      "Release to insert the text."),
+     ("“Can you review this", "before lunch?”"),
+     ("Allow Keyboard control", "and Microphone.")),
     ("meetings", "Meeting Notes",
-     ("When a call starts, choose", "*Take notes* to record it.", "Open *Notes* for the recap."),
-     ("After a call, see what you agreed on",
-      "and who’s taking the next step."),
-     "Maya will send the quote by Friday.",
-     ("Choose a speech model for the transcript.",
-      "Add a text model for the recap.",
-      "Allow *Microphone* and *System audio*.")),
+     ("When a call starts, choose",
+      "*Take notes* to record it.",
+      "Open *Notes* for the transcript",
+      "or a recap with next steps."),
+     ("“Maya will send the", "quote by Friday.”"),
+     ("Allow Microphone", "and System audio.")),
     ("agent", "Agent",
-     ("Tap *Right Command* to type.", "To ask by voice, hold it", "while you speak."),
-     ("Find last month’s invoice on your Mac",
-      "or ask a quick question during a call."),
-     "How do I ask for more time politely?",
-     ("Choose a model that can use tools.",
-      "Allow *Keyboard control* for the shortcut.",
-      "For voice, add a speech model|and allow *Microphone*.",
-      "*Screen Recording* (optional) lets Agent|see your screen.")),
+     ("Tap *Right Command* to type",
+      "or hold it to speak. Find a file",
+      "on your Mac or ask for help",
+      "answering a question mid-call."),
+     ("“How do I ask for more", "time politely?”"),
+     ("Keyboard control for shortcuts.",
+      "Microphone for voice.",
+      "Screen Recording is optional.")),
+)
+
+# Each row names features that share the same pair of model requirements.
+MODELS = (
+    (("Drop Fast", "Meeting transcripts"), True, False),
+    (("Drop Smart", "Meeting Notes", "Agent (voice)"), True, True),
+    (("Agent (text)",), False, True),
+)
+CONNECTIONS = (
+    ("Speech model",
+     ("Use a speech provider’s API key.",
+      "On Apple Silicon, select *On this Mac*",
+      "to download the offline speech model.")),
+    ("Language model (LLM)",
+     ("Connect with an API key or a self-hosted",
+      "OpenAI-compatible server. For Agent,",
+      "choose a model that supports tools.")),
 )
 
 DEFS = """
@@ -88,73 +102,104 @@ DEFS = """
 </defs>"""
 
 
-def line(x, y, text, size, style="body", align="start"):
+def line(x, y, text, size, style="note", align="start"):
     content = "".join(f'<tspan class="strong">{escape(part)}</tspan>' if n % 2 else escape(part)
                       for n, part in enumerate(text.split("*")))
     return (f'<text x="{x}" y="{y}" text-anchor="{align}" font-size="{size}" '
             f'class="{style}">{content}</text>')
 
 
-def sheet(w, h, parts):
-    return "\n".join([
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">',
-        DEFS, f'<rect class="paper" x=".5" y=".5" width="{w-1}" height="{h-1}" rx="14"/>',
-        *parts, "</svg>", ""
-    ])
-
-
 def guide(compact):
-    w, h = (315, 401) if compact else (690, 258)
-    parts = []
-    for i, text in enumerate(TOUR.split("|") if compact else [TOUR.replace("|", " ")]):
+    w, h = (315, 643) if compact else (690, 372)
+    parts = ["""<style>
+  .strong {fill:var(--ink);font-weight:600}
+  .quote {fill:var(--accent);font-family:Georgia,'Times New Roman',serif;font-style:italic}
+</style>""", frame(w, h)]
+    for i, text in enumerate(TOUR if compact else [" ".join(TOUR)]):
         parts.append(line(w/2, (28+i*19 if compact else 34), text, 13.5 if compact else 15,
-                          align="middle"))
-    for i, (slug, title, action, *_) in enumerate(TOOLS):
-        # Each tool has the same illustration in the feature list below.
+                          "note", "middle"))
+    for i, (slug, title, action, quote, permissions) in enumerate(TOOLS):
         if compact:
-            cx, cy = 50, 121+i*108
+            cx, cy = 50, 124+i*180
             scale = .29 if slug == "drop" else .55
-            x, y, align = 99, cy-24, "start"
-            parts.append(f'<path class="thread" opacity=".28" d="M18 {cy-54}h279"/>')
+            x, y, align = 96, cy-27, "start"
+            parts.append(rule(18, cy-57, 279))
         else:
             cx, cy, scale = 115+i*230, 102, .71
             x, y, align = cx, 166, "middle"
         parts.append(f'<g transform="translate({cx} {cy}) scale({scale}) translate(-128 -64)">'
-                     f'{figure(slug)}</g>')
+                     f'{figure(slug, target_dark=True)}</g>')
         parts.append(line(x, y, title, 17 if compact else 18, "title", align))
         for j, text in enumerate(action):
-            parts.append(line(x, y+23+j*18, text, 13.5 if compact else 14, align=align))
-    return sheet(w, h, parts)
+            parts.append(line(x, y+23+j*18, text, 13.5 if compact else 14, "note", align))
+        if compact:
+            parts.append(line(w/2, y+107, " ".join(quote), 14, "quote", "middle"))
+            if slug != "agent":
+                permissions = (" ".join(permissions),)
+        else:
+            for j, text in enumerate(quote):
+                parts.append(line(x, y+104+j*17, text, 14, "quote", align))
+        for j, text in enumerate(permissions):
+            parts.append(line(w/2 if compact else x, y+(132 if compact else 147)+j*16,
+                              text, 12.5, "note", "middle"))
+    return svg(w, h, "\n".join(parts), header=True)
 
 
-def walkthrough(compact):
+def frame(w, h):
+    return f'<rect class="paper" x=".5" y=".5" width="{w-1}" height="{h-1}" stroke="var(--line)" rx="14"/>'
+
+
+def rule(x, y, width):
+    return f'<path stroke="var(--line)" d="M{x} {y}h{width}"/>'
+
+
+def requirement_mark(x, y, needed):
+    if not needed:
+        return f'<path d="M{x-5} {y}h10" class="ink" opacity=".45"/>'
+    return (f'<g transform="translate({x} {y})"><circle r="10" class="wash"/>'
+            '<path class="ink violet" stroke-width="2" d="M-4 0l3 3 5.5-6"/></g>')
+
+
+def requirements(compact):
     w = 315 if compact else 690
+    columns = (212, 272) if compact else (475, 615)
     parts = ["""<style>
-  .example, .strong {fill:var(--ink)}
-  .strong {font-weight:600}
-  .quote {fill:var(--accent);font-family:Georgia,'Times New Roman',serif;font-style:italic}
-  .thread {stroke:var(--accent)}
-</style>"""]
-    top = 0
-    for _, title, _, example, quote, setup in TOOLS:
-        if top:
-            parts.append(f'<path class="thread" opacity=".3" d="M20 {top}H{w-20}"/>')
-        parts.append(line(20, top+32, title, 17 if compact else 18, "title"))
-        y = top + 56
-        for text in example:
-            parts.append(line(20, y, text, 14 if compact else 15, "example"))
-            y += 20 if compact else 21
-        parts.append(line(20, y+4, f"“{quote}”", 14 if compact else 15, "quote"))
-        example_end = y+25
-        # Center the setup lines beside the example on wide screens.
-        x, y = (20, example_end+10) if compact else (310, top+64 - 21*(len(setup)-1)//2)
-        for paragraph in setup:
-            for text in (paragraph.split("|") if compact else [paragraph.replace("|", " ")]):
-                parts.append(line(x, y, text, 13.5 if compact else 14, "note"))
-                y += 19 if compact else 21
-        top = max(y, example_end) + 4
-    frame = f'<rect class="paper" x=".5" y=".5" width="{w-1}" height="{top-1}" stroke="var(--line)" rx="14"/>'
-    return svg(w, top, "\n".join([frame, *parts]), header=True)
+  .strong {fill:var(--ink);font-weight:600}
+  .mode {fill:var(--ink);letter-spacing:-.15px;font-weight:500}
+</style>""", line(20, 34, "What you need", 17 if compact else 19, "title")]
+    for x, title in zip(columns, ("Speech", "LLM")):
+        parts.append(line(x, 33, title, 13 if compact else 14, "strong", "middle"))
+    y = 52
+    for features, speech, llm in MODELS:
+        height = 34 if compact else 42
+        for text in (features if compact else [" · ".join(features)]):
+            parts.append(rule(20, y, w-40))
+            center = y + height//2
+            parts.append(line(20, center+5, text, 13.5 if compact else 15, "mode"))
+            parts.append(requirement_mark(columns[0], center, speech))
+            parts.append(requirement_mark(columns[1], center, llm))
+            y += height
+    parts.append(rule(20, y, w-40))
+    for i, (label, copy) in enumerate(CONNECTIONS):
+        x = 20 if compact else 20+i*338
+        top = y + 30 + (i*106 if compact else 0)
+        parts.append(line(x, top, label, 15, "title"))
+        for j, text in enumerate(copy):
+            parts.append(line(x, top+23+j*19, text, 13.5 if compact else 14, "note"))
+    height = y + (221 if compact else 115)
+    return svg(w, height, "\n".join([frame(w, height), *parts]), header=True)
+
+
+def requirements_alt():
+    sentences = ["What you need."]
+    for features, speech, llm in MODELS:
+        models = [name for name, needed in (("a speech model", speech), ("an LLM", llm)) if needed]
+        group = ", ".join(features[:-1]) + " and " + features[-1] if len(features) > 1 else features[0]
+        verb = "need" if len(features) > 1 else "needs"
+        sentences.append(f"{group} {verb} {' and '.join(models)}.")
+    for title, copy in CONNECTIONS:
+        sentences.extend([title + ".", *copy])
+    return " ".join(sentences).replace("*", "")
 
 
 def install_row(dmg, compact):
@@ -315,14 +360,12 @@ def files():
         yield ART / f"download-dmg-{layout}.svg", install_row(dmg=True, compact=compact)
         yield ART / f"homebrew-label-{layout}.svg", install_row(dmg=False, compact=compact)
         yield ART / f"start-{layout}.svg", guide(compact)
-        yield ART / f"setup-steps-{layout}.svg", walkthrough(compact)
+        yield ART / f"models-{layout}.svg", requirements(compact)
         yield ART / f"help-card-{layout}.svg", help_card(compact)
-    alt = " ".join([TOUR.replace("|", " ")] + [
-        f"{title}. {' '.join(action)}" for _, title, action, *_ in TOOLS
-    ]).replace("*", "")
-    caption = " ".join(f"{title}. {' '.join(example)} “{quote}” {' '.join(setup)}"
-                       for _, title, _, example, quote, setup in TOOLS)
-    caption = caption.replace("|", " ").replace("*", "")
+    guide_text = list(TOUR)
+    for _, title, action, quote, permissions in TOOLS:
+        guide_text.extend([title + ".", *action, *quote, *permissions])
+    alt = " ".join(guide_text).replace("*", "")
     path = Path("README.md")
     text = (ROOT / path).read_text()
     heading = text.index("## Get started\n")
@@ -332,10 +375,9 @@ def files():
     dmg = picture("download-dmg", "Download the DMG. Open it and drag Whytap to Applications.")
     button = f'<p align="center">\n<a href="{DMG_URL}">{dmg}</a>\n</p>'
     command = "```sh\nbrew install absolutemode/tap/whytap\n```"
-    header = disclosure("setup", "Setup by feature", f"{len(TOOLS)} guides")
-    details = f'<details>\n{header}\n\n{picture("setup-steps", caption, target_dark=True)}\n\n</details>'
     block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command,
-                         picture("start", alt), details, help_link()))
+                         picture("start", alt, target_dark=True),
+                         picture("models", requirements_alt(), target_dark=True), help_link()))
     yield path, text[:start] + block + text[end:]
 
 

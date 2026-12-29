@@ -44,31 +44,18 @@ brew install absolutemode/tap/whytap
 ```
 
 <picture>
+  <source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/start-phone.svg?theme=dark#dark">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/start-wide.svg?theme=dark#dark">
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/start-phone.svg">
-  <img src="docs/assets/readme/edge/start-wide.svg" width="100%" alt="Use Continue to browse the tour. Set up only the tools you want. Drop. Hold Space in a text field. Speak, then release the key to insert your words. Meeting Notes. When a call starts, choose Take notes to record it. Open Notes for the recap. Agent. Tap Right Command to type. To ask by voice, hold it while you speak.">
+  <img src="docs/assets/readme/edge/start-wide.svg" width="100%" alt="Use Continue to browse the tour. Set up only the tools you want. Drop. Hold Space in a text field. Dictate a reply, a long note, or a prompt for your agent. Release to insert the text. “Can you review this before lunch?” Allow Keyboard control and Microphone. Meeting Notes. When a call starts, choose Take notes to record it. Open Notes for the transcript or a recap with next steps. “Maya will send the quote by Friday.” Allow Microphone and System audio. Agent. Tap Right Command to type or hold it to speak. Find a file on your Mac or ask for help answering a question mid-call. “How do I ask for more time politely?” Keyboard control for shortcuts. Microphone for voice. Screen Recording is optional.">
 </picture>
-
-<details>
-<summary><picture>
-  <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/panel-setup-phone.svg" width="92%">
-  <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/panel-setup-phone.svg" width="94%">
-  <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="96%">
-  <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/panel-setup-phone.svg" width="95%">
-  <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="96%">
-  <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="96.5%">
-  <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/panel-setup-wide.svg" width="92%" align="absmiddle" alt="Setup by feature · 3 guides">
-</picture></summary>
-<p></p>
 
 <picture>
-  <source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-steps-phone.svg?theme=dark#dark">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/setup-steps-wide.svg?theme=dark#dark">
-  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/setup-steps-phone.svg">
-  <img src="docs/assets/readme/edge/setup-steps-wide.svg" width="100%" alt="Drop. Dictate a full page of notes, reply to a teammate, or prompt your agent. “Can you review this before lunch?” Pick a language. Use a speech API key or dictate offline on Apple Silicon with On this Mac. Allow Keyboard control and Microphone. Meeting Notes. After a call, see what you agreed on and who’s taking the next step. “Maya will send the quote by Friday.” Choose a speech model for the transcript. Add a text model for the recap. Allow Microphone and System audio. Agent. Find last month’s invoice on your Mac or ask a quick question during a call. “How do I ask for more time politely?” Choose a model that can use tools. Allow Keyboard control for the shortcut. For voice, add a speech model and allow Microphone. Screen Recording (optional) lets Agent see your screen.">
+  <source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/models-phone.svg?theme=dark#dark">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/models-wide.svg?theme=dark#dark">
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/models-phone.svg">
+  <img src="docs/assets/readme/edge/models-wide.svg" width="100%" alt="What you need. Drop Fast and Meeting transcripts need a speech model. Drop Smart, Meeting Notes and Agent (voice) need a speech model and an LLM. Agent (text) needs an LLM. Speech model. Use a speech provider’s API key. On Apple Silicon, select On this Mac to download the offline speech model. Language model (LLM). Connect with an API key or a self-hosted OpenAI-compatible server. For Agent, choose a model that supports tools.">
 </picture>
-
-</details>
 
 <p align="center">
   <a href="https://whytap.ai/help/"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/help-card-phone.svg" width="100%"><img src="docs/assets/readme/edge/help-card-wide.svg" alt="Help Center. Something not working? Tell us what went wrong, anytime. Share a screenshot, report a bug, or suggest a feature. Talk to the agent." width="49.5%" align="absmiddle"></picture><picture><source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask-still.webp" width="100%"><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-ask-still.webp"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask.webp" width="100%"><img src="docs/assets/readme/demo-ask.webp" width="49.5%" align="absmiddle" loading="lazy" alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider."></picture></a>

@@ -2044,7 +2044,8 @@ Edge placement:
   original away from the main actor and falls back to the thumbnail.
   A visible Agent reply can share the display with an active recording.
   The fan keeps the Orb and transcript while the existing answer window
-  uses the space outside the input strip. Its close control waits for release.
+  uses the space outside the input strip. The Orb keeps its place through
+  the spoken task. The close control returns when the Agent finishes.
   LiveAgentOrb samples the live microphone independently of Drop's volume
   calibration. While an Agent job runs, VoiceOrbThreads adds rotation and
   a low pulse so speech can still drive the amplitude. Review uses a
@@ -3571,7 +3572,12 @@ VoiceOrbView reads the Live microphone level on animation ticks and tints
 the Orb blue only while the screen has a computer control grant.
 After the final speech drains, NativeAgentModel updates the key state in
 the latest spoken message at the next ordinary step. Completed commands
-are never submitted again when the microphone closes.
+are never submitted again when the microphone closes. AgentController
+ignores discarded modifier gestures after voice input ends. Closing just
+the saved replies preserves the current stream and history row. Escape
+still cancels the request when the answer owns it. IslandAgentFlowStore
+keeps the Orb in its working state beside saved answers and live plans
+until the voice task ends or a decision needs the controls.
 WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
 
 LiveSpeech skips common hesitations and carries short unfinished phrases
@@ -3585,6 +3591,10 @@ A Shot, draft, links or an opened card stays beside that one answer.
 LiveAnswerCard.staysBesideNext holds this rule. Each saved card retains its own selection and request.
 Each card keeps its submitted display text in AskResponseStore.chatTitle.
 The three-line request header and its full-text tooltip use that snapshot.
+Each completed card retains its local close button ID when it moves. The
+non-activating panel registers that target only on hover or keyboard focus.
+AskResponseStore rechecks visibility and identity before dismissing a
+single result. A preview or approval has no such button.
 The rolling transcript, selected text and model instructions stay out of it.
 LiveCardContext samples visibility in AppKit
 and passes temporary references after the stable prompt. Only IDs offered
@@ -3601,7 +3611,11 @@ the conversation ID, object scope, tool results and additional utterances.
 A correction disarms stale tool proposals. An automatic share stays for
 follow-ups in the same app. It ends on stop, another front app, typing or
 60 seconds of silence (Ports.computerSilence). With the key up the session
-waits in the standby phase without a microphone. A single Shot or screen
+waits in the standby phase without a microphone. IslandAgentFlowStore
+keeps the resting Edge ring visible even when the reply closes. An
+explicit local launch into Computer Use shows one checklist step after
+the first frame and window binding agree. No model call is needed.
+A single Shot or screen
 read ends its share with the answer. Further gestures can resume the same
 text conversation and editable objects after that.
 NativeAgentTurnMemo saves a failed Live request for the next one. A request

@@ -970,9 +970,15 @@ final class NativeAgentAppControlTests: XCTestCase {
 
     @MainActor
     private final class LiveShortcut: AgentResponseCloseHotkeyControlling, UsefulLinksHotkeyControlling {
-        func setOnHotkey(_ handler: @escaping () -> Void) {}
-        func start() throws {}
-        func stop() {}
+        private var handler: (() -> Void)?
+        private var active = false
+        func setOnHotkey(_ handler: @escaping () -> Void) { self.handler = handler }
+        func start() throws { active = true }
+        func stop() { active = false }
+        func press() throws {
+            XCTAssertTrue(active)
+            if active { try XCTUnwrap(handler)() }
+        }
     }
 
     private var conversationFile: URL?
@@ -985,6 +991,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                                       flow: IslandAgentFlowStore? = nil,
                                       links: UsefulLinksSelectionState? = nil,
                                       linkMonitor: UsefulLinksHotkeyController.MonitorFactory? = nil,
+                                      close: LiveShortcut? = nil, escape: LiveShortcut? = nil,
                                       holdResponse: DispatchSemaphore? = nil, at responseIndex: Int = 0,
                                       imageSupport: Bool? = nil,
                                       beforeSpeech: (AgentLiveSession) async throws -> Void = { _ in },
@@ -1048,7 +1055,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             agentSessionStore: AgentSessionStore(fileURL: e.directory.appendingPathComponent("sessions.json")),
             responseStore: flow?.responseStoreForViews, chatStackStore: history, agentEnabled: { true },
             islandAgentFlow: flow, agentLinksSelection: links,
-            closeHotkeyFactory: { LiveShortcut() }, escapeCloseHotkeyFactory: { LiveShortcut() },
+            closeHotkeyFactory: { close ?? LiveShortcut() }, escapeCloseHotkeyFactory: { escape ?? LiveShortcut() },
             usefulLinksHotkeyFactory: { UsefulLinksHotkeyController(monitorFactory: linkMonitor ?? { _, _ in LiveShortcut() }) })
         let fixture = LiveFixtures()
         fixture.next = first
@@ -1755,6 +1762,82 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveReleaseKeepsTheFollowUpRunningBehindAnEarlierAnswer() async throws {
+        enum Event: CaseIterable { case release, discardedGesture, closeButton, closeShortcut, closeCardWhileHeld, escape }
+        for event in Event.allCases {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let history = ChatStackStore(store: try SQLiteHistoryStore(path: directory.appendingPathComponent("history.sqlite").path))
+            let gesture = LiveGestureFixture(), gate = DispatchSemaphore(value: 0)
+            defer { gate.signal() }
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+            let close = LiveShortcut(), escape = LiveShortcut()
+            var actions = 0
+            let objects = AgentWorkspace(ports: .init(feature: { _, _, _ in
+                actions += 1
+                return .init(data: ["visible": .bool(true)], performed: true)
+            }))
+            let plan = [final("Hello!"), app("whytap_show", ["feature": "settings"], id: "open"),
+                        final("Settings are open.")]
+            // Stop the model either before its first tool or after it has acted.
+            let beforeTool = event == .release || event == .closeButton
+            try await withLiveConversation("Are you there?", objects: objects, script: plan, input: .hold,
+                gesture: gesture, history: history, flow: flow, close: close, escape: escape,
+                holdResponse: gate, at: beforeTool ? 1 : 2) { mic, live, controller in
+                let store = controller.responseStore
+                await waitFor { store.currentLiveCard != nil && live.job == nil }
+                mic.next = "Show settings and tell me when they are open."
+                mic.begin()
+                mic.end()
+                await waitFor { StubURLProtocol.capturedBodies.count == (beforeTool ? 2 : 3) }
+                let job = try XCTUnwrap(live.job)
+                if event == .closeCardWhileHeld {
+                    let card = try XCTUnwrap(store.visibleLiveCards.first)
+                    store.dismissAnswer(card.content.closeButtonID)
+                    XCTAssertTrue(live.held)
+                    XCTAssertNotNil(mic.output)
+                    XCTAssertEqual(live.job, job)
+                }
+                gesture.up?()
+                await waitFor { !live.held && mic.output == nil && live.phase == .working }
+                flow.refreshFromResponseStore()
+                XCTAssertEqual(flow.answerPanelVisible, event != .closeCardWhileHeld)
+                XCTAssertEqual(flow.wing, .acting, "\(event)")
+                XCTAssertTrue(flow.agentActing)
+                XCTAssertEqual(actions, beforeTool ? 0 : 1)
+                switch event {
+                case .release, .closeCardWhileHeld: break
+                case .discardedGesture:
+                    // A modifier candidate that became a chord never opened the mic.
+                    gesture.snapshot()
+                    gesture.cancel?()
+                    await Task.yield()
+                case .closeButton: controller.cancelAgentFlowFromIsland()
+                case .closeShortcut: try close.press()
+                case .escape:
+                    try escape.press()
+                    XCTAssertNil(live.job)
+                    XCTAssertTrue(history.rows.contains { $0.status == .error })
+                    gate.signal()
+                    return
+                }
+                XCTAssertEqual(live.job, job, "\(event)")
+                let closed = event == .closeButton || event == .closeShortcut || event == .closeCardWhileHeld
+                XCTAssertEqual(flow.answerPanelVisible, !closed)
+                XCTAssertEqual(store.visibleLiveCards.isEmpty, closed)
+                XCTAssertEqual(flow.wing, .acting)
+                gate.signal()
+                await waitFor { !live.active }
+                XCTAssertEqual(store.streamingText, "Settings are open.", "\(event)")
+                XCTAssertEqual(actions, 1)
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, 3)
+                XCTAssertEqual(history.rows.map(\.status), [.done, .done])
+                XCTAssertEqual(flow.wing, .answerControls)
+            }
+        }
+    }
+
     func testLiveHoldReleasedDuringTheDecisionMakesTheAgentFinishTheSameTurn() async throws {
         let page = LiveMacPage(), gesture = LiveGestureFixture(), gate = DispatchSemaphore(value: 0)
         try await withLiveConversation("Расскажи про", objects: page.workspace(),
@@ -2360,19 +2443,21 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    private func withDefaultBrowser(activate: Bool = true, _ check: (LiveMacPage, AgentWorkspace) async throws -> Void) async throws {
+    private func withDefaultBrowser(activate: Bool = true, name: String = "Chosen Browser",
+                                    _ check: (LiveMacPage, AgentWorkspace) async throws -> Void) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let contents = root.appendingPathComponent("Chosen Browser.app/Contents")
+        let contents = root.appendingPathComponent("\(name).app/Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let browser = AgentMacAccess.App(pid: 313, bundle: "fixture.chosen.browser", name: "Chosen Browser")
+        let browser = AgentMacAccess.App(pid: 313, bundle: "fixture.chosen.browser", name: name)
         let plist = ["CFBundleIdentifier": browser.bundle, "CFBundlePackageType": "APPL"]
         try PropertyListEncoder().encode(plist).write(to: contents.appendingPathComponent("Info.plist"))
         let page = LiveMacPage()
         var mac = try XCTUnwrap(page.workspace().ports.mac)
-        mac.locations.roots = []
+        mac.locations.roots = [root]
         mac.locations.running = { [] }
         mac.locations.browser = { contents.deletingLastPathComponent() }
+        mac.locations.browsers = { [contents.deletingLastPathComponent()] }
         var launches = 0
         mac.launch = { candidate in
             XCTAssertEqual(candidate.identifier, browser.bundle)
@@ -2422,12 +2507,86 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveComputerLaunchKeepsTheVerifiedWindowAfterReleaseAndClosingTheAnswer() async throws {
+        enum Close: CaseIterable { case card, island, shortcut, escape }
+        for close in Close.allCases {
+            try await withDefaultBrowser(name: "Dia") { page, workspace in
+                let gesture = LiveGestureFixture(), shortcut = LiveShortcut(), escape = LiveShortcut()
+                let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+                let request = "Включи Computer Use и зайди в браузер Dia."
+                try await withLiveConversation("Какой был последний запрос?", objects: workspace,
+                    script: [final("Предыдущий ответ."), final("Вижу вкладку.")],
+                    screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture,
+                    flow: flow, close: shortcut, escape: escape) { mic, live, controller in
+                    let store = controller.responseStore
+                    await waitFor { live.job == nil && store.currentLiveCard != nil }
+                    gesture.up?()
+                    await waitFor { !live.active }
+                    mic.next = request
+                    gesture.snapshot()
+                    gesture.down?()
+                    await waitFor { live.phase == .listening }
+                    mic.begin()
+                    mic.end()
+                    await waitFor { page.display.sink != nil }
+                    gesture.up?()
+                    await waitFor { !live.held && mic.output == nil && live.phase == .working }
+                    XCTAssertTrue(store.taskSteps.isEmpty, "A foreground change alone is not proof")
+                    await page.display.send(try page.display.frame(0.3))
+                    await waitFor { live.phase == .standby && live.job == nil }
+                    let share = try XCTUnwrap(live.screen.computer)
+                    XCTAssertNil(share.initialApp)
+                    XCTAssertTrue(flow.computerStandby)
+                    XCTAssertEqual(store.taskSteps, [.init(title: "Computer Use · Dia", state: .done, isLaunchReceipt: true)])
+                    XCTAssertEqual(store.visibleLiveCards.map(\.content.chatTitle), [request])
+                    XCTAssertEqual(try liveImageCounts(), [0])
+                    XCTAssertTrue(flow.answerControlsActive)
+                    switch close {
+                    case .card:
+                        store.dismissAnswer(try XCTUnwrap(store.currentLiveCard).content.closeButtonID)
+                        await waitFor { !flow.answerPanelVisible }
+                    case .island: controller.cancelAgentFlowFromIsland()
+                    case .shortcut: try shortcut.press()
+                    case .escape: try escape.press()
+                    }
+                    XCTAssertFalse(flow.answerPanelVisible)
+                    XCTAssertTrue(store.visibleLiveCards.isEmpty)
+                    XCTAssertEqual(live.phase, .standby, "\(close)")
+                    XCTAssertTrue(flow.computerStandby)
+                    XCTAssertTrue(live.screen.computer === share)
+                    XCTAssertNil(mic.output)
+                    mic.next = "Что ты видишь?"
+                    gesture.snapshot()
+                    gesture.down?()
+                    await waitFor { live.phase == .listening }
+                    XCTAssertFalse(flow.computerStandby)
+                    await page.display.send(try page.display.frame(0.6))
+                    mic.begin()
+                    mic.end()
+                    await waitFor { live.job == nil && store.streamingText == "Вижу вкладку." }
+                    XCTAssertEqual(try liveImageCounts(), [0, 1])
+                    XCTAssertEqual(page.display.starts, 1)
+                    XCTAssertTrue(live.screen.computer === share)
+                    gesture.up?()
+                    await waitFor { flow.computerStandby }
+                    page.front = .init(pid: 412, bundle: "fixture.other", name: "Other")
+                    live.frontAppChanged()
+                    XCTAssertFalse(flow.computerStandby)
+                    XCTAssertFalse(live.active)
+                    XCTAssertEqual(page.display.stops, 1)
+                    XCTAssertEqual(store.streamingText, "Вижу вкладку.")
+                }
+            }
+        }
+    }
+
     func testLiveComputerLaunchDoesNotShareABackgroundApp() async throws {
         try await withDefaultBrowser(activate: false) { page, workspace in
             try await withLiveConversation("Enter Computer Use and open the browser.", objects: workspace,
                 script: [final("Unexpected")], screen: page.display.screen(), automatic: true) { _, live, controller in
                 await waitFor { live.job == nil && !controller.responseStore.streamingText.isEmpty }
                 XCTAssertTrue(controller.responseStore.streamingText.contains("did not come to the front"))
+                XCTAssertTrue(controller.responseStore.taskSteps.isEmpty)
                 XCTAssertNil(live.screen.computer)
                 XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
             }
@@ -2647,10 +2806,14 @@ final class NativeAgentAppControlTests: XCTestCase {
                       together(plan("done", "active"), call("left_click", ["x": 500, "y": 250], id: "two")),
                       call("text_user", ["text": "Сохранено.", "finished_steps": [1, 2]], id: "done"),
                       call("text_user", ["text": "Это была форма.", "finished_steps": []], id: "answer")]
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
         try await withLiveConversation("Открой вкладку в этом окне и сохрани", objects: page.workspace(), script: script,
-            screen: page.display.screen(), automatic: true) { mic, live, controller in
+            screen: page.display.screen(), automatic: true, flow: flow) { mic, live, controller in
             let store = controller.responseStore
             await waitFor { page.display.sink != nil }
+            flow.refreshFromResponseStore()
+            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertEqual(flow.wing, .acting, "The checklist shares the screen with the moving Orb")
             XCTAssertEqual(store.taskSteps, [.init(title: "Открыть вкладку", state: .active),
                                              .init(title: "Нажать «Сохранить»", state: .pending)])
             XCTAssertTrue(controller.responseStore.streamingText.isEmpty)
@@ -2659,6 +2822,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             try await page.display.send(page.display.frame(0.2))
             await waitFor { live.phase == .listening && live.job == nil }
             XCTAssertEqual(store.streamingText, "Сохранено.")
+            XCTAssertEqual(flow.wing, .answerControls)
             XCTAssertEqual(page.pointers.map(\.kind), [.click, .click])
             XCTAssertEqual(store.taskSteps.map(\.state), [.done, .done])
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, 4, "The plan never costs a request of its own")
@@ -3255,10 +3419,13 @@ final class NativeAgentAppControlTests: XCTestCase {
         let history = ChatStackStore(store: try SQLiteHistoryStore(path: directory.appendingPathComponent("history.sqlite").path))
         let page = LiveMacPage()
         let script = [call("left_click", ["x":120, "y":280, "intent":"send"], id:"send")]
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
         try await withLiveConversation("Send it.", objects: page.workspace(), script: script, screen: page.display.screen(),
-            usingMac: true, history: history, beforeSpeech: page.open) { _, live, controller in
+            usingMac: true, history: history, flow: flow, beforeSpeech: page.open) { _, live, controller in
             let store = controller.responseStore
             await waitFor { store.actionablePermission != nil }
+            flow.refreshFromResponseStore()
+            XCTAssertEqual(flow.wing, .answerControls, "An actual approval still owns the controls")
             XCTAssertEqual(history.rows.map(\.status), [.pending])
             controller.cancelAgentFlowFromIsland()
             await waitFor { live.job == nil }
@@ -3402,6 +3569,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 let store = controller.responseStore
                 await waitFor { live.job == nil && store.actionCompleted }
                 let share = try XCTUnwrap(live.screen.computer)
+                XCTAssertTrue(try XCTUnwrap(store.currentLiveCard).content.taskSteps.first?.isLaunchReceipt == true)
                 XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
                 mic.next = "Открой новый чат."
                 mic.begin()
@@ -3418,6 +3586,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 XCTAssertEqual(share.task.step(in: page.front), .edited)
                 XCTAssertTrue(store.actionCompleted)
                 XCTAssertTrue(store.streamingText.isEmpty)
+                XCTAssertTrue(store.liveCards.isEmpty, "The verified edit retires the window check before a review")
                 XCTAssertEqual(page.field, "Привет")
                 XCTAssertTrue(page.submissions.isEmpty)
                 mic.next = "Как насчёт отправки?"

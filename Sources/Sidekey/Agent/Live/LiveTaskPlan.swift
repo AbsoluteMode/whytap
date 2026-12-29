@@ -5,6 +5,8 @@ struct AgentTaskStep: Equatable, Sendable {
     enum State: String, CaseIterable, Sendable { case pending, active, done, failed }
     let title: String
     var state: State
+    /// A local window check has served its purpose after the next verified action.
+    var isLaunchReceipt = false
 }
 
 /// The Agent's own plan for a spoken or typed Live request with several

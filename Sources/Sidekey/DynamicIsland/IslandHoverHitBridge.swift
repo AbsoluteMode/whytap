@@ -1048,24 +1048,25 @@ private struct IslandHoverHitTargetModifier: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
     let id: IslandHoverHitTargetID
     let context: String
+    let active: Bool
     let action: () -> Void
 
     func body(content: Content) -> some View {
         content
-            .environment(\.islandHoverNativePressed, isEnabled && bridge.pressedID == id)
+            .environment(\.islandHoverNativePressed, active && isEnabled && bridge.pressedID == id)
             // A disabled control still reports its frame, marked inactive, so
             // its context menu (Remove from Hover) works; clicks skip it.
             .background {
                 IslandHoverHitTargetReporter(bridge: bridge, id: id, context: context,
-                                             activates: isEnabled, action: action)
+                                             activates: active && isEnabled, action: action)
             }
     }
 }
 
 extension View {
     func islandHoverHitTarget(bridge: IslandHoverHitBridge, id: IslandHoverHitTargetID,
-                             context: String, action: @escaping () -> Void) -> some View {
-        modifier(IslandHoverHitTargetModifier(bridge: bridge, id: id, context: context, action: action))
+                             context: String, active: Bool = true, action: @escaping () -> Void) -> some View {
+        modifier(IslandHoverHitTargetModifier(bridge: bridge, id: id, context: context, active: active, action: action))
     }
 
     func islandHoverHitRegion(bridge: IslandHoverHitBridge,

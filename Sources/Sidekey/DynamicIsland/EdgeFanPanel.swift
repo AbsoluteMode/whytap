@@ -10,6 +10,7 @@ struct EdgeFanStatus: Equatable {
     var drawerActivity: VoiceOrbMode? = nil
     var activeAnswer = false
     var closesAnswer = false
+    var computerStandby = false
     var showsAnswerEscape = false
     var hasRequest = false
     var indicatorOnly = false
@@ -29,7 +30,7 @@ struct EdgeFanStatus: Equatable {
         return hasRequest ? .waiting : .idle
     }
 
-    var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
+    var showsFullRing: Bool { computerStandby || drawerOpen || closesAnswer || command != nil || voice != nil }
     var showsDropStrip: Bool { !indicatorOnly && (voice == .dropVoice || voice == .dropProcessing) }
 
     var unfoldsOrb: Bool { voice?.isActive == true }
@@ -38,6 +39,9 @@ struct EdgeFanStatus: Equatable {
 
     func symbol(highlighted: Bool) -> String? {
         guard voice == nil else { return nil }
+        // Keep the blue resting ring visible beside a completed reply.
+        // The answer's existing close control is still there on hover.
+        if computerStandby && closesAnswer && !highlighted { return nil }
         if closesAnswer || ((drawerOpen || closesTranslation) && highlighted) { return "xmark" }
         return command?.edgeSymbol(mode: dropMode)
     }

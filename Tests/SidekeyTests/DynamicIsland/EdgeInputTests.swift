@@ -16,6 +16,8 @@ final class EdgeInputTests: XCTestCase {
         XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .answerControls, mode: .agentVoice))
         XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .answerControls, mode: .idle))
         XCTAssertFalse(IslandView.answerOwnsWing(visible: false, wing: .acting, mode: .agentProcessing))
+        XCTAssertFalse(IslandView.answerOwnsWing(visible: true, wing: .acting, mode: .agentProcessing))
+        XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .acting, mode: .dropProcessing))
 
         let area = CGRect(x: 0, y: 0, width: 1280, height: 800)
         for side in sides {
@@ -87,6 +89,13 @@ final class EdgeInputTests: XCTestCase {
         var status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false)
         XCTAssertNil(status.symbol(highlighted: false))
         XCTAssertNil(status.symbol(highlighted: true))
+        status.computerStandby = true
+        XCTAssertTrue(status.showsFullRing)
+        XCTAssertFalse(status.working)
+        XCTAssertTrue(status.acceptsTools)
+        XCTAssertNil(status.symbol(highlighted: false))
+        status.computerStandby = false
+        XCTAssertFalse(status.showsFullRing)
         status.drawerOpen = true
         XCTAssertNil(status.symbol(highlighted: false))
         XCTAssertEqual(status.symbol(highlighted: true), "xmark")

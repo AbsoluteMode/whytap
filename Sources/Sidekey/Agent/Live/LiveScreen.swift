@@ -1,12 +1,18 @@
 import AppKit
 import Carbon.HIToolbox
 import Combine
+import os.log
 
 /// One explicit share, one display and one Agent route. No video files or
 /// background model calls. Only the active Live request can take a batch.
 // WHY: .project-docs/decisions/2026-12-26-agent-live.md
 @MainActor
 final class LiveScreen: ObservableObject {
+    private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "agent")
+    enum End: String {
+        case screen, session, context, voice, composer, timeout, foreground, policy, oneShot
+    }
+
     struct Route: Equatable {
         let provider: OpenCodeModelProvider
         let model: String?
@@ -188,9 +194,14 @@ final class LiveScreen: ObservableObject {
         guard display() == connection.display, route() == connection.route else { stop(.changed); return }
     }
 
-    func stop(_ next: State = .off) {
+    func stop(_ next: State = .off, reason: End = .screen) {
         let prior = connection
         let job = turn?.id
+        if prior?.computer != nil {
+            // Values come only from the two enums. Never log titles, apps or frames.
+            os_log("live_computer closed reason=%{public}@ state=%{public}@ task_running=%{public}d",
+                   log: Self.log, type: .default, reason.rawValue, String(describing: next), job != nil ? 1 : 0)
+        }
         connection = nil
         deadline?.cancel()
         deadline = nil

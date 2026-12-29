@@ -523,10 +523,10 @@ struct IslandView: View {
         islandState == .listening || islandState == .thinking
     }
 
-    // A passive reply needs the answer frame, but the held microphone
-    // keeps the ring, transcript and access to the tools.
+    // A saved reply can share the screen with the microphone or ongoing work.
     static func answerOwnsWing(visible: Bool, wing: IslandAgentFlowStore.Wing, mode: VoiceOrbMode) -> Bool {
         if mode == .agentVoice, case .recording = wing { return false }
+        if mode == .agentProcessing, wing == .acting { return false }
         return visible
     }
 
@@ -574,6 +574,7 @@ struct IslandView: View {
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: tools ? nil : inputMode, drawerActivity: tools ? inputMode : nil,
                                          activeAnswer: working && canShareAnswer, closesAnswer: standaloneAnswer,
+                                         computerStandby: agentFlow.computerStandby && inputMode == nil && !tools && !request,
                                          showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
                                          recordingPaused: appState.meetingRecordingPaused,

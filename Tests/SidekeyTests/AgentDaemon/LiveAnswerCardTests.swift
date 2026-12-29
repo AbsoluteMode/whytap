@@ -306,6 +306,126 @@ final class LiveAnswerCardTests: XCTestCase {
         XCTAssertNil(store.chatTitle)
     }
 
+    func testHoverAndFirstClickCloseOnlyTheTargetAnswer() async throws {
+        let store = AskResponseStore()
+        let top = try await answer("The first answer.", in: store, request: "Which files changed?")
+        top.noteInteraction()
+        let bottom = try await answer("Only the selected file.", in: store,
+                                      request: "Could you explain what changed on the last line of that file?")
+        let bridge = IslandHoverHitBridge()
+        let view = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: 292)
+            .environment(\.islandEdgeStyle, true)
+            .environment(\.colorScheme, .dark)
+            .environment(\.islandAnswerHitBridge, bridge)
+            .transaction { $0.disablesAnimations = true }
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 292, height: 440),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        func settle() async throws {
+            for _ in 0..<5 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(12))
+            }
+        }
+        func regions(_ view: NSView) -> [CaseHoverRegion.Target] {
+            if let region = view as? CaseHoverRegion.Target { return [region] }
+            return view.subviews.flatMap { regions($0) }
+        }
+        func frame(_ card: LiveAnswerCard) -> CGRect? {
+            bridge.targetFrame(.init(agentControl: card.content.closeButtonID), in: window)
+        }
+        try await settle()
+        window.setContentSize(host.fittingSize)
+        try await settle()
+        for card in [bottom, top] {
+            let surface = try XCTUnwrap(card.surface)
+            let area = surface.convert(surface.bounds, to: nil)
+            let region = try XCTUnwrap(regions(host).first {
+                $0.bounds.width > 250 && $0.convert($0.bounds, to: nil).contains(CGPoint(x: area.midX, y: area.midY))
+            })
+            XCTAssertNil(frame(top))
+            XCTAssertNil(frame(bottom))
+            region.setHovered(true)
+            try await settle()
+            let target = try XCTUnwrap(frame(card))
+            XCTAssertTrue(area.contains(target))
+            XCTAssertGreaterThanOrEqual(target.width, 22)
+            XCTAssertNil(frame(card === top ? bottom : top))
+            if card === bottom, let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {
+                let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: image)
+                let file = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("answer-hover.png")
+                try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: file)
+            }
+            let point = CGPoint(x: target.midX, y: target.midY)
+            XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: false, allowsAnswer: true))
+            XCTAssertEqual(bridge.pressedID, .init(agentControl: card.content.closeButtonID))
+            bridge.mouseUp(at: .zero, in: window, allowed: false, allowsAnswer: true)
+            XCTAssertTrue(store.visibleLiveCards.contains { $0 === card })
+            region.setHovered(false)
+            try await settle()
+            XCTAssertNil(frame(card))
+            region.setHovered(true)
+            try await settle()
+            XCTAssertEqual(frame(card), target, "Revealing the control must not reflow the question")
+            XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: false, allowsAnswer: true))
+            bridge.mouseUp(at: point, in: window, allowed: false, allowsAnswer: true)
+            XCTAssertFalse(store.visibleLiveCards.contains { $0 === card })
+            XCTAssertNil(bridge.pressedID)
+            if card === bottom {
+                XCTAssertTrue(store.currentLiveCard === top)
+                XCTAssertEqual(store.chatTitle, "Which files changed?")
+            }
+            try await settle()
+        }
+        XCTAssertTrue(store.liveCards.isEmpty)
+        XCTAssertFalse(store.hasAnswerContent)
+    }
+
+    func testCloseCannotReachAReplacementStreamOrDecideAPermission() async throws {
+        let store = AskResponseStore()
+        let first = try await answer("Saved", in: store, links: true)
+        let id = first.content.closeButtonID
+        store.reset(keepingLiveCards: true)
+        await store.consume(AsyncStream { stream in
+            stream.yield(.summaryDelta(text: "New text"))
+            stream.finish()
+        })
+        XCTAssertNil(store.standaloneCloseID)
+        store.dismissAnswer(store.closeButtonID)
+        XCTAssertEqual(store.streamingText, "New text")
+        await store.consume(AsyncStream { stream in
+            stream.yield(.permissionRequest(id: "p", toolName: "test", summary: "Allow?", inputJSON: "{}"))
+            stream.finish()
+        })
+        store.dismissAnswer(id)
+        store.dismissAnswer(store.closeButtonID)
+        XCTAssertTrue(store.liveCards.first === first)
+        XCTAssertEqual(store.actionablePermission?.id, "p")
+        store.reset()
+        await store.consume(AsyncStream { stream in
+            stream.yield(.finalAnswer(text: "Typed answer"))
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        let typed = try XCTUnwrap(store.standaloneCloseID)
+        store.dismissAnswer(id)
+        XCTAssertEqual(store.streamingText, "Typed answer")
+        store.dismissAnswer(typed)
+        XCTAssertFalse(store.hasAnswerContent)
+        await store.consume(AsyncStream { stream in
+            stream.yield(.error(code: "native_agent", message: "Try again", retryable: false))
+            stream.finish()
+        })
+        store.dismissAnswer(typed)
+        XCTAssertEqual(store.status, .failed)
+        store.dismissAnswer(try XCTUnwrap(store.standaloneCloseID))
+        XCTAssertFalse(store.hasAnswerContent)
+    }
+
     func testTwoLongAnswersScrollIndependentlyWithoutTakingMoreSpaceOrReportingVisibilityOffscreen() async throws {
         let store = AskResponseStore()
         let text = String(repeating: "Расчёт для длинного ответа. Подробности.\n\n", count: 40)

@@ -9,6 +9,7 @@ import SwiftUI
 @MainActor
 struct AgentAnswerBodyView: View {
     @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.reservesAnswerClose) private var reservesClose
     /// Max width the inner pills hug before truncating / wrapping. Pill 1
     /// caps the request at this width; the value tracks the
     /// historical response-panel content width (336pt) so the pills keep
@@ -83,6 +84,7 @@ struct AgentAnswerBodyView: View {
                 }
             }
         }
+        .padding(.trailing, reservesClose && !shouldShowChatTitlePill ? 28 : 0)
         .padding(.top, Self.topPadding)
         .padding(.bottom, Self.bottomPadding)
         .background {
@@ -205,6 +207,7 @@ struct AgentAnswerBodyView: View {
 
 /// A speaker label with the submitted request.
 private struct ChatTitlePill: View {
+    @Environment(\.reservesAnswerClose) private var reservesClose
     @Environment(\.islandEdgeStyle) private var edge
     let text: String
     let request: String?
@@ -247,6 +250,7 @@ private struct ChatTitlePill: View {
         // Padding shrunk alongside the font (Subtask A): 12/8 → 9/4 so
         // the capsule's intrinsic envelope tracks the smaller glyphs
         // and the whole chip lands in the ~21pt-tall neighbourhood.
+        .padding(.trailing, reservesClose ? 24 : 0)
         .padding(.horizontal, edge ? 12 : 9)
         .padding(.vertical, edge ? 7 : 4)
         // Hug short titles, but CAP at the panel width so a long title

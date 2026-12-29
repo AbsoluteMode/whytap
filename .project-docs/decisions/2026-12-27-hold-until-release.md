@@ -6,8 +6,14 @@ summary: The Agent answers and works while the user continues speaking. Stopping
 status: observed
 tags: [agent, speech, hotkeys, macos]
 canonical_for: [agent-hold-turn-taking]
-verified_at: 2026-12-27
+verified_at: 2026-12-29
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-29 the user clarified that releasing the voice shortcut should leave the Agent working and the Orb moving until the task finishes.
+    confirmed_at: 2026-12-29
+  - type: repository
+    reference: Sources/Sidekey/Agent/AgentController.swift
+    confirmed_at: 2026-12-29
   - type: user-confirmed
     reference: On 2026-12-27 the user reported that a later spoken reply seemed blocked by two earlier cards and that the Orb gave little feedback during work.
     confirmed_at: 2026-12-27
@@ -79,6 +85,20 @@ even a direct presence check look unanswered.
   recording owns the shortcut during a hold. The [approval card](2026-12-27-live-mac-review.md)
   accepts a decision while answer shortcuts wait for release. Releasing
   cannot approve anything.
+- Keep the Orb moving through the rest of a spoken task, even beside a
+  checklist or an earlier reply. A modifier used in a new chord can send
+  a cancellation without opening another microphone. Ignore that event
+  after release. Closing earlier replies leaves the active task intact.
+  Escape still stops work while the answer owns it.
+- Give each completed card its own close button on hover. Recheck the local
+  card ID on release so the first click cannot affect a replacement or a
+  review. Keep the same microphone and any pending task.
+- An explicit local launch into Computer Use can finish before the Orb
+  has visibly moved. Show one checklist step once the window is verified.
+  Retire that receipt on the next completed action so it cannot resurface
+  after a review. Leave other checklists and saved replies alone.
+  Keep the resting blue ring visible while waiting for more speech.
+  Closing answers in standby leaves the original screen timeout running.
 - Drive the Orb from the Live mic. Computer Use keeps its blue tint.
   The visible transcript shows [the current phrase](2026-12-28-agent-live-speed.md).
   It never serves as an instruction.
@@ -114,4 +134,6 @@ Tests use a simulated microphone and a stubbed model. The first answer
 arrives during the next phrase. Both the answer and the partial transcript
 are visible, the microphone opens once and the answer shortcuts remain
 inactive. Other tests cover an unfinished phrase, an approval, a clarification,
-a correction and release during a model call.
+a correction and release during a model call. Delay a follow-up before
+and after a tool call. Check the Orb, dismissal of the old reply, an
+abandoned modifier gesture, explicit cancellation and a single execution.

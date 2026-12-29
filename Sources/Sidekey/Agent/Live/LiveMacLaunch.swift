@@ -217,7 +217,7 @@ extension AgentMacAccess {
     }
 
     enum LaunchResult {
-        case foreground(String)
+        case foreground(String, verifiedComputerApp: String?)
         case notice(String)
     }
 
@@ -268,6 +268,7 @@ extension AgentMacAccess {
         // Opening the app has already happened. A complete correction
         // takes priority over starting a new display share, and the next
         // job receives it through the normal queued-speech path.
+        let receipt = ru ? "Открыл \(app.name)." : "Opened \(app.name)."
         if request.startsComputer && !live.usingMac && !live.hasAddition {
             let result = try await turn.enterComputer(options: options, stays: false)
             guard let computer = live.computer, !computer.closed else { return .notice(result) }
@@ -276,7 +277,8 @@ extension AgentMacAccess {
             computer.initialApp = app
             try await computer.prepareForRequest(live.latestFrame())
             try live.checkDelivery(route: .init(options))
+            return .foreground(receipt, verifiedComputerApp: app.name)
         }
-        return .foreground(ru ? "Открыл \(app.name)." : "Opened \(app.name).")
+        return .foreground(receipt, verifiedComputerApp: nil)
     }
 }

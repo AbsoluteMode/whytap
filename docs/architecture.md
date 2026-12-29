@@ -2152,6 +2152,15 @@ through, using Globe or Caps Lock during a word to distinguish a manual
 switch from a late focus notification. A modifier by itself changes
 neither the tracked layout nor the text.
 
+On Apple Silicon a separately installed writing model can add English and
+Russian spelling and comma suggestions. `LocalWritingPredictor` loads verified
+data off the keyboard thread and runs the Swift `WhytapWriting` target in
+process. `WritingWindow` validates the proposal against the selected options
+and the last four completed words. The layout scorer, suffix check, delivery
+and undo paths still own the edit. Missing data, load failures and a busy
+worker leave the existing rules in control.
+WHY: docs/decisions/2026-12-29-local-type-helper.md
+
 `SwitchSession` handles Backspace immediately after a replacement, before
 any other key and for up to ten seconds. `LayoutReplacement.corrections`
 records which actions actually contributed to a replacement. `SwitchKeyOutcome`

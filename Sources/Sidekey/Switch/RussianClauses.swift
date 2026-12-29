@@ -25,6 +25,22 @@ struct RussianClauses {
     private static let pronouns = ["я", "ты", "он", "она", "оно", "мы", "вы", "они"]
     private static let openers = ["если", "когда", "пока", "хотя", "поскольку"]
 
+    // «Надо узнать, он пришёл или она ушла». Both alternatives belong
+    // to the same question, even if the comma has already split the input.
+    static func sharedQuestion(_ words: [String], at link: Int) -> Bool {
+        guard link >= 3, words[link].lowercased() == "или" else { return false }
+        for i in 0..<(link - 2) where pronouns.contains(words[i + 1].lowercased()) {
+            let word = words[i].lowercased()
+            let verb = word.hasSuffix(",") ? String(word.dropLast()) : word
+            guard ["узнать", "решить", "выяснить", "понять", "уточнить", "проверить", "спросить"].contains(verb)
+            else { continue }
+            return !words[(i + 1)..<link].contains {
+                $0.lowercased() == "ли" || $0.last.map(LayoutWriting.marks.contains) == true
+            }
+        }
+        return false
+    }
+
     private func role(_ word: String) -> Role { Role(rawValue: roles[word] ?? 0) }
 
     private func agrees(_ subject: String, _ verb: String) -> Bool {
@@ -133,9 +149,16 @@ struct RussianClauses {
         guard let first = opening.first, let start = after.first, let end = after.last,
               paired || (ending != "?" && !before.contains("ли")),
               !shared, !Self.timeOrPlace.contains(first), !Self.prepositions.contains(first),
-              !before.contains(where: Self.subordinate.contains),
               !["да", "потому"].contains(t[j - 1])
         else { return [] }
+        if let k = before.firstIndex(where: Self.subordinate.contains) {
+            // «Я только что открыл» is a time expression. Require independent
+            // clause evidence on both sides, even when the score is high.
+            guard !alternative, k >= 2, k + 1 < j, t[k] == "что", t[k - 1] == "только",
+                  !before[(k + 1)...].contains(where: Self.subordinate.contains),
+                  Self.pronouns.contains(t[k - 2]), agrees(t[k - 2], t[k + 1]) else { return [] }
+            return rightClause(after, left: t[k - 2]) ? [gap] : []
+        }
         let personal = Self.pronouns.contains(start)
         let event = role(end).contains(.verb)
         let command = opening.prefix(2).contains { role($0).contains(.imperative) }
@@ -144,7 +167,7 @@ struct RussianClauses {
         let warning = alternative && finalStatement && ["пора", "надо", "нужно"].contains(first)
             && opening.contains { $0.hasSuffix("ть") }
         if alternative, !paired, finalStatement,
-           completedWarning(first, command: command, after: after) { return [gap] }
+           completedWarning(first, hasWarningLead: command || expressesNeed(opening), after: after) { return [gap] }
         // «Выберите вариант или я выберу сам?» remains a single
         // question until its final mark. Other commands keep their timing.
         if alternative, command, first.hasSuffix("те"), personal, !finalStatement { return [] }
@@ -182,14 +205,29 @@ struct RussianClauses {
         return rightClause(after, left: actor ?? inverse) ? [gap] : []
     }
 
+    // «Мне нужно уйти, или я опоздаю». Wait for the sentence ending
+    // and a second predicate. «Мне нужно уйти или остаться?» is a choice.
+    private func expressesNeed(_ part: ArraySlice<String>) -> Bool {
+        guard part.count >= 3 else { return false }
+        let i = part.startIndex
+        let who = part[i], modal = part[i + 1], action = part[i + 2]
+        let dative = ["мне", "тебе", "нам", "вам", "ему", "ей", "им"].contains(who)
+            && ["нужно", "надо", "пора"].contains(modal)
+        let obligation = Self.pronouns.contains(who) && ["должен", "должна", "должны"].contains(modal)
+        guard dative || obligation,
+              ["ть", "ти", "чь", "ться", "тись", "чься"].contains(where: action.hasSuffix)
+        else { return false }
+        return !part.dropFirst(3).contains { Self.pronouns.contains($0) || role($0).contains(.verb) }
+    }
+
     // «Поспешите» can be a request or a future-tense verb. Accept this
     // extra reading only after a full stop or exclamation mark and an
     // independent predicate. Do not split «оплатите счёт или подписку».
-    private func completedWarning(_ first: String, command: Bool, after: ArraySlice<String>) -> Bool {
+    private func completedWarning(_ first: String, hasWarningLead: Bool, after: ArraySlice<String>) -> Bool {
         guard after.count >= 2, let subject = after.first, let end = after.last else { return false }
         let polite = first.hasSuffix("те") && role(first).isEmpty
             && role(String(first.dropLast(2))).contains(.imperative)
-        guard polite || command else { return false }
+        guard polite || hasWarningLead else { return false }
         if Self.pronouns.contains(subject) {
             // «мы его удалим» can have both an object and a verb omitted
             // from the role table. The object cannot itself be the verb.

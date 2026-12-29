@@ -45,8 +45,9 @@ final class ClausePunctuation {
             return prefix.contains { SentenceLead.classify($0) == .dependent }
                 || head == "раз" || head == "как"
         } ?? false)
+        let question = link.map { RussianClauses.sharedQuestion(words, at: $0) } ?? false
         return russian.confirmed(t, title: tail.first?.first?.isUppercase == true,
-                                 shared: shared, ending: tail.last?.last, scores: scores)
+                                 shared: shared || question, ending: tail.last?.last, scores: scores)
     }
 
     private func english(_ t: [String], raw: String) -> Set<Int> {

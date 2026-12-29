@@ -25,6 +25,17 @@ available only for a confirmed Russian «и» or «или».
   `CommaReview`. It can use a score of 0.77 after two words on the right,
   or 0.56 with a personal pronoun or finite verb, subject to the checks above.
   For repeated «и», 0.62 can support a pair after another word arrives.
+- In «Я только что нажал кнопку, и открылось меню», «только что» expresses
+  time. Accept this reading between an explicit personal pronoun and a
+  matching verb only when the right side has independent clause evidence.
+  A high score alone could split «Я только что нажал кнопку и открыл меню».
+  A separate «что» can still govern both actions.
+- In «Мне нужно идти, или я опоздаю», a stated obligation followed by an
+  infinitive can lead into a consequence. Wait for a period or exclamation
+  point and a personal subject with a predicate on the right. A choice
+  between two infinitives or a question can use the same opening. Check
+  for a shared question after «узнать» or «уточнить» even when a visible
+  comma separates the verb from its two alternatives.
 - A subject can follow both verbs in «Играли и смеялись маленькие дети».
   Require evidence of an earlier actor before using this inverted phrase
   as a second clause. Words governed by a preposition and durations such as

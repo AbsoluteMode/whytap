@@ -221,6 +221,8 @@ final class AgentApprovalKeys: ObservableObject {
     /// This policy survives key-up. voiceRequestID only describes the mic.
     @Published var spokenRequestID: String?
     @Published var voiceRequestID: String?
+    /// Language of the current utterance, only for the fallback question.
+    @Published var reviewInRussian = false
     var requiresSpeech: Bool { spokenRequestID != nil && spokenRequestID == prompt?.id }
     @Published private(set) var optionHeld = false
     @Published private(set) var armed = false
@@ -247,6 +249,9 @@ final class AgentApprovalKeys: ObservableObject {
                 if self?.optionHeld != held { self?.optionHeld = held }
                 if self?.armed == false, start.duration(to: .now) >= .milliseconds(500) {
                     self?.armed = true
+                    if self?.requiresSpeech == true, self?.prompt?.isComputerAction == true {
+                        NativeAgentDiagnostics.recordReview(.ready)
+                    }
                 }
                 do { try await Task.sleep(for: .milliseconds(30)) } catch { break }
             }
@@ -277,6 +282,9 @@ final class AgentApprovalKeys: ObservableObject {
 
     private func resolve(_ allow: Bool, for ticket: UUID) {
         guard ticket == presentation, let action = commit, !allow || armed else { return }
+        if requiresSpeech, prompt?.isComputerAction == true {
+            NativeAgentDiagnostics.recordReview(allow ? .allowed : .denied)
+        }
         // Invalidate every other input route before a reentrant provider reply.
         dismiss()
         action(allow)

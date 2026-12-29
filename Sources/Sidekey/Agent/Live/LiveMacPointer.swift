@@ -15,28 +15,42 @@ struct LiveMacView: Sendable {
     let target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
     /// The editable field that had the caret in this view, for the approval.
     let caret: LiveMacIntent.Target?
+    /// Focus only the empty editor under this point. Bind insert to that editor.
+    let focusField: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
     /// With a second argument Return follows the text in the same field. It
     /// runs after the text is verified, to recheck the user's request.
     let insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)?
+    /// After Return, locate the matching visible text outside the cleared
+    /// editor. Only the location leaves the window reader.
+    let submittedTextLocation: (@Sendable (String) async -> CGPoint?)?
     let controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)?
     /// The caller supplies a fresh grant check for this action only.
     let navigate: Navigate?
-    let perform: @Sendable (LiveMacPointer) async throws -> Void
+    let feedback: (@Sendable () async -> LiveMacFeedback?)?
+    // Return the dispatch time after any target checks. An earlier frame
+    // queued during those checks cannot be evidence of the input's effect.
+    let perform: @Sendable (LiveMacPointer) async throws -> ContinuousClock.Instant
 
     init(bounds: CGRect, id: String = UUID().uuidString,
          target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
          caret: LiveMacIntent.Target? = nil,
+         focusField: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
          insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)? = nil,
+         submittedTextLocation: (@Sendable (String) async -> CGPoint?)? = nil,
          controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
          navigate: Navigate? = nil,
-         perform: @escaping @Sendable (LiveMacPointer) async throws -> Void) {
+         feedback: (@Sendable () async -> LiveMacFeedback?)? = nil,
+         perform: @escaping @Sendable (LiveMacPointer) async throws -> ContinuousClock.Instant) {
         self.id = id
         self.bounds = bounds
         self.target = target
         self.caret = caret
+        self.focusField = focusField
         self.insert = insert
+        self.submittedTextLocation = submittedTextLocation
         self.controlsAfterMiss = controlsAfterMiss
         self.navigate = navigate
+        self.feedback = feedback
         self.perform = perform
     }
 }
@@ -49,6 +63,15 @@ struct LiveMacPointer: Sendable {
     let kind: Kind
     let point: CGPoint
     let delta: Int32
+
+    /// A named AX press has no mouse event. Only show it when the
+    /// inspected control has a known center on the shared display.
+    init?(pressedAt center: CGPoint, bounds: CGRect) {
+        guard bounds.contains(center), center.x.isFinite, center.y.isFinite else { return nil }
+        kind = .click
+        point = center
+        delta = 0
+    }
 
     init(kind: Kind, args: AgentFields, bounds: CGRect) throws {
         try args.check(kind == .scroll ? ["id", "action", "x", "y", "dy"] : ["id", "action", "x", "y"])
@@ -66,31 +89,54 @@ struct LiveMacPointer: Sendable {
     /// no AX controls. Compare the original BGRA pixels in a local area,
     /// not the entire desktop (clocks, videos and notifications can move).
     func matches(shown: LiveScreenFrame, latest: LiveScreenFrame, bounds: CGRect) -> Bool {
-        guard shown.source.display == latest.source.display, bounds.contains(point) else { return false }
+        difference(shown: shown, latest: latest, bounds: bounds, afterInput: false) == false
+    }
+
+    /// A single tick can disappear in a display thumbnail. Sample the raw
+    /// pixels around the action and ignore caret blinks and tiny color noise.
+    func changed(near shown: LiveScreenFrame, latest: LiveScreenFrame, bounds: CGRect) -> Bool {
+        difference(shown: shown, latest: latest, bounds: bounds, afterInput: true) == true
+    }
+
+    /// nil means the images cannot be compared. That is neither permission
+    /// to issue an event nor evidence of an effect.
+    private func difference(shown: LiveScreenFrame, latest: LiveScreenFrame, bounds: CGRect, afterInput: Bool) -> Bool? {
+        guard shown.source.display == latest.source.display, bounds.contains(point) else { return nil }
         let a = shown.source.image, b = latest.source.image
-        if a === b { return true }
+        if a === b { return false }
         guard a.width == b.width, a.height == b.height, a.width > 0, a.height > 0,
               max(a.width, a.height) <= 1920, a.bitsPerPixel == 32, b.bitsPerPixel == 32,
               a.bytesPerRow >= a.width * 4, b.bytesPerRow >= b.width * 4,
               let da = a.dataProvider?.data, let db = b.dataProvider?.data,
               CFDataGetLength(da) / a.bytesPerRow >= a.height, CFDataGetLength(db) / b.bytesPerRow >= b.height,
-              let pa = CFDataGetBytePtr(da), let pb = CFDataGetBytePtr(db) else { return false }
+              let pa = CFDataGetBytePtr(da), let pb = CFDataGetBytePtr(db) else { return nil }
         defer { withExtendedLifetime((da, db)) {} }
         let x = Int((point.x - bounds.minX) * CGFloat(a.width) / bounds.width)
         let y = Int((point.y - bounds.minY) * CGFloat(a.height) / bounds.height)
-        let columns = max(0, x - 32)..<min(a.width, x + 33)
-        guard !columns.isEmpty else { return false }
-        // A blinking caret in the target field is the only change allowed.
+        let scrolling = afterInput && kind == .scroll
+        let dx = scrolling ? 100 : 32, dy = scrolling ? 80 : 20
+        let columns = max(0, x - dx)..<min(a.width, x + dx + 1)
+        guard !columns.isEmpty else { return nil }
         var changed: ClosedRange<Int>?
-        for row in max(0, y - 20)..<min(a.height, y + 21) {
+        var count = 0, firstRow: Int?
+        for row in max(0, y - dy)..<min(a.height, y + dy + 1) {
             let left = pa + row * a.bytesPerRow, right = pb + row * b.bytesPerRow
             if memcmp(left + columns.lowerBound * 4, right + columns.lowerBound * 4, columns.count * 4) == 0 { continue }
             for column in columns where memcmp(left + column * 4, right + column * 4, 4) != 0 {
+                if afterInput {
+                    let i = column * 4
+                    guard abs(Int(left[i]) - Int(right[i])) > 14 ||
+                          abs(Int(left[i + 1]) - Int(right[i + 1])) > 14 ||
+                          abs(Int(left[i + 2]) - Int(right[i + 2])) > 14 else { continue }
+                    if firstRow == nil { firstRow = row }
+                    count += 1
+                }
                 changed = min(changed?.lowerBound ?? column, column)...max(changed?.upperBound ?? column, column)
-                if let changed, changed.count > Self.caretWidth { return false }
+                if let changed, changed.count > Self.caretWidth,
+                   !afterInput || (count >= (scrolling ? 64 : 12) && row != firstRow) { return true }
             }
         }
-        return true
+        return false
     }
 
     /// The window the click lands in, in Quartz coordinates.
@@ -168,9 +214,21 @@ struct LiveMacPointer: Sendable {
         func canSettle(at point: CGPoint) -> Bool {
             ["AXButton", "AXRow", "AXLink", "AXTabButton", "AXRadioButton"].contains(target.role)
                 && !target.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && target.draft == nil && target.submission == nil
+                && (target.draft.map { LiveMacTyping.plain($0).isEmpty } ?? true) && target.submission == nil
                 && LiveMacIntent.label(target.label) == nil && LiveMacIntent.label(target.identifier) == nil
                 && rect?.contains(point) == true
+        }
+
+        /// A redrawn icon can still belong to the exact original button.
+        /// A replacement button with the same name is not that button.
+        func canPressParent(_ current: Self, sameElement: Bool, at point: CGPoint) -> Bool {
+            guard sameElement, self == current, canSettle(at: point) else { return false }
+            // A virtualized list may reuse the same row and title. Also
+            // require a stable native identifier before pressing the row.
+            if target.role == "AXRow" {
+                return !target.identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            return ["AXLink", "AXTabButton", "AXButton", "AXRadioButton"].contains(target.role)
         }
     }
 

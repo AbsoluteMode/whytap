@@ -3626,6 +3626,19 @@ NativeAgentProvider adds it as untrusted window text, outside saved history.
 LiveMacIntent requires a card for send, publish, pay and delete.
 WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
 
+For an explicit chat-opening request, LiveComputerUse can attach the first
+view of the named foreground chat app even when a message follows.
+LiveMacCommand separates the Agent's question from the actual action.
+For a message, text_pc can bind a visible empty editor before asking.
+AgentReviewSummary presents the draft and target independently of the
+question. LiveReviewVoice consumes a standalone spoken decision locally.
+The original job rechecks the editor before typing and again before Return.
+AgentMacWindow checks for the same text outside the cleared field. If a
+post-Return frame also changed at that location, AgentMacAccess can return
+messageVisible with the action. This leaves delivery unverified and keeps
+the guard against another submission. Otherwise the model must inspect.
+WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
+
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
 one-use controls. Computer Use focuses a web input, checks the live
 request and the field again, then writes once. Only the readback can
@@ -3642,7 +3655,7 @@ A named use_computer call can switch apps inside the current share.
 LiveInitiative.Recovery can return an early completion to the model once
 after a definite miss. It never replays the failed command.
 LiveMacContext retains exact field values and the frame shown to the
-model during this share. For left_click, right_click, scroll and text_pc,
+model during this share. For left_click, right_click, scroll, fill_field and text_pc,
 Whytap prepares a one-use window reference while the model processes
 the image. text_user ends the turn in Whytap. A click goes through the same
 authorization and result checks as an inspected control. LiveMacPointer
@@ -3651,6 +3664,19 @@ before a system-wide hit test. The test looks through Whytap's own windows,
 which the image leaves out, and repeats briefly while a page redraws.
 For unreviewed navigation a passive focus change or a transient replacement
 can trigger a local check of the original control before the single click.
+If only a button's child changed, the same named parent can take one AX
+press. A pre-input miss can return fresh named controls. LiveMacObstacle
+blocks an immediate repeat at an unchanged spot. A reviewed effect needs an
+observation in the same app before another submission.
+LiveMacCursorPanel briefly marks the dispatched location without taking
+focus. LiveScreenRequest marks a copy of the next image. Computer Use omits
+the system pointer while ordinary screen sharing keeps it. Raw frames
+remain available to Shot. LiveMacFeedback reads the original control and
+LiveMacPointer compares pixels near the input independently of the desktop
+thumbnail. A display change cannot establish delivery.
+fill_field binds an empty editor under the point, verifies focus, rechecks
+the request and uses the same readback as text_pc without Return.
+WHY: .project-docs/decisions/2026-12-29-live-computer-feedback.md
 Scroll sends a wheel event at the selected
 point and checks the next frame for a visible change. Positive dy moves
 down the document and negative dy moves up.

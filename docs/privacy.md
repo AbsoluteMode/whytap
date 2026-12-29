@@ -523,9 +523,12 @@ display. Sharing ends when you say “stop”, switch to another app, open the
 text field or say nothing for 60 seconds. Lock, sleep and password fields
 end it at once. A single screenshot does not keep it on.
 
-ScreenCaptureKit captures one display locally with the pointer at up to
-10 frames per second during control. The filter excludes this Whytap
-process. Other apps, notifications and private content can appear. The
+ScreenCaptureKit captures one display locally at up to 10 frames per
+second during control. Manual sharing includes your pointer. Computer
+Use hides it from the capture and marks the Agent's last click on the
+next picture it sends to the model. The mark stays out of Shot and
+the original frames. The filter excludes this Whytap process.
+Other apps, notifications and private content can appear. The
 stream includes no camera or audio. The model gets the current view at
 each step. A requested Shot or other tool can supply an additional image.
 There are no model requests just to watch an idle screen.
@@ -543,7 +546,9 @@ speech provider. Whytap checks the final phrase locally. The Agent
 provider can receive the window title,
 visible control labels, requested values and the results of actions.
 If a field lacks focus or a click cannot reach the window, the Agent can
-receive fresh button and field labels from that window to find the target.
+receive fresh control labels from that window to find the target. The
+readback after typing reports whether the field matches, without
+copying its value into the action receipt.
 
 When Computer Use is allowed, each Live request names the app that was in
 front when you spoke. Before the Agent opens another app, it reads the visible

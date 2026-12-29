@@ -78,6 +78,36 @@ enum LiveMacIntent: String, Sendable {
 }
 
 extension AgentWorkTurn {
+    // WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
+    /// Focus is reversible. Bind the actual empty editor now, so a single
+    /// provider decision can propose a message without an inspect/focus loop.
+    /// No text or Return goes to the app until the same binding is approved.
+    private func messageField(_ field: (x: Int, y: Int), in window: AgentMacAccess.Window,
+                              live: AgentLiveTurn) async throws -> LiveMacIntent.Target {
+        let app = window.app
+        guard offersMacCommands, let mac = store.ports.mac, let view = window.view,
+              let focus = view.focusField, view.insert != nil, let computer = live.computer,
+              let shown = computer.shown, !AgentMacAccess.runsCommands(app.bundle) else {
+            throw AgentMacAccess.missedTarget
+        }
+        func check() async throws {
+            try await live.beforeEffect(waitForSpeech: false)
+            try validate()
+            guard live.computer === computer, computer.shown?.time == shown.time,
+                  macSubject == app, app == mac.front(), mac.available(),
+                  view.bounds == mac.displayBounds(computer.display),
+                  window.created.duration(to: .now) < .seconds(90) else { throw AgentMacAccess.changed }
+        }
+        try await check()
+        let point = try LiveMacPointer(kind: .click, args: ["x": .int(field.x), "y": .int(field.y)], bounds: view.bounds)
+        guard point.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds) else {
+            throw AgentMacAccess.changed
+        }
+        let target = try await focus(point)
+        try await check()
+        return target
+    }
+
     /// Capture the concrete view before asking. A later click must satisfy
     /// the original checks again, including the same AX element and label.
     func prepareMacReview(_ call: NativeAgentToolCall) async throws -> Bool {
@@ -101,21 +131,29 @@ extension AgentWorkTurn {
         // path report unavailable windows instead of failing the whole turn.
         if id == nil, action == "click" || types { bound = try? await pointerBinding?.value }
         else { bound = window }
-        if types, bound == nil {
-            macClickFailure = AgentMacAccess.changed
-            return false
-        }
-        if let bound, bound.app == app {
-            if types {
-                guard let caret = bound.view?.caret else {
-                    // Nothing to approve yet. The executor returns the fields.
-                    macClickFailure = AgentWorkError.issue("no_focus", "Focus the requested editable field first. No text was entered.")
-                    return false
+        if types {
+            do {
+                guard let bound, bound.app == app else { throw AgentMacAccess.changed }
+                try args.check(["action", "text", "enter"])
+                _ = try args.string("text", max: 8192)
+                if pendingEffect == app { throw Self.needsObservation }
+                if let field = call.macField {
+                    target = try await messageField(field, in: bound, live: live)
+                } else {
+                    target = bound.view?.caret
                 }
-                target = caret
-            } else if action == "click", let view = bound.view, id == nil || id == view.id, let inspect = view.target {
+                guard let target, target.role != "AXSearchField" else {
+                    throw AgentWorkError.issue("no_focus", "Point text_pc at the empty message editor or focus the intended field. Nothing typed.")
+                }
+            } catch let issue as AgentWorkError {
+                macClickFailure = issue
+                return false
+            }
+        } else if let bound, bound.app == app {
+            if action == "click", let view = bound.view, id == nil || id == view.id, let inspect = view.target {
                 do {
                     let point = try LiveMacPointer(kind: .click, args: args, bounds: view.bounds)
+                    if let refusal = obstacle?.refusal(point, in: app, bounds: view.bounds) { throw refusal }
                     target = try await inspect(point)
                 } catch let issue as AgentWorkError {
                     // Preserve the normal one-time control lookup after a
@@ -140,27 +178,58 @@ extension AgentWorkTurn {
             macNavigation = target?.navigates == true || call.macIntent == .navigate
             return false
         }
+        if pendingEffect == app {
+            macClickFailure = Self.needsObservation
+            return false
+        }
         var details: [String: String] = ["Confirmation": decision.title]
+        if !live.typed, intent == decision || intent == nil, decision == .send || decision == .publish,
+           let question = LiveReviewVoice.question(call.macQuestion) {
+            details["Question"] = question
+        }
         if let bound, bound.app == app, !bound.title.isEmpty { details["Window"] = bound.title }
         if let target, !target.label.isEmpty { details["Control"] = target.label }
         if let draft = target?.draft, !LiveMacTyping.plain(draft).isEmpty { details[types ? "Already in the field" : "Draft"] = draft }
         macReview = details
         return true
     }
+
+    private static let needsObservation = AgentWorkError.issue("unconfirmed", "Check the previous reviewed action with whytap_mac_inspect before continuing. No new action was issued. Do not resubmit.")
 }
 
 enum LiveReviewVoice {
-    /// No ordinary "yes", questions, quotation marks or embedded decisions.
+    /// Display only. A bad or missing question never changes the action or
+    /// prevents a local question about the same intent.
+    static func question(_ value: String?) -> String? {
+        guard let line = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              (2...120).contains(line.count), line.utf8.count <= 480,
+              line.last == "?" || line.last == "？" || line.last == "؟",
+              line.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil else { return nil }
+        return line
+    }
+
+    // WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
+    /// Punctuation between an acknowledgement and an explicit decision is
+    /// supplied by speech recognition. Never search inside a longer utterance.
     static func choice(_ phrase: String, intent: LiveMacIntent? = nil) -> Bool? {
-        let text = phrase.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !text.hasSuffix("?") else { return nil }
-        let command = text.last == "." || text.last == "!" ? String(text.dropLast()) : text
+        var text = phrase.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if text.last == "." || text.last == "!" { text.removeLast() }
+        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if LiveDirection.isRefusal(words), !words.contains(where: { "?!«»\"“”".contains($0) }) { return false }
+        let prefixes = ["да", "давай", "конечно", "yes"]
+        var command = words
+        if let space = words.firstIndex(of: " ") {
+            var first = words[..<space]
+            if let end = first.last, ",.!".contains(end) { first = first.dropLast() }
+            if prefixes.contains(String(first)) { command = String(words[words.index(after: space)...]) }
+        }
         switch command {
         case "подтверждаю", "allow", "confirm", "i confirm": return true
-        case "отмена", "отмени", "не отправляй", "не публикуй", "не удаляй", "не оплачивай",
-             "нет", "deny", "cancel", "no", "don't send": return false
-        case "отправляй", "да, отправляй", "да отправляй", "send it": return intent == .send ? true : nil
-        case "публикуй", "опубликуй", "publish it": return intent == .publish ? true : nil
+        case "не публикуй", "не удаляй", "не оплачивай", "deny", "нет, не отправляй", "нет, отмена",
+             "no, cancel", "no, don't send it": return false
+        case "отправляй", "отправь", "отправляй сообщение", "можешь отправлять", "давай отправляй",
+             "send it", "go ahead and send it": return intent == .send ? true : nil
+        case "публикуй", "опубликуй", "можешь публиковать", "publish it": return intent == .publish ? true : nil
         case "удаляй", "delete it": return intent == .delete ? true : nil
         case "оплачивай", "pay now": return intent == .pay ? true : nil
         default: return nil

@@ -1,0 +1,63 @@
+import XCTest
+@testable import Sidekey
+
+final class RussianClausesTests: XCTestCase {
+    // Small subset of the context-v1 role flags. These tests also run without the model.
+    private let clauses = ClausePunctuation(roles: [
+        "нажал": 130, "открыл": 130, "открылось": 518, "меню": 577, "зазвонил": 134, "телефон": 129,
+        "купил": 130, "хлеб": 129, "принёс": 130, "погас": 134, "свет": 129, "ответил": 134,
+        "пришёл": 134, "ушёл": 134, "позвал": 130, "пришло": 518, "сообщение": 513, "ушла": 262,
+        "поторопись": 2048, "опоздаешь": 22, "напиши": 2048, "позвони": 2048, "молоко": 513,
+        "покупает": 34, "продаёт": 34, "изделия": 1601, "открылись": 70, "окна": 577,
+        "знаю": 10, "работал": 134, "спал": 134, "днём": 4096, "ночью": 4096,
+    ])
+
+    private func gaps(_ phrase: String, score: Float = 0) -> Set<Int> {
+        clauses.confirmed(phrase.components(separatedBy: " "), scores: Array(repeating: score, count: 4))
+    }
+
+    func testWaitForIndependentActorOrInvertedPredicate() {
+        XCTAssertEqual(gaps("Я позвал его и он ответил"), [3])
+        XCTAssertEqual(gaps("Он покупает и продаёт изделия"), [])
+        XCTAssertEqual(gaps("Я нажал кнопку и открылись окна"), [3])
+        XCTAssertEqual(gaps("Я открыл чат и мне пришло сообщение"), [4])
+        XCTAssertEqual(gaps("Я нажал «Пуск» и открылось меню"), [3])
+        XCTAssertEqual(gaps("Я открыл дверь и тут же зазвонил телефон"), [5])
+        for text in [
+            "Я открыл дверь и тут же зазвонил", "Я открыл дверь и тут же зазвонил мой телефон",
+            "Я купил хлеб и молоко", "Я нажал кнопку и открыл меню", "Я купил молоко и хлеб принёс",
+            "Я нажал кнопку, и открылось меню", "Я нажал fn(x) и открылось меню",
+        ] {
+            XCTAssertEqual(gaps(text), [], text)
+        }
+    }
+
+    func testSharedConditionAndSettingSurviveHighScoresAndAnEarlierComma() {
+        for text in [
+            "Когда он пришёл, я работал и он спал", "Если он пришёл, я работал и она ушла",
+            "Я знаю, что он пришёл и она ушла", "Вчера я работал и он спал",
+            "Но в пятницу я работал и он спал", "Я работал и он спал?",
+        ] {
+            XCTAssertEqual(gaps(text, score: 1), [], text)
+        }
+    }
+
+    func testAlternativeQuestionAndCommandWithConsequence() {
+        for text in [
+            "Поторопись или мы", "Напиши или позвони", "Он пришёл или она ушла?",
+            "Он пришёл или она ушла", "Он пришёл или она уже", "Молоко или хлеб",
+            "Он работал и днём и ночью", "И стар и млад",
+        ] {
+            XCTAssertEqual(gaps(text, score: 1), [], text)
+        }
+        XCTAssertEqual(gaps("Поторопись или мы опоздаем"), [3])
+        XCTAssertEqual(gaps("Пора уходить или мы опоздаем"), [])
+        XCTAssertEqual(gaps("Пора уходить или мы опоздаем?"), [])
+        XCTAssertEqual(gaps("Пора уходить или мы опоздаем."), [3])
+        XCTAssertEqual(gaps("Поторопись или опоздаешь"), [2])
+        XCTAssertEqual(gaps("Я не знаю, пришёл ли он или она ушла"), [3])
+        XCTAssertEqual(gaps("Или напиши или позвони"), [2])
+        XCTAssertEqual(gaps("И ты и я"), [2])
+        XCTAssertEqual(gaps("Я купил и хлеб и молоко"), [2])
+    }
+}

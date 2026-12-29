@@ -66,6 +66,73 @@ final class CommaReviewTests: XCTestCase {
         XCTAssertEqual(desk.text, phrase + "today again ")
     }
 
+    func testOnlyConfirmedUnblockedConjunctionsCanUseTheFifthGap() {
+        for (left, link, gap, blocked, wanted) in [
+            ("дверь", "и", 5, false, "дверь,"), ("дверь", "или", 5, false, "дверь,"),
+            ("дверь", "и", 5, true, "дверь"), ("дверь", "и", 6, false, "дверь"),
+            ("дверь", "но", 5, false, "дверь"), ("дверь,", "и", 5, false, "дверь,"),
+            ("«Дом»", "и", 5, true, "«Дом»"), ("«Дом»", "и", 5, false, "«Дом»,"), ("fn(a)", "и", 5, false, "fn(a)"),
+        ] {
+            var review = CommaReview()
+            let tokens = [left, link, "тут", "же", "зазвонил", "телефон", "соседа"]
+            for age in 1...gap {
+                let words = Array(tokens.prefix(age + 1))
+                var proposal = words
+                var prediction = WritingPrediction(scores: [0, 0, 0, 0])
+                if age == 1 && blocked { prediction.vetoed = [0] }
+                if age == gap { prediction.clauseGaps = [gap] }
+                review.reconsider(words, prediction: prediction, deferredRule: false, proposed: &proposal)
+                XCTAssertEqual(proposal.first, age == gap ? wanted : left)
+                XCTAssertEqual(proposal.dropFirst(), words.dropFirst())
+            }
+        }
+    }
+
+    func testScoreAloneCannotSplitCoordinatedWords() {
+        for link in ["и", "или"] {
+            var review = CommaReview()
+            let tokens = ["хлеб", link, "молоко"]
+            for count in 2...tokens.count {
+                let words = Array(tokens.prefix(count))
+                var proposal = words
+                proposal[0] += ","
+                var scores = [Float](repeating: 0, count: 4)
+                scores[count - 2] = 1
+                review.reconsider(words, prediction: WritingPrediction(scores: scores),
+                                  deferredRule: false, proposed: &proposal)
+                XCTAssertEqual(proposal, words)
+            }
+        }
+    }
+
+    func testClosedFragmentsAreReadOnlyAndLimitedToSimpleTitlesOrScores() throws {
+        for word in ["«Пуск»", "ответ»", "„снова“", "“пример”", "(вчера)", "дома)", "16:1", "18:30"] {
+            XCTAssertTrue(WritingWindow.closedFragment(word), word)
+        }
+        for word in ["fn(x)", "x[slot]", "«Да!»", "тест),", "ID_1:1", "1234:0", "1:2:3", "a:12",
+                     "https://a.ru", "a/b)", "0:", "«слово", "текст.", "0", "«»"] {
+            XCTAssertFalse(WritingWindow.closedFragment(word), word)
+        }
+
+        let stub = Stub()
+        stub.answer = { request in
+            guard request.words == ["(вчера)", "но", "он"] else { return WritingPrediction() }
+            return WritingPrediction(words: ["(вчера),", "но", "он"])
+        }
+        for mode in 0..<5 {
+            let desk = Desk(1, typos: false, punctuation: mode != 1, predictor: stub)
+            try desk.type("Мы пришли (вчера) ")
+            switch mode {
+            case 2: desk.session.exceptions = ["вчера"]
+            case 3: desk.session.forget()
+            case 4: desk.session.rejectedEdit(restoring: 1)
+            default: break
+            }
+            try desk.type("но он ")
+            XCTAssertEqual(desk.text, mode == 0 ? "Мы пришли (вчера), но он " : "Мы пришли (вчера) но он ")
+        }
+    }
+
     func testLateConfidenceNeedsSupportAndCannotWithdrawOrDuplicateManualPunctuation() throws {
         for (initial, final, expected) in [
             ("one two three four ", Float(0.91), "one, two three four "),

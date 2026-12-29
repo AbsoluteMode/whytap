@@ -99,6 +99,33 @@ struct WritingWindow {
         return word.dropFirst(stem.count).allSatisfy(LayoutWriting.marks.contains)
     }
 
+    /// Keep an exact, read-only left neighbour for a Russian conjunction. A title,
+    /// parenthetical or score ends the preceding prediction window. It must
+    /// never make a URL, function call or line of dialogue eligible for editing.
+    static func closedFragment(_ word: String) -> Bool {
+        guard word.utf8.count <= 48, let end = word.last else { return false }
+        if end.isNumber {
+            let score = word.split(separator: ":", omittingEmptySubsequences: false)
+            return score.count == 2 && score.allSatisfy { side in
+                (1...3).contains(side.count) && side.utf8.allSatisfy { (48...57).contains($0) }
+            }
+        }
+        let open: Character
+        switch end {
+        case "\"": open = "\""
+        case "»": open = "«"
+        case "”": open = "“"
+        case "“": open = "„"
+        case ")": open = "("
+        case "]": open = "["
+        default: return false
+        }
+        var body = word.dropLast()
+        if body.first == open { body = body.dropFirst() }
+        return body.first?.isLetter == true && body.last?.isLetter == true
+            && body.allSatisfy { $0.isLetter || $0 == "-" }
+    }
+
     /// Delay only an exact comma-only proposal whose left neighbour we
     /// actually observed. User commas and combined spelling edits stay intact.
     func shouldWait(_ edit: LayoutReplacement, for token: String) -> Bool {
@@ -131,15 +158,28 @@ struct WritingWindow {
         }
         let current = originalEdit?.insert ?? typed
         guard Self.eligible(current), !excluded(typed), !excluded(current) else {
+            let old = self
             self = WritingWindow()
+            if writing.punctuation, originalEdit == nil, Self.closedFragment(current), !excluded(current) {
+                context = Array((old.context + old.words).suffix(8))
+                words = [current]
+                lead = .other
+            }
             return nil
+        }
+        if words.count == 1, !Self.eligible(words[0]) {
+            switch current.lowercased() {
+            case "а", "но": context.removeAll()
+            case "и", "или": break
+            default: self = WritingWindow()
+            }
         }
         if words.contains(where: excluded) || context.contains(where: excluded) { self = WritingWindow() }
         let short = words + [current]
         let input = context + short
         // An undo protects the whole span, including from later suggestions
         // that would change just one word inside it.
-        if input.indices.suffix(5).contains(where: { protected(input.suffix(from: $0).joined(separator: " ")) }) {
+        if input.indices.suffix(CommaReview.linkReach + 1).contains(where: { protected(input.suffix(from: $0).joined(separator: " ")) }) {
             self = WritingWindow()
             return nil
         }
@@ -171,7 +211,15 @@ struct WritingWindow {
         for i in first...last where proposed[i] != input[i] {
             var value = proposed[i]
             if i < last, !input[i].hasSuffix(","), value.hasSuffix(",") {
-                guard commas, i >= last - (check ? 4 : 2), input[i].last.map(LayoutWriting.marks.contains) == false else { return nil }
+                let age = last - i
+                guard commas, age <= (check ? CommaReview.linkReach : 2),
+                      input[i].last.map(LayoutWriting.marks.contains) == false else { return nil }
+                if age > CommaReview.modelReach || Self.closedFragment(input[i]) {
+                    let next = input[i + 1].lowercased()
+                    let conjunction = ["а", "но"].contains(next) && age <= 2
+                    let clause = ["и", "или"].contains(next) && prediction.clauseGaps.contains(age)
+                    guard conjunction || clause else { return nil }
+                }
                 changes.insert(.punctuation)
                 value.removeLast()
             }

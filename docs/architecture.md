@@ -2158,11 +2158,14 @@ data off the keyboard thread and runs the Swift `WhytapWriting` target in
 process. `WritingWindow` validates each proposal against the selected options.
 Spelling uses four words. With punctuation enabled, an optional Core ML
 classifier reads up to twelve completed words to reassess the four most
-recent gaps. The two serial workers run concurrently against one 10 ms
-deadline. The short predictor can still run when the context worker is busy
-or unavailable. `CommaReview` can postpone ambiguous insertions. It cannot
-erase a visible comma. The layout scorer, suffix check, delivery and undo
-paths still own the edit.
+recent gaps. `RussianClauses` can use the same words to confirm a fifth gap
+before «и» or «или» without another model pass. A simple closing quotation
+mark, bracket or score can serve as an unchanged left neighbour for a
+Russian conjunction. The two serial workers run concurrently against one
+10 ms deadline. The short predictor can still run when the context worker
+is busy or unavailable. `CommaReview` can postpone ambiguous insertions.
+It cannot erase a visible comma. The layout scorer, suffix check, delivery
+and undo paths still own the edit.
 WHY: docs/decisions/2026-12-29-local-type-helper.md
 and docs/decisions/2026-12-29-type-helper-comma-window.md
 

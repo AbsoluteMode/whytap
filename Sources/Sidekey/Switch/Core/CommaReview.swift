@@ -1,10 +1,13 @@
 import Foundation
 
 /// A slot is one *space*, never a visible comma. A word arriving on the
-/// right advances that slot once. Words beyond four gaps are read only
-/// as context, and no slot can survive a reset of its WritingWindow.
+/// right advances that slot once. Only a confirmed Russian conjunction can
+/// use a fifth gap. No slot can survive a reset of its WritingWindow.
 // WHY: docs/decisions/2026-12-29-type-helper-comma-window.md
 struct CommaReview {
+    static let modelReach = 4
+    static let linkReach = 5
+
     private enum Pending { case rule, model }
     private struct Slot {
         var pending: Pending?
@@ -56,7 +59,7 @@ struct CommaReview {
             else { clean.removeAll(keepingCapacity: true); continue }
             clean.append(token)
         }
-        guard clean.count > 1, words.dropLast().suffix(min(4, clean.count - 1)).contains(where: isWord)
+        guard clean.count > 1, words.dropLast().suffix(min(modelReach, clean.count - 1)).contains(where: isWord)
         else { return [] }
         return clean
     }
@@ -68,7 +71,7 @@ struct CommaReview {
     ) {
         guard words.count > 1, proposed.count == words.count else { recent = []; return }
         recent.insert(Slot(), at: 0)
-        recent = Array(recent.prefix(4))
+        recent = Array(recent.prefix(Self.linkReach))
         let last = words.count - 1
         let start = max(0, words.count - 4)
         for age in 1...min(last, recent.count) {
@@ -77,6 +80,19 @@ struct CommaReview {
             let right = words[i + 1]
             let b = Self.bare(right).lowercased()
             let c = age >= 2 ? Self.bare(words[i + 2]).lowercased() : ""
+            let link = b == "и" || b == "или"
+            let closed = link && WritingWindow.closedFragment(left)
+            if age > Self.modelReach || closed {
+                if closed && age <= 2 && prediction.vetoed.contains(i - start) { recent[age - 1].blocked = true }
+                guard link, closed || Self.isWord(left), b == right.lowercased(),
+                      proposed[i] == left || proposed[i] == left + "," else { continue }
+                proposed[i] = left
+                guard prediction.clauseGaps.contains(age), !recent[age - 1].blocked,
+                      !words[(i + 1)..<last].contains(where: { $0.last.map(LayoutWriting.marks.contains) == true })
+                else { continue }
+                proposed[i] = left + ","
+                continue
+            }
             guard Self.isWord(left), Self.isWord(Self.bare(right)),
                   proposed[i] == left || proposed[i] == left + ","
             else { continue }
@@ -89,6 +105,12 @@ struct CommaReview {
             if ["а", "но", "пожалуйста"].contains(b) || left.lowercased() == "пожалуйста" { continue }
             let probability = age <= prediction.scores.count ? prediction.scores[age - 1] : -1
             let scored = (0...1).contains(probability)
+            if link && scored {
+                // A high score on the conjunction itself is insufficient.
+                // The clause pass can reject an idiom or a shared question.
+                proposed[i] = prediction.clauseGaps.contains(age) && !recent[age - 1].blocked ? left + "," : left
+                continue
+            }
             let local = proposed[i] != left
             var add = local
             if scored {

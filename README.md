@@ -64,15 +64,7 @@ brew install absolutemode/tap/whytap
 </details>
 
 <p align="center">
-<a href="https://whytap.ai/help/"><picture>
-  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/help-card-phone.svg" width="100%">
-  <img src="docs/assets/readme/edge/help-card-wide.svg" alt="Help Center. Something not working? Tell us what went wrong, anytime. Share a screenshot, report a bug, or suggest a feature. Talk to the agent." width="49.5%" align="absmiddle">
-</picture><picture>
-  <source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask-still.webp" width="100%">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-ask-still.webp">
-  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask.webp" width="100%">
-  <img src="docs/assets/readme/demo-ask.webp" width="49.5%" align="absmiddle" loading="lazy" alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider.">
-</picture></a>
+  <a href="https://whytap.ai/help/"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/help-card-phone.svg" width="100%"><img src="docs/assets/readme/edge/help-card-wide.svg" alt="Help Center. Something not working? Tell us what went wrong, anytime. Share a screenshot, report a bug, or suggest a feature. Talk to the agent." width="49.5%" align="absmiddle"></picture><picture><source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask-still.webp" width="100%"><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-ask-still.webp"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask.webp" width="100%"><img src="docs/assets/readme/demo-ask.webp" width="49.5%" align="absmiddle" loading="lazy" alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider."></picture></a>
 </p>
 
 ## Features

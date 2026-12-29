@@ -525,17 +525,15 @@ def help_link():
     demo = ART.parent / "demo-ask"
     still = f"{demo}-still.webp"
     reduced = ", ".join(f"(prefers-reduced-motion: reduce) and {q}" for q in COMPACT.split(", "))
-    return f"""<p align="center">
-<a href="https://whytap.ai/help/"><picture>
-  <source media="{COMPACT}" srcset="{ART}/help-card-phone.svg" width="100%">
-  <img src="{ART}/help-card-wide.svg" alt="{alt}" width="49.5%" align="absmiddle">
-</picture><picture>
-  <source media="{reduced}" srcset="{still}" width="100%">
-  <source media="(prefers-reduced-motion: reduce)" srcset="{still}">
-  <source media="{COMPACT}" srcset="{demo}.webp" width="100%">
-  <img src="{demo}.webp" width="49.5%" align="absmiddle" loading="lazy" alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider.">
-</picture></a>
-</p>"""
+    # GitHub underlines even a single space between images inside a link.
+    card = (f'<picture><source media="{COMPACT}" srcset="{ART}/help-card-phone.svg" width="100%">'
+            f'<img src="{ART}/help-card-wide.svg" alt="{alt}" width="49.5%" align="absmiddle"></picture>')
+    preview = (f'<picture><source media="{reduced}" srcset="{still}" width="100%">'
+               f'<source media="(prefers-reduced-motion: reduce)" srcset="{still}">'
+               f'<source media="{COMPACT}" srcset="{demo}.webp" width="100%">'
+               f'<img src="{demo}.webp" width="49.5%" align="absmiddle" loading="lazy" '
+               'alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider."></picture>')
+    return f'<p align="center">\n  <a href="https://whytap.ai/help/">{card}{preview}</a>\n</p>'
 
 
 def files():

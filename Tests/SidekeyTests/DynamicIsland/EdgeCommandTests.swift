@@ -754,11 +754,12 @@ final class EdgeCommandTests: XCTestCase {
         let picker = DisplayPickerViewModel(defaults: defaults, screens: { [("1", "Studio Display")] }, center: center)
         for dark in [false, true] {
             display.hideIslandHoverWidgets = dark
-            let general = SettingsOtherView(displayPicker: picker,
-                islandIdlePreferences: IslandIdlePreferences(defaults: defaults, center: center),
-                privacyPreferences: PrivacyPreferences(defaults: defaults),
-                displayPreferences: display)
-                .background(Color(nsColor: .windowBackgroundColor))
+            let general = VStack {
+                SettingsOtherView(displayPicker: picker, privacyPreferences: PrivacyPreferences(defaults: defaults))
+                MacCard {
+                    EdgeBehaviorRows(displayPreferences: display, islandIdlePreferences: IslandIdlePreferences(defaults: defaults, center: center))
+                }
+            }.background(Color(nsColor: .windowBackgroundColor))
             try FeaturesFixture.render(general, size: NSSize(width: dark ? 540 : 808, height: 740), dark: dark,
                                        to: directory.appendingPathComponent("edge-general-\(dark ? "dark" : "light").png"))
         }

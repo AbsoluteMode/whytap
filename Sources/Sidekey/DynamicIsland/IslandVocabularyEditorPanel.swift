@@ -20,15 +20,7 @@ struct IslandVocabularyEditorPanel: View {
 
     @Environment(\.islandEdgeStyle) private var edge
 
-    private var rejection: String? {
-        switch viewModel.lastRejection {
-        case .empty: "Enter a term."
-        case .duplicate: "This term is already in your vocabulary."
-        case .tooLong: "Use up to \(VocabularyCache.maxTermLength) characters."
-        case .tooMany: "The list is full. Remove an entry to add another."
-        case nil: nil
-        }
-    }
+    private var rejection: String? { viewModel.rejectionMessage }
 
     @State private var inputFocused = false
 

@@ -31,9 +31,13 @@ struct FeaturesEnvironment {
     /// Adaptive Dictation's switch and the Replace rules it saved.
     var adaptive: AdaptiveDictation
     var replacements: DropReplacementStore
+    var vocabulary = VocabularyCache.shared
+    var filler = FillerTermsStore()
+    var edgePlacement = EdgeFanPreferences.shared
     /// Shows an island panel (the Vocab and Filler editors live there).
     var openHoverPanel: (HoverInlinePanel) -> Void
     var openTranslation: (TranslationWindowController.Mode) -> Void
+    var translationModels: () -> TranslationSettingsModels? = { nil }
     /// The switches of the features that have one. The Agent's connects the
     /// native Agent and returns why it did not turn on.
     var setAgent: @MainActor (Bool) async -> String?
@@ -60,6 +64,8 @@ struct FeaturesEnvironment {
     var copyText: (String) -> Void
     /// Starts Shot's capture, as its island tool does.
     var openScreenshot: () -> Void
+    var capturePrivacy: PrivacyPreferences = .shared
+    var applyCapturePrivacy: (Bool) -> Void = { _ in }
     /// Calendar's sources, shown and changed on its screen.
     // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
     var calendarConnections: CalendarConnections
@@ -219,6 +225,10 @@ extension FeatureSetupSnapshot {
             keyboardReady: permissions.keyboardReady,
             keyboardNeedsRestart: permissions.keyboardNeedsRestart,
             keyboardSetup: permissions.settingsOnly ? permissions.keyboardSetup : nil,
+            outputLanguageSet: environment.targetLanguage() != nil,
+            brightnessKeysUnavailable: BrightnessKeys.shared.isEnabled && !BrightnessKeys.shared.isListening,
+            microphoneDenied: permissions.snapshot.microphoneStatus == .denied
+                || permissions.snapshot.microphoneStatus == .restricted,
             microphoneGranted: permissions.snapshot.microphoneGranted,
             screenRecordingGranted: permissions.screenRecordingGranted,
             screenNeedsRestart: permissions.screenNeedsRestart,

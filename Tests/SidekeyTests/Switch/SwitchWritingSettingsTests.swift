@@ -22,6 +22,15 @@ final class SwitchWritingSettingsTests: XCTestCase {
         }
     }
 
+    func testExampleFollowsTheThreeIndependentPreferences() {
+        for mask in UInt8(0)...7 {
+            let result = TypeHelperCorrections.example(TypeHelperOptions(rawValue: mask), mistyped: "Ерфтлы")
+            XCTAssertEqual(result.hasPrefix("Thanks"), mask & 1 != 0)
+            XCTAssertEqual(result.contains(" the "), mask & 2 != 0)
+            XCTAssertEqual(result.hasSuffix("help!"), mask & 4 != 0)
+        }
+    }
+
     func testPreferencesSurviveRestartWithoutTurningOnSwitch() throws {
         let suite = "SwitchWriting-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

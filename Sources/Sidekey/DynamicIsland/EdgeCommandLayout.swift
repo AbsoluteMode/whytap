@@ -58,8 +58,8 @@ struct EdgeCommandLayout {
                 y = orb.y - (drawer.maxY - BrightnessStripLayout.trackCenter)
             }
             switch anchor.side {
-            case .left:   x = area.minX + inset - primary.minX
-            case .right:  x = area.maxX - inset - primary.maxX
+            case .left:   x = orb.x + inset - primary.minX
+            case .right:  x = orb.x - inset - primary.maxX
             case .top:    y = area.maxY - inset - group.maxY
             case .bottom: y = area.minY + inset - group.minY
             }
@@ -103,6 +103,17 @@ struct EdgeCommandLayout {
     private static func commandArea(in area: CGRect, anchor: EdgeAnchor,
                                     presentation: EdgePresentation, group: CGRect) -> CGRect {
         guard presentation.indicator != nil else { return area }
+        if anchor.freePosition != nil {
+            let x = anchor.orbCenter(in: area).x
+            let gap = presentation.boundaryInset - outerInset
+            if anchor.opensRight, area.maxX - x - gap >= group.width {
+                return area.divided(atDistance: x - area.minX + gap, from: .minXEdge).remainder
+            }
+            if !anchor.opensRight, x - area.minX - gap >= group.width {
+                return area.divided(atDistance: area.maxX - x + gap, from: .maxXEdge).remainder
+            }
+            return area
+        }
         let room = anchor.side.horizontal ? area.height - group.height : area.width - group.width
         // Layout already adds the standard outer inset on each side.
         let reserved = min(presentation.boundaryInset - outerInset, max(0, room - 2 * outerInset))

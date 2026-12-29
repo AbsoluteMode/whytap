@@ -32,7 +32,6 @@ struct APIAndModelsView: View {
     @StateObject private var usage: AIUsageCostsViewModel
     @FocusState private var focusedGroup: String?
     @FocusState private var focusedAdvanced: Bool
-    @FocusState private var focusedSection: APIAndModelsSection?
     /// Bumped by "Show": the scroll reader then finds the features with no model.
     @State private var showUnsetTick = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -82,8 +81,13 @@ struct APIAndModelsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Text("Models & keys")
+                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .foregroundStyle(MacSettingsTheme.text).accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 12)
             sectionTabs
-            Rectangle().fill(MacSettingsTheme.sep).frame(height: 0.5)
+                .padding(.bottom, 16)
             ScrollViewReader { scroller in
                 Group {
                     switch section {
@@ -98,7 +102,7 @@ struct APIAndModelsView: View {
                                     modelsBlock
                                 }
                             }
-                            .padding(18)
+                            .padding(.vertical, 5)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
                     case .costs:
@@ -122,9 +126,8 @@ struct APIAndModelsView: View {
             }
             }
         }
-        .background(MacSettingsTheme.bgCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(MacSettingsTheme.sepStrong, lineWidth: 0.5) }
+        .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .top)
         .overlay(alignment: .bottom) {
             if let keyNotice {
                 ProviderKeySaveNotice(accepted: keyNotice.accepted, failureText: keyNotice.failureText).padding(.bottom, 16)
@@ -161,32 +164,12 @@ struct APIAndModelsView: View {
     }
 
     private var sectionTabs: some View {
-        HStack(spacing: 22) {
-            ForEach(APIAndModelsSection.allCases, id: \.self) { item in
-                Button { selectSection(item) } label: {
-                    Text(item.rawValue)
-                        .font(.system(size: 12.5, weight: section == item ? .medium : .regular))
-                        .foregroundStyle(section == item ? MacSettingsTheme.text : MacSettingsTheme.text2)
-                        .padding(.vertical, 14)
-                        .overlay(alignment: .bottom) {
-                            if section == item { Rectangle().fill(MacSettingsTheme.text).frame(height: 2) }
-                        }
-                }
-                .buttonStyle(.plain)
-                .focused($focusedSection, equals: item)
-                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(focusedSection == item ? MacSettingsTheme.accent : .clear, lineWidth: 1.5) }
-                .accessibilityValue(section == item ? "Selected" : "")
-                .onMoveCommand { direction in
-                    let items = APIAndModelsSection.allCases
-                    guard direction == .left || direction == .right,
-                          let index = items.firstIndex(of: item) else { return }
-                    if direction == .right { selectSection(items[(index + 1) % items.count]) }
-                    if direction == .left { selectSection(items[(index + items.count - 1) % items.count]) }
-                    focusedSection = section
-                }
-            }
-            Spacer(minLength: 0)
-        }.padding(.horizontal, 18)
+        let sections: [APIAndModelsSection] = [.models, .keys, .costs, .hints]
+        return MacSegmented(items: sections.map { .init(value: $0, label: $0.rawValue) },
+                            selection: Binding(get: { section }, set: { selectSection($0) }))
+            .frame(width: 405)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("Models and keys section")
     }
 
     private func selectSection(_ next: APIAndModelsSection) {
@@ -237,7 +220,7 @@ struct APIAndModelsView: View {
     private var modelsBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                MacGroupTitle(title: "Models")
+                MacGroupTitle(title: "What each feature uses")
                 if let banner = viewModel.unsetBanner {
                     unsetNote(banner)
                 }

@@ -1133,31 +1133,29 @@ contrast. Green/red/amber status text has separate light and dark values.
 `MacSettingsThemeTests` measures normal text and status labels at 4.5:1 or better
 against their intended surfaces. Disabled controls are explicitly dimmed.
 
-### Feature status in words
+### Feature setup and examples
 
-As amended 2026-11-24: the Features list and every feature screen say a
-feature's state as a sign, a word and a reason, never as colour or glow.
+Overview groups the sixteen destinations under Voice Control, Meetings &
+Planning, Mac Tools and Workspace. Each row opens a setting. Show a key
+hint when it fits or a short warning for a known problem. Keep unused
+tools and healthy features quiet, including in VoiceOver.
 
-- **Ready**: a check mark and "Ready" in normal text; a short note under it
-  when a part does not work ("typing only").
-- **Off** and **Not set up**: a dash and the word in tertiary grey, and the
-  row's name and phrase at 78% opacity. Off is a feature whose switch is off;
-  Not set up is an island tool that lacks something. Neither shows a reason in
-  the list: a feature the person does not use asks nothing.
-- **Needs setup**: an open circle and "Needs setup" in semibold normal text,
-  with the first missing step and the count of the rest under it ("No
-  speech-to-text model +2"). Only a feature that is on can need setup.
-- On a feature's screen each requirement has a mark (done, missing, optional,
-  asked later by macOS), its name, one sentence and one action in place.
-- Amber stays for something that broke after it worked (a refused key, a
-  shortcut that could not be saved), always with words beside it.
-- VoiceOver reads the name, then the word, the reason and what the feature
-  does.
+On the feature screen, show **Needs attention** only for unmet checks
+that apply to that action. Name the problem and put its fix beside it.
+Permission granted, a missing optional setup for a different tool or a
+permission that macOS checks only on first use needs no status row.
+Configured model selectors remain editable. Keep a single actionable
+choice for a missing model. Open the key editor only on explicit request.
 
-Why: the first outside tester saw orange outlines on models of features he
-did not use, could not tell what they meant and closed Settings. The outline
-below remains on the older Keys & models rows until those rows move to the
-feature screens; new screens do not use it.
+Use **Show in Edge** and an independent shortcut control. A check changes
+membership in the live Edge list. Removing a tool keeps its shortcut.
+A user can drag the panel from either side in the preview or on the desktop.
+Keep drag handles separate from command activation and tool reordering.
+
+Show **Watch demo** only for an available, relevant clip. Label local
+examples and keep them separate from real actions. A sample never reads
+personal history, starts a capture or calls a provider. The dictation test
+field accepts real dictation through the user's configured shortcut.
 
 An unconfigured model function in Keys & models uses a static orange outline and a soft 5 pt
 outer glow (12% light, 18% dark). The outline has at least 3:1 contrast on both
@@ -1279,37 +1277,20 @@ installed app. Older-macOS fallback needs device acceptance.
   glow: the user requested a calm setup cue, plus clearer separation of rows.
   Each model function gets its own contour because its routes form one setting.
 
-## Text-only Settings sidebar — 2026-10-20
+## Settings navigation
 
-The user requested removal of the sidebar icons and animation on hover.
-Keep section names, order and 220 pt sidebar width. As amended 2026-10-21,
-rows have 30 pt hit targets, 4 pt gaps and 10 pt vertical list insets. The eleven
-sections (Features first, since 2026-11-24) and pinned footer fit at the minimum Settings size without scrolling;
-the ScrollView remains a fallback if the section list grows. Why: the user
-requested smaller buttons so every section is immediately visible.
-Removing the icon and gap gives labels 180 pt instead of 144 pt, without
-changing text size or moving any row during interaction.
+The 220 pt sidebar starts with **Find a setting** (⌘F), then Overview,
+Shortcuts, General, Models & keys and Permissions. Pin the version, Whytap,
+GitHub, Help and Quit in that order below the list. Help opens troubleshooting
+with a link to online help. Keep Overview visible at 960 × 560 pt.
+Use the same title in search results, the destination and the Back button.
+Preserve existing links and the previous page when following a setup link.
 
-- Hover fades the rounded background in/out over 140 ms with ease-out. It
-  signals which row is clickable, accepts reversals immediately, and affects
-  only background opacity. Text and hit geometry stay fixed.
-- Unselected rows use the existing adaptive hover color at 85% opacity; the
-  selected blue row gets a 10% white overlay (white-label contrast 4.67:1).
-  Selection remains recognizable during hover.
-  FAQ and Quit use the same feedback. Existing navigation highlights remain.
-- Reduce Motion makes the hover response immediate. Native Button actions,
-  keyboard access and focus are preserved. Press adds a stronger full-row
-  fill; keyboard focus has an inset outline, and the selected row exposes its
-  selection to accessibility. Disabled buttons dim and suppress hover/press/focus
-  highlights. No function requires hovering.
+Highlight the full target on hover, with a stronger pressed state and a
+distinct keyboard focus ring. Disabled controls stay dim and ignore hover.
+The segmented controls also support left and right arrows.
 
-Offscreen native Settings fixtures cover the minimum 960 × 560 pt and larger
-1280 × 760 pt window in both appearances. Physical hover, focus/VoiceOver and
-system Reduce Motion acceptance remain on the shared installed app after
-builder promotion; the feature session does not launch another app instance.
-Offscreen cacheDisplay captures intermittently omit sidebar glyphs, including
-the selected label on the unmodified base. These images establish layout only;
-check every label in both appearances on the installed app.
+See the [Settings decision](../.project-docs/decisions/2026-12-28-settings-overview.md).
 
 ## Case and persistent hover menus — 2026-10-20
 

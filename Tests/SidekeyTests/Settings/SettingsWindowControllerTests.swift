@@ -89,7 +89,7 @@ final class SettingsWindowControllerTests: XCTestCase {
             .appendingPathComponent("Settings")
             .appendingPathComponent("SettingsWindowController.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
-        guard let showRange = source.range(of: "func show(tab: SettingsWindowTab = .apiAndModels, feature: AIFeature? = nil)") else {
+        guard let showRange = source.range(of: "func show(tab: SettingsWindowTab = .features, feature: AIFeature? = nil)") else {
             XCTFail("SettingsWindowController should keep an explicit show(tab:) entrypoint.")
             return
         }

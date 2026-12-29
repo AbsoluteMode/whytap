@@ -104,14 +104,13 @@ final class OnboardingPreviewTests: XCTestCase {
         XCTAssertTrue(model.outcome(.tryDrop).isDone)
         XCTAssertNotNil(model.tryDropSeconds, "the take's time from the press")
         model.next()
-        XCTAssertEqual(model.step, .smartEdit)
-        XCTAssertEqual(model.nextStep, .thanks, "Smart & Edit is optional")
-        model.skip()
         XCTAssertEqual(model.step, .thanks)
+        XCTAssertFalse(model.steps.contains(.llmKey))
         model.back()
-        XCTAssertEqual(model.step, .smartEdit)
-
-        model.addLanguageModel()
+        XCTAssertEqual(model.step, .tryDrop)
+        model.next()
+        XCTAssertEqual(model.step, .thanks)
+        model.restore(savedStep: "llmKey")
         XCTAssertEqual(model.step, .llmKey)
         await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
         XCTAssertTrue(model.outcome(.llmKey).isDone)
@@ -293,7 +292,7 @@ final class OnboardingPreviewTests: XCTestCase {
         // The language model step offers the same server filled in; only
         // the LLM is new, and the server is not added twice.
         try await eventually { model.step == .keyboard }
-        openLanguageModelSetup(model)
+        resumeLanguageModelSetup(model)
         XCTAssertEqual(model.serverPrefill(for: .languageModel),
                        OnboardingServerDraft(address: "http://localhost:11434/v1", key: "local-key"))
         XCTAssertNil(model.serverPrefill(for: .speech), "nothing added on the LLM step yet")
@@ -331,7 +330,7 @@ final class OnboardingPreviewTests: XCTestCase {
         try await eventually { model.step == .speechKey }
         await model.useSpeechKey("good-0123456789abcdef", provider: .soniox)
         try await eventually { model.step == .keyboard }
-        openLanguageModelSetup(model)
+        resumeLanguageModelSetup(model)
 
         model.llmProvider = .openAI
         await model.useLLMKey("sk-proj-good-0123456789abcdef", provider: .openAI)
@@ -366,7 +365,7 @@ final class OnboardingPreviewTests: XCTestCase {
         let model = session.model
         model.chooseYourKey()
         try await eventually { model.step == .speechKey }
-        openLanguageModelSetup(model)
+        resumeLanguageModelSetup(model)
         model.llmProvider = .openRouter
         await model.useLLMKey("sk-or-v1-good-0123456789abcdef", provider: .openRouter)
         XCTAssertEqual(model.recommendedModel(.llmKey), "anthropic/claude-sonnet-5.5")
@@ -402,7 +401,7 @@ final class OnboardingPreviewTests: XCTestCase {
         let model = session.model
         model.chooseYourKey()
         try await eventually { model.step == .speechKey }
-        openLanguageModelSetup(model)
+        resumeLanguageModelSetup(model)
         model.llmProvider = .anthropic
         await model.useLLMKey("sk-ant-good-0123456789abcdef", provider: .anthropic)
         XCTAssertFalse(model.pickedModels.contains(.llmKey), "nothing picked yet: Choose model")
@@ -513,14 +512,14 @@ final class OnboardingPreviewTests: XCTestCase {
     private func speechRoute(_ model: OnboardingJourneyModel) -> ProviderAccount? { model.models.sharedRow(.speech)?.choice?.account }
     private func account(_ kind: AIProviderKind) -> ProviderAccount? { APIAndModelsViewModel.builtInAccount(for: kind) }
 
-    /// Take the same optional branch as the Add a model button.
-    private func openLanguageModelSetup(_ model: OnboardingJourneyModel) {
+    /// Resume the text key flow from a profile that started it in an earlier version.
+    private func resumeLanguageModelSetup(_ model: OnboardingJourneyModel) {
         for _ in model.steps {
-            if model.step == .smartEdit || model.step == .thanks { break }
+            if model.step == .thanks { break }
             model.next()
         }
-        XCTAssertEqual(model.step, .smartEdit)
-        model.addLanguageModel()
+        XCTAssertEqual(model.step, .thanks)
+        model.restore(savedStep: "llmKey")
         XCTAssertEqual(model.step, .llmKey)
     }
 
@@ -529,7 +528,7 @@ final class OnboardingPreviewTests: XCTestCase {
         let model = session.model
         model.chooseYourKey()
         try await eventually { model.step == .speechKey }
-        openLanguageModelSetup(model)
+        resumeLanguageModelSetup(model)
         return (session, model)
     }
 
@@ -1194,7 +1193,7 @@ final class OnboardingPreviewTests: XCTestCase {
         let before = model.steps[index - 1]
         model.voice.phaseChanged(.recording)
         model.next()
-        XCTAssertEqual(model.step, .smartEdit, "Skipping a take opens Smart & Edit")
+        XCTAssertEqual(model.step, .thanks, "Skipping a take opens the Edge location")
         model.back()
         XCTAssertEqual(model.step, .tryDrop)
         model.voice.phaseChanged(.recording)

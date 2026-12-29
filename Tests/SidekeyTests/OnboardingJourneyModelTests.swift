@@ -258,12 +258,11 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertEqual(model.step, target, file: file, line: line)
     }
 
-    private func openLanguageModel(in model: OnboardingJourneyModel,
+    private func resumeLanguageModel(in model: OnboardingJourneyModel,
                                    file: StaticString = #filePath, line: UInt = #line) {
-        advance(to: .smartEdit, in: model, file: file, line: line)
+        advance(to: .thanks, in: model, file: file, line: line)
         XCTAssertFalse(model.steps.contains(.llmKey), file: file, line: line)
-        XCTAssertFalse(model.smartModelReady, file: file, line: line)
-        model.addLanguageModel()
+        model.restore(savedStep: "llmKey")
         XCTAssertEqual(model.step, .llmKey, file: file, line: line)
     }
 
@@ -304,7 +303,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let note = Notification(name: NSWindow.didBecomeKeyNotification, object: controller.window)
         defer { controller.close() }
         controller.windowDidBecomeKey(note)
-        advance(to: .smartEdit, in: model)
+        advance(to: .microphone, in: model)
         XCTAssertFalse(model.edgePlacement.showsOnboardingHint)
         model.skip()
         XCTAssertTrue(model.edgePlacement.showsOnboardingHint)
@@ -423,7 +422,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let model = try makeModel(env)
         model.chooseYourKey()
         try await endBeat(env, until: .speechKey, in: model)
-        openLanguageModel(in: model)
+        resumeLanguageModel(in: model)
         model.useOwnServer(.languageModel)
         var server = OnboardingServerDraft(address: "localhost:11434/v1", model: "bad-model")
         await model.saveServer(server, on: .languageModel)
@@ -439,7 +438,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
             guard case .server = route.account else { return XCTFail("text features run on the added server") }
         }
         XCTAssertEqual(env.routing.state.servers.count, 1, "the second try reused the server")
-        XCTAssertTrue(model.smartModelReady)
+        XCTAssertTrue(model.outcome(.llmKey).isDone)
         XCTAssertFalse(model.steps.contains(.search))
         try await endBeat(env, until: .thanks, in: model)
     }
@@ -461,7 +460,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let model = try makeModel(env, offersOpenAISpeech: true)
         model.chooseYourKey()
         try await endBeat(env, until: .speechKey, in: model)
-        openLanguageModel(in: model)
+        resumeLanguageModel(in: model)
         model.llmProvider = .openAI
         await model.useLLMKey("sk-openai-0123456789abcdef", provider: .openAI)
         XCTAssertTrue(model.outcome(.llmKey).isDone)
@@ -483,7 +482,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         model.chooseYourKey()
         try await endBeat(env, until: .speechKey, in: model)
         model.speechProvider = .openAI
-        openLanguageModel(in: model)
+        resumeLanguageModel(in: model)
         XCTAssertEqual(model.llmProvider, .openAI, "the saved OpenAI key is offered, not asked again")
     }
 
@@ -691,11 +690,11 @@ final class OnboardingJourneyModelTests: XCTestCase {
         OnboardingLaunch.finish(in: defaults)
         XCTAssertNil(defaults.string(forKey: OnboardingLaunch.stepKey))
 
-        let steps: [OnboardingStep] = [.keyboard, .microphone, .smartEdit, .thanks]
+        let steps: [OnboardingStep] = [.keyboard, .microphone, .thanks]
         XCTAssertEqual(OnboardingLaunch.resumedStep(saved: "microphone", on: steps), .microphone)
         // Older builds may have quit while showing the removed screen step.
-        for legacy in ["screenRecording", "toolbox", "search"] {
-            XCTAssertEqual(OnboardingLaunch.resumedStep(saved: legacy, on: steps), .smartEdit)
+        for legacy in ["screenRecording", "toolbox", "search", "smartEdit"] {
+            XCTAssertEqual(OnboardingLaunch.resumedStep(saved: legacy, on: steps), .thanks)
         }
         XCTAssertEqual(OnboardingLaunch.resumedStep(saved: nil, on: steps), .keyboard)
         XCTAssertEqual(OnboardingLaunch.resumedStep(saved: "gone", on: steps), .keyboard)
@@ -802,7 +801,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         await model.useSavedKey(on: .speech)
         XCTAssertEqual(env.routing.route(for: .dropFast)?.account, .elevenLabs)
         try await endBeat(env, until: .keyboard, in: model)
-        openLanguageModel(in: model)
+        resumeLanguageModel(in: model)
         XCTAssertEqual(model.savedKeyProviders(.languageModel), [.anthropic])
         await model.useSavedKey(on: .languageModel)
         XCTAssertEqual(env.routing.route(for: .dropSmartCleanup)?.account, .anthropic)
@@ -852,7 +851,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let env = try makeEnv()
         let checker = GatedChecker(gated: ["sk-ant-api03-0123456789abcdef"])
         let model = try makeModel(env, keyChecker: checker)
-        openLanguageModel(in: model)
+        resumeLanguageModel(in: model)
         let check = Task { await model.useLLMKey("sk-ant-api03-0123456789abcdef", provider: .anthropic) }
         try await eventually { checker.isWaiting("sk-ant-api03-0123456789abcdef") }
         model.skip()
@@ -870,7 +869,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let held = Box(true), started = Box(0)
         defer { held.value = false }
         let model = try makeModel(env, probe: HeldProbe(held: held, started: started))
-        openLanguageModel(in: model)
+        resumeLanguageModel(in: model)
         let task = Task { await model.useLLMKey("sk-ant-api03-0123456789abcdef", provider: .anthropic) }
         try await eventually { started.value > 0 }
         model.skip()
@@ -1030,7 +1029,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
     func testAnOptedInLanguageModelSetsEveryTextFeatureAndEndsSetup() async throws {
         let env = try makeEnv()
         let model = try makeModel(env)
-        openLanguageModel(in: model)
+        resumeLanguageModel(in: model)
 
         await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
         let expected = try XCTUnwrap(model.preselectedModel(.anthropic))
@@ -1039,107 +1038,52 @@ final class OnboardingJourneyModelTests: XCTestCase {
                            "\(feature) follows the shared LLM")
         }
         XCTAssertEqual(model.summary, "LLM: Anthropic \(expected)")
-        XCTAssertTrue(model.smartModelReady)
+        XCTAssertTrue(model.outcome(.llmKey).isDone)
         XCTAssertFalse(model.steps.contains(.search))
         try await endBeat(env, until: .thanks, in: model)
 
         let again = try makeModel(env)
-        advance(to: .smartEdit, in: again)
-        XCTAssertTrue(again.smartModelReady)
+        XCTAssertTrue(again.start.llmReady)
         XCTAssertFalse(again.steps.contains(.llmKey))
-        again.next()
+        again.restore(savedStep: "llmKey")
         XCTAssertEqual(again.step, .thanks)
     }
 
-    func testDemoPagesShowTheSameTakeThenCleanOrEditIt() {
-        typealias Mode = OnboardingDemoMode
-        XCTAssertEqual(Mode.allCases.map(\.title), ["Drop Fast", "Drop Smart", "Edit"])
-        XCTAssertEqual(Mode.fast.transcript(at: 0.12), Mode.smart.transcript(at: 0.12))
-        XCTAssertEqual(Mode.fast.transcript(at: 3), "Um, let’s meet on Wednesday.")
-        XCTAssertEqual(Mode.smart.transcript(at: 1.5), Mode.fast.result)
-        XCTAssertEqual(Mode.smart.transcript(at: 3), "Let’s meet on Wednesday.")
-        XCTAssertEqual(Mode.edit.transcript(at: 0), Mode.smart.result)
-        XCTAssertEqual(Mode.edit.transcript(at: 3), "Let’s meet on Friday.")
-    }
-
-    func testHorizontalDemoScrollTakesOnePagePerGesture() {
-        var scroll = OnboardingDemoScroll()
-        XCTAssertEqual(scroll.step(x: -6, y: 45, phase: .began, momentum: [], time: 0), 0)
-        XCTAssertEqual(scroll.step(x: -14, y: 3, phase: .began, momentum: [], time: 1), 0)
-        XCTAssertEqual(scroll.step(x: -18, y: 0, phase: .changed, momentum: [], time: 1.1), 1)
-        XCTAssertEqual(scroll.step(x: -50, y: 0, phase: .changed, momentum: [], time: 1.2), 0)
-        XCTAssertEqual(scroll.step(x: -50, y: 0, phase: [], momentum: .changed, time: 1.6), 0)
-        XCTAssertEqual(scroll.step(x: 40, y: 0, phase: .began, momentum: [], time: 2), -1)
-        XCTAssertEqual(scroll.step(x: -40, y: 0, phase: [], momentum: [], time: 3), 1)
-        XCTAssertEqual(scroll.step(x: -40, y: 0, phase: [], momentum: [], time: 3.1), 0)
-    }
-
-    func testArrowsBrowseTheDemoWithoutChangingDropOrAddingAModel() throws {
-        _ = NSApplication.shared
-        let env = try makeEnv(modelPresent: true)
-        let model = try makeModel(env, isPreview: true)
-        let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
-        let window = try XCTUnwrap(controller.window)
-        defer { window.contentViewController = nil; window.close() }
-        model.chooseOnThisMac()
-        advance(to: .smartEdit, in: model)
-        let original = model.dropMode
-        XCTAssertEqual(model.demoMode, .fast)
-        XCTAssertFalse(controller.handleNavigation(key: 124, modifiers: [], editing: true))
-        XCTAssertFalse(controller.handleNavigation(key: 124, modifiers: .command, editing: false))
-        for (key, expected): (UInt16, OnboardingDemoMode) in [
-            (123, .fast), (124, .smart), (124, .edit), (124, .edit), (123, .smart)
-        ] {
-            XCTAssertTrue(controller.handleNavigation(key: key, modifiers: .function, editing: false))
-            XCTAssertEqual(model.demoMode, expected)
-            XCTAssertEqual(model.step, .smartEdit)
-            XCTAssertEqual(model.dropMode, original)
-            XCTAssertFalse(model.steps.contains(.llmKey))
-        }
-        for feature in llmFeatures { XCTAssertNil(env.routing.route(for: feature)) }
-        XCTAssertTrue(controller.handleNavigation(key: 33, modifiers: .command, editing: false))
-        XCTAssertEqual(model.step, .tryDrop)
-        XCTAssertFalse(controller.handleNavigation(key: 124, modifiers: [], editing: false))
-        model.next()
-        openLanguageModel(in: model)
-    }
-
-    func testSmartEditOptInIsOptionalAndNotNowLeavesFastIntact() async throws {
+    func testTryDropGoesStraightToEdgeWithoutChangingRoutes() async throws {
         let env = try makeEnv(modelPresent: true, accessibility: true, microphone: .authorized)
         let model = try makeModel(env, hotkey: .ready)
         model.chooseOnThisMac()
         try await endBeat(env, until: .tryDrop, in: model)
         try await eventually { env.routing.route(for: .dropFast)?.account == .thisMac }
-        XCTAssertEqual(model.steps, [.language, .source, .tryDrop, .smartEdit, .thanks])
+        XCTAssertEqual(model.steps, [.language, .source, .tryDrop, .thanks])
         model.skip()
-        XCTAssertEqual(model.step, .smartEdit)
-        XCTAssertFalse(model.smartModelReady)
-        model.skip()
+        XCTAssertEqual(model.step, .thanks)
+        model.back()
+        XCTAssertEqual(model.step, .tryDrop)
+        model.next()
         XCTAssertEqual(model.step, .thanks)
         XCTAssertEqual(env.routing.route(for: .dropFast)?.account, .thisMac)
         for feature in llmFeatures { XCTAssertNil(env.routing.route(for: feature)) }
-
-        model.back()
-        XCTAssertEqual(model.step, .smartEdit)
-        model.addLanguageModel()
-        XCTAssertEqual(model.step, .llmKey)
-        XCTAssertEqual(model.steps.suffix(3), [.smartEdit, .llmKey, .thanks])
-        model.skip()
-        XCTAssertEqual(model.step, .thanks)
-        XCTAssertFalse(model.smartModelReady)
-        for feature in llmFeatures { XCTAssertNil(env.routing.route(for: feature)) }
     }
 
-    func testRelaunchRestoresOptionalModelSetupAndBackClearsTheOptIn() throws {
+    func testRelaunchFromRetiredDemoResumesAtEdgeWithoutAddingAStep() throws {
         let env = try makeEnv()
-        let first = try makeModel(env, resumeDefaults: env.defaults)
-        openLanguageModel(in: first)
-        first.stop()
+        env.defaults.set("smartEdit", forKey: OnboardingLaunch.stepKey)
+        let resumed = try makeModel(env, resumeDefaults: env.defaults)
+        XCTAssertEqual(resumed.step, .thanks)
+        XCTAssertFalse(resumed.steps.contains(.llmKey))
+        XCTAssertEqual(resumed.segments.last?.step, .thanks)
+        resumed.back()
+        XCTAssertEqual(resumed.step, .microphone)
+    }
 
+    func testRelaunchRestoresAnInterruptedModelSetupUntilBack() throws {
+        let env = try makeEnv()
+        env.defaults.set("llmKey", forKey: OnboardingLaunch.stepKey)
         let resumed = try makeModel(env, resumeDefaults: env.defaults)
         XCTAssertEqual(resumed.step, .llmKey)
         resumed.back()
-        XCTAssertEqual(resumed.step, .smartEdit)
+        XCTAssertEqual(resumed.step, .microphone)
         XCTAssertFalse(resumed.steps.contains(.llmKey))
         resumed.skip()
         XCTAssertEqual(resumed.step, .thanks)
@@ -1152,7 +1096,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         try await endBeat(env, until: .speechKey, in: model)
         await model.useSpeechKey("sk-0123456789abcdef", provider: .soniox)
         try await endBeat(env, until: .keyboard, in: model)
-        openLanguageModel(in: model)
+        resumeLanguageModel(in: model)
         await model.useLLMKey("sk-oa-0123456789abcdef", provider: .openAI)
         XCTAssertEqual(model.preselectedModel(.openAI), "gpt-5.6", "the newest model the Agent can use")
         XCTAssertEqual(model.summary, "Speech: Soniox · LLM: OpenAI gpt-5.6")
@@ -1277,7 +1221,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         try await endBeat(env, until: .keyboard, in: model)
     }
 
-    func testSmartEditWaitsForAChoiceAfterDictation() async throws {
+    func testContinueAfterDictationOpensEdgeAndBackRestoresTheTake() async throws {
         let env = try makeEnv(modelPresent: true, accessibility: true, microphone: .authorized)
         let model = try makeModel(env, hotkey: .ready)
         model.chooseOnThisMac()
@@ -1291,13 +1235,12 @@ final class OnboardingJourneyModelTests: XCTestCase {
         XCTAssertNil(model.tryDropSeconds)
         model.noteDictated()
         model.next()
-        XCTAssertEqual(model.step, .smartEdit)
+        XCTAssertEqual(model.step, .thanks)
         XCTAssertFalse(model.dwell.isCounting)
         XCTAssertEqual(env.beat.count, 0)
-        model.skip()
-        XCTAssertEqual(model.step, .thanks)
         model.back()
-        XCTAssertEqual(model.step, .smartEdit)
+        XCTAssertEqual(model.step, .tryDrop)
+        XCTAssertTrue(model.outcome(.tryDrop).isDone)
         XCTAssertFalse(model.dwell.isCounting)
     }
 
@@ -1329,7 +1272,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         try await endBeat(env, until: .microphone, in: model)
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
         model.permissions.refresh(restartRecoveryPolling: false)
-        try await endBeat(env, until: .smartEdit, in: model)
+        try await endBeat(env, until: .thanks, in: model)
         XCTAssertFalse(model.steps.contains(.inputMonitoring))
     }
 
@@ -1343,7 +1286,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         env.snapshot.value = .init(accessibilityGranted: true, microphoneStatus: .authorized)
         model.permissions.refresh(restartRecoveryPolling: false)
         try await endBeat(env, until: .microphone, in: model)
-        try await endBeat(env, until: .smartEdit, in: model)
+        try await endBeat(env, until: .thanks, in: model)
         model.back()
         XCTAssertEqual(model.step, .microphone)
         XCTAssertFalse(model.dwell.isCounting, "Back lets the person review the granted step")
@@ -1403,18 +1346,17 @@ final class OnboardingJourneyModelTests: XCTestCase {
 
     // MARK: - Informational steps and the end
 
-    func testInformationalStepsNeedNextAndTheLastOneFinishes() throws {
+    func testEdgeWaitsForFinish() throws {
         let env = try makeEnv(accessibility: true, microphone: .authorized)
         let model = try makeModel(env, hotkey: .ready)
         var finished = false
         model.onFinish = { finished = true }
-        advance(to: .smartEdit, in: model)
-        XCTAssertEqual(model.steps.suffix(2), [.smartEdit, .thanks])
+        advance(to: .thanks, in: model)
+        XCTAssertEqual(model.steps.filter(\.isInformational), [.thanks])
         XCTAssertEqual(model.dwell.state, .idle)
         XCTAssertEqual(model.dwell.fraction, 0, "the segment does not fill by time")
-        model.skip()
-        XCTAssertEqual(model.step, .thanks)
-        XCTAssertFalse(model.dwell.isCounting, "the last step has no timer either")
+        XCTAssertFalse(finished)
+        XCTAssertFalse(model.dwell.isCounting)
         XCTAssertEqual(model.fraction, 1)
         model.next()
         XCTAssertTrue(finished)
@@ -1580,12 +1522,10 @@ final class OnboardingJourneyModelTests: XCTestCase {
         try await endBeat(env, until: .tryDrop, in: model)
         try await snap("try-drop")
         model.skip()
-        XCTAssertEqual(model.step, .smartEdit)
-        for mode in OnboardingDemoMode.allCases {
-            model.demoMode = mode
-            try await snap("drop-demo-\(mode.rawValue)", after: 3100)
-        }
-        openLanguageModel(in: model)
+        XCTAssertEqual(model.step, .thanks)
+        try await snap("edge")
+        // A previously interrupted text model setup can still be resumed.
+        resumeLanguageModel(in: model)
         try await snap("llm-key")
         await model.useLLMKey("sk-ant-0123456789abcdef", provider: .anthropic)
         // The key worked: the recommended Sonnet is set and the person can pick.
@@ -1672,7 +1612,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
                 .write(to: directory.appendingPathComponent(String(format: "%02d-access-keyboard-guide-%@.png", index, name)))
         }
 
-        // Try Drop states and the connected Smart & Edit example, with motion settled.
+        // Try Drop states and the final screen with motion settled.
         OnboardingFinaleMotion.settlesAtOnce = true
         defer { OnboardingFinaleMotion.settlesAtOnce = false }
         let drop = model.hotkeys.configuration.dropVoiceShortcut
@@ -1685,7 +1625,6 @@ final class OnboardingJourneyModelTests: XCTestCase {
                                                         shownText: "Moving our sync to Thursday at 3. I’ll send the new invite tonight."))),
             ("try-failed", AnyView(OnboardingTryDropStage(model: model, shortcut: drop, gesture: gesture,
                                                           shownState: .failed(OnboardingJourneyModel.noSpeech)))),
-            ("smart-edit-connected", AnyView(OnboardingSmartEditStage(model: model))),
             ("finish", AnyView(OnboardingFinishStage(model: model, still: true, placement: placement))),
         ]
         for (name, view) in finale {
@@ -1728,7 +1667,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         window.close()
         window = try XCTUnwrap(controller2.window)
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-        openLanguageModel(in: second)
+        resumeLanguageModel(in: second)
         second.useOwnServer(.languageModel)
         try await snap("llm-server-fields")
         await second.saveServer(OnboardingServerDraft(address: "localhost:11434/v1", model: "qwen3"), on: .languageModel)

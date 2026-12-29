@@ -2336,8 +2336,8 @@ inside the expanded row for tasks without a board.
 
 Use one dark 520 × 440 pt window. Keep Back, the segmented progress rail
 and the step count in the header. Center the italic serif title, wire
-illustration and action. The rail adapts to the speech route, required
-permissions and optional language model setup.
+illustration and action. The rail adapts to the speech route and required
+permissions. The standard On this Mac path has six steps.
 
 Start with the globe and a searchable language field. Once the field
 contains a full language name, show only distinct choices below it, such
@@ -2349,17 +2349,11 @@ button below the wire illustration. Disable Allow Microphone while the
 system prompt is open and show Open System Settings after a denial.
 
 Try Drop shows the actual shortcut, a live waveform and a focused field.
-Set up access returns to a missing permission. After insertion, leave
-the text visible until Continue or Try again. Try again clears the field
-and restores focus.
-
-Show one dictation example at a time under three horizontal tabs. Drop
-Fast types “Um, let’s meet on Wednesday.” Drop Smart strikes through
-“Um,” and removes it. Edit changes Wednesday to Friday. A swipe or ← / →
-switches examples. Selecting the active tab replays it. Reduce Motion
-shows the final text immediately. Drop Fast always offers Continue.
-Drop Smart and Edit offer Add a model and Not now until a model is
-connected, then Continue.
+Clicking the keycap plays an English sample in the placeholder and keeps
+the field empty for a real take. Set up access returns to a missing
+permission. After insertion, leave the text visible until Continue or
+Try again. Try again clears the field and restores focus. Continue and
+Skip go straight to the Edge screen. Back returns to Try Drop.
 
 The last screen shows the current Edge light on a wire laptop. The
 pointer approaches the light twice and settles. Reduce Motion keeps

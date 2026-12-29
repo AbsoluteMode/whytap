@@ -197,13 +197,12 @@ struct OnboardingAcceptance: Equatable {
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 @MainActor
 final class OnboardingJourneyModel: ObservableObject {
-    @Published private(set) var step: OnboardingStep {
+    @Published private(set) var step: OnboardingStep = .language {
         didSet { resumeDefaults?.set(step.rawValue, forKey: OnboardingLaunch.stepKey) }
     }
     /// Where the shown step is kept for a relaunch; nil in tests and the preview.
     private let resumeDefaults: UserDefaults?
     @Published private(set) var progress: OnboardingProgress
-    @Published var demoMode: OnboardingDemoMode = .fast
     /// What each step's action did in this onboarding. On a key step it is
     /// the latest attempt; the route that holds is in `accepted`.
     @Published private(set) var outcomes: [OnboardingStep: OnboardingStepOutcome] = [:]
@@ -383,7 +382,6 @@ final class OnboardingJourneyModel: ObservableObject {
         self.start = start
         var progress = OnboardingProgress()
         let saved = resumeDefaults?.string(forKey: OnboardingLaunch.stepKey)
-        progress.wantsLanguageModel = saved == OnboardingStep.llmKey.rawValue && !start.llmReady
         if saved == OnboardingStep.speechKey.rawValue { progress.source = .yourKey }
         progress.needsInputMonitoring = !permissions.settingsOnly && permissions.dropHotkeyStatus == .inputMonitoringRequired
         let pending = PendingOnboardingSpeech.resume(in: resumeDefaults, models: models, supported: supportsOnDevice)
@@ -391,8 +389,6 @@ final class OnboardingJourneyModel: ObservableObject {
         if pending != nil || local { progress.source = .onThisMac }
         progress.speechExpected = start.speechReady || pending != nil
         self.progress = progress
-        step = OnboardingLaunch.resumedStep(saved: saved,
-                                            on: OnboardingJourney.steps(start: start, progress: progress))
 
         observePermissions()
         observeVoice()
@@ -401,7 +397,7 @@ final class OnboardingJourneyModel: ObservableObject {
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.revision += 1 }
             .store(in: &subscriptions)
-        arrive(at: step)
+        restore(savedStep: saved)
         if let pending {
             startOnDevice(pending)
         } else if local {
@@ -489,12 +485,11 @@ final class OnboardingJourneyModel: ObservableObject {
         next()
     }
 
-    var smartModelReady: Bool { start.llmReady || outcome(.llmKey).isDone }
-
-    func addLanguageModel() {
-        guard step == .smartEdit, !smartModelReady else { return }
-        progress.wantsLanguageModel = true
-        next()
+    /// Only an interrupted setup from an older build can open the text model step.
+    func restore(savedStep saved: String?) {
+        progress.wantsLanguageModel = saved == OnboardingStep.llmKey.rawValue && !start.llmReady
+        step = OnboardingLaunch.resumedStep(saved: saved, on: steps)
+        arrive(at: step)
     }
 
     /// Next, Set up later, Skip, Return or the pill: go on now.
@@ -539,7 +534,7 @@ final class OnboardingJourneyModel: ObservableObject {
         sourceMove?.cancel()
         self.direction = direction
         if direction == .forward { leftSteps.insert(step) }
-        if next == .smartEdit { progress.wantsLanguageModel = false }
+        if step == .llmKey, direction == .backward { progress.wantsLanguageModel = false }
         step = next
         arrive(at: next)
         let following = nextStep?.shortTitle ?? OnboardingStep.thanks.shortTitle

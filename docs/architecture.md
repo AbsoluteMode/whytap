@@ -2681,7 +2681,7 @@ recovery actions remain. Shared settings rows use spaced, full-point dividers.
 First run requires no sign-in. Whytap shows Edge immediately. The first
 GUI launch also opens the dark 520 × 440 pt window in Sources/Sidekey/Onboarding/
 (OnboardingJourneyWindowController and OnboardingJourneyModel). The header
-has Back (⌘[ outside text fields, also ← except in the examples), a step count and a segmented
+has Back (← or ⌘[ outside text fields), a step count and a segmented
 progress rail. A completed step reached by Back stays green and highlighted
 (OnboardingSegmentState.revisited). The rail includes conditional steps
 only when needed.
@@ -2693,7 +2693,9 @@ Choose On this Mac or API keys where local speech is available. Only the
 key route needs the Speech key step. Next come Keyboard control, Microphone
 and, only if the shortcut needs it, Input Monitoring. Already configured
 steps are skipped. Try Drop appears when speech is ready or expected.
-Dictation examples offer optional model setup before the final step.
+The standard On this Mac path has six steps from language to Finish.
+Configure a language model in Settings → Keys & models. Older builds’
+saved `smartEdit`, `toolbox` and `search` steps resume at `.thanks`.
 Web search, screen recording and system audio stay outside this flow.
 Successful setup actions advance after a short pause (OnboardingDwellController,
 1.15 s for the padlock animation on the key steps). Return advances early.
@@ -2704,7 +2706,9 @@ The key field (OnboardingKeyStage) shows every input as dots; a provider is
 named only by its key's own format (prefix or Deepgram's 40 hex characters)
 or a clicked mark. The field reports format, refusal, credit and access
 problems and offers Retry when the provider does not answer.
-An accepted language model key starts on the
+
+The language model step opens only to resume an interrupted `.llmKey`
+setup from an older build. An accepted language model key starts on the
 recommended model, the provider's newest Sonnet or Sol in its catalog
 (OnboardingModelPick.recommended), otherwise its newest flagship (newest
 generation, highest known output price). On the language model step only
@@ -2789,15 +2793,8 @@ ends with nothing in the field gets one calm line ("No speech heard - try
 again.", the text went to another field, or Drop's delivery failure) and a new
 take clears it.
 
-Dictation examples (OnboardingSmartEditStage) open on Drop Fast. Tabs,
-horizontal drags, trackpad swipes and ← / → select Drop Fast, Drop Smart
-or Edit. OnboardingDemoScroll ignores momentum and advances at most one
-page per gesture. ⌘[ still goes back. Selecting the active tab replays the
-local English example without recording audio, calling a provider or
-changing the configured Drop mode. Drop Fast always offers Continue.
-Drop Smart and Edit offer Continue with a connected model. Otherwise
-Add a model inserts `.llmKey` and Not now goes straight to `.thanks`.
-
+Continue or Skip on Try Drop opens the final step directly. Back returns
+to Try Drop.
 OnboardingFinishStage shows the current Edge placement on a laptop.
 OnboardingJourneyWindowController shows OnboardingEdgeHint next to the
 actual light for the duration of the last step. Missing Drop access changes
@@ -2815,7 +2812,7 @@ Once the files arrive, shared Speech is set while Core ML prepares the model.
 A first take can join that preparation. A completed or failed download clears
 the pending marker. A revoked permission clears the step's allowed state. Footer Skip and a key's Submit/Retry use
 OnboardingFeedbackButtonStyle (hover, press, focus, unavailable).
-Try Drop, Dictation examples and Finish wait for explicit actions.
+Try Drop and Finish wait for explicit actions.
 `scripts/onboarding-preview.sh` runs the same window standalone with fakes,
 outside Whytap; the fakes live in the OnboardingPreviewKit target, which the app
 does not link. System Audio Recording, Automation and Calendar are asked at

@@ -42,7 +42,7 @@ struct OnboardingJourneyView: View {
             .animation(OnboardingMotion.resolve(flowsWithTheKey ? OnboardingMotion.keyFlow : OnboardingMotion.stepGlide,
                                                 reduceMotion: reduceMotion, allowFade: true),
                        value: model.step)
-            if ![.microphone, .smartEdit, .thanks].contains(model.step),
+            if ![.microphone, .thanks].contains(model.step),
                model.step != .keyboard || !model.outcome(.keyboard).isDone { footer }
         }
         .coordinateSpace(name: OnboardingWireScene.space)
@@ -70,7 +70,7 @@ struct OnboardingJourneyView: View {
     /// The steps with their own capsule (Continue, Finish) and Skip: the
     /// footer adds no Next or Skip of its own there.
     static func hasOwnActions(_ step: OnboardingStep) -> Bool {
-        [.tryDrop, .smartEdit, .thanks].contains(step)
+        [.tryDrop, .thanks].contains(step)
     }
 
     /// Between wireframe steps the key stays on the page (it flies from step 1
@@ -218,8 +218,6 @@ struct OnboardingJourneyView: View {
         case .tryDrop:
             OnboardingTryDropStage(model: model, shortcut: hotkeys.configuration.dropVoiceShortcut,
                                    gesture: hotkeys.configuration.normalizedDropGesture)
-        case .smartEdit:
-            OnboardingSmartEditStage(model: model)
         case .thanks:
             OnboardingFinishStage(model: model)
         }

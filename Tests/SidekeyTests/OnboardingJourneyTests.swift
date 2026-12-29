@@ -13,33 +13,35 @@ final class OnboardingJourneyTests: XCTestCase {
     // MARK: - Which steps
 
     func testCleanMacWaitsForSourceBeforeAskingForAKey() {
-        XCTAssertEqual(steps(), [.language, .source, .keyboard, .microphone, .smartEdit, .thanks])
+        XCTAssertEqual(steps(), [.language, .source, .keyboard, .microphone, .thanks])
     }
 
     func testOnThisMacGoesStraightToPermissionsAndBringsTryDrop() {
         let local = steps(.cleanMac, OnboardingProgress(source: .onThisMac, speechExpected: true))
-        XCTAssertEqual(local, [.language, .source, .keyboard, .microphone, .tryDrop, .smartEdit, .thanks])
+        XCTAssertEqual(local, [.language, .source, .keyboard, .microphone, .tryDrop, .thanks])
     }
 
     func testYourKeyAddsOnlyTheSpeechKeyBeforePermissions() {
         let api = steps(.cleanMac, OnboardingProgress(source: .yourKey))
-        XCTAssertEqual(api, [.language, .source, .speechKey, .keyboard, .microphone, .smartEdit, .thanks])
+        XCTAssertEqual(api, [.language, .source, .speechKey, .keyboard, .microphone, .thanks])
     }
 
     func testWithoutLocalSpeechThereIsNoSourceChoice() {
         var intel = OnboardingStart.cleanMac
         intel.onDeviceSupported = false
-        XCTAssertEqual(steps(intel), [.language, .speechKey, .keyboard, .microphone, .smartEdit, .thanks])
+        XCTAssertEqual(steps(intel), [.language, .speechKey, .keyboard, .microphone, .thanks])
     }
 
-    func testLanguageModelKeyOnlyFollowsAnExplicitChoiceWhenUnconfigured() {
+    func testLanguageModelKeyOnlyAppearsForAnUnfinishedLegacySetup() {
         var progress = OnboardingProgress(source: .onThisMac, speechExpected: true)
         let withoutKey = steps(.cleanMac, progress)
-        XCTAssertEqual(OnboardingJourney.next(after: .smartEdit, in: withoutKey), .thanks)
+        XCTAssertFalse(withoutKey.contains(.llmKey))
+        XCTAssertEqual(OnboardingJourney.next(after: .tryDrop, in: withoutKey), .thanks)
+        XCTAssertEqual(OnboardingJourney.previous(before: .thanks, in: withoutKey), .tryDrop)
         progress.wantsLanguageModel = true
         let withKey = steps(.cleanMac, progress)
-        XCTAssertEqual(Array(withKey.suffix(4)), [.tryDrop, .smartEdit, .llmKey, .thanks])
-        XCTAssertEqual(OnboardingJourney.previous(before: .llmKey, in: withKey), .smartEdit)
+        XCTAssertEqual(Array(withKey.suffix(3)), [.tryDrop, .llmKey, .thanks])
+        XCTAssertEqual(OnboardingJourney.previous(before: .llmKey, in: withKey), .tryDrop)
         XCTAssertEqual(OnboardingJourney.previous(before: .thanks, in: withKey), .llmKey)
         var ready = OnboardingStart.cleanMac
         ready.llmReady = true
@@ -47,7 +49,7 @@ final class OnboardingJourneyTests: XCTestCase {
         progress.wantsLanguageModel = false
         let revised = steps(.cleanMac, progress)
         XCTAssertEqual(OnboardingJourney.next(after: .llmKey, in: revised), .thanks)
-        XCTAssertEqual(OnboardingJourney.previous(before: .thanks, in: revised), .smartEdit)
+        XCTAssertEqual(OnboardingJourney.previous(before: .thanks, in: revised), .tryDrop)
     }
 
     func testInputMonitoringOnlyWhenTheShortcutAsksForIt() {
@@ -57,12 +59,12 @@ final class OnboardingJourneyTests: XCTestCase {
         XCTAssertEqual(OnboardingJourney.next(after: .inputMonitoring, in: needed), .tryDrop)
     }
 
-    func testEverythingDoneBeforeShowsOnlyTheTour() {
+    func testEverythingDoneBeforeShowsOnlyTryDropAndFinish() {
         let done = OnboardingStart(speechReady: true, llmReady: true, languageChosen: true,
                                    keyboardGranted: true, microphoneGranted: true)
-        XCTAssertEqual(steps(done), [.tryDrop, .smartEdit, .thanks])
+        XCTAssertEqual(steps(done), [.tryDrop, .thanks])
         let recovered = steps(done, OnboardingProgress(permissionsMissing: true))
-        XCTAssertEqual(recovered, [.keyboard, .microphone, .tryDrop, .smartEdit, .thanks])
+        XCTAssertEqual(recovered, [.keyboard, .microphone, .tryDrop, .thanks])
     }
 
     func testTryDropNeedsSpeechOnTheWay() {
@@ -112,7 +114,7 @@ final class OnboardingJourneyTests: XCTestCase {
         let segments = OnboardingJourney.segments(start: start, progress: progress, current: .microphone,
                                                   done: [.language, .source])
         func state(_ step: OnboardingStep) -> OnboardingSegmentState? { segments.first { $0.step == step }?.state }
-        XCTAssertEqual(segments.map(\.step), [.language, .source, .keyboard, .microphone, .tryDrop, .smartEdit, .thanks])
+        XCTAssertEqual(segments.map(\.step), [.language, .source, .keyboard, .microphone, .tryDrop, .thanks])
         XCTAssertEqual(state(.source), .completed)
         XCTAssertEqual(state(.language), .completed)
         XCTAssertEqual(state(.keyboard), .completed, "granted before the window opened")
@@ -126,8 +128,8 @@ final class OnboardingJourneyTests: XCTestCase {
                 .first { $0.step == .tryDrop }?.state
         }
         XCTAssertEqual(tryDropState(.init(), at: .source), .upcoming)
-        XCTAssertEqual(tryDropState(.init(source: .yourKey), at: .smartEdit), .bypassed)
-        XCTAssertEqual(tryDropState(.init(source: .yourKey, speechExpected: true), at: .smartEdit), .bypassed)
+        XCTAssertEqual(tryDropState(.init(source: .yourKey), at: .thanks), .bypassed)
+        XCTAssertEqual(tryDropState(.init(source: .yourKey, speechExpected: true), at: .thanks), .bypassed)
     }
 
     func testSegmentsAddOnlyTheConditionalStepsThatAreOnTheWay() {
@@ -135,23 +137,21 @@ final class OnboardingJourneyTests: XCTestCase {
         func segmentSteps() -> [OnboardingStep] {
             OnboardingJourney.segments(start: .cleanMac, progress: progress, current: .language, done: []).map(\.step)
         }
-        XCTAssertEqual(segmentSteps(), [.language, .source, .keyboard, .microphone, .tryDrop, .smartEdit, .thanks])
+        XCTAssertEqual(segmentSteps(), [.language, .source, .keyboard, .microphone, .tryDrop, .thanks])
         progress.source = .yourKey
         progress.needsInputMonitoring = true
         progress.speechExpected = true
         progress.wantsLanguageModel = true
         XCTAssertEqual(segmentSteps(), [.language, .source, .speechKey, .keyboard, .microphone, .inputMonitoring,
-                                        .tryDrop, .smartEdit, .llmKey, .thanks])
+                                        .tryDrop, .llmKey, .thanks])
     }
 
-    func testSmartEditAndFinishWaitForTheUser() {
+    func testTryDropAndFinishWaitForTheUser() {
         XCTAssertEqual(OnboardingStep.source.dwell, 0.62)
         XCTAssertEqual(OnboardingStep.speechKey.dwell, 1.15, "the padlock opens and settles before the move")
         XCTAssertEqual(OnboardingStep.llmKey.dwell, 1.15, "the language model key has the same padlock")
         XCTAssertNil(OnboardingStep.tryDrop.dwell, "Keep the take visible until Continue or Try again")
-        for step in [OnboardingStep.smartEdit, .thanks] {
-            XCTAssertNil(step.dwell, "\(step) waits for Continue: no timer")
-        }
+        XCTAssertNil(OnboardingStep.thanks.dwell, "Finish waits for the user")
     }
 
     // MARK: - Dwell latch
@@ -215,7 +215,7 @@ final class OnboardingJourneyTests: XCTestCase {
         progress.wantsLanguageModel = true
         let way = steps(.cleanMac, progress)
         XCTAssertEqual(way.filter(\.isOptional), [.tryDrop, .llmKey])
-        XCTAssertEqual(way.filter(\.isInformational), [.smartEdit, .thanks])
+        XCTAssertEqual(way.filter(\.isInformational), [.thanks])
     }
 
     // MARK: - Helpers

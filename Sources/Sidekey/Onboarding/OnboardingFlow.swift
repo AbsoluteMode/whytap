@@ -111,7 +111,10 @@ enum OnboardingLaunch {
     /// the way, else the next one on the way after it, else the first.
     static func resumedStep(saved raw: String?, on steps: [OnboardingStep]) -> OnboardingStep {
         let first = steps.first ?? .thanks
-        if raw == "toolbox" || raw == "search" { return steps.contains(.smartEdit) ? .smartEdit : first }
+        // Retired post-dictation pages lead straight to the Edge location.
+        if raw == "toolbox" || raw == "search" || raw == "smartEdit" {
+            return steps.contains(.thanks) ? .thanks : first
+        }
         guard let raw, let saved = OnboardingStep(rawValue: raw) else { return first }
         if steps.contains(saved) { return saved }
         return OnboardingJourney.next(after: saved, in: steps) ?? first

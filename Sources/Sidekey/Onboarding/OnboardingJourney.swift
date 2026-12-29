@@ -22,8 +22,7 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     case screenRecording
     /// Hold the Drop shortcut and dictate into a real field.
     case tryDrop
-    /// Local examples. Only Add a model opens the LLM step.
-    case smartEdit
+    /// Only for a language model setup already started in an earlier build.
     case llmKey
     /// Legacy saved step, no longer on the way.
     case search
@@ -45,7 +44,7 @@ enum OnboardingStep: String, CaseIterable, Equatable {
         case .source, .speechKey, .search, .language: return .engine
         case .keyboard, .microphone, .inputMonitoring, .screenRecording: return .access
         case .tryDrop: return .tryDrop
-        case .smartEdit, .llmKey, .thanks: return .island
+        case .llmKey, .thanks: return .island
         }
     }
 
@@ -62,14 +61,12 @@ enum OnboardingStep: String, CaseIterable, Equatable {
         case .inputMonitoring: return "Keyboard access"
         case .screenRecording: return "Screen"
         case .tryDrop: return "Try Drop"
-        case .smartEdit: return "Dictation examples"
         case .thanks: return "Finish"
         }
     }
 
     /// How long a success stays on screen before the next step (the dwell),
-    /// or `nil` for a step without an action: Smart & Edit and the last
-    /// step wait for Continue or Finish (or Return) and never move on by time.
+    /// or `nil` for steps that wait for Continue or Finish.
     var dwell: TimeInterval? {
         switch self {
         case .source, .language: return 0.62
@@ -82,7 +79,7 @@ enum OnboardingStep: String, CaseIterable, Equatable {
         case .keyboard, .microphone, .inputMonitoring, .screenRecording: return 1.05
         case .tryDrop: return nil
         // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
-        case .smartEdit, .thanks: return nil
+        case .thanks: return nil
         }
     }
 
@@ -90,7 +87,7 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     /// Return), never after a pause or a success.
     var isInformational: Bool {
         switch self {
-        case .smartEdit, .thanks: return true
+        case .thanks: return true
         default: return false
         }
     }
@@ -124,6 +121,7 @@ struct OnboardingStart: Equatable {
 /// the facts that change which steps are on the way.
 struct OnboardingProgress: Equatable {
     var source: OnboardingSpeechSource?
+    /// Preserve an unfinished key setup from older versions only.
     var wantsLanguageModel = false
     /// The Drop shortcut reports that it needs Input Monitoring.
     var needsInputMonitoring = false
@@ -164,7 +162,7 @@ enum OnboardingJourney {
             return progress.needsInputMonitoring
         case .tryDrop:
             return start.speechReady || progress.speechExpected
-        case .smartEdit, .thanks:
+        case .thanks:
             return true
         }
     }
@@ -260,7 +258,7 @@ extension OnboardingJourney {
         case .keyboard: return start.keyboardGranted
         case .microphone: return start.microphoneGranted
         case .screenRecording, .search: return false
-        case .inputMonitoring, .tryDrop, .smartEdit, .thanks: return false
+        case .inputMonitoring, .tryDrop, .thanks: return false
         }
     }
 }

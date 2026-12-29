@@ -34,16 +34,7 @@ final class SwitchSessionTests: XCTestCase {
     }()
 
     /// The shipped tables, read from the repository as the app reads them from its bundle.
-    static let models: [LayoutLanguageModel] = {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Resources/Switch")
-        return ["en", "ru"].map { language in
-            let packed = try! Data(contentsOf: root.appendingPathComponent("\(language).tsv.deflate"))
-            let data = try! (packed as NSData).decompressed(using: .zlib) as Data
-            return LayoutLanguageModel(tsv: String(decoding: data, as: UTF8.self))
-        }
-    }()
+    static let models = SwitchLiveLayoutsTests.repositoryModels()!
 
     /// A text field and a keyboard: applies what the key tap would.
     private final class Desk {

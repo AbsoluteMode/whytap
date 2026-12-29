@@ -129,8 +129,7 @@ final class LayoutSwitchController: ObservableObject {
     var activeCorrections: TypeHelperOptions { isEnabled ? corrections : [] }
     @Published private(set) var state: State = .off
     @Published private(set) var exceptions: [String]
-    /// The second language of the pair ("ru", "uk"); nil takes the first
-    /// supported layout enabled in macOS.
+    /// An explicit second language takes precedence over automatic selection.
     @Published private(set) var language: String?
     /// Words always turned to the other layout, as typed.
     @Published private(set) var always: [String]
@@ -176,7 +175,11 @@ final class LayoutSwitchController: ObservableObject {
         self.tap = tap ?? SwitchKeyTap()
         self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels(language: $0) }
         language = defaults.string(forKey: Self.languageKey)
-        var saved = TypeHelperOptions.all
+        // Switch had only the master key. Upgrading an existing choice,
+        // including a paused one, must not opt anyone into editing text.
+        let legacy = defaults.object(forKey: Self.defaultsKey) != nil
+            && [Self.automaticLayoutKey, Self.typosKey, Self.punctuationKey].allSatisfy { defaults.object(forKey: $0) == nil }
+        var saved: TypeHelperOptions = legacy ? .layout : .all
         if defaults.object(forKey: Self.automaticLayoutKey) as? Bool == false { saved.remove(.layout) }
         if defaults.object(forKey: Self.typosKey) as? Bool == false { saved.remove(.typos) }
         if defaults.object(forKey: Self.punctuationKey) as? Bool == false { saved.remove(.punctuation) }
@@ -214,6 +217,7 @@ final class LayoutSwitchController: ObservableObject {
     func setEnabled(_ enabled: Bool) {
         guard enabled != isEnabled else { return }
         isEnabled = enabled
+        if enabled { saveCorrections() }
         defaults.set(enabled, forKey: Self.defaultsKey)
         if enabled {
             listen()
@@ -223,15 +227,25 @@ final class LayoutSwitchController: ObservableObject {
         }
     }
 
+    private func saveCorrections() {
+        defaults.set(corrections.contains(.layout), forKey: Self.automaticLayoutKey)
+        defaults.set(corrections.contains(.typos), forKey: Self.typosKey)
+        defaults.set(corrections.contains(.punctuation), forKey: Self.punctuationKey)
+    }
+
     func setCorrection(_ option: TypeHelperOptions, enabled: Bool) {
         let next = enabled ? activeCorrections.union(option) : activeCorrections.subtracting(option)
         guard next != activeCorrections else { return }
         guard !next.isEmpty else { setEnabled(false); return }
+        let changedMode = corrections.contains(.layout) != next.contains(.layout)
         corrections = next
-        defaults.set(next.contains(.layout), forKey: Self.automaticLayoutKey)
-        defaults.set(next.contains(.typos), forKey: Self.typosKey)
-        defaults.set(next.contains(.punctuation), forKey: Self.punctuationKey)
         guard isEnabled else { setEnabled(true); return }
+        saveCorrections()
+        if changedMode, pair.count == 2, preferredLanguage(in: availableLanguages) != pair[1].language {
+            stopListening()
+            listen()
+            return
+        }
         if state == .needsLayouts || (singleLanguage != nil && next.writing == nil) {
             listen()
             return
@@ -301,12 +315,21 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     /// The supported languages the person has a layout for.
-    var availableLanguages: [String] { SwitchSystemLayouts.available() }
+    var availableLanguages: [String] { SwitchSystemLayouts.available(in: enabledSources()) }
+
+    /// English and Russian have writing rules. When no second language
+    /// was selected, an unrelated keyboard must not hide Russian from
+    /// someone using only writing corrections.
+    func preferredLanguage(in languages: [String]) -> String? {
+        if let language, languages.contains(language) { return language }
+        if !corrections.contains(.layout), languages.contains("ru") { return "ru" }
+        return languages.first
+    }
 
     /// The language Switch works with now, chosen or found.
     var currentLanguage: String? {
         guard singleLanguage == nil else { return nil }
-        return pair.count == 2 ? pair[1].language : language ?? availableLanguages.first
+        return pair.count == 2 ? pair[1].language : preferredLanguage(in: availableLanguages)
     }
 
     static func languageName(_ code: String) -> String {
@@ -500,7 +523,8 @@ final class LayoutSwitchController: ObservableObject {
     private func listen() {
         guard isEnabled else { return }
         let sources = enabledSources()
-        if let both = SwitchSystemLayouts.pair(language: language, in: sources) {
+        let preferred = preferredLanguage(in: SwitchSystemLayouts.available(in: sources))
+        if let both = SwitchSystemLayouts.pair(language: preferred, in: sources) {
             pair = both
         } else if let one = sources.first(where: {
             $0.language == "en" || ($0.language == "ru" && SwitchSystemLayouts.offers($0))
@@ -528,6 +552,9 @@ final class LayoutSwitchController: ObservableObject {
         let readings = singleLanguage == "ru" ? [models[1], models[1]] : models
         let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: readings, active: active ?? 0,
                                       nativeLanguage: pair[1].language)
+        if tap is SwitchKeyTap, defaults === UserDefaults.standard {
+            switcher.writingPredictor = LocalWritingPredictor()
+        }
         let session = SwitchSession(switcher: switcher, hasSecondLayout: canSwitch)
         session.automaticLayout = corrections.contains(.layout)
         session.writing = corrections.writing
@@ -777,7 +804,17 @@ final class LayoutSwitchController: ObservableObject {
                   let packed = try? Data(contentsOf: url),
                   let data = try? (packed as NSData).decompressed(using: .zlib) as Data,
                   let text = String(data: data, encoding: .utf8) else { return nil }
-            models.append(LayoutLanguageModel(tsv: text))
+            let forms = language == "ru" ? bundle.url(forResource: "ru", withExtension: "forms", subdirectory: "Switch") : nil
+            func spellingData(_ ext: String) -> Data? {
+                guard language == "ru" || language == "en",
+                      let url = bundle.url(forResource: language, withExtension: ext, subdirectory: "Switch") else { return nil }
+                return try? Data(contentsOf: url)
+            }
+            let pairs = spellingData("pairs.deflate").flatMap { try? ($0 as NSData).decompressed(using: .zlib) as Data }
+            models.append(LayoutLanguageModel(tsv: text, russianForms: forms.flatMap { try? Data(contentsOf: $0) },
+                                              modernForms: spellingData("modern"),
+                                              pairs: pairs.flatMap { String(data: $0, encoding: .utf8) },
+                                              context: spellingData("context"), ranker: spellingData("ranker")))
         }
         return models
     }

@@ -53,10 +53,16 @@ let package = Package(
                 "WhytapAudioTap",
                 "WhytapShotText",
                 "WhytapCaseKit",
+                "WhytapWriting",
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "FluidAudio", package: "FluidAudio")
             ],
             path: "Sources/Sidekey"
+        ),
+        // Pure in-process inference. The optional model is never bundled.
+        .target(
+            name: "WhytapWriting",
+            swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]
         ),
         // Keep AVFAudio's tap-install exception inside Objective-C.
         .target(name: "WhytapAudioTap"),

@@ -59,6 +59,69 @@ icons, Remix Icon and Tabler Icons used via react-icons.
   marks or claim endorsement. The project's software license does not
   establish separate permissions for third-party artwork or flag illustrations.
 
+## Russian spelling dictionary
+
+`Resources/Switch/ru.forms` is a separate word index adapted from the Russian
+morphological dictionary by [OpenCorpora](https://opencorpora.org/dict.php)
+contributors, revision 417150, via
+[pymorphy3-dicts-ru 2.4.417150.4580142](https://pypi.org/project/pymorphy3-dicts-ru/2.4.417150.4580142/).
+The dictionary and this adapted index are licensed under
+[Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/).
+Whytap selected Cyrillic forms of 4 to 17 letters, treated ё as е for
+lookup, merged duplicate spellings, marked forms eligible for suggestions
+and packed the resulting list into a compact word graph.
+
+## Type Helper spelling resources
+
+- `Resources/Switch/ru.modern` contains a separately packed index of Russian
+  words from [RusSpell 1.0.9](https://github.com/Goudron/ru-spelling-dictionary/releases/tag/v1.0.9),
+  copyright 2026 Valery Ledovskoy, under the
+  [Mozilla Public License 2.0](Resources/ThirdPartyLicenses/RusSpell.txt).
+  The [source word list](https://github.com/Goudron/ru-spelling-dictionary/releases/download/v1.0.9/ru_RU.txt.gz)
+  and the conversion script in `tools/layout-switcher/build_spelling.py`
+  reproduce this index. Whytap filtered Cyrillic spellings, folded case and
+  ё, marked names and packed the results. This index remains under MPL 2.0.
+- `Resources/Switch/en.modern` contains American and British spellings from
+  [the English Speller Database](https://github.com/en-wl/wordlist-diff/tree/fb126c0b3666c73ee6e2e76a0302c3725cca0ac7),
+  copyright 2000–2026 Kevin Atkinson. Whytap combined the large US and GB
+  word lists, selected ASCII words, marked names and packed the results.
+  See the [English Speller notice](Resources/ThirdPartyLicenses/EnglishSpeller.txt).
+- `Resources/Switch/en.pairs.deflate` and `ru.pairs.deflate` contain selected
+  adjacent-word counts derived from the English and Russian
+  [Wikipedia 20231101 snapshot](https://huggingface.co/datasets/wikimedia/wikipedia)
+  by Wikipedia contributors and the [Tatoeba CC0 sentence exports](https://tatoeba.org/en/downloads).
+  The pair tables are provided under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+  The tables retain only repeated pairs of words in the existing vocabulary.
+
+`Resources/Switch/ru.context` and `en.context` store statistics for short
+phrases. Whytap filtered, normalized and deduplicated lines, counted
+adjacent words, comma pairs and line endings, then quantized the counts.
+The source tree documents the input revisions in `tools/layout-switcher/README.md`
+and the transformations in `tools/layout-switcher/build_context.py`.
+
+Whytap trained the spelling models in `Resources/Switch/ru.ranker` and
+`en.ranker` using these dictionaries and statistics. Training examples
+come from Tatoeba and OASST2 in both languages, Pikabu in Russian and
+Civil Comments in English. Whytap sampled words, introduced synthetic
+typos and compared dictionary candidates with the original spelling.
+The training tools described in `tools/layout-switcher/README.md`
+export only numeric weights and normalization values.
+The following credits apply to the source data.
+
+- English and Russian sentences by [Tatoeba](https://tatoeba.org/) contributors,
+  from the [full exports](https://tatoeba.org/en/downloads), under
+  [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/).
+- Reviewed prompts by [OpenAssistant contributors, OASST2](https://huggingface.co/datasets/OpenAssistant/oasst2)
+  and posts in [Sleeping AI's Pikabu dataset](https://huggingface.co/datasets/teamsleeping/Pikabu)
+  under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- [Civil Comments](https://www.tensorflow.org/datasets/catalog/civil_comments)
+  from Jigsaw, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Additional checks for existing Russian phrases use
+  [Tiny-Russian-Dialogs by GlayAI](https://huggingface.co/datasets/GlayAI/Tiny-Russian-Dialogs)
+  under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and
+  the Russian source turns of [TABIS Sakha Dialogues 7,500 by TABIS AI](https://huggingface.co/datasets/tabisai/tabis-sakha-dialogues-7500)
+  under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
 ## Switch frequency tables
 
 `Resources/Switch/*.tsv.deflate` contains word frequencies and character

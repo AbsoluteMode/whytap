@@ -54,6 +54,35 @@ final class SwitchWritingSettingsTests: XCTestCase {
         }
     }
 
+    func testLegacySwitchKeepsLayoutOnlyUntilTheUserChoosesMore() throws {
+        _ = NSApplication.shared
+        for enabled in [true, false] {
+            let suite = "TypeHelper-" + UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(enabled, forKey: LayoutSwitchController.defaultsKey)
+            let c = LayoutSwitchController(defaults: defaults, tap: Tap(), enabledSources: { [] })
+            defer { c.stop() }
+            XCTAssertEqual(c.isEnabled, enabled)
+            XCTAssertEqual(c.corrections, .layout)
+            c.setEnabled(true)
+            XCTAssertEqual(c.activeCorrections, .layout)
+            c.setCorrection(.all, enabled: true)
+            XCTAssertEqual(LayoutSwitchController(defaults: defaults, tap: Tap()).activeCorrections, .all)
+        }
+    }
+
+    func testFirstEnableOfTypeHelperRemembersAllThree() throws {
+        _ = NSApplication.shared
+        let suite = "TypeHelper-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let c = LayoutSwitchController(defaults: defaults, tap: Tap(), enabledSources: { [] })
+        defer { c.stop() }
+        c.setEnabled(true)
+        XCTAssertEqual(LayoutSwitchController(defaults: defaults, tap: Tap()).activeCorrections, .all)
+    }
+
     func testOneChoiceFromOffAllAndResumeSurviveReopening() throws {
         _ = NSApplication.shared
         let suite = "TypeHelper-" + UUID().uuidString
@@ -106,6 +135,29 @@ final class SwitchWritingSettingsTests: XCTestCase {
         }
         XCTAssertEqual(screen, "Привет, как дела? ")
         XCTAssertEqual(core.active, 1)
+    }
+
+    func testWritingOnlyPrefersRussianUnlessAnotherSecondLanguageWasChosen() throws {
+        let suite = "SwitchWriting-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = LayoutSwitchController(defaults: defaults, tap: Tap(), enabledSources: { [] })
+        let offered = ["he", "ru", "uk"]
+        XCTAssertEqual(controller.preferredLanguage(in: offered), "he")
+        controller.setCorrection(.typos, enabled: true)
+        XCTAssertEqual(controller.preferredLanguage(in: offered), "ru")
+        XCTAssertEqual(controller.preferredLanguage(in: ["he", "uk"]), "he")
+        XCTAssertNil(controller.preferredLanguage(in: []))
+        controller.setCorrection(.layout, enabled: true)
+        XCTAssertEqual(controller.preferredLanguage(in: offered), "he")
+        controller.setCorrection(.punctuation, enabled: true)
+        controller.setCorrection(.layout, enabled: false)
+        controller.setCorrection(.typos, enabled: false)
+        XCTAssertEqual(controller.preferredLanguage(in: offered), "ru")
+        controller.setLanguage("uk")
+        XCTAssertEqual(controller.preferredLanguage(in: offered), "uk")
+        XCTAssertEqual(controller.preferredLanguage(in: ["he", "ru"]), "ru")
+        controller.setEnabled(false)
     }
 
     func testChangingAnOptionUpdatesTheExistingSession() async throws {

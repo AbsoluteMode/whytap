@@ -91,13 +91,14 @@ final class SwitchLocalEditorTests: XCTestCase {
             }
         }
 
-        func useMacKeyboards() throws -> [KeyboardLayout] {
+        func useMacKeyboards(predictor: WritingPredictor? = nil) throws -> [KeyboardLayout] {
             guard let pair = SwitchSystemLayouts.pair(language: "ru"), pair[1].language == "ru" else {
                 throw XCTSkip("Requires an English and a Russian keyboard")
             }
             let keyboards = pair.map(\.layout)
             let core = LayoutSwitcher(layouts: keyboards, models: SwitchSessionTests.models, active: 0,
                                       nativeLanguage: "ru")
+            core.writingPredictor = predictor
             tap.session = SwitchSession(switcher: core)
             session.destination = .local
             session.writing = LayoutWriting(typos: true, punctuation: true)
@@ -125,10 +126,11 @@ final class SwitchLocalEditorTests: XCTestCase {
         }
     }
 
-    private func composer() throws -> (Desk, NSTextView) {
+    private func composer(submit: @escaping (String) -> Void = { _ in }) throws -> (Desk, NSTextView) {
         _ = NSApplication.shared
         let panel = IslandAgentComposerPanel()
         panel.layoutForTesting(width: 240, height: 30)
+        panel.setSubmitHandlerForTesting(submit)
         let desk = Desk(window: panel)
         XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
         return (desk, try desk.focus(panel.composerTextViewForTesting))
@@ -137,6 +139,71 @@ final class SwitchLocalEditorTests: XCTestCase {
     func testSharedAgentTextAndGoogleComposerCorrectsAndUndoes() throws {
         let (desk, editor) = try composer()
         desk.verifyCorrectionAndUndo(editor, binding: editor.string)
+    }
+
+    func testReturnSubmitsExactlyOnceWithTheCorrectedLastWordAndNoExtraSpace() throws {
+        for (layout, input, expected) in [
+            (0, "ghbdtn", "привет"), (0, "ghdtn", "привет"), (0, "hello wrold", "hello world"),
+            (0, "great :)", "great :)"), (0, "the .env", "the .env"), (0, "Switcher .", "Switcher."),
+            (1, "лкчше", "лучше"), (1, "првет", "привет"), (0, "ghbdtn!", "привет!"),
+            (1, "ошибки исправлеяет", "ошибки исправляет"),
+            (1, "привет как?", "привет, как?"), (1, "что ты дмаешь?", "что ты думаешь?"),
+            (1, "Привет ,Вайтап", "Привет, Вайтап"), (1, "привет,я", "привет, я")
+        ] {
+            var submissions: [String] = []
+            let (desk, editor) = try composer { submissions.append($0) }
+            let keyboards = try desk.useMacKeyboards()
+            desk.layout = layout
+            try desk.type(input, keys: layout, using: keyboards)
+            XCTAssertEqual(editor.string, input, input)
+            desk.key(36, "\r")
+            XCTAssertEqual(submissions, [expected], input)
+            XCTAssertFalse(desk.session.canTakeBack)
+            XCTAssertNotEqual(desk.statuses.last?.undoable, true)
+        }
+    }
+
+    func testReturnReconcilesPendingHyphenAndOnlyOurOwnComma() throws {
+        for (input, expected) in [("он сказал что то странное", "он сказал что-то странное"),
+                                  ("он сказал чтонибудь", "он сказал что-нибудь"),
+                                  ("она сказала чтолибо", "она сказала что-либо"),
+                                  ("Что то пошло", "Что-то пошло"),
+                                  ("он сказал, что то странное", "он сказал, что-то странное"),
+                                  ("он сказал что то, что", "он сказал, что то, что")] {
+            var submissions: [String] = []
+            let (desk, _) = try composer { submissions.append($0) }
+            let keyboards = try desk.useMacKeyboards()
+            desk.layout = 1
+            try desk.type(input, keys: 1, using: keyboards)
+            desk.key(36, "\r")
+            XCTAssertEqual(submissions, [expected], input)
+        }
+    }
+
+    func testConsecutiveCorrectionsWithNoPauseInTheComposer() throws {
+        for automatic in [false, true] {
+            for (layout, input, expected) in SwitchKeyDeliveryTests.bursts {
+                let (desk, editor) = try composer()
+                let keyboards = try desk.useMacKeyboards()
+                desk.layout = layout
+                editor.isAutomaticSpellingCorrectionEnabled = automatic
+                try desk.type(input, keys: layout, using: keyboards)
+                XCTAssertEqual(editor.string, expected, input)
+                XCTAssertEqual(editor.selectedRange(), NSRange(location: expected.utf16.count, length: 0))
+            }
+        }
+    }
+
+    func testReturnOnSystemChangedTextLeavesItAloneAndSubmitsOnce() throws {
+        var submissions: [String] = []
+        let (desk, editor) = try composer { submissions.append($0) }
+        desk.typeWord()
+        editor.string = "edited"
+        editor.setSelectedRange(NSRange(location: 6, length: 0))
+        desk.key(36, "\r")
+        XCTAssertEqual(submissions, ["edited"])
+        XCTAssertTrue(desk.statuses.isEmpty)
+        XCTAssertTrue(desk.selections.isEmpty)
     }
 
     func testWritingInComposerPreservesSurroundingTextCaretAndInputSource() throws {
@@ -156,6 +223,64 @@ final class SwitchLocalEditorTests: XCTestCase {
         XCTAssertEqual(editor.string, prefix + "teh hello wrold end")
         XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + "teh hello wrold ").utf16.count, length: 0))
         XCTAssertEqual(desk.selections, [])
+    }
+
+    func testOptionalLocalModelInHiddenComposerWithMacLayoutsAndUndo() throws {
+        let predictor = try LocalWritingTests.localFixture()
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards(predictor: predictor)
+        let prefix = "🥁 ", suffix = "после"
+        editor.string = prefix + suffix
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        desk.layout = 1
+        try desk.type("Я выбрал ", keys: 1, using: keyboards)
+        desk.layout = 0
+        try desk.type("Mac ", keys: 0, using: keyboards)
+        desk.layout = 1
+        try desk.type("а ты ", keys: 1, using: keyboards)
+        let edited = prefix + "Я выбрал Mac, а ты "
+        XCTAssertEqual(editor.string, edited + suffix)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: edited.utf16.count, length: 0))
+        XCTAssertEqual(desk.statuses.last?.action, .correction(.punctuation))
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "Я выбрал Mac а ты " + suffix)
+        XCTAssertEqual(desk.statuses.last?.action, .undo)
+        XCTAssertTrue(desk.selections.isEmpty)
+        XCTAssertFalse(desk.window.isVisible || desk.window.isKeyWindow)
+    }
+
+    func testOptionalLocalModelAcrossReturnInHiddenComposer() throws {
+        let predictor = try LocalWritingTests.localFixture()
+        var sent: [String] = []
+        let (desk, _) = try composer { sent.append($0) }
+        let keyboards = try desk.useMacKeyboards(predictor: predictor)
+        desk.layout = 1
+        try desk.type("Я за а ты", keys: 1, using: keyboards)
+        desk.key(36, "\r")
+        XCTAssertEqual(sent, ["Я за, а ты"])
+        XCTAssertFalse(desk.session.canTakeBack)
+    }
+
+    func testMacRussianWordFormsInComposerAndOneStepUndo() throws {
+        for active in [0, 1] {
+            let (desk, editor) = try composer()
+            let keyboards = try desk.useMacKeyboards()
+            desk.layout = active
+            let prefix = "📝 ", suffix = "хвост"
+            editor.string = prefix + suffix
+            editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+            try desk.type("обаснованная присина исправлеяет ", keys: 1, using: keyboards)
+            let result = prefix + "обоснованная причина исправляет "
+            XCTAssertEqual(editor.string, result + suffix)
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: result.utf16.count, length: 0))
+            XCTAssertEqual(desk.selections, active == 0 ? [1] : [])
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.typos))
+            desk.key(51, "\u{7f}")
+            let undone = prefix + "обоснованная причина исправлеяет "
+            XCTAssertEqual(editor.string, undone + suffix)
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: undone.utf16.count, length: 0))
+            XCTAssertEqual(desk.layout, 1)
+        }
     }
 
     func testEarlierWordIsValidatedEvenWhenOnlyAddingAComma() throws {

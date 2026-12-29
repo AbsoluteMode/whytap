@@ -469,6 +469,10 @@ final class IslandAgentComposerPanel: NSPanel {
         setFrame(NSRect(x: 0, y: 0, width: width, height: height), display: false)
         layoutComposerSubviews()
     }
+
+    func setSubmitHandlerForTesting(_ submit: @escaping (String) -> Void) {
+        submitHandler = submit
+    }
     #endif
 }
 

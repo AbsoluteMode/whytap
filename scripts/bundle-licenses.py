@@ -20,6 +20,8 @@ FILES = (
     "Resources/OnboardingGlobe/LICENSE.md",
     "Resources/ThirdPartyLicenses/BlockNote-MPL-2.0.txt",
     "Resources/ThirdPartyLicenses/Editor.txt",
+    "Resources/ThirdPartyLicenses/EnglishSpeller.txt",
+    "Resources/ThirdPartyLicenses/RusSpell.txt",
     "Resources/ThirdPartyLicenses/Icons.txt",
     "Resources/ThirdPartyLicenses/FluidAudio.txt",
     "Resources/ThirdPartyLicenses/Sparkle.txt",

@@ -24,7 +24,8 @@ public enum LayoutScript: String, Sendable {
 }
 
 /// Word frequencies plus a character n-gram model for words outside the list.
-/// Pure statistics: every decision can be traced to a count in the file.
+/// Layout scores depend on counts in the frequency file. The optional
+/// spelling resources are used only when evaluating writing edits.
 public struct LayoutLanguageModel: Sendable {
     public static let order = 4
     static let backoff: Float = -0.4  // log10(0.4), "stupid backoff"
@@ -33,6 +34,13 @@ public struct LayoutLanguageModel: Sendable {
     public private(set) var totalTokens: Double = 1
     public private(set) var unknownLog: Float = -2
     var words: [String: Float] = [:]
+    /// Optional spelling evidence. Never contributes to layout scores.
+    private(set) var russianForms: SpellingWordForms?
+    private(set) var modernForms: SpellingWordForms?
+    private(set) var spellingContext: SpellingContext?
+    private(set) var spellingRanker: SpellingRanker?
+    public var hasSpellingRanker: Bool { spellingRanker != nil }
+    private var pairs: [String: UInt16] = [:]
     var grams: [String: Float] = [:]     // n-gram -> count
     var contexts: [String: Float] = [:]  // n-gram minus its last character -> count
     var alphabet: Float = 40
@@ -63,6 +71,54 @@ public struct LayoutLanguageModel: Sendable {
     }
 
     public func knows(_ word: String) -> Bool { words[word] != nil }
+
+    // Technical terms can resemble a word on the Russian keys.
+    private static let englishTerms: Set<String> = ["kbd", "dlsym", "dsym"]
+
+    /// Real English terms that sit one key away from a common word. The
+    /// spelling pass leaves them alone. The layout decision ignores this
+    /// list: "ofc" and "ble" also print «щас» and «иду».
+    // WHY: docs/decisions/2026-12-27-type-helper-measured-rules.md
+    private static let englishJargon = Set("""
+        abt args arn arns asic asics ble bool bools buf bufs cron crons exif func funcs guid guids hdr hodl hodler
+        knick knicks lool lut luts memoize memoized memoizes merc mercs noped odf ofc orm orms parens pico repl repls
+        roas sed smrt ssid ssids stans toml tsx uint uints vite wss yeet
+        okey dokey wheee talkin frackin subdevelopment realzies hodlers vbucks wetworks fecking
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
+
+    /// A word that also stays in the layout it was typed in.
+    func keepsLayout(_ word: String) -> Bool {
+        script == .native ? RussianProtectedWords.forms.contains(word) : Self.englishTerms.contains(word)
+    }
+
+    /// A word the spelling pass neither changes nor suggests.
+    func protectsInput(_ word: String) -> Bool {
+        keepsLayout(word) || (script == .latin && Self.englishJargon.contains(word))
+    }
+
+    func acceptsSpelling(_ word: String) -> Bool {
+        knows(word) || russianForms?.contains(word) == true || modernForms?.contains(word) == true || keepsLayout(word)
+    }
+
+    func pairCount(_ left: String, _ right: String) -> Int {
+        Int(pairs[left + " " + right] ?? 0)
+    }
+
+    // Optional, precomputed word bigrams. Never build or update them from
+    // keystrokes. A truncated or wrong-language table supplies no evidence.
+    private static func readPairs(_ text: String, script: LayoutScript) -> [String: UInt16] {
+        guard text.utf8.count <= 8_000_000 else { return [:] }
+        let rows = text.split(separator: "\n")
+        let language = script == .latin ? "en" : "ru"
+        guard rows.count <= 100_001, rows.first == "WP1\t\(language)\t\(rows.count - 1)" else { return [:] }
+        var pairs = [String: UInt16](minimumCapacity: rows.count)
+        for row in rows.dropFirst() {
+            guard let tab = row.firstIndex(of: "\t"), let count = UInt16(row[row.index(after: tab)...]), count > 0,
+                  row[..<tab].contains(" "), pairs.updateValue(count, forKey: String(row[..<tab])) == nil
+            else { return [:] }
+        }
+        return pairs
+    }
 
     /// Missing from the word list does not mean misspelled. A common
     /// ending on a rare stem can still consist entirely of familiar grams.
@@ -101,11 +157,14 @@ public struct LayoutLanguageModel: Sendable {
 
     public init(script: LayoutScript) { self.script = script }
 
-    public init(contentsOf url: URL) throws {
-        self.init(tsv: try String(contentsOf: url, encoding: .utf8))
+    public init(contentsOf url: URL, russianForms: Data? = nil, modernForms: Data? = nil, pairs: String? = nil,
+                context: Data? = nil, ranker: Data? = nil) throws {
+        self.init(tsv: try String(contentsOf: url, encoding: .utf8), russianForms: russianForms,
+                  modernForms: modernForms, pairs: pairs, context: context, ranker: ranker)
     }
 
-    public init(tsv text: String) {
+    public init(tsv text: String, russianForms: Data? = nil, modernForms: Data? = nil, pairs: String? = nil,
+                context: Data? = nil, ranker: Data? = nil) {
         var script = LayoutScript.native
         var total = 1.0
         var counts: [(Substring, Double)] = []
@@ -141,6 +200,22 @@ public struct LayoutLanguageModel: Sendable {
         }
         model.totalTokens = total
         model.script = script
+        if let modernForms {
+            model.modernForms = SpellingWordForms(modernForms, script: script)
+            if model.modernForms != nil, let pairs {
+                model.pairs = Self.readPairs(pairs, script: script)
+            }
+            if model.modernForms != nil, let context {
+                model.spellingContext = SpellingContext(context, script: script, vocabulary: counts)
+            }
+        }
+        if script == .native, let russianForms {
+            model.russianForms = SpellingWordForms(russianForms)
+            _ = RussianProtectedWords.forms // Prepare off the keyboard thread.
+        }
+        if let ranker, model.spellingContext != nil, !model.pairs.isEmpty, script == .latin || model.russianForms != nil {
+            model.spellingRanker = SpellingRanker(ranker, script: script)
+        }
         self = model
     }
 

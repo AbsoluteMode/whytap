@@ -553,7 +553,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func presentOnboarding(replay: Bool = false) {
+    private func presentOnboarding() {
+        presentOnboarding(replay: false)
+    }
+
+    private func presentOnboarding(replay: Bool) {
         if let existing = onboardingWindowController {
             existing.show()
             return

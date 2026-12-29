@@ -173,6 +173,33 @@ final class AdaptiveDictationTests: XCTestCase {
         XCTAssertNil(feature.saved)
     }
 
+    func testSamePairOffersVocabFirstThenOnlyFreshCorrectionsOfferReplace() async {
+        let feature = makeFeature()
+        await dictate(feature, "Storm.", "satorama", account: .thisMac)
+        XCTAssertNil(feature.question)
+        await dictate(feature, "Try storm XR", "Try satorama XR", account: .thisMac)
+        XCTAssertEqual(feature.question, .vocabAdd(term: "satorama"))
+        XCTAssertTrue(vocabulary.isEmpty)
+        XCTAssertTrue(rules.isEmpty)
+        feature.answer(true)
+        later.run(AdaptiveDictation.savedSeconds)
+        XCTAssertEqual(vocabulary, ["satorama"])
+        for _ in 0..<2 {
+            await dictate(feature, "Read storm", "Read satorama", account: .thisMac)
+            XCTAssertNil(feature.question)
+        }
+        await dictate(feature, "Use storm XR", "Use satorama XR", account: .thisMac)
+        let rule = DropReplacement(heard: "storm", wanted: "satorama")
+        XCTAssertEqual(feature.question, .replaceAdd(rule))
+        XCTAssertTrue(rules.isEmpty)
+        feature.answer(true)
+        var fired = DropWords.Fired()
+        XCTAssertEqual(DropWords.current(defaults).apply("Try storm XR", fired: &fired), "Try satorama XR")
+        feature.undo()
+        XCTAssertTrue(rules.isEmpty)
+        XCTAssertEqual(vocabulary, ["satorama"])
+    }
+
     func testAWordHeardWrongDespiteVocabIsOfferedForReplaceAndTheRuleWorks() async {
         VocabularyCache(defaults: defaults).add("Claude")
         let feature = makeFeature()
@@ -190,6 +217,37 @@ final class AdaptiveDictationTests: XCTestCase {
     }
 
     // MARK: - Answers
+
+    func testAThirdCorrectionDoesNotQueueTheSameQuestionBehindItself() async {
+        let feature = makeFeature()
+        for _ in 0..<3 { await dictate(feature, "Storm", "satorama") }
+        XCTAssertEqual(feature.question, .vocabAdd(term: "satorama"))
+        feature.answer(false)
+        later.run(1)
+        XCTAssertNil(feature.question)
+        XCTAssertTrue(vocabulary.isEmpty)
+        for _ in 0..<4 { await dictate(feature, "Storm", "satorama") }
+        XCTAssertNil(feature.question)
+        XCTAssertTrue(rules.isEmpty)
+    }
+
+    func testAcceptingVocabDuringAnExistingDraftCannotCountThatDraftTowardReplace() async {
+        let feature = makeFeature()
+        for _ in 0..<2 { await dictate(feature, "супабейс", "Supabase") }
+        await editDraft(feature)
+        feature.answer(true)
+        XCTAssertEqual(vocabulary, ["Supabase"])
+        field.send?(.enter)
+        blank()
+        blank(after: 0.09)
+        later.run(AdaptiveDictation.savedSeconds)
+        for _ in 0..<2 {
+            await dictate(feature, "супабейс", "Supabase")
+            XCTAssertNil(feature.question)
+        }
+        await dictate(feature, "супабейс", "Supabase")
+        XCTAssertEqual(feature.question, .replaceAdd(.init(heard: "супабейс", wanted: "Supabase")))
+    }
 
     func testNoIsForeverSilenceIsNot() async {
         let feature = makeFeature()
@@ -329,6 +387,120 @@ final class AdaptiveDictationTests: XCTestCase {
         field.send?(.sendButton)
         XCTAssertFalse(feature.isWatching)
         XCTAssertNotNil(defaults.data(forKey: AdaptiveDictationLedger.key))
+    }
+
+    private func startWord(_ feature: AdaptiveDictation, fieldText: String = "супабейс.") async {
+        let pasted = "супабейс."
+        field.focused = true
+        field.reads = [fieldText]
+        feature.takeStarted(targetPID: 42)
+        feature.delivered(AdaptiveTake(pasted: pasted, raw: pasted, mode: .fast, translated: false,
+                                       firedReplacements: [], firedFillers: [], speechAccount: .deepgram),
+                          handle: feature.capture(pid: 42))
+        await waitForPaste(feature)
+        XCTAssertTrue(feature.isWatching)
+    }
+
+    func testDeletingTheOnlyWordThenRetypingItStillNeedsAFreshSubmission() async {
+        let feature = makeFeature()
+        for notifications in [true, false] {
+            await startWord(feature)
+            if notifications {
+                blank()
+                blank(after: 0.4)
+                field.reads = ["S"]
+                field.onChange?(.value)
+                now += 2 // Only the start of the replacement must be prompt.
+                field.reads = ["Supabase"]
+            } else {
+                // No AX changes: three settling polls see an empty field and the
+                // gesture is the first time we can read the completed word.
+                let reads = field.readCount
+                field.reads = ["", "", "", "S"]
+                for _ in 0..<200 where feature.isWatching && field.readCount < reads + 4 { await Task.yield() }
+                XCTAssertGreaterThanOrEqual(field.readCount, reads + 4)
+                field.reads = ["Supabase"]
+            }
+            XCTAssertTrue(feature.isWatching)
+            field.send?(.enter)
+            blank()
+            XCTAssertTrue(feature.isWatching)
+            blank(after: 0.09)
+            XCTAssertFalse(feature.isWatching)
+            later.run(AdaptiveDictation.settleSeconds)
+            XCTAssertEqual(feature.question, notifications ? nil : .vocabAdd(term: "Supabase"))
+        }
+    }
+
+    func testDeletingOnlyTheWordCanLeavePunctuationButThatIsNeverProofOfSend() async {
+        let feature = makeFeature()
+        await startWord(feature)
+        field.reads = ["."]
+        field.onChange?(.value)
+        now += 0.25
+        field.send?(.enter)
+        XCTAssertFalse(feature.isWatching)
+        XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key))
+
+        for _ in 0..<2 {
+            await startWord(feature)
+            field.reads = [".", "S.", "Supabase."]
+            field.onChange?(.value)
+            now += 0.25
+            field.onChange?(.value)
+            field.send?(.enter)
+            blank()
+            blank(after: 0.09)
+            later.run(AdaptiveDictation.settleSeconds)
+        }
+        XCTAssertEqual(feature.question, .vocabAdd(term: "Supabase"))
+    }
+
+    func testPastedWordCanBeRetypedBetweenUnchangedDraftWords() async {
+        let feature = makeFeature()
+        for _ in 0..<2 {
+            await startWord(feature, fieldText: "Try супабейс. Later")
+            field.reads = ["Try . Later", "Try Supabase. Later"]
+            field.onChange?(.value)
+            now += 0.25
+            field.send?(.enter)
+            blank()
+            blank(after: 0.09)
+            later.run(AdaptiveDictation.settleSeconds)
+        }
+        XCTAssertEqual(feature.question, .vocabAdd(term: "Supabase"))
+    }
+
+    func testClearingTheRemainingDraftCannotResumeAWordCorrection() async {
+        let feature = makeFeature()
+        await startWord(feature, fieldText: "Try супабейс. Later")
+        field.reads = ["Try . Later"]
+        field.onChange?(.value)
+        blank()
+        XCTAssertFalse(feature.isWatching)
+        XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key))
+    }
+
+    func testADeletedWordCannotBridgeASendALateDraftOrAnotherField() async {
+        let feature = makeFeature()
+        for reason in ["empty", "late word", "late send", "sent", "old text", "new sentence", "focus"] {
+            await startWord(feature, fieldText: reason == "old text" ? "Draft супабейс." : "супабейс.")
+            if reason == "sent" { field.send?(.enter) }
+            blank()
+            switch reason {
+            case "empty": blank(after: AdaptiveTakeWatcher.retypeWindow + 0.1)
+            case "late send": now += 0.25; field.send?(.enter)
+            case "focus": field.focused = false; field.onChange?(.focusLeft)
+            default:
+                if reason == "late word" { now += AdaptiveTakeWatcher.retypeWindow + 0.1 }
+                field.reads = ["Other", "Other message"]
+                field.onChange?(.value)
+                if reason == "new sentence" { field.onChange?(.value) }
+            }
+            XCTAssertFalse(feature.isWatching, reason)
+            XCTAssertNil(field.send, reason)
+            XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key), reason)
+        }
     }
 
     func testStaleSendEditsAfterEnterAndTransientClearsAreDiscarded() async {

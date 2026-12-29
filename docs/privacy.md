@@ -76,8 +76,10 @@ The entry includes no keystrokes, text or audio.
   recognized Send button and Whytap sees the same field empty twice.
   It checks the clicked button's English or Russian accessibility label.
   If the button takes focus, Whytap checks only the original field's
-  character count. Clearing a draft by itself, switching away or dictating
-  again discards the observation. Adaptive Dictation never saves, logs or
+  character count. If you delete a one-word dictation, you can start
+  retyping it in the same field within 1.5 seconds. A clear alone never
+  counts as a submission. Switching away or dictating again discards the
+  observation. Adaptive Dictation never saves, logs or
   sends field text, keystrokes, click locations or button labels. It skips
   password fields, terminals, password managers and Whytap's own windows.
   To count repeats, Whytap keeps salted hashes of short phrases with day

@@ -16,6 +16,8 @@ final class AdaptiveTakeWatcher {
     static let eventGrace = 0.12
     static let blankInterval = 0.08
     static let sendWindow = 1.5
+    /// Time to start typing after deleting the only word in the editor.
+    static let retypeWindow = 1.5
     static let settlingPoll = 0.09
     /// Fields an app exposed for a take that was never pasted are hidden again
     /// (the longest take plus its delivery).
@@ -64,7 +66,11 @@ final class AdaptiveTakeWatcher {
         var stopSend: (() -> Void)?
         var poll: Task<Void, Never>?
         var signal: (gesture: AdaptiveSendGesture, time: TimeInterval)?
-        var firstBlank: TimeInterval?
+        var gapStarted: TimeInterval?
+        var partialGap = false
+        /// Total token count with the single dictated word in place.
+        var singleWordCount: Int?
+        var retypedWord = false
         var countOnly = false
 
         init(take: AdaptiveTake, handle: AdaptiveFieldHandle, startedAt: TimeInterval) {
@@ -188,10 +194,13 @@ final class AdaptiveTakeWatcher {
             case .confirmed: watch.confirmed = true
             }
         }
-        if let signal = watch.signal, now - signal.time > Self.sendWindow { watch.signal = nil }
+        if let signal = watch.signal, now - signal.time > Self.sendWindow {
+            if watch.gapStarted != nil { return end(.cleared) }
+            watch.signal = nil
+        }
         defer {
             if self.watch === watch {
-                let settling = watch.signal != nil || watch.firstBlank != nil
+                let settling = watch.signal != nil || watch.gapStarted != nil
                 let interval = settling ? Self.settlingPoll : Self.pollInterval
                 schedule(watch, after: watch.first == nil ? Self.focusRetryInterval : interval)
             }
@@ -208,15 +217,34 @@ final class AdaptiveTakeWatcher {
             let count = system.fields.countAfterSendClick(watch.handle)
             guard self.watch === watch else { return }
             watch.countOnly = true
-            if count == 0 { return blank(watch, at: now, gesture: gesture) }
-            guard watch.firstBlank == nil, count == last.utf16.count else { return end(.focusLeft) }
+            if count == 0 { return gap(watch, at: now, gesture: gesture) }
+            guard watch.gapStarted == nil, count == last.utf16.count else { return end(.focusLeft) }
             if gesture == .sendButton { watch.signal = (.sendButton, now) }
         case .text(let text, let caret):
             if watch.last != nil, text.isEmpty || text == "\n" {
-                return blank(watch, at: now, gesture: gesture)
+                if watch.partialGap && watch.singleWordCount != 1 { return end(.cleared) }
+                return gap(watch, at: now, gesture: gesture)
             }
-            // A new message or a transient clear cannot resolve the last edit.
-            guard watch.firstBlank == nil else { return end(.cleared) }
+            // Deleting just the pasted word can leave punctuation or the
+            // unchanged surrounding draft. Neither constitutes a send.
+            if let count = watch.singleWordCount, let context = watch.context {
+                let tokens = AdaptiveToken.tokenize(text)
+                if tokens.count == count - 1,
+                   tokens.map(\.key) == context.before + context.after,
+                   !tokens.isEmpty || watch.last?.contains(text) == true {
+                    if watch.gapStarted != nil, !watch.partialGap, count > 1 { return end(.cleared) }
+                    watch.partialGap = true
+                    return gap(watch, at: now, gesture: gesture)
+                }
+                if (watch.retypedWord || watch.gapStarted != nil) && tokens.count != count { return end(.rewritten) }
+            }
+            if let first = watch.gapStarted {
+                guard canRetype(watch, elapsed: now - first) else { return end(.cleared) }
+                // The final submit needs a fresh gesture and two new blank reads.
+                watch.gapStarted = nil
+                watch.partialGap = false
+                watch.retypedWord = true
+            }
             let pasted = watch.take.pasted
             if let context = watch.context {
                 if AdaptiveEditDiff.exactPlaces(pasted: pasted, field: text).count > watch.copies {
@@ -236,6 +264,9 @@ final class AdaptiveTakeWatcher {
                 }
                 guard let place = places.count == 1 ? places.first : atCaret else { return end(.ambiguous) }
                 watch.context = place.context
+                if AdaptiveToken.ranges(pasted).count == 1 {
+                    watch.singleWordCount = place.context.before.count + 1 + place.context.after.count
+                }
                 watch.copies = places.count
                 watch.first = text
                 watch.last = text
@@ -263,13 +294,34 @@ final class AdaptiveTakeWatcher {
         watch.notifications = notifications
     }
 
-    private func blank(_ watch: Watch, at now: TimeInterval, gesture: AdaptiveSendGesture?) {
-        let first = watch.firstBlank ?? now
-        watch.firstBlank = first
-        if let gesture, watch.signal == nil, now - first <= Self.eventGrace { watch.signal = (gesture, now) }
+    /// Selecting and deleting a single word can briefly empty the field.
+    /// Never cross a send, an older draft or a complete message rewrite.
+    /// WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+    private func canRetype(_ watch: Watch, elapsed: TimeInterval) -> Bool {
+        guard elapsed < Self.retypeWindow, watch.signal == nil, !watch.countOnly,
+              let count = watch.singleWordCount, let last = watch.last,
+              AdaptiveToken.ranges(last).count == count else { return false }
+        if watch.partialGap { return true }
+        guard count == 1, let first = watch.first else { return false }
+        return first.trimmingCharacters(in: .whitespacesAndNewlines)
+            == watch.take.pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func gap(_ watch: Watch, at now: TimeInterval, gesture: AdaptiveSendGesture?) {
+        let first = watch.gapStarted ?? now
+        watch.gapStarted = first
+        if watch.partialGap {
+            // Punctuation or the surrounding draft cannot prove a send.
+            guard gesture == nil, canRetype(watch, elapsed: now - first) else { return end(.cleared) }
+            return
+        }
+        if let gesture, watch.signal == nil {
+            guard now - first <= Self.eventGrace else { return end(.cleared) }
+            watch.signal = (gesture, now)
+        }
         guard now - first >= Self.blankInterval else { return }
         if watch.signal != nil { return end(.submitted) }
-        if now - first >= Self.eventGrace { end(.cleared) }
+        if now - first >= Self.eventGrace, !canRetype(watch, elapsed: now - first) { end(.cleared) }
     }
 
     private func releaseLease() {

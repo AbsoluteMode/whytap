@@ -58,6 +58,8 @@ final class AdaptiveDictation: ObservableObject {
     private let deps: Dependencies
     private let watcher: AdaptiveTakeWatcher
     private lazy var ledger = AdaptiveDictationLedger(defaults: deps.defaults, now: deps.now)
+    /// A Vocab answer during this take cannot have influenced recognition.
+    private var vocabularyAtStart: [String]?
     private var asked: Waiting?
     private var waiting: Waiting?
     private var cancelTimer: () -> Void = {}
@@ -86,6 +88,7 @@ final class AdaptiveDictation: ObservableObject {
     /// Sleep, quit or switched off.
     func stop() {
         watcher.stop()
+        vocabularyAtStart = nil
         waiting = nil
         cancelRetry()
         clear()
@@ -96,6 +99,7 @@ final class AdaptiveDictation: ObservableObject {
     func takeStarted(targetPID: pid_t?) {
         guard isEnabled else { return }
         watcher.takeStarted(targetPID: targetPID)
+        vocabularyAtStart = deps.vocabulary.terms
     }
 
     func capture(pid: pid_t?) -> AdaptiveFieldHandle? {
@@ -134,10 +138,19 @@ final class AdaptiveDictation: ObservableObject {
             let before = Set(observe(seen.first).candidates.map(\.countKey))
             observation.candidates.removeAll { before.contains($0.countKey) }
         }
+        if let initial = vocabularyAtStart, initial != lists.vocabulary {
+            observation.candidates.removeAll { candidate in
+                guard case .replaceAdd(let rule) = candidate.suggestion else { return false }
+                return !initial.contains { $0.caseInsensitiveCompare(rule.wanted) == .orderedSame }
+            }
+        }
         let ready = ledger.observe(observation)
         os_log("take ended reason=%{public}@ learned=%{public}d ready=%{public}d", log: Self.log, type: .default,
                reason.rawValue, observation.candidates.count, ready.count)
-        guard let best = ready.min(by: { Self.priority($0.suggestion) < Self.priority($1.suggestion) }) else { return }
+        // A third quick submission may arrive while the second one's
+        // question is visible. Never queue that question behind itself.
+        let offers = ready.filter { $0.suggestion.identity != asked?.candidate.suggestion.identity }
+        guard let best = offers.min(by: { Self.priority($0.suggestion) < Self.priority($1.suggestion) }) else { return }
         waiting = Waiting(candidate: best, until: deps.now().addingTimeInterval(Self.waitSeconds))
         // A moment later: the next take may be starting right now.
         cancelRetry()

@@ -1,7 +1,7 @@
 import Foundation
 
-/// What is left on a Mac from Drop learning, which is shelved on branch
-/// `shelf/drop-learning`. Nothing here reads, collects or applies any of it.
+/// What is left on a Mac from Drop learning, the first version of Adaptive
+/// Dictation. Nothing here reads or collects any of it.
 /// The hidden developer calibration journal can hold edited words and was
 /// promised to end itself 14 days after calibration was switched on, so that
 /// end still runs at launch and hourly; it deletes the journal and the
@@ -11,8 +11,8 @@ struct ShelvedDropLearningData {
     static let calibrationKey = "sidekey.dropLearning.calibration"
     static let calibrationSinceKey = "sidekey.dropLearning.calibration.since"
     static let calibrationLedgerKey = "sidekey.dropLearning.calibrationLedger.v1"
-    /// Saved Replace rules: still accepted in backups and settings history so
-    /// an older archive restores, but nothing applies them.
+    /// Its Replace rules, which Adaptive Dictation applies again
+    /// (`DropReplacementStore.key`).
     static let replacementsKey = "sidekey.drop.replacements.v1"
     static let calibrationDays = 14
 

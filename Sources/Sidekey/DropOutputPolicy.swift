@@ -6,13 +6,30 @@ import Foundation
 struct DropOutputPolicy {
     let mode: TranscriptionMode
 
+    struct Prepared: Equatable {
+        let text: String
+        var fired = DropWords.Fired()
+    }
+
     @MainActor
     func prepare(
         rawText: String,
-        fillerTerms: [String],
+        fillerTerms: DropWords,
         preservingMarkdown: () -> Bool = { false },
         cleanup: () async throws -> String
     ) async throws -> String {
+        try await prepareDetailed(rawText: rawText, words: fillerTerms, preservingMarkdown: preservingMarkdown,
+                                  cleanup: cleanup).text
+    }
+
+    /// `prepare` with what the user's lists changed.
+    @MainActor
+    func prepareDetailed(
+        rawText: String,
+        words: DropWords,
+        preservingMarkdown: () -> Bool = { false },
+        cleanup: () async throws -> String
+    ) async throws -> Prepared {
         try Task.checkCancellation()
         let output: String
         switch mode {
@@ -20,7 +37,8 @@ struct DropOutputPolicy {
         case .smart: output = try await cleanup()
         }
         try Task.checkCancellation()
-        let filter: (String) -> String = { DropFillerFilter.apply($0, removing: fillerTerms) }
+        var fired = DropWords.Fired()
+        let filter: (String) -> String = { words.apply($0, fired: &fired) }
         let markdown = mode == .smart && preservingMarkdown()
         let withoutFillers = markdown
             ? SmartMarkdownProtection.filtering(output, apply: filter) : filter(output)
@@ -33,9 +51,9 @@ struct DropOutputPolicy {
         )
         if filtered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard mode == .fast else { throw OpenRouterLLMError.emptyContent }
-            return rawText
+            return Prepared(text: rawText)
         }
-        return filtered
+        return Prepared(text: filtered, fired: fired)
     }
 
     /// Provider bodies and URLs can include dictated content or credentials.

@@ -1319,7 +1319,7 @@ final class IslandPanel: NSPanel {
         }
     }
 
-    private var spaceBelowIslandBusy: Bool {
+    var spaceBelowIslandBusy: Bool {
         let state = AppState.shared
         return host?.acceptsExpandedHitTesting == true || state.casePin != nil || state.caseApprovalActive
             || state.caseCardAttached || state.layoutSwitchCardAttached || state.meetingSuggestionActive

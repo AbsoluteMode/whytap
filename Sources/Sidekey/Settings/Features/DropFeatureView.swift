@@ -22,6 +22,8 @@ struct DropFeatureView: View {
     @State private var volumeDuck = false
     @State private var autoStop = false
     @State private var edit = false
+    @State private var adaptive = false
+    @State private var replacements: [DropReplacement] = []
 
     init(snapshot: FeatureSetupSnapshot, selection: SettingsWindowSelection, models: APIAndModelsViewModel,
          permissions: PermissionsSettingsViewModel, environment: FeaturesEnvironment,
@@ -40,6 +42,8 @@ struct DropFeatureView: View {
         _volumeDuck = State(initialValue: environment.volumeDuck.isEnabled)
         _autoStop = State(initialValue: environment.autoStop.isEnabled)
         _edit = State(initialValue: environment.dropEdit.isEnabled)
+        _adaptive = State(initialValue: environment.adaptive.isEnabled)
+        _replacements = State(initialValue: environment.replacements.replacements())
     }
 
     private var info: FeatureInfo { FeatureCatalog.info(for: .drop) }
@@ -76,6 +80,7 @@ struct DropFeatureView: View {
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             reloadLanguages()
             reloadEdit()
+            reloadWords()
         }
         .onDisappear { shortcut.cancel() }
     }
@@ -85,6 +90,15 @@ struct DropFeatureView: View {
         volumeDuck = environment.volumeDuck.isEnabled
         autoStop = environment.autoStop.isEnabled
         reloadEdit()
+        reloadWords()
+    }
+
+    /// A Yes beside Edge can add a rule while this screen is open.
+    private func reloadWords() {
+        let enabled = environment.adaptive.isEnabled
+        if enabled != adaptive { adaptive = enabled }
+        let rules = environment.replacements.replacements()
+        if rules != replacements { replacements = rules }
     }
 
     private func reloadEdit() {
@@ -263,6 +277,14 @@ struct DropFeatureView: View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "Your words")
             MacCard {
+                // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+                MacRow(title: "Adaptive Dictation", subtitle: Self.adaptiveSubtitle) {
+                    MacSwitch(isOn: Binding(get: { adaptive }, set: {
+                        adaptive = $0
+                        environment.adaptive.setEnabled($0)
+                    }), label: "Adaptive Dictation")
+                }
+                MacRowSeparator()
                 MacRow(title: "Vocab", subtitle: "Names and terms Whytap should spell right. Opens in the island.") {
                     MacButton(title: "Edit") { environment.openHoverPanel(.vocabularyEditor) }
                         .fixedSize()
@@ -274,9 +296,22 @@ struct DropFeatureView: View {
                         .fixedSize()
                         .accessibilityLabel("Edit Filler")
                 }
+                ForEach(replacements.reversed(), id: \.heard) { rule in
+                    MacRowSeparator()
+                    MacRow(title: "\(rule.heard) → \(rule.wanted)", subtitle: "Replaced in your dictation.") {
+                        MacButton(title: "Remove") {
+                            environment.replacements.remove(heard: rule.heard)
+                            reloadWords()
+                        }
+                        .fixedSize()
+                        .accessibilityLabel("Stop replacing \(rule.heard) with \(rule.wanted)")
+                    }
+                }
             }
         }
     }
+
+    static let adaptiveSubtitle = "Whytap checks repeated edits in the field you dictated into and suggests changes to Vocab, Replace or Filler. It checks on this Mac and asks before saving."
 }
 
 /// The first missing step of a feature that is on, said as what does not

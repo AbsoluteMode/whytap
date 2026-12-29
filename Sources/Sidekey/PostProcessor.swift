@@ -99,7 +99,7 @@ struct PostProcessor {
     }
 
     func processRepeat(
-        _ rawText: String, previous: String, mode: TranscriptionMode, fillerTerms: [String],
+        _ rawText: String, previous: String, mode: TranscriptionMode, fillerTerms: DropWords,
         expectedRoute: DropEditRequest.Route, targetApp: String? = nil, language: String? = nil,
         outputLanguage: String? = nil, formatting: SmartFormattingProfile = .plain,
         live: Bool = false, recordingEnded: Bool = false, precedingCommand: String? = nil,

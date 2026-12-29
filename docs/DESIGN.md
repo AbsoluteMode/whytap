@@ -198,6 +198,12 @@ a new meeting, Reconnect for the previous one and Skip. On narrow displays
 the buttons move below the countdown at their original size. A manual
 request while the feature is off asks to enable Meeting Notes.
 
+An Adaptive Dictation offer is one 52 pt line on the same surface: what to
+do, the word or both words, the reason with a thin countdown under it, and
+the Agent request's two keycaps. It is an offer, so the light keeps its
+resting look and the tools stay open. After a Yes, a 44 pt line names the
+change and holds Undo for 3 seconds. Shorten a long word in the middle.
+
 Center each card on the light along the selected edge. Move only as far
 as the visible display bounds and other surfaces require. A live speech
 strip reserves space for the whole line until input ends.
@@ -217,6 +223,7 @@ travel and expansion. Keep labels and the remaining time readable.
 | Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. When Close is available, center a plain × in the existing 48 pt target and show the Esc key below it only while Escape can close the answer. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
 | Meeting, Case or Type Helper question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
+| Adaptive Dictation offer during any of these | A take, an Agent run or a waiting request takes the place at once. The offer returns when Edge is quiet, for up to 2 minutes, and starts its countdown again. |
 
 A brief amber bolt marks Fast. Two small stars glint in sequence around
 the Smart symbol. Keep the effect inside the selected segment so both

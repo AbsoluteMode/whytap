@@ -1842,9 +1842,68 @@ Vocab budget: Vocab is one list of up to 1,000 terms x 50 chars;
   an open Vocab editor reloads. WHY:
   .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
 
-Shelved data (ShelvedDropLearningData): the Vocabulary backup section still
-  accepts sidekey.drop.replacements.v1 so older archives restore (restored,
-  never read), and at launch and hourly the hidden calibration journal
+Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
+  and Filler entries from edits to submitted dictation. It changes the lists
+  only on Yes and runs locally without a model. AppDelegate reports the start of a
+  take, captures the focused field right before the paste (metadata only) and
+  hands over what was pasted. AdaptiveTakeWatcher returns control to the
+  pasteboard provider before asking the receiving app for anything. It polls
+  the original editor every 50 ms until it finds the paste. Only then does
+  it register AX notifications, switch to the 0.5 s poll and consider send
+  gestures. Before the first read it retries
+  inconclusive focus checks every 50 ms for up to 600 ms on that same editor.
+  A confirmed focus change or security refusal stops the watch immediately.
+  On AX cannotComplete, the target
+  must be frontmost and both the editor and its window must confirm focus
+  through the app and editor attributes. An interrupted range read needs
+  a fresh zero length before it counts as a blank. AdaptiveSendGesture detects Return
+  or Enter (including Command, excluding Shift, Option and repeats) or a click
+  on a recognized English or Russian Send button in the same foreground app.
+  Submission requires two blank readings at least 80 ms apart. The gesture
+  expires after 1.5 s and can arrive up to 120 ms after the first blank.
+  If sending takes focus, only the original editor's character count and
+  metadata can confirm a clear. For Return the original window must stay
+  focused, with no other editor in focus. An Edit repeat pauses learning
+  on the identical draft. A no-op can resume it after rechecking the field,
+  with the original deadline and vocabulary snapshot.
+  After deletion of a one-word paste, the user can start retyping within
+  1.5 s in the same editor. Unchanged surrounding draft words must remain
+  in place. A send gesture ends eligibility for this continuation.
+  Clearing alone, leaving the field, losing access, field removal, a new take
+  or the 2-minute limit ends observation without learning. AdaptiveFieldGate
+  excludes secure fields, terminals, password managers and Whytap's own
+  editors. Electron and web apps get their accessibility tree turned on for
+  the take and off again.
+  AdaptiveEditDiff groups each change between unchanged words or paste
+  boundaries. Only final comparisons require all optimal alignments to
+  agree on those words. AdaptiveDictationRules skips moves and ambiguous
+  rewrites. Single-word corrections count regardless of the raw
+  transcript, spelling, sound or unchanged neighbours. Multi-word
+  corrections still require a sound match. Vocab counts the corrected
+  term once per submission, ignoring case. Two submissions can trigger
+  an offer even if the pasted words differed. Once the term is in Vocab,
+  three new corrections of one source and target offer Replace. A full list offers
+  the Vocab editor. A route unable to use the term skips the Vocab prompt.
+  Only Filler uses counts of words left unchanged.
+  AdaptiveDictationLedger counts them (salted hashes and day numbers in
+  sidekey.adaptiveDictation.ledger.v1, 30 days, outside backup and sync).
+  Counts that may include drafts are ignored. Declines and saved rules survive.
+  AdaptiveDictation holds the question: one per take, Vocab first, shown by
+  AdaptiveDictationPanel as a 52 pt chip beside Edge, only while Edge is quiet;
+  it steps back for a take, an agent run or another question and returns within
+  2 minutes. EdgePopupCoordinator places it (.adaptive) clear of the open tools,
+  which stay usable. It shares ⌥Y and ⌥N with Agent requests and frees them as
+  soon as one appears. AppState.adaptiveCardAttached keeps a dimmed light awake
+  and holds back the Type Helper question. DropWords applies the lists in both
+  modes after Smart: Replace, Filler everywhere, then Filler between pauses.
+  FillerTermsStore keeps the last kind in sidekey.filler.betweenPauses.v1,
+  outside backup, so another Mac never cuts such a word inside a sentence.
+  Edit's added text is watched too, a rewritten draft is not. WHY:
+  .project-docs/decisions/2026-12-28-adaptive-dictation.md
+
+Shelved data (ShelvedDropLearningData): the Vocabulary backup section carries
+  sidekey.drop.replacements.v1, the Replace rules Adaptive Dictation reads and
+  writes again, and at launch and hourly the hidden calibration journal
   (drop-learning/calibration.jsonl) and its keys are deleted once calibration
   is off or 14 days old; nothing is read or collected. FillerTermsStore posts
   a change notification and every Filler editor reloads. WHY:

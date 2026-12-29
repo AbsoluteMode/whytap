@@ -20,8 +20,13 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Backup/ShelvedDropLearningDataTests.swift
     confirmed_at: 2026-11-23
-related: [2026-11-23-vocabulary-route-budget.md]
+related: [2026-11-23-vocabulary-route-budget.md, 2026-12-28-adaptive-dictation.md]
 ---
+
+> 2026-12-28: learning from edits returns as
+> [Adaptive Dictation](2026-12-28-adaptive-dictation.md) with new rules. It reads
+> and applies `sidekey.drop.replacements.v1` again. The calibration journal and
+> the old `sidekey.dropLearning.*` keys stay as described here.
 
 ## Context
 

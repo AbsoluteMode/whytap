@@ -70,6 +70,22 @@ The entry includes no keystrokes, text or audio.
   transcript that was already made stays on this Mac with the meeting, so the
   notes can be written again later without the recording.
   Packaged builds keep no research recordings.
+- Adaptive Dictation (Settings → Features → Drop, on by default) compares
+  what Whytap pasted with your edits in that field for up to 2 minutes.
+  It counts a correction only when you press Return or Enter or click a
+  recognized Send button and Whytap sees the same field empty twice.
+  It checks the clicked button's English or Russian accessibility label.
+  If sending moves focus, Whytap checks only the original field's
+  character count and accessibility metadata. If you delete a one-word
+  dictation, you can start retyping it in the same field within 1.5 seconds.
+  A clear alone never counts as a submission. Switching apps or starting
+  a new dictation discards the observation. Opening voice Edit and closing
+  it without changing the same draft keeps the original two-minute limit. Adaptive Dictation never saves, logs or
+  sends field text, keystrokes, click locations or button labels. It skips
+  password fields, terminals, password managers and Whytap's own windows.
+  To count repeats, Whytap keeps salted hashes of short phrases with day
+  numbers for 30 days in its settings on this Mac, outside backup and sync.
+  A word is saved to Vocab, Replace or Filler only when you say yes.
 - Whytap only reads the original audio or video file you drop into
   Transcribe or Note beside Edge. Its sound is decoded on this Mac into the same staged WAV chunks,
   which follow the rules above; that audio then goes to the provider chosen

@@ -199,6 +199,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var caseApprovalController: CaseApprovalController?
     private var caseApprovalPanel: CaseApprovalPanel?
     private var layoutSwitchPanel: SwitchExceptionPanel?
+    /// Adaptive Dictation's chip beside Edge.
+    private var adaptivePanel: AdaptiveDictationPanel?
+    private var adaptiveIslandCancellable: AnyCancellable?
     private var caseApprovalCancellable: AnyCancellable?
     private var caseCardCancellable: AnyCancellable?
 
@@ -658,6 +661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         caseApprovalController?.cancelAll()
         caseBrokerServer?.stop()
         caseBrokerServer = nil
+        AdaptiveDictation.shared.stop()
         IslandPanel.shared.hide()
         IslandNotificationPanel.shared.hide()
         meetingsEventConsumer?.cancel()
@@ -997,6 +1001,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func pauseRuntimeForSleep() {
         screenshotCoordinator?.cancel(restoreFocus: false)
         os_log("power_will_sleep pausing runtime", log: Self.log, type: .info)
+        AdaptiveDictation.shared.stop()
         stopPermissionRecoveryPolling()
         translationWindowController?.cancel()
 
@@ -1431,15 +1436,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         text: String,
         rawTranscript: String,
         targetApp: String?,
-        formatting: SmartFormattingProfile = .plain
+        formatting: SmartFormattingProfile = .plain,
+        learning: AdaptiveTake? = nil
     ) async {
         let generation = streamingSetupGeneration
         let cleaned = text
         AppState.shared.phase = .inserting
         let edit = editTarget(for: cleaned, formatting: formatting, recipient: autoPasteEngine.dropRecipient)
+        // Whytap's own editors are never read. The field is fixed before the
+        // paste and read after it only if it still has the focus.
+        let watched = learning != nil && !autoPasteEngine.hasLocalDropTarget
+            ? AdaptiveDictation.shared.capture(pid: autoPasteEngine.dropRecipient?.pid) : nil
         let outcome = await deliverDropTranscript(cleaned, formatting: formatting)
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         let pasted = outcome.pasted
+        if pasted, let learning { AdaptiveDictation.shared.delivered(learning, handle: watched) }
+        else { AdaptiveDictation.shared.notDelivered() }
         discardPendingRetry()
         if outcome.partialUnicode {
             let historyID = dropHistoryRecorder?.recordID(
@@ -1534,6 +1546,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return historyID != nil
     }
 
+    /// The chip that asks, and when it may: only beside a quiet Edge, and it
+    /// steps back as soon as a take, the Agent or another question needs it.
+    // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+    private func startAdaptiveDictation() {
+        guard adaptivePanel == nil else { return }
+        let feature = AdaptiveDictation.shared, state = AppState.shared
+        adaptivePanel = AdaptiveDictationPanel(feature: feature)
+        feature.canAsk = {
+            state.phase == .idle && state.agentPhase == .idle && !IslandPanel.shared.agentFlow.isActive
+                && !IslandPanel.shared.spaceBelowIslandBusy
+        }
+        feature.mustYield = {
+            state.phase != .idle || state.agentPhase != .idle || state.agentApprovalActive || state.caseApprovalActive
+                || state.caseCardAttached || state.meetingSuggestionActive || state.layoutSwitchCardAttached
+        }
+        feature.openVocabulary = { [weak self] in self?.show(.hoverPanel(.vocabularyEditor)) }
+        adaptiveIslandCancellable = Publishers.MergeMany(
+            state.$phase.map { _ in () }.eraseToAnyPublisher(),
+            state.$agentPhase.map { _ in () }.eraseToAnyPublisher(),
+            state.$agentApprovalActive.map { _ in () }.eraseToAnyPublisher(),
+            state.$caseApprovalActive.map { _ in () }.eraseToAnyPublisher(),
+            state.$caseCardAttached.map { _ in () }.eraseToAnyPublisher(),
+            state.$meetingSuggestionActive.map { _ in () }.eraseToAnyPublisher(),
+            state.$layoutSwitchCardAttached.map { _ in () }.eraseToAnyPublisher()
+        )
+        .receive(on: DispatchQueue.main)
+        .sink { feature.islandChanged() }
+    }
+
+    /// What Adaptive Dictation compares the field with after a paste.
+    private func adaptiveTake(pasted: String, raw: String, mode: TranscriptionMode, formatting: SmartFormattingProfile,
+                              fired: DropWords.Fired) -> AdaptiveTake {
+        AdaptiveTake(pasted: formatting.usesRichPaste ? SmartRichTextPaste.make(pasted)?.plainText ?? pasted : pasted,
+                     raw: raw, mode: mode, translated: outputLanguageCodeForDrop(mode: mode) != nil,
+                     firedReplacements: fired.replacements, firedFillers: fired.fillers,
+                     speechAccount: DropTake.shared.route?.account)
+    }
+
     /// - Parameters:
     ///   - dropShortcut / dropGesture: the Drop binding to register. Defaults
     ///     read `HotkeyPreferences.shared` for the launch path, but the runtime
@@ -1570,6 +1620,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
         LayoutSwitchController.shared.start(showStatus: { AppState.shared.layoutSwitchStatus = $0 })
         if layoutSwitchPanel == nil { layoutSwitchPanel = SwitchExceptionPanel(controller: .shared) }
+        startAdaptiveDictation()
         guard hotkey == nil else { return }
         // Keep Drop working during meetings. Meeting mic capture and the
         // Drop voice route can coexist, so configurable drop shortcuts
@@ -2904,6 +2955,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastDropPartial = ""
         // `rememberDropTarget()` ran just before: the take's own target.
         dropLiveTake = dropLiveFeed.beginTake(target: autoPasteEngine.currentDropTarget().pid)
+        AdaptiveDictation.shared.takeStarted(targetPID: autoPasteEngine.currentDropTarget().pid,
+                                               editingDraft: dropEdit.hasRepeat)
         let trace = DropTurnTrace()
         dropTurnTrace = trace
         dropActivity.begin(reason: "drop voice turn")
@@ -2925,6 +2978,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func failDropTurnTelemetry(reason: String) {
+        AdaptiveDictation.shared.notDelivered()
         if dropEdit.hasRepeat {
             if DropTake.shared.pendingRetry != nil { dropEdit.pauseForRetry() }
             else { dropEdit.reset() }
@@ -3556,7 +3610,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             try checkField()
             return try await postProcessor.processRepeat(
-                input.speech, previous: input.previous, mode: mode, fillerTerms: FillerTermsStore().terms(),
+                input.speech, previous: input.previous, mode: mode, fillerTerms: .current(),
                 expectedRoute: context.route, targetApp: target.name,
                 language: PrivacyPreferences.shared.selectedLanguage?.code,
                 outputLanguage: self.outputLanguageCodeForDrop(mode: mode), formatting: formatting,
@@ -3638,14 +3692,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func deliverRepeat(_ result: DropEditRequest.Result, context: DropEditSession.Context,
-                               take: DropProcessingRetry, generation: UInt64) async -> Bool {
+                               take: DropProcessingRetry, generation: UInt64,
+                               fired: DropWords.Fired = .init()) async -> Bool {
         AppState.shared.phase = .inserting
         let cached = context.pending != nil
+        // Added text is new dictation and is watched like any other take; a
+        // rewritten draft is not.
+        let learning = result.action == .append ? result.chunk.map {
+            adaptiveTake(pasted: $0, raw: take.rawText, mode: take.mode, formatting: result.formatting, fired: fired)
+        } : nil
+        let watched = learning == nil ? nil : AdaptiveDictation.shared.capture(pid: context.target.recipient.pid)
         let delivered = await dropEdit.apply(result, to: context, using: autoPasteEngine) { [weak self] in
             self?.streamingSetupGeneration == generation
         }
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
-        return completeRepeat(result, context: context, take: take, delivered: delivered, cached: cached)
+        let done = completeRepeat(result, context: context, take: take, delivered: delivered, cached: cached)
+        if done, let learning { AdaptiveDictation.shared.delivered(learning, handle: watched) }
+        else { AdaptiveDictation.shared.notDelivered() }
+        return done
     }
 
     private func completeRepeat(_ result: DropEditRequest.Result, context: DropEditSession.Context,
@@ -3736,6 +3800,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// without replaying the transcript or offering a late field write.
     /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
     private func finishRecordedEdit(_ context: DropEditSession.Context, transcript: String, app: String?) {
+        // Edit may have opened and closed without writing anything.
+        AdaptiveDictation.shared.editFinished(unchanged: context.verifiedResult == nil &&
+            context.liveUnconfirmed == nil && !context.mayHavePosted && context.blockedEdit == nil)
         let raw = Self.streamingTranscriptIsEmpty(transcript)
             ? liveEdit?.interruptedSpeech ?? liveEdit?.appliedSpeech ?? context.liveSpeech : transcript
         let take = DropProcessingRetry(rawText: raw, targetApp: app, targetPID: context.target.recipient.pid,
@@ -3858,8 +3925,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DropTake.shared.textFeature = .dropSmartCleanup
                 if mode == .smart { AppState.shared.phase = .verifying }
             }
-            let final = try await policy.prepare(
-                rawText: rawText, fillerTerms: FillerTermsStore().terms(),
+            let prepared = try await policy.prepareDetailed(
+                rawText: rawText, words: .current(),
                 preservingMarkdown: { formatting != .plain }
             ) { [self] in
                 guard let postProcessor else { throw OpenRouterLLMError.notConfigured }
@@ -3872,6 +3939,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 deliveryFormatting = output.deliveryProfile(formatting)
                 return output.text
             }
+            let final = prepared.text
             guard !Task.isCancelled, generation == streamingSetupGeneration else { return false }
             os_log(
                 "drop processing ok turn_id=%{public}@ mode=%{public}@ chars=%{public}d latency_ms=%{public}d ax_ms=%{public}d cleanup_ms=%{public}d",
@@ -3881,9 +3949,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             if let context {
                 let fresh = DropEditRequest.Result(action: .append, text: final, chunk: final, formatting: deliveryFormatting)
-                return await deliverRepeat(fresh, context: context, take: take, generation: generation)
+                return await deliverRepeat(fresh, context: context, take: take, generation: generation, fired: prepared.fired)
             }
-            await finishDropDelivery(text: final, rawTranscript: rawText, targetApp: targetApp, formatting: deliveryFormatting)
+            await finishDropDelivery(
+                text: final, rawTranscript: rawText, targetApp: targetApp, formatting: deliveryFormatting,
+                learning: adaptiveTake(pasted: final, raw: rawText, mode: mode, formatting: deliveryFormatting, fired: prepared.fired)
+            )
             return true
         } catch {
             guard !Task.isCancelled, generation == streamingSetupGeneration else { return false }
@@ -5105,6 +5176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notificationActive: LocalNotificationHub.shared.current != nil,
             caseDecisionVisible: appState.caseDecision != nil || appState.casePin != nil,
             caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
+                || appState.adaptiveCardAttached
         )
     }
 

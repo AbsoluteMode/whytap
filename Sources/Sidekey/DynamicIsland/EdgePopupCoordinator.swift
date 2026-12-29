@@ -8,11 +8,11 @@ import Combine
 final class EdgePopupCoordinator {
     static let shared = EdgePopupCoordinator()
     enum Request: CaseIterable {
-        case approval, meeting, replacement, fileDrop, caseHistory, inputBlocker, copied
+        case approval, meeting, replacement, adaptive, fileDrop, caseHistory, inputBlocker, copied
 
         var kind: EdgePopupLayout.Kind {
             switch self {
-            case .approval, .meeting, .replacement: .request
+            case .approval, .meeting, .replacement, .adaptive: .request
             case .fileDrop, .caseHistory, .inputBlocker, .copied: .notification
             }
         }

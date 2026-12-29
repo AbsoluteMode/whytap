@@ -179,6 +179,22 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: [.text("\u{2325}"), .text("N")]
             ),
+            // Taken only while Adaptive Dictation asks.
+            // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
+            HelpHotkeyRowSpec(
+                title: "Adaptive Dictation — accept",
+                detail: "Accept the suggestion on Edge. If Vocab is full, open it to make room.",
+                iconName: "text.badge.checkmark",
+                prefix: nil,
+                contents: HotkeyConfiguration.agentAccept.contents
+            ),
+            HelpHotkeyRowSpec(
+                title: "Adaptive Dictation — decline",
+                detail: "Stop suggesting this change. Ignore the question to skip it for now.",
+                iconName: "xmark.circle",
+                prefix: nil,
+                contents: HotkeyConfiguration.agentDecline.contents
+            ),
             HelpHotkeyRowSpec(
                 title: "History — next entry",
                 detail: "History starts on the newest entry. Move down to preview an older one.",

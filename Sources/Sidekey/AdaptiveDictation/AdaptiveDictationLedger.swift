@@ -82,10 +82,6 @@ final class AdaptiveDictationLedger {
         for candidate in observation.candidates where !stored.declined.contains(digest(candidate.suggestion.identity)) {
             let hash = digest(candidate.countKey)
             if counted.insert(hash).inserted { stored.fixes[hash, default: []].append(today) }
-            if let evidence = candidate.vocabularyEvidence {
-                let term = digest(evidence)
-                if counted.insert(term).inserted { stored.fixes[term, default: []].append(today) }
-            }
             if meets(candidate, fixes: stored.fixes[hash] ?? []) { ready.append(candidate) }
         }
         save()
@@ -94,7 +90,7 @@ final class AdaptiveDictationLedger {
 
     private func meets(_ candidate: AdaptiveCandidate, fixes: [Int]) -> Bool {
         let bar = candidate.bar
-        guard fixes.count >= bar.fixes, Set(fixes).count >= bar.days else { return false }
+        guard fixes.count >= bar.fixes else { return false }
         guard let subject = candidate.subject, let uses = stored.kept[digest(subject)] else { return true }
         let kept: Int
         switch bar.kept {
@@ -116,7 +112,6 @@ final class AdaptiveDictationLedger {
     /// Accepted, or let go: counting starts over.
     func reset(_ candidate: AdaptiveCandidate) {
         stored.fixes[digest(candidate.countKey)] = nil
-        if let key = candidate.vocabularyEvidence { stored.fixes[digest(key)] = nil }
         save()
     }
 

@@ -118,8 +118,11 @@ final class LiveDirectionTests: XCTestCase {
             await wait { live.job != nil }
             let job = try XCTUnwrap(live.job)
             mic.begin()
-            await wait { live.phase == .hearing }
-            mic.turns.last(where: { $0.runCalled })?.resultToReturn = .failed(.transportFailed)
+            // The UI can enter .hearing before the second recognizer starts.
+            // Inject failure into the follow-up, never the completed first take.
+            await wait { live.phase == .hearing && mic.turns.filter(\.runCalled).count == 2 }
+            let followUp = try XCTUnwrap(mic.turns.last(where: \.runCalled))
+            followUp.resultToReturn = .failed(.transportFailed)
             mic.end()
             if mac {
                 await wait { !live.active }

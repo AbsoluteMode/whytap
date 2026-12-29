@@ -63,8 +63,9 @@ enum LiveComputerUse {
     }
 
     /// A spoken navigation command in the already-frontmost chat app.
-    /// An address in another app, a send, a search or an informational
-    /// question still goes through the ordinary tool selection.
+    /// An explicit request to open a chat still needs that view when the
+    /// user also dictates a message. Only the model can act on the rest.
+    /// A standalone send or search still goes through tool selection.
     static func opensChat(_ prompt: String, in app: AgentMacAccess.App?) -> Bool {
         guard let app, prompt.hasPrefix("User request:\n"), prompt.utf8.count <= 384 else { return false }
         let service: String
@@ -74,16 +75,22 @@ enum LiveComputerUse {
         default: return false
         }
         let words = String(prompt.dropFirst("User request:\n".count)).trimmingCharacters(in: .whitespaces)
-        guard !words.contains(where: \.isNewline),
-              !words.lowercased().split(whereSeparator: { !$0.isLetter }).contains(where: {
-                  ["не","или","если","но","и","потом","затем","отправь","напиши","нет","стоп","кроме","пришли"].contains($0)
-              }) else { return false }
+        guard !words.contains(where: \.isNewline) else { return false }
+        let message = words.range(of: #",? и (?:напиши(?:те)?|написать|(?:отправь(?:те)?|отправить) (?:ему |ей )?сообщение) \S"#,
+                                  options: [.regularExpression, .caseInsensitive])
+        let navigation = message.map { String(words[..<$0.lowerBound]) } ?? words
+        guard !words.lowercased().split(whereSeparator: { !$0.isLetter }).contains(where: {
+            ["не","или","если","но","потом","затем","нет","стоп","кроме"].contains($0)
+        }), !navigation.lowercased().split(whereSeparator: { !$0.isLetter }).contains(where: {
+            ["и","отправь","напиши","пришли"].contains($0)
+        }) else { return false }
         let start = #"^(?:(?:да|а|так|теперь|давай|ну)[, ]+)?(?:открой(?:те)?|(?:ты )?можешь открыть) (?:мне )?"#
         let chat = #"(?:личный )?чат(?: с)?"#
         let name = #"[\p{L}\p{N}@_&\-]+(?: [\p{L}\p{N}@_&\-]+){0,3}"#
+        let pronouns = message == nil ? "|" + chat + " с ним|" + chat + " с ней" : ""
         let pattern = start + "(?:в " + service + " " + chat + " " + name + "|" +
-            chat + " " + name + " в " + service + "|" + chat + " с ним|" + chat + " с ней)[ .!?]*$"
-        return words.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+            chat + " " + name + " в " + service + pronouns + ")[ .!?]*$"
+        return navigation.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     @MainActor static func needsView(_ call: NativeAgentToolCall) -> Bool {

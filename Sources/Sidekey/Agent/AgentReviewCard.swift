@@ -8,8 +8,30 @@ struct AgentReviewSummary {
     let appName: String?
     let bundleID: String?
     let details: String
+    private(set) var delivery: Delivery?
+
+    struct Delivery {
+        let heading: String
+        let preview: String
+        let question: String?
+        let intent: LiveMacIntent
+
+        func fallback(russian: Bool) -> String {
+            if intent == .publish { return russian ? "Опубликовать?" : "Publish this?" }
+            return russian ? "Отправить?" : "Send this?"
+        }
+
+        init(intent: LiveMacIntent, app: String?, recipient: String?, text: String?, question: String? = nil) {
+            self.intent = intent
+            self.question = LiveReviewVoice.question(question)
+            let target = recipient?.split(whereSeparator: \.isNewline).first.map(String.init)
+            heading = [intent.title, app, target == app ? nil : target].compactMap { $0 }.joined(separator: " · ")
+            preview = (text ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+    }
 
     func spokenLabel(for prompt: PermissionPrompt) -> String {
+        if let delivery { return delivery.heading }
         guard let intent = prompt.reviewIntent else { return label }
         return intent.title + (appName.map { " in " + $0 } ?? "") + "?"
     }
@@ -32,13 +54,20 @@ struct AgentReviewSummary {
             var args = ApprovalFields(values: fields)
             if let operation = args.take(["Confirmation"]), LiveMacIntent.reviewed.map(\.title).contains(operation) {
                 if args.values["Control"] as? String == operation { args.values["Control"] = nil }
-                let destination = [operation, args.take(["Window"])].compactMap { $0 }.joined(separator: " · ")
+                let window = args.take(["Window"])
+                let destination = [operation, window].compactMap { $0 }.joined(separator: " · ")
                 var draft = args.take(["Draft"]) ?? ""
-                if args.values["action"] as? String == LiveMacCommand.textPC.rawValue {
+                let typing = args.values["action"] as? String == LiveMacCommand.textPC.rawValue
+                if typing {
                     // Send already says that Return follows this text.
                     args.values["action"] = nil
                     args.values["enter"] = nil
                     draft = args.take(["text"]) ?? draft
+                }
+                if let intent = prompt.reviewIntent, intent == .send || intent == .publish {
+                    let field = typing ? args.values["Control"] as? String : nil
+                    delivery = .init(intent: intent, app: appName, recipient: field ?? window,
+                                     text: draft, question: args.take(["Question"]))
                 }
                 details = ApprovalFields.sections(destination, draft, args.lines)
             } else {
@@ -50,6 +79,12 @@ struct AgentReviewSummary {
             bundleID = nil
             if let service, !service.isEmpty, prompt.isMessageDelivery {
                 label = "Action in " + service
+                if let intent = prompt.reviewIntent {
+                    let fields = (try? JSONSerialization.jsonObject(with: Data(prompt.inputJSON.utf8)) as? [String: Any]) ?? [:]
+                    var args = ApprovalFields(values: fields)
+                    delivery = .init(intent: intent, app: service, recipient: prompt.title,
+                                     text: args.take(["text", "message", "body", "content", "caption"]) ?? prompt.subtitle)
+                }
             } else {
                 // Keep explicit operations such as Delete file or Run command.
                 label = prompt.heading
@@ -109,6 +144,7 @@ struct AgentReviewCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
     @State private var measured: CGFloat = 40
+    @State private var spokenHeight = Layout.regular
     @State private var icon: NSImage?
     @FocusState private var focus: Control?
 
@@ -126,6 +162,8 @@ struct AgentReviewCard: View {
     private var voice: Bool { feedback?.voice ?? (keys.voiceRequestID == prompt.id && keys.prompt == prompt) }
     private var spoken: Bool { feedback?.voice ?? (keys.spokenRequestID == prompt.id) }
     private var active: Bool { keys.prompt == prompt && feedback == nil }
+    private var resumeHeight: CGFloat { spoken && !voice && feedback == nil ? 16 : 0 }
+
     /// The Edge answer slot is normally 292 pt. Keep the three lenses
     /// together whenever the title can be read in full on two lines.
     static func fitsInline(title: String, width: CGFloat, choiceWidth: CGFloat) -> Bool {
@@ -156,23 +194,39 @@ struct AgentReviewCard: View {
                                     .foregroundStyle(.white.opacity(0.86))
                                     .accessibilityHidden(true)
                             }
-                            Text(verbatim: spokenHint)
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(voice ? 0.95 : 0.80))
-                                .lineLimit(2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 0) {
+                                spokenReply(summary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .frame(minHeight: Layout.button)
+                                if resumeHeight > 0 {
+                                    Text("Resume voice to confirm")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.white.opacity(0.76))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(minHeight: resumeHeight)
+                                }
+                            }
                             if feedback == nil {
-                                HotkeyHintView.confirmation(hotkeys.confirmations.decline.contents)
-                                    .accessibilityLabel("Cancel")
-                                    .accessibilityValue(hotkeys.confirmations.decline.title)
+                                HStack(spacing: 4) {
+                                    if hotkeys.confirmations.decline != ConfirmationShortcuts.defaults.decline {
+                                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                                    }
+                                    HotkeyHintView.confirmation(hotkeys.confirmations.decline.contents)
+                                }
+                                .fixedSize()
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Cancel")
+                                .accessibilityValue(hotkeys.confirmations.decline.title)
                             }
                         }
                         .padding(.horizontal, 13)
-                        .frame(height: Layout.button)
                         .padding(.top, Layout.gap)
                     }
                 }
                 .padding(.vertical, spoken ? 9 : inline ? 2 : 7)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    if spoken { spokenHeight = height }
+                }
                 .confirmationSurface(radius: 19)
                 .overlay {
                     if spoken {
@@ -195,7 +249,7 @@ struct AgentReviewCard: View {
             // Keep all first-click targets still. Commands and messages
             // always get the full slot, including on a compact card.
             if expanded, !summary.details.isEmpty {
-                let controls = inline ? Layout.compact : Layout.regular
+                let controls = spoken ? spokenHeight : inline ? Layout.compact : Layout.regular
                 details(summary, limit: max(1, maxHeight - controls - Layout.gap - Layout.disclosureInset))
                     .padding(.vertical, Layout.disclosureInset / 2)
                     .confirmationSurface(radius: 16)
@@ -227,10 +281,25 @@ struct AgentReviewCard: View {
         .transition(.opacity)
     }
 
-    private var spokenHint: String {
-        if let feedback { return feedback.allow ? "Confirmed" : "Cancelled" }
-        if !voice { return "Resume voice to confirm" }
-        return keys.armed ? "Say “Confirm” or “Cancel”" : "Listening…"
+    @ViewBuilder private func spokenReply(_ summary: AgentReviewSummary) -> some View {
+        if let feedback {
+            Text(feedback.allow ? "Confirmed" : "Cancelled").font(.system(size: 13, weight: .medium))
+        } else if let delivery = summary.delivery {
+            // The model writes only this line. Never truncate away the question
+            // on narrow cards, and never turn it into a second conversation turn.
+            ViewThatFits(in: .vertical) {
+                if let question = delivery.question {
+                    Text(verbatim: question).fixedSize(horizontal: false, vertical: true)
+                }
+                Text(verbatim: delivery.fallback(russian: keys.reviewInRussian))
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .frame(maxHeight: max(Layout.button, min(80, maxHeight - Layout.regular - resumeHeight - Layout.disclosureInset)))
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text(voice && !keys.armed ? "Listening…" : "Say “Confirm” or “Cancel”")
+                .font(.system(size: 13, weight: .medium))
+        }
     }
 
     @ViewBuilder private func target<V: View>(_ button: V, id: IslandHoverHitTargetID,
@@ -247,12 +316,20 @@ struct AgentReviewCard: View {
                     .frame(width: inline ? 22 : 27, height: inline ? 22 : 27)
                     .accessibilityHidden(true)
             }
-            Text(verbatim: spoken ? summary.spokenLabel(for: prompt) : summary.label)
-                .font(.system(size: inline ? 12.5 : 13.5, weight: .medium))
-                .lineLimit(2)
-                .minimumScaleFactor(0.9)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: spoken ? summary.spokenLabel(for: prompt) : summary.label)
+                    .font(.system(size: inline ? 12.5 : 13.5, weight: .medium))
+                    .lineLimit(spoken && summary.delivery?.preview.isEmpty == false ? 1 : 2)
+                    .minimumScaleFactor(0.9)
+                    .multilineTextAlignment(.leading)
+                if spoken, let delivery = summary.delivery, !delivery.preview.isEmpty {
+                    Text(verbatim: delivery.preview)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.white.opacity(0.78))
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !summary.details.isEmpty {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .semibold))

@@ -1883,6 +1883,9 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   Submission requires two blank readings at least 80 ms apart. The gesture
   expires after 1.5 s and can arrive up to 120 ms after the first blank.
   If Send takes focus, only the original editor's character count is checked.
+  After deletion of a one-word paste, the user can start retyping within
+  1.5 s in the same editor. Unchanged surrounding draft words must remain
+  in place. A send gesture ends eligibility for this continuation.
   Clearing alone, leaving the field, losing access, field removal, a new take
   or the 2-minute limit ends observation without learning. AdaptiveFieldGate
   excludes secure fields, terminals, password managers and Whytap's own
@@ -1891,13 +1894,13 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   AdaptiveEditDiff groups each change between unchanged words or paste
   boundaries. Only final comparisons require all optimal alignments to
   agree on those words. AdaptiveDictationRules skips moves and ambiguous
-  rewrites. Replace evidence is specific to a source and target. Vocab can
-  combine sound-alike variants, while distinctive technical terms without
-  a sound match need the same anchored correction in separate submissions.
-  An unfamiliar name with matching consonants or a missed initial sound
-  can include its adjacent uppercase abbreviation. Similar readings count
-  toward the same complete Vocab name even when speech recognition joined
-  the abbreviation to the preceding word.
+  rewrites. Each normalized pair of pasted and submitted words counts
+  once per submission, regardless of the raw transcript, spelling, sound
+  or unchanged neighbours. Multi-word corrections still require a sound
+  match. Two corrections offer the submitted term for Vocab. Once saved,
+  three new corrections of the same pair offer Replace. A full list offers
+  the Vocab editor. A route unable to use the term skips the Vocab prompt.
+  Only Filler uses counts of words left unchanged.
   AdaptiveDictationLedger counts them (salted hashes and day numbers in
   sidekey.adaptiveDictation.ledger.v1, 30 days, outside backup and sync).
   Counts that may include drafts are ignored. Declines and saved rules survive.
@@ -3629,6 +3632,19 @@ NativeAgentProvider adds it as untrusted window text, outside saved history.
 LiveMacIntent requires a card for send, publish, pay and delete.
 WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
 
+For an explicit chat-opening request, LiveComputerUse can attach the first
+view of the named foreground chat app even when a message follows.
+LiveMacCommand separates the Agent's question from the actual action.
+For a message, text_pc can bind a visible empty editor before asking.
+AgentReviewSummary presents the draft and target independently of the
+question. LiveReviewVoice consumes a standalone spoken decision locally.
+The original job rechecks the editor before typing and again before Return.
+AgentMacWindow checks for the same text outside the cleared field. If a
+post-Return frame also changed at that location, AgentMacAccess can return
+messageVisible with the action. This leaves delivery unverified and keeps
+the guard against another submission. Otherwise the model must inspect.
+WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
+
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
 one-use controls. Computer Use focuses a web input, checks the live
 request and the field again, then writes once. Only the readback can
@@ -3645,7 +3661,7 @@ A named use_computer call can switch apps inside the current share.
 LiveInitiative.Recovery can return an early completion to the model once
 after a definite miss. It never replays the failed command.
 LiveMacContext retains exact field values and the frame shown to the
-model during this share. For left_click, right_click, scroll and text_pc,
+model during this share. For left_click, right_click, scroll, fill_field and text_pc,
 Whytap prepares a one-use window reference while the model processes
 the image. text_user ends the turn in Whytap. A click goes through the same
 authorization and result checks as an inspected control. LiveMacPointer
@@ -3654,6 +3670,19 @@ before a system-wide hit test. The test looks through Whytap's own windows,
 which the image leaves out, and repeats briefly while a page redraws.
 For unreviewed navigation a passive focus change or a transient replacement
 can trigger a local check of the original control before the single click.
+If only a button's child changed, the same named parent can take one AX
+press. A pre-input miss can return fresh named controls. LiveMacObstacle
+blocks an immediate repeat at an unchanged spot. A reviewed effect needs an
+observation in the same app before another submission.
+LiveMacCursorPanel briefly marks the dispatched location without taking
+focus. LiveScreenRequest marks a copy of the next image. Computer Use omits
+the system pointer while ordinary screen sharing keeps it. Raw frames
+remain available to Shot. LiveMacFeedback reads the original control and
+LiveMacPointer compares pixels near the input independently of the desktop
+thumbnail. A display change cannot establish delivery.
+fill_field binds an empty editor under the point, verifies focus, rechecks
+the request and uses the same readback as text_pc without Return.
+WHY: .project-docs/decisions/2026-12-29-live-computer-feedback.md
 Scroll sends a wheel event at the selected
 point and checks the next frame for a visible change. Positive dy moves
 down the document and negative dy moves up.

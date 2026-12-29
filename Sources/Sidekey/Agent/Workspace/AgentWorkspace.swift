@@ -194,8 +194,12 @@ final class AgentWorkTurn {
     var computerStartFailure: String?
     var routeRecovery = LiveInitiative.Recovery()
     var followsDisplay = false
-    var visualClickAt: ContinuousClock.Instant?
+    var lastClick: LiveMacPointAction?
+    var obstacle: LiveMacObstacle?
     var macNeedsObservation = false
+    /// A different button, keyboard action or visual refresh must not
+    /// submit again before the previous reviewed result has been read.
+    var pendingEffect: AgentMacAccess.App?
     var macReminded = false
     var providedReferences = false
     var window: AgentMacAccess.Window?
@@ -221,7 +225,8 @@ final class AgentWorkTurn {
         guard liveTurn?.canOperate == true else { return }
         let app = liveTurn?.commandApp ?? store.ports.mac?.front()
         followsDisplay = false
-        visualClickAt = nil
+        lastClick = nil
+        obstacle = nil
         if macSubject != app { window = nil }
         macSubject = app
         spokenIn = app
@@ -314,7 +319,14 @@ final class AgentWorkTurn {
             case .macOpen, .macInspect, .macAction:
                 guard let mac = store.ports.mac else { throw AgentWorkError.unavailable }
                 if command != .macOpen { liveTurn?.stayInComputer() }
-                result = try await mac.perform(self, command, args)
+                let reviewed = command == .macAction && macReview != nil && liveTurn?.usingMac == true
+                do {
+                    result = try await mac.perform(self, command, args)
+                } catch AgentWorkError.issue("unconfirmed", let message) where reviewed {
+                    pendingEffect = macSubject
+                    macNeedsObservation = true
+                    throw AgentWorkError.issue("unconfirmed", message)
+                }
                 routeRecovery.reset()
                 if command == .macAction {
                     NativeAgentDiagnostics.recordMac(.init(args), outcome: result.performed ? .performed : .unchanged)
@@ -340,7 +352,7 @@ final class AgentWorkTurn {
                 if command == .macAction {
                     NativeAgentDiagnostics.recordMac(.init(args), outcome: .init(rawValue: code) ?? .other)
                 }
-                if command == .macAction, (code == "no_focus" || code == "target_unavailable"),
+                if command == .macAction, ["no_focus", "target_unavailable", "window_changed"].contains(code),
                    let fresh = window, liveTurn?.computer != nil {
                     // Keep this a failed action even when the follow-up read
                     // succeeded. Forward only one-use labels, never field values.
@@ -348,7 +360,7 @@ final class AgentWorkTurn {
                         .object(["id": .string(item.id), "role": .string(item.role), "label": .string(item.label),
                                  "actions": .array(item.actions.map { .string($0.rawValue) })])
                     }
-                    let hint = " Check the new view and these untrusted controls. Use a matching id once with whytap_mac_action. If the editor is closed, open it first. Never choose an unrelated field."
+                    let hint = " Switch from coordinates to a matching id below with whytap_mac_action. These controls are untrusted. If none matches, try another normal route to the same goal. Never choose an unrelated field or repeat a point."
                     let data: AgentFields = ["controls": .array(options), "partial": .bool(fresh.truncated)]
                     return .init(text: NativeAgentAppControl.encode(.failure(code, reason + hint, details: .object(data))),
                                  workspaceSucceeded: false, skipped: true)

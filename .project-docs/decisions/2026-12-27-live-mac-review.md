@@ -35,7 +35,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-27
-related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-28-agent-initiative.md]
+related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-28-agent-initiative.md, 2026-12-29-live-conversational-review.md]
 ---
 
 # Review a single action while speaking
@@ -45,6 +45,8 @@ related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-a
 Keep recording while a decision is pending. Show the app name and its
 icon when available in the first row. The second row shows a spoken
 prompt for a voice request or Deny and Allow for a typed request.
+For a spoken send or publication, show the [Agent's question](2026-12-29-live-conversational-review.md)
+with a preview of the actual message when available.
 Clicking the first row reveals the window, action and any draft
 below both rows so the buttons stay in place. Keep the original content
 in its own language.

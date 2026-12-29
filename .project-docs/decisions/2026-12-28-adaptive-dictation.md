@@ -12,7 +12,7 @@ sources:
     reference: Sources/Sidekey/AdaptiveDictation/AdaptiveFieldReader.swift
     confirmed_at: 2026-12-29
   - type: user-confirmed
-    reference: On 2026-12-29 the user expected a Vocab suggestion after correcting a name before an unchanged abbreviation in separate messages
+    reference: On 2026-12-29 the user chose to count repeated manual word substitutions independently of unchanged text or spelling and offer Vocab first, then Replace if corrections continue after acceptance.
     confirmed_at: 2026-12-29
   - type: user-confirmed
     reference: On 2026-12-29 the user chose to learn recurring corrections bounded by unchanged words and skip ambiguous rewrites instead of interpreting sentence structure.
@@ -68,6 +68,14 @@ takes became a Filler suggestion, including common pronouns and negations, and
   only the character count of the original editor. Clearing alone, leaving
   the editor, losing access, field removal, a new take or the 2-minute limit
   discards the observation. Apps that keep the text after sending may be missed.
+- **Allow a one-word correction to pass through an empty field.** Deleting
+  the only pasted word may leave punctuation or the surrounding draft.
+  With no send signal, allow 1.5 seconds to start a new word in place.
+  Keep the original editor and draft boundaries. Resume only for a single
+  word. The final submission needs a new gesture and two fresh blank reads.
+  A missed send followed immediately by a new one-word draft in that same
+  field can resemble a correction. Independent repetitions and explicit
+  confirmation are still required.
 - **Let the editor receive the paste before subscribing.** A chat editor may
   wait for Whytap's main thread to supply promised clipboard data. Registering
   Accessibility notifications on that thread can then block both apps until
@@ -92,21 +100,19 @@ takes became a Filler suggestion, including common pronouns and negations, and
   | Suggestion | Takes with the fix | Left as it was, at most |
   |---|---|---|
   | Vocab | 2 | not counted |
-  | Replace, heard is no dictionary word | 3 | 34 % of edited takes |
-  | Replace, another form of an accepted rule | 1 | 34 % of edited takes |
-  | Replace, ordinary word for a foreign name | 4 on 2 days | 10 % of all takes |
-  | Replace, ordinary word for another | 5 on 3 days | 10 % of all takes |
+  | Replace, same pair after saving the Vocab term | 3 | not counted |
   | Filler, one or two words the user deletes | 2 | 25 % of edited takes |
   | Filler, made-up closing sentence, up to 6 words | 2 | 10 % of all takes |
   | Undo of a rule, term or filler | 2 | not counted |
 
   The window is 30 days.
-- **Vocab, then Replace.** Replace is offered only when the term is already in
-  Vocab and still comes out wrong, or when Vocab cannot reach the model
-  (a full list, an unsupported term, an error Smart made). On this Mac,
-  Parakeet applies Vocab in its final pass for terms with at least three
-  non-space characters. Recovery and Retry use the original speech route to
-  judge whether an entry can help the next take.
+- **Vocab, then Replace.** A saved term needs three new corrections of
+  the same pair before a Replace offer. The counts for the two stages
+  have separate keys. A full list offers the editor. An unsupported
+  route cannot trigger a Vocab offer. Neither bypasses the first stage.
+  On this Mac, Parakeet applies Vocab in its final pass for terms with
+  at least three non-space characters. Recovery and Retry use the original
+  speech route to judge whether an entry can help the next take.
 - **Filler is what the user deletes.** Any word they delete themselves before
   sending counts; Whytap does not judge whether it is a good or a bad word and
   offers it after two takes. The only brake is their own behaviour: a word they
@@ -138,8 +144,7 @@ takes became a Filler suggestion, including common pronouns and negations, and
   ("not", "nicht", "the") is known before its first cut, so meaning is protected
   in any language. Takes without an edit say nothing about fillers: they may
   not have been read.
-- **Never offered:** Filler for a repeated word; anything from a changed number,
-  a changed prefix ("enable", "disable"), a grammar ending or the user's own typo.
+- **Skip** repeated-word cuts, changes to pure numbers and version changes.
 - **Match corrections between unchanged words.** Compare only the verified
   pasted span. Its two ends can also bound changes. An expansion at the end
   stays together, so a single word can become a two-word name. Consider
@@ -149,29 +154,18 @@ takes became a Filler suggestion, including common pronouns and negations, and
   ambiguous. Check ambiguity only on the final text, since an unfinished
   edit can still become clear. A large cut (over six words) or a cut alongside
   a separate insertion gives no Filler evidence.
-- **Count the pair.** Replace needs independent takes with the same normalized
-  source and target. Different source spellings can still support one Vocab
-  hint if they sound like the same term. An anchored single word repeatedly
-  changed to a distinctive technical spelling (a Latin name across scripts,
-  internal capitals, or a known Vocab term) can count even without a sound
-  match. This exception requires the original speech transcript to contain the
-  source and uses the exact pair. A route without Vocab support can still
-  provide evidence for a later route that supports it.
-- **Keep an unchanged abbreviation with a corrected name.** A repeated
-  correction of a familiar word to an unfamiliar longer spelling can look
-  like a typo in isolation. Include the following uppercase abbreviation
-  (2–6 letters) when it is directly adjacent in speech, paste and submission.
-  It can be joined to the original word in both speech and paste if the
-  correction separates it with whitespace and preserves its exact capitals.
-  Require close spelling in the same script. Allow two or more extra letters
-  with the same sequence of at least three normalized consonants, or one
-  missing initial sound with at least two consonants remaining and three
-  in the full spelling. For Vocab, combine similar readings of the same full
-  name across submissions. Keep each Replace pair separate.
-- **Sound.** Compare spelling, consonants across scripts and spoken letters
-  of abbreviations. A multi-word span can contain a deletion beside a term.
-  Keep only the uniquely closest matching part and ignore the remainder.
-  Up to six words may be corrected as a whole if they sound alike.
+- **Count the pair.** For a single word corrected to another word,
+  compare the verified paste with the text submitted in that field. Keep
+  unchanged words and abbreviations out of the pair. A recurring change
+  to an unfamiliar spelling can be intentional, even if the two words
+  sound different. Spelling checks, prefixes, endings and the transcript
+  before Smart cannot disqualify this pair. Unrelated source words leading
+  to the same target accumulate separately. An unchanged occurrence
+  neither advances nor discounts a pair. An actual fired replacement
+  that the user reverses still contributes to removal of that rule.
+- **Longer changes.** Require a sound match for a multi-word correction.
+  When several words changed together, keep only the uniquely closest
+  matching part and ignore the remainder. Skip ambiguous rewrites.
 - **Storage:** salted hashes with day numbers and counts in local defaults,
   outside backup and sync. New against Drop learning: hashes of the phrases
   kept in edited takes, up to 10,000 per 15-day period. New key
@@ -180,6 +174,12 @@ takes became a Filler suggestion, including common pronouns and negations, and
   rules. The separate Drop learning ledger remains unused.
 
 ## What we tested
+
+A local replay of 343 recorded submissions included 65 edits. Five instances
+of the same one-word change resulted in a Vocab offer after two and a Replace
+offer after three more, with simulated approval of the Vocab offer. The
+recordings only supply the two texts. Replay cannot verify live editor events.
+The figures below describe earlier versions of the rules.
 
 The local evaluation used a read-only sample of dictation history.
 Only aggregate results are included here.
@@ -217,13 +217,10 @@ its own, and the test checks the panel's size on all four sides. A second fix:
 an Agent request takes Option-Y and Option-N the moment it appears, so the
 chip frees them in the same step; macOS gives a key to one owner.
 
-Known misses: a name corrected only in its last letters looks like a grammar
-fix. Languages written without spaces (Chinese, Japanese, Thai) are read as one
+Known misses: languages written without spaces (Chinese, Japanese, Thai) are read as one
 long word, so only whole short takes can teach there.
 
 ## Open
 
-- Measure repeat corrections across independent submissions. Ordinary History
-  entries alone cannot identify what the user edited after pasting.
 - Word segmentation for languages without spaces.
 - An add-by-hand editor for Replace rules; Settings only lists and removes them.

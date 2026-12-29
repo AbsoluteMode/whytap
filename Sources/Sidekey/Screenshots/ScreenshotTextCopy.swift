@@ -1,4 +1,6 @@
 import AppKit
+import os.log
+import WhytapShotText
 
 /// The coordinator's asynchronous commit boundary, isolated from capture/windows
 /// so cancellation, stale sessions and pasteboard failures use deterministic tests.
@@ -10,7 +12,7 @@ enum ScreenshotTextCopy {
                         pasteboard: NSPasteboard = .general,
                         recognize: @escaping @Sendable (CGImage) async throws -> String = { image in
                             try await ScreenshotTextCopy.read(image, after: ScreenshotTextDetector.warmUp()) {
-                                try await ScreenshotTextDetector.text($0)
+                                try await ScreenshotTextCopy.recognizeWithRecovery($0)
                             }
                         },
                         write: ((String, NSPasteboard) -> Bool)? = nil,
@@ -31,6 +33,40 @@ enum ScreenshotTextCopy {
             return commit(text, to: pasteboard, write: write) ? .copied : .failed
         } catch {
             return Task.isCancelled || !isCurrent() ? .discarded : .failed
+        }
+    }
+
+    /// Vision can keep failing on fresh requests in this process after a successful
+    /// warmup. Retry the edited crop once in a fresh process, before clipboard access.
+    // WHY: docs/decisions/2026-12-29-shot-ocr-recovery.md
+    nonisolated static func recognizeWithRecovery(
+        _ crop: CGImage,
+        primary: @Sendable (CGImage) async throws -> String = { try await ScreenshotTextDetector.text($0) },
+        isolated: @Sendable (CGImage) async throws -> String = { image in
+            let input = try ScreenshotTextDetector.recognitionImage(image)
+            return try await AgentShotRecognition.isolated(input).map(\.text).joined(separator: "\n")
+        }
+    ) async throws -> String {
+        try Task.checkCancellation()
+        do {
+            return try await primary(crop)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Vision may report its own error when Escape cancels a request.
+            try Task.checkCancellation()
+            let log = OSLog(subsystem: "com.rootwise.sidekey", category: "Screenshot")
+            os_log("screenshot_ocr phase=recovery begin", log: log, type: .info)
+            do {
+                let text = try await isolated(crop)
+                try Task.checkCancellation()
+                os_log("screenshot_ocr phase=recovery completed", log: log, type: .info)
+                return text
+            } catch {
+                try Task.checkCancellation()
+                os_log("screenshot_ocr phase=recovery failed", log: log, type: .error)
+                throw error
+            }
         }
     }
 

@@ -33,14 +33,14 @@ final class HelpWindowControllerTests: XCTestCase {
         XCTAssertEqual(rows.first { $0.title == "Connection — decline" }?.contents, [.text("N")])
     }
 
-    func testHelpTellsThatAnAudioFileDroppedOnTheIslandBecomesAMeeting() {
+    func testHelpExplainsBothMeetingImportChoices() {
         let row = HelpWindowContent.hotkeyRows.first { $0.title == "Meeting from a file" }
 
         XCTAssertEqual(
-            row?.detail, "Drag an audio or video file to the island: Transcribe makes its transcript, Note also writes the notes."
+            row?.detail, "Drag an audio or video file onto the Whytap panel. Choose Transcribe for a transcript or Note to include meeting notes."
         )
         XCTAssertEqual(
-            row?.contents, [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio or video file on the island")]
+            row?.contents, [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio or video file on the Whytap panel")]
         )
     }
 
@@ -76,13 +76,12 @@ final class HelpWindowControllerTests: XCTestCase {
             usefulLinksPreviousCombo: .optionQ
         ))
 
-        // dropVoiceGesture=.tap → normalizedDropGesture=.tap (not holdSpace) →
-        // voiceTitle="Toggle" — the Help row detail reflects the gesture label.
+        // A toggle needs a second press instead of release to stop.
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Drop — voice",
-            detail: "Toggle to dictate. With Edit on, repeat within 10 seconds to revise or add text.",
+            detail: "Click in a text field. Press once to speak, then press again to insert the text.",
             iconName: "mic",
-            prefix: nil,
+            prefix: "Toggle",
             contents: [.text(HotkeyGlyph.option), .text(".")]
         )))
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(

@@ -3556,6 +3556,15 @@ derive from `HotkeyConfiguration` (single source of truth for every surface).
 `HotkeyTapCombo` uses uppercase US English physical-key labels regardless of
 input layout, including live recording and previously saved non-English titles.
 
+`HelpWindowController` hosts the searchable ⌥H window. `HelpWindowContent`
+supplies one list of bindings to the quick view, topic views, **All shortcuts**
+and search. `HelpLibrary.swift` groups the rows by their stable IDs. `HelpSearch`
+matches the displayed keys and the existing tool catalog, including tools
+without a binding. Keep queries in the window and clear them on close.
+`HelpDestination` routes through the app's existing Settings controller
+without invoking the tool. The two explicit browser buttons open fixed URLs
+without the query.
+
 While another app holds Secure Event Input, macOS drops event-tap keys and
 Option/Shift-only Carbon combos. `SecureInputGuard` (Hotkeys/) notices a
 blocked chord from `flagsChanged` and shakes the holder's logo in

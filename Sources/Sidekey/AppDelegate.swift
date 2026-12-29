@@ -1977,7 +1977,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openHelpWindow() {
         registerIslandHotkeyActivity()
         if helpWindowController == nil {
-            helpWindowController = HelpWindowController()
+            helpWindowController = HelpWindowController { [weak self] destination in
+                guard let settings = self?.ensureSettingsWindowController() else { return }
+                destination.open(in: settings)
+            }
         }
         helpWindowController?.show()
     }

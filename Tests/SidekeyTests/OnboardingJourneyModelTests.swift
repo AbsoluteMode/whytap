@@ -237,6 +237,27 @@ final class OnboardingJourneyModelTests: XCTestCase {
         return model
     }
 
+    func testConfiguredDictationReplaysFromTheChooserDirectlyIntoTryDrop() throws {
+        let env = try makeEnv(accessibility: true, microphone: .authorized)
+        let account = try XCTUnwrap(APIAndModelsViewModel.builtInAccount(for: .soniox)?.keychainAccount(in: env.routing))
+        try env.keys.save("sx", account: account)
+        let route = FeatureRoute(account: .soniox, model: ModelRegistry.sonioxRealtimeModel)
+        env.routing.setRoute(route, for: .dropFast)
+        let tasks = OnboardingTaskActions(
+            meetingsEnabled: { false }, enableMeetings: { XCTFail() },
+            agentEnabled: { false }, enableAgent: { XCTFail(); return nil },
+            addTask: { _ in XCTFail(); return false }, openTool: { _ in XCTFail() }, openSubtitles: { XCTFail() })
+        let model = try makeModel(env, hotkey: .ready, taskActions: tasks, skipLanguage: false)
+        XCTAssertEqual(model.step, .welcome)
+        model.chooseGoal(.dictate)
+        XCTAssertEqual(model.steps, [.welcome, .tryDrop, .thanks])
+        XCTAssertEqual(model.step, .tryDrop)
+        model.back()
+        XCTAssertEqual(model.step, .welcome)
+        XCTAssertEqual(env.routing.route(for: .dropFast), route)
+        XCTAssertNil(env.defaults.object(forKey: OnboardingLaunch.stepKey))
+    }
+
     func testFirstTaskResumesOnlyItsPageAndReplayLeavesTheBookmarkAlone() throws {
         let env = try makeEnv()
         var writes = 0

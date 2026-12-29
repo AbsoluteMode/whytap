@@ -790,8 +790,10 @@ final class OnboardingPreviewTests: XCTestCase {
             }
         }
         let delegate = try String(contentsOf: app.appendingPathComponent("AppDelegate.swift"), encoding: .utf8)
-        XCTAssertTrue(delegate.contains("let model = OnboardingJourneyModel(resumeDefaults: .standard)"),
-                      "the app's onboarding builds on the default APIAndModelsViewModel, the Settings catalog")
+        XCTAssertTrue(delegate.contains("let model = OnboardingJourneyModel(resumeDefaults: replay ? nil : .standard, taskActions: tasks)"),
+                      "both launches use the Settings catalog and live task actions, only first launch can resume")
+        XCTAssertTrue(delegate.contains("let tasks = OnboardingTaskActions("))
+        XCTAssertTrue(delegate.contains("OnboardingTaskActions.addTask($0, to: .shared)"))
         let manifest = try String(contentsOf: root.appendingPathComponent("Package.swift"), encoding: .utf8)
         let appTarget = try XCTUnwrap(manifest.range(of: #"name: "SidekeyApp",\s*dependencies: \["Sidekey"\]"#,
                                                       options: .regularExpression), "the app links Sidekey only")

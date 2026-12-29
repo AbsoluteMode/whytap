@@ -49,6 +49,53 @@ final class EdgeMotionProbeTests: XCTestCase {
         return bitmap
     }
 
+    func testOnlyActiveOrbsUnfoldFromLight() {
+        var status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false)
+        XCTAssertFalse(status.unfoldsOrb)
+        status.voice = .idle
+        XCTAssertFalse(status.unfoldsOrb)
+        for mode: VoiceOrbMode in [.dropVoice, .dropProcessing, .agentVoice, .agentProcessing,
+                                   .agentTextInputActive, .googleVoice, .googleTextInputActive] {
+            status.voice = mode
+            XCTAssertTrue(status.unfoldsOrb, "\(mode)")
+            XCTAssertTrue(status.showsFullRing, "\(mode)")
+        }
+    }
+
+    func testOrbStrandsUnfoldFromLightBeforeTheHoverRingWouldAppear() throws {
+        for horizontal in [false, true] {
+            // Solid ink makes the transform and visibility measurable without a Metal device.
+            func frame(_ t: CGFloat, orb: Bool) throws -> NSBitmapImageRep {
+                let view = Circle().fill(Color.blue)
+                    .frame(width: 48, height: 48)
+                    .modifier(EdgeLightReveal(horizontal: horizontal, state: .idle,
+                                              highlighted: false, pressed: false, opaque: true,
+                                              progress: t, orb: orb ? t : 0, returning: false))
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            }
+            func pixel(_ image: NSBitmapImageRep, depth: Int, length: Int = 0) throws -> NSColor {
+                try XCTUnwrap(image.colorAt(x: 48 + (horizontal ? length : depth),
+                                            y: 48 + (horizontal ? depth : length))?.usingColorSpace(.sRGB))
+            }
+            let start = try frame(0, orb: true)
+            XCTAssertGreaterThan(try pixel(start, depth: 0).redComponent, 0.85)
+            XCTAssertLessThan(try pixel(start, depth: 8).alphaComponent, 0.05)
+            let opening = try frame(0.25, orb: true)
+            XCTAssertGreaterThan(try pixel(opening, depth: 10).blueComponent, 0.8)
+            let middle = try frame(0.5, orb: true)
+            XCTAssertLessThan(try pixel(middle, depth: 0).redComponent, 0.1)
+            XCTAssertGreaterThan(try pixel(middle, depth: 20).blueComponent, 0.9)
+            XCTAssertLessThan(try pixel(middle, depth: 34).alphaComponent, 0.05)
+            XCTAssertGreaterThan(try pixel(middle, depth: 0, length: 34).alphaComponent, 0.95)
+            XCTAssertGreaterThan(try pixel(frame(1, orb: true), depth: 44).blueComponent, 0.9)
+            let hover = try frame(0.5, orb: false)
+            XCTAssertLessThan(try pixel(hover, depth: 0).blueComponent, 0.3)
+            XCTAssertGreaterThan(try pixel(hover, depth: 19).redComponent, 0.8)
+        }
+    }
+
     func testSwitchKeepsSurfaceVisibleAndResizeDoesNotReplayEntrance() async throws {
         let state = Model()
         let window = try host(Panel(state: state), size: CGSize(width: 310, height: 160))

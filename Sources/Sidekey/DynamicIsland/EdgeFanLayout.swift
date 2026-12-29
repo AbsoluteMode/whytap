@@ -182,9 +182,9 @@ struct EdgeAnchor: Equatable {
     func wingOffset(_ width: CGFloat) -> CGFloat { opensRight ? 0 : -width }
 
     func answerFrame(_ size: CGSize, in area: CGRect, expanded: Bool, voice: Bool,
-                     expandedBounds: CGRect? = nil, occupied: [CGRect] = []) -> CGRect {
+                     expandedBounds: CGRect? = nil, occupied: [CGRect] = [], dropSlot: CGRect? = nil) -> CGRect {
         EdgePopupLayout(anchor: self, expanded: expanded, voice: voice, answerRing: true,
-                        occupied: occupied, expandedBounds: expandedBounds)
+                        occupied: occupied, expandedBounds: expandedBounds, dropSlot: dropSlot)
             .place(size, in: area, kind: .answer)
     }
 }
@@ -233,7 +233,9 @@ struct EdgeFanLayout: Equatable {
     let searchOpen: Bool
     let emptyResult: CGRect?
     let labels: [HoverTool: EdgeShortcutLabel]
-    let size: CGSize
+    let frame: CGRect
+    var size: CGSize { frame.size }
+    let dropSlot: CGRect?
     private let axis: CGFloat
     private let resting: [EdgeFanTarget: CGRect]
     let buttons: [EdgeFanTarget]
@@ -246,7 +248,8 @@ struct EdgeFanLayout: Equatable {
     @MainActor
     init(anchor: EdgeAnchor, slots: [HoverTool], recording: Bool = false, in area: CGRect? = nil,
          selected: [HoverTool]? = nil, mode: TranscriptionMode = .fast,
-         bindings: [HoverTool: HotkeyShortcut] = [:], offset: Int = 0, search: EdgeFanSearch? = nil) {
+         bindings: [HoverTool: HotkeyShortcut] = [:], offset: Int = 0, search: EdgeFanSearch? = nil,
+         dropAvoiding: [CGRect] = []) {
         self.anchor = anchor
         searchOpen = search != nil
         let window = EdgeFanWindow(selection: selected ?? slots, recording: recording, offset: offset,
@@ -321,13 +324,19 @@ struct EdgeFanLayout: Equatable {
             ? CGSize(width: rowWidth + 2 * Self.margin, height: 152 + rowOffset + CGFloat(lines - 1) * Self.rowStep)
             : CGSize(width: 76 + CGFloat(lines) * columnWidth,
                      height: max(anchor.fanSize.height, CGFloat(count) * Self.columnStep + 16) + extraBelow)
-        let size = CGSize(width: min(maxWidth, max(anchor.fanSize.width, needed.width)),
+        let span = CGSize(width: min(maxWidth, max(anchor.fanSize.width, needed.width)),
                           height: min(maxHeight, max(anchor.fanSize.height, needed.height)))
-        self.size = size
+        let base = work.map { anchor.fanFrame(in: $0, size: span) } ?? CGRect(origin: .zero, size: span)
+        // A second panel can push the strip past the usual transparent
+        // host. Grow only the necessary edges, keeping the ring anchored.
+        let dropSlot = work.flatMap { anchor.inputLayout(in: $0).displacedDropSlot(avoiding: dropAvoiding) }
+        self.dropSlot = dropSlot
+        let frame = dropSlot.map { base.union($0) } ?? base
+        self.frame = frame
+        let size = frame.size
         let axis: CGFloat
         if let work {
             let orb = anchor.orbCenter(in: work)
-            let frame = anchor.fanFrame(in: work, size: size)
             axis = horizontal ? orb.x - frame.minX : orb.y - frame.minY
         } else {
             axis = (horizontal ? size.width : size.height) / 2
@@ -423,7 +432,8 @@ struct EdgeFanLayout: Equatable {
     }
 
     var input: EdgeInputLayout {
-        EdgeInputLayout(side: anchor.side, origin: boundary, bounds: CGRect(origin: .zero, size: size))
+        EdgeInputLayout(side: anchor.side, origin: boundary, bounds: CGRect(origin: .zero, size: size),
+                        dropSlot: dropSlot?.offsetBy(dx: -frame.minX, dy: -frame.minY))
     }
 
     /// Keep the passive legend clear of the whole pointer target. Only
@@ -577,6 +587,13 @@ struct EdgePopupLayout: Equatable {
     var answerRing = false
     var occupied: [CGRect] = []
     var expandedBounds: CGRect?
+    var dropSlot: CGRect?
+
+    func voiceFrame(in area: CGRect) -> CGRect {
+        if let dropSlot { return dropSlot }
+        let input = anchor.inputLayout(in: area)
+        return input.strip(width: input.maximumWidth)
+    }
 
     enum Kind { case answer, request, notification, status }
 
@@ -602,7 +619,7 @@ struct EdgePopupLayout: Equatable {
                           width: size.width, height: size.height)
         if hasInput {
             blocked.append(input.ring)
-            blocked.append(input.strip(width: input.maximumWidth))
+            blocked.append(voiceFrame(in: area))
             if side.horizontal && (kind == .status || kind == .notification) {
                 // Compact feedback and Notify can share the input ring's row.
                 base.origin.y = input.ring.midY - size.height / 2

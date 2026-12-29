@@ -37,8 +37,7 @@ final class EdgePopupCoordinator {
     var commandFrames: [CGRect] {
         guard let layout, screen() == hostScreen else { return [] }
         guard layout.voice, !layout.expanded else { return layout.occupied }
-        let input = layout.anchor.inputLayout(in: screen().visibleFrame)
-        return layout.occupied + [input.strip(width: input.maximumWidth)]
+        return layout.occupied + [layout.voiceFrame(in: screen().visibleFrame)]
     }
 
     func reserveTranslation(_ frames: [CGRect]) {
@@ -104,8 +103,7 @@ final class EdgePopupCoordinator {
             obstacles = layout.occupied
             if let menu = layout.expandedBounds { obstacles.append(menu) }
             if layout.voice && !layout.expanded {
-                let input = layout.anchor.inputLayout(in: area)
-                obstacles.append(input.strip(width: input.maximumWidth))
+                obstacles.append(layout.voiceFrame(in: area))
             }
         }
         layout.occupied += translationFrames

@@ -1974,8 +1974,10 @@ Edge placement:
   hover and press state. Pointer routing uses the layout applied to the
   host and the fan's measured frames, including hovered extents. The 4 pt
   resting light keeps a 17 pt hit radius at the boundary.
-  EdgeLightReveal opens its stroke into the existing ring. The voice input
-  and drag position use the same boundary point independently of the light.
+  EdgeLightReveal opens its stroke into the existing ring for tools.
+  For Agent, Drop and Google, it unfolds the orb inward from the strip
+  and suppresses the nested idle-ring fade. The voice input and drag
+  position use the same boundary point independently of the light.
   HoverLayoutStore.edgeTools is the order used by the fan, Settings →
   Features → Hover and the Toolbox API. If sidekey.dynamicIsland.edgeShortcuts
   is absent, the older sidekey.b2b.hover.layout supplies that order.
@@ -2096,7 +2098,11 @@ Edge placement:
   The visible Edge ticker owns its measurement.
   The hidden row no longer mounts a second ticker or controls input focus.
   IslandAgentFlowStore.dropFace carries the current take independently
-  of the answer wing. The original host moves with the measured answer
+  of the answer wing. If Translate or Subtitles already occupy the transcript strip, Drop
+  fits its viewport around their visible frames and keeps the ring and
+  editor still. The fan, popups and subtitle shortcut share that position
+  through recording and processing.
+  The original host moves with the measured answer
   and only visible surfaces participate in pointer routing.
   EdgeEditLegend uses the verified Drop edit offer and actual Drop binding.
   It adds no pointer target. EdgeModeReadout

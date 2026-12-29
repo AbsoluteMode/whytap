@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the README "Plugins" section: what to ask a coding agent, and the install line.
+"""Write the README "Plugins" section with example requests and installation.
 
 Six cards in one image as wide as the README column, three columns on wide
 screens and two on phones (docs/assets/readme/plugin-grid-*.svg, dark and
@@ -9,13 +9,14 @@ agent-installed Notify sources and Dash dashboards
 (docs/customization/notifications.md, dashboards.md). Claude Code and Codex
 appear as logos; each has its own code block that adds Whytap's one MCP
 server (application tools and Case key names), so each copies on its own. Details and limits
-stay in docs/customization/app-control.md.
+stay in docs/customization/app-control.md. Other clients link to their
+setup instructions in docs/customization/mcp-clients.md.
 
 Usage: python3 scripts/readme-plugin-cards.py [--check]
 """
 # WHY: .project-docs/decisions/2026-10-21-app-control-plugin.md
 import html, math, pathlib, re, sys
-from readme_panels import disclosure, emit
+from readme_panels import ART, disclosure, emit, label, svg as panel_svg
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 README = REPO / "README.md"
@@ -94,6 +95,14 @@ HARNESSES = [
     ("codex", "Codex", 48.3, {"dark": None, "light": None},
      f"codex mcp add whytap -- {HELPER} mcp"),
 ]
+CLIENT_GUIDE = "docs/customization/mcp-clients.md"
+CLIENTS = (
+    "Antigravity", "Claude Desktop", "Cline", "Codex App",
+    "Copilot CLI", "Cursor", "Devin CLI", "Factory Droid",
+    "Gemini CLI", "Grok Build CLI", "Hermes Agent", "Kimi Code",
+    "Kiro", "Muse Code", "OpenCode", "Pi",
+    "Qwen Code", "VS Code", "Windsurf", "Zed",
+)
 ICONS = REPO / "Resources/UsefulLinkIcons"
 THEMES = {
     "dark": dict(bg="#161720", border="#2b2d3e", ink="#f0f4f8", sub="#b5bfcd", accent="#bba8f6"),
@@ -172,6 +181,24 @@ def themed(path, alt, width, extra=""):
             f'<img alt="{alt}" src="{path("dark")}" width="{width}"{extra}></picture>')
 
 
+def client_directory():
+    links = []
+    compact = ", ".join(COMPACT)
+    for name in CLIENTS:
+        slug = name.lower().replace(" ", "-")
+        asset = f"client-{slug}"
+        emit(asset, panel_svg(160, 40, f"""
+<rect class="paper" x=".5" y=".5" width="159" height="39" rx="10" stroke="var(--line)"/>
+{label(12, 25, name, 14, "title")}
+<path class="ink violet" d="M138 24L146 16M138 16H146V24"/>"""))
+        path = f"{ART}/{asset}.svg"
+        links.append(f'<a href="{CLIENT_GUIDE}#{slug}"><picture>'
+                     f'<source media="{compact}" srcset="{path}" width="48.8%">'
+                     f'<img src="{path}" width="24.2%" alt="{html.escape(name)}"></picture></a>')
+    return "\n".join(['<p align="center">', *links, '</p>', '',
+                      f'<p align="center"><a href="{CLIENT_GUIDE}#other-mcp-clients">Other MCP clients</a></p>'])
+
+
 def section():
     for lay in GRID:
         for t in THEMES:
@@ -204,7 +231,11 @@ def section():
         "",
         f'<p align="center">{cards}</p>',
         "",
+        "## Installation",
+        "",
         *install,
+        client_directory(),
+        "",
         "</details>",
     ]).rstrip("\n") + "\n"
 
@@ -220,8 +251,13 @@ def updated(readme):
         if not nxt:
             return readme.rstrip("\n") + "\n\n" + new
         return readme[:start] + new + "\n" + readme[start:]
-    nxt = re.search(r"^## ", readme[start + len(HEADING):], re.M)
-    end = start + len(HEADING) + nxt.start() if nxt else len(readme)
+    # Skip headings inside the disclosure, including Installation.
+    offset = start + len(HEADING)
+    details = re.match(r"\s*<details>.*?</details>", readme[offset:], re.S)
+    if details:
+        offset += details.end()
+    nxt = re.search(r"^## ", readme[offset:], re.M)
+    end = offset + nxt.start() if nxt else len(readme)
     return readme[:start] + new + ("\n" + readme[end:] if nxt else "")
 
 

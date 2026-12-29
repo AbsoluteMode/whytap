@@ -13,7 +13,7 @@
 
 <p align="center">
   <sub><b>macOS 14.2+</b> · Apple Silicon &amp; Intel · <a href="docs/install.md#download-and-open">Notarized</a></sub><br>
-  <sub><a href="#get-started">Homebrew</a> · <a href="https://whytap.ai/help/">Help</a> · <a href="docs/privacy.md">Privacy</a> · <a href="LICENSE">Apache&nbsp;2.0</a></sub>
+  <sub><a href="#get-started">Homebrew</a> · <a href="https://whytap.ai/help/"><b>Help</b></a> · <a href="docs/privacy.md">Privacy</a> · <a href="LICENSE">Apache&nbsp;2.0</a></sub>
 </p>
 
 <p align="center"><picture><img src="docs/assets/readme/edge/star.svg" alt="" width="29" align="absmiddle"></picture> <sub><b>Star this repo</b> to help others find Whytap.</sub></p>
@@ -61,6 +61,10 @@ brew install absolutemode/tap/whytap
 
 </details>
 
+<p align="center">
+  <a href="https://whytap.ai/help/"><picture><img src="docs/assets/readme/edge/help-center.svg" alt="Help Center — Questions? Ask here on whytap.ai."></picture></a>
+</p>
+
 ## Features
 
 <p align="center">
@@ -98,6 +102,8 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-phone-dark.svg"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/plugin-grid-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-grid-wide-light.svg"><img alt="Example requests and results. Meetings — “What price did we quote Atlas?” → $24 per seat · 12:08. To Do — “Save my follow-ups from the Atlas call” → Send revised quote. Notify — “Ping me when a PR needs my review” → #42 · Fix checkout. Dash — “Chart weekly sales from orders.csv” → $8,420 this week. Models — “Set up dictation for my flight” → Drop Fast · Offline. Case — “Check Case against .env.example” → Missing STRIPE_KEY." src="docs/assets/readme/plugin-grid-wide-dark.svg" width="100%"></picture></p>
 
+## Installation
+
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-harness-claude-code-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-harness-claude-code-light.svg"><img alt="Claude Code" src="docs/assets/readme/plugin-harness-claude-code-dark.svg" width="126" align="absmiddle"></picture></p>
 
 ```bash
@@ -109,6 +115,31 @@ claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/
 ```bash
 codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
+
+<p align="center">
+<a href="docs/customization/mcp-clients.md#antigravity"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-antigravity.svg" width="48.8%"><img src="docs/assets/readme/edge/client-antigravity.svg" width="24.2%" alt="Antigravity"></picture></a>
+<a href="docs/customization/mcp-clients.md#claude-desktop"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-claude-desktop.svg" width="48.8%"><img src="docs/assets/readme/edge/client-claude-desktop.svg" width="24.2%" alt="Claude Desktop"></picture></a>
+<a href="docs/customization/mcp-clients.md#cline"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-cline.svg" width="48.8%"><img src="docs/assets/readme/edge/client-cline.svg" width="24.2%" alt="Cline"></picture></a>
+<a href="docs/customization/mcp-clients.md#codex-app"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-codex-app.svg" width="48.8%"><img src="docs/assets/readme/edge/client-codex-app.svg" width="24.2%" alt="Codex App"></picture></a>
+<a href="docs/customization/mcp-clients.md#copilot-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-copilot-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/client-copilot-cli.svg" width="24.2%" alt="Copilot CLI"></picture></a>
+<a href="docs/customization/mcp-clients.md#cursor"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-cursor.svg" width="48.8%"><img src="docs/assets/readme/edge/client-cursor.svg" width="24.2%" alt="Cursor"></picture></a>
+<a href="docs/customization/mcp-clients.md#devin-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-devin-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/client-devin-cli.svg" width="24.2%" alt="Devin CLI"></picture></a>
+<a href="docs/customization/mcp-clients.md#factory-droid"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-factory-droid.svg" width="48.8%"><img src="docs/assets/readme/edge/client-factory-droid.svg" width="24.2%" alt="Factory Droid"></picture></a>
+<a href="docs/customization/mcp-clients.md#gemini-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-gemini-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/client-gemini-cli.svg" width="24.2%" alt="Gemini CLI"></picture></a>
+<a href="docs/customization/mcp-clients.md#grok-build-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-grok-build-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/client-grok-build-cli.svg" width="24.2%" alt="Grok Build CLI"></picture></a>
+<a href="docs/customization/mcp-clients.md#hermes-agent"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-hermes-agent.svg" width="48.8%"><img src="docs/assets/readme/edge/client-hermes-agent.svg" width="24.2%" alt="Hermes Agent"></picture></a>
+<a href="docs/customization/mcp-clients.md#kimi-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-kimi-code.svg" width="48.8%"><img src="docs/assets/readme/edge/client-kimi-code.svg" width="24.2%" alt="Kimi Code"></picture></a>
+<a href="docs/customization/mcp-clients.md#kiro"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-kiro.svg" width="48.8%"><img src="docs/assets/readme/edge/client-kiro.svg" width="24.2%" alt="Kiro"></picture></a>
+<a href="docs/customization/mcp-clients.md#muse-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-muse-code.svg" width="48.8%"><img src="docs/assets/readme/edge/client-muse-code.svg" width="24.2%" alt="Muse Code"></picture></a>
+<a href="docs/customization/mcp-clients.md#opencode"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-opencode.svg" width="48.8%"><img src="docs/assets/readme/edge/client-opencode.svg" width="24.2%" alt="OpenCode"></picture></a>
+<a href="docs/customization/mcp-clients.md#pi"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-pi.svg" width="48.8%"><img src="docs/assets/readme/edge/client-pi.svg" width="24.2%" alt="Pi"></picture></a>
+<a href="docs/customization/mcp-clients.md#qwen-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-qwen-code.svg" width="48.8%"><img src="docs/assets/readme/edge/client-qwen-code.svg" width="24.2%" alt="Qwen Code"></picture></a>
+<a href="docs/customization/mcp-clients.md#vs-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-vs-code.svg" width="48.8%"><img src="docs/assets/readme/edge/client-vs-code.svg" width="24.2%" alt="VS Code"></picture></a>
+<a href="docs/customization/mcp-clients.md#windsurf"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-windsurf.svg" width="48.8%"><img src="docs/assets/readme/edge/client-windsurf.svg" width="24.2%" alt="Windsurf"></picture></a>
+<a href="docs/customization/mcp-clients.md#zed"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-zed.svg" width="48.8%"><img src="docs/assets/readme/edge/client-zed.svg" width="24.2%" alt="Zed"></picture></a>
+</p>
+
+<p align="center"><a href="docs/customization/mcp-clients.md#other-mcp-clients">Other MCP clients</a></p>
 
 </details>
 
@@ -191,11 +222,6 @@ Earlier releases keep their original terms. Material carried forward from those 
 </details>
 
 <p align="center"><picture><img src="docs/assets/readme/edge/horizon.svg" alt="" width="100%"></picture></p>
-
-<p align="center">
-  <a href="docs/hotkey.md#default-shortcuts">Shortcuts</a> &nbsp;·&nbsp; <a href="docs/install.md#troubleshooting-and-removal">Support</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/whytap/issues">Issues</a> &nbsp;·&nbsp; <a href="https://maxbutorin.dev/">Contact</a><br>
-  <a href="CONTRIBUTING.md#building">Build from source</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contribute</a> &nbsp;·&nbsp; <a href="SECURITY.md">Security</a>
-</p>
 
 <!-- Related projects -->
 <p align="center"><sub><a href="https://github.com/AbsoluteMode/session-recall">Session Recall</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/flora">flora</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/harness-link">Harness Link</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/whycode">whycode</a></sub></p>

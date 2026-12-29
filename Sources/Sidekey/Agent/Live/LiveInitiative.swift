@@ -15,7 +15,7 @@ enum LiveInitiative {
 
         mutating func missed(_ code: String) {
             switch code {
-            case "app_match", "no_window", "target_unavailable": misses = 2
+            case "app_match", "no_window", "target_unavailable", "route_stalled": misses = 2
             case "window_changed", "no_focus": misses += 1
             default: reset()
             }

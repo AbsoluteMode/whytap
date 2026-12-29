@@ -7,6 +7,7 @@ enum LiveMacCommand: String, CaseIterable {
     case leftClick = "left_click"
     case rightClick = "right_click"
     case scroll
+    case fillField = "fill_field"
     case textPC = "text_pc"
     case textUser = "text_user"
 
@@ -18,6 +19,8 @@ enum LiveMacCommand: String, CaseIterable {
             return "Right click once to open the requested target's context menu. x,y are thousandths from top left (0...999). Look at the new view before choosing an item."
         case .scroll:
             return "Scroll vertically inside the requested pane at x,y (0...999 from top left of the latest full display). dy is a nonzero distance in points, +down or -up, up to \(LiveMacPointer.maxScroll). Use one step and inspect the new view."
+        case .fillField:
+            return "Fill a visible empty field in one step. Use its center x,y (0...999 from top left of the latest full display) and literal text. Whytap locates the editor, focuses it and verifies the text. No prior click or inspection. Never replaces a draft or submits."
         case .textPC:
             return "Insert this exact text at the current caret or replace the selection in the focused Mac field. Focus the field first. submit none only types. To send a message or post now, use submit send or publish: the user confirms once, then the text is typed and Return is pressed. Do not click Send afterwards. Never use for a reply to the user."
         case .textUser:
@@ -28,13 +31,14 @@ enum LiveMacCommand: String, CaseIterable {
     var definition: [String: Any] {
         let properties: [String: Any]
         switch self {
-        case .leftClick, .rightClick, .scroll:
+        case .leftClick, .rightClick, .scroll, .fillField:
             // Anthropic answers 400 to numeric limits in a strict schema. The
             // descriptions state them and LiveMacPointer checks them.
             // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
             let axis = ["type": "integer"]
             var params: [String: Any] = ["x": axis, "y": axis]
             if self == .scroll { params["dy"] = axis }
+            if self == .fillField { params["text"] = ["type": "string"] }
             if self == .leftClick {
                 params["intent"] = ["type": "string", "enum": ([LiveMacIntent.navigate] + LiveMacIntent.reviewed).map(\.rawValue)]
             }
@@ -64,6 +68,9 @@ enum LiveMacCommand: String, CaseIterable {
             input["action"] = command == .leftClick ? LiveMacPointer.Kind.click.rawValue : LiveMacPointer.Kind.rightClick.rawValue
         case .scroll:
             guard Set(input.keys) == ["x", "y", "dy"] else { return call }
+            input["action"] = command.rawValue
+        case .fillField:
+            guard Set(input.keys) == ["x", "y", "text"], input["text"] is String else { return call }
             input["action"] = command.rawValue
         case .textPC:
             // One reviewed action, so a message needs one step and one card.

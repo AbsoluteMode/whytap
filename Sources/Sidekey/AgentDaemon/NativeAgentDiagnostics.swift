@@ -15,12 +15,12 @@ enum NativeAgentDiagnostics {
     }
     enum Tool: String, Codable {
         case web_search, capture_screen, show_actions, finish_answer, run_command, write_file, read_file, list_directory, search_files, fetch_url, case_list_keys, whytap, unknown
-        case use_computer, left_click, right_click, scroll, text_pc, text_user, task_steps, keep_listening
+        case use_computer, left_click, right_click, scroll, fill_field, text_pc, text_user, task_steps, keep_listening
     }
     // The request shape cannot distinguish two whytap calls or tell
     // whether a local edit reached the field. Only log closed enums.
     enum MacAction: String {
-        case click, right_click, scroll, text_pc, text_pc_return, set_text, insert, focus, press, enter, increment, decrement, other
+        case click, right_click, scroll, fill_field, text_pc, text_pc_return, set_text, insert, focus, press, enter, increment, decrement, other
 
         init(_ args: AgentFields) {
             let action = Self(rawValue: args["action"]?.string ?? "") ?? .other
@@ -28,7 +28,7 @@ enum NativeAgentDiagnostics {
         }
     }
     enum MacOutcome: String {
-        case performed, unchanged, no_focus, target_unavailable, window_changed, app_changed, protected
+        case performed, unchanged, no_focus, target_unavailable, window_changed, route_stalled, app_changed, protected
         case unconfirmed, not_sent, unsupported_text, wrong_display, accessibility, post_access, updated_instruction, cancelled, other
     }
     /// How text was entered, and what no longer matched the shown window.

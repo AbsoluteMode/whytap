@@ -31,6 +31,21 @@ final class LivePointerRecheckTests: XCTestCase {
         XCTAssertTrue(settings.matches(settings, sameElement: true, settling: true))
     }
 
+    func testOnlyTheSameNamedParentCanReplaceAChangedIconForNavigation() {
+        let link = control("Settings", role: "AXLink")
+        XCTAssertTrue(link.canPressParent(link, sameElement: true, at: point))
+        XCTAssertFalse(link.canPressParent(link, sameElement: false, at: point))
+        XCTAssertFalse(link.canPressParent(link, sameElement: true, at: .zero))
+        for item in [control("Send"), control("Publish"), control("Settings", role: "AXRow"),
+                     control("Settings", draft: "draft"), control("Go", id: "chat.sendButton"),
+                     control("Payment", role: "AXTextField"), control("Pay"), control("Delete"), control("")] {
+            XCTAssertFalse(item.canPressParent(item, sameElement: true, at: point))
+            XCTAssertFalse(link.canPressParent(item, sameElement: true, at: point))
+        }
+        let moved = LiveMacPointer.Control(target: link.target, rect: rect.offsetBy(dx: 2, dy: 0))
+        XCTAssertFalse(link.canPressParent(moved, sameElement: true, at: point))
+    }
+
     func testPassiveFocusMustStabilizeAndCannotRedirectAgain() throws {
         var expected: Int?
         XCTAssertTrue(try LiveMacPointer.stableFocus(nil, expected: &expected, delayed: false))
@@ -113,7 +128,10 @@ final class LivePointerRecheckTests: XCTestCase {
                 try await validate()
                 page.events.append("click")
                 return .now
-            }) { @MainActor _ in page.events.append("direct") }
+            }) { @MainActor _ in
+                page.events.append("direct")
+                return .now
+            }
             work.window = .init(app: page.front, title: "Navigation", controls: [], view: view)
             work.pendingMac = page.front
             work.macNavigation = true

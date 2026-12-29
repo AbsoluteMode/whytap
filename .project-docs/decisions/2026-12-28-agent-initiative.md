@@ -44,7 +44,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveInitiativeTests.swift
     confirmed_at: 2026-12-28
-related: [2026-12-28-agent-live-speed.md, 2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-mac-review.md]
+related: [2026-12-28-agent-live-speed.md, 2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-mac-review.md, 2026-12-29-live-computer-feedback.md]
 ---
 
 # Let the Agent act on a short request

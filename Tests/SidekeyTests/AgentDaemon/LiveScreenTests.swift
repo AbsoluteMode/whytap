@@ -84,6 +84,7 @@ final class LiveScreenTests: XCTestCase {
             XCTAssertEqual(control.width, config.width)
             XCTAssertEqual(control.height, config.height)
             XCTAssertTrue(config.showsCursor)
+            XCTAssertFalse(control.showsCursor)
             XCTAssertFalse(config.capturesAudio)
             if #available(macOS 15.0, *) { XCTAssertFalse(config.captureMicrophone) }
         }

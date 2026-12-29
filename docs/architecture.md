@@ -1888,8 +1888,10 @@ Island display selection (multi-monitor):
   WHY: docs/decisions/2026-07-07-island-display-selection-not-nsscreen-main.md
 
 Edge placement:
-  EdgeFanPreferences resolves a side on every launch. A valid
-  sidekey.dynamicIsland.position (right, left, top or bottom) wins.
+  EdgeFanPreferences resolves a side on every launch. A legacy freePosition
+  maps to the nearest edge of the selected visible frame, without writing
+  preferences. The next placement change clears that key. Otherwise use
+  sidekey.dynamicIsland.position (right, left, top or bottom).
   Missing, unknown and legacy "notch" values fall back to a valid
   sidekey.dynamicIsland.lastEdge, then right. A finite edgeFraction is
   clamped to 0…1. Missing or nonfinite values use 0.47. Loading leaves
@@ -2477,10 +2479,10 @@ FeatureEdgeAccess observes HoverLayoutStore.edgeTools and HotkeyPreferences.
 The feature page and Edge shortcuts use the same membership, ordering,
 optional tool recorder (IslandHoverHotkeyEditor) and conflict rules. The
 primary Record shortcut remains separate. EdgePositionPreview and
-EdgeFanPanel save a normalized position through EdgeFanPreferences. The
-legacy side and fraction stay valid until a drag. EdgeGripDrag uses
-display-relative deltas and commits on mouse-up. Escape cancels. A grip
-never picks up a tool.
+EdgeFanPanel share EdgeFanPreferences. Only the Settings preview has side
+grips. On the desktop, drag the strip or ring. Both surfaces project the
+drag onto the nearest edge with EdgeAnchor.nearest. Only the side and
+fraction are saved on mouse-up. Escape cancels the move.
 
 FeatureScreenHeader offers bundled videos on demand. FeatureSwitchCard
 writes a real capability switch. SettingsDisclosure keeps secondary editors

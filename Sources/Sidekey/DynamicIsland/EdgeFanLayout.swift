@@ -19,7 +19,6 @@ final class EdgeFanPreferences: ObservableObject {
 
     @Published private(set) var position: IslandPosition
     private(set) var fraction: CGFloat
-    private(set) var freePosition: EdgePanelPosition?
 
     init(defaults: UserDefaults = .standard, center: NotificationCenter = .default) {
         self.defaults = defaults
@@ -35,10 +34,12 @@ final class EdgeFanPreferences: ObservableObject {
             ?? EdgeAnchor.defaultPosition.fraction
         if let saved = defaults.array(forKey: Self.freeKey) as? [Double], saved.count == 2,
            saved.allSatisfy({ $0.isFinite && (0...1).contains($0) }) {
-            let location = EdgePanelPosition(x: saved[0], y: saved[1])
-            freePosition = location
-            position = location.anchor.side
-            fraction = location.y
+            // Recover the old light on the selected display without asking
+            // currentDescriptor() for the preferences being initialized here.
+            let area = IslandScreenCache.shared.selectedDescriptor().visibleFrame
+            let anchor = EdgeAnchor.legacyPlacement(x: saved[0], y: saved[1], in: area)
+            position = anchor.side
+            fraction = anchor.fraction
         }
     }
 
@@ -51,12 +52,7 @@ final class EdgeFanPreferences: ObservableObject {
         guard anchor != edge else { return }
         let side = anchor.side
         let next = anchor.fraction
-        freePosition = anchor.freePosition
-        if let freePosition {
-            defaults.set([Double(freePosition.x), Double(freePosition.y)], forKey: Self.freeKey)
-        } else {
-            defaults.removeObject(forKey: Self.freeKey)
-        }
+        defaults.removeObject(forKey: Self.freeKey)
         fraction = next
         position = side
         defaults.set(side.rawValue, forKey: Self.lastEdgeKey)
@@ -66,7 +62,7 @@ final class EdgeFanPreferences: ObservableObject {
     }
 
     var edge: EdgeAnchor {
-        EdgeAnchor(side: position, fraction: fraction, freePosition: freePosition)
+        EdgeAnchor(side: position, fraction: fraction)
     }
 }
 
@@ -74,7 +70,6 @@ struct EdgeAnchor: Equatable {
     static let defaultPosition = EdgeAnchor(side: .right, fraction: 0.47)
     let side: IslandPosition
     let fraction: CGFloat
-    var freePosition: EdgePanelPosition? = nil
 
     /// Direction with more room for the answer, previews and secondary cards.
     var alignsToBottom: Bool { side == .bottom || (!side.horizontal && fraction < 0.5) }
@@ -84,12 +79,15 @@ struct EdgeAnchor: Equatable {
             CGSize(width: EdgeInputLayout.requiredWidth, height: 314)
     }
 
-    static func nearest(to cursor: CGPoint, in area: CGRect) -> EdgeAnchor {
+    static func nearest(to cursor: CGPoint, in area: CGRect, preferring previous: IslandPosition? = nil) -> EdgeAnchor {
         let distances: [(IslandPosition, CGFloat)] = [
             (.left, cursor.x - area.minX), (.right, area.maxX - cursor.x),
             (.bottom, cursor.y - area.minY), (.top, area.maxY - cursor.y)
         ]
-        let side = distances.min { $0.1 < $1.1 }?.0 ?? .right
+        let side = distances.min { lhs, rhs in
+            if lhs.1 == rhs.1 { return lhs.0 == previous && rhs.0 != previous }
+            return lhs.1 < rhs.1
+        }?.0 ?? .right
         let value = side.horizontal ? (cursor.x - area.minX) / max(1, area.width)
                                     : (cursor.y - area.minY) / max(1, area.height)
         return EdgeAnchor(side: side, fraction: min(1, max(0, value)))
@@ -98,12 +96,6 @@ struct EdgeAnchor: Equatable {
     func fanFrame(in area: CGRect, size proposed: CGSize? = nil) -> CGRect {
         let span = proposed ?? fanSize
         let size = CGSize(width: min(area.width, span.width), height: min(area.height, span.height))
-        if let freePosition {
-            let point = freePosition.boundary(in: area)
-            return CGRect(x: min(area.maxX - size.width, max(area.minX, side == .left ? point.x : point.x - size.width)),
-                          y: min(area.maxY - size.height, max(area.minY, point.y - size.height / 2)),
-                          width: size.width, height: size.height)
-        }
         let x = area.minX + (area.width * fraction).rounded()
         let y = area.minY + (area.height * fraction).rounded()
         if side.horizontal {
@@ -122,7 +114,6 @@ struct EdgeAnchor: Equatable {
     // The panel has room for all tools. Only the ring needs to
     // clear the corner, so its center can travel inside the clamped panel.
     func orbCenter(in area: CGRect) -> CGPoint {
-        if let freePosition { return freePosition.boundary(in: area) }
         let x = area.minX + (area.width * fraction).rounded()
         let y = area.minY + (area.height * fraction).rounded()
         if side.horizontal {
@@ -187,6 +178,7 @@ enum EdgeFanTarget: Hashable {
 /// bindings or selection changes. Hover never reflows a neighboring tool.
 struct EdgeFanLayout: Equatable {
     static let lightWidth: CGFloat = 4
+    static let lightInset = lightWidth / 2 + 2
     static let lightLength: CGFloat = 30
     static let triggerRadius: CGFloat = 17
     static let toolRadius: CGFloat = 10
@@ -226,7 +218,6 @@ struct EdgeFanLayout: Equatable {
     let motionGroup: [EdgeFanTarget: Int]
     let targets: [EdgeFanTarget]
     private(set) var menuBounds = CGRect.zero
-    private(set) var gripRects: [CGRect] = []
 
     @MainActor
     init(anchor: EdgeAnchor, slots: [HoverTool], recording: Bool = false, in area: CGRect? = nil,
@@ -397,7 +388,6 @@ struct EdgeFanLayout: Equatable {
         if let emptyResult { hull = hull.union(emptyResult) }
         menuBounds = hull.union(rect(.orb, open: true)).union(rect(.search, open: true, magnified: true))
             .insetBy(dx: -10, dy: -10).intersection(bounds)
-        gripRects = makeGripRects()
     }
 
     // The trigger and voice input stay anchored to the screen boundary.
@@ -430,7 +420,7 @@ struct EdgeFanLayout: Equatable {
         case .orb, .closeAnswer:
             let depth = open ? EdgeInputLayout.diameter : Self.lightWidth
             let length = open ? depth : Self.lightLength
-            let inset = depth / 2 + (open ? 0 : 2)
+            let inset = open ? depth / 2 : Self.lightInset
             let x = side.horizontal ? axis : (side == .left ? inset : size.width - inset)
             let y = side.horizontal ? (side == .top ? size.height - inset : inset) : axis
             let width = side.horizontal ? length : depth

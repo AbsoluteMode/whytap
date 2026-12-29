@@ -271,6 +271,63 @@ final class SwitchLocalEditorTests: XCTestCase {
         XCTAssertFalse(desk.window.isVisible || desk.window.isKeyWindow)
     }
 
+    func testDelayedCommaAndUndoInHiddenComposerWithUnicodeSurroundings() throws {
+        let predictor = try LocalWritingTests.localFixture()
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards(predictor: predictor)
+        let prefix = "👩🏽‍💻 ", suffix = "хвост"
+        editor.string = prefix + suffix
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        desk.layout = 0
+        try desk.type("However we ", keys: 0, using: keyboards)
+        XCTAssertEqual(editor.string, prefix + "However we " + suffix)
+        try desk.type("should ", keys: 0, using: keyboards)
+        let corrected = prefix + "However, we should "
+        XCTAssertEqual(editor.string, corrected + suffix)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: corrected.utf16.count, length: 0))
+        desk.key(51, "\u{7f}")
+        let original = prefix + "However we should "
+        XCTAssertEqual(editor.string, original + suffix)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: original.utf16.count, length: 0))
+        XCTAssertEqual(desk.statuses.last?.action, .undo)
+        XCTAssertTrue(desk.selections.isEmpty)
+        XCTAssertFalse(desk.window.isVisible || desk.window.isKeyWindow)
+    }
+
+    func testOptionalWindowInHiddenComposerPreservesCaretUndoAndTypedCommas() throws {
+        let predictor = try LocalWritingTests.contextFixture()
+        defer { predictor.setActive(false) }
+        let prefix = "👩🏽‍💻 ", suffix = "хвост"
+        for (layout, partial, end, result) in [
+            (1, "Я нажал кнопку и открылось ", "меню ", "Я нажал кнопку, и открылось меню "),
+            (1, "Я нажал кнопку и открыл ", "меню ", "Я нажал кнопку и открыл меню "),
+            (1, "Он мог сказать что ", "угодно ", "Он мог сказать что угодно "),
+            (1, "Он мог сказать, что ", "угодно ", "Он мог сказать, что угодно "),
+            (1, "Он мог сказать что ", "был ", "Он мог сказать, что был "),
+            (0, "However we ", "should ", "However, we should "),
+            (0, "However hard ", "we tried ", "However hard we tried "),
+        ] {
+            let (desk, editor) = try composer()
+            let keyboards = try desk.useMacKeyboards(predictor: predictor)
+            desk.layout = layout
+            editor.string = prefix + suffix
+            editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+            try desk.type(partial, keys: layout, using: keyboards)
+            XCTAssertEqual(editor.string, prefix + partial + suffix)
+            try desk.type(end, keys: layout, using: keyboards)
+            XCTAssertEqual(editor.string, prefix + result + suffix)
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + result).utf16.count, length: 0))
+            if result != partial + end {
+                desk.key(51, "\u{7f}")
+                XCTAssertEqual(editor.string, prefix + partial + end + suffix)
+                XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + partial + end).utf16.count, length: 0))
+                XCTAssertEqual(desk.statuses.last?.action, .undo)
+            }
+            XCTAssertTrue(desk.selections.isEmpty)
+            XCTAssertFalse(desk.window.isVisible || desk.window.isKeyWindow)
+        }
+    }
+
     func testOptionalLocalModelAcrossReturnInHiddenComposer() throws {
         let predictor = try LocalWritingTests.localFixture()
         var sent: [String] = []

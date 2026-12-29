@@ -126,14 +126,16 @@ public final class LayoutSwitcher {
     var writingPredictor: WritingPredictor? {
         didSet {
             writingWindow = WritingWindow()
-            if writing != nil { writingPredictor?.setActive(true) }
+            if let writing { writingPredictor?.setActive(true, punctuation: writing.punctuation) }
         }
     }
     private var writingWindow = WritingWindow()
     public var writing: LayoutWriting? {
         didSet {
             clearWriting()
-            if (oldValue == nil) != (writing == nil) { writingPredictor?.setActive(writing != nil) }
+            if oldValue?.punctuation != writing?.punctuation {
+                writingPredictor?.setActive(writing != nil, punctuation: writing?.punctuation == true)
+            }
         }
     }
 
@@ -456,9 +458,12 @@ public final class LayoutSwitcher {
             // The physical scorer owns layout changes. Only refine a word it
             // has allowed to stay, never a forced flip or a dragged group.
             let shown = layouts[replacement?.previousLayout ?? active].render(current)
+            let deferredRule = !submitting && writing.punctuation
+                && replacement.map { writingWindow.shouldWait($0, for: shown) } == true
+            if deferredRule { replacement = nil }
             if var edit = writingWindow.complete(shown, layout: active, originalEdit: replacement, writing: writing,
                                                  predictor: predictor, submitting: submitting,
-                                                 language: models[active], protected: protected) {
+                                                 language: models[active], deferredRule: deferredRule, protected: protected) {
                 if replacement == nil {
                     streak += 1
                     confirmed += 1

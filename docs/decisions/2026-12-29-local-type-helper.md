@@ -4,6 +4,10 @@ The text preview has a complete sentence. While typing, a person can
 change fields or submit the message before a background suggestion arrives.
 Only the existing Type Helper session can authorize a change.
 
+This describes the short predictor. The optional
+[comma window](2026-12-29-type-helper-comma-window.md) extends the evidence
+for punctuation and shares this predictor's deadline.
+
 ## Data and execution
 
 The optional model runs on Apple Silicon. The app reads the 17 fixed files

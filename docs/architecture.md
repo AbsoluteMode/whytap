@@ -2155,11 +2155,16 @@ neither the tracked layout nor the text.
 On Apple Silicon a separately installed writing model can add English and
 Russian spelling and comma suggestions. `LocalWritingPredictor` loads verified
 data off the keyboard thread and runs the Swift `WhytapWriting` target in
-process. `WritingWindow` validates the proposal against the selected options
-and the last four completed words. The layout scorer, suffix check, delivery
-and undo paths still own the edit. Missing data, load failures and a busy
-worker leave the existing rules in control.
+process. `WritingWindow` validates each proposal against the selected options.
+Spelling uses four words. With punctuation enabled, an optional Core ML
+classifier reads up to twelve completed words to reassess the four most
+recent gaps. The two serial workers run concurrently against one 10 ms
+deadline. The short predictor can still run when the context worker is busy
+or unavailable. `CommaReview` can postpone ambiguous insertions. It cannot
+erase a visible comma. The layout scorer, suffix check, delivery and undo
+paths still own the edit.
 WHY: docs/decisions/2026-12-29-local-type-helper.md
+and docs/decisions/2026-12-29-type-helper-comma-window.md
 
 `SwitchSession` handles Backspace immediately after a replacement, before
 any other key and for up to ten seconds. `LayoutReplacement.corrections`

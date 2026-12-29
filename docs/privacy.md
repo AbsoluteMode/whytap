@@ -235,11 +235,13 @@ small spelling models. **Fix typos** compares possible spellings on
 your Mac. The models never learn from your typing. Type Helper can remove
 a space before punctuation and correct a word before Return.
 
-If you install the optional writing model on an Apple Silicon Mac, it can
-check up to four completed words at a time. It runs inside Whytap and
-clears its temporary word lookups after each prediction. The model files
-are separate from the app. Whytap never downloads them or sends your
-typing to a service.
+On an Apple Silicon Mac, the optional writing model checks up to four
+completed words for spelling. With punctuation enabled, Whytap can keep up
+to twelve completed words in memory for comma suggestions. The optional
+context model uses those words to check the four most recent gaps. The
+models run inside Whytap. Temporary word lookups and input vectors are
+cleared after each prediction. Model files are separate from the app.
+Whytap never downloads them or sends your typing to a service.
 
 For a correction in another app, Type Helper uses Accessibility to check
 the selection and request just the expected text immediately before the

@@ -2656,6 +2656,17 @@ cannot trigger a layout switch. The optional `*.ranker` weights and
 indexes load off the keyboard thread. A missing or invalid resource
 leaves the remaining rules available.
 
+At a space, `SpellingRecovery` can remove an accidental break between
+two unmodified fragments or recover a longer word with up to two
+keyboard slips. It searches the existing word graphs only after
+`LayoutSwitcher` has decided to keep the current layout. A single
+adjacent-key substitution competes with omissions, extra keystrokes,
+transpositions and other plausible spellings. An exact join
+can supersede a spelling edit to the right fragment. Only the full span
+is offered to the existing delivery and undo paths. This pass needs no
+optional predictor and does not run on Return.
+WHY: docs/decisions/2026-12-29-type-helper-typos.md
+
 `RussianProtectedWords` expands a small list of names,
 informal expressions and technical terms into exact input forms. This list
 only prevents changes and supplies no candidates. In Russian, Type Helper

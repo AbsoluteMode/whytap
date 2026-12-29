@@ -538,6 +538,38 @@ public final class LayoutSwitcher {
         return edit
     }
 
+    // Only after the active layout wins. An extra space must connect two
+    // unmodified fragments, never a replacement or text across a reset.
+    // WHY: docs/decisions/2026-12-29-type-helper-typos.md
+    private func spellingAfterLayout(_ shown: String, submitting: Bool,
+                                     existing: LayoutWriting.Edit?) -> LayoutWriting.Edit? {
+        let model = models[active]
+        guard writing?.typos == true, !submitting, !joinedMark, !writingWindow.command,
+              russianPair || model.script == .latin, shown.utf8.count <= 48,
+              existing == nil || (existing?.original == shown && existing?.corrections == .typos)
+        else { return existing }
+        let stem = String(shown.prefix(while: \.isLetter))
+        let marks = shown.dropFirst(stem.count)
+        guard !stem.isEmpty, marks.allSatisfy(LayoutWriting.marks.contains) else { return existing }
+        if let left = previous, let lastWord, lastWord.layout == active,
+           let joined = SpellingRecovery.joined(left, stem, model: model),
+           layouts[active].render(lastWord.presses) == left {
+            // Undo protects the entire pair, including from a competing edit
+            // of the right fragment alone (e.g. "tom orrow" -> "tom borrow").
+            let original = left + " " + shown
+            guard !protected(original), !protected(joined), !protected(left) else { return nil }
+            // The first fragment is gone. Keep the word before it as
+            // the left neighbour when endWord records the joined word.
+            previous = earlier
+            return .init(original: original, insert: joined + marks, rule: .spelling)
+        }
+        guard existing == nil, let fixed = SpellingRecovery.corrected(stem, model: model), !protected(fixed),
+              PhraseSpelling.assess(stem, model: model, earlier: earlier, after: previous,
+                                    ending: marks.contains { ".?!…".contains($0) }) == .noEvidence
+        else { return existing }
+        return .init(original: shown, insert: fixed + marks, rule: .spelling)
+    }
+
     /// A spelling correction can supply the evidence needed at the first
     /// space after a layout change. Never compete with an actual word.
     // WHY: docs/decisions/2026-12-26-switch-writing.md
@@ -632,7 +664,7 @@ public final class LayoutSwitcher {
                                               model: self.models[self.active], earlier: self.earlier,
                                               submitting: submitting, rankSpelling: true)
         func keep(_ reason: String) -> LayoutReplacement? {
-            guard let edit = localEdit else {
+            guard let edit = self.spellingAfterLayout(shown, submitting: submitting, existing: localEdit) else {
                 trace?("w\(presses.count):" + reason)
                 return nil
             }

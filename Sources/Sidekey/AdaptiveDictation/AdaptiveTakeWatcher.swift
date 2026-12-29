@@ -118,20 +118,15 @@ final class AdaptiveTakeWatcher {
         self.watch = watch
         leaseTimer?.cancel()
         leaseTimer = nil
-        watch.notifications = system.fields.watch(handle) { [weak self, weak watch] change in
-            guard let self, let watch else { return }
-            switch change {
-            case .value, .focusLeft: self.read(watch)
-            case .removed: if self.watch === watch { self.end(.removed) }
-            }
-        }
         watch.stopSend = system.watchSend(handle.pid) { [weak self, weak watch] gesture in
-            guard let self, let watch else { return }
+            guard let self, let watch, watch.first != nil else { return }
             self.read(watch, gesture: gesture)
         }
         guard watch.stopSend != nil else { return end(.noMonitor) }
-        // Let the receiving app handle Cmd+V before querying focus. An AX
-        // notification can also bring this check forward.
+        // The editor can be waiting for our main thread to provide the
+        // promised pasteboard data. Synchronous AX registration here would
+        // block that handoff until the focus deadline had already passed.
+        // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
         schedule(watch, after: Self.focusRetryInterval)
     }
 
@@ -197,7 +192,8 @@ final class AdaptiveTakeWatcher {
         defer {
             if self.watch === watch {
                 let settling = watch.signal != nil || watch.firstBlank != nil
-                schedule(watch, after: settling ? Self.settlingPoll : Self.pollInterval)
+                let interval = settling ? Self.settlingPoll : Self.pollInterval
+                schedule(watch, after: watch.first == nil ? Self.focusRetryInterval : interval)
             }
         }
         let reading = watch.countOnly ? AdaptiveFieldRead.focusLeft : system.fields.read(watch.handle)
@@ -242,10 +238,29 @@ final class AdaptiveTakeWatcher {
                 watch.context = place.context
                 watch.copies = places.count
                 watch.first = text
+                watch.last = text
+                return observeChanges(watch)
             }
             watch.last = text
             if let gesture { watch.signal = (gesture, now) }
         }
+    }
+
+    /// Subscribe only after the original field contains the paste.
+    /// A missing observer leaves the regular poll in charge.
+    private func observeChanges(_ watch: Watch) {
+        let notifications = system.fields.watch(watch.handle) { [weak self, weak watch] change in
+            guard let self, let watch, self.watch === watch else { return }
+            switch change {
+            case .value, .focusLeft: self.read(watch)
+            case .removed: self.end(.removed)
+            }
+        }
+        guard self.watch === watch else {
+            notifications?.cancel()
+            return
+        }
+        watch.notifications = notifications
     }
 
     private func blank(_ watch: Watch, at now: TimeInterval, gesture: AdaptiveSendGesture?) {

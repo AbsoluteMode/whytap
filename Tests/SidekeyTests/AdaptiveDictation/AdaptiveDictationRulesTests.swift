@@ -87,6 +87,33 @@ final class AdaptiveDictationRulesTests: XCTestCase {
         XCTAssertEqual(send("Try StormXR.", "Try satorama.", account: .elevenLabs, sameDay: true), [])
     }
 
+    func testVocabCombinesJoinedAndSeparateInitialisms() {
+        lexicon.unknown.insert("satorama")
+        XCTAssertEqual(send("Try Storm XR.", "Try satorama XR.", account: .elevenLabs, sameDay: true), [])
+        XCTAssertEqual(send("Try StormXR.", "Try satorama XR.", account: .elevenLabs, sameDay: true),
+                       [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testJoinedInitialismNeedsMatchingSpeechAndAdjacentWords() {
+        lexicon.unknown.insert("satorama")
+        for _ in 0..<3 {
+            XCTAssertEqual(send("Try StormXR", "Try satorama XR", raw: "Try Storm XR"), [])
+            XCTAssertEqual(send("Try StormXR", "Try satorama. XR"), [])
+            XCTAssertEqual(send("Try StormXR", "Try satorama VR"), [])
+            XCTAssertEqual(send("Try Stormxr", "Try satorama XR"), [])
+        }
+    }
+
+    func testReplaceCountsJoinedAndSeparateInitialismsAsDifferentPairs() {
+        lexicon.unknown.insert("satorama")
+        lists.vocabulary = ["satorama XR"]
+        for _ in 0..<4 {
+            XCTAssertEqual(send("Try Storm XR", "Try satorama XR"), [])
+            XCTAssertEqual(send("Try StormXR", "Try satorama XR"), [])
+        }
+        XCTAssertEqual(send("Try StormXR", "Try satorama XR"), [rule("StormXR", "satorama XR")])
+    }
+
     func testUnrelatedAcronymOrTypoDoesNotTurnAWordIntoAName() {
         lexicon.unknown.formUnion(["satorama", "storum", "strom"])
         for _ in 0..<3 {

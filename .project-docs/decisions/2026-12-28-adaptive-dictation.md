@@ -68,6 +68,12 @@ takes became a Filler suggestion, including common pronouns and negations, and
   only the character count of the original editor. Clearing alone, leaving
   the editor, losing access, field removal, a new take or the 2-minute limit
   discards the observation. Apps that keep the text after sending may be missed.
+- **Let the editor receive the paste before subscribing.** A chat editor may
+  wait for Whytap's main thread to supply promised clipboard data. Registering
+  Accessibility notifications on that thread can then block both apps until
+  the requests time out, exhausting the focus deadline. Return from delivery,
+  poll for the exact paste in the original editor, and subscribe once it is
+  visible. Ignore send gestures until that point.
 - **Verify focus when the system query fails.** On macOS the system-wide
   focus query can return AX error −25204 while the foreground app still
   reports a focused editor. Only for this error, require agreement between
@@ -155,6 +161,8 @@ takes became a Filler suggestion, including common pronouns and negations, and
   correction of a familiar word to an unfamiliar longer spelling can look
   like a typo in isolation. Include the following uppercase abbreviation
   (2–6 letters) when it is directly adjacent in speech, paste and submission.
+  It can be joined to the original word in both speech and paste if the
+  correction separates it with whitespace and preserves its exact capitals.
   Require close spelling in the same script. Allow two or more extra letters
   with the same sequence of at least three normalized consonants, or one
   missing initial sound with at least two consonants remaining and three

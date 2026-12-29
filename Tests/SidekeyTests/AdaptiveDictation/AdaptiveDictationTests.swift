@@ -24,12 +24,14 @@ final class AdaptiveDictationTests: XCTestCase {
         private(set) var readCount = 0
         private(set) var captures = 0
         private(set) var onChange: (@MainActor (AdaptiveFieldChange) -> Void)?
+        var onSubscribe: (() -> Void)?
         var needsExposure = false
         private(set) var exposed = 0
         private(set) var released = 0
 
         func capture(pid: pid_t) -> AdaptiveFieldHandle? {
             captures += 1
+            onChange = nil
             return capturable ? AdaptiveFieldHandle(pid: pid, element: AXUIElementCreateApplication(pid)) : nil
         }
         var pendingFocusChecks = 0
@@ -48,6 +50,7 @@ final class AdaptiveDictationTests: XCTestCase {
         }
         func watch(_ handle: AdaptiveFieldHandle,
                    onChange: @escaping @MainActor (AdaptiveFieldChange) -> Void) -> AdaptiveFieldWatch? {
+            onSubscribe?()
             self.onChange = onChange
             return Watch()
         }
@@ -115,16 +118,22 @@ final class AdaptiveDictationTests: XCTestCase {
         return feature
     }
 
+    private func waitForPaste(_ feature: AdaptiveDictation) async {
+        for _ in 0..<200 where feature.isWatching && field.onChange == nil { await Task.yield() }
+        if feature.isWatching { XCTAssertNotNil(field.onChange) }
+    }
+
     /// Dictated, edited to `sent` and sent: the field empties.
     private func dictate(_ feature: AdaptiveDictation, _ pasted: String, _ sent: String,
                          account: ProviderAccount? = .deepgram, fired: DropWords.Fired = .init()) async {
-        field.reads = [pasted, sent, ""]
+        field.reads = [pasted]
         feature.takeStarted(targetPID: 42)
         let handle = feature.capture(pid: 42)
         feature.delivered(AdaptiveTake(pasted: pasted, raw: pasted, mode: .fast, translated: false,
                                        firedReplacements: fired.replacements, firedFillers: fired.fillers,
                                        speechAccount: account), handle: handle)
-        field.onChange?(.value)
+        await waitForPaste(feature)
+        field.reads = [sent, ""]
         field.send?(.enter)
         for _ in 0..<200 where feature.isWatching { await Task.yield() }
         XCTAssertFalse(feature.isWatching)
@@ -248,7 +257,7 @@ final class AdaptiveDictationTests: XCTestCase {
 
     /// Synchronous events let the test control the ordering of Accessibility
     /// notifications, global send gestures and clock ticks.
-    private func editDraft(_ feature: AdaptiveDictation) {
+    private func startDraft(_ feature: AdaptiveDictation) {
         let pasted = "Open супабейс today"
         field.focused = true
         field.reads = [pasted, "Open Supabase today"]
@@ -256,7 +265,12 @@ final class AdaptiveDictationTests: XCTestCase {
         feature.delivered(AdaptiveTake(pasted: pasted, raw: pasted, mode: .fast, translated: false,
                                        firedReplacements: [], firedFillers: [], speechAccount: .deepgram),
                           handle: feature.capture(pid: 42))
-        field.onChange?(.value)
+        XCTAssertNil(field.onChange)
+    }
+
+    private func editDraft(_ feature: AdaptiveDictation) async {
+        startDraft(feature)
+        await waitForPaste(feature)
         field.onChange?(.value)
         XCTAssertEqual(feature.isWatching, field.monitorAvailable)
     }
@@ -267,10 +281,10 @@ final class AdaptiveDictationTests: XCTestCase {
         field.onChange?(.value)
     }
 
-    func testUnsentDraftsNeverReachTheLedger() {
+    func testUnsentDraftsNeverReachTheLedger() async {
         let feature = makeFeature()
         for reason in ["clear", "focus", "removed", "timeout", "new take", "unreadable", "disabled"] {
-            editDraft(feature)
+            await editDraft(feature)
             switch reason {
             case "clear": blank(); blank(after: 0.13)
             case "focus": field.focused = false; field.onChange?(.focusLeft)
@@ -286,17 +300,17 @@ final class AdaptiveDictationTests: XCTestCase {
         }
     }
 
-    func testNoEventMonitorDoesNotObserveDrafts() {
+    func testNoEventMonitorDoesNotObserveDrafts() async {
         let feature = makeFeature()
         field.monitorAvailable = false
-        editDraft(feature)
+        await editDraft(feature)
         XCTAssertEqual(field.readCount, 0)
         XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key))
     }
 
-    func testEnterNeedsTwoBlankReadsSeparatedByAtLeast80Milliseconds() {
+    func testEnterNeedsTwoBlankReadsSeparatedByAtLeast80Milliseconds() async {
         let feature = makeFeature()
-        editDraft(feature)
+        await editDraft(feature)
         field.send?(.enter)
         blank()
         blank(after: 0.07)
@@ -307,9 +321,9 @@ final class AdaptiveDictationTests: XCTestCase {
         XCTAssertNotNil(defaults.data(forKey: AdaptiveDictationLedger.key))
     }
 
-    func testClearCanArriveJustBeforeTheSendEvent() {
+    func testClearCanArriveJustBeforeTheSendEvent() async {
         let feature = makeFeature()
-        editDraft(feature)
+        await editDraft(feature)
         blank()
         now += 0.09
         field.send?(.sendButton)
@@ -317,10 +331,10 @@ final class AdaptiveDictationTests: XCTestCase {
         XCTAssertNotNil(defaults.data(forKey: AdaptiveDictationLedger.key))
     }
 
-    func testStaleSendEditsAfterEnterAndTransientClearsAreDiscarded() {
+    func testStaleSendEditsAfterEnterAndTransientClearsAreDiscarded() async {
         let feature = makeFeature()
         for reason in ["late gesture", "expired", "edited", "restored", "focus", "never cleared"] {
-            editDraft(feature)
+            await editDraft(feature)
             if reason == "late gesture" {
                 blank()
                 now += 0.13
@@ -342,9 +356,9 @@ final class AdaptiveDictationTests: XCTestCase {
         }
     }
 
-    func testSendButtonCanTakeFocusButOnlyTheOriginalLengthIsChecked() {
+    func testSendButtonCanTakeFocusButOnlyTheOriginalLengthIsChecked() async {
         let feature = makeFeature()
-        editDraft(feature)
+        await editDraft(feature)
         field.focused = false
         field.length = "Open Supabase today".utf16.count
         field.send?(.sendButton)
@@ -360,10 +374,10 @@ final class AdaptiveDictationTests: XCTestCase {
         XCTAssertNotNil(defaults.data(forKey: AdaptiveDictationLedger.key))
     }
 
-    func testSendButtonRejectsAnUnknownOrChangedLengthAndAnExpiredClick() {
+    func testSendButtonRejectsAnUnknownOrChangedLengthAndAnExpiredClick() async {
         let feature = makeFeature()
         for length in [nil, 3, "Open Supabase today".utf16.count] {
-            editDraft(feature)
+            await editDraft(feature)
             field.send?(.sendButton)
             field.focused = false
             field.length = length
@@ -376,11 +390,11 @@ final class AdaptiveDictationTests: XCTestCase {
         }
     }
 
-    func testAnEventFromAPreviousTakeCannotSubmitTheNewDraft() {
+    func testAnEventFromAPreviousTakeCannotSubmitTheNewDraft() async {
         let feature = makeFeature()
-        editDraft(feature)
+        await editDraft(feature)
         let stale = field.send
-        editDraft(feature)
+        await editDraft(feature)
         stale?(.enter)
         blank()
         blank(after: 0.13)
@@ -403,12 +417,55 @@ final class AdaptiveDictationTests: XCTestCase {
         XCTAssertFalse(feature.isWatching)
     }
 
+    func testPromisedPasteReachesEditorBeforeBlockingNotificationRegistration() async {
+        let feature = makeFeature()
+        var registrations = 0
+        for _ in 0..<2 {
+            let count = field.readCount
+            var provided = false
+            field.onSubscribe = { [unowned self] in
+                // An editor waiting for our main thread to provide pasteboard
+                // data would block three AX requests for 250 ms each.
+                if !provided { now += 0.75 }
+                XCTAssertTrue(provided)
+                XCTAssertGreaterThanOrEqual(field.readCount - count, 2)
+                registrations += 1
+            }
+            startDraft(feature)
+            field.send?(.enter)
+            XCTAssertEqual(field.readCount, count, "no synchronous AX while Cmd+V is pending")
+            field.reads = ["", "Open супабейс today"]
+            provided = true
+            await waitForPaste(feature)
+            field.reads = ["Open Supabase today"]
+            field.onChange?(.value)
+            field.send?(.enter)
+            blank()
+            blank(after: 0.09)
+            later.run(AdaptiveDictation.settleSeconds)
+        }
+        XCTAssertEqual(registrations, 2)
+        XCTAssertEqual(feature.question, .vocabAdd(term: "Supabase"))
+        XCTAssertTrue(vocabulary.isEmpty)
+    }
+
+    func testNoSubscriptionForAnUnconfirmedOrMissingPaste() async {
+        let feature = makeFeature()
+        field.onSubscribe = { XCTFail("must not register before the paste is visible") }
+        startDraft(feature)
+        field.reads = [""]
+        now += AdaptiveTakeWatcher.alignSeconds
+        for _ in 0..<200 where feature.isWatching { await Task.yield() }
+        XCTAssertFalse(feature.isWatching)
+        XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key))
+    }
+
     func testDelayedPasteFocusCanRecoverBeforeAnyTextIsRead() async {
         let feature = makeFeature()
         for _ in 0..<2 {
             let count = field.readCount
             field.pendingFocusChecks = 2
-            editDraft(feature)
+            startDraft(feature)
             XCTAssertEqual(field.readCount, count)
             for _ in 0..<200 where field.readCount == count { await Task.yield() }
             XCTAssertGreaterThan(field.readCount, count)
@@ -424,18 +481,16 @@ final class AdaptiveDictationTests: XCTestCase {
 
     func testPendingPasteFocusExpiresOrCancelsWithoutReadingOrLearning() async {
         let feature = makeFeature()
-        for reason in ["timeout", "late confirmation", "new take", "switch", "removed", "disabled"] {
+        for reason in ["timeout", "late confirmation", "new take", "switch", "disabled"] {
             field.pendingFocusChecks = 100
-            editDraft(feature)
+            startDraft(feature)
             field.send?(.enter)
             switch reason {
             case "late confirmation":
                 now += 0.7
                 field.pendingFocusChecks = 0
-                field.onChange?(.value)
             case "new take": feature.takeStarted(targetPID: 42)
-            case "switch": field.focused = false; field.onChange?(.focusLeft)
-            case "removed": field.onChange?(.removed)
+            case "switch": field.focused = false
             case "disabled": feature.setEnabled(false)
             default: break
             }
@@ -472,7 +527,7 @@ final class AdaptiveDictationTests: XCTestCase {
             let handle = feature.capture(pid: 42)
             feature.delivered(AdaptiveTake(pasted: "Это типа готово", raw: "Это типа готово", mode: .fast, translated: false,
                                            firedReplacements: [], firedFillers: [], speechAccount: .deepgram), handle: handle)
-            field.onChange?(.value)
+            await waitForPaste(feature)
             field.send?(.enter)
             for _ in 0..<200 where feature.isWatching { await Task.yield() }
         }

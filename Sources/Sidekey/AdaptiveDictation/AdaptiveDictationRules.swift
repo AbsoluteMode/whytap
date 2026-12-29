@@ -198,18 +198,35 @@ enum AdaptiveDictationRules {
 
     // MARK: - Substitution: a word was heard wrong
 
+    private enum NameSuffix {
+        /// The alignment left the unchanged initialism outside the edit.
+        case separate(String)
+        /// Splitting the word put the entire name on both sides of the edit.
+        case joined
+    }
+
     /// An unchanged initialism can be the second half of a corrected name.
     /// Keep it only at the aligned position, with no sentence break, and
-    /// require the recognizer to have produced the same two words together.
+    /// require the recognizer to have produced it with the name.
     private static func nameSuffix(
         _ change: AdaptiveHunk, pasted: [AdaptiveToken], take: AdaptiveTake, field: String,
         fieldOffset: Int, lexicon: AdaptiveLexicon
-    ) -> String? {
+    ) -> NameSuffix? {
         let index = change.pastedIndex
-        guard change.inserted.count == 1, pasted.indices.contains(index + 1) else { return nil }
-        let suffix = pasted[index + 1], heard = pasted[index], wanted = change.inserted[0]
+        let heard = pasted[index], wanted = change.inserted[0]
+        let suffix: AdaptiveToken, stem: String
+        switch change.inserted.count {
+        case 1 where pasted.indices.contains(index + 1):
+            suffix = pasted[index + 1]
+            stem = heard.text
+        case 2:
+            suffix = change.inserted[1]
+            guard heard.text.hasSuffix(suffix.text) else { return nil }
+            stem = String(heard.text.dropLast(suffix.text.count))
+        default: return nil
+        }
         guard (2...6).contains(suffix.text.count), suffix.text.allSatisfy(\.isUppercase),
-              AdaptiveSound.expandedName(heard.text, wanted.text),
+              AdaptiveSound.expandedName(stem, wanted.text),
               !lexicon.isKnownWord(wanted.text.lowercased()) else { return nil }
 
         func adjacent(in text: String, at index: Int? = nil) -> Bool {
@@ -225,14 +242,21 @@ enum AdaptiveDictationRules {
                 return gap.unicodeScalars.allSatisfy(CharacterSet.whitespaces.contains)
             }
         }
-        guard adjacent(in: take.pasted, at: index), adjacent(in: field, at: index + fieldOffset),
+        guard adjacent(in: field, at: index + fieldOffset) else { return nil }
+        if change.inserted.count == 2 {
+            guard take.raw == take.pasted || AdaptiveToken.tokenize(take.raw).contains(where: {
+                $0.key == heard.key && $0.text.hasSuffix(suffix.text)
+            }) else { return nil }
+            return .joined
+        }
+        guard adjacent(in: take.pasted, at: index),
               take.raw == take.pasted || adjacent(in: take.raw) else { return nil }
-        return suffix.text
+        return .separate(suffix.text)
     }
 
     private static func substitution(
         _ hunk: AdaptiveHunk, take: AdaptiveTake, raw: Raw, lists: AdaptiveLists,
-        lexicon: AdaptiveLexicon, anchored: Bool, nameSuffix: String?, note: (String) -> Void
+        lexicon: AdaptiveLexicon, anchored: Bool, nameSuffix: NameSuffix?, note: (String) -> Void
     ) -> AdaptiveCandidate? {
         var heard = phrase(hunk.removed), wanted = phrase(hunk.inserted)
         var inRaw = raw.contains(hunk.removed.map(\.key))
@@ -260,7 +284,7 @@ enum AdaptiveDictationRules {
         let otherScript = AdaptiveSound.script(of: heard) == .other && AdaptiveSound.script(of: wanted) != .other
         // Judge the changed word on its own. The shared suffix must not
         // inflate phonetic similarity or weaken the bar for ordinary words.
-        if let nameSuffix {
+        if case .separate(let nameSuffix) = nameSuffix {
             heard += " " + nameSuffix
             wanted += " " + nameSuffix
             heardKey = AdaptiveToken.key(heard)

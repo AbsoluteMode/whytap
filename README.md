@@ -20,10 +20,10 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/demo-phone-still.webp">
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/demo-still.webp">
-    <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/demo-phone.webp">
-    <img src="docs/assets/readme/edge/demo.webp" width="100%" alt="Whytap Edge demo. Hold Right Command to ask Agent about signups, hold Space to dictate a message with Drop, then choose Take notes on a call to get decisions and tasks.">
+    <source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/tour-phone-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/edge/tour-still.webp">
+    <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/tour-phone.webp">
+    <img src="docs/assets/readme/edge/tour.webp" width="100%" alt="Whytap Edge demo. Hold Right Command to ask Agent about signups in a database connected via MCP or to fill in a form with Computer Use. Hold Space to dictate with Drop, then hold it again to edit by voice. Choose Take notes to record a meeting and get decisions and tasks.">
   </picture>
 </p>
 

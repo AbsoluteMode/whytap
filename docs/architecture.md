@@ -50,10 +50,12 @@ publishes one bounded history for each sample to the orb and onboarding.
 MeetingRecordingMeter tracks the waveform, full duration and displayed
 timer separately. Only transitions such as pause and resume invalidate
 AppState observers. Reduce Motion pauses the orb timeline while live levels
-still update the shader. Edge mounts only its boundary orb. Typing in Agent
-or Google pauses the Edge timeline and shows the first processing frame
-without motion state or audio input. Without Metal, text entry uses the
-same frame from `Resources/VoiceOrbFrames`. The transparent PNGs are SwiftUI
+still update the shader. Edge mounts only its boundary orb. In Agent text
+entry the same timeline runs at up to 24 Hz. Two slow waves change the
+strand phase at constant energy, without microphone input or processing spin.
+Google text, Reduce Motion and the idle ring keep the timeline paused.
+Without Metal, text entry uses the bundled frame from `Resources/VoiceOrbFrames`
+with a slight hue shift during Agent drift. The transparent PNGs are SwiftUI
 `ImageRenderer` exports of `VoiceOrbThreads.textFrame` before the mask and
 button background. Use the 57 pt canvas, scale by 34/25, then center it on
 a 68 pt square. At 1× offset the content by −1 pt on both axes to align

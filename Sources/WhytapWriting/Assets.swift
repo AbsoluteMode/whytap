@@ -8,9 +8,11 @@ enum HelperError: Error {
 // Verify immutable bytes once before interpreting table offsets or tensor dimensions.
 struct ModelFolder {
     let folder: URL
+    var assets: [String: (size: Int, sha256: String)] = writingAssets
+
     func read(_ name: String) throws -> Data {
         let url = folder.appendingPathComponent(name)
-        guard let expected = writingAssets[name],
+        guard let expected = assets[name],
             let attributes = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             attributes.isRegularFile == true, attributes.isSymbolicLink == false,
             attributes.fileSize == expected.size

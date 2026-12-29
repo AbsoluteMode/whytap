@@ -11,11 +11,11 @@ final class LocalWritingTests: XCTestCase {
         var ready = false
         var calls: [[String]] = []
         var result: ([String], Bool, Bool, Bool) -> [String]? = { _, _, _, _ in nil }
-        func setActive(_ active: Bool) { ready = active }
+        func setActive(_ active: Bool, punctuation: Bool) { ready = active }
         func isCommand(_ prefix: String) -> Bool { LiveWritingModel.isCommand(prefix) }
-        func predict(_ words: [String], spelling: Bool, revisit: Bool, commas: Bool) -> [String]? {
-            calls.append(words)
-            return result(words, spelling, revisit, commas)
+        func predict(_ request: WritingRequest) -> WritingPrediction {
+            calls.append(request.words)
+            return WritingPrediction(words: result(request.words, request.spelling, request.revisit, request.commas))
         }
     }
 
@@ -144,12 +144,12 @@ final class LocalWritingTests: XCTestCase {
         provider.setActive(true)
         for _ in 0..<100 where !provider.ready { Thread.sleep(forTimeInterval: 0.005) }
         XCTAssertTrue(provider.ready)
-        XCTAssertNil(provider.predict(["first"], spelling: true, revisit: false, commas: false))
-        XCTAssertNil(provider.predict(["second"], spelling: true, revisit: false, commas: false))
+        XCTAssertNil(provider.predict(WritingRequest(words: ["first"], spelling: true, revisit: false, commas: false)).words)
+        XCTAssertNil(provider.predict(WritingRequest(words: ["second"], spelling: true, revisit: false, commas: false)).words)
         XCTAssertEqual(
-            provider.predict(["Я", "за", "а", "ты"], spelling: true, revisit: false, commas: true),
+            provider.predict(WritingRequest(words: ["Я", "за", "а", "ты"], spelling: true, revisit: false, commas: true)).words,
             ["Я", "за,", "а", "ты"])
-        XCTAssertNil(provider.predict(["Есть", "одно", "но"], spelling: false, revisit: false, commas: true))
+        XCTAssertNil(provider.predict(WritingRequest(words: ["Есть", "одно", "но"], spelling: false, revisit: false, commas: true)).words)
         gate.signal()
         wait(for: [finished], timeout: 2)
         provider.setActive(false)
@@ -176,6 +176,22 @@ final class LocalWritingTests: XCTestCase {
         predictor.setActive(true)
         for _ in 0..<100 where !predictor.ready { Thread.sleep(forTimeInterval: 0.005) }
         XCTAssertTrue(predictor.ready)
+        return predictor
+    }
+
+    static func contextFixture() throws -> LocalWritingPredictor {
+        guard let path = ProcessInfo.processInfo.environment["WHYTAP_TEST_MODEL"],
+              let context = ProcessInfo.processInfo.environment["WHYTAP_TEST_CONTEXT"] else {
+            throw XCTSkip("Separate writing and punctuation models not supplied")
+        }
+        let engine = try LiveWritingModel(directory: URL(fileURLWithPath: path))
+        let long = try ContextCommaModel(directory: URL(fileURLWithPath: context))
+        let predictor = LocalWritingPredictor(budget: .seconds(2), loadContext: {
+            LocalWritingPredictor.scorer(roles: long.wordRoles, infer: long.scores)
+        }, load: { engine.predict })
+        predictor.setActive(true)
+        for _ in 0..<200 where !predictor.ready || !predictor.contextReady { Thread.sleep(forTimeInterval: 0.005) }
+        XCTAssertTrue(predictor.ready && predictor.contextReady)
         return predictor
     }
 

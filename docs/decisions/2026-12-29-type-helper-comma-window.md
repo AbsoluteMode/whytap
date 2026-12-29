@@ -1,0 +1,53 @@
+# Reconsider comma positions while typing
+
+A word like «что» can introduce a clause or be part of «что угодно».
+Adding a comma early and taking it back later changes visible text twice.
+Delay that decision until the next word. At each new space, also reconsider
+the last four gaps with up to twelve completed words from this field.
+The eight older words never authorize a spelling change.
+
+## Decision and delivery
+
+- `SentencePunctuation` handles short introductory phrases, forms of address
+  and explicit vetoes. It tracks whether the real sentence opening is still
+  in the short window. English word tags use only available system assets.
+- `CommaReview` tracks a pending proposal, prior support and veto per gap.
+  With a context score, a short model suggestion requires 0.50. An independent
+  proposal requires 0.94 at the nearest gap or 0.90 at the second. Older gaps
+  need 0.97, or 0.90 after earlier support of at least 0.80. Specific grammar
+  rules can confirm a clause or veto a quantity. They do not own delivery.
+- A visible comma is never a removal candidate for this pass. The existing
+  narrow spelling recovery for an app-inserted comma before «что-то» keeps
+  its own provenance checks. A manual comma is preserved. Only the short
+  spelling model can propose letters. Recheck the original suffix, honor
+  exceptions, and limit the edit to 64 UTF-16 units. An immediate Backspace
+  restores the whole edit. A rejected change, undo, field change or double
+  space discards pending evidence. No expanded check on Return.
+- Each serial worker admits one job. Both workers share the existing 10 ms
+  wait budget. A busy or late context model cannot block the short predictor
+  beyond that budget. No late result can change an editor. Disable punctuation
+  to unload the extra model independently of spelling.
+
+## Optional local data
+
+This builds on the [short predictor](2026-12-29-local-type-helper.md).
+The separate `Sidekey/TypeHelperModels/context-v1/` folder in Application
+Support holds exactly the eight files pinned by `ContextAssets.swift`.
+Check file types, sizes and SHA-256 digests before loading. A missing or
+incompatible model leaves the short path available. No model data ships
+in the repository or app. There is no download, training or helper service.
+
+The local export uses `Horizon-Labs/punctuation-restoration-base` revision
+`cad9d84041553942242dbaf499d3b79d4302783f`. Its metaspace BPE and quantized
+embeddings feed a fixed 32-token Core ML graph. Use the comma probability
+at the final subword of each candidate gap. Unknown pieces or excessive
+length skip scoring. The Russian role table contains grammatical flags for
+dictionary forms analyzed with pymorphy3 and OpenCorpora. It contains no
+history from the keyboard. Only availability is logged.
+
+## Reproduction
+
+Run `swift test --filter 'Switch|LocalWriting|CommaReview|SentencePunctuation'`.
+Set `WHYTAP_TEST_MODEL` and `WHYTAP_TEST_CONTEXT` to the two local data
+directories to include the optional hidden-editor checks. Ordinary tests
+use substitute predictions and temporary folders. No test posts keys.

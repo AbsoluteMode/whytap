@@ -3,18 +3,63 @@ import Foundation
 /// A prediction has no access to the editor. The layout research tool can
 /// continue to compile the decision core on its own, without any model files.
 protocol WritingPredictor: AnyObject {
-    func setActive(_ active: Bool)
+    func setActive(_ active: Bool, punctuation: Bool)
     var ready: Bool { get }
     func isCommand(_ prefix: String) -> Bool
-    func predict(_ words: [String], spelling: Bool, revisit: Bool, commas: Bool) -> [String]?
+    func predict(_ request: WritingRequest) -> WritingPrediction
 }
 
-/// At most three completed words from this uninterrupted stretch of typing.
+struct WritingRequest {
+    let words: [String]
+    let spelling: Bool
+    let revisit: Bool
+    let commas: Bool
+    var lead: SentenceLead = .start
+    var context: [String] = []
+}
+
+struct WritingPrediction {
+    var words: [String]?
+    var required = Set<Int>()
+    var vetoed = Set<Int>()
+    var scores: [Float] = []
+    var clauseGaps = Set<Int>()
+}
+
+/// The opening of a clause can outlive the last four words used by the short rules.
+enum SentenceLead {
+    case start, dependent, other
+
+    static func classify(_ word: String) -> Self {
+        switch word.lowercased() {
+        case "if", "when", "although", "unless", "while", "before", "after", "whenever", "until", "once",
+             "because", "since", "though", "если", "когда", "пока", "хотя", "поскольку", "чтобы":
+            return .dependent
+        default: return .other
+        }
+    }
+
+    mutating func retire(_ word: String) {
+        guard let end = word.last else { return }
+        if ".!?…".contains(end) {
+            self = .start
+        } else if ",;:".contains(end) {
+            self = .other
+        } else if self == .start {
+            self = .classify(word)
+        }
+    }
+}
+
+/// Three words for the standard predictor, eight older words for comma scoring.
 /// Keep the actual characters, including any edits the host accepted. Never
 /// reconstruct earlier text from the spelling rules' grammatical context.
 // WHY: docs/decisions/2026-12-29-local-type-helper.md
 struct WritingWindow {
     private var words: [String] = []
+    private var context: [String] = []
+    private var review = CommaReview()
+    private var lead = SentenceLead.start
     private var revisit = false
     private(set) var command = false
 
@@ -25,6 +70,8 @@ struct WritingWindow {
         if predictor.isCommand(first + " " + token) {
             command = true
             words.removeAll()
+            context.removeAll()
+            review = CommaReview()
             revisit = false
         }
     }
@@ -32,7 +79,12 @@ struct WritingWindow {
     mutating func changeLayout(betweenWords: Bool) {
         // A Latin product name can still provide the left side of «Mac, а ты».
         // A manual choice of keyboard is never a reason to respell that name.
-        if !betweenWords { words.removeAll() }
+        if !betweenWords {
+            words.removeAll()
+            context.removeAll()
+            review = CommaReview()
+            lead = .start
+        }
         revisit = false
     }
 
@@ -47,9 +99,18 @@ struct WritingWindow {
         return word.dropFirst(stem.count).allSatisfy(LayoutWriting.marks.contains)
     }
 
+    /// Delay only an exact comma-only proposal whose left neighbour we
+    /// actually observed. User commas and combined spelling edits stay intact.
+    func shouldWait(_ edit: LayoutReplacement, for token: String) -> Bool {
+        guard let previous = words.last, edit.corrections == .punctuation, edit.staysInLayout,
+              CommaReview.canWait(token), edit.original == previous + " " + token
+        else { return false }
+        return edit.insert == previous + ", " + token
+    }
+
     mutating func complete(
         _ typed: String, layout: Int, originalEdit: LayoutReplacement?, writing: LayoutWriting,
-        predictor: WritingPredictor, submitting: Bool, language: LayoutLanguageModel,
+        predictor: WritingPredictor, submitting: Bool, language: LayoutLanguageModel, deferredRule: Bool,
         protected: (String) -> Bool
     ) -> LayoutReplacement? {
         func excluded(_ word: String) -> Bool {
@@ -61,6 +122,9 @@ struct WritingWindow {
         {
             // An existing multi-word decision owns the entire edit and undo.
             let terms = edit.insert.split(separator: " ").suffix(3).map(String.init)
+            lead = .other
+            context.removeAll()
+            review = CommaReview()
             words = terms.allSatisfy { Self.eligible($0) && !excluded($0) } ? terms : []
             revisit = false
             return nil
@@ -70,11 +134,12 @@ struct WritingWindow {
             self = WritingWindow()
             return nil
         }
-        if words.contains(where: excluded) { self = WritingWindow() }
-        let input = words + [current]
+        if words.contains(where: excluded) || context.contains(where: excluded) { self = WritingWindow() }
+        let short = words + [current]
+        let input = context + short
         // An undo protects the whole span, including from later suggestions
         // that would change just one word inside it.
-        if input.indices.contains(where: { protected(input.suffix(from: $0).joined(separator: " ")) }) {
+        if input.indices.suffix(5).contains(where: { protected(input.suffix(from: $0).joined(separator: " ")) }) {
             self = WritingWindow()
             return nil
         }
@@ -83,19 +148,30 @@ struct WritingWindow {
         let canRevisit = spelling && revisit
         var accepted = input
         defer {
-            words = accepted.flatMap { $0.split(separator: " ") }.suffix(3).map(String.init)
+            let updated = accepted.flatMap { $0.split(separator: " ") }.map(String.init)
+            for retired in updated.dropFirst(context.count).dropLast(3) { lead.retire(retired) }
+            context = writing.punctuation ? Array(updated.dropLast(3).suffix(8)) : []
+            words = Array(updated.suffix(3))
+            if updated.count != input.count { review = CommaReview() }
             revisit = spelling && accepted.last == current
         }
-        guard spelling || commas, !submitting || originalEdit == nil,
-            let proposed = predictor.predict(input, spelling: spelling, revisit: canRevisit, commas: commas),
-            proposed.count == input.count, let first = input.indices.first(where: { proposed[$0] != input[$0] })
-        else { return nil }
+        guard spelling || commas, !submitting || originalEdit == nil else { return nil }
+        let check = commas && !submitting
+        let prediction = predictor.predict(WritingRequest(
+            words: short, spelling: spelling, revisit: canRevisit, commas: commas, lead: lead,
+            context: check ? input : []))
+        var proposed = context + (prediction.words ?? short)
+        guard proposed.count == input.count else { review = CommaReview(); return nil }
+        if check {
+            review.reconsider(input, prediction: prediction, deferredRule: deferredRule, proposed: &proposed)
+        }
+        guard let first = input.indices.first(where: { proposed[$0] != input[$0] }) else { return nil }
         let last = input.count - 1
         var changes = originalEdit?.corrections ?? []
         for i in first...last where proposed[i] != input[i] {
             var value = proposed[i]
             if i < last, !input[i].hasSuffix(","), value.hasSuffix(",") {
-                guard commas, i >= last - 2 else { return nil }
+                guard commas, i >= last - (check ? 4 : 2), input[i].last.map(LayoutWriting.marks.contains) == false else { return nil }
                 changes.insert(.punctuation)
                 value.removeLast()
             }
@@ -115,9 +191,10 @@ struct WritingWindow {
                 proposed[last - 1] == input[last - 1]
             else { return nil }
         }
-        let original = (words.dropFirst(first) + [typed]).joined(separator: " ")
+        let original = (input.dropLast().dropFirst(first) + [typed]).joined(separator: " ")
         let insert = proposed.dropFirst(first).joined(separator: " ")
-        guard !changes.isEmpty, original != insert, !protected(original), original.utf16.count <= 64 else { return nil }
+        guard !changes.isEmpty, original != insert, !protected(original), original.utf16.count <= 64,
+              insert.utf16.count <= 64 else { return nil }
         accepted = proposed
         return LayoutReplacement(
             deleteCount: original.unicodeScalars.count, insert: insert, layout: layout,

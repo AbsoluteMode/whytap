@@ -228,7 +228,9 @@ public struct LayoutWriting: Equatable, Sendable {
                 return Edit(original: previous + " " + typed, insert: previous + result,
                             rule: .spelling, including: corrections)
             }
-            if punctuation, !(word.lowercased().hasPrefix("что-") && Self.objectVerbs.contains(left)),
+            // Preserve the conventional title of a first programming example.
+            let title = previous == "Hello" && word == "World"
+            if punctuation, !title, !(word.lowercased().hasPrefix("что-") && Self.objectVerbs.contains(left)),
                Self.comma(after: left, before: right)
                 || (result == "а?" && ["дела", "думаешь", "скажешь", "согласен", "согласна", "правда"].contains(left)) {
                 return Edit(original: previous + " " + typed, insert: previous + ", " + result,

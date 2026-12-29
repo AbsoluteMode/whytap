@@ -523,21 +523,20 @@ struct EdgePresentation: Equatable {
     var indicator: EdgeFanStatus?
     var update: IslandUpdateGeometry?
     var displayedFan: EdgeFanStatus? { fan ?? indicator }
-    var checkBesideLight: Bool {
-        actionCompleted && showsRow && indicator?.showsFullRing == false
+    var markBesideLight: Bool {
+        markOnly && showsRow && indicator?.showsFullRing == false
     }
 
     // Reserve the voice frame even while the resting light is showing.
     // Starting a recording must not move the key editor under the pointer.
     var boundaryInset: CGFloat {
-        if checkBesideLight { return EdgeFanLayout.passiveInset }
+        if markBesideLight { return EdgeFanLayout.passiveInset }
         if indicator != nil {
             return EdgeInputLayout.margin + EdgeInputLayout.diameter + IslandFrameLayout.agentWingGap
         }
         return fan != nil ? EdgeCommandLayout.ringInset : EdgeCommandLayout.outerInset
     }
     var markOnly = false
-    var actionCompleted = false
     var feedback = EdgeFeedback()
     var showsRow: Bool { showsIsland && fan == nil }
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }

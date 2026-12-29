@@ -584,8 +584,7 @@ struct IslandView: View {
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
             indicator: indicator, update: update,
-            markOnly: agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil),
-            actionCompleted: agentResultOnly && visibleWing == .actionCompleted && !isHoverExpanded,
+            markOnly: !isHoverExpanded && (agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil)),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? appState.meetingMeter.elapsed : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
@@ -1010,7 +1009,9 @@ struct IslandView: View {
                 )
                 .frame(width: rowWidth, height: compactHeight, alignment: .top)
                 .background(alignment: .leading) {
-                    if presentation.update == nil {
+                    if presentation.markOnly {
+                        ConfirmationSurface(radius: compactHeight / 2)
+                    } else if presentation.update == nil {
                         EdgePanelSurface(capsule: true)
                             .frame(width: rowWidth + activeWingExtension, height: compactHeight)
                     }

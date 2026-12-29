@@ -64,25 +64,26 @@ struct EdgeCompactReveal: ViewModifier {
     @State private var hadRing = false
     @Environment(\.accessibilityReduceMotion) private var reduced
 
-    // The check occupies the trailing 70 pt. Scaling the whole host from
-    // its leading edge would start the capsule on top of the light.
+    // Case can use the leading slot. Agent uses the trailing slot.
+    // Scale from the visible capsule's edge in either position.
     var anchor: UnitPoint {
         var point = side.surfaceAnchor
-        if presentation.checkBesideLight && compactWidth > 0 {
-            point.x = 1 - (1 - point.x) * presentation.rowWidth(in: compactWidth) / compactWidth
+        if presentation.markBesideLight && compactWidth > 0 {
+            let fraction = presentation.rowWidth(in: compactWidth) / compactWidth
+            point.x = (presentation.leading ? 0 : 1 - fraction) + point.x * fraction
         }
         return point
     }
 
     @ViewBuilder func body(content: Content) -> some View {
-        // The outgoing voice ring and label occupy the check's new frame
+        // The outgoing voice ring and label occupy the mark's new frame
         // until EdgeFanView finishes collapsing them.
         let visible = presentation.showsRow
-        let waits = hadRing && presentation.checkBesideLight
+        let waits = hadRing && presentation.markBesideLight
         let arrival = waits ? EdgeSurfacePhase.arrival.delay(0.26) : EdgeSurfacePhase.arrival
         content
             .modifier(EdgeSurfacePhase(side: side, progress: visible ? 1 : 0,
-                                       anchor: presentation.checkBesideLight ? anchor : nil))
+                                       anchor: presentation.markBesideLight ? anchor : nil))
             .animation(visible && !reduced ? arrival : nil, value: visible)
             .onChange(of: presentation.displayedFan?.showsFullRing == true, initial: true) { _, open in
                 hadRing = open

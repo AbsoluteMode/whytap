@@ -30,6 +30,12 @@ available only for a confirmed Russian «и» or «или».
   as a second clause. Words governed by a preposition and durations such as
   «долгие годы» are unreliable actors. In «возьми или чай, или кофе», the
   governing verb can precede the first «или».
+- A request in the polite form can look like a future-tense verb. When the
+  form is missing, check its singular imperative after removing `те`.
+  This extra reading needs both an independent predicate and a final period
+  or exclamation mark. Wait for the ending in «Выберите вариант или я выберу
+  сам?» too. Object pronouns in «мы его удалим» can precede the predicate,
+  but «я ему» and «мы им» alone supply none.
 - In «Я открыл дверь, и тут же зазвонил телефон», the subject arrives
   five spaces after «дверь». That position can use the existing word roles
   alone. No extension of the model input, wait budget or Return path.

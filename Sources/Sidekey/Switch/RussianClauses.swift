@@ -46,7 +46,8 @@ struct RussianClauses {
     // The role table omits forms with multiple readings (e.g. «мы
     // опоздаем»). Use endings only next to a first-person pronoun.
     private func firstPerson(_ subject: String, _ verb: String) -> Bool {
-        guard role(verb).isEmpty else { return false }
+        // «Я ему» and «мы им» still lack a predicate.
+        guard role(verb).isEmpty, !Self.objects.contains(verb), !Self.prepositions.contains(verb) else { return false }
         switch subject {
         case "мы": return ["ем", "ём", "им"].contains(where: verb.hasSuffix)
         case "я": return verb.hasSuffix("у") || verb.hasSuffix("ю")
@@ -142,6 +143,11 @@ struct RussianClauses {
         let finalStatement = ending == "." || ending == "!"
         let warning = alternative && finalStatement && ["пора", "надо", "нужно"].contains(first)
             && opening.contains { $0.hasSuffix("ть") }
+        if alternative, !paired, finalStatement,
+           completedWarning(first, command: command, after: after) { return [gap] }
+        // «Выберите вариант или я выберу сам?» remains a single
+        // question until its final mark. Other commands keep their timing.
+        if alternative, command, first.hasSuffix("те"), personal, !finalStatement { return [] }
         if command || warning {
             // Wait for a predicate even in «или мы …». Some first-person
             // forms are ambiguous and absent from the role dictionary.
@@ -174,6 +180,27 @@ struct RussianClauses {
         }.map { t[$0] }
         let inverse = before[(verb + 1)...].first { agrees($0, t[verb]) && role($0).contains(.subject) }
         return rightClause(after, left: actor ?? inverse) ? [gap] : []
+    }
+
+    // «Поспешите» can be a request or a future-tense verb. Accept this
+    // extra reading only after a full stop or exclamation mark and an
+    // independent predicate. Do not split «оплатите счёт или подписку».
+    private func completedWarning(_ first: String, command: Bool, after: ArraySlice<String>) -> Bool {
+        guard after.count >= 2, let subject = after.first, let end = after.last else { return false }
+        let polite = first.hasSuffix("те") && role(first).isEmpty
+            && role(String(first.dropLast(2))).contains(.imperative)
+        guard polite || command else { return false }
+        if Self.pronouns.contains(subject) {
+            // «мы его удалим» can have both an object and a verb omitted
+            // from the role table. The object cannot itself be the verb.
+            for word in after.dropFirst() {
+                if modifier(word) || Self.objects.contains(word) { continue }
+                return agrees(subject, word) || firstPerson(subject, word)
+            }
+            return false
+        }
+        return polite && after.count == 2 && role(subject).contains(.subject)
+            && role(end).contains(.intransitive) && agrees(subject, end)
     }
 
     private func parallel(_ t: [String], first: Int, second: Int, signal: Float) -> Bool {

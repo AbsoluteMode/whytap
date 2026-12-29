@@ -236,7 +236,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
                 if annotation.tool != .blur { movingAnnotation = annotation.id }
                 else { message = "Redaction selected · Delete to remove, or ⌘Z to undo" }
             } else if selection.contains(start) { movingSelection = true; selectedAnnotation = nil }
-            else { selection = CGRect(origin: start, size: .zero); creatingSelection = true; selectedAnnotation = nil }
+            else { creatingSelection = true; selectedAnnotation = nil }
         } else if selection.contains(start) {
             if tool == .text {
                 beforeDrag = nil
@@ -317,8 +317,10 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
             } else if annotation.rect.width >= 2 || annotation.rect.height >= 2 { commit(annotation) }
         } else if let id = movingAnnotation {
             if before.annotations.first(where: { $0.id == id })?.points != annotations.first(where: { $0.id == id })?.points { checkpoint(before) }
+        } else if selection.width < 2 || selection.height < 2 {
+            // An invalid replacement or resize is a no-op, including for Undo and Redo.
+            selection = before.selection
         } else if before.selection != selection { checkpoint(before) }
-        if selection.width < 2 || selection.height < 2 { selection = .zero }
         movingAnnotation = nil; movingSelection = false; creatingSelection = false; resizeCorner = nil
         updateTextHandle(); needsDisplay = true; onSelection?(); onChange?()
     }

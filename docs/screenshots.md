@@ -71,7 +71,10 @@ are discarded. Escape restores the text before this edit or discards a new label
 a second Escape cancels capture. Finishing an edit or move creates one screenshot
 undo step. Handles, editing outlines and the caret never enter exported pixels. Click the
 active tool again to stop drawing, then move annotations or move/resize the
-selection by its corners. Shift plus arrows moves it; Option plus arrows resizes it (bare arrows run their assigned tools). Black masks
+selection by its corners. The toolbar stays above the screenshot when you
+release the mouse. A click outside the selection or a drag that leaves it
+less than two points wide or high keeps the previous selection and toolbar.
+Shift plus arrows moves it. Option plus arrows resizes it (bare arrows run their assigned tools). Black masks
 can be deleted or undone. They stay anchored to the redacted area.
 
 ## Redact

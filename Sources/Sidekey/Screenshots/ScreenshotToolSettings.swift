@@ -5,7 +5,7 @@ private final class ScreenshotColorWell: NSColorWell {
     private var previousLevel: NSWindow.Level?
     override func activate(_ exclusive: Bool) {
         if previousLevel == nil { previousLevel = NSColorPanel.shared.level }
-        NSColorPanel.shared.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        NSColorPanel.shared.level = ScreenshotCapturePanel.auxiliaryLevel
         super.activate(exclusive)
     }
     override func deactivate() {

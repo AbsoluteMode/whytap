@@ -76,6 +76,9 @@ extension AgentWorkTurn {
             if let app = pendingMac {
                 details["Application"] = app.name + " (" + app.bundle + ")"
             }
+            if command == .macAction, let macReview {
+                for (key, value) in macReview { details[key] = value }
+            }
             if command == .macAction, let window, window.app == pendingMac,
                let element = window.controls.first(where: { $0.id == input["id"] as? String }) {
                 details["Window"] = window.title

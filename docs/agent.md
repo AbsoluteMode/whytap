@@ -199,45 +199,123 @@ take images.
 Choose **Whytap Agent**. Set up speech recognition in **Keys & models**.
 The **Agent voice** choice under **Advanced** controls speech recognition.
 
-- Hold **Right Command**, speak and release to send. Pauses while holding
-  the key keep the words together. The microphone closes on release.
-- Hold again to add a detail while the Agent works or continue after its
-  reply. The Agent keeps the conversation and the current Shot or draft.
-  Replies appear as text.
+- Hold **Right Command** to speak by default. If your voice shortcut uses
+  **Toggle**, press once to start and again to stop. In either mode a
+  short pause lets Whytap Agent act while you keep speaking. You can
+  give another command, correct the current task or ask about the result.
+  The Agent replies in text and keeps the conversation and working object.
+- While the microphone is open, the Orb moves with your voice and the transcript
+  keeps scrolling. Ask “Hello, are you there?” and keep talking. The reply
+  appears beside your words as soon as it arrives.
+- Release the key or press again in Toggle. Whytap closes the microphone and
+  passes on any remaining words once. The Agent finishes outstanding work
+  and ends the session. Use the shortcut again to resume the conversation.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
 
+Pause between thoughts. Whytap ignores common hesitation sounds. The
+Agent can wait for the rest of a sentence or stay quiet for an aside.
+If you pause while the Agent opens the screen for a task, you can finish
+the sentence in the same app. The Agent considers both parts together.
+It can answer, show a plan or ask for details while you speak. Review an action
+while speaking. Answer shortcuts become available when voice input ends. Verified
+actions with no further result finish quietly. You still see questions,
+details and warnings. Ask for a link to your latest meeting. Once you release
+the voice key, **Open** (default **→**) shows the note in Whytap. **Insert**
+(default **←**) pastes the same link into the previous field.
+Each text reply shows the words you spoke or typed above it. A long
+request takes up to three lines. Hover over it to read the full text.
+A new answer replaces the previous text, even while you keep talking. A
+screenshot, a draft, links or a card you clicked stays beside the next
+answer. Say “Hide the first answer” or “Hide both cards” to clear them.
+If you finish a sentence while the answer is already on its way, the Agent
+answers again only if your last words change something. Whytap handles these explicit card
+requests locally. A corrected answer can replace an earlier one. Closing
+a card leaves its saved answer in local Agent history.
+
 With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
 open the default browser locally. Ask for Safari by name to open Safari.
-The reply distinguishes an app that came to the front from one that opened
-in the background.
+You can also name a registered browser, as in “Открой браузер Dia”.
+Whytap checks that the requested app came to the front and tells you if it
+opened in the background.
 
 ### Computer Use
 
 Turn on **Allow file edits and commands** and **Computer Use** in
 **Settings → Features → Agent**. Computer Use starts off on a new Mac.
-Choose a model that supports tools and images. Allow Whytap to use
-Accessibility and Screen Recording in macOS. If macOS asks for access
-during a request, grant it and try the request again.
+Pick a model in **Computer Use model** below the switch. The list shows only
+models that can see the screen and use tools, from providers whose key you
+added. It also shows the models you added on your own server: Whytap can't
+check whether they see images. The Agent uses the same model for its answers.
+If the current model can't see the screen, the row says so and Computer Use
+won't start.
 
-**The Agent can click Send, Save or Publish without another prompt.**
+Allow Whytap to use Accessibility and Screen Recording in macOS. If macOS
+asks for access during a request, grant it and try the request again.
+
+**Say it briefly.** You can ask “Check my remaining storage in the drive app”
+using the app's name. The Agent can bring it forward and check its window in
+one step. Simply asking to open an app does not start screen sharing.
+The Agent knows which app is in front when you speak.
+With instructions open in one app, say “Help me do this in the browser”. It
+keeps the text of the window it leaves and works through the steps. It asks
+only when it can't find the answer itself. Name apps the way you say
+them: “Codex” opens the app even if its file has another name. Say “stop” if it
+starts the wrong thing.
+
+If an app cannot complete a step, the Agent can switch to another app for
+the same task. For example, it can try the browser's own **Make Default**
+control when the setting is unavailable in System Settings. Handle system
+permission and authentication requests yourself.
+
+**Confirm by voice.** Ordinary clicks, form entry and local edits proceed
+immediately. Whytap asks before sending, publishing, paying, deleting or
+making another irreversible change. Click the top row to check the details.
+Wait for the voice prompt, then say “Confirm” or “Cancel” as a separate phrase.
+“Подтверждаю” and “Отмена” also work. For a send you can say “Send it”
+or “Отправляй”. This also applies to requests sent through a connected service.
+If you released the voice shortcut, use it again to answer the same request.
+The key alone and a casual “yes” cannot approve it. You can still cancel with **⌥N**.
+When typing and sending together, one confirmation covers the text and
+Return. If interrupted after typing, check the draft before continuing.
+Buttons without a label can be misidentified.
 Stay at your Mac. Close private windows on the display where Whytap
 appears. A speech recognition error or misleading page can affect a step.
 
 1. Open a page on that display. Hold **Right Command**, say “Take the
-   total from the last invoice and put it in Amount on the form” and release.
+   total from the last invoice and put it in Amount on the form”, then pause.
 2. The Agent ring turns blue when the Agent takes control of the Mac.
    The Agent can click either mouse button, scroll, read visible controls
-   and type into a focused field. The reply stays in Whytap.
-3. Hold again to add “Use the December invoice” or ask to submit the form.
+   and type into a focused field. Try “Scroll down in the chat on the
+   right” or “Scroll up in the invoice”. The reply stays in Whytap.
+3. Keep holding to add “Use the December invoice” or ask to submit the form.
    Say “Wait” to interrupt pending work. An action already performed cannot
    be undone this way.
-4. The automatic share ends with the task and the ring resumes its usual
-   appearance. Follow up in the same conversation.
+4. Computer Use stays on for your next request in the same app. The ring
+   stays blue, also after you release the key, and each phrase includes a
+   current picture of the display. It ends when you say “stop”, switch to
+   another app, open the text field or say nothing for 60 seconds.
+
+The Agent can show a short checklist under the request. A blue circle
+marks the current step. Completed steps keep their names and get a check
+mark. If work stops, the checklist shows where it stopped. Individual
+clicks and window reads stay out of the answer.
+
+Without Bypass mode, clicking or typing in a terminal or script editor asks
+first. The Agent never reads password managers.
 
 Saying “stop” or “стоп” alone ends the conversation once recognized.
-A failed transcription ends the session. Holding the shortcut again starts
-a new take. Drop, switching providers, lock and sleep also stop the session.
+Saying “no” stops running work. If nothing is running, it is your answer to
+the Agent's question.
+If a follow-up isn't recognized, the answer in progress continues and Whytap
+asks you to say it again. During Computer Use an unrecognized phrase stops
+the task, because it could have been “stop”. Holding the shortcut again starts
+a new take. Switching providers, lock and sleep also stop the session.
+
+You can dictate into a text field with Drop while the Agent works. Its answer
+keeps coming, and the dictated words are not sent to it. Drop takes over the
+microphone, so finish your phrase to the Agent first. Computer Use pauses
+until the dictated text is in the field, then checks the screen again.
 See [privacy](privacy.md#live-conversations-and-editable-results) for
 details about what goes to a provider.
 
@@ -264,7 +342,7 @@ happen without an approval card. Check a preview before exporting it.
 ## Work in an app on the Mac
 
 Ask “Open Notes”, then “Find the New Note button in Notes and press it”.
-The Agent can open an installed app by name. For other steps, it can inspect
+The Agent can open an installed app by its name. For other steps, it can inspect
 the front window using macOS Accessibility. It can press or focus supported
 controls, change a value or replace the text of an editable field. Check
 the app, window, control and any replacement text on the approval card.
@@ -279,7 +357,7 @@ and open a privacy pane so you can grant access yourself. After a submission,
 the Agent checks the visible result. A button press alone cannot establish
 that a message reached its destination.
 
-## The Agent asks before it acts
+## Approval buttons for typed requests
 
 Whytap Agent can read files and web pages without asking. When an action
 needs approval, a card beside Edge shows the file and proposed change,

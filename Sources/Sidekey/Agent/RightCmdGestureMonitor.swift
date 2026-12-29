@@ -207,6 +207,12 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
         { HotkeyFireRecorder.noteFired(); callback() }
     }
 
+    // Ignore only synthetic input. Always handle the physical release and
+    // real user clicks, including while the Agent is operating another app.
+    static func isSyntheticInput(_ event: CGEvent?) -> Bool {
+        event?.getIntegerValueField(.eventSourceUserData) == SpaceHoldMonitor.syntheticEventTag
+    }
+
     private func handleNSEvent(_ event: NSEvent) {
         guard !HotkeyRecordingCapture.isActive else { return }
         switch event.type {
@@ -224,7 +230,7 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
                 caseKeyActive: MainActor.assumeIsolated { AppState.shared.caseKeyApprovalActive }
             )
         case .keyDown:
-            guard let cgEvent = event.cgEvent else { return }
+            guard let cgEvent = event.cgEvent, !Self.isSyntheticInput(cgEvent) else { return }
             _ = stateMachine.handle(
                 .keyDown(
                     keyCode: cgEvent.getIntegerValueField(.keyboardEventKeycode),
@@ -232,6 +238,7 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
                 )
             )
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            guard !Self.isSyntheticInput(event.cgEvent) else { return }
             _ = stateMachine.handle(.mouseDown)
         default:
             break

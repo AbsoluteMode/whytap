@@ -33,6 +33,10 @@ struct AgentPermissionAccess {
         guard let probe = URL(string: "https://example.invalid/") else { return nil }
         return NSWorkspace.shared.urlForApplication(toOpen: probe)
     }
+    var browsers: () -> [URL] = {
+        guard let probe = URL(string: "https://example.invalid/") else { return [] }
+        return NSWorkspace.shared.urlsForApplications(toOpen: probe)
+    }
 
     /// macOS publishes Safari as a symlink into its system volume. Resolve
     /// only this OS-managed alias, and only when the registered bundle

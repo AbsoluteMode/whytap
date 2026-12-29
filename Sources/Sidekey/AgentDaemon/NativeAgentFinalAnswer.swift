@@ -66,6 +66,7 @@ struct NativeAgentFinalAnswer {
     /// model, which after its web search can copy its citation tags
     /// (`<cite index="1-9">`) into finish_answer. Other output is never touched.
     init(arguments: [String: Any], openAICitations: Bool = true, anthropicCitations: Bool = false) throws {
+        let arguments = NativeAgentAnswerArtifacts.movingMeetingSourcesToActions(arguments)
         let clean: (String) -> String = { openAICitations ? Self.withoutProviderCitationMarks($0) : $0 }
         let root = Self.toolName
         let rawStatus = try Self.string("status", in: arguments, at: root)

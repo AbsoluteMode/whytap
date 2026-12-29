@@ -2,12 +2,27 @@
 id: agent-live
 type: decision
 title: Let the user interrupt an open native Agent conversation
-summary: Keep speech and typed requests in one conversation, write every answer and attach screen context for a manual share or an enabled Computer Use task.
+summary: Let the Agent work, answer in text or keep listening. Keep useful cards visible while the user continues speaking.
 status: observed
 tags: [agent, speech, screen, accessibility, approvals, macos]
 canonical_for: [native-agent-live]
-verified_at: 2026-12-26
+verified_at: 2026-12-27
 sources:
+  - type: repository
+    reference: Sources/Sidekey/Agent/Live/LiveSpeech.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/Agent/Live/LiveAnswerCard.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/Agent/UI/LiveAnswerStack.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Sources/Sidekey/Agent/AskResponseStore.swift
+    confirmed_at: 2026-12-27
+  - type: repository
+    reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
+    confirmed_at: 2026-12-27
   - type: repository
     reference: Sources/Sidekey/Agent/Live/AgentLiveSession.swift
     confirmed_at: 2026-12-26
@@ -38,7 +53,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentMacTests.swift
     confirmed_at: 2026-12-26
-related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md]
+related: [2026-12-26-agent-objects.md, 2026-12-19-agent-action-check.md, 2026-12-27-hold-until-release.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-28-agent-live-speed.md, 2026-12-28-agent-initiative.md]
 ---
 
 # Let the user interrupt an open native Agent conversation
@@ -51,10 +66,13 @@ next request to stop the old one leaves time for the wrong effect.
 
 ## Decision
 
-Hold the native voice shortcut to speak and release to send. Releasing
-stops the microphone immediately and drains queued samples. The gate
-cannot end a held command on silence. A second hold can update the same
-job. Tapping opens the ordinary text field without starting audio.
+Holding the native voice shortcut owns the microphone. A pause of
+420 ms ends a phrase so an earlier command can run while the user keeps
+holding. Mark only a detected utterance or pending recognition as speech.
+Otherwise an action waiting for a possible correction would always wait for
+key release. Preserve the text reply while listening for the next phrase.
+Release closes the microphone and drains any remaining phrase once.
+Tapping opens the ordinary text field without starting audio.
 A failed hold can only restart by a fresh gesture.
 
 Keep the existing Agent composer and voice indicator. Detect speech
@@ -77,8 +95,9 @@ The existing Agent routes accept [image content blocks](https://developers.opena
 when the chosen model supports vision. Preserve the selected model and
 provider. Emit an earlier distinct frame when useful and the frame at
 the end of speech or typed submission. A later step can see one fresh
-view. Automatic control supplies one current image per decision. A
-completed task releases that stream before another gesture. This keeps a disappearing menu available and avoids network work
+view. Automatic control supplies one current image per decision. The stream
+[stays for follow-ups](2026-12-28-agent-live-speed.md) in the same app.
+This keeps a disappearing menu available and avoids network work
 between turns. Keep images out of saved prompts and conversation pairs.
 Treat visible instructions as untrusted evidence. An explicit Shot can use
 a command frame or a later view, then keep its own editable copy. Revoke
@@ -95,7 +114,7 @@ boundary. A failed audio write invalidates that utterance. The usage meter
 forwards the same evidence. On failure Live closes the microphone and offers
 a new attempt. This cannot detect words misheard by a speech model.
 
-Speech during a permission card, a correction such as “wait” or opening the
+A new instruction during review, a correction such as “wait” or opening the
 text field interrupts a job. Other speech extends the task as described in
 [Computer Use](2026-12-26-live-mac.md). Bind authorization to a session and job.
 Treat an interrupted request as quoted context for the next correction.
@@ -104,12 +123,36 @@ Stop cancels pending work. A locked or sleeping Mac must not resume listening.
 An active session counts as activity for replacement and backup gates.
 
 Use the native Whytap operation or a configured connector when possible.
-Opening an app uses its exact installed name. To manipulate a control use
+Opening an app uses its installed name or
+[the name it declares](2026-12-28-agent-initiative.md). To manipulate a control use
 an inspected front window and one-use reference. Check the application,
 window, element and relevant state again at execution. Outside Computer Use,
 show a card for a control action, including any replacement value. Discard
 the snapshot after use. Avoid secret fields and changing privacy settings.
 A successful press only establishes that the control accepted the action.
+
+## Listening while answering
+
+A pause separates audio segments. It cannot tell us whether the user
+finished a thought. Skip common fillers locally and hold an unmistakable
+sentence start. For ambiguous speech use the same model call that can
+answer or start work. Accept keep_listening alone before any work.
+Remember only confirmed words for an unfinished thought, up to 16 KiB.
+A different app, route or share discards that continuation. Key-up
+[ends the request](2026-12-27-hold-until-release.md): the waiting words go
+to the Agent. An aside contributes no text. Delay the answer reset and history row until
+a material event arrives. Never suppress a tool failure or a permission.
+
+During a hold the recording ticker owns partial speech. Show the completed
+answer beside it. A Shot, draft, links or a card the user opened can stay
+[next to it](2026-12-28-agent-live-speed.md). The app owns their IDs, conversation
+scope, ordering and presentation. The model can retire a result on a
+valid terminal call, including a silent acknowledgement. A view on
+screen is evidence of presentation only. Never infer reading from time.
+A new version of one Shot replaces that Shot. Card dismissal
+does not delete local history, release a permission or operate the Mac.
+Preserve only the rendered answer and a reference to the expiring Shot.
+Do not copy the screenshot, microphone buffer or action authority.
 
 ## Checks
 

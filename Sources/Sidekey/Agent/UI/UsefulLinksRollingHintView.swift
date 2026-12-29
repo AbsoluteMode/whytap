@@ -13,6 +13,8 @@ struct UsefulLinksRollingHintView: View {
     @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var hotkeys: HotkeyPreferences
+    @Environment(\.meetingLinkHint) private var openFirst
+    @State private var appeared = Date()
 
     /// One full hint dwell. 3s reads as gentle and legible — slow enough
     /// that a glance lands on a stable label, fast enough that all four
@@ -29,7 +31,8 @@ struct UsefulLinksRollingHintView: View {
         let entries = Self.hints(
             forItemCount: itemCount,
             openAvailable: openAvailable,
-            configuration: hotkeys.configuration
+            configuration: hotkeys.configuration,
+            openFirst: openFirst
         )
         Group {
             if entries.isEmpty {
@@ -48,7 +51,8 @@ struct UsefulLinksRollingHintView: View {
                         let index = Self.activeHintIndex(
                             at: context.date.timeIntervalSinceReferenceDate,
                             count: entries.count,
-                            interval: Self.cycleIntervalSeconds
+                            interval: Self.cycleIntervalSeconds,
+                            startingAt: openFirst ? appeared.timeIntervalSinceReferenceDate : nil
                         )
                         ZStack {
                             hint(entries[index])
@@ -89,7 +93,8 @@ struct UsefulLinksRollingHintView: View {
     static func hints(
         forItemCount count: Int,
         openAvailable: Bool = true,
-        configuration: HotkeyConfiguration
+        configuration: HotkeyConfiguration,
+        openFirst: Bool = false
     ) -> [Hint] {
         guard count > 0 else { return [] }
         var baseHints: [Hint] = [
@@ -100,6 +105,7 @@ struct UsefulLinksRollingHintView: View {
             baseHints.append(
                 Hint(label: "Open", contents: configuration.usefulLinksOpenShortcut.contents)
             )
+            if openFirst { baseHints.swapAt(0, 1) }
         }
         guard count >= 2 else { return baseHints }
         return baseHints + [
@@ -113,11 +119,17 @@ struct UsefulLinksRollingHintView: View {
     /// exactly `interval` seconds without modulo flicker.
     /// Returns 0 when the hint list is empty so the caller can
     /// short-circuit before reading `hints[index]`.
-    static func activeHintIndex(at time: Double, count: Int, interval: Double) -> Int {
+    static func activeHintIndex(at time: Double, count: Int, interval: Double, startingAt start: Double? = nil) -> Int {
         guard count > 0, interval > 0 else { return 0 }
         let totalCycle = interval * Double(count)
-        let modulated = time.truncatingRemainder(dividingBy: totalCycle)
+        let elapsed = start.map { max(0, time - $0) } ?? time
+        let modulated = elapsed.truncatingRemainder(dividingBy: totalCycle)
         let normalised = modulated < 0 ? modulated + totalCycle : modulated
         return min(count - 1, Int(floor(normalised / interval)))
     }
+}
+
+extension EnvironmentValues {
+    /// Used only by the selected meeting row. Show Open before Insert.
+    @Entry var meetingLinkHint = false
 }

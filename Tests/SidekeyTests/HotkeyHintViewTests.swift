@@ -385,6 +385,14 @@ final class HotkeyHintViewTests: XCTestCase {
         XCTAssertEqual(hint.capChrome, .chip)
     }
 
+    func testApprovalHintsHaveFlatKeysWithoutAnotherContainer() {
+        for shortcut in [HotkeyConfiguration.agentAccept, HotkeyConfiguration.agentDecline] {
+            let hint = HotkeyHintView(contents: shortcut.contents, style: .flat, size: .regular)
+            XCTAssertFalse(hint.showsContainer)
+            XCTAssertEqual(hint.capChrome, .flat)
+        }
+    }
+
     func testBareStyleKeepsAutomaticCapChrome() {
         // `.bare` must not change cap chrome — tiny caps stay bare glyphs, as
         // before. Only `.keycaps` forces the chip.

@@ -59,7 +59,7 @@ struct IslandAgentAnswerPanelView: View {
         // No detached-panel background: the answer's components (query pill,
         // text, blocks) read as separate elements floating on the wallpaper
         // rather than inside one dark frosted card.
-        AgentAnswerBodyView(
+        LiveAnswerStack(
             store: responseStore,
             usefulLinksSelectionState: linksSelection,
             contentMaxWidth: panelWidth,

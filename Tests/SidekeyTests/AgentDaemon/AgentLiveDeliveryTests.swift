@@ -68,6 +68,44 @@ final class AgentLiveDeliveryTests: XCTestCase {
         XCTAssertNil(mic.output)
     }
 
+    func testHoldSendsEachConfirmedPhraseBeforeReleaseAndClosesTheMicOnce() async throws {
+        let mic = LiveFixtures()
+        let sockets = [StubWebSocketTransport(), StubWebSocketTransport()]
+        let factories = try sockets.map { try make(transport: $0) }
+        var index = 0
+        let live = AgentLiveSession(ports: .init(microphone: { mic }, permission: { true },
+            build: { source in
+                guard index < factories.count else { throw LiveFailure.route }
+                defer { index += 1 }
+                return try factories[index].makeLive(audio: source, language: "ru")
+            }, ready: { true }, submit: { mic.heard.append(($0, $1, $2)) }, activity: { _ in }))
+        defer { live.stop() }
+        live.beginHold()
+        await wait { mic.output != nil }
+        let commands = ["Открой браузер", "Покажи вкладки"]
+        for (i, stub) in sockets.enumerated() {
+            mic.begin()
+            await wait { !stub.sent.isEmpty }
+            stub.deliverText(#"{"message_type":"partial_transcript","text":"Черновик"}"#)
+            await wait { live.partial == "Черновик" }
+            mic.end()
+            await wait { self.hasCommit(stub) }
+            XCTAssertEqual(mic.heard.count, i)
+            stub.deliverText(#"{"message_type":"committed_transcript","text":"\#(commands[i])"}"#)
+            await wait { live.job != nil }
+            XCTAssertEqual(live.partial, commands[i])
+            XCTAssertTrue(live.held)
+            XCTAssertNotNil(mic.output)
+            live.complete(try XCTUnwrap(live.job))
+        }
+        live.endHold()
+        await wait { !live.active }
+        XCTAssertEqual(mic.heard.map { $0.0 }, commands)
+        XCTAssertTrue(live.partial.isEmpty)
+        XCTAssertEqual(mic.micOpens, 1)
+        XCTAssertNil(mic.output)
+    }
+
     func testFinalCorrectionGetsThroughTheMeterOnce() async throws {
         let stub = StubWebSocketTransport()
         let audio = LiveUtterance()

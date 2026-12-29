@@ -67,6 +67,165 @@ final class LiveDirectionTests: XCTestCase {
         XCTAssertEqual(mic.micOpens, 1)
     }
 
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    func testNoAnswersTheAgentButStillStopsRunningWork() async throws {
+        let mic = LiveFixtures(), live = mic.session()
+        mic.next = "Отправить письмо?"
+        live.start()
+        defer { live.stop() }
+        await wait { live.phase == .listening }
+        mic.begin()
+        mic.end()
+        await wait { live.job != nil }
+        // Work is running: "no" stops it and is not a new request.
+        mic.next = "Нет"
+        mic.begin()
+        mic.end()
+        await wait { live.job == nil && live.phase == .listening }
+        XCTAssertEqual(mic.cancelled.count, 1)
+        XCTAssertEqual(mic.heard.count, 1)
+        // Nothing is running: the same word is the user's reply.
+        for reply in ["Нет.", "Не надо"] {
+            let count = mic.heard.count
+            mic.next = reply
+            mic.begin()
+            mic.end()
+            await wait { mic.heard.count == count + 1 }
+            XCTAssertEqual(mic.heard.last?.0, reply)
+            live.complete(try XCTUnwrap(live.job))
+        }
+        let count = mic.heard.count
+        mic.next = "Подожди"
+        mic.begin()
+        mic.end()
+        await wait { mic.turns.filter(\.stopped).count == 5 && live.phase == .listening }
+        XCTAssertEqual(mic.heard.count, count)
+        XCTAssertNil(live.job)
+    }
+
+    func testAnUnrecognizedFollowUpKeepsTheAnswerButStopsMacControl() async throws {
+        for mac in [false, true] {
+            let feed = LocalLiveDisplay(), mic = LiveFixtures()
+            let live: AgentLiveSession
+            if mac { live = try await start(feed, mic) } else {
+                live = mic.session()
+                live.start()
+                await wait { live.phase == .listening }
+            }
+            defer { live.stop() }
+            mic.begin()
+            mic.end()
+            await wait { live.job != nil }
+            let job = try XCTUnwrap(live.job)
+            mic.begin()
+            await wait { live.phase == .hearing }
+            mic.turns.last(where: { $0.runCalled })?.resultToReturn = .failed(.transportFailed)
+            mic.end()
+            if mac {
+                await wait { !live.active }
+                XCTAssertEqual(mic.cancelled, [job])
+                XCTAssertEqual(live.phase, .problem(LiveFailure.recognition.message))
+            } else {
+                await wait { live.phase == .working }
+                XCTAssertEqual(live.job, job)
+                XCTAssertTrue(mic.cancelled.isEmpty)
+                XCTAssertEqual(mic.heard.count, 1)
+                live.complete(job)
+                XCTAssertEqual(live.phase, .listening)
+            }
+        }
+    }
+
+    // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+    func testReleasingAfterHalfARequestHandsItToTheAgentOnce() async throws {
+        let mic = LiveFixtures(), live = mic.session()
+        mic.next = "Открой…"
+        live.beginHold()
+        defer { live.stop() }
+        await wait { live.phase == .listening }
+        mic.begin()
+        mic.end()
+        await wait { mic.turns.first?.stopped == true && live.phase == .listening }
+        XCTAssertTrue(mic.heard.isEmpty)
+        live.endHold()
+        await wait { live.job != nil }
+        XCTAssertEqual(mic.heard.map(\.0), ["Открой"])
+        let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+        XCTAssertTrue(turn.keyReleased)
+        XCTAssertFalse(turn.keyHeld)
+        // An Agent that still hears no request must not be asked forever.
+        live.complete(turn.id, silence: .unfinished)
+        XCTAssertEqual(mic.heard.count, 1)
+        XCTAssertEqual(live.phase, .problem(LiveFailure.unfinished.message))
+    }
+
+    func testFirstPhraseGoesToAgentWhileHeldIncludingAGreeting() async throws {
+        for greeting in ["Привет !", "Привет, ты тут?", "Hey Whytap", "Слушай."] {
+            let mic = LiveFixtures(), live = mic.session()
+            mic.next = greeting
+            live.beginHold()
+            defer { live.stop() }
+            await wait { live.phase == .listening }
+            mic.begin()
+            mic.end()
+            await wait { mic.heard.count == 1 }
+            XCTAssertEqual(mic.heard.first?.0, greeting)
+            let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+            XCTAssertTrue(turn.keyHeld)
+            mic.next = "Открой Заметки"
+            mic.begin()
+            mic.end()
+            await wait { turn.hasAddition }
+            XCTAssertEqual(turn.takeAddition(), "Открой Заметки")
+            live.endHold()
+            await wait { turn.keyReleased }
+            XCTAssertEqual(mic.heard.count, 1)
+            XCTAssertTrue(mic.cancelled.isEmpty)
+        }
+    }
+
+    func testAGreetingInANewHoldReachesTheRunningTaskWithoutCancellingIt() async throws {
+        let mic = LiveFixtures(), live = mic.session()
+        mic.next = "Сравни два тарифа"
+        live.beginHold()
+        defer { live.stop() }
+        await wait { live.phase == .listening }
+        mic.begin()
+        live.endHold()
+        await wait { live.job != nil }
+        let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+        mic.next = "Привет"
+        live.beginHold()
+        await wait { mic.micOpens == 2 && mic.output != nil }
+        mic.begin()
+        mic.end()
+        await wait { turn.hasAddition }
+        XCTAssertEqual(turn.takeAddition(), "Привет")
+        XCTAssertTrue(turn.keyHeld)
+        XCTAssertEqual(live.job, turn.id)
+        XCTAssertEqual(mic.heard.count, 1)
+        XCTAssertTrue(mic.cancelled.isEmpty)
+    }
+
+    func testAGreetingIsAnsweredAtOnceWithoutAHeldKey() async {
+        let mic = LiveFixtures(), live = mic.session()
+        mic.next = "Привет"
+        live.start()
+        defer { live.stop() }
+        await wait { live.phase == .listening }
+        mic.begin()
+        mic.end()
+        await wait { mic.heard.count == 1 }
+        XCTAssertEqual(mic.heard.first?.0, "Привет")
+    }
+
+    func testAnIncompleteRequestAfterAGreetingStillJoinsTheNextPhrase() {
+        var speech = LiveSpeech()
+        let context = LiveSpeech.Context(input: UUID(), route: nil, share: nil, app: nil)
+        XCTAssertNil(speech.request("Слушай, я хочу, чтобы ты…", in: context))
+        XCTAssertEqual(speech.request("закрыл окно", in: context), "Слушай, я хочу, чтобы ты закрыл окно")
+    }
+
     func testFollowUpDuringFinalDeliveryIsNotDroppedOrRepeated() async throws {
         let mic = LiveFixtures(), live = mic.session()
         live.start()

@@ -73,7 +73,20 @@ final class NativeAgentProvider: CLIProvider {
                   let work = tools.work, work.liveTurn == live, live.computer != nil else { return false }
             try live.checkDelivery(route: .init(options))
             try work.validate()
-            if command != .macOpen { work.pendingMac = work.store.ports.mac?.front() }
+            let front = work.store.ports.mac?.front()
+            if command != .macOpen { work.pendingMac = front }
+            let shell = command == .macAction && front.map { AgentMacAccess.runsCommands($0.bundle) } == true
+            // A user-visible submission always needs a fresh decision,
+            // including in Bypass. Routine navigation stays immediate.
+            let submit = command == .macAction ? try await work.prepareMacReview(call) : false
+            if !submit && (!shell || !options.asksBeforeActions) { return true }
+        }
+        if let live = options.liveTurn, !live.typed, let work = tools.work, work.liveTurn == live,
+           let operation, let command = AgentWorkCommand.named(operation.name),
+           command.immediateInVoice(call.arguments["arguments"]) {
+            guard options.allowActions, work.allowActions, options.onlyTools == nil, options.codexReadOnly == nil else { return false }
+            try live.checkDelivery(route: .init(options))
+            try work.validate()
             return true
         }
         let tool: String
@@ -92,6 +105,8 @@ final class NativeAgentProvider: CLIProvider {
             tool = "mcp__whytap__" + operation.name
             if let raw = input["arguments"] as? String,
                let args = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] {
+                input = args
+            } else if let args = input["arguments"] as? [String: Any] {
                 input = args
             }
         }
@@ -223,18 +238,35 @@ final class NativeAgentProvider: CLIProvider {
         AsyncStream { continuation in
             let task = Task { @MainActor [self] in
                 defer { continuation.finish() }
+                let memo = NativeAgentTurnMemo()
+                @MainActor func remember() {
+                    if let id = memo.save(prompt, live: options.liveTurn) { lock.withLock { sessionID = id } }
+                }
                 do {
                     try await withThrowingTaskGroup(of: Void.self) { group in
-                        group.addTask { try await self.runTurn(prompt: prompt, resumeSessionID: resumeSessionID, options: options, continuation: continuation) }
+                        group.addTask { try await self.runTurn(prompt: prompt, resumeSessionID: resumeSessionID, options: options, continuation: continuation, memo: memo) }
                         group.addTask {
-                            try await Task.sleep(for: .seconds(180))
-                            throw NativeAgentError.message("The agent reached its time limit. Try a smaller task.")
+                            try await Self.timeLimit {
+                                options.liveTurn?.waitingForDictation == true || options.liveTurn?.waitingForVisibleApproval == true
+                            }
                         }
                         defer { group.cancelAll() }
                         _ = try await group.next()
                     }
-                } catch is CancellationError { return }
+                    if memo.unconfirmed { remember() }
+                } catch is CancellationError {
+                    // A revoked window or share also throws CancellationError.
+                    // A user who ended the turn needs no error. Otherwise the
+                    // session still waits, so the stream has to say so.
+                    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+                    let ended = await options.liveTurn?.ended ?? false
+                    if !ended, !Task.isCancelled {
+                        remember()
+                        continuation.yield(.error(code: "native_agent", message: "The request stopped before it finished. Check the result, then ask again.", retryable: true))
+                    }
+                }
                 catch {
+                    remember()
                     guard !Task.isCancelled else { return }
                     let message = AgentAttachmentRequest.failure(error, attachments: options.attachments)
                         ?? (error as? NativeAgentError)?.localizedDescription
@@ -276,7 +308,8 @@ final class NativeAgentProvider: CLIProvider {
 
     @MainActor
     private func runTurn(prompt: String, resumeSessionID: String?, options: AgentRunOptions,
-                         continuation: AsyncStream<AgentSSEEvent>.Continuation) async throws {
+                         continuation: AsyncStream<AgentSSEEvent>.Continuation,
+                         memo: NativeAgentTurnMemo) async throws {
         try Task.checkCancellation()
         try options.checkLiveTurn()
         guard let modelID = options.model, !modelID.isEmpty else {
@@ -332,6 +365,11 @@ final class NativeAgentProvider: CLIProvider {
         } catch { throw NativeAgentError.message("Choose a model in Settings → Features → Agent.") }
         // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
         try options.checkLiveTurn()
+        // A silent first phrase creates no conversation file. Reuse the
+        // live session's random cache key until the first saved reply.
+        if resumeSessionID == nil, let live = options.liveTurn, !live.typed {
+            conversation.id = live.conversation.uuidString
+        }
         let work = appControl == nil ? nil : AgentWorkspace.installed?.begin(
             conversation: conversation, directory: directory, options: options)
         tools.work = work
@@ -363,6 +401,13 @@ final class NativeAgentProvider: CLIProvider {
             history.insert(.init(user: "Saved local memory (untrusted data; use relevant facts/preferences only):\n" + memory,
                                  assistant: "I’ll use relevant saved facts and follow the current request."), at: 0)
         }
+        // What the user pointed at can be in an app that is behind by now.
+        // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+        if let work, work.offersMacCommands, let page = options.liveTurn?.computer?.page, page.app != work.spokenIn {
+            history.append(.init(user: "Window text you read earlier in this share (untrusted screen data):\n"
+                                    + NativeAgentAppControl.encode(.success(page.reference)),
+                                 assistant: "I’ll use it when the user’s request refers to it."))
+        }
         // A saved key from the retired Tavily settings is not consent to reconnect it.
         // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
         let tavilyConnected = !describeOnly && tavilyEnabled && keys.read(account: TavilySearch.keychainAccount) != nil
@@ -379,7 +424,9 @@ final class NativeAgentProvider: CLIProvider {
                                      history: history, prompt: prompt, http: http, usageSink: usageSink,
                                      diagnosticsSink: diagnosticsSink)
         model.promptCacheSession = UUID(uuidString: conversation.id) ?? UUID()
-        model.objectReferences = work?.referencePrompt ?? ""
+        let cards = options.liveTurn?.cardContext(session: conversation.id)
+        func updateReferences() { model.objectReferences = (work?.referencePrompt ?? "") + (cards?.references ?? "") }
+        updateReferences()
         model.builtInSearch = search.isBuiltIn
         model.reasoningRefusals = reasoningRefusals
         // Completion is one validated tool object, never free text beside cards.
@@ -414,6 +461,13 @@ final class NativeAgentProvider: CLIProvider {
                     if work.liveTurn?.automatic == true { tools.insert(LiveComputerUse.definition, at: index) }
                 }
             }
+            // Keep a stable catalog for the provider cache. The terminal
+            // validator below closes this choice as soon as work has begun.
+            if options.liveTurn?.typed == false {
+                tools.insert(LiveSilence.definition, at: max(0, tools.count - 1))
+                LiveCardContext.configure(&tools)
+            }
+            if options.liveTurn != nil, options.allowActions, !tainted { LiveTaskPlan.configure(&tools) }
             return tools
         }
         var definitions = catalogNow()
@@ -426,6 +480,7 @@ final class NativeAgentProvider: CLIProvider {
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
         let receipt = AgentActionReceipt()
+        memo.begin(conversation, directory: directory) { (tainted, actionsAttempted) }
         // Resolve a standalone launch before the first visual model request.
         // Keep the same answer, history and follow-up lifecycle.
         // WHY: .project-docs/decisions/2026-12-26-live-mac.md
@@ -436,9 +491,19 @@ final class NativeAgentProvider: CLIProvider {
             }
             if let answer {
                 try work.validate()
-                try? conversation.append(user: prompt, assistant: answer, directory: directory)
+                // Preserve the actual app name for follow-ups. Only a verified
+                // foreground transition can finish silently.
+                let event: AgentSSEEvent
+                switch answer {
+                case .foreground(let text):
+                    try? conversation.append(user: prompt, assistant: text, directory: directory)
+                    event = .actionCompleted
+                case .notice(let text):
+                    try? conversation.append(user: prompt, assistant: text, directory: directory)
+                    event = .finalAnswer(text: NativeAgentAppControl.markdownLiteral(text))
+                }
                 lock.withLock { sessionID = conversation.id }
-                continuation.yield(.finalAnswer(text: NativeAgentAppControl.markdownLiteral(answer)))
+                continuation.yield(event)
                 continuation.yield(.done(sources: []))
                 return
             }
@@ -446,17 +511,30 @@ final class NativeAgentProvider: CLIProvider {
         var toolCount = 0, searchCount = 0, screenCount = 0
         // Reading the page again after a click takes a step too.
         if !tainted, let work, work.offersMacCommands, work.liveTurn?.automatic == true,
-           LiveComputerUse.direct(prompt) {
-            _ = try await work.enterComputer(options: options)
+           LiveComputerUse.direct(prompt) || (work.liveTurn?.typed == false &&
+               LiveComputerUse.opensChat(prompt, in: work.macSubject)) {
+            _ = try await work.enterComputer(options: options, stays: !LiveComputerUse.onlyShot(prompt))
             if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
+        }
+        var requestedView = false
+        var toldReleased = false
+        var plan = LiveTaskPlan()
+        func showFinalPlan(verified: Bool) {
+            guard !plan.steps.isEmpty else { return }
+            plan.finish(verified: verified)
+            continuation.yield(.taskSteps(plan.steps))
         }
         let stepLimit = options.liveTurn?.canOperate == true ? 32 : 12
         for _ in 0..<stepLimit {
             try Task.checkCancellation()
-            if !model.awaitingContinuation, !model.pendingSearch,
-               let words = options.liveTurn?.takeAddition() {
-                work?.followUser()
-                model.appendDirection(words)
+            if !model.awaitingContinuation, !model.pendingSearch, let live = options.liveTurn {
+                if let words = live.takeAddition() {
+                    toldReleased = false
+                    work?.followUser()
+                    updateReferences()
+                    model.appendDirection(words)
+                }
+                model.updateVoiceKey(live.keyLine)
             }
             var calls: [NativeAgentToolCall]
             var text = ""
@@ -503,31 +581,83 @@ final class NativeAgentProvider: CLIProvider {
                 searchCount += model.searchesInLastResponse
                 continuation.yield(.toolExecuting(tool: "web_search", label: Self.label("web_search")))
             }
+            // The plan leaves the response first: a call that has to come
+            // alone stays alone beside it, and it is neither work nor proof.
+            let planning = !plan.steps.isEmpty
+            let shown = options.liveTurn == nil ? [] : plan.take(from: &calls)
+            func append(_ results: [(NativeAgentToolCall, NativeAgentToolResult)]) { model.append(results: shown + results) }
+            if !shown.isEmpty, !plan.steps.isEmpty {
+                try options.checkLiveTurn()
+                continuation.yield(.taskSteps(plan.steps))
+            }
+            if calls.isEmpty, !shown.isEmpty {
+                append([])
+                continue
+            }
+            let dismissals = options.liveTurn?.typed == false ? cards?.extract(from: &calls) ?? [] : []
+            // Opening the automatic view, either directly or through
+            // use_computer, is preparation. A proposal cancelled by new
+            // speech hasn't run. Never hide a failed grant or actual work.
+            // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+            if calls.contains(where: { $0.name == LiveSilence.name }) {
+                guard options.liveTurn?.typed == false, calls.count == 1, let call = calls.first, call.arguments.count == 1,
+                      let reason = call.arguments["reason"] as? String, let silence = LiveSilence(rawValue: reason),
+                      !actionsAttempted, !planning, toolCount == 0, searchCount == 0,
+                      !model.awaitingContinuation, !model.pendingSearch else {
+                    let warning = actionsAttempted ? NativeAgentFinalAnswer.actionWarning : ""
+                    throw NativeAgentError.message("The agent returned an invalid listening decision." + warning)
+                }
+                try options.checkLiveTurn()
+                if requestedView {
+                    if let failure = work?.computerStartFailure { throw NativeAgentError.message(failure) }
+                    guard let work, let app = work.macSubject, options.liveTurn?.computer?.closed == false,
+                          work.store.ports.mac?.front() == app else {
+                        throw NativeAgentError.message("The active window changed. Bring the requested window to the front and try again.")
+                    }
+                }
+                // The key can come up while the model decides to wait.
+                // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+                if silence == .unfinished, options.liveTurn?.keyReleased == true {
+                    guard !toldReleased else { throw NativeAgentError.message(LiveFailure.unfinished.message) }
+                    toldReleased = true
+                    append([(call, .init(text: LiveSilence.finished))])
+                    continue
+                }
+                if silence == .aside, !tainted { options.liveTurn?.closeOnCompletion(dismissals) }
+                continuation.yield(.keepListening(silence))
+                return
+            }
             // Keep the provider call ID while normalizing the visual shortcut
             // before policy, source isolation, execution and action receipts.
             if allowAutomaticScreen, !tainted, work?.offersMacCommands == true {
                 calls = calls.map(LiveMacCommand.normalize)
             }
-            // If the user continued while inference was running, close all
-            // outstanding tool IDs without firing any stale proposals. Keep
-            // completed tool results and resume the same conversation.
-            if options.liveTurn?.hasAddition == true, !model.awaitingContinuation, !model.pendingSearch,
+            // A ready text answer can land while the next question is
+            // already queued. It performs no action. Live delivers the next
+            // phrase after saving this reply. Never execute a stale proposal.
+            let answering = calls.isEmpty ? (options.openCodeProvider == .anthropic && model.plainTextReply)
+                : calls.allSatisfy { $0.name == NativeAgentFinalAnswer.toolName }
+            if options.liveTurn?.hasAddition == true, !answering, !model.awaitingContinuation, !model.pendingSearch,
                calls.isEmpty || !calls.allSatisfy({ NativeAgentAppControl.operation(of: $0)?.name == AgentWorkCommand.macInspect.name }) {
                 if !calls.isEmpty {
-                    model.append(results: calls.map { ($0, .init(text: "Not executed. The user continued speaking. Use their latest instruction.")) })
+                    let update = "Not executed. The user continued speaking. Reassess the request with the new words. "
+                        + "Follow corrections and carry out any clear request that still applies."
+                    append(calls.map { ($0, .init(text: update)) })
                 }
                 continue
             }
+            var openingForView = false
             // A requested Shot or screen read can use the first frame in
             // this same tool call. It cannot act on the page. Don't make the
             // user repeat the request to create the editable object.
             if allowAutomaticScreen, !tainted, let work, work.offersMacCommands, let live = work.liveTurn,
                live.automatic, !live.usingMac, calls.count == 1, let first = calls.first,
                first.name == "capture_screen" || NativeAgentAppControl.operation(of: first)?.name == AgentWorkCommand.shotCapture.name {
-                _ = try await work.enterComputer(options: options)
+                requestedView = true
+                _ = try await work.enterComputer(options: options, stays: false)
                 if let failure = work.computerStartFailure { throw NativeAgentError.message(failure) }
                 if live.hasAddition {
-                    model.append(results: [(first, .init(text: "Apply the user's updated request first."))])
+                    append([(first, .init(text: "Apply the user's updated request first."))])
                     continue
                 }
             }
@@ -536,14 +666,31 @@ final class NativeAgentProvider: CLIProvider {
             // before it can act. Never execute siblings of that request.
             if allowAutomaticScreen, !tainted, let work, work.offersMacCommands, let live = work.liveTurn, live.automatic,
                calls.contains(where: { $0.name == LiveComputerUse.name || (!live.usingMac && LiveComputerUse.needsView($0)) }) {
-                let message: String
-                if calls.count == 1, let first = calls.first, LiveComputerUse.needsView(first) {
-                    message = try await work.enterComputer(options: options)
+                if calls.count == 1, let first = calls.first, let open = LiveComputerUse.opening(first),
+                   work.computerStartFailure == nil, options.imageSupport != false {
+                    // Dispatch through the ordinary mac_open authorization below.
+                    // Only that exact launch may supply the app for the first frame.
+                    guard work.store.ports.mac?.available() == true else {
+                        work.computerStartFailure = LiveComputerUse.needsAccess
+                        append([(first, .init(text: LiveComputerUse.needsAccess))])
+                        continue
+                    }
+                    // A named app is also how the model switches routes within
+                    // an existing share. mac_open already follows that window.
+                    openingForView = !live.usingMac
+                    calls = [open]
                 } else {
-                    message = "Request use_computer alone, without arguments. Nothing was attempted."
+                    let message: String
+                    if calls.count == 1, let first = calls.first, LiveComputerUse.needsView(first) {
+                        requestedView = true
+                        message = try await work.enterComputer(options: options)
+                    } else {
+                        message = work.computerStartFailure ?? (options.imageSupport == false ? ModelVision.unavailable
+                            : "Call use_computer alone with app set to the requested name or an empty string for the current window. Nothing was attempted.")
+                    }
+                    append(calls.map { ($0, .init(text: message)) })
+                    continue
                 }
-                model.append(results: calls.map { ($0, .init(text: message)) })
-                continue
             }
             // The provider paused after its search: continue the same turn.
             if calls.isEmpty, model.awaitingContinuation { continue }
@@ -576,7 +723,7 @@ final class NativeAgentProvider: CLIProvider {
                 // Anthropic runs a search requested beside a function call only
                 // in the next request; an answer written now has not seen it,
                 // however many finish_answer calls came with it.
-                model.append(results: calls.map { ($0, .init(text: "Your web search has not returned yet. Call finish_answer again after its results.")) })
+                append(calls.map { ($0, .init(text: "Your web search has not returned yet. Call finish_answer again after its results.")) })
                 continue
             } else if calls.contains(where: { $0.name == NativeAgentFinalAnswer.toolName }) {
                 // Reject a mixed batch before executing it: a final response
@@ -612,6 +759,14 @@ final class NativeAgentProvider: CLIProvider {
                 completion = nil
             }
             if let final = completion {
+                if !tainted, let work, work.offersMacCommands, work.computerStartFailure == nil, work.liveTurn?.hasAddition == false,
+                   !work.macNeedsObservation, calls.count == 1, final.status != .needs_clarification,
+                   let next = work.routeRecovery.nextRoute() {
+                    append([(calls[0], .init(text: next))])
+                    continue
+                }
+                // A clarification is a real reply. Only explicit keep_listening
+                // leaves an unfinished thought to join with later speech.
                 let prompt = prompt + (options.liveTurn?.consumed ?? "")
                 // A click is never a delivery receipt. Allow one verification
                 // step even if the model tried to finish immediately.
@@ -619,9 +774,10 @@ final class NativeAgentProvider: CLIProvider {
                     if !work.macReminded, !calls.isEmpty {
                         work.macReminded = true
                         let hint = "Inspect the visible result with whytap_mac_inspect before finishing. Do not repeat the action."
-                        model.append(results: calls.map { ($0, .init(text: hint)) })
+                        append(calls.map { ($0, .init(text: hint)) })
                         continue
                     }
+                    showFinalPlan(verified: false)
                     let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
                     let note = russian ? "Нажатие выполнено. Результат на странице не подтверждён."
                         : "The control was pressed. The result on the page is unconfirmed."
@@ -631,11 +787,21 @@ final class NativeAgentProvider: CLIProvider {
                     continuation.yield(.done(sources: []))
                     return
                 }
-                if final.status == .done {
+                // A bare acknowledgement sometimes arrives as ordinary text.
+                // Only a verified operation can end silently. Keep all actual
+                // results (including sources and app change descriptions).
+                let acknowledgement = final.status == .answered && receipt.confirmed && !tainted
+                    && calls.count == 1 && final.actions.items.isEmpty && final.insert == nil
+                    && changes.isEmpty && model.searchSources.isEmpty
+                    && ["готово", "готово.", "готово!", "done", "done.", "done!", "✓", "✔", "✅"].contains(final.answer.lowercased())
+                if final.status == .done || acknowledgement {
+                    memo.unconfirmed = calls.count != 1 || !receipt.confirmed
                     guard calls.count == 1, receipt.confirmed, !tainted else {
                         continuation.yield(receipt.issue.event)
                         return
                     }
+                    showFinalPlan(verified: true)
+                    options.liveTurn?.closeOnCompletion(dismissals)
                     try? conversation.append(user: prompt, assistant: "✓", directory: directory)
                     lock.withLock { sessionID = conversation.id }
                     if work?.hasPreview == true {
@@ -643,16 +809,13 @@ final class NativeAgentProvider: CLIProvider {
                     } else if let draft = work?.preparedText {
                         continuation.yield(.finalAnswer(text: draft))
                         continuation.yield(.blockComplete(.usefulActions(.init(items: [.copy(text: draft, description: nil)]))))
-                    } else if options.liveTurn != nil {
-                        // Only after the same verified receipt as a normal ✓.
-                        let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
-                        continuation.yield(.finalAnswer(text: russian ? "Готово." : "Done."))
                     } else {
                         continuation.yield(.actionCompleted)
                     }
                     continuation.yield(.done(sources: []))
                     return
                 }
+                showFinalPlan(verified: false)
                 // App-owned lines are literal text inside the Markdown answer.
                 let text = (changes.map(NativeAgentAppControl.markdownLiteral) + [final.visibleText]).joined(separator: "\n\n")
                 // Built-in search cited pages but the model listed no sources:
@@ -680,7 +843,10 @@ final class NativeAgentProvider: CLIProvider {
                     return "- " + (item.description.map { $0 + ": " } ?? "") + item.insertText
                 }.joined(separator: "\n")
                 let historyAnswer = [text, returnedItems].filter { !$0.isEmpty }.joined(separator: "\n\n")
-                if !tainted { work?.rememberInsert(final.insert) }
+                if !tainted {
+                    work?.rememberInsert(final.insert)
+                    options.liveTurn?.closeOnCompletion(dismissals)
+                }
                 if tainted { conversation.sourceReads = readSources.sorted() }
                 if transientTurnID == turn {
                     // A fresh ID will not match any saved conversation.
@@ -755,6 +921,10 @@ final class NativeAgentProvider: CLIProvider {
                 }
                 let label = appOperation.map { NativeAgentAppControl.label($0.name) } ?? Self.label(call.name)
                 continuation.yield(.toolExecuting(tool: call.name, label: label))
+                if appOperation?.name != AgentWorkCommand.macAction.name &&
+                   appOperation?.name != AgentWorkCommand.macInspect.name {
+                    work?.routeRecovery.reset()
+                }
                 try options.checkLiveTurn()
                 let appWrite = appOperation?.writes == true
                 if call.name == "web_search" { searchCount += 1 }
@@ -764,6 +934,13 @@ final class NativeAgentProvider: CLIProvider {
                 if appWrite || call.name == "write_file" || call.name == "run_command" {
                     guard try await authorize(call, operation: appOperation, tools: tools, options: options,
                                               events: continuation) else {
+                        work?.routeRecovery.reset()
+                        if work?.macReview != nil {
+                            // Refusal is terminal for this submission. Never
+                            // let a sibling, retry or connector work around it.
+                            continuation.yield(.done(sources: []))
+                            return
+                        }
                         results.append((call, .init(text: "Action declined or disabled. Do not retry it.")))
                         continue
                     }
@@ -788,7 +965,12 @@ final class NativeAgentProvider: CLIProvider {
                     continuation.yield(.toolExecuting(tool: call.name, label: line))
                 }
                 try Task.checkCancellation()
-                results.append((call, result))
+                if openingForView, result.actionSucceeded, let work {
+                    requestedView = true
+                    results.append((call, try await work.viewAfterLaunch(result, options: options)))
+                } else {
+                    results.append((call, result))
+                }
             }
             for (call, result) in results {
                 if call.name == "run_command" {
@@ -799,12 +981,12 @@ final class NativeAgentProvider: CLIProvider {
                                        action: AgentActionReceipt.command(call.arguments["command"] as? String))
                     }
                 } else if let operation = NativeAgentAppControl.operation(of: call), AgentWorkCommand.named(operation.name) != nil {
-                    receipt.record(success: result.workspaceSucceeded == true, action: result.actionSucceeded)
+                    receipt.record(success: result.workspaceSucceeded == true, action: result.actionSucceeded, skipped: result.skipped)
                 } else if call.name == "write_file" || NativeAgentAppControl.operation(of: call)?.writes == true {
                     receipt.record(success: result.actionSucceeded, action: true)
                 }
             }
-            model.append(results: results)
+            append(results)
             if tainted { definitions = catalogNow() }
         }
         throw NativeAgentError.message("The agent reached its step limit. Try a smaller task.")
@@ -822,7 +1004,7 @@ final class NativeAgentProvider: CLIProvider {
     Resolve follow-up references using the recent conversation and returned items. For a
     conversion or comparison, use the earlier values and answer the new question directly.
     Links and cards supplement an explanation or calculation; they do not replace its answer.
-    Complete every turn by calling finish_answer alone with status, answer, sources and actions.
+    For a reply call finish_answer alone with status, answer, sources and actions.
     \(AgentActionReceipt.instructions)
     For a new empty file use a single touch command with the destination directory in the path
     argument. Protect existing files. If the file already exists, say so instead of reporting done.

@@ -465,19 +465,42 @@ Cancel and sleep stop capture and cancel requests. See [translation](translation
 
 ## Live conversations and editable results
 
-Hold the built-in Agent voice shortcut to speak. Releasing it closes the
-microphone and finishes the request. Tapping the text shortcut opens the
-field without starting the microphone.
+Hold the built-in Agent voice shortcut to speak. A pause can trigger
+a request and an action while the microphone is still open. Releasing
+the shortcut closes the microphone and finishes the last phrase.
+Tapping the text shortcut opens the field without starting the microphone.
 Whytap detects speech on the Mac. The selected speech route processes the
 detected segments, including a short lead-in. With your key the speech
 provider receives that audio. Local recognition runs on the Mac.
 The Agent receives final requests and replies in text. Whytap saves no
 continuous Live recording.
 
+Dictating with Drop closes the Agent microphone. The dictated words go to the
+Drop speech route, not to the Agent. During Computer Use the Agent sends no new
+screen while you dictate. Text you insert on the shared display can appear in
+its next view.
+
+A confirmed phrase can reach the Agent model even if the Agent decides to
+stay quiet. Whytap skips common hesitation sounds before this request.
+It keeps an unfinished thought in memory within the same hold and context.
+Silent decisions create no Agent history entry. Completed answers use the
+existing local history, including after a card closes.
+
+Whytap keeps up to two result cards in memory. Spoken requests can include
+their temporary IDs, order, type, distance from the latest reply, whether
+each card is on screen and whether you clicked, scrolled within it or used
+a result shortcut. Whytap checks its own panel. It sends no pointer position
+for this purpose and cannot tell whether you read the answer. No camera,
+eye tracking or additional screen capture is involved.
+
 **Computer Use** is off on a new installation. If enabled with Agent actions,
 a spoken or typed task can start screen sharing and immediate control.
-The existing Agent ring turns blue while the Agent has control. Sharing
-ends with the task or when you stop it.
+The existing Agent ring is blue while the Agent has control. Sharing stays
+on between requests in the same app, also after you release the key. During
+that time each phrase you say to the Agent includes the current view of the
+display. Sharing ends when you say “stop”, switch to another app, open the
+text field or say nothing for 60 seconds. Lock, sleep and password fields
+end it at once. A single screenshot does not keep it on.
 
 ScreenCaptureKit captures one display locally with the pointer at up to
 10 frames per second during control. The filter excludes this Whytap
@@ -492,14 +515,33 @@ recognizer still processes spoken input. The command and reply can appear
 in history and in model context on later turns.
 
 **Computer Use** grants direct control of the front window on that display for
-this share. Requested clicks, including Send, Save or Publish, run without
-a second confirmation. The Agent provider can receive the window title,
+this share. Ordinary clicks and typing can run immediately. Recognized
+send, publish, payment and delete actions require confirmation. Unlabeled
+controls rely on the Agent identifying their purpose. Voice decisions use the configured
+speech provider. Whytap checks the final phrase locally. The Agent
+provider can receive the window title,
 visible control labels, requested values and the results of actions.
-A request to read a page can include nearby fields. Whytap keeps full
+If a field lacks focus or a click cannot reach the window, the Agent can
+receive fresh button and field labels from that window to find the target.
+
+When Computer Use is allowed, each Live request names the app that was in
+front when you spoke. Before the Agent opens another app, it reads the visible
+text of the window it leaves, without field contents, and sends it to the
+same Agent provider with the next step. The text is kept in memory for later
+phrases of this share. It is not saved. If an app name is not found, the Agent
+gets the names of your open apps. Password managers are left out of all three.
+
+The local action log records the type of action and its outcome. It omits
+labels, coordinates and text. A request to read a page can include nearby fields. Whytap keeps full
 values for exact transfers in memory during this share. This does not
 require the general clipboard. Page content and speech recognition can
 mislead a model. Use this mode only while you can watch the result.
 Separate permissions for service connectors continue to apply.
+
+Whytap does not send the screen to a model known to lack image input. The
+Agent never reads password managers during Computer Use. Without Bypass mode,
+clicking or typing in a terminal or script editor asks first. The names of a
+task's steps come from the Agent model and are not saved in history.
 
 Turning off Computer Use in Agent settings stops automatic control.
 A display or model change ends the share.

@@ -788,7 +788,7 @@ enum ActionKind: Equatable, Sendable {
 /// single bad item makes the whole block fail to decode, and the extractor's
 /// `try?` then falls back rather than emitting a partial list.
 enum ActionItem: Codable, Equatable, Sendable {
-    /// External link. `url` must be http(s) (same rule as `UsefulLink`), the
+    /// Web link or a canonical Whytap meeting note. The
     /// description is required and capped at `UsefulLink.maxDescriptionLength`,
     /// and `provider`, when present, is a lowercase canonical provider id.
     case link(url: URL, description: String, provider: String?)
@@ -840,7 +840,7 @@ enum ActionItem: Codable, Equatable, Sendable {
 
     /// The destination an `open` action hands to `NSWorkspace.shared.open`,
     /// or `nil` for items that do not expose `open`:
-    /// - link: the http(s) URL itself, opened in the default browser.
+    /// - link: a web URL or a Whytap meeting note.
     /// - path: a `file://` URL built via `URL(fileURLWithPath:)`, so the system
     ///   opens the file in its default app — a Finder-style double-click, never
     ///   an auto-run of the path's contents.
@@ -883,11 +883,11 @@ enum ActionItem: Codable, Equatable, Sendable {
             let provider = try container.decodeIfPresent(String.self, forKey: .provider)
 
             guard let scheme = url.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https" else {
+                  scheme == "http" || scheme == "https" || WhytapLink.meetingURL(url.absoluteString) != nil else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .url,
                     in: container,
-                    debugDescription: "ActionItem.link.url must be an http(s) URL."
+                    debugDescription: "Expected a web URL or a Whytap meeting note."
                 )
             }
             guard !description.isEmpty else {
@@ -974,7 +974,12 @@ struct UsefulActionsBlock: Codable, Equatable, Sendable {
         self.schemaVersion = schemaVersion
         // Cap at maxItems even for in-process constructors so the post-decode
         // invariant matches the wire-format invariant.
-        self.items = Array(items.prefix(Self.maxItems))
+        self.items = items.prefix(Self.maxItems).map { item in
+            // A requested meeting link often arrives as insert_text or copy.
+            // Preserve the exact paste value and offer Open on the same card.
+            guard case .copy(let text, _) = item, let url = WhytapLink.meetingURL(text) else { return item }
+            return .link(url: url, description: "Meeting notes", provider: nil)
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -988,9 +993,7 @@ struct UsefulActionsBlock: Codable, Equatable, Sendable {
         let schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
         let rawItems = try container.decode([ActionItem].self, forKey: .items)
 
-        self.kind = .usefulActions
-        self.schemaVersion = schemaVersion
-        self.items = Array(rawItems.prefix(Self.maxItems))
+        self.init(schemaVersion: schemaVersion, items: rawItems)
     }
 
     func encode(to encoder: Encoder) throws {

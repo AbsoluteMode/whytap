@@ -1083,6 +1083,22 @@ final class NativeAgentTests: XCTestCase {
         XCTAssertEqual((model.messages.last?["content"] as? [[String: Any]])?.first?["tool_use_id"] as? String, "tool1")
     }
 
+    // WHY: .project-docs/decisions/2026-12-27-live-computer-use-reliability.md
+    func testAPictureNeverReachesAModelThatCannotSeeImages() async throws {
+        let (_, _, http) = try fixture()
+        for provider in [OpenCodeModelProvider.openRouter, .openAI, .anthropic] {
+            for sees in [true, false, nil] as [Bool?] {
+                var model = NativeAgentModel(options: .init(model: "model", openCodeProvider: provider, imageSupport: sees),
+                                             key: "key", system: "system", history: [], prompt: "screen", http: http, usageSink: { _ in })
+                model.append(results: [(.init(id: "one", name: "capture_screen", arguments: [:]), .init(text: "Captured", image: "pixels"))])
+                let sent = String(decoding: try JSONSerialization.data(withJSONObject: model.messages), as: UTF8.self)
+                XCTAssertEqual(sent.contains("pixels"), sees != false, "\(provider)")
+                XCTAssertEqual(sent.contains("The picture is not attached"), sees == false, "\(provider)")
+                XCTAssertTrue(sent.contains("Captured"))
+            }
+        }
+    }
+
     func testAnthropicTurnRecordsTokenEstimateWhileOpenAIStaysUnpriced() async throws {
         let (_, _, http) = try fixture()
         StubURLProtocol.handler = { request in
@@ -1343,6 +1359,16 @@ final class NativeAgentTests: XCTestCase {
             XCTAssertEqual(diagnostics.last?.error?.truncated, payload.count > 16_384)
             XCTAssertFalse(diagnostics.compactMap(\.json).joined().contains("PRIVATE"))
         }
+    }
+
+    func testDiagnosticsDistinguishLiveCallsWithoutSavingTypedTextOrControlIDs() throws {
+        let tools = ["use_computer", "left_click", "text_pc", "task_steps", "text_user", "keep_listening", "PRIVATE"]
+        let messages = tools.map { ["type": "function_call", "name": $0, "call_id": "PRIVATE", "arguments": "PRIVATE"] }
+        let shape = NativeAgentDiagnostics.Shape(messages: messages)
+        XCTAssertEqual(shape.tools, [.use_computer, .left_click, .text_pc, .task_steps, .text_user, .keep_listening, .unknown])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(shape), as: UTF8.self).contains("PRIVATE"))
+        XCTAssertNil(NativeAgentDiagnostics.MacAction(rawValue: "PRIVATE"))
+        XCTAssertNil(NativeAgentDiagnostics.MacOutcome(rawValue: "PRIVATE"))
     }
 
     func testDiagnosticsPairNativeToolIDsWithoutLoggingTheirValues() {

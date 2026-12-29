@@ -14,7 +14,30 @@ final class LiveMacContext {
     private var order: [String] = []
     private(set) var shown: LiveScreenFrame?
     private var recent = [AgentFields]()
+    /// The last window whose text the Agent read. A follow-up can refer to it
+    /// after another app came to the front. Never saved, gone with the share.
+    private(set) var page: AgentMacAccess.Page?
     weak var work: AgentWorkTurn?
+    private let editorShare = UUID()
+    var initialApp: AgentMacAccess.App?
+    static let missingWindow = "The requested window is not in front on the shared display. No image was sent."
+
+    /// A newly opened app may be on another display, or lose focus before
+    /// the first frame. Reuse the pointer's window check before sending it.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    func prepareForRequest(_ frame: LiveScreenFrame) async throws {
+        present(frame)
+        guard let initialApp else { return }
+        guard let work, let mac = work.store.ports.mac, let binding = work.pointerBinding,
+              let window = try? await binding.value, window.app == initialApp,
+              window.view?.bounds == mac.displayBounds(display), !closed, work.liveTurn?.computer === self,
+              work.macSubject == initialApp, mac.front() == initialApp, mac.available() else {
+            throw NativeAgentError.message(Self.missingWindow)
+        }
+        try work.validate()
+        self.initialApp = nil
+        work.liveTurn?.stayInComputer()
+    }
 
     /// Once the UI has changed, the next decision needs the current view.
     /// Keep original command frames locally for explicit Shot requests.
@@ -38,7 +61,7 @@ final class LiveMacContext {
               (try? work.validate()) != nil, let mac = work.store.ports.mac,
               let bind = mac.bindPointer, mac.available(),
               let app = work.macSubject, app == mac.front(), app.pid != getpid(),
-              !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences" else { return }
+              !AgentMacAccess.sensitive(app.bundle) else { return }
         let bounds = mac.displayBounds(display)
         guard !bounds.isEmpty, !bounds.isInfinite else { return }
         // A new image gives the model an observation. A repeated frame or
@@ -48,7 +71,12 @@ final class LiveMacContext {
             work.macNeedsObservation = false
             work.macReminded = false
         }
-        work.pointerBinding = Task {
+        work.pointerBinding = Task { [editorShare] in
+            try Task.checkCancellation()
+            if await LiveEditorAccess.shared.begin(editorShare, app: app) {
+                // Allow the renderer to publish its tree during model inference.
+                try await Task.sleep(for: .milliseconds(120))
+            }
             try Task.checkCancellation()
             return try await bind(app, bounds)
         }
@@ -74,6 +102,10 @@ final class LiveMacContext {
         while order.count > 256 { values.removeValue(forKey: order.removeFirst()) }
     }
 
+    func keep(_ page: AgentMacAccess.Page) {
+        if !closed, !page.text.isEmpty { self.page = page }
+    }
+
     func text(_ id: String) throws -> String {
         guard !closed, let value = values[id] else {
             throw AgentWorkError.issue("missing_value", "That text was not read in this share or was shortened. Read the original field again.")
@@ -83,10 +115,13 @@ final class LiveMacContext {
 
     func close() {
         closed = true
+        initialApp = nil
         work?.pointerBinding?.cancel()
         work?.pointerBinding = nil
         work = nil
+        Task { [editorShare] in await LiveEditorAccess.shared.end(editorShare) }
         shown = nil
+        page = nil
         recent.removeAll()
         values.removeAll()
         order.removeAll()

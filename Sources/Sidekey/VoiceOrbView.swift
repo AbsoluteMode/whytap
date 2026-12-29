@@ -186,7 +186,15 @@ struct VoiceOrbView: View {
     }
 
     let mode: VoiceOrbMode
-    let levels: [Float]
+    private let suppliedLevels: [Float]
+
+    /// Read on the existing animation ticks. A Live hold owns a separate
+    /// microphone, so a stale Drop sample cannot drive its Orb or vice versa.
+    var levels: [Float] { levels(for: AgentLiveSession.shared) }
+
+    func levels(for live: AgentLiveSession) -> [Float] {
+        mode == .agentVoice && live.held ? [Float(live.level)] : suppliedLevels
+    }
     let isDarkBackground: Bool
     let inNotch: Bool
 
@@ -202,7 +210,7 @@ struct VoiceOrbView: View {
         inNotch: Bool = false
     ) {
         self.mode = mode
-        self.levels = levels
+        self.suppliedLevels = levels
         self.isDarkBackground = isDarkBackground
         self.inNotch = inNotch
     }
@@ -214,7 +222,8 @@ struct VoiceOrbView: View {
     // A control grant is independent of the preference and a read-only share.
     // The extra blue gain keeps the dimmer strands visible after desaturation.
     static func controlTint(for mode: VoiceOrbMode, screen: LiveScreen) -> Color? {
-        guard mode == .agentProcessing, screen.computer != nil else { return nil }
+        // The resting ring stays blue too: Computer Use waits for a follow-up.
+        guard mode == .agentProcessing || mode == .agentVoice || mode == .idle, screen.computer != nil else { return nil }
         return Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1)
     }
 
@@ -277,7 +286,8 @@ struct VoiceOrbView: View {
             ZStack {
                 switch Self.composition(for: mode) {
                 case .ring:
-                    idleRing(palette: palette)
+                    // A black ring cannot take the tint on a light background.
+                    idleRing(palette: tint == nil ? palette : .adaptiveWhite)
                         .transition(.opacity)
                 case .gradientRing:
                     gradientRing(time: time, palette: palette)

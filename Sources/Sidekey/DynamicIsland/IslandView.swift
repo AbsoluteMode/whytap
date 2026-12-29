@@ -22,7 +22,7 @@ enum IslandState: Equatable {
     /// somehow active simultaneously (shouldn't happen — the hotkey
     /// monitors suppress each other — but defensively we prefer the
     /// drop flow because it owns the primary user-facing surface).
-    static func from(phase: AppPhase, agentPhase: AgentPhase) -> IslandState {
+    static func from(phase: AppPhase, agentPhase: AgentPhase, listening: Bool = false) -> IslandState {
         // Drop flow first — wins on contention.
         switch phase {
         case .recording:
@@ -39,6 +39,8 @@ enum IslandState: Equatable {
             break
         }
 
+        // Agent execution and completion can both occur during one hold.
+        if listening { return .listening }
         switch agentPhase {
         case .idle:
             return .idle
@@ -65,7 +67,8 @@ enum IslandState: Equatable {
     func orbMode(
         phase: AppPhase,
         agentPhase: AgentPhase,
-        activeSourceIsGoogle: Bool = false
+        activeSourceIsGoogle: Bool = false,
+        listening: Bool = false
     ) -> VoiceOrbMode {
         // Google branch: intercept agent phases before the generic mapping.
         // Safe to run before the `.listening` drop-vs-agent split: Drop (hold
@@ -103,7 +106,8 @@ enum IslandState: Equatable {
             case .idle, .recording, .deliveryFailed:
                 // `.deliveryFailed` never maps to `.thinking` (it resolves to
                 // `.idle` in `from(...)`); listed for exhaustiveness.
-                return .agentProcessing
+                // The Agent can work while the user still holds the key.
+                return listening ? .agentVoice : .agentProcessing
             }
         }
     }
@@ -474,14 +478,16 @@ struct IslandView: View {
     /// observed `AppState`. Recomputation is cheap (a `switch` over two
     /// enums) and avoids holding a stale snapshot.
     private var islandState: IslandState {
-        IslandState.from(phase: appState.phase, agentPhase: appState.agentPhase)
+        IslandState.from(phase: appState.phase, agentPhase: appState.agentPhase,
+                         listening: appState.agentLiveListening)
     }
 
     private var orbMode: VoiceOrbMode {
         islandState.orbMode(
             phase: appState.phase,
             agentPhase: appState.agentPhase,
-            activeSourceIsGoogle: agentFlow.activeSourceIsGoogle
+            activeSourceIsGoogle: agentFlow.activeSourceIsGoogle,
+            listening: appState.agentLiveListening
         )
     }
 

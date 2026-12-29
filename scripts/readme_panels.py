@@ -174,20 +174,18 @@ def disclosure(key, title, detail):
 
 
 def usage():
-    # Keep the provider cost qualification visible before either panel opens.
     items = (
         ("No Whytap account", "M3 20C3 12 16 11 18 19M11 3a4 4 0 1 0 .1 0M18 9l4-4M18 5l4 4"),
         ("No telemetry", "M5 20v-6m5 6V9m5 11v-5m5 5v-1M3 3l18 18M15 8V5m5 8V3"),
-        ("Provider fees may apply", "M2 6Q2 4 4 4H20Q22 4 22 6V18H2ZM2 9H22M6 14H11"),
     )
     for compact in (True, False):
         marks = []
-        for i, (text, shape) in enumerate(items):
-            x, y = ((6, 5), (177, 5), (55, 38))[i] if compact else ((18, 6), (245, 6), (440, 6))[i]
-            marks.append(f'<path class="ink violet" transform="translate({x} {y}) scale(.86)" d="{shape}"/>')
-            marks.append(label(x+28, y+15, text, 13.2 if compact else 15))
+        positions = (10, 185) if compact else (172, 404)
+        for x, (text, shape) in zip(positions, items):
+            marks.append(f'<path class="ink violet" transform="translate({x} 6) scale(.86)" d="{shape}"/>')
+            marks.append(label(x+28, 21, text, 13.2 if compact else 15))
         emit("usage-phone" if compact else "usage-wide",
-             svg(310 if compact else 700, 66 if compact else 34, "".join(marks)))
+             svg(310 if compact else 700, 34, "".join(marks)))
     alt = ". ".join(text for text, _ in items) + "."
     return (f'<picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" '
             f'srcset="{ART}/usage-phone.svg"><img src="{ART}/usage-wide.svg" width="100%" alt="{alt}"></picture>')

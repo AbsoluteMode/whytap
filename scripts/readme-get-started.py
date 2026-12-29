@@ -243,7 +243,7 @@ WALKTHROUGH = (
     ("Try Drop", ("Click the test field. Hold Space to", "dictate, then release to insert text."),
      "Once the text appears, choose Continue."),
     ("Find your tools", ("Hover over the light at the edge.", "Click + to choose your tools."),
-     "Choose Continue, then Finish. In Settings under Features, you can enable Edit in Drop, Agent or Type Helper."),
+     "Choose Continue, then Finish."),
 )
 
 WALK_STYLE = """
@@ -440,18 +440,11 @@ def walkthrough(compact):
 </g>''')
         last = origin
         top = window_top + window_h + (7 if compact else 6)
-    top += 9
-    if compact:
-        footer = (label(157.5, top+24, "Settings  →  Features", "strong", 13.5, "middle") +
-                  label(157.5, top+46, "Drop → Edit     ·     Agent     ·     Type Helper", "body", 12.4, "middle"))
-    else:
-        footer = (label(x, top+29, "Settings  →  Features", "strong", 14) +
-                  label(665, top+29, "Drop → Edit     ·     Agent     ·     Type Helper", "body", 14, "end"))
-    height = top + (65 if compact else 49)
+    height = top + 9
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
              f'viewBox="0 0 {width} {height}">', DEFS, WALK_STYLE,
              f'<rect x=".5" y=".5" width="{width-1}" height="{height-1}" class="paper" rx="14"/>',
-             *pieces, f'<path class="thread" opacity=".32" d="M1 {top}H{width-1}"/>', footer, "</svg>"]
+             *pieces, "</svg>"]
     return "\n".join(parts) + "\n"
 
 

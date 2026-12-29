@@ -91,13 +91,14 @@ final class SwitchLocalEditorTests: XCTestCase {
             }
         }
 
-        func useMacKeyboards() throws -> [KeyboardLayout] {
+        func useMacKeyboards(predictor: WritingPredictor? = nil) throws -> [KeyboardLayout] {
             guard let pair = SwitchSystemLayouts.pair(language: "ru"), pair[1].language == "ru" else {
                 throw XCTSkip("Requires an English and a Russian keyboard")
             }
             let keyboards = pair.map(\.layout)
             let core = LayoutSwitcher(layouts: keyboards, models: SwitchSessionTests.models, active: 0,
                                       nativeLanguage: "ru")
+            core.writingPredictor = predictor
             tap.session = SwitchSession(switcher: core)
             session.destination = .local
             session.writing = LayoutWriting(typos: true, punctuation: true)
@@ -222,6 +223,42 @@ final class SwitchLocalEditorTests: XCTestCase {
         XCTAssertEqual(editor.string, prefix + "teh hello wrold end")
         XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + "teh hello wrold ").utf16.count, length: 0))
         XCTAssertEqual(desk.selections, [])
+    }
+
+    func testOptionalLocalModelInHiddenComposerWithMacLayoutsAndUndo() throws {
+        let predictor = try LocalWritingTests.localFixture()
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards(predictor: predictor)
+        let prefix = "🥁 ", suffix = "после"
+        editor.string = prefix + suffix
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        desk.layout = 1
+        try desk.type("Я выбрал ", keys: 1, using: keyboards)
+        desk.layout = 0
+        try desk.type("Mac ", keys: 0, using: keyboards)
+        desk.layout = 1
+        try desk.type("а ты ", keys: 1, using: keyboards)
+        let edited = prefix + "Я выбрал Mac, а ты "
+        XCTAssertEqual(editor.string, edited + suffix)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: edited.utf16.count, length: 0))
+        XCTAssertEqual(desk.statuses.last?.action, .correction(.punctuation))
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "Я выбрал Mac а ты " + suffix)
+        XCTAssertEqual(desk.statuses.last?.action, .undo)
+        XCTAssertTrue(desk.selections.isEmpty)
+        XCTAssertFalse(desk.window.isVisible || desk.window.isKeyWindow)
+    }
+
+    func testOptionalLocalModelAcrossReturnInHiddenComposer() throws {
+        let predictor = try LocalWritingTests.localFixture()
+        var sent: [String] = []
+        let (desk, _) = try composer { sent.append($0) }
+        let keyboards = try desk.useMacKeyboards(predictor: predictor)
+        desk.layout = 1
+        try desk.type("Я за а ты", keys: 1, using: keyboards)
+        desk.key(36, "\r")
+        XCTAssertEqual(sent, ["Я за, а ты"])
+        XCTAssertFalse(desk.session.canTakeBack)
     }
 
     func testMacRussianWordFormsInComposerAndOneStepUndo() throws {

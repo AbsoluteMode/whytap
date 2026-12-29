@@ -29,7 +29,7 @@ final class SwitchWritingTests: XCTestCase {
         return KeyboardLayout(name: base.name, table: table, compositions: [])
     }
 
-    private final class Desk {
+    final class Desk {
         let session: SwitchSession
         var text = ""
         var time = 1.0
@@ -39,9 +39,11 @@ final class SwitchWritingTests: XCTestCase {
         private var feedback = TypeHelperFeedback()
         var statuses: [LayoutSwitchIslandStatus] = []
 
-        init(_ active: Int, typos: Bool = true, punctuation: Bool = true, language: String = "ru") {
+        init(_ active: Int, typos: Bool = true, punctuation: Bool = true, language: String = "ru",
+             predictor: WritingPredictor? = nil) {
             let core = LayoutSwitcher(layouts: layouts, models: SwitchSessionTests.models, active: active,
                                       nativeLanguage: language)
+            core.writingPredictor = predictor
             session = SwitchSession(switcher: core)
             session.writing = LayoutWriting(typos: typos, punctuation: punctuation)
         }

@@ -472,6 +472,9 @@ final class LayoutSwitchController: ObservableObject {
         let readings = singleLanguage == "ru" ? [models[1], models[1]] : models
         let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: readings, active: active ?? 0,
                                       nativeLanguage: pair[1].language)
+        if tap is SwitchKeyTap, defaults === UserDefaults.standard {
+            switcher.writingPredictor = LocalWritingPredictor()
+        }
         let session = SwitchSession(switcher: switcher, hasSecondLayout: canSwitch)
         session.automaticLayout = corrections.contains(.layout)
         session.writing = corrections.writing

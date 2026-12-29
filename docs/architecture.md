@@ -1237,7 +1237,7 @@ Meeting Notes:
   on the first speech check; fires only when a recognised meeting app writes
   the mic)
        -> EdgeMeetingPrompt shows Take notes and Skip below a centered title.
-          The fill behind the title recedes over 20 seconds.
+          The water level behind the title falls over 20 seconds.
           MeetingPillPanel accepts pointer movement without becoming key.
           The panel and the SwiftUI prompt share EdgeMeetingRibbon sizing.
        -> MeetingRecorder (mic + system audio, 16 kHz PCM16).
@@ -2077,8 +2077,9 @@ Edge placement:
   approvals awaiting a decision.
   EdgeMeetingPrompt uses the suggestion deadline for the fill behind
   the centered title and exposes the remaining time to VoiceOver.
-  EdgeMeetingFill slides once to that deadline or follows the one-second
-  ticks with Reduce Motion.
+  EdgeMeetingFill animates EdgeMeetingWater once to that deadline.
+  Both waves and the reflection follow the same progress value. Reduce
+  Motion fixes the wave phase and updates the level once per second.
   EdgeMeetingRibbon measures the heading and the row of choices below it
   for the selected screen. The view, nonactivating panel and popup
   coordinator share those bounds. MeetingPillView checks

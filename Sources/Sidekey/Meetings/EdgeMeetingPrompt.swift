@@ -128,6 +128,7 @@ struct EdgeMeetingPrompt: View {
             }
             .lineLimit(1)
             .minimumScaleFactor(0.95)
+            .shadow(color: Color(red: 0.02, green: 0.035, blue: 0.12).opacity(0.26), radius: 1.5, y: 0.4)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)
             .frame(height: EdgeMeetingRibbon.headingHeight)
@@ -175,8 +176,8 @@ struct EdgeMeetingPrompt: View {
     }
 }
 
-/// Slide a full-size tint under the label. Its moving end stays round even
-/// in the last second. Reduce Motion uses the discrete progress directly.
+/// Drive just the water with one linear animation to the original deadline.
+/// Reduce Motion uses the accessible countdown's discrete steps instead.
 private struct EdgeMeetingFill: View {
     let side: IslandPosition
     let progress: Double
@@ -185,20 +186,14 @@ private struct EdgeMeetingFill: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: EdgeMeetingRibbon.headingHeight / 2, style: .continuous)
-        GeometryReader { proxy in
-            shape
-                .fill(LinearGradient(colors: [Color(red: 0.095, green: 0.49, blue: 0.95).opacity(0.43),
-                                              Color(red: 0.46, green: 0.38, blue: 0.96).opacity(0.5)],
-                                     startPoint: .top, endPoint: .bottomTrailing))
-                .offset(x: proxy.size.width * ((draining ? 0 : progress) - 1))
-        }
-        .scaleEffect(x: side == .left ? 1 : -1, y: 1)
-        .clipShape(shape.inset(by: 0.6))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear {
-            guard let animateUntil else { return }
-            withAnimation(.linear(duration: max(0, animateUntil.timeIntervalSinceNow))) { draining = true }
-        }
+        EdgeMeetingWater(progress: draining ? 0 : progress, reduced: animateUntil == nil)
+            .scaleEffect(x: side == .left ? 1 : -1, y: 1)
+            .clipShape(shape.inset(by: 0.6))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                guard let animateUntil else { return }
+                withAnimation(.linear(duration: max(0, animateUntil.timeIntervalSinceNow))) { draining = true }
+            }
     }
 }

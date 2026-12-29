@@ -35,12 +35,11 @@ its connection and retry. Selection belongs to the display where it starts. The 
 outside the crop where space permits, flips above a bottom-edge crop and is
 never included in the image.
 
-The main toolbar exposes Arrow, Shape, Pen, Text, **Redact**, Numbered steps, **Scroll**,
-**Copy text**, Undo, Redo, **Pin**, **Download**, **Copy & exit ↩**, and Cancel. There is no More
-menu or separate Select/crop control. Drag to select a smaller region.
-Copy & exit shows Return in a separate centered keycap within the same button.
-Download is the downward arrow. On narrower
-displays the toolbar wraps onto more rows.
+The main toolbar uses icons for every command. After the four arrow shortcuts
+come Arrow, Shape, Pen, Text, **Redact** (filled rectangle), Numbered steps,
+**Scroll** (four arrows), **Copy text**, Undo, Redo, **Pin**, **Download**,
+**Copy & exit** (two pages next to the Return keycap) and Cancel.
+Drag to select a smaller region. The toolbar wraps on narrow displays.
 
 Hover over any toolbar button or tool setting to see what it does and its key,
 for example **Copy text — recognize the text in the selection, copy it and
@@ -109,10 +108,12 @@ the session. A capture error returns to the original selection.
 
 ## Keep a reference on screen
 
-Select the instructions you want to follow, then click **Pin** next to Download.
+Select the instructions you want to follow, then click the pushpin next to Download.
 Shot closes the editor and keeps the edited selection above your other windows
-as you switch apps or desktops. Drag the image out of the way, resize it from
-an edge, or scroll through a stitched capture. Use the window’s close button
+as you switch apps or desktops. Drag the image to move it. Move the pointer to
+an edge or corner until a short grip appears, then drag to resize. A regular
+image keeps its proportions. A stitched capture stays at its original scale
+so you can scroll through the instructions. Use the window’s close button
 when you finish. Pin leaves your clipboard alone and saves no file. Closing
 the window or quitting Whytap discards that pin.
 

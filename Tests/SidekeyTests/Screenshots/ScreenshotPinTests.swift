@@ -39,7 +39,7 @@ final class ScreenshotPinTests: XCTestCase {
         canvas.onBlur?(crop.insetBy(dx: crop.width / 4, dy: crop.height / 4), .entireArea)
         let bar = try XCTUnwrap(editor.childWindows?.compactMap { $0.contentView as? ScreenshotToolbar }.first)
         let button = try XCTUnwrap(bar.focusableControls.first { $0.identifier?.rawValue == "command.pin" } as? ScreenshotToolbarButton)
-        XCTAssertEqual(button.title, "Pin")
+        XCTAssertTrue(button.title.isEmpty)
         XCTAssertNotNil(button.image)
         XCTAssertEqual(button.accessibilityLabel(), "Pin")
         XCTAssertNotNil(bar.arrowCluster.buttons[.up]?.menu?.item(withTitle: "Pin"))
@@ -125,6 +125,135 @@ final class ScreenshotPinTests: XCTestCase {
         XCTAssertEqual(scroll.documentVisibleRect.minX, 0)
         document.scroll(.zero)
         XCTAssertEqual(scroll.documentVisibleRect.minY, 0)
+    }
+
+    private func send(_ type: NSEvent.EventType, to pin: ScreenshotPinPanel, at location: CGPoint) throws {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: pin.convertPoint(fromScreen: location),
+            modifierFlags: [], timestamp: 1, windowNumber: pin.windowNumber, context: nil,
+            eventNumber: 1, clickCount: 1, pressure: 1))
+        pin.sendEvent(event)
+    }
+
+    func testPinResizesFromAllEdgesAndCornersWithoutTakingFocus() throws {
+        _ = NSApplication.shared
+        let screen = CGRect(x: -21000, y: -21000, width: 1200, height: 800)
+        let pin = ScreenshotPinPanel(image: try fixture(), selection: CGRect(x: -20600, y: -20500, width: 400, height: 200),
+                                     screen: screen, longCapture: false)
+        defer { pin.close() }
+        var cursor: NSCursor?
+        pin.setCursor = { cursor = $0 }
+        let hint = try XCTUnwrap(pin.contentView?.subviews.compactMap { $0 as? PanelResizeHint }.first)
+        let original = pin.frame
+        let image = pin.contentRect(forFrameRect: original)
+        let cases: [(PanelResizeHandle, CGFloat, CGFloat)] = [
+            (.left, -1, 0), (.right, 1, 0), (.bottom, 0, -1), (.top, 0, 1),
+            ([.left, .bottom], -1, -1), ([.right, .bottom], 1, -1),
+            ([.left, .top], -1, 1), ([.right, .top], 1, 1)
+        ]
+        for (handle, x, y) in cases {
+            pin.setFrame(original, display: false)
+            let edge = CGPoint(x: image.midX + x * 192, y: image.midY + y * 92)
+            let center = CGPoint(x: image.midX, y: image.midY)
+            try send(.mouseMoved, to: pin, at: edge)
+            XCTAssertEqual(hint.handle, handle)
+            XCTAssertEqual(cursor, handle.cursor)
+            XCTAssertFalse(hint.pressed)
+            XCTAssertNil(hint.hitTest(hint.convert(pin.convertPoint(fromScreen: edge), from: nil)))
+            try send(.leftMouseDown, to: pin, at: edge)
+            XCTAssertTrue(hint.pressed)
+            for offset: CGFloat in [-20, 40] {
+                let target = CGPoint(x: edge.x + x * offset, y: edge.y + y * offset / 2)
+                try send(.leftMouseDragged, to: pin, at: target)
+                let result = pin.contentRect(forFrameRect: pin.frame)
+                XCTAssertEqual(result.width, image.width + offset, accuracy: 1)
+                XCTAssertEqual(result.height, image.height + offset / 2, accuracy: 1)
+                XCTAssertEqual(result.midX, image.midX + x * offset / 2, accuracy: 1)
+                XCTAssertEqual(result.midY, image.midY + y * offset / 4, accuracy: 1)
+                XCTAssertEqual(hint.bounds.size, result.size)
+            }
+            try send(.leftMouseUp, to: pin, at: edge)
+            XCTAssertFalse(hint.pressed)
+            XCTAssertEqual(pin.frame, original)
+            try send(.mouseMoved, to: pin, at: center)
+            XCTAssertNil(hint.handle)
+            XCTAssertFalse(pin.isKeyWindow || pin.isVisible)
+        }
+        try send(.mouseMoved, to: pin, at: CGPoint(x: image.midX, y: image.maxY + 8))
+        XCTAssertNil(hint.handle)
+
+        let right = CGPoint(x: image.maxX - 8, y: image.midY)
+        try send(.leftMouseDown, to: pin, at: right)
+        try send(.leftMouseDragged, to: pin, at: CGPoint(x: image.minX - 100, y: image.midY))
+        XCTAssertEqual(hint.bounds.size, CGSize(width: 96, height: 48))
+        try send(.leftMouseDragged, to: pin, at: CGPoint(x: screen.maxX + 300, y: image.midY))
+        XCTAssertEqual(pin.frame.maxX, screen.maxX, accuracy: 1)
+        XCTAssertTrue(screen.contains(pin.frame))
+        try send(.leftMouseUp, to: pin, at: right)
+        XCTAssertEqual(pin.frame, original)
+    }
+
+    func testWhiteDocumentShowsOnlyTheHoveredGrip() throws {
+        _ = NSApplication.shared
+        let screen = CGRect(x: -21000, y: -21000, width: 1200, height: 800)
+        let pin = ScreenshotPinPanel(image: try fixture(), selection: CGRect(x: -20600, y: -20500, width: 400, height: 200),
+                                     screen: screen, longCapture: false)
+        defer { pin.close() }
+        pin.setCursor = { _ in }
+        let view = try XCTUnwrap(pin.contentView)
+        func render(at point: CGPoint) throws -> NSBitmapImageRep {
+            try send(.mouseMoved, to: pin, at: pin.convertPoint(toScreen: point))
+            view.layoutSubtreeIfNeeded()
+            view.displayIfNeeded()
+            CATransaction.flush()
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 200,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+            try XCTUnwrap(view.layer).render(in: context.cgContext)
+            return bitmap
+        }
+        func hasInk(_ image: NSBitmapImageRep, near x: Int) -> Bool {
+            (x..<(x + 14)).contains { (image.colorAt(x: $0, y: 100)?.redComponent ?? 1) < 0.9 }
+        }
+        let edge = try render(at: CGPoint(x: 5, y: 100))
+        XCTAssertTrue(hasInk(edge, near: 0))
+        XCTAssertFalse(hasInk(edge, near: 386))
+        let center = try render(at: CGPoint(x: 200, y: 100))
+        XCTAssertFalse(hasInk(center, near: 0))
+        XCTAssertFalse(hasInk(center, near: 386))
+    }
+
+    func testPinGripStaysOnViewportWhileInstructionScrollsAndResizes() throws {
+        _ = NSApplication.shared
+        let screen = CGRect(x: -21000, y: -21000, width: 1200, height: 800)
+        let selection = CGRect(x: -20700, y: -21800, width: 400, height: 1700)
+        let pin = ScreenshotPinPanel(image: try fixture(), selection: selection, screen: screen, longCapture: true)
+        defer { pin.close() }
+        pin.setCursor = { _ in }
+        let scroll = try XCTUnwrap(pin.contentView as? NSScrollView)
+        let hint = try XCTUnwrap(scroll.subviews.compactMap { $0 as? PanelResizeHint }.first)
+        let document = try XCTUnwrap(scroll.documentView)
+        document.scroll(CGPoint(x: 0, y: 400))
+        let original = pin.frame
+        let edge = CGPoint(x: original.minX + 6, y: original.minY + 8)
+        try send(.mouseMoved, to: pin, at: edge)
+        XCTAssertEqual(hint.handle, [.left, .bottom])
+        try send(.leftMouseDown, to: pin, at: edge)
+        try send(.leftMouseUp, to: pin, at: CGPoint(x: edge.x + 40, y: edge.y + 90))
+        XCTAssertEqual(pin.frame, CGRect(x: original.minX + 40, y: original.minY + 90,
+                                          width: original.width - 40, height: original.height - 90))
+        XCTAssertEqual(hint.frame, scroll.bounds)
+        XCTAssertFalse(hint.pressed)
+        XCTAssertEqual(document.frame.size, selection.size)
+        document.scroll(.zero)
+        XCTAssertEqual(scroll.documentVisibleRect.minY, 0)
+        scroll.autohidesScrollers = false
+        scroll.scrollerStyle = .legacy
+        scroll.tile()
+        let bar = try XCTUnwrap(scroll.verticalScroller)
+        let thumb = bar.convert(CGPoint(x: bar.bounds.midX, y: bar.bounds.midY), to: nil)
+        try send(.mouseMoved, to: pin, at: pin.convertPoint(toScreen: thumb))
+        XCTAssertNil(hint.handle, "A visible scrollbar must remain draggable")
     }
 
     func testPlainRetinaPinUsesPointSizeAndReleasesOriginalDisplay() throws {

@@ -122,7 +122,7 @@ enum HotkeyHintStyle {
 /// the Dynamic Island Hover-slot hints use `.keycaps` (per-cap mini chips).
 ///
 /// Single source of truth across the app's UI surfaces — response panel
-/// close row, Help window rows, floating keybindings hint, Hover-slot hints.
+/// close row, floating keybindings hint, Hover-slot hints.
 /// Spacing, font, and chip style live here; callers only pick the strings.
 ///
 /// Layout: `[chip: label + keycap + keycap ...]` horizontally with
@@ -134,8 +134,7 @@ enum HotkeyHintStyle {
 struct HotkeyHintView: View {
     /// Optional small descriptor sitting to the left of the keycaps
     /// (e.g. "Quit", "Help"). Pass `nil` when the calling context
-    /// already carries the descriptor (e.g. the Help window's row
-    /// title column).
+    /// already carries the descriptor, such as a labeled row.
     let label: String?
     /// One keycap per element. The order is rendered left-to-right
     /// exactly as supplied. Each element may be plain text (letter,

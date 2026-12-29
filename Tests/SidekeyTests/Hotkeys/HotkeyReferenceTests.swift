@@ -3,22 +3,9 @@ import XCTest
 @testable import Sidekey
 
 @MainActor
-final class HelpWindowControllerTests: XCTestCase {
-    func testInstantiatesWithoutCrashing() {
-        let controller = HelpWindowController()
-
-        XCTAssertNotNil(controller.window)
-    }
-
-    func testLearningCenterPointsAtTheProjectReadme() {
-        XCTAssertEqual(
-            HelpWindowContent.learningCenterURL.absoluteString,
-            BuildConfig.landingURL.appendingPathComponent("blob/main/README.md").absoluteString
-        )
-    }
-
+final class HotkeyReferenceTests: XCTestCase {
     func testDisconnectedHelpRowsOmitAgentShortcuts() {
-        let rows = HelpWindowContent.hotkeyRows(
+        let rows = HotkeyReference.hotkeyRows(
             for: .defaults,
             includeAgent: false
         )
@@ -28,13 +15,13 @@ final class HelpWindowControllerTests: XCTestCase {
     }
 
     func testConnectionShortcutsUseBareLettersEvenWithAgentDisconnected() {
-        let rows = HelpWindowContent.hotkeyRows(for: .defaults, includeAgent: false)
+        let rows = HotkeyReference.hotkeyRows(for: .defaults, includeAgent: false)
         XCTAssertEqual(rows.first { $0.title == "Connection — allow" }?.contents, [.text("Y")])
         XCTAssertEqual(rows.first { $0.title == "Connection — decline" }?.contents, [.text("N")])
     }
 
     func testHelpTellsThatAnAudioFileDroppedOnTheIslandBecomesAMeeting() {
-        let row = HelpWindowContent.hotkeyRows.first { $0.title == "Meeting from a file" }
+        let row = HotkeyReference.hotkeyRows.first { $0.title == "Meeting from a file" }
 
         XCTAssertEqual(
             row?.detail, "Drag an audio or video file to the island: Transcribe makes its transcript, Note also writes the notes."
@@ -45,18 +32,18 @@ final class HelpWindowControllerTests: XCTestCase {
     }
 
     func testHelpDoesNotAdvertiseOptionVForHistory() {
-        let rows = HelpWindowContent.hotkeyRows
+        let rows = HotkeyReference.hotkeyRows
         XCTAssertFalse(rows.contains { $0.contents == [.text(HotkeyGlyph.option), .text("V")] })
         XCTAssertEqual(rows.first { $0.title == "History — select" }?.contents,
                        [.text(HotkeyGlyph.command), HistoryNavigationHints.enter])
         XCTAssertEqual(rows.first { $0.title == "History — paste" }?.contents, [HistoryNavigationHints.enter])
     }
 
-    func testHelpWindowDocumentsEscapeCloseHotkey() {
+    func testReferenceDocumentsEscapeCloseHotkey() {
         // Guaranteed-Esc close: the agent answer window registers a fixed
         // scoped Escape interceptor while it is up, so Escape must be discoverable
         // as a canonical Help row alongside the ⌥Q close.
-        let rows = HelpWindowContent.hotkeyRows
+        let rows = HotkeyReference.hotkeyRows
 
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Close",
@@ -67,8 +54,8 @@ final class HelpWindowControllerTests: XCTestCase {
         )))
     }
 
-    func testHelpWindowRowsReflectHotkeyConfiguration() {
-        let rows = HelpWindowContent.hotkeyRows(for: HotkeyConfiguration(
+    func testReferenceRowsReflectHotkeyConfiguration() {
+        let rows = HotkeyReference.hotkeyRows(for: HotkeyConfiguration(
             agentGestureKey: .rightOption,
             dropVoiceTapCombo: .optionPeriod,
             agentCloseCombo: .optionD,
@@ -147,11 +134,11 @@ final class HelpWindowControllerTests: XCTestCase {
         )))
     }
 
-    func testHelpWindowDocumentsGoogleRows() {
+    func testReferenceDocumentsGoogleRows() {
         // Google — text: R-Option tap opens the search field.
         // Google — voice: R-Option hold (default) speaks a search query.
         // Both rows must appear in the default configuration.
-        let rows = HelpWindowContent.hotkeyRows
+        let rows = HotkeyReference.hotkeyRows
 
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Google — text",

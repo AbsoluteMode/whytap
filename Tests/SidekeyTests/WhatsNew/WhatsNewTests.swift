@@ -381,7 +381,7 @@ final class WhatsNewTests: XCTestCase {
             return own + view.subviews.reduce(0) { $0 + cursorViews(in: $1) }
         }
         func links(_ presenter: WhatsNewPresenter?) -> Int {
-            let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current, whatsNew: presenter, openHelp: {}))
+            let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current, whatsNew: presenter))
             host.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             host.layoutSubtreeIfNeeded()

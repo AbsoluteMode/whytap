@@ -75,11 +75,6 @@ struct IslandActions {
     var openHelpCenter: () -> Void = {}
     /// Open Settings on its default tab.
     var openSettings: () -> Void
-    /// Open the Help / Hotkeys window
-    /// (`HelpWindowController` — same surface the `⌥?` hotkey opens).
-    /// Wired from the hover panel's `Hotkeys` tile so users without
-    /// the hotkey can still reach the cheatsheet.
-    var openHelp: () -> Void
     /// Open Settings with the Hotkeys tab selected.
     var openHotkeys: () -> Void
     /// Quit the app completely. Mirrors the status menu's Quit item.
@@ -142,7 +137,6 @@ struct IslandActions {
         openUsefulLinks: {},
         openMeetings: {},
         openSettings: {},
-        openHelp: {},
         openHotkeys: {},
         quitApplication: {},
         stopMeetingRecording: {},

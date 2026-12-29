@@ -25,7 +25,7 @@ final class SettingsProjectFooterTests: XCTestCase {
                                           downloadAction: {}, installAction: {})
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
                               styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current, updateController: controller, openHelp: {}))
+        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current, updateController: controller))
         window.contentView = host
         defer { window.contentView = nil }
 
@@ -61,11 +61,9 @@ final class SettingsProjectFooterTests: XCTestCase {
     /// wide enough for their whole labels (a row of three truncated "Whytap"
     /// and "GitHub"). Set WHYTAP_FOOTER_SNAPSHOT to a path to also write a PNG.
     func test_linksAreStackedVerticallyWithFullLabels() throws {
-        let selection = SettingsWindowSelection(selectedTab: .other)
-        selection.query = "microphone"
-        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current) {
-            selection.visit(.help)
-        }
+        var opened: [URL] = []
+        let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current)
+            .environment(\.openURL, OpenURLAction { opened.append($0); return .handled })
             .frame(width: 200).background(Color(nsColor: .windowBackgroundColor)))
         host.frame = NSRect(x: 0, y: 0, width: 200, height: 160)
         let window = NSWindow(contentRect: host.frame.offsetBy(dx: -20_000, dy: -20_000),
@@ -95,7 +93,7 @@ final class SettingsProjectFooterTests: XCTestCase {
         }
 
         // Window coordinates run bottom-up. The right edge of the last row
-        // must open the built-in Help page as well as its icon and label.
+        // must open the online Help Center as well as its icon and label.
         let help = try XCTUnwrap(rows.last)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
@@ -104,8 +102,7 @@ final class SettingsProjectFooterTests: XCTestCase {
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
-        XCTAssertEqual(selection.page, .help)
-        XCTAssertTrue(selection.query.isEmpty)
+        XCTAssertEqual(opened, [BuildConfig.helpCenterURL])
         XCTAssertFalse(window.isKeyWindow)
 
         if let path = ProcessInfo.processInfo.environment["WHYTAP_FOOTER_SNAPSHOT"],

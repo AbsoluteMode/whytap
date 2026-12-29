@@ -104,10 +104,10 @@ final class OpenEdgeHotkeyTests: XCTestCase {
         let preferences = HotkeyPreferences(defaults: defaults)
         var config = preferences.configuration
         XCTAssertNil(config.openEdgeShortcut)
-        XCTAssertFalse(HelpWindowContent.hotkeyRows(for: config).contains { $0.title == "Open Edge" })
+        XCTAssertFalse(HotkeyReference.hotkeyRows(for: config).contains { $0.title == "Open Edge" })
         config.openEdgeShortcut = .combo(.optionD)
         try preferences.apply(config)
-        let help = try XCTUnwrap(HelpWindowContent.hotkeyRows(for: config, includeAgent: false)
+        let help = try XCTUnwrap(HotkeyReference.hotkeyRows(for: config, includeAgent: false)
             .first { $0.title == "Open Edge" })
         XCTAssertEqual(help.contents, HotkeyShortcut.combo(.optionD).contents)
         XCTAssertEqual(HotkeyPreferences(defaults: defaults).configuration.openEdgeShortcut, config.openEdgeShortcut)

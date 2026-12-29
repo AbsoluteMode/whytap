@@ -70,6 +70,9 @@ struct SettingsSearchResults: View {
                 HStack(spacing: 9) {
                     Image(systemName: item.symbol).frame(width: 17).accessibilityHidden(true)
                     Text(item.title).fixedSize(horizontal: false, vertical: true)
+                    if item == .help {
+                        Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                    }
                 }
                 .font(.system(size: 13, weight: .medium))
                 .multilineTextAlignment(.leading)
@@ -81,7 +84,7 @@ struct SettingsSearchResults: View {
             }
             .buttonStyle(SettingsSidebarButtonStyle(focused: focus == item))
             .focused($focus, equals: item)
-            .accessibilityHint("Open settings")
+            .accessibilityHint(item == .help ? "Opens the Whytap Help Center in your browser" : "Open settings")
         }
     }
 }
@@ -124,60 +127,5 @@ struct SettingsLink: View {
         }
         .buttonStyle(MacButtonInteractionStyle(focused: focused, cornerRadius: 8))
         .focused($focused)
-    }
-}
-
-struct SettingsHelp: View {
-    @FocusState private var guideFocused: Bool
-    @ObservedObject var selection: SettingsWindowSelection
-    let snapshot: FeatureSetupSnapshot
-
-    var body: some View {
-        let issues = OverviewSection.pages.filter { $0.overviewIssue(in: snapshot) != nil }
-        FeatureScreenScaffold {
-            Text("Help").font(.system(size: 26, weight: .bold, design: .rounded))
-                .foregroundStyle(MacSettingsTheme.text).accessibilityAddTraits(.isHeader)
-            if !issues.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    MacGroupTitle(title: "Needs attention")
-                    MacCard {
-                        ForEach(issues, id: \.self) { item in
-                            if item != issues.first { MacRowSeparator() }
-                            SettingsLink(title: item.title, symbol: item.symbol,
-                                         detail: item.problems(in: snapshot).first?.reason) {
-                                selection.follow(item)
-                            }
-                        }
-                    }
-                }
-            }
-            MacCard {
-                SettingsLink(title: "I can’t dictate", symbol: "mic", detail: "Check the speech model, microphone and shortcut.") {
-                    selection.follow(.feature(.drop))
-                }
-                MacRowSeparator()
-                SettingsLink(title: "Find or move an Edge tool", symbol: "square.grid.2x2") {
-                    selection.follow(.feature(.hover))
-                }
-                MacRowSeparator()
-                SettingsLink(title: "I can’t record a meeting", symbol: "record.circle") {
-                    selection.follow(.feature(.meetings))
-                }
-                MacRowSeparator()
-                SettingsLink(title: "Choose a provider", symbol: "key.horizontal") {
-                    selection.follow(.models(.hints))
-                }
-            }
-            Link(destination: BuildConfig.helpCenterURL) {
-                Label("Online help", systemImage: "arrow.up.right.square")
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(MacButtonInteractionStyle(focused: guideFocused))
-            .focused($guideFocused)
-            .help(BuildConfig.helpCenterURL.absoluteString)
-            .accessibilityHint("Opens the Whytap help center in your browser")
-        }
     }
 }

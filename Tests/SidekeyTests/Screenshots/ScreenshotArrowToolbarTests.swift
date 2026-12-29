@@ -67,7 +67,7 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
         menu.selectItem(withTitle: "Text and numbers")
         XCTAssertTrue(menu.sendAction(menu.action, to: menu.target))
         XCTAssertEqual(canvas.blurMode, .textAndNumbers)
-        XCTAssertTrue(HelpWindowContent.hotkeyRows.contains { $0.title == "Screenshot — Redact" && $0.contents == [.text("B")] })
+        XCTAssertTrue(HotkeyReference.hotkeyRows.contains { $0.title == "Screenshot — Redact" && $0.contents == [.text("B")] })
     }
 
     func testScrollRequiresAnUneditedSelectionAndReturnsAfterUndo() throws {

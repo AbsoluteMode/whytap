@@ -98,7 +98,7 @@ the installed app before testing a dev build. Release and fork details:
   logs, argv or files; each feature's audio or text goes only to the provider
   its user chose; nothing switches provider or model on its own.
 - After a change, update the matching document (architecture and hotkeys:
-  `docs/architecture.md`, `docs/hotkey.md` and the Help window; release flow:
+  `docs/architecture.md`, `docs/hotkey.md` and `HotkeyReference.swift`; release flow:
   `docs/build-and-release.md`; reasoning not visible in code: a dated decision
   plus a `// WHY:` anchor; product behavior: `docs/SPEC.md`) and mark the PR
   `[docs: na]` or `[docs: <path>]`.

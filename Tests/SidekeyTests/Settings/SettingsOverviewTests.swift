@@ -26,6 +26,23 @@ final class SettingsOverviewTests: XCTestCase {
         }
     }
 
+    func testHelpOpensBrowserWithoutReplacingSearchOrBackPath() throws {
+        var opened: [URL] = []
+        let selection = SettingsWindowSelection { opened.append($0) }
+        selection.visit(.feature(.hover))
+        selection.follow(.edgeShortcuts)
+        selection.query = "помощь"
+        let match = try XCTUnwrap(SettingsPage.results(selection.query).first)
+        XCTAssertEqual(match, .help)
+        selection.visit(match)
+        selection.follow(try XCTUnwrap(SettingsPage.destination(for: .help)))
+        XCTAssertEqual(opened, [BuildConfig.helpCenterURL, BuildConfig.helpCenterURL])
+        XCTAssertEqual(selection.query, "помощь")
+        XCTAssertEqual(selection.page, .edgeShortcuts)
+        selection.returnToParent()
+        XCTAssertEqual(selection.page, .feature(.hover))
+    }
+
     func testSearchAndNestedBackNavigationDoNotRunActions() {
         XCTAssertTrue(SettingsPage.results("   ").isEmpty)
         XCTAssertEqual(SettingsPage.results("OUTPUT language").first, .outputLanguage)
@@ -184,7 +201,7 @@ final class SettingsOverviewTests: XCTestCase {
         XCTAssertEqual(fixture.environment.replacements.add(.init(heard: "why tap", wanted: "Whytap")), .added)
         let pages: [SettingsPage] = [.tab(.features)] + OverviewSection.pages + [
             .words, .outputLanguage, .edgeShortcuts, .tab(.other), .tab(.hotkeys), .tab(.permissions),
-            .tab(.apiAndModels), .models(.keys), .help
+            .tab(.apiAndModels), .models(.keys)
         ]
         for page in pages {
             let selection = SettingsWindowSelection(selectedTab: .features)

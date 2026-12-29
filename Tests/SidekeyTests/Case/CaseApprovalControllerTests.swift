@@ -1336,7 +1336,7 @@ final class CaseApprovalControllerTests: XCTestCase {
     }
 
     func test_help_lists_the_approval_keys() {
-        let rows = HelpWindowContent.hotkeyRows(for: .defaults)
+        let rows = HotkeyReference.hotkeyRows(for: .defaults)
         func caps(_ title: String) -> [KeycapContent]? { rows.first { $0.title == title }?.contents }
         XCTAssertEqual(caps("Case — allow"), [.text(HotkeyGlyph.option), .text("Y")])
         XCTAssertEqual(caps("Case — deny"), [.text(HotkeyGlyph.option), .text("N")])

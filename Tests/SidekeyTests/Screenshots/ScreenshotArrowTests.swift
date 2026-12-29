@@ -47,7 +47,7 @@ final class ScreenshotArrowTests: XCTestCase {
         let backup = try ConfigBackupRegistry.capture(defaults)
         XCTAssertNotNil(backup[HotkeyPreferences.screenshotArrowsDefaultsKey])
         try ConfigBackupRegistry.validate(backup)
-        XCTAssertTrue(HelpWindowContent.hotkeyRows(for: restored.configuration).contains {
+        XCTAssertTrue(HotkeyReference.hotkeyRows(for: restored.configuration).contains {
             $0.title == "Screenshot — ↑" && $0.detail.contains("Download")
         })
         prefs.resetToDefaults()

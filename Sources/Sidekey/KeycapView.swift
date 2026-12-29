@@ -3,8 +3,7 @@ import SwiftUI
 /// Outer size tier for a keycap. Three discrete steps so a cap's whole
 /// geometry (square envelope, glyph font, corner radius) moves together
 /// instead of callers tweaking each knob independently:
-/// - `.regular` — the canonical 22pt cap used by the Help window rows and
-///   the floating Keybindings hint.
+/// - `.regular` — the canonical 22pt cap used by the floating Keybindings hint.
 /// - `.compact` — the 16pt cap used by the response-panel-internal chips
 ///   and the helper under the orb.
 /// - `.tiny` — the ~half-of-compact 9pt cap used by the Dynamic Island
@@ -31,7 +30,7 @@ enum KeycapChrome: Equatable {
 /// Compact keycap-style label for a single keyboard key. Internal
 /// building block of `HotkeyHintView`, which is the public composition
 /// point for hotkey hints across Pill UI surfaces (response panel
-/// close row), the floating keybindings hint, and the Help window.
+/// close row) and the floating keybindings hint.
 ///
 /// Visual: small rounded rectangle (7pt corner radius), thin border,
 /// monospaced label. Background uses `.regularMaterial` so the cap reads

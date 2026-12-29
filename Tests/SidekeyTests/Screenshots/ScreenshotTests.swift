@@ -370,7 +370,7 @@ final class ScreenshotTests: XCTestCase {
         canvas.keyDown(with: enter)
         XCTAssertTrue(canvas.selection.isEmpty); XCTAssertEqual(copiesWithoutSelection, 0)
         XCTAssertTrue(canvas.message.isEmpty, "The passive instruction banner is removed")
-        XCTAssertTrue(HelpWindowContent.hotkeyRows.contains { $0.title == "Screenshot — copy and close" && $0.detail.contains("twice") })
+        XCTAssertTrue(HotkeyReference.hotkeyRows.contains { $0.title == "Screenshot — copy and close" && $0.detail.contains("twice") })
         let crop = CGRect(x: 50, y: 50, width: 400, height: 200)
         canvas.selection = crop
         for entry in ScreenshotEditorKeys.tools {
@@ -379,7 +379,7 @@ final class ScreenshotTests: XCTestCase {
                                                        charactersIgnoringModifiers: entry.key, isARepeat: false, keyCode: 0))
             canvas.keyDown(with: event)
             XCTAssertEqual(canvas.tool, entry.tool)
-            XCTAssertTrue(HelpWindowContent.hotkeyRows.contains { $0.title == "Screenshot — \(entry.title)" })
+            XCTAssertTrue(HotkeyReference.hotkeyRows.contains { $0.title == "Screenshot — \(entry.title)" })
         }
         canvas.selectTool(.arrow)
         for key in ["v", "m"] {
@@ -389,7 +389,7 @@ final class ScreenshotTests: XCTestCase {
             canvas.keyDown(with: event)
             XCTAssertEqual(canvas.tool, .arrow, "Removed shortcuts must not select hidden tools")
         }
-        XCTAssertFalse(HelpWindowContent.hotkeyRows.contains { ["Screenshot — Select & crop", "Screenshot — Highlighter"].contains($0.title) })
+        XCTAssertFalse(HotkeyReference.hotkeyRows.contains { ["Screenshot — Select & crop", "Screenshot — Highlighter"].contains($0.title) })
         var copyRequests = 0
         canvas.onCommand = { command in if case .copy = command { copyRequests += 1 } }
         let copy = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,

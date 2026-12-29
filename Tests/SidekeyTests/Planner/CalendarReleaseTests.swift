@@ -115,7 +115,7 @@ final class CalendarReleaseTests: XCTestCase {
         XCTAssertTrue(WhytapLink.acceptsLinkHotkey(.calendar))
         var configuration = HotkeyConfiguration.defaults
         configuration.toolShortcuts[.calendar] = shortcut
-        XCTAssertTrue(HelpWindowContent.hotkeyRows(for: configuration, includeAgent: false)
+        XCTAssertTrue(HotkeyReference.hotkeyRows(for: configuration, includeAgent: false)
             .contains { $0.title == "Tool — Calendar" })
     }
 

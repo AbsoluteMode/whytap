@@ -1,5 +1,4 @@
-import AppKit
-import SwiftUI
+import Foundation
 
 struct HelpHotkeyRowSpec: Equatable, Identifiable {
     var id: String { title }
@@ -11,12 +10,8 @@ struct HelpHotkeyRowSpec: Equatable, Identifiable {
     let contents: [KeycapContent]
 }
 
-enum HelpWindowContent {
-    static let windowSize = CGSize(width: 520, height: 800)
-    /// The Help Center, where a user can ask a question (whytap.ai/help/).
-    static let helpCenterURL = BuildConfig.helpCenterURL
-    static let learningCenterURL = BuildConfig.landingURL.appendingPathComponent("blob/main/README.md")
-
+/// Shortcut descriptions and keycaps derived from the user's bindings.
+enum HotkeyReference {
     @MainActor
     static var hotkeyRows: [HelpHotkeyRowSpec] {
         hotkeyRows(for: .defaults)
@@ -230,7 +225,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Help",
-                detail: "Open or close this window.",
+                detail: "Open the Whytap Help Center in your browser.",
                 iconName: "questionmark.circle",
                 prefix: nil,
                 contents: [.text(HotkeyGlyph.option), .text("H")]
@@ -331,178 +326,5 @@ enum HelpWindowContent {
             HelpHotkeyRowSpec(title: "Screenshot — cancel", detail: "Cancel the current text edit or drawing, then cancel capture.", iconName: "escape", prefix: nil, contents: [.text("Esc")]),
             HelpHotkeyRowSpec(title: "Screenshot — delete annotation", detail: "Remove the selected annotation.", iconName: "delete.left", prefix: nil, contents: [.text("Delete")])
         ]
-    }
-}
-
-@MainActor
-final class HelpWindowController: NSWindowController, NSWindowDelegate {
-    init() {
-        let hosting = NSHostingController(rootView: HelpView())
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: HelpWindowContent.windowSize),
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "Whytap Hotkeys"
-        window.contentViewController = hosting
-        window.isReleasedWhenClosed = false
-        window.hidesOnDeactivate = false
-        SidekeyWindowChrome.configureHoverOverlayPolicy(window)
-
-        super.init(window: window)
-        window.delegate = self
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("HelpWindowController only supports programmatic init.")
-    }
-
-    func show() {
-        if let window {
-            NSApp.activate(ignoringOtherApps: true)
-            SidekeyWindowChrome.centerOnMainScreen(window)
-            window.orderFrontRegardless()
-            window.makeKeyAndOrderFront(nil)
-            SidekeyWindowChrome.centerOnMainScreen(window)
-        }
-    }
-}
-
-private struct HelpView: View {
-    @ObservedObject private var hotkeys: HotkeyPreferences
-    @ObservedObject private var agentProviders: AgentProviderStore
-
-    @MainActor
-    init(
-        hotkeys: HotkeyPreferences? = nil,
-        agentProviders: AgentProviderStore? = nil
-    ) {
-        self.hotkeys = hotkeys ?? .shared
-        self.agentProviders = agentProviders ?? .shared
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Help")
-                    .font(.system(size: 28, weight: .semibold))
-                Text("Shortcuts, guides, and answers for Whytap.")
-                    .font(.system(size: 13))
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Button {
-                NSWorkspace.shared.open(HelpWindowContent.learningCenterURL)
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "book.pages")
-                    Text("Open Learning Center & FAQ")
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-
-            Button {
-                NSWorkspace.shared.open(HelpWindowContent.helpCenterURL)
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "questionmark.bubble")
-                    Text("Ask a question")
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .help(HelpWindowContent.helpCenterURL.absoluteString)
-            .accessibilityHint("Opens the Whytap Help Center in your browser")
-
-            ScrollView {
-                VStack(spacing: 10) {
-                    ForEach(
-                        HelpWindowContent.hotkeyRows(
-                        for: hotkeys.configuration,
-                        includeAgent: agentProviders.activeProvider == .native
-                    )
-                    ) { row in
-                        HotkeyRow(row: row)
-                    }
-                }
-            }
-
-            Spacer()
-
-            HStack {
-                Label("Press Esc or click the close button to dismiss.", systemImage: "info.circle")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-
-                Spacer()
-            }
-        }
-        .padding(28)
-        .frame(width: HelpWindowContent.windowSize.width, height: HelpWindowContent.windowSize.height)
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-}
-
-private struct HotkeyRow: View {
-    let title: String
-    let detail: String
-    let iconName: String
-    /// Optional gesture verb that sits IN the hotkey hint cluster
-    /// ("Tap", "Hold"). The row's `title` already carries the
-    /// human-readable name on the left — `prefix` only shows when the
-    /// hotkey itself needs disambiguation between tap vs. hold of the
-    /// same modifier key.
-    let prefix: String?
-    /// Heterogeneous list of caps shown in the hint chip. Most rows pass
-    /// plain text caps (e.g. ⌥ + Q); the Useful Links rows mix a text
-    /// modifier cap with an SF Symbol chevron arrow cap to match the
-    /// macOS-native keycap aesthetic.
-    let contents: [KeycapContent]
-
-    init(row: HelpHotkeyRowSpec) {
-        self.title = row.title
-        self.detail = row.detail
-        self.iconName = row.iconName
-        self.prefix = row.prefix
-        self.contents = row.contents
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: iconName)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundColor(.secondary)
-                .frame(width: 28)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                Text(detail)
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
-            }
-
-            Spacer()
-
-            // Shared `HotkeyHintView` so every row in this window
-            // renders the keycaps with the same chip style, spacing,
-            // and VoiceOver pronunciation as the response panel close
-            // row and the floating Keybindings hint.
-            HotkeyHintView(label: prefix, contents: contents)
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

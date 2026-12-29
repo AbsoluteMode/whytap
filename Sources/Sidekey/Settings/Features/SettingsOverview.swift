@@ -125,7 +125,7 @@ enum SettingsPage: Hashable {
         case .models(.keys): return "provider api servers add key ключи"
         case .models(.costs): return "usage billing spend расходы"
         case .models(.hints): return "choosing a provider help"
-        case .help: return "troubleshooting health check помощь"
+        case .help: return "troubleshooting ask support help center помощь справка вопрос"
         default: return ""
         }
     }

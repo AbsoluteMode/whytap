@@ -37,9 +37,7 @@ struct SettingsFeaturesView: View {
         }
         let snapshot = snapshot(includeModelPickerDetails: screen != nil)
         Group {
-            if selection.detail == .help {
-                SettingsHelp(selection: selection, snapshot: snapshot)
-            } else if screen == .drop {
+            if screen == .drop {
                 DropFeatureView(snapshot: snapshot, selection: selection, models: models,
                                 permissions: permissions, environment: environment)
             } else if let feature = screen {

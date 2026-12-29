@@ -62,7 +62,9 @@ enum EdgeMeetingRibbon {
 // WHY: docs/decisions/2026-12-24-edge-panel-motion.md
 struct EdgeMeetingPrompt: View {
     let side: IslandPosition
-    let deadline: Date
+    /// The inline sample has no countdown. It must never take keyboard
+    /// focus away from Continue or dispatch an actual meeting action.
+    let deadline: Date?
     var ribbon: EdgeMeetingRibbon = .detected
     var maximumWidth: CGFloat = .infinity
     var hovered: MeetingNudgeAction?
@@ -92,7 +94,14 @@ struct EdgeMeetingPrompt: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.95)
                 .frame(height: 16)
-                EdgeMeetingCountdown(deadline: deadline, side: side, reduced: reduced)
+                if let deadline {
+                    EdgeMeetingCountdown(deadline: deadline, side: side, reduced: reduced)
+                } else {
+                    Text("Sample call")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(height: 13)
+                }
             }
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)
@@ -113,16 +122,21 @@ struct EdgeMeetingPrompt: View {
         }
         .frame(width: size.width, height: size.height)
         .accessibilityElement(children: .contain)
-        .background(MeetingNudgeKeyHandler { key in
-            switch key {
-            case .return: choose(gap == nil ? .takeNotes : .reconnect)
-            case .escape: choose(.skip)
+        .background {
+            if deadline != nil {
+                MeetingNudgeKeyHandler { key in
+                    switch key {
+                    case .return: choose(gap == nil ? .takeNotes : .reconnect)
+                    case .escape: choose(.skip)
+                    }
+                }
             }
-        })
+        }
         .modifier(EdgeSurfacePhase(side: side, progress: reduced || (entered && !leaving) ? 1 : 0))
         .allowsHitTesting(!leaving)
         .onAppear { withAnimation(reduced ? nil : EdgeSurfacePhase.arrival) { entered = true } }
         .task(id: deadline) {
+            guard let deadline else { return }
             // Moving to a different display must not buy another 20 seconds.
             do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
             catch { return }
@@ -140,7 +154,7 @@ struct EdgeMeetingPrompt: View {
                 .frame(width: width, height: EdgeMeetingRibbon.buttonHeight)
         }
         .buttonStyle(ConfirmationButtonStyle(radius: EdgeMeetingRibbon.buttonHeight / 2,
-                                             pointerInside: hovered == action))
+                                             pointerInside: deadline == nil ? nil : hovered == action))
     }
 
     private func choose(_ action: MeetingNudgeAction) {

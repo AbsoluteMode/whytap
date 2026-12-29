@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Version history and available updates stay in the sidebar.
+/// The version, project links and Help stay together below the scrolling sidebar.
 struct SettingsProjectFooter: View {
     let identity: AppBuildIdentity
     /// Nil only in previews and tests without an app delegate: no button.
@@ -9,6 +9,8 @@ struct SettingsProjectFooter: View {
     /// With releases to show, the version is a button that opens What's New.
     // WHY: .project-docs/decisions/2026-11-24-whats-new-window.md
     var whatsNew: WhatsNewPresenter?
+    var isHelpSelected = false
+    let openHelp: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -35,26 +37,26 @@ struct SettingsProjectFooter: View {
             .padding(.leading, SettingsSidebarStyle.buttonHorizontalPadding)
             .padding(.trailing, SettingsSidebarStyle.buttonHorizontalPadding - 6)
 
+            Rectangle()
+                .fill(MacSettingsTheme.sep)
+                .frame(height: 1)
+                .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding)
+                .accessibilityHidden(true)
+
+            // One link per row: three in a row truncated their labels in the
+            // narrow sidebar. WHY: .project-docs/decisions/2026-11-27-footer-links-vertical.md
+            VStack(alignment: .leading, spacing: 0) {
+                SettingsFooterLink(title: "Whytap", destination: .web(BuildConfig.websiteURL))
+                SettingsFooterLink(title: "GitHub", destination: .web(BuildConfig.landingURL), brand: "github")
+                // Help is last, as in most macOS apps and menus (owner, 2026-11-27).
+                SettingsFooterLink(title: "Help", destination: .help(selected: isHelpSelected, open: openHelp),
+                                   symbol: "questionmark.circle")
+            }
+            .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding - 6)
         }
         .font(.system(size: 11, weight: .medium))
         .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// External destinations are grouped under Help.
-struct SettingsProjectLinks: View {
-    var body: some View {
-        // One link per row: three in a row truncated their labels in the
-        // narrow sidebar. WHY: .project-docs/decisions/2026-11-27-footer-links-vertical.md
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsFooterLink(title: "Whytap", destination: BuildConfig.websiteURL)
-            SettingsFooterLink(title: "GitHub", destination: BuildConfig.landingURL, brand: "github")
-            // Help is last, as in most macOS apps and menus (owner, 2026-11-27).
-            SettingsFooterLink(title: "Help", destination: BuildConfig.helpCenterURL, symbol: "questionmark.circle")
-        }
-        .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding - 6)
-        .font(.system(size: 13, weight: .medium))
     }
 }
 
@@ -112,28 +114,43 @@ private struct SettingsFooterUpdateButton: View {
 private struct SettingsFooterLink: View {
     @Environment(\.colorScheme) private var colorScheme
     let title: String
-    let destination: URL
+    enum Destination {
+        case web(URL)
+        case help(selected: Bool, open: () -> Void)
+    }
+    let destination: Destination
     var brand: String?
     /// SF Symbol used instead of the brand mark / circle.
     var symbol: String?
 
     var body: some View {
-        Link(destination: destination) {
-            HStack(spacing: 5) {
-                icon
-                    .frame(width: 12, height: 12)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        switch destination {
+        case .web(let url):
+            Link(destination: url) { label }
+                .buttonStyle(SettingsFooterLinkStyle())
+                .help(url.absoluteString)
+                .accessibilityLabel(title)
+                .accessibilityHint("Opens \(url.absoluteString) in your browser")
+        case .help(let selected, let open):
+            Button(action: open) { label }
+                .buttonStyle(SettingsFooterLinkStyle(prominent: selected))
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityHint("Opens troubleshooting in Settings")
         }
-        .buttonStyle(SettingsFooterLinkStyle())
-        .help(destination.absoluteString)
-        .accessibilityLabel(title)
-        .accessibilityHint("Opens \(destination.absoluteString) in your browser")
+    }
+
+    private var label: some View {
+        HStack(spacing: 5) {
+            icon
+                .frame(width: 12, height: 12)
+                .accessibilityHidden(true)
+            Text(title)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -155,7 +172,7 @@ private struct SettingsFooterLink: View {
 }
 
 private struct SettingsFooterLinkStyle: ButtonStyle {
-    /// Accent text for an action that needs attention (Update / Restart).
+    /// Accent the selected page or an available update.
     var prominent = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -166,6 +183,7 @@ private struct SettingsFooterLinkStyle: ButtonStyle {
         let configuration: ButtonStyleConfiguration
         let prominent: Bool
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
         @State private var hovered = false
 
         var body: some View {
@@ -177,6 +195,13 @@ private struct SettingsFooterLinkStyle: ButtonStyle {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(pressed ? MacSettingsTheme.selection : (highlighted ? MacSettingsTheme.hover : .clear))
                 )
+                .overlay {
+                    if isEnabled && isFocused {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(MacSettingsTheme.accent, lineWidth: 1.5)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 // A disabled control (Updating…) shows no pointing hand.
                 .background { if isEnabled { SettingsFooterLinkCursor() } }

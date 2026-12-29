@@ -3647,12 +3647,11 @@ instructions and quits before permissions, provider discovery or updates.
 ApplicationInstanceCoordinator then acquires one common prod/beta/worktree lease
 before constructing AppDelegate. A second copy offers to activate the owner and
 quits without starting permissions, providers or hotkeys. Legacy binaries launched
-later cannot honor the lease. The Settings footer shows only the actual app name
-and display version (plus the Update button while an update is known, see
-Update flow), separated from the Whytap website and GitHub links by a thin rule.
-All footer text uses the same size; the links have icons, a pointing-hand cursor,
-hover/press highlights and destination tooltips. Detailed build identity stays
-in bundle metadata, outside this compact footer.
+later cannot honor the lease. The Settings footer shows the app name and
+display version alongside any available update. Below the divider, Whytap
+and GitHub open their websites. Help opens the built-in troubleshooting
+page with a link to the online guide. These rows appear once, above Quit.
+Detailed build identity stays in bundle metadata.
 WHY: .project-docs/decisions/2026-10-19-one-running-copy.md
 `--installation-check` loads the packaged executable and verifies resources
 without starting the app runtime. User guide: `docs/install.md`. Policy:

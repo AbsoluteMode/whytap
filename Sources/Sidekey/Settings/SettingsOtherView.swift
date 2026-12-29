@@ -81,15 +81,6 @@ struct SettingsOtherView: View {
                         }
                     }
                 }
-                SettingsDisclosure(title: "About Whytap") {
-                    MacCard {
-                        MacRow(title: AppBuildIdentity.current.name) {
-                            Text(AppBuildIdentity.current.version).foregroundStyle(MacSettingsTheme.text2)
-                        }
-                        MacRowSeparator()
-                        SettingsProjectLinks().padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
             }
             .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
             .padding(.horizontal, 24)

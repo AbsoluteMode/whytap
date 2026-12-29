@@ -170,22 +170,6 @@ struct SettingsWindowView: View {
                 .padding(.vertical, SettingsSidebarStyle.verticalPadding)
             }
             .frame(maxHeight: .infinity, alignment: .top)
-            Button {
-                selection.visit(.help)
-                finding = false
-            } label: {
-                Label("Help", systemImage: "questionmark.circle")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                    .foregroundStyle(selection.detail == .help ? MacSettingsTheme.accent : MacSettingsTheme.text)
-                    .padding(.horizontal, 10)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(MacButtonInteractionStyle(focused: focusedSidebarControl == "help"))
-            .focused($focusedSidebarControl, equals: "help")
-            .padding(.horizontal, 10)
-            .padding(.bottom, 5)
-
             // Pinned project footer and Quit row stay visible even when the settings
             // tab list grows beyond the available window height.
             Rectangle()
@@ -195,7 +179,10 @@ struct SettingsWindowView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 SettingsProjectFooter(identity: .current, updateController: AppState.shared.updateController,
-                                      whatsNew: .shared)
+                                      whatsNew: .shared, isHelpSelected: selection.detail == .help) {
+                    selection.visit(.help)
+                    finding = false
+                }
                 quitRow
             }
                 .padding(.horizontal, SettingsSidebarStyle.horizontalPadding)

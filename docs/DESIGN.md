@@ -1280,8 +1280,9 @@ installed app. Older-macOS fallback needs device acceptance.
 ## Settings navigation
 
 The 220 pt sidebar starts with **Find a setting** (⌘F), then Overview,
-Shortcuts, General, Models & keys and Permissions. Help, the installed
-version and Quit stay in the footer. Keep Overview visible at 960 × 560 pt.
+Shortcuts, General, Models & keys and Permissions. Pin the version, Whytap,
+GitHub, Help and Quit in that order below the list. Help opens troubleshooting
+with a link to online help. Keep Overview visible at 960 × 560 pt.
 Use the same title in search results, the destination and the Back button.
 Preserve existing links and the previous page when following a setup link.
 

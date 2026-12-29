@@ -388,15 +388,15 @@ final class WhatsNewTests: XCTestCase {
             return own + view.subviews.reduce(0) { $0 + cursorViews(in: $1) }
         }
         func links(_ presenter: WhatsNewPresenter?) -> Int {
-            let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current, whatsNew: presenter))
+            let host = NSHostingView(rootView: SettingsProjectFooter(identity: .current, whatsNew: presenter, openHelp: {}))
             host.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             host.layoutSubtreeIfNeeded()
             return cursorViews(in: host)
         }
-        XCTAssertEqual(links(nil), 0, "External links live in Help")
-        XCTAssertEqual(links(WhatsNewPresenter(catalog: .empty, currentVersion: "2.2.28")), 0, "no notes: plain text")
-        XCTAssertEqual(links(WhatsNewPresenter(catalog: catalog, currentVersion: "2.2.28")), 1, "the version opens the list")
+        XCTAssertEqual(links(nil), 3, "the Whytap, GitHub and Help links")
+        XCTAssertEqual(links(WhatsNewPresenter(catalog: .empty, currentVersion: "2.2.28")), 3, "no notes: plain text")
+        XCTAssertEqual(links(WhatsNewPresenter(catalog: catalog, currentVersion: "2.2.28")), 4, "the version opens the list")
     }
 
     private func useRepositoryResources() throws {

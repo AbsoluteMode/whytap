@@ -128,6 +128,7 @@ struct SettingsLink: View {
 }
 
 struct SettingsHelp: View {
+    @FocusState private var guideFocused: Bool
     @ObservedObject var selection: SettingsWindowSelection
     let snapshot: FeatureSetupSnapshot
 
@@ -167,9 +168,16 @@ struct SettingsHelp: View {
                     selection.follow(.models(.hints))
                 }
             }
-            MacCard {
-                SettingsProjectLinks().padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            Link(destination: BuildConfig.helpCenterURL) {
+                Label("Online help", systemImage: "arrow.up.right.square")
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 30)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(MacButtonInteractionStyle(focused: guideFocused))
+            .focused($guideFocused)
+            .help(BuildConfig.helpCenterURL.absoluteString)
+            .accessibilityHint("Opens the Whytap help center in your browser")
         }
     }
 }

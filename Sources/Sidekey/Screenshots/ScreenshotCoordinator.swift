@@ -13,11 +13,13 @@ enum ScreenshotCaptureConfiguration {
 
     @MainActor
     static func excludedWindowIDs(in windows: [NSWindow]) -> Set<CGWindowID> {
-        let ink = windows.compactMap { window -> CGWindowID? in
-            guard window.isVisible, ScreenshotEditInk.isEditPanel(window) else { return nil }
+        let overlays = windows.compactMap { window -> CGWindowID? in
+            guard window.isVisible else { return nil }
+            let protectedPin = (window as? ScreenshotPinPanel)?.refreshProtection() == true
+            guard protectedPin || ScreenshotEditInk.isEditPanel(window) else { return nil }
             return CGWindowID(exactly: window.windowNumber)
         }
-        return protectedCaseWindowIDs(in: windows).union(ink)
+        return protectedCaseWindowIDs(in: windows).union(overlays)
     }
 
     /// Inspect existing banners without instantiating the island or an alert.
@@ -132,6 +134,7 @@ struct ScreenshotCaptureEnvironment {
 @MainActor
 final class ScreenshotCoordinator: NSObject {
     private var windows: [ScreenshotCapturePanel] = []
+    private(set) var pins: [ScreenshotPinPanel] = []
     private var toolbarPanel: ScreenshotCapturePanel?
     private var settingsPanel: ScreenshotCapturePanel?
     private var toolbar: ScreenshotToolbar?
@@ -555,6 +558,7 @@ final class ScreenshotCoordinator: NSObject {
         case .scroll: beginScrolling(canvas)
         case .copy: export(canvas, download: false)
         case .copyText: copyText(canvas)
+        case .pin: pin(canvas)
         case .download: export(canvas, download: true)
         case .cancel: break
         }
@@ -595,6 +599,39 @@ final class ScreenshotCoordinator: NSObject {
         closeToolbar()
         parent.orderOut(nil)
         session.start(first: first)
+    }
+
+    // The pin owns only the edited crop. Closing the capture restores keyboard routing
+    // and focus, while the floating reference stays available across applications.
+    // WHY: docs/decisions/2026-12-29-shot-pin.md
+    private func pin(_ canvas: ScreenshotCanvas) {
+        guard let token = generation, let window = canvas.window else { return }
+        let source = canvas.source, size = canvas.documentSize, annotations = canvas.annotations, crop = canvas.selection
+        let anchor = window.convertToScreen(canvas.convert(crop, to: nil))
+        let screen = window.screen?.visibleFrame ?? window.frame
+        canvas.busyMessage = "Pinning selection… · Esc: cancel capture"
+        canvas.busy = true
+        task = Task { [weak self, weak canvas] in
+            do {
+                let worker = Task.detached(priority: .userInitiated) {
+                    try Task.checkCancellation()
+                    return try ScreenshotRenderer.image(source: source, size: size, annotations: annotations,
+                                                        crop: crop, independentStorage: true)
+                }
+                let image = try await withTaskCancellationHandler(operation: { try await worker.value },
+                                                                  onCancel: { worker.cancel() })
+                guard let self, let canvas, self.generation == token, !Task.isCancelled else { return }
+                let panel = ScreenshotPinPanel(image: image, selection: anchor, screen: screen, longCapture: canvas.isLongCapture)
+                panel.onClose = { [weak self] closed in self?.pins.removeAll { $0 === closed } }
+                self.pins.append(panel)
+                self.cancel()
+                panel.orderFrontRegardless()
+            } catch {
+                guard let self, let canvas, self.generation == token, !Task.isCancelled else { return }
+                canvas.busy = false
+                self.report("Couldn’t pin this screenshot. Try a smaller selection.", canvas: canvas)
+            }
+        }
     }
 
     private func export(_ canvas: ScreenshotCanvas, download: Bool) {

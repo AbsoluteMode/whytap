@@ -376,7 +376,10 @@ Automatic text redaction and Copy text use on-device Vision. Scroll collects
 overlapping stills of the selected area as you scroll. The assembled image
 stays in memory until you choose an export action. No provider receives a Shot.
 With Screenshot protection off, Shot adds visible Edit decoration locally.
-Both Shot and Agent screen capture exclude protected Case banners. Agent
+Pin keeps the flattened selection in memory until the window closes or
+Whytap quits. It does not write a file or use the clipboard. With Screenshot
+protection off, a visible pin can appear in a later screen capture.
+Both Shot and Agent screen capture exclude protected pins and Case banners. Agent
 capture always excludes the Edit decoration. This leaves the underlying text
 in the original application visible. Crop out secrets before sharing a Shot.
 Exports contain flattened edited pixels. Clipboard copies may enter ordinary

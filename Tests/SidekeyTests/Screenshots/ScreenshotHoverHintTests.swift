@@ -39,7 +39,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
     func testEveryToolbarButtonHasShortHelpWithItsShortcut() throws {
         let toolbar = try makeToolbar()
         let buttons = descendants(toolbar).compactMap { $0 as? ScreenshotToolbarButton }
-        XCTAssertEqual(buttons.count, 17)
+        XCTAssertEqual(buttons.count, 18)
         for button in buttons {
             let help = try XCTUnwrap(button.toolTip, button.identifier?.rawValue ?? button.title)
             XCTAssertFalse(help.isEmpty)
@@ -52,6 +52,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
         XCTAssertEqual(help("arrow"), "Arrow · A — draw an arrow pointing to a detail")
         XCTAssertEqual(help("blur"), "Redact · B — cover an area in black or hide detected text and numbers")
         XCTAssertEqual(help("command.scroll"), "Scroll — scroll vertically or horizontally inside the selection, then click Done to join the images")
+        XCTAssertEqual(help("command.pin"), "Pin — keep this selection above other windows and close the editor")
         XCTAssertNil(help("command.share"))
         let texts = buttons.compactMap(\.toolTip)
         for expected in ["Undo · ⌘Z", "Redo · ⇧⌘Z", "Download to Downloads · ⌘S", "Copy & exit · Return / ⌘C", "Cancel capture · Esc",

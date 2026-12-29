@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-enum ScreenshotCommand: Hashable { case cancel, copy, copyText, download, scroll }
+enum ScreenshotCommand: Hashable { case cancel, copy, copyText, pin, download, scroll }
 
 @MainActor
 final class ScreenshotCanvas: NSView, NSTextViewDelegate {
@@ -605,6 +605,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         case .redo: redo()
         case .copy: requestExport(.copy)
         case .copyText: requestExport(.copyText)
+        case .pin: requestExport(.pin)
         case .download: requestExport(.download)
         case .cancel: cancelOperation(nil)
         case .deleteAnnotation:

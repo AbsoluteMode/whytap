@@ -3328,13 +3328,17 @@ The editor uses the original frozen frame. Enter without selection does nothing.
 double-clicks never select a display. Return copies the selected area
 and closes, waiting for pending redaction. Download writes collision-safe timestamped
 PNG files into Downloads and shows the actual filename without closing. Arrow,
-Shape, Pen, Text, Redact, Numbered steps, Scroll and Copy text remain on the main toolbar.
+Shape, Pen, Text, Redact, Numbered steps, Scroll, Copy text and Pin are on the main toolbar.
+Pin renders an independent crop off the main thread. ScreenshotCoordinator
+retains the floating ScreenshotPinPanel separately from the editor until the
+user closes it. The panel stays visible across Spaces without taking keyboard
+focus. Stitched images scroll at their original point size.
+WHY: `docs/decisions/2026-12-29-shot-pin.md`.
 Pen with Shift held draws one straight line from the press, snapped to
 45 degrees and shortened (never bent) at the crop edge. There is no Select/crop button or V shortcut; initial area selection
 remains a drag. Clicking the active tool again stops drawing and permits
 selection/annotation adjustment without an extra selector. Highlighter,
-Spotlight, Pin above windows and
-Output size are removed, including their commands/shortcuts. Copy text uses accurate
+Spotlight and Output size are removed, including their commands/shortcuts. Copy text uses accurate
 on-device Vision recognition on the flattened, edited crop, including black masks,
 then copies plain text and closes. Empty/error results keep the editor open;
 Escape cancels the Vision request and generation checks reject late results.

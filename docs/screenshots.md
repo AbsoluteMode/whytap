@@ -36,9 +36,8 @@ outside the crop where space permits, flips above a bottom-edge crop and is
 never included in the image.
 
 The main toolbar exposes Arrow, Shape, Pen, Text, **Redact**, Numbered steps, **Scroll**,
-**Copy text**, Undo, Redo, **Download**, **Copy & exit ↩**, and Cancel. There is no More
+**Copy text**, Undo, Redo, **Pin**, **Download**, **Copy & exit ↩**, and Cancel. There is no More
 menu or separate Select/crop control. Drag to select a smaller region.
-Highlighter, Spotlight, Pin above windows and Output size are removed.
 Copy & exit shows Return in a separate centered keycap within the same button.
 Download is the downward arrow. On narrower
 displays the toolbar wraps onto more rows.
@@ -108,6 +107,15 @@ the scroll axis or 48 million pixels in total to bound memory.
 The editor keeps all accepted rows. Screen layout and Space changes end
 the session. A capture error returns to the original selection.
 
+## Keep a reference on screen
+
+Select the instructions you want to follow, then click **Pin** next to Download.
+Shot closes the editor and keeps the edited selection above your other windows
+as you switch apps or desktops. Drag the image out of the way, resize it from
+an edge, or scroll through a stitched capture. Use the window’s close button
+when you finish. Pin leaves your clipboard alone and saves no file. Closing
+the window or quitting Whytap discards that pin.
+
 ## Editing and export
 
 Numbered steps places consecutive numbers.
@@ -156,7 +164,7 @@ assignment onto another; the source remains. Click anywhere in a pair for the na
 menu of every tool/command and Reset this arrow. Assignments save immediately,
 without leaving the editor, copying the screenshot or cancelling capture. The
 physical arrow keys execute those assignments; Tab and Space reach the menus.
-You can assign Copy text from the menu or drag it onto an arrow. If you assigned
+You can assign Pin or Copy text from the menu or drag either onto an arrow. If you assigned
 Share in an earlier version, that arrow returns to its default. Other assignments stay in place.
 Shift-arrows move the crop 10 points; Option-arrows resize it. Move crop can
 also be assigned to a bare arrow for 1-point movement. Screenshot owns arrows

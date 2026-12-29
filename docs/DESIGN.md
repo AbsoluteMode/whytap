@@ -2334,12 +2334,31 @@ inside the expanded row for tasks without a board.
 
 ### Current flow — 2026-12-29
 
-Use one dark 520 × 440 pt window. Keep Back, the segmented progress rail
-and the step count in the header. Center the italic serif title, wire
-illustration and action. The rail adapts to the speech route and required
-permissions. The standard On this Mac path has six steps.
+Use one native, dark 520 × 440 pt window. Start with **What would you like
+to do first?** Four full-width rows lead to one useful action each. No
+progress count before a choice. Back returns to the chooser. A quiet hover
+fill, stronger pressed fill and separate keyboard outline keep the rows
+recognizable without an extra layer of cards.
 
-Start with the globe and a searchable language field. Once the field
+- **Dictate a message** keeps the existing globe, moving key, permission
+  figures and real Drop field. The standard On this Mac path has six steps.
+- **Get notes after a call** shows a short sample. Take notes reveals
+  a decision and a task in place. Pick the desired output, supply missing
+  models and explicitly enable Meeting Notes. Preserve an existing notes
+  model. The sample never starts recording.
+- **Get help during a call** shows the other side of the same conversation.
+  Ask Whytap reveals one follow-up question without sending anything.
+  Offer the dedicated Agent model and the person's real shortcut. A typed
+  question needs no audio. Show subtitle setup only on request.
+- **Explore everyday tools** highlights the actual Edge light and offers a
+  short searchable list. To Do saves only a task the person enters.
+  History uses a sample without reading the clipboard. Hotkeys shows the
+  saved shortcuts. Finish and Overview stay beside the result.
+
+Keep Back, the segmented progress rail and the count in the header of the
+selected path. Move only the changing stage. Reduce Motion uses a fade.
+
+Dictation starts with the globe and a searchable language field. Once the field
 contains a full language name, show only distinct choices below it, such
 as regional variants. Follow with speech setup and the keyboard and
 microphone permissions. On macOS 27.3 and later, Keyboard control shows
@@ -2355,7 +2374,7 @@ permission. After insertion, leave the text visible until Continue or
 Try again. Try again clears the field and restores focus. Continue and
 Skip go straight to the Edge screen. Back returns to Try Drop.
 
-The last screen shows the current Edge light on a wire laptop. The
+The last screen of dictation and the two call paths shows the current Edge light on a wire laptop. The
 pointer approaches the light twice and settles. Reduce Motion keeps
 the illustration still. A label beside the actual light helps locate it
 on the selected display. Use “You’re all set.” when Drop access is ready

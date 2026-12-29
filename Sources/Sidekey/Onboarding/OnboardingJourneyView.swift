@@ -28,7 +28,15 @@ struct OnboardingJourneyView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if model.step == .welcome {
+                Label("Whytap", systemImage: "waveform")
+                    .font(OnboardingTheme.sans(14, weight: .semibold))
+                    .foregroundStyle(OnboardingTheme.ink2)
+                    .frame(height: OnboardingTheme.compactHeaderHeight)
+                    .padding(.top, 18)
+            } else {
+                header
+            }
             ZStack(alignment: .topLeading) {
                 stage(model.step)
                     .id(model.step)
@@ -42,7 +50,7 @@ struct OnboardingJourneyView: View {
             .animation(OnboardingMotion.resolve(flowsWithTheKey ? OnboardingMotion.keyFlow : OnboardingMotion.stepGlide,
                                                 reduceMotion: reduceMotion, allowFade: true),
                        value: model.step)
-            if ![.microphone, .thanks].contains(model.step),
+            if !model.step.isTaskStage, ![.microphone, .thanks].contains(model.step),
                model.step != .keyboard || !model.outcome(.keyboard).isDone { footer }
         }
         .coordinateSpace(name: OnboardingWireScene.space)
@@ -70,18 +78,18 @@ struct OnboardingJourneyView: View {
     /// The steps with their own capsule (Continue, Finish) and Skip: the
     /// footer adds no Next or Skip of its own there.
     static func hasOwnActions(_ step: OnboardingStep) -> Bool {
-        [.tryDrop, .thanks].contains(step)
+        step.isTaskStage || [.tryDrop, .thanks].contains(step)
     }
 
     /// Between wireframe steps the key stays on the page (it flies from step 1
     /// to its lock, and the lock closes again for the language model key); the
     /// rest of the page flows under it as one slow dissolve, not a slide.
     private var flowsWithTheKey: Bool {
-        guard Self.isWireframe(model.step) else { return false }
+        guard Self.isWireframe(model.step), !model.step.isTaskStage else { return false }
         let from = model.direction == .forward
             ? OnboardingJourney.previous(before: model.step, in: model.steps)
             : OnboardingJourney.next(after: model.step, in: model.steps)
-        return from.map(Self.isWireframe) ?? false
+        return from.map { !$0.isTaskStage && Self.isWireframe($0) } ?? false
     }
 
     /// Both key steps show the same key over the same padlock.
@@ -116,7 +124,7 @@ struct OnboardingJourneyView: View {
             OnboardingProgressRail(segments: model.segments, dwellFraction: dwell.fraction, isLatched: dwell.isLatched)
             Text(counter)
                 .font(OnboardingTheme.mono(10.5, weight: .medium))
-                .foregroundColor(OnboardingTheme.faint)
+                .foregroundColor(OnboardingTheme.muted)
                 .monospacedDigit()
                 .frame(minWidth: 40, alignment: .trailing)
                 .accessibilityHidden(true)
@@ -144,7 +152,7 @@ struct OnboardingJourneyView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(model.notes.joined(separator: "\n"))
-            } else if model.progress.source == .onThisMac, model.step != .source,
+            } else if model.handlesDropSetup, model.progress.source == .onThisMac, model.step != .source,
                       model.step != .keyboard || onDevice.status != .ready {
                 // On the source step the laptop's caption says the same.
                 OnboardingModelProgressStrip(onDevice: model.onDevice, dropAccessMissing: model.dropAccessMissing)
@@ -203,6 +211,12 @@ struct OnboardingJourneyView: View {
     @ViewBuilder
     private func stage(_ step: OnboardingStep) -> some View {
         switch step {
+        case .welcome, .meetingSample, .meetingOutput, .meetingReady, .callSample, .callContext, .callQuestion:
+            OnboardingTaskStage(model: model, step: step)
+        case .meetingModels, .agentSetup, .callSubtitles:
+            OnboardingTaskSetup(model: model, models: model.models, agent: model.models.agentModel, step: step)
+        case .tools, .toolPractice:
+            OnboardingToolsStage(model: model, step: step)
         case .source:
             OnboardingSourceStage(model: model, onDevice: model.onDevice, scene: wireScene)
         case .speechKey:

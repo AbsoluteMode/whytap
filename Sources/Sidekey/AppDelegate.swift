@@ -553,12 +553,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func presentOnboarding() {
+    private func presentOnboarding(replay: Bool = false) {
         if let existing = onboardingWindowController {
             existing.show()
             return
         }
-        let model = OnboardingJourneyModel(resumeDefaults: .standard)
+        let tasks = OnboardingTaskActions(
+            meetingsEnabled: { UserPreferencesCache.shared.currentMeetingsEnabled },
+            enableMeetings: { UserPreferencesCache.shared.setMeetingsEnabled(true) },
+            agentEnabled: {
+                AgentOtherSection.isOn(enabled: UserPreferencesCache.shared.currentAgentEnabled,
+                                       activeProvider: AgentProviderStore.shared.activeProvider)
+            },
+            enableAgent: {
+                AgentOtherSection.turn(true, store: .shared) {
+                    UserPreferencesCache.shared.setAgentEnabled($0)
+                }?.message
+            },
+            addTask: { try OnboardingTaskActions.addTask($0, to: .shared) },
+            openTool: { [weak self] tool in
+                switch tool {
+                case .todo: self?.show(.hoverPanel(.tasks))
+                case .history: self?.show(.hoverPanel(.history))
+                case .hotkeys: self?.openHotkeysWindow()
+                }
+            },
+            openSubtitles: { [weak self] in self?.openTranslation(.subtitles) }
+        )
+        // A replay uses the live features, but never resets first-launch state.
+        let model = OnboardingJourneyModel(resumeDefaults: replay ? nil : .standard, taskActions: tasks)
         model.openSettings = { [weak self] tab, feature in
             self?.openSettingsWindow(tab: tab, feature: feature)
         }
@@ -568,7 +591,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // A quit (System Settings' Quit & Reopen after a privacy switch)
             // is not the end of the onboarding: the relaunch continues it.
             // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
-            if self?.isTerminating != true { OnboardingLaunch.finish(in: .standard) }
+            if !replay, self?.isTerminating != true { OnboardingLaunch.finish(in: .standard) }
             // Released after AppKit finishes closing the window.
             DispatchQueue.main.async { self?.onboardingWindowController = nil }
         }
@@ -790,7 +813,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func explainMissingDropPermission() {
         publishDropHotkeyStatus()
         startPermissionRecoveryPollingIfNeeded()
-        if let onboarding = visibleOnboarding {
+        if let onboarding = visibleOnboarding, onboarding.model.handlesDropSetup {
             onboarding.model.showPermissions()
             onboarding.show()
             return
@@ -2034,6 +2057,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func show(_ destination: WhytapLinkDestination) {
         registerIslandHotkeyActivity()
         switch destination {
+        case .onboarding:
+            presentOnboarding(replay: true)
         case .hoverPanel(let panel):
             if panel == .tasks, TodoFloatingController.shared.reveal() { return }
             AppState.shared.programmaticHoverExpansion = true
@@ -3187,7 +3212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // a dead hotkey: open Keys & models on the failing feature's
                 // row, where its key and model are one click away.
                 if case StreamingSessionSetupError.byokMisconfigured(let routeError) = error {
-                    if let onboarding = visibleOnboarding {
+                    if let onboarding = visibleOnboarding, onboarding.model.handlesDropSetup {
                         // The try step says Drop is not set up yet (or still
                         // downloading) instead of Settings opening over it.
                         onboarding.model.noteDropSetupFailure(routeError.feature)

@@ -172,6 +172,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
                            asksSystemAudio: Bool = false,
                            screenRequest: @escaping () async -> Void = {},
                            resumeDefaults: UserDefaults? = nil,
+                           taskActions: OnboardingTaskActions? = nil,
                            skipLanguage: Bool = true) throws -> OnboardingJourneyModel {
         AppState.shared.dropHotkeyStatus = hotkey
         let catalogURL = FileManager.default.temporaryDirectory.appendingPathComponent("journey-\(UUID().uuidString).json")
@@ -223,6 +224,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
             isPreview: isPreview,
             offersOpenAISpeech: offersOpenAISpeech,
             resumeDefaults: resumeDefaults,
+            taskActions: taskActions,
             systemAudioProbe: systemAudioProbe,
             asksSystemAudio: asksSystemAudio)
         if skipLanguage, model.step == .language { model.skip() }
@@ -233,6 +235,56 @@ final class OnboardingJourneyModelTests: XCTestCase {
             }
         }
         return model
+    }
+
+    func testFirstTaskResumesOnlyItsPageAndReplayLeavesTheBookmarkAlone() throws {
+        let env = try makeEnv()
+        var writes = 0
+        let actions = OnboardingTaskActions(
+            meetingsEnabled: { false }, enableMeetings: { XCTFail() },
+            agentEnabled: { false }, enableAgent: { XCTFail(); return nil },
+            addTask: { _ in
+                writes += 1
+                if writes == 1 { throw CocoaError(.fileWriteUnknown) }
+                return true
+            },
+            openTool: { _ in XCTFail() }, openSubtitles: { XCTFail() })
+        XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
+        let first = try makeModel(env, resumeDefaults: env.defaults, taskActions: actions)
+        XCTAssertEqual(first.step, .welcome)
+        first.chooseGoal(.tools)
+        first.chooseTool(.todo)
+        first.saveTask("Private title")
+        XCTAssertNotNil(first.taskError)
+        XCTAssertNil(first.savedTask)
+        first.saveTask("Private title")
+        XCTAssertEqual(first.savedTask, "Private title")
+        XCTAssertNil(first.taskError)
+        first.stop()
+
+        let data = try XCTUnwrap(env.defaults.data(forKey: OnboardingLaunch.taskKey))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("Private title"))
+        let replay = try makeModel(env, taskActions: actions)
+        XCTAssertEqual(replay.step, .welcome)
+        replay.chooseGoal(.notes)
+        replay.revealExample()
+        replay.finish()
+        XCTAssertEqual(env.defaults.data(forKey: OnboardingLaunch.taskKey), data)
+        XCTAssertEqual(env.defaults.string(forKey: OnboardingLaunch.stepKey), OnboardingStep.toolPractice.rawValue)
+        XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
+        let resumed = try makeModel(env, resumeDefaults: env.defaults, taskActions: actions)
+        XCTAssertEqual(resumed.step, .toolPractice)
+        XCTAssertEqual(resumed.route?.tool, .todo)
+        XCTAssertNil(resumed.savedTask)
+        XCTAssertEqual(writes, 2)
+        resumed.back()
+        resumed.back()
+        XCTAssertEqual(resumed.step, .welcome)
+        XCTAssertNil(resumed.route?.goal)
+        OnboardingLaunch.finish(in: env.defaults)
+        XCTAssertFalse(OnboardingLaunch.consume(in: env.defaults))
+        XCTAssertNil(env.defaults.object(forKey: OnboardingLaunch.stepKey))
+        XCTAssertNil(env.defaults.object(forKey: OnboardingLaunch.taskKey))
     }
 
     private func eventually(_ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {

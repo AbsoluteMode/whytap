@@ -81,6 +81,14 @@ final class WhytapLinkTests: XCTestCase {
 
     // MARK: - Show only (Invariant 7)
 
+    func testOnboardingLinkCanOnlyShowTheChooser() {
+        XCTAssertEqual(destination("whytap://show/onboarding"), .onboarding)
+        XCTAssertEqual(destination("whytap://show/onboarding?goal=notes"), .island)
+        XCTAssertEqual(destination("whytap://show/onboarding#call"), .island)
+        XCTAssertNil(destination("whytap://show/onboarding/agent"))
+        XCTAssertTrue(isShowOnly(.onboarding))
+    }
+
     /// Every destination kind is reviewed as show-only. A new case does not
     /// compile here until someone classifies it.
     private func isShowOnly(_ destination: WhytapLinkDestination) -> Bool {
@@ -91,7 +99,7 @@ final class WhytapLinkTests: XCTestCase {
             // Toolbox panes whose action is an explicit button. Case's pane
             // requests Touch ID on appear and is excluded.
             return [.dropMode, .meetingRecord, .screenshot, .help].contains(tool)
-        case .settings, .translation, .island:
+        case .settings, .translation, .island, .onboarding:
             return true
         case .meeting:
             // Opens Settings -> Meetings on one note the user already has.

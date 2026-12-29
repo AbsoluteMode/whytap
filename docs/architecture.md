@@ -2686,7 +2686,19 @@ progress rail. A completed step reached by Back stays green and highlighted
 (OnboardingSegmentState.revisited). The rail includes conditional steps
 only when needed.
 
-The journey starts with the language globe. Drag, click a country or type
+OnboardingTaskRoute selects one path from the native task chooser. The
+first path uses the existing dictation journey. The two call paths use
+the same fixed English exchange to teach different actions. Their samples
+do not touch the microphone or call an agent. The model pickers use the
+existing per-feature assignments for Meetings, Meeting notes, Agent and
+Subtitles. Enablement uses the same switches as Settings. No selection
+removes a working notes model to simulate transcript-only mode. The tools
+path highlights the actual Edge, adds only a submitted title through
+PlannerStore, and keeps the History example off the pasteboard. The three
+Open buttons show the same tools as Edge. Only the Drop path intercepts
+Drop setup failures. The preview injects separate in-memory actions.
+
+Dictation starts with the language globe. Drag, click a country or type
 a language. A complete language name appears once. English, Portuguese and
 Spanish offer variants stored in PrivacyPreferences.selectedLanguageVariant.
 Choose On this Mac or API keys where local speech is available. Only the
@@ -2821,10 +2833,12 @@ or the former onboarding's key = ran before, never shown on update;
 sidekey.onboarding.pending.v1 brings it back after a quit until it is
 finished; neither key is in backups or sync. A first Drop press with the
 microphone never asked asks it and records nothing
-(DropHotkeyRecovery.startGate). To see it again on a Mac:
-`defaults delete com.rootwise.sidekey sidekey.permissions.firstLaunchPresented.v1`
-and relaunch; it starts at the first step not yet done (a set-up Mac goes
-straight to Try Drop). The preview uses the same conditional steps. A key press
+(DropHotkeyRecovery.startGate). The local `sidekey.onboarding.task.v1`
+bookmark keeps navigation choices only. It clears together with the step
+when the window closes. A bookmark from before the chooser continues the
+dictation path. `whytap://show/onboarding` only shows the window. A replay
+has no first-launch defaults and a second link raises the existing window.
+The preview uses the same conditional steps. A key press
 nothing in the window takes is dropped without the alert sound
 (OnboardingJourneyWindow), and the Try Drop field takes Escape quietly. WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md,
 .project-docs/decisions/2026-11-21-first-launch-onboarding.md

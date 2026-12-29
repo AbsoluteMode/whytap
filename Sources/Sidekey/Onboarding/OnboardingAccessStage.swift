@@ -702,7 +702,7 @@ struct OnboardingAccessStage: View {
 
     @ViewBuilder private func primary(_ action: OnboardingAccessAction) -> some View {
         let inactive = action == .microphonePending || (action == .restart && model.restartPending)
-        if kind == .keyboard, let instruction = model.restartNote ?? action.instruction {
+        if kind == .keyboard, let instruction = model.restartNote ?? keyboardInstruction(action) {
             line(instruction, color: model.restartNote == nil ? OnboardingTheme.muted : OnboardingWireframeInk.amberColor)
                 .frame(height: 46)
                 .padding(.horizontal, 42)
@@ -713,6 +713,15 @@ struct OnboardingAccessStage: View {
             .disabled(inactive)
             .opacity(inactive ? 0.4 : 1)
             .padding(.top, kind == .microphone ? 30 : 10)
+    }
+
+    private func keyboardInstruction(_ action: OnboardingAccessAction) -> String? {
+        guard model.route?.goal == .call else { return action.instruction }
+        switch action {
+        case .allowKeyboard, .accessibility: return "Allow Whytap in Accessibility to use your Ask Whytap shortcut."
+        case .inputMonitoring: return "Add Whytap in Input Monitoring to use your shortcut."
+        default: return action.instruction
+        }
     }
 
     /// Screen & system audio: the audio ask sits under the step's line in

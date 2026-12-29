@@ -202,6 +202,19 @@ final class OnboardingJourneyModel: ObservableObject {
     }
     /// Where the shown step is kept for a relaunch; nil in tests and the preview.
     private let resumeDefaults: UserDefaults?
+    let taskActions: OnboardingTaskActions?
+    @Published private(set) var route: OnboardingTaskRoute? {
+        didSet {
+            guard let resumeDefaults, let route, let data = try? JSONEncoder().encode(route) else { return }
+            resumeDefaults.set(data, forKey: OnboardingLaunch.taskKey)
+        }
+    }
+    @Published private(set) var taskError: String?
+    /// Per-window only. Never copy practice content to defaults or the clipboard.
+    @Published private(set) var savedTask: String?
+    @Published private(set) var wasNewTask = false
+    @Published private(set) var historyInserted = false
+    var handlesDropSetup: Bool { route == nil || route?.goal == .dictate }
     @Published private(set) var progress: OnboardingProgress
     /// What each step's action did in this onboarding. On a key step it is
     /// the latest attempt; the route that holds is in `accepted`.
@@ -335,6 +348,7 @@ final class OnboardingJourneyModel: ObservableObject {
         isPreview: Bool = false,
         offersOpenAISpeech: Bool? = nil,
         resumeDefaults: UserDefaults? = nil,
+        taskActions: OnboardingTaskActions? = nil,
         systemAudioProbe: (() async -> Void)? = nil,
         asksSystemAudio: Bool = PermissionsHelper.screenPaneNamesSystemAudio,
         tryQuiet: TimeInterval = OnboardingJourneyModel.tryQuiet
@@ -344,6 +358,9 @@ final class OnboardingJourneyModel: ObservableObject {
         self.asksSystemAudio = asksSystemAudio
         _systemAudioAsked = Published(initialValue: resumeDefaults?.bool(forKey: Self.systemAudioAskedKey) ?? false)
         self.resumeDefaults = resumeDefaults
+        self.taskActions = taskActions
+        let saved = resumeDefaults?.string(forKey: OnboardingLaunch.stepKey)
+        route = taskActions == nil ? nil : OnboardingLaunch.taskRoute(in: resumeDefaults, savedStep: saved)
         let openAI = offersOpenAISpeech ?? Self.offersOpenAISpeech
         speechProviders = OnboardingDropSpeech.keyProviders + (openAI ? [.openAI] : [])
         let models = models ?? APIAndModelsViewModel()
@@ -375,13 +392,13 @@ final class OnboardingJourneyModel: ObservableObject {
         var start = OnboardingStart()
         start.speechReady = dropSpeech.isReady
         start.llmReady = llm.map { $0.choice != nil || $0.isMixed } ?? false
-        start.languageChosen = preferences.selectedLanguage != nil
+        start.languageChosen = preferences.selectedLanguage != nil ||
+            (taskActions != nil && start.speechReady && saved != OnboardingStep.language.rawValue)
         start.keyboardGranted = permissions.keyboardUsable
         start.microphoneGranted = snapshot.microphoneGranted
         start.onDeviceSupported = supportsOnDevice
         self.start = start
         var progress = OnboardingProgress()
-        let saved = resumeDefaults?.string(forKey: OnboardingLaunch.stepKey)
         if saved == OnboardingStep.speechKey.rawValue { progress.source = .yourKey }
         progress.needsInputMonitoring = !permissions.settingsOnly && permissions.dropHotkeyStatus == .inputMonitoringRequired
         let pending = PendingOnboardingSpeech.resume(in: resumeDefaults, models: models, supported: supportsOnDevice)
@@ -409,7 +426,11 @@ final class OnboardingJourneyModel: ObservableObject {
 
     // MARK: - The way
 
-    var steps: [OnboardingStep] { OnboardingJourney.steps(start: start, progress: progress) }
+    var steps: [OnboardingStep] {
+        let dictation = OnboardingJourney.steps(start: start, progress: progress)
+        guard let route else { return dictation }
+        return route.steps(dictation: dictation)
+    }
     var fraction: Double { OnboardingJourney.fraction(at: step, in: steps) }
     var canGoBack: Bool { OnboardingJourney.previous(before: step, in: steps) != nil }
     /// The step's state for the way: a key step whose route holds is done,
@@ -463,6 +484,14 @@ final class OnboardingJourneyModel: ObservableObject {
 
     /// The progress bar: every step, with skipped and unnecessary ones hollow.
     var segments: [OnboardingSegment] {
+        if let route, route.goal != .dictate {
+            let visible = steps.filter { $0 != .welcome }
+            let position = visible.firstIndex(of: step) ?? 0
+            return visible.enumerated().map { index, item in
+                OnboardingSegment(step: item, state: item == step ? .current :
+                    index < position ? (item == route.deferredAt ? .bypassed : .completed) : .upcoming)
+            }
+        }
         let done = Set(OnboardingStep.allCases.filter { outcome($0).isDone })
         let passed = leftSteps.contains(step) && (done.contains(step) || step.isInformational)
         return OnboardingJourney.segments(start: start, progress: progress, current: step, done: done,
@@ -477,6 +506,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// saved stays saved, but no route changes).
     // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
     func skip() {
+        if route?.goal == .call, step == .keyboard { return deferSetup() }
         let kinds: [OnboardingStep: SharedModelKind] = [.speechKey: .speech, .llmKey: .llm]
         if let kind = kinds[step] {
             _ = begin(kind)
@@ -501,11 +531,20 @@ final class OnboardingJourneyModel: ObservableObject {
     /// Back, by button or ← / ⌘[. Only the step changes; a pending automatic
     /// move is cancelled, and a step already done waits in review.
     func back() {
+        if (step == .meetingSample || step == .callSample), route?.sampleShown == true {
+            route?.sampleShown = false
+            return
+        }
         // On the server fields, Back returns to the key field first.
         if let kind = OnboardingKeyStageKind(step: step), serverForms.contains(kind), !outcome(step, for: .server).isDone {
             return closeServerForm(kind)
         }
         guard let previous = OnboardingJourney.previous(before: step, in: steps) else { return }
+        if previous == .welcome {
+            route = OnboardingTaskRoute()
+        } else if step == .thanks, route?.deferredAt != nil {
+            route?.deferredAt = nil
+        }
         show(previous, direction: .backward)
     }
 
@@ -526,6 +565,7 @@ final class OnboardingJourneyModel: ObservableObject {
     }
 
     private func show(_ next: OnboardingStep, direction: OnboardingNavDirection) {
+        taskError = nil
         dwell.cancel()
         restartTask?.cancel()
         restartTask = nil
@@ -1507,5 +1547,114 @@ final class OnboardingJourneyModel: ObservableObject {
             parts.append("LLM: \(llm.account.kind.displayName) \(llm.model)")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - First task
+
+extension OnboardingJourneyModel {
+    func chooseGoal(_ goal: OnboardingGoal) {
+        guard step == .welcome, let taskActions else { return }
+        var path = OnboardingTaskRoute(goal: goal)
+        switch goal {
+        case .dictate, .tools: break
+        case .notes:
+            // A configured Meeting notes route already makes notes. A tour
+            // must not remove it just to offer a transcript-only example.
+            path.chooseOutput = models.currentRoute(for: .meetingNotes) == nil
+            path.needsSetup = !meetingModelsReady(transcriptOnly: false)
+        case .call:
+            path.needsSetup = !taskActions.agentEnabled() || !models.agentModel.connected
+            path.needsKeyboard = !permissions.keyboardUsable
+        }
+        route = path
+        next()
+    }
+
+    func revealExample() {
+        guard step == .meetingSample || step == .callSample else { return }
+        route?.sampleShown = true
+    }
+
+    func deferSetup() {
+        guard route?.goal == .call || route?.goal == .notes, step != .thanks else { return }
+        route?.deferredAt = step
+        show(.thanks, direction: .forward)
+    }
+
+    func chooseMeetingOutput(transcriptOnly: Bool) {
+        guard step == .meetingOutput else { return }
+        let only = transcriptOnly && models.currentRoute(for: .meetingNotes) == nil
+        route?.transcriptOnly = only
+        route?.needsSetup = !meetingModelsReady(transcriptOnly: only)
+        next()
+    }
+
+    func meetingModelsReady(transcriptOnly: Bool) -> Bool {
+        let required: [AIFeature] = transcriptOnly ? [.meetings] : [.meetings, .meetingNotes]
+        return required.allSatisfy { feature in
+            let snapshot = FeatureSetupSnapshot(models: [feature: models.currentModelStatus(for: feature)])
+            return FeatureCatalog.modelState(feature, snapshot: snapshot).isMet
+        }
+    }
+
+    var transcriptOnly: Bool {
+        route?.transcriptOnly == true && models.currentRoute(for: .meetingNotes) == nil
+    }
+
+    func confirmMeetingSetup() {
+        guard step == .meetingReady, let taskActions else { return }
+        guard meetingModelsReady(transcriptOnly: transcriptOnly) else {
+            route?.needsSetup = true
+            show(.meetingModels, direction: .backward)
+            return
+        }
+        if !taskActions.meetingsEnabled() { taskActions.enableMeetings() }
+        next()
+    }
+
+    func confirmAgentSetup() {
+        guard step == .agentSetup, let taskActions, models.agentModel.connected else { return }
+        if !taskActions.agentEnabled(), let failure = taskActions.enableAgent() {
+            taskError = failure
+            return
+        }
+        next()
+    }
+
+    func chooseCallContext(subtitles: Bool) {
+        guard step == .callContext || (step == .callSubtitles && !subtitles) else { return }
+        guard !subtitles || models.agentModel.settings.allowActions else { return }
+        // Leave the optional setup page through the choice that led to it.
+        let wasOnSubtitles = step == .callSubtitles
+        route?.subtitles = subtitles
+        route?.needsKeyboard = !permissions.keyboardUsable
+        if wasOnSubtitles {
+            show(route?.needsKeyboard == true ? .keyboard : .callQuestion, direction: .forward)
+        } else { next() }
+    }
+
+    func chooseTool(_ tool: OnboardingTool) {
+        guard step == .tools else { return }
+        route?.tool = tool
+        next()
+    }
+
+    func saveTask(_ text: String) {
+        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard step == .toolPractice, route?.tool == .todo, !title.isEmpty,
+              savedTask == nil, let taskActions else { return }
+        do {
+            wasNewTask = try taskActions.addTask(title)
+            savedTask = title
+            taskError = nil
+        } catch {
+            taskError = "Couldn’t save this task. Check the title or open To Do."
+        }
+    }
+
+    func pasteExample() {
+        guard step == .toolPractice, route?.tool == .history else { return }
+        historyInserted = true
     }
 }

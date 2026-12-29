@@ -84,6 +84,20 @@ enum OnboardingLaunch {
     /// after a privacy switch) continues there.
     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
     static let stepKey = "sidekey.onboarding.step.v1"
+    static let taskKey = "sidekey.onboarding.task.v1"
+
+    static func taskRoute(in defaults: UserDefaults?, savedStep: String?) -> OnboardingTaskRoute {
+        if let data = defaults?.data(forKey: taskKey),
+           let route = try? JSONDecoder().decode(OnboardingTaskRoute.self, from: data) {
+            return route
+        }
+        // Before task selection every resumable window belonged to Drop.
+        if let savedStep, OnboardingStep(rawValue: savedStep)?.isTaskStage == false
+            || ["toolbox", "search", "smartEdit"].contains(savedStep) {
+            return OnboardingTaskRoute(goal: .dictate)
+        }
+        return OnboardingTaskRoute()
+    }
 
     /// Read without consuming the first launch or interrupting a pending journey.
     static func hasRunBefore(in defaults: UserDefaults) -> Bool {
@@ -105,6 +119,7 @@ enum OnboardingLaunch {
     static func finish(in defaults: UserDefaults) {
         defaults.removeObject(forKey: pendingKey)
         defaults.removeObject(forKey: stepKey)
+        defaults.removeObject(forKey: taskKey)
     }
 
     /// Where a resumed onboarding opens: the saved step while it is still on

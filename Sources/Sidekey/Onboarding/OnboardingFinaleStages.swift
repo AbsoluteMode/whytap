@@ -296,11 +296,12 @@ struct OnboardingFinishStage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            OnboardingWireTitle(title: model.dropAccessMissing ? "Finish setup later." : "You’re all set.")
+            OnboardingWireTitle(title: model.handlesDropSetup
+                ? (model.dropAccessMissing ? "Finish setup later." : "You’re all set.") : "Find Whytap here.")
             OnboardingEdgeDisplay(anchor: placement.edge,
                                   still: still || reduceMotion || OnboardingFinaleMotion.settlesAtOnce)
                 .padding(.top, 4)
-            Text(Self.guidance(for: placement.position))
+            Text(guidance)
                 .font(OnboardingTheme.sans(14))
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
@@ -316,6 +317,18 @@ struct OnboardingFinishStage: View {
             .padding(.top, 11)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var guidance: String {
+        let hint = Self.guidance(for: placement.position)
+        guard let route = model.route, route.deferredAt == nil else { return hint }
+        let target: String
+        switch route.goal {
+        case .notes: target = "Choose Notes to find your calls."
+        case .call where route.subtitles: target = "Choose Subtitles to open the live view."
+        default: return hint
+        }
+        return hint.replacingOccurrences(of: "\n", with: " ") + "\n" + target
     }
 }
 

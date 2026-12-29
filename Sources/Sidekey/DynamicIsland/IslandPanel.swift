@@ -504,7 +504,11 @@ final class IslandPanel: NSPanel {
             }
             self.syncCompanions()
         }
-        EdgePopupCoordinator.shared.onTranslationChange = fan.onLayoutChange
+        fan.translationFrames = EdgePopupCoordinator.shared.translationFrames
+        EdgePopupCoordinator.shared.onTranslationChange = { [weak fan] in
+            fan?.translationFrames = EdgePopupCoordinator.shared.translationFrames
+            fan?.onLayoutChange()
+        }
         fan.onAction = { [weak self] target in
             guard let self, self.isShown, self.edgePresentation?.fan != nil else { return }
             self.onIslandMouseActivity()
@@ -524,7 +528,8 @@ final class IslandPanel: NSPanel {
                                       expanded: fan?.isExpanded == true,
                                      voice: presentation.fan?.voice != nil,
                                      answerRing: presentation.displayedFan?.showsFullRing == true,
-                                      expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil)
+                                      expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil,
+                                      dropSlot: fan?.currentLayout.dropSlot)
         if presentation.showsIsland {
             let layout = currentLayout()
             let row = presentation.row(in: layout.compactFrame)
@@ -1761,7 +1766,8 @@ final class IslandPanel: NSPanel {
             let answer = layout.edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true,
                                           voice: edgePresentation?.fan?.voice != nil,
                                           expandedBounds: edgeFan?.menuBounds,
-                                          occupied: EdgePopupCoordinator.shared.translationFrames)
+                                          occupied: EdgePopupCoordinator.shared.translationFrames,
+                                          dropSlot: edgeFan?.currentLayout.dropSlot)
             targetFrame.origin.x = answer.maxX + IslandFrameLayout.rightAgentZoneWidth - targetFrame.width
             targetFrame.origin.y = answer.maxY + layout.compactHeight + IslandFrameLayout.agentWingGap - targetFrame.height
         }

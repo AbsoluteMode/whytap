@@ -30,6 +30,7 @@ struct EdgeFanStatus: Equatable {
     }
 
     var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
+    var showsDropStrip: Bool { !indicatorOnly && (voice == .dropVoice || voice == .dropProcessing) }
 
     var closesTranslation: Bool { command == .translate || command == .subtitles }
 
@@ -138,6 +139,12 @@ final class EdgeFanPanel: NSPanel {
     private var lastSearchPointer: CGPoint?
     var onAction: (EdgeFanTarget) -> Void = { _ in }
     var onLayoutChange: () -> Void = {}
+    var translationFrames: [CGRect] = [] {
+        didSet {
+            guard translationFrames != oldValue, model.status.showsDropStrip else { return }
+            updateLayout(for: currentAnchor, status: model.status)
+        }
+    }
     var currentAnchor: EdgeAnchor { model.layout.anchor }
     var isExpanded: Bool { model.expanded }
     var currentLayout: EdgeFanLayout { model.layout }
@@ -228,22 +235,22 @@ final class EdgeFanPanel: NSPanel {
         return EdgeFanLayout(anchor: anchor, slots: selection, recording: status.recording,
                              in: workArea, mode: status.dropMode,
                              bindings: keys.configuration.edgeBindings(unavailable: keys.unavailableToolShortcuts),
-                             offset: offset, search: model.search)
+                             offset: offset, search: model.search,
+                             dropAvoiding: status.showsDropStrip ? translationFrames : [])
     }
 
     private func updateLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int? = nil) {
         let layout = makeLayout(for: anchor, status: status,
                                 offset: offset ?? (model.expanded ? model.layout.window.offset : 0),
                                 selection: store.edgeTools)
-        guard model.layout != layout || frame != anchor.fanFrame(in: workArea, size: layout.size) else { return }
+        guard model.layout != layout || frame != layout.frame else { return }
         if model.expanded, model.layout.window.selection != layout.window.selection {
             cancelToolPress()
             model.hovered = nil
         }
         model.layout = layout
         if let lift = model.lift { updateLift(at: lift.cursor, layoutChanged: true) }
-        let nextFrame = anchor.fanFrame(in: workArea, size: layout.size)
-        if frame != nextFrame { setFrame(nextFrame, display: dragging) }
+        if frame != layout.frame { setFrame(layout.frame, display: dragging) }
         if model.expanded { onLayoutChange() }
     }
 
@@ -260,7 +267,7 @@ final class EdgeFanPanel: NSPanel {
             workArea = visible
             updateLayout(for: anchor, status: status)
             suppressUntilExit = false
-        } else if model.status.dropMode != status.dropMode {
+        } else if model.status.dropMode != status.dropMode || status.showsDropStrip != model.status.showsDropStrip {
             updateLayout(for: anchor, status: status)
         }
         // A press on Translate must never become a click on Subtitles if

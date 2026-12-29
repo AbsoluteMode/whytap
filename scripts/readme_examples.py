@@ -4,6 +4,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from readme_ink_art import illustration
+from readme_panels import ink_link
 
 # Inline only the seven drawings each GitHub image needs. A README image can't
 # depend on external <use> references, fonts, scripts or the page's theme CSS.
@@ -34,7 +35,7 @@ STYLE = """<style>
   .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
   .quote { font-style:italic }
   .intro { fill:var(--copy) }
-  .label,.action,.result { font-weight:600; fill:var(--accent) }
+  .label,.result { font-weight:600; fill:var(--accent) }
   .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
   .hero { color:var(--pen); stroke-width:1.33 }
   .p { fill:var(--page) }
@@ -145,10 +146,7 @@ def example_card(story, phone):
 
     baseline = y + (14 if phone else 9)
     h = baseline + (24 if phone else 30)
-    arrow = "M5 0V11M0 6L5 11L10 6" if story.chapter.startswith("#") else "M0 10L10 0M1 0H10V9"
-    parts.append(f'<path transform="translate({x} {baseline-10})" d="{arrow}" '
-                 'stroke="var(--accent)" stroke-width="1.7" fill="none"/>')
-    parts.append(text(x+20, baseline, story.link, 15, "action"))
+    parts.append(ink_link(x, baseline, story.link, story.link_width))
     copy = "\n".join(parts)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"
      stroke-linecap="round" stroke-linejoin="round">

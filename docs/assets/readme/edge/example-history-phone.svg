@@ -19,7 +19,7 @@
   .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
   .quote { font-style:italic }
   .intro { fill:var(--copy) }
-  .label,.action,.result { font-weight:600; fill:var(--accent) }
+  .label,.result { font-weight:600; fill:var(--accent) }
   .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
   .hero { color:var(--pen); stroke-width:1.33 }
   .p { fill:var(--page) }
@@ -149,7 +149,11 @@
 <text class="example" x="68" y="625" font-size="15">Paste the time, venue</text>
 <text class="example" x="68" y="645" font-size="15">and address together.</text>
 </g>
-<path transform="translate(19 668)" d="M0 10L10 0M1 0H10V9" stroke="var(--accent)" stroke-width="1.7" fill="none"/>
-<text class="action" x="39" y="678" font-size="15">See how to paste several clips</text>
+<g transform="translate(19 678)">
+  <text class="action" font-size="18" textLength="238" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">See how to paste several clips</text>
+  <path transform="translate(-1 6) scale(2.38 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>
 </g>
 </svg>

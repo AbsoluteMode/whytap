@@ -41,11 +41,12 @@
     <rect fill="url(#dots)" x="-119" y="-62" width="238" height="124"/>
   </g>
 </defs>
+<style>
+  :root { --accent:#6648b1 }
+  @media (prefers-color-scheme:dark) { :root { --accent:#c7aff9 } }
+</style>
 <defs>
   <clipPath id="card"><rect width="318" height="211" rx="8"/></clipPath>
-  <linearGradient id="violet" x2="1" y2="1">
-    <stop stop-color="#7753ea"/><stop offset="1" stop-color="#5732da"/>
-  </linearGradient>
 </defs>
 <rect x=".5" y=".5" width="317" height="210" class="paper" rx="8"/>
 <g clip-path="url(#card)">
@@ -59,9 +60,11 @@
 <text x="62" y="35" class="strong" font-size="15">Help Center</text>
 <text x="21" y="73" class="title" font-size="22">Something not working?</text>
 <text x="21" y="99" class="body" font-size="14">Tell us what went wrong, anytime.</text><text x="21" y="117" class="body" font-size="14">Share a screenshot, report a bug,</text><text x="21" y="135" class="body" font-size="14">or suggest a feature.</text>
-<g transform="translate(21 155) scale(0.92)">
-  <rect width="168" height="44" rx="8" fill="url(#violet)"/>
-  <text x="84" y="28" text-anchor="middle" fill="white" font-size="16" font-weight="600">Talk to the agent</text>
+<g transform="translate(21 178)">
+  <text class="action" font-size="18" textLength="136" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Talk to the agent</text>
+  <path transform="translate(-1 6) scale(1.36 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
 </g>
 </g>
 </g>

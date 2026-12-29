@@ -28,6 +28,7 @@ class Story:
     cases: tuple[tuple[str, str, str], ...]  # icon, situation, example
     chapter: str
     link: str
+    link_width: int  # Caption width in 18px Georgia Italic, shared by both layouts.
 
     @property
     def description(self):
@@ -49,7 +50,7 @@ STORIES = (
          ("pointer", "Computer Use", "“Fill out this form using\nthe email I have open.”"),
          ("database", "Your database", "“How many people\nsigned up today?”"),
          ("mail", "Gmail connector", "“Email Sasha that\nI’ll be ten minutes late.”")),
-        "agent/team", "Explore Agent",
+        "agent/team", "Explore Agent", 115,
     ),
     Story(
         "meetings", "Meeting Notes", "Get a transcript, decisions and tasks",
@@ -62,7 +63,7 @@ STORIES = (
          ("check", "Follow-ups", "Save “Send the estimate”\nto To Do."),
          ("audio", "Missed a call?", "Drag a recording to Note\nin Edge for a recap."),
          ("export", "Share with the team", "Send the notes as\nHTML or Markdown.")),
-        "record/finish", "See a meeting recap",
+        "record/finish", "See a meeting recap", 161,
     ),
     Story(
         "drop", "Drop", "Dictate wherever you type",
@@ -75,7 +76,7 @@ STORIES = (
          ("list", "Checklists", "Dictate three tasks.\nSmart makes a list."),
          ("book", "Product names", "Add “Whytap”\nto your vocabulary."),
          ("repeat", "Repeated edits", "Fix a name twice.\nDrop can offer to save it.")),
-        "drop/correction", "Try voice typing",
+        "drop/correction", "Try voice typing", 133,
     ),
     Story(
         "edit", "Edit", "Revise your last dictation by voice",
@@ -88,7 +89,7 @@ STORIES = (
          ("greeting", "Add a greeting", "“Say hi to Maya first.”"),
          ("trim", "Remove a detail", "“Leave out the time.”"),
          ("globe", "Translate", "“Write the whole message\nin French.”")),
-        "edit/date", "See a voice edit",
+        "edit/date", "See a voice edit", 122,
     ),
     Story(
         "translate", "Translate", "Read and reply in another language",
@@ -101,7 +102,7 @@ STORIES = (
          ("chat", "Two-way chat", "Read in English\nand reply in Spanish."),
          ("copy", "Travel plans", "Copy one line from\ntranslated directions."),
          ("call", "Live calls", "Write a reply while\nsubtitles stay on.")),
-        "outputLang/german", "See translated dictation",
+        "outputLang/german", "See translated dictation", 192,
     ),
     Story(
         "type-helper", "Type Helper", "Fix typos, punctuation and keyboard layout",
@@ -114,7 +115,7 @@ STORIES = (
          ("join", "Extra space", "see you tom orrow\n→ see you tomorrow"),
          ("comma", "Punctuation", "Hello ,Whytap\n→ Hello, Whytap"),
          ("keyboard", "Wrong layout", "ghbdtn\n→ привет")),
-        "layoutSwitch/typo", "See typing corrections",
+        "layoutSwitch/typo", "See typing corrections", 180,
     ),
     Story(
         "subtitles", "Subtitles", "Follow calls and videos in two languages",
@@ -127,7 +128,7 @@ STORIES = (
          ("book", "Language practice", "Compare a phrase\nwith its translation."),
          ("globe", "Online courses", "Follow a lecture\nin your own language."),
          ("copy", "Study notes", "Copy recent translations\ninto your notes.")),
-        "subtitles/live", "See live subtitles",
+        "subtitles/live", "See live subtitles", 132,
     ),
     Story(
         "calendar", "Calendar", "Connect multiple calendars in one place",
@@ -140,7 +141,7 @@ STORIES = (
          ("pin", "Office visits", "Hover to see the room\nand guest list."),
          ("camera", "Video calls", "Click the event to join\nthe Zoom call."),
          ("edit", "Change of plans", "Open the original event\nto move lunch.")),
-        "calendar/connect", "See how to add calendars",
+        "calendar/connect", "See how to add calendars", 205,
     ),
     Story(
         "notes", "To Do", "Keep tasks in sight while you work",
@@ -153,7 +154,7 @@ STORIES = (
          ("check", "While writing", "Check off edits without\nlosing your place."),
          ("eye", "Review queue", "See how many tasks\nare ready for review."),
          ("undo", "Closed too soon?", "Reopen a finished task\nfrom History.")),
-        "tasks/add", "See To Do",
+        "tasks/add", "See To Do", 80,
     ),
     Story(
         "history", "History", "Find and reuse things you copied or said",
@@ -166,7 +167,7 @@ STORIES = (
          ("image", "Screenshots", "Preview similar screenshots\nbefore pasting."),
          ("join", "Mix sources", "Pair a dictated update\nwith a copied link."),
          ("list", "Invitations", "Paste the time, venue\nand address together.")),
-        "history/combine", "See how to paste several clips",
+        "history/combine", "See how to paste several clips", 238,
     ),
     Story(
         "shot", "Shot", "Capture, annotate and redact screenshots",
@@ -179,7 +180,7 @@ STORIES = (
          ("text", "Tracking number", "Copy the tracking number\nfrom a photo of the label."),
          ("tack", "Instructions", "Pin a checklist above\nthe app you’re using."),
          ("columns", "Scrolling shots", "Capture a long chat\nor a wide spreadsheet.")),
-        "screenshot/redact", "See screenshot tools",
+        "screenshot/redact", "See screenshot tools", 160,
     ),
     Story(
         "notify", "Notify", "Get alerts from your scripts and builds",
@@ -192,7 +193,7 @@ STORIES = (
          ("code", "Failed tests", "Open the log for the test\nthat failed."),
          ("bell", "Agent requests", "Get a sound alert when\nyour agent needs a decision."),
          ("clock", "Missed an alert?", "Find yesterday’s preview link\nin your notification history.")),
-        "notifs/preview", "See a build alert",
+        "notifs/preview", "See a build alert", 130,
     ),
     Story(
         "dash", "Dash", "Track live metrics in Edge",
@@ -205,7 +206,7 @@ STORIES = (
          ("server", "Server health", "Spot the server running\nlow on memory."),
          ("clock", "Support queue", "How long has the oldest\nticket been open?"),
          ("wallet", "AI budget", "Track API spend against\nyour monthly limit.")),
-        "monitor/latency", "Explore Dash",
+        "monitor/latency", "Explore Dash", 109,
     ),
     Story(
         "case", "Case", "Choose which keys your agents can use",
@@ -218,7 +219,7 @@ STORIES = (
          ("person", "Per-agent access", "Let one agent use only\nthe reporting key."),
          ("repeat", "Key rotation", "Update a key and keep\nits permissions."),
          ("shield", "Case Protect", "Spot saved keys you paste\ninto supported AI chats.")),
-        "caseVault/project", "See a key request",
+        "caseVault/project", "See a key request", 138,
     ),
     Story(
         "plugins", "Plugins", "Control Whytap with your own AI agent",
@@ -231,7 +232,7 @@ STORIES = (
          ("grid", "Toolbox", "“Put Calendar first\nin my toolbox.”"),
          ("check", "To Do", "“Add these launch steps\nto To Do.”"),
          ("code", "Models", "“Which model writes\nmy meeting notes?”")),
-        "#plugins", "Connect your agent",
+        "#plugins", "Connect your agent", 158,
     ),
 )
 

@@ -4,7 +4,7 @@ import argparse
 from html import escape
 from pathlib import Path
 from readme_figures import figure
-from readme_panels import disclosure
+from readme_panels import disclosure, ink_link
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = Path("docs/assets/readme/edge")
@@ -227,21 +227,22 @@ def help_card(compact):
     if compact:
         width, height, left, top = 328, 216, 5, 0
         w, h, scale = 318, 211, 1
-        x, label_y, title_y, copy_y, button_y = 21, 30, 73, 99, 155
+        x, label_y, title_y, copy_y, link_y = 21, 30, 73, 99, 178
     else:
         width, height, left, top = 520, 439, 8, 5
         w, h, scale = 504, 422, 1.3
-        x, label_y, title_y, copy_y, button_y = 29, 50, 118, 157, 242
+        x, label_y, title_y, copy_y, link_y = 29, 50, 118, 157, 269
     copy = "".join(f'<text x="{x}" y="{copy_y+i*(18 if compact else 24)}" class="body" '
                    f'font-size="{14 if compact else 17}">{escape(line)}</text>'
                    for i, line in enumerate(HELP_LINES))
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{-left} {-top} {width} {height}">
 {DEFS}
+<style>
+  :root {{ --accent:#6648b1 }}
+  @media (prefers-color-scheme:dark) {{ :root {{ --accent:#c7aff9 }} }}
+</style>
 <defs>
   <clipPath id="card"><rect width="{w}" height="{h}" rx="8"/></clipPath>
-  <linearGradient id="violet" x2="1" y2="1">
-    <stop stop-color="#7753ea"/><stop offset="1" stop-color="#5732da"/>
-  </linearGradient>
 </defs>
 <rect x=".5" y=".5" width="{w-1}" height="{h-1}" class="paper" rx="8"/>
 <g clip-path="url(#card)">
@@ -255,10 +256,7 @@ def help_card(compact):
 <text x="{x+41}" y="{label_y+5}" class="strong" font-size="{15 if compact else 17}">Help Center</text>
 <text x="{x}" y="{title_y}" class="title" font-size="{22 if compact else 27}">{HELP_TITLE}</text>
 {copy}
-<g transform="translate({x} {button_y}) scale({.92 if compact else 1})">
-  <rect width="168" height="44" rx="8" fill="url(#violet)"/>
-  <text x="84" y="28" text-anchor="middle" fill="white" font-size="16" font-weight="600">{HELP_ACTION}</text>
-</g>
+{ink_link(x, link_y, HELP_ACTION, 136 if compact else 159, 18 if compact else 21)}
 </g>
 </g>
 </svg>

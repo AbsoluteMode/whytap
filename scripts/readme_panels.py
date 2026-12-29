@@ -123,6 +123,16 @@ def label(x, y, text, size, style="note", align="start"):
             f'class="{style}">{escape(text)}</text>')
 
 
+def ink_link(x, baseline, caption, width, size=18):
+    """Keep the tapered underline aligned even when Georgia falls back to another serif."""
+    return f'''<g transform="translate({x} {baseline})">
+  <text class="action" font-size="{size}" textLength="{width}" lengthAdjust="spacingAndGlyphs"
+        style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">{escape(caption)}</text>
+  <path transform="translate(-1 6) scale({width/100:g} 1)" fill="var(--accent)"
+        d="M0 1.5Q32-2 98 .4Q103 .8 98 1.1Q46 .2 5 3Q-2 3 0 1.5Z"/>
+</g>'''
+
+
 def trail():
     # One dot per screen, following a single continuous path.
     points = ((0, 2), (48, -9), (96, 0), (144, 10), (192, 3), (240, -5))

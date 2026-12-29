@@ -143,7 +143,7 @@ enum LayoutSpelling {
     }
 
     /// Longer runs of one letter are usually intentional emphasis.
-    private static func hasLongRepeat(_ letters: [Character]) -> Bool {
+    static func hasLongRepeat(_ letters: [Character]) -> Bool {
         for i in letters.indices.dropFirst(2) {
             if letters[i] == letters[i - 1] && letters[i] == letters[i - 2] { return true }
         }

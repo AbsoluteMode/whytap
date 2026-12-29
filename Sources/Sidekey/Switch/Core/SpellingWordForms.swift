@@ -168,3 +168,121 @@ struct SpellingWordForms: Sendable {
         }
     }
 }
+
+extension SpellingWordForms {
+    /// A single slip always costs less than two. The normal search requires
+    /// both slips to be plausible on the keyboard. The wider one only checks
+    /// whether another reading makes the proposed correction ambiguous.
+    private enum Cost {
+        static let swapOrRepeat = 8
+        static let neighbour = 9
+        static let extraNearKey = 10
+        static let missing = 11
+        // A distant key and even the cheapest other slip cost at least
+        // 23. They can veto an automatic repair, never produce one.
+        static let distant = 15
+        static let limit = 2 * missing
+    }
+
+    struct Match {
+        let word: String
+        let cost: Int
+
+        var isSingle: Bool { cost <= Cost.distant }
+        var isSwapOrRepeat: Bool { cost == Cost.swapOrRepeat }
+        var isNeighbour: Bool { cost == Cost.neighbour }
+        var isDistant: Bool { cost == Cost.distant }
+        var isDistantPair: Bool { cost > Cost.limit }
+        var isTwoSwapsOrRepeats: Bool { cost == 2 * Cost.swapOrRepeat }
+    }
+
+    private static let neighbours: [Character: UInt32] = {
+        var masks = [Character: UInt32]()
+        for letter in positions.keys {
+            for other in positions.keys where other.isASCII == letter.isASCII && other != letter && adjacent(letter, other) {
+                // The two dictionaries use the same consecutive labels as label(_:).
+                let zero: Unicode.Scalar = other.isASCII ? "a" : "а"
+                masks[letter, default: 0] |= 1 << (other.unicodeScalars.first!.value - zero.value)
+            }
+        }
+        return masks
+    }()
+
+    /// Follow each exact prefix once. After the last affordable edit only
+    /// an exact suffix can finish the word. Never promote a partial search
+    /// to a confident decision on a dense or unexpected dictionary.
+    func nearby(_ word: String, includingDistantPairs: Bool = false) -> [Match] {
+        let limit = includingDistantPairs ? 2 * Cost.distant : Cost.limit
+        let input = word.unicodeScalars.map(label)
+        let n = input.count
+        guard (6...18).contains(n), input.allSatisfy({ $0 < alphabet }) else { return [] }
+        let neighbours = word.map { Self.neighbours[$0] ?? 0 }
+        var extra = [Int]()
+        for i in input.indices {
+            let repeated = i > 0 && input[i] == input[i - 1]
+            let near = (i > 0 && neighbours[i] & (1 << input[i - 1]) != 0)
+                || (i + 1 < n && neighbours[i] & (1 << input[i + 1]) != 0)
+            extra.append(repeated ? Cost.swapOrRepeat : near ? Cost.extraNearKey : Cost.distant)
+        }
+
+        var path = [UInt32](repeating: 0, count: n + 2)
+        var found = [String: Int]()
+        // Bound both traversal and the amount of downstream n-gram scoring.
+        // Dense neighbourhoods are a poor reason for an automatic change.
+        let matchLimit = 64
+        var remaining = 16_384
+        func walk(_ edge: UInt32, _ start: Int, _ depth: Int, _ cost: Int) {
+            if edge == 0 || cost > limit || remaining < 0 { return }
+            var node = edge, count = depth
+            for i in start...n {
+                // Keep protected spellings as competing readings. Only the
+                // caller's canSuggest check can admit a replacement.
+                if i == n && node & 0x60 != 0 {
+                    let scalars = path.prefix(count).map { Unicode.Scalar(first + $0)! }
+                    let candidate = String(String.UnicodeScalarView(scalars))
+                    found[candidate] = min(cost, found[candidate] ?? Int.max)
+                    if found.count > matchLimit { remaining = -1; return }
+                }
+                // Every single edit costs at most 15 and any two cost
+                // at least 16. Never recurse for a third change.
+                if cost < Cost.distant || (cost == Cost.distant && includingDistantPairs) {
+                    if i < n {
+                        walk(node, i + 1, count, cost + extra[i])
+                    }
+                    if i + 1 < n && input[i] != input[i + 1] {
+                        let swapped = next(next(node, input[i + 1]), input[i])
+                        path[count] = input[i + 1]
+                        path[count + 1] = input[i]
+                        walk(swapped, i + 2, count + 2, cost + Cost.swapOrRepeat)
+                    }
+                    var j = Int(node >> 8)
+                    while j != 0 {
+                        let branch = edges[j], key = branch & 31
+                        remaining -= 1
+                        if remaining < 0 { return }
+                        // Equal keys can be followed for free. A missing
+                        // repeated letter is tried after that matching key.
+                        if i == n || key != input[i] {
+                            path[count] = key
+                            let missing = count > 0 && path[count - 1] == key ? Cost.swapOrRepeat : Cost.missing
+                            walk(branch, i, count + 1, cost + missing)
+                            if i < n {
+                                let adjacent = neighbours[i] & (1 << key) != 0
+                                walk(branch, i + 1, count + 1, cost + (adjacent ? Cost.neighbour : Cost.distant))
+                            }
+                        }
+                        if branch & 0x80 != 0 { break }
+                        j += 1
+                    }
+                }
+                if i == n { return }
+                node = next(node, input[i])
+                if node == 0 { return }
+                path[count] = input[i]
+                count += 1
+            }
+        }
+        walk(root, 0, 0, 0)
+        return remaining < 0 ? [] : found.map { Match(word: $0.key, cost: $0.value) }
+    }
+}

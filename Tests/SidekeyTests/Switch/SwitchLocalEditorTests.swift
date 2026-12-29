@@ -206,6 +206,28 @@ final class SwitchLocalEditorTests: XCTestCase {
         XCTAssertTrue(desk.selections.isEmpty)
     }
 
+    func testRecoveredSpellingPreservesTextAndCaretInTheMiddleOfAComposer() throws {
+        for (language, input, expected) in [(1, "сооб щение ", "сообщение "), (0, "comupetr ", "computer ")] {
+            let (desk, editor) = try composer()
+            let keyboards = try desk.useMacKeyboards()
+            desk.session.automaticLayout = false
+            desk.session.writing = LayoutWriting(typos: true, punctuation: false)
+            desk.layout = language
+            let prefix = "👍🏽 ", suffix = "after"
+            editor.string = prefix + suffix
+            editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+            try desk.type(input, keys: language, using: keyboards)
+            XCTAssertEqual(editor.string, prefix + expected + suffix)
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + expected).utf16.count, length: 0))
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.typos))
+            desk.key(51, "\u{7f}")
+            XCTAssertEqual(editor.string, prefix + input + suffix)
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + input).utf16.count, length: 0))
+            XCTAssertTrue(desk.selections.isEmpty)
+            XCTAssertFalse(desk.window.isVisible || desk.window.isKeyWindow)
+        }
+    }
+
     func testWritingInComposerPreservesSurroundingTextCaretAndInputSource() throws {
         let (desk, editor) = try composer()
         desk.session.writing = LayoutWriting(typos: true, punctuation: true)

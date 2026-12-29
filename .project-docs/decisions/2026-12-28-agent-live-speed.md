@@ -35,7 +35,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveSpeedTests.swift
     confirmed_at: 2026-12-28
-related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-initiative.md]
+related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-initiative.md, 2026-12-29-agent-bypass-review.md]
 ---
 
 # Follow-ups without re-entering Computer Use
@@ -95,8 +95,8 @@ select everything and type over it.
 card with the exact text and the field before anything is typed. After
 approval Whytap types, verifies the field, checks for new words, the app
 and the focus, and presses Return once. If the user speaks in between, the
-text stays in the field and nothing is sent. Refusal types nothing. Return
-after typing always needs the card, also with Bypass.
+text stays in the field and nothing is sent. Refusal types nothing. [Bypass](2026-12-29-agent-bypass-review.md) skips
+the card and keeps the same checks before typing and Return.
 
 ## An attempt that did not happen is not a failure
 

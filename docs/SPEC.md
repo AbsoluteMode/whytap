@@ -151,7 +151,7 @@ Knowledge workers — разработчики, продакт-менеджер�
 - Whytap Agent также работает с LLM, которую пользователь добавил в Keys & models → API keys → Custom server. Модель должна поддерживать вызов инструментов через OpenAI-совместимый API Chat Completions.
 - Agent flow: Right Cmd tap/hold → Whytap Agent → выбранная пользователем модель OpenRouter, OpenAI или Anthropic, ответ в острове. Agent выключен по умолчанию; после включения «Allow file edits and commands» включён и даёт модели `write_file` и `run_command` с правами пользователя — это не песочница (`docs/agent.md`)
 - Встроенный Agent обрабатывает короткие самостоятельные команды на русском и английском без вызова модели. Можно посмотреть задачи, сочетания клавиш, проекты и имена ключей Case. Для добавления ключа достаточно назвать проект. Пользователь сам вводит значение в Case и подтверждает каждый ключ. После сохранения проект остаётся открытым для следующего ключа. Вопросы об отсутствующих параметрах видны без служебного заголовка.
-- [Agent connectors](agent.md#connectors) in Settings → Features → Agent show connection status, access and pending proposals from Claude Code or Codex. The user reviews the setup and chooses access per connector. New connections start in **Read only**. **Off** keeps the configuration. Compatible Telegram servers also offer **Ask before sending**. Each send requires confirmation, even in Bypass mode. Right Command can combine independent reads in one answer. Results go to the selected Agent model.
+- [Agent connectors](agent.md#connectors) in Settings → Features → Agent show connection status, access and pending proposals from Claude Code or Codex. The user reviews the setup and chooses access per connector. New connections start in **Read only**. **Off** keeps the configuration. Compatible Telegram servers also offer **Ask before sending**. Bypass mode labels this option **Read and send** and skips confirmation for enabled actions. Right Command can combine independent reads in one answer. Results go to the selected Agent model.
 - Whytap Agent handles direct panel requests in English and Russian with actions enabled. “Open Tasks” shows the existing panel, including a detached one. “Open Edge” keeps search open on repeat. Case, History, Display and Settings use the usual app UI. See [Agent](agent.md#whytap-plugin-and-screen).
 - Meeting Notes: always-on детектор → запись (mic + system audio) → BYOK-процессор (Soniox, Deepgram или ElevenLabs размечают спикеров; свой сервер и On this Mac — без спикеров; саммари — LLM пользователя) → notes window
 - В Edge при открытии History в фокусе верхняя запись. ↑ и ↓ перемещают
@@ -175,7 +175,7 @@ Knowledge workers — разработчики, продакт-менеджер�
   за это время. Встроенный список History в Toolbox не перехватывает
   клавиатуру.
 - App-aware форматирование (Notion/Linear/Slack/Telegram → markdown, остальное → plain)
-- Gmail, Google Calendar, Slack, Notion, Linear and Jira Cloud support personal browser sign-in. GitHub remains read-only. **Ask before sending** also covers each Gmail email, Slack message, Notion page and Linear or Jira Cloud issue. Bypass never grants those actions.
+- Gmail, Google Calendar, Slack, Notion, Linear and Jira Cloud support personal browser sign-in. GitHub remains read-only. **Ask before sending** also covers each Gmail email, Slack message, Notion page and Linear or Jira Cloud issue. Bypass skips review only for connectors with sending enabled.
 - Без аккаунта, без серверов Whytap, без телеметрии
 - Sparkle auto-update (download-on-action, индикатор у Edge), фид — GitHub Releases
 - Bundle `com.rootwise.sidekey`
@@ -1846,9 +1846,10 @@ Whytap настраиваются отдельно.
 Результат операции сообщает агент. Запись обычных черновиков и памяти в папку
 агента и пополнение To-do, Vocab и Filler карточки не требуют.
 Bypass mode в Settings → Features → Agent по умолчанию выключен и доступен
-при включённом Allow file edits and commands. В этом режиме агент может
-менять файлы и запускать команды без карточек Agent. Отдельные подтверждения
-Case сохраняются.
+при включённом Allow file edits and commands. Агент выполняет запрошенные
+действия без голосового или ручного подтверждения, включая отправку форм
+и сообщений, публикацию, оплату и удаление. Режимы Off и Read only,
+системные разрешения и отдельные подтверждения Case сохраняются.
 WHY: .project-docs/decisions/2026-12-13-agent-accept.md
 
 ### Whytap Agent
@@ -1991,20 +1992,26 @@ Whytap сверяет окно и участок экрана перед наж�
 Если macOS вернула контейнер поля, Whytap ищет единственный доступный
 редактор под той же точкой. Если требовался только ввод и значение
 проверено, агент может закончить без дополнительного ответа модели.
-Отправка требует отдельного согласия. По прямой просьбе включить Computer Use
+При выключенном Bypass отправка требует отдельного согласия. По прямой просьбе включить Computer Use
 и открыть приложение Whytap показывает выполненный пункт чек-листа с именем
 приложения после проверки окна. При наведении на готовый ответ появляется
-крестик. Он закрывает только эту карточку. Пока агент управляет Mac, его обычное кольцо становится
+крестик. Он закрывает только эту карточку. Выделенный фрагмент ответа
+копируется по ⌘C, в том числе во время диктовки. Двойной клик по адресу
+в моноширинном тексте выделяет его целиком.
+Пока агент управляет Mac, его обычное кольцо становится
 синим. Отдельной панели и кнопок для этого режима нет. Режим остаётся
 включённым для следующих просьб в том же приложении, в том числе после
 отпускания клавиши, и к каждой фразе прилагается текущий кадр. Он
 выключается по слову «стоп», при переходе в другое приложение, открытии
-текстового поля или после 60 секунд тишины. Перед отправкой, публикацией,
+текстового поля или после 60 секунд тишины.
+
+При выключенном Bypass перед отправкой, публикацией,
 оплатой, удалением и другими необратимыми действиями голосовой агент ждёт
 отдельную фразу «подтверждаю» или «отмена». Перед отправкой или публикацией
 модель может задать свой вопрос в том же действии, например «Открыл чат.
 Отправить Алексу?». Рядом видны приложение и начало текста. Полный текст
-можно раскрыть. Ответ «Отправляй» или «Да, подтверждаю» относится к одному
+можно раскрыть. Крестик над вопросом находится со стороны Edge.
+Ответ «Отправляй» или «Да, подтверждаю» относится к одному
 подготовленному действию. Whytap повторно сверяет поле и текст. Проверка
 результата не разрешает заново запросить ту же отправку.
 Уточнение отменяет его до исполнения. Это относится и к отправке

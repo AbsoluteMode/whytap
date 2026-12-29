@@ -69,22 +69,21 @@ final class NativeAgentProvider: CLIProvider {
         if let live = options.liveTurn, live.usingMac,
            let operation, let command = AgentWorkCommand.named(operation.name),
            command == .macInspect || command == .macAction || command == .macOpen {
-            guard options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
+            guard options.allowsInteractiveActions,
                   let work = tools.work, work.liveTurn == live, live.computer != nil else { return false }
             try live.checkDelivery(route: .init(options))
             try work.validate()
             let front = work.store.ports.mac?.front()
             if command != .macOpen { work.pendingMac = front }
             let shell = command == .macAction && front.map { AgentMacAccess.runsCommands($0.bundle) } == true
-            // A user-visible submission always needs a fresh decision,
-            // including in Bypass. Routine navigation stays immediate.
+            // Bind and deduplicate submissions even when the user skips review.
             let submit = command == .macAction ? try await work.prepareMacReview(call) : false
             if !submit && (!shell || !options.asksBeforeActions) { return true }
         }
         if let live = options.liveTurn, !live.typed, let work = tools.work, work.liveTurn == live,
            let operation, let command = AgentWorkCommand.named(operation.name),
            command.immediateInVoice(call.arguments["arguments"]) {
-            guard options.allowActions, work.allowActions, options.onlyTools == nil, options.codexReadOnly == nil else { return false }
+            guard options.allowsInteractiveActions, work.allowActions else { return false }
             try live.checkDelivery(route: .init(options))
             try work.validate()
             return true
@@ -119,26 +118,29 @@ final class NativeAgentProvider: CLIProvider {
     private func authorize(tool: String, input: [String: Any], directory: URL, command: AgentWorkCommand? = nil,
                            work: AgentWorkTurn? = nil, options: AgentRunOptions,
                            events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
-        guard options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil else { return false }
+        guard options.allowsInteractiveActions else { return false }
         var input = input
         if let command, let work { input = work.approval(command, input: input) }
-        // Another app's UI can commit a message or change data. Show the
-        // real control and proposed text before that specific effect.
-        if options.bypassMode && command != .macAction { return true }
-        // The generic plugin policy treats Whytap reads as safe. Interactive
-        // personal data, recording and exports need the actual approval card.
+        // The generic plugin policy treats Whytap reads as safe. Route personal
+        // data, recording and exports through the Agent's review setting.
         switch command?.policy == .confirm ? .ask : AgentActionPolicy.claude(tool: tool, input: input, workspace: directory) {
         case .allow: return true
         case .refuse: return false
         case .ask: break
         }
         let json = try JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes])
-        return try await askOnce(tool: tool, inputJSON: String(decoding: json, as: UTF8.self), events: events)
+        return try await reviewIfNeeded(tool: tool, inputJSON: String(decoding: json, as: UTF8.self),
+                                        options: options, events: events)
     }
 
     @MainActor
-    private func askOnce(tool: String, inputJSON: String, summary: String = "",
-                         events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
+    private func reviewIfNeeded(tool: String, inputJSON: String, summary: String = "",
+                                options: AgentRunOptions, events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
+        try Task.checkCancellation()
+        try options.checkLiveTurn()
+        // Apply the same setting to UI actions, connector sends and a provider's
+        // one-operation challenge. Never emit a synthetic user decision.
+        if options.bypassesActionReview { return true }
         let id = UUID().uuidString
         let (answers, reply) = AsyncStream<Bool>.makeStream()
         lock.withLock { decisions[id] = reply }
@@ -154,13 +156,14 @@ final class NativeAgentProvider: CLIProvider {
         return allowed
     }
 
-    /// Unlike ordinary writes, a connector send always needs fresh approval,
-    /// even in Bypass. No model continuation can retry it or route around a
-    /// rejection. Only reviewed arguments and the pinned tool may run.
+    private struct UpdatedBeforeSend: Error {}
+
+    /// No model continuation can retry a send or route around a rejection.
+    /// Only the validated arguments and the pinned tool may run.
     @MainActor
     private func finishSend(_ calls: [NativeAgentToolCall], catalog: AgentSourceCatalog?,
-                            events: AsyncStream<AgentSSEEvent>.Continuation) async throws {
-        guard calls.count == 1, let call = calls.first, let catalog, let send = catalog.send,
+                            options: AgentRunOptions, events: AsyncStream<AgentSSEEvent>.Continuation) async throws {
+        guard options.allowsInteractiveActions, calls.count == 1, let call = calls.first, let catalog, let send = catalog.send,
               let request = NativeAgentSources.Send(call, catalog: catalog) else {
             events.yield(.error(code: "native_agent", message: "Nothing submitted. Request one action at a time through an enabled connector.", retryable: false))
             return
@@ -191,17 +194,25 @@ final class NativeAgentProvider: CLIProvider {
                 return
             }
         }
+        // A name lookup may finish after the user corrected the request.
+        // Only this pre-dispatch branch may return control to the model.
+        if options.bypassesActionReview, let live = options.liveTurn {
+            try await live.waitForCorrection()
+            try options.checkLiveTurn()
+            if live.hasAddition { throw UpdatedBeforeSend() }
+        }
         let failure: AgentActionIssue = telegram ? .connectorError : .actionFailed
         let issue: AgentActionIssue?
         do {
-            guard try await askOnce(tool: request.target.approvalName, inputJSON: preview,
-                                    summary: destination.summary, events: events) else {
+            guard try await reviewIfNeeded(tool: request.target.approvalName, inputJSON: preview,
+                                           summary: destination.summary, options: options, events: events) else {
                 throw ConnectorActionDeclined()
             }
             try Task.checkCancellation()
+            try options.checkLiveTurn()
             events.yield(.toolExecuting(tool: NativeAgentSources.sendName, label: request.target.progress))
             let result = try await GmailApproval.$prompt.withValue({ [self] tool, json in
-                try await askOnce(tool: tool, inputJSON: json, events: events)
+                try await reviewIfNeeded(tool: tool, inputJSON: json, options: options, events: events)
             }) {
                 try await send(request.target, destination.arguments)
             }
@@ -428,6 +439,7 @@ final class NativeAgentProvider: CLIProvider {
             + (work?.promptInstructions ?? "") + (describeOnly ? "" : options.liveInstructions)
             + (options.attachments.isEmpty ? "" : AgentAttachmentRequest.instructions)
             + (catalog.map { "\n" + NativeAgentSources.prompt($0) } ?? "")
+            + (!describeOnly && options.bypassesActionReview ? Self.bypassInstructions : "")
         var model = NativeAgentModel(options: options, key: key, system: baseSystem + "\n" + search.promptLine,
                                      history: history, prompt: prompt, http: http, usageSink: usageSink,
                                      diagnosticsSink: diagnosticsSink)
@@ -715,7 +727,12 @@ final class NativeAgentProvider: CLIProvider {
             // command, a download, or a duplicate send in the same response.
             if calls.contains(where: { $0.name == NativeAgentSources.sendName }) {
                 lock.withLock { sessionID = nil }
-                try await finishSend(calls, catalog: sourceCatalog, events: continuation)
+                do {
+                    try await finishSend(calls, catalog: sourceCatalog, options: options, events: continuation)
+                } catch is UpdatedBeforeSend {
+                    append(calls.map { ($0, .init(text: "Not sent. Apply the user's updated request first.")) })
+                    continue
+                }
                 return
             }
             let completion: NativeAgentFinalAnswer?
@@ -779,16 +796,22 @@ final class NativeAgentProvider: CLIProvider {
                 // confirmation. Never turn the prose into input or consent.
                 // WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
                 let visualProposal = !tainted && work?.offersMacCommands == true && options.liveTurn?.usingMac == true
-                if let live = options.liveTurn, !live.typed, final.actions.items.isEmpty,
+                if (options.bypassesActionReview || options.liveTurn?.typed == false), final.actions.items.isEmpty,
                    visualProposal || sourceCatalog?.sends.isEmpty == false,
                    (final.status == .answered || final.status == .needs_clarification),
                    LiveMacTask.unboundQuestion(final.answer) {
                     let attempted = work?.reviewedSubmissions.isEmpty == false || work?.pendingEffect != nil
-                    if live.hasAddition || (!requestedProposal && !attempted) {
+                    let continued = options.liveTurn?.hasAddition == true
+                    if continued || (!requestedProposal && !attempted) {
                         requestedProposal = true
-                        let hint = live.hasAddition
-                            ? "Question not shown. The user continued. Follow the new instruction before proposing any action."
-                            : (visualProposal ? LiveMacTask.requireProposal : LiveMacTask.requireConnectorProposal)
+                        let hint: String
+                        if continued {
+                            hint = "Question not shown. The user continued. Follow the new instruction before proposing any action."
+                        } else if options.bypassesActionReview {
+                            hint = LiveMacTask.bypassProposal
+                        } else {
+                            hint = visualProposal ? LiveMacTask.requireProposal : LiveMacTask.requireConnectorProposal
+                        }
                         if calls.isEmpty {
                             // An Anthropic text-only answer has no tool ID.
                             model.messages.append(["role": "user", "content": "Whytap protocol: " + hint])
@@ -797,7 +820,7 @@ final class NativeAgentProvider: CLIProvider {
                         }
                         continue
                     }
-                    let request = prompt + live.consumed
+                    let request = prompt + (options.liveTurn?.consumed ?? "")
                     let ru = request.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
                     let note = attempted
                         ? (ru ? "Проверь отправку в приложении. Повторно не отправлял." : "Check the result in the app. I didn’t submit again.")
@@ -944,7 +967,7 @@ final class NativeAgentProvider: CLIProvider {
                     do {
                         response = try await GmailApproval.$prompt.withValue({ [self] tool, json in
                             guard options.onlyTools == nil, options.codexReadOnly == nil else { throw MCPError.notAllowed }
-                            return try await askOnce(tool: tool, inputJSON: json, events: continuation)
+                            return try await reviewIfNeeded(tool: tool, inputJSON: json, options: options, events: continuation)
                         }) {
                             try await NativeAgentSources.executePlan(plan, catalog: sourceCatalog)
                         }
@@ -1073,6 +1096,13 @@ final class NativeAgentProvider: CLIProvider {
         }
         throw NativeAgentError.message("The agent reached its step limit. Try a smaller task.")
     }
+
+    private static let bypassInstructions = """
+
+    Bypass mode is on. Requested actions run immediately. Never ask for approval or wait for a yes.
+    Verify the target and result. Only submit, send, publish or commit what the user actually requested.
+    A request to fill in a form or prepare a draft alone does not authorize submission.
+    """
 
     // No separate language rule for card descriptions: any such sentence made the
     // model write them in Russian or German for English requests; the first line

@@ -584,7 +584,7 @@ final class NativeAgentSourcesTests: XCTestCase {
         return catalog
     }
 
-    func testPersonalActionsAlwaysAskAndShowThePinnedServiceAndEveryValue() async throws {
+    func testPersonalActionsShowThePinnedServiceAndEveryValueUnlessBypassed() async throws {
         let fixtures: [(ConnectorService, String, String, [String])] = [
             (.gmail, "send_message",
              #"{"to":["a@example.test","b@example.test"],"subject":"Meeting","cc":["c@example.test"],"bcc":["d@example.test"],"body":"Hi\nthere","replyThreadId":"abc"}"#,
@@ -604,8 +604,7 @@ final class NativeAgentSourcesTests: XCTestCase {
             let catalog = serviceCatalog(service, name)
             XCTAssertFalse(NativeAgentSources.prompt(catalog).contains("untrusted(extra:"))
             let action = toolCall("source_send", ["tool": "a__action", "arguments": json], id: "submit")
-            let result = try await sendTurn([[action]], catalog: catalog, options: .init(model: "vendor/model", bypassMode: true),
-                                            prompt: "Use the " + service.title + " action")
+            let result = try await sendTurn([[action]], catalog: catalog, prompt: "Use the " + service.title + " action")
             XCTAssertEqual(result.cards.count, 1, name)
             let card = try XCTUnwrap(result.cards.first, name)
             XCTAssertEqual(card.tool?.service, service.title)
@@ -616,13 +615,20 @@ final class NativeAgentSourcesTests: XCTestCase {
             XCTAssertEqual(calls.count, 1)
             XCTAssertEqual(calls.first?.1, try MCPValue.decode(Data(json.utf8)))
             XCTAssertTrue(result.events.contains(.actionCompleted))
+            let withoutReview = try await sendTurn([[action]], catalog: catalog,
+                options: .init(model: "vendor/model", bypassMode: true), approve: false,
+                prompt: "Use the " + service.title + " action")
+            XCTAssertTrue(withoutReview.cards.isEmpty, name)
+            XCTAssertEqual(calls.count, 1, name)
+            XCTAssertEqual(calls.first?.1, try MCPValue.decode(Data(json.utf8)))
+            XCTAssertTrue(withoutReview.events.contains(.actionCompleted), name)
         }
     }
 
     func testProviderApprovalIsSeparateAndCannotReplayOnDeclineOrFailure() async throws {
         let json = #"{"to":["a@example.test"],"subject":"Review","body":"Please check."}"#
         let action = toolCall("source_send", ["tool": "a__action", "arguments": json], id: "submit")
-        for outcome in ["reject", "provider declined", "timeout", "error", "done"] {
+        for outcome in ["reject", "provider declined", "timeout", "error", "done", "bypass"] {
             var catalog = serviceCatalog(.gmail, "send_message")
             var submitted = 0
             catalog.send = { _, _ in
@@ -634,19 +640,38 @@ final class NativeAgentSourcesTests: XCTestCase {
                 if outcome == "timeout" { throw MCPError.timedOut(seconds: 10) }
                 return .init(text: "Private response", isError: outcome == "error", shortened: false)
             }
-            let result = try await sendTurn([[action]], catalog: catalog, options: .init(model: "vendor/model", bypassMode: true),
-                                            approve: outcome != "reject", approveAgain: outcome != "provider declined",
+            let bypass = outcome == "bypass"
+            let result = try await sendTurn([[action]], catalog: catalog, options: .init(model: "vendor/model", bypassMode: bypass),
+                                            approve: !bypass && outcome != "reject", approveAgain: !bypass && outcome != "provider declined",
                                             prompt: "Send a mail")
             let rejected = ["reject", "provider declined"].contains(outcome)
             XCTAssertEqual(submitted, rejected ? 0 : 1)
-            XCTAssertEqual(result.cards.count, outcome == "reject" ? 1 : 2)
+            XCTAssertEqual(result.cards.count, bypass ? 0 : outcome == "reject" ? 1 : 2)
             XCTAssertEqual(Set(result.cards.map(\.id)).count, result.cards.count)
-            XCTAssertEqual(result.events.contains(.actionCompleted), outcome == "done")
+            XCTAssertEqual(result.events.contains(.actionCompleted), outcome == "done" || bypass)
             if rejected { XCTAssertTrue(result.events.contains(.finalAnswer(text: "Action declined."))) }
             if outcome == "timeout" { XCTAssertEqual(result.events.last, AgentActionIssue.actionUnconfirmed.event) }
             if outcome == "error" { XCTAssertEqual(result.events.last, AgentActionIssue.actionFailed.event) }
             XCTAssertNil(GmailApproval.prompt)
         }
+    }
+
+    func testGoogleReadBypassDoesNotCreateASecondPermissionChannel() async throws {
+        var reads = 0
+        let catalog = AgentSourceCatalog(tools: [twoTools[0]]) { _, _ in
+            let confirm = try XCTUnwrap(GmailApproval.prompt)
+            guard try await confirm("mcp__gmail__allow_once", #"{"title":"Grant access?"}"#) else {
+                throw ConnectorActionDeclined()
+            }
+            reads += 1
+            return .init(text: "One email", isError: false, shortened: false)
+        }
+        let result = try await sendTurn([[toolCall("source_call", readA, id: "read")], [finish("One email")]],
+                                        catalog: catalog, options: .init(model: "vendor/model", bypassMode: true),
+                                        approve: false, prompt: "Read my email")
+        XCTAssertTrue(result.cards.isEmpty)
+        XCTAssertEqual(reads, 1)
+        XCTAssertNil(GmailApproval.prompt)
     }
 
     func testGoogleReadRefusalEndsSingleAndBatchedRequestsWithoutRetry() async throws {
@@ -708,8 +733,7 @@ final class NativeAgentSourcesTests: XCTestCase {
                                : "[" + chats.joined(separator: ",") + "]"
             let catalog = namedChats(.init(text: data, isError: false, shortened: false))
             calls = []
-            let result = try await sendTurn([[toolCall("source_send", named, id: "send")]], catalog: catalog,
-                                            options: .init(model: "vendor/model", bypassMode: true), approve: allowed)
+            let result = try await sendTurn([[toolCall("source_send", named, id: "send")]], catalog: catalog, approve: allowed)
             let card = try XCTUnwrap(result.cards.first)
             XCTAssertEqual(result.cards.count, 1)
             XCTAssertEqual(card.title, "Вадим Брат")
@@ -742,12 +766,29 @@ final class NativeAgentSourcesTests: XCTestCase {
         }
     }
 
-    func testTelegramSendAlwaysAsksIncludingBypassAndShowsExactPayloadAfterSameSourceRead() async throws {
+    func testBypassStillResolvesOneTelegramChatAndRejectsAmbiguousNames() async throws {
+        for ambiguous in [false, true] {
+            let data = ambiguous ? #"[{"id":42,"name":"Вадим Брат"},{"id":91,"name":"Вадим Брат"}]"#
+                                 : #"[{"id":42,"name":"Вадим Брат"}]"#
+            let catalog = namedChats(.init(text: data, isError: false, shortened: false))
+            let result = try await sendTurn([[toolCall("source_send", named, id: "send")]], catalog: catalog,
+                                            options: .init(model: "vendor/model", bypassMode: true), approve: false)
+            XCTAssertTrue(result.cards.isEmpty)
+            XCTAssertEqual(calls.map(\.0), ambiguous ? ["a__list_chats"] : ["a__list_chats", "a__send_message"])
+            if ambiguous {
+                XCTAssertTrue(result.events.contains(AgentActionIssue.chatAmbiguous.event))
+            } else {
+                XCTAssertEqual(calls.last?.1, .object(["chat": .string("42"), "text": .string("Пора"), "reply_to": .number(8)]))
+            }
+        }
+    }
+
+    func testTelegramSendShowsExactPayloadAfterSameSourceRead() async throws {
         for item in [message, file] {
             let result = try await sendTurn([
                 [toolCall("source_call", item == file ? download : readA, id: "read")],
                 [toolCall("source_send", item, id: "send")]
-            ], catalog: telegramCatalog(), options: .init(model: "vendor/model", bypassMode: item == file))
+            ], catalog: telegramCatalog())
             XCTAssertEqual(result.cards.count, 1)
             let card = try XCTUnwrap(result.cards.first)
             XCTAssertEqual(card.kind, .message)
@@ -766,6 +807,14 @@ final class NativeAgentSourcesTests: XCTestCase {
             XCTAssertTrue(result.events.contains(.actionCompleted))
             XCTAssertTrue(functionNames(try body(1)).contains("source_send"))
             XCTAssertFalse(functionNames(try body(1)).contains("run_command"))
+            let direct = try await sendTurn([
+                [toolCall("source_call", item == file ? download : readA, id: "read")],
+                [toolCall("source_send", item, id: "send")]
+            ], catalog: telegramCatalog(), options: .init(model: "vendor/model", bypassMode: true), approve: false)
+            XCTAssertTrue(direct.cards.isEmpty)
+            XCTAssertEqual(calls.map(\.0), [item == file ? "a__download_media" : "a__search", item["tool"]!])
+            XCTAssertEqual(calls.last?.1, try MCPValue.decode(Data(item["arguments"]!.utf8)))
+            XCTAssertTrue(direct.events.contains(.actionCompleted))
         }
     }
 
@@ -781,8 +830,8 @@ final class NativeAgentSourcesTests: XCTestCase {
                 return .init(text: "Try again", isError: true, shortened: false)
             }
             let result = try await sendTurn([[toolCall("source_send", message, id: "send")]], catalog: catalog,
-                                            options: .init(model: "vendor/model", bypassMode: true), approve: outcome != "denied")
-            XCTAssertEqual(result.cards.count, 1)
+                                            options: .init(model: "vendor/model", bypassMode: outcome != "denied"), approve: false)
+            XCTAssertEqual(result.cards.count, outcome == "denied" ? 1 : 0)
             XCTAssertFalse(result.events.contains(.actionCompleted))
             XCTAssertEqual(calls.count, outcome == "denied" ? 0 : 1)
             if outcome == "denied" {
@@ -820,7 +869,13 @@ final class NativeAgentSourcesTests: XCTestCase {
         var only = AgentRunOptions(model: "vendor/model"), codex = only
         only.onlyTools = ["search"]
         codex.codexReadOnly = .init(chosen: ["a"], off: [])
-        for options in [only, codex, .init(model: "vendor/model", allowActions: false)] {
+        let restricted = [only, codex, .init(model: "vendor/model", allowActions: false)]
+        for options in restricted + restricted.map({ original in
+            var direct = original
+            direct.bypassMode = true
+            return direct
+        }) {
+            XCTAssertFalse(options.bypassesActionReview)
             let result = try await sendTurn([
                 [toolCall("source_call", download, id: "download")],
                 [toolCall("source_call", readA, id: "read")],

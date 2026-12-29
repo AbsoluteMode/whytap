@@ -158,9 +158,10 @@ integers for message IDs and `readOnlyHint` only for reads.
 
 Whytap offers **Ask before sending** when a custom or imported server
 supports at least one of the two send operations. This mode allows chat
-lookup, search, reading and media downloads without a prompt. Each send
-requires confirmation of the recipient and text or file, even in Bypass
-mode. The proposal itself cannot authorize a send.
+lookup, search, reading and media downloads without a prompt. By default,
+review the recipient and text or file before sending. In Agent Bypass mode
+the same choice reads **Read and send** and enabled sends run immediately.
+The proposal itself cannot authorize a send.
 
 ## Vocab and Filler
 

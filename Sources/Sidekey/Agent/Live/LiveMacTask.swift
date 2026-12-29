@@ -37,6 +37,10 @@ struct LiveMacTask {
         return line[match.upperBound...].range(of: clarification, options: [.regularExpression, .caseInsensitive]) == nil
     }
 
+    static let bypassProposal = """
+    Question not shown. Bypass mode is on. If the user explicitly requested submission, use the actual final control or the enabled source_send alone, without asking. Check the destination. Do not retype an existing draft. If only asked to fill or draft, finish without submitting. Ask only for essential missing information.
+    """
+
     static let requireProposal = """
     This question was not shown. There is no approval yet. If the user wants a send or post, propose its actual final control now, with your one short question in the action's question field. For an existing draft, verify its destination and use the Send button, never retype it. Do not call finish_answer or text_user to ask permission. If essential information is missing, ask only for that information.
     """

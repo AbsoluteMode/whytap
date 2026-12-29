@@ -211,14 +211,15 @@ service to the data you want the Agent to use.
 
 On compatible Telegram connectors, **Ask before sending** lets the Agent
 look up chats, search, read messages and download media without a prompt.
-To resolve a Telegram name for review, Whytap can look up matching chats
+To resolve a Telegram name, Whytap can look up matching chats
 through that same connector. It keeps this lookup local to the send and
-uses the reviewed ID. Chat previews from this lookup stay out of the
+uses the resolved ID. Chat previews from this lookup stay out of the
 model request.
-To preview an outgoing Slack message, Whytap asks Slack for the
-conversation name or user handle before asking you for approval.
-Whytap requires one-time approval for each message, email, file, page
-or issue, even in Bypass mode. After a read the Agent can act only through
+For an outgoing Slack message, Whytap asks Slack for the conversation
+name or user handle. By default Whytap asks you to approve each message,
+email, file, page or issue. [Bypass mode](agent.md#bypass-mode) skips
+Agent approval and one-time Google prompts for enabled operations.
+It preserves connector access settings. After a read the Agent can act only through
 that same connector. Reading several services allows only an answer.
 
 Dash uses the existing local Monitor folder for snapshots and server references.
@@ -271,7 +272,7 @@ source controls are in Notify. [Script contract](customization/notifications.md)
 | [Agent attachments](agent.md#attachments) | The selected Agent provider or custom server receives extracted text and prepared images. The file name and path stay local. The same request may need several model calls. The attachment itself stays out of conversation history and diagnostics. The saved answer can quote the attachment. | Only after you submit the Agent request. Removing a preview or closing the field discards the local draft. |
 | To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Features → To-do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |
 | To-do asks a service itself (part of the check above) | the service's own MCP server, started or reached exactly as your harness does it: one read-only tool call asking for new items. To do that Whytap reads the server's command, environment and headers from the harness; they may hold a token and are kept in memory only, never written or logged. Nothing goes to a model until an item is new or changed | at the service's pace (1–60 minutes) while Check my services is on |
-| Agent connectors | Each server receives its own query arguments. An approved action sends the displayed destination and content to that connector. The selected model provider can receive connector names, tool descriptions and parameters, and results including excerpts from connected folders. A local server may contact its service. | On setup or recheck for tool classification and test reads, when asking the Agent, and when confirming an action |
+| Agent connectors | Each server receives its own query arguments. Enabled actions send their destination and content to that connector, without a review in Bypass mode. The selected model provider can receive connector names, tool descriptions and parameters, and results including excerpts from connected folders. A local server may contact its service. | On setup or recheck for tool classification and test reads, when asking the Agent, and when performing an action |
 | Agent model mark | public image files on OpenRouter for the displayed model author; no API key, cookies, audio, prompt or reply. Bundled marks appear immediately; a small local cache is disposable | asynchronously when the voice mark is shown, at most weekly per cached author; failures retain usable artwork |
 | Key checks | the provider of the key: a free request (model list, key or account endpoint) that sends only the key. A restricted ElevenLabs key may need a minimal paid speech request, made only when you save the key or press Check now | when you save a key, press Check now, or open Keys & models and the last result is a day old |
 | Model catalogs | the public model lists of OpenRouter and Deepgram (no key), and the model lists of Soniox and Anthropic (your key); a custom server's `/models` list. Only the request itself is sent, no audio or text | when you open Keys & models and the cache is a day old, save a key, or press Refresh models |

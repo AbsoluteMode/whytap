@@ -26,7 +26,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-29
-related: [2026-12-27-live-mac-review.md, 2026-12-29-live-task-continuity.md]
+related: [2026-12-27-live-mac-review.md, 2026-12-29-live-task-continuity.md, 2026-12-29-agent-bypass-review.md]
 ---
 
 # Ask once about the actual message

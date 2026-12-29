@@ -152,9 +152,11 @@ Choose access on each connector's row.
 - **Ask before sending** allows one outgoing action per request on
   supported connectors. Review the destination and exact content. Press
   **⌥Y** to approve it once or **⌥N** to decline. Google may ask again.
+  In [Bypass mode](#bypass-mode) this choice reads **Read and send**.
+  Already enabled actions run immediately, including the Google follow-up.
   Telegram media downloads are also available in this mode. When the
-  connector can list chats, Whytap checks a name before asking you to
-  send. If several chats match, give an @username or chat ID.
+  connector can list chats, Whytap checks the name before sending.
+  If several chats match, give an @username or chat ID.
   Turning off **Allow file edits and commands** limits the Agent to reads.
 
 If an action is unconfirmed, check the service before repeating it.
@@ -240,6 +242,10 @@ answers again only if your last words change something. Whytap handles these exp
 requests locally. A corrected answer can replace an earlier one. Closing
 a card leaves its saved answer in local Agent history.
 
+To copy part of a reply, drag over the text and press **⌘C**. Double-click
+an inline code value such as an IP address to select it with its punctuation.
+**⌘A** selects the current text block. This works while you keep talking.
+
 With actions allowed, try “Open my browser” or “Открой браузер”. Whytap can
 open the default browser locally. Ask for Safari by name to open Safari.
 You can also name a registered browser, as in “Открой браузер Dia”.
@@ -291,8 +297,9 @@ If a placeholder covers the editor, Whytap checks for a single empty
 field under that point. It stops if the target is unclear.
 
 **Confirm by voice.** Ordinary clicks, form entry and local edits proceed
-immediately. Whytap asks before sending, publishing, paying, deleting or
-making another irreversible change. Click the top row to check the details.
+immediately. With Bypass off, Whytap asks before sending, publishing, paying,
+deleting or making another irreversible change. The **×** above the question
+is on the side nearest your Edge. Click the top row to check the details.
 For a message the Agent can ask “I opened the chat. Send this to Alex?”
 Check the destination and the draft. When the rim lights up, answer once
 in a separate phrase like “Yes, send it”, “Отправляй” or “Отмена”.
@@ -373,9 +380,8 @@ The Agent can open an installed app by its name. For other steps, it can inspect
 the front window using macOS Accessibility. It can press or focus supported
 controls, change a value or replace the text of an editable field. Check
 the app, window, control and any replacement text on the approval card.
-Outside **Computer Use**, each control action requires review, even with Bypass
-enabled. The direct mode covers only its Mac tools. Connector and other
-tool approvals keep their own rules.
+Outside **Computer Use**, each control action requires review unless
+[Bypass mode](#bypass-mode) is on.
 
 If the app or its controls changed, ask the Agent to check again. A control
 may be unavailable to Accessibility. Password entry and changing macOS
@@ -412,10 +418,14 @@ settings normally ask.
 ### Bypass mode
 
 **Settings → Features → Agent → Bypass mode** is off by default. The switch
-appears when **Allow file edits and commands** is on. Turning on Bypass lets
-the Agent edit files and run commands without showing its usual action
-cards. Connectors still ask before each outgoing action. Case keeps its own
-access rules and always asks before deleting projects.
+appears when **Allow file edits and commands** is on. With Bypass enabled,
+the Agent acts without asking for confirmation. This includes submitting forms,
+sending messages, publishing, paying, deleting, editing files and running
+commands. Ask explicitly for a draft if you want to review it yourself.
+
+Bypass keeps **Off** and **Read only** connectors restricted. The Agent may
+still need a missing detail such as which chat you mean. macOS permissions,
+sign-in and Case access rules, including project deletion, are separate.
 
 ## Answers and actions
 

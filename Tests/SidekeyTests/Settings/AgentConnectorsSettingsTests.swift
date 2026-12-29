@@ -27,7 +27,12 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         let messaging = SourceRow.accessOptions(supportsSending: true)
         XCTAssertEqual(messaging.map(\.value), [.off, .readOnly, .askBeforeSending])
         XCTAssertEqual(messaging.map(\.label), ["Off", "Read only", "Ask before sending"])
-        XCTAssertTrue(SourceRow.sendingNote.contains("even in Bypass mode"))
+        XCTAssertTrue(SourceRow.sendingNote(bypassMode: false).contains("approve each"))
+        let direct = SourceRow.accessOptions(supportsSending: true, bypassMode: true)
+        XCTAssertEqual(direct.map(\.value), messaging.map(\.value))
+        XCTAssertEqual(direct.map(\.label), ["Off", "Read only", "Read and send"])
+        XCTAssertEqual(SourceRow.accessOptions(supportsSending: false, bypassMode: true).map(\.value), simple.map(\.value))
+        XCTAssertTrue(SourceRow.sendingNote(bypassMode: true).contains("without confirmation"))
     }
 
     func testReviewExplainsTheSpecificKindOfAccess() {
@@ -116,6 +121,8 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         XCTAssertEqual(restored.record(id)?.access, .askBeforeSending)
         for dark in [false, true] {
             try render(AgentSourcesSection(controller: restored), name: "connected", width: 420, dark: dark)
+            try render(AgentSourcesSection(controller: restored, bypassMode: true), name: "bypass", width: 420, dark: dark)
+            XCTAssertEqual(restored.record(id)?.access, .askBeforeSending)
             try render(AgentSourcesSection(controller: restored, allowActions: false),
                        name: "disabled-actions", width: 420, dark: dark)
             try render(MacCard {

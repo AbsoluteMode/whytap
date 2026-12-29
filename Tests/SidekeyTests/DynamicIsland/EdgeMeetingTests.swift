@@ -82,17 +82,20 @@ final class EdgeMeetingTests: XCTestCase {
         XCTAssertEqual(snapshots.last, [])
     }
 
-    func testMeterUsesTheRecordersRollingHistoryAndLeavesSilenceFlat() {
+    func testMeterUsesLatestRecorderLevelAndIgnoresPaddingAndPause() {
         let state = AppState()
-        let silence = EdgeMeetingMeter.samples([])
-        XCTAssertEqual(silence, Array(repeating: 0, count: 8))
+        func strength() -> Double {
+            EdgeMeetingFlow.strength(state.meetingMeter.levels.last,
+                                     floor: IslandMeetingRecordingSlot.minimumVisibleLevel)
+        }
+        XCTAssertEqual(strength(), 0)
         state.updateMeetingRecordingState(audioLevel: 0, duration: 1, paused: false)
-        XCTAssertEqual(EdgeMeetingMeter.samples(state.meetingRecordingLevels), silence)
+        XCTAssertEqual(strength(), 0)
         state.updateMeetingRecordingState(audioLevel: 1, duration: 2, paused: false)
-        XCTAssertEqual(EdgeMeetingMeter.samples(state.meetingRecordingLevels).last, 1)
+        XCTAssertEqual(strength(), 1)
         state.updateMeetingRecordingState(audioLevel: 1, duration: 2, paused: true)
-        XCTAssertEqual(EdgeMeetingMeter.samples(state.meetingRecordingLevels).last, 0)
+        XCTAssertEqual(strength(), 0)
         state.clearMeetingRecordingState()
-        XCTAssertEqual(EdgeMeetingMeter.samples(state.meetingRecordingLevels), silence)
+        XCTAssertEqual(strength(), 0)
     }
 }

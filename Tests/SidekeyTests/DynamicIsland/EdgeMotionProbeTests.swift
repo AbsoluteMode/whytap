@@ -107,7 +107,7 @@ final class EdgeMotionProbeTests: XCTestCase {
                 EdgeFanView(model: model, flow: flow, meeting: meeting)
                     .position(x: frame.midX, y: area.height - frame.midY)
                 if let rect = placement.meeting {
-                    EdgeRecordingReadout(state: control)
+                    EdgeRecordingReadout(state: control, meter: meeting.meetingMeter)
                         .position(x: rect.midX, y: area.height - rect.midY)
                 }
             }
@@ -135,6 +135,7 @@ final class EdgeMotionProbeTests: XCTestCase {
         bindings.toolShortcuts = [.dropMode: .combo(.optionOne), .clipboard: .combo(.optionTwo)]
         func show(recording: Bool, open: Bool, side: IslandPosition = .right) {
             let anchor = EdgeAnchor(side: side, fraction: 0.5)
+            control.side = anchor.side
             model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false,
                                          recordingPaused: control.paused)
             model.search = open ? EdgeFanSearch(savedOffset: 0) : nil
@@ -171,6 +172,10 @@ final class EdgeMotionProbeTests: XCTestCase {
         try await still("left-open")
         show(recording: true, open: false, side: .left)
         try await still("left")
+        show(recording: true, open: false, side: .top)
+        try await still("top")
+        show(recording: true, open: false, side: .bottom)
+        try await still("bottom")
         meeting.updateMeetingRecordingState(audioLevel: 0, duration: 51, paused: true)
         control.paused = true
         show(recording: true, open: false)
@@ -294,6 +299,7 @@ final class EdgeMotionProbeTests: XCTestCase {
                                        recording: recording, in: area)
             fan.status = EdgeFanStatus(permitsHover: !asking, recording: recording, dimmed: false,
                                        hasRequest: asking, recordingPaused: paused)
+            control.side = anchor.side
             control.enabled = recording
             control.paused = paused
             control.elapsed = paused ? "00:02" : "00:00"

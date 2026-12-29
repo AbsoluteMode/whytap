@@ -45,9 +45,10 @@ canvas. Google and builds without the shader keep the SwiftUI stroke stack.
 The live dictation feed retains its original energy scale. DictationMeter
 publishes one bounded history for each sample to the orb and onboarding.
 MeetingRecordingMeter tracks the waveform, full duration and displayed
-timer separately. Only transitions such as pause and resume invalidate
-AppState observers. Reduce Motion pauses the orb timeline while live levels
-still update the shader. Edge mounts only its boundary orb.
+timer separately. EdgeMeetingMeter reads the latest level inside the timer
+panel. Only transitions such as pause and resume invalidate AppState
+observers. Reduce Motion pauses the orb timeline while live levels still
+update the shader. Edge mounts only its boundary orb.
 
 ```
 Voice flow (Drop / dictation):
@@ -1989,6 +1990,12 @@ Edge placement:
   EdgeFanScroll handles wheel and trackpad input. During a meeting,
   EdgeFanWindow filters out Record. EdgeMeetingControlPanel owns the
   separate timer and Stop button regardless of the scroll offset.
+  SwiftUI and AppKit share a side-dependent Stop rectangle. Moving the
+  panel or changing sides cancels a press. EdgeMeetingFlow moves each
+  phrase across the panel from the anchored edge. Level controls amplitude
+  and brightness, and the time between level rises controls speed. The
+  30 Hz timeline pauses after the last tail exits. Pause and Reduce Motion
+  unmount the meter. The resting Edge light never observes audio levels.
   EdgeFanSearch stores the query, selected tool and saved offset in memory.
   An idle hover prepares an empty native field during the 110 ms dwell.
   It stays detached until the fan opens. On a narrow top edge the editor

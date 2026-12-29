@@ -46,8 +46,11 @@ enum Conjunctions {
             left)
         {
             // Distinguish a literal mention ("слово но") from "взял слово, но ...".
+            if before == "только" && word == "но" && next == "и" { return true }
+            let possibleList = after.isEmpty && (word == "а" || before.isEmpty)
             if next.isEmpty || before == "вместо" || next == "вместо"
-                || (["и", "или"].contains(next) && (["а", "но"].contains(after) || after.count == 1))
+                || (["и", "или", "либо"].contains(next)
+                    && (possibleList || ["а", "но"].contains(after) || after.count == 1))
                 || (before.isEmpty && left == "слово")
             {
                 return false
@@ -55,17 +58,9 @@ enum Conjunctions {
             return nil
         }
         if word == "а" {
-            // Distinguish labels, spelled letters and simple algebraic expressions.
-            // The next completed word distinguishes a conjunction from
-            // «петь а капелла». Do not commit the model's early comma.
-            if next.isEmpty
-                && [
-                    "поют", "поём", "поем", "поёт", "поет", "петь", "пел", "пела",
-                    "пою", "пели", "исполнили", "исполняют",
-                ].contains(left)
-            {
-                return false
-            }
+            // Live edits are final. Wait one more word before letting the
+            // network commit an ambiguous «а» (e.g. «он спел а капелла»).
+            if next.isEmpty && ending.isEmpty { return false }
             if left == "ну" || ["ля", "капелла", "капеллу", "капеллой"].contains(next) { return false }
             if left == "так" && before.isEmpty { return nil }
             if next == "до" && left == "от" { return false }
@@ -84,7 +79,9 @@ enum Conjunctions {
             {
                 return false
             }
-            if ["введи", "напиши", "укажи", "напечатай", "поставь"].contains(left) && next == "не" && after.count == 1 {
+            if ["введи", "напиши", "укажи", "напечатай", "поставь", "замени"].contains(left)
+                && (["вместо", "и", "или", "либо"].contains(next) || (next == "не" && after.count == 1))
+            {
                 return false
             }
             if ["где", "значение"].contains(left)

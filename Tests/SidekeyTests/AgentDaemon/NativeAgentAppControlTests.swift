@@ -1090,6 +1090,10 @@ final class NativeAgentAppControlTests: XCTestCase {
         try await check(fixture, live, controller)
     }
 
+    // Both Shot follow-ups run real Vision recognition, which can take
+    // substantially longer than the scripted model and microphone.
+    private static let visionAttempts = 8000
+
     private func waitFor(attempts: Int = 1500, _ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
         for _ in 0..<attempts {
             if condition() { return }
@@ -2278,7 +2282,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(live.screen.state, .sharing)
             fixture.next = "Теперь сделай выделение зелёным"
             controller.submitIslandText("Выдели на нём фразу, где он говорит, что Opus 5.6 лучше него во всём")
-            await waitFor(attempts: 8000) { store.streamingText == "Выделил фразу." && live.phase == .listening }
+            await waitFor(attempts: Self.visionAttempts) { store.streamingText == "Выделил фразу." && live.phase == .listening }
             XCTAssertEqual(objects.preview?.id, id)
             XCTAssertEqual(objects.preview?.revision, 2)
             XCTAssertEqual(objects.shots.count, 1)
@@ -3226,7 +3230,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             await waitFor { mic.output != nil }
             mic.begin()
             gesture.up?()
-            await waitFor { !live.active }
+            await waitFor(attempts: Self.visionAttempts) { !live.active }
             XCTAssertEqual(controller.responseStore.streamingText, "Выделил фразу.")
             XCTAssertEqual(objects.preview?.id, id)
             XCTAssertEqual(objects.preview?.revision, 2)

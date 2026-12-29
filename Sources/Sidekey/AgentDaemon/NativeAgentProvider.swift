@@ -121,8 +121,8 @@ final class NativeAgentProvider: CLIProvider {
         guard options.allowsInteractiveActions else { return false }
         var input = input
         if let command, let work { input = work.approval(command, input: input) }
-        // The generic plugin policy treats Whytap reads as safe. Interactive
-        // personal data, recording and exports need the actual approval card.
+        // The generic plugin policy treats Whytap reads as safe. Route personal
+        // data, recording and exports through the Agent's review setting.
         switch command?.policy == .confirm ? .ask : AgentActionPolicy.claude(tool: tool, input: input, workspace: directory) {
         case .allow: return true
         case .refuse: return false

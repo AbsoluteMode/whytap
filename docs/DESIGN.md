@@ -128,14 +128,19 @@ keycaps. The fan wraps into rows or columns as needed. All labels stay
 horizontal. Crossing a gap keeps the fan open and lets the app underneath
 receive the click.
 
-During a meeting, the recorder's recent audio levels extend inward from
-the resting light. Silence leaves the light steady. Show a pause mark
-instead of the waveform when paused. On the left and right edges, the
-waveform spans the full height of the light. Keep Stop and elapsed time
-together in a 90 × 32 pt panel, visible whether tools are open or closed.
-Reserve its position before placing notifications. Only the Stop button
-ends recording. Hide Record in the fan and search until recording ends,
-preserving the saved order and key assignments.
+During a meeting, keep the resting light red and free of meter ticks.
+On pause, show the amber light and pause mark. Keep Stop and elapsed time
+in a 90 × 32 pt panel whether tools are open or closed. Place Stop next
+to the light on side edges and on the right for top and bottom edges.
+Reserve the panel before placing notifications. Only Stop ends recording.
+Hide Record in the fan and search until recording ends, preserving the
+saved order and key assignments.
+
+Inside the panel, thin red strands enter from the screen edge and travel
+all the way out through the opposite side, even after the sound stops.
+Louder audio raises their brightness and amplitude. Faster accents speed
+up the highlights. Dim the strands under the digits. Hide them on pause
+and when Reduce Motion is on.
 
 Hover brightens a button and grows it by about 10% toward the desktop.
 Its neighbors stay still. The hit area includes the enlarged part.

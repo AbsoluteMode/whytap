@@ -138,8 +138,11 @@ brew install absolutemode/tap/whytap
 <details>
 <summary><b>Commands &amp; configs</b></summary>
 
+<details name="whytap-provider">
+<summary><b>Anthropic</b></summary>
+
 <details name="whytap-client">
-<summary><b>Anthropic</b> &nbsp; <sub>Claude Code · Claude Desktop</sub></summary>
+<summary>Claude Code</summary>
 
 <p id="mcp-claude-code"><b>Claude Code</b> · <a href="#user-content-mcp-claude-desktop">Claude Desktop</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -148,6 +151,11 @@ brew install absolutemode/tap/whytap
 ```bash
 claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>Claude Desktop</summary>
 
 <p id="mcp-claude-desktop"><a href="#user-content-mcp-claude-code">Claude Code</a> · <b>Claude Desktop</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -166,8 +174,13 @@ claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/
 
 </details>
 
+</details>
+
+<details name="whytap-provider">
+<summary><b>OpenAI</b></summary>
+
 <details name="whytap-client">
-<summary><b>OpenAI</b> &nbsp; <sub>Codex CLI · Codex App</sub></summary>
+<summary>Codex CLI</summary>
 
 <p id="mcp-codex-cli"><b>Codex CLI</b> · <a href="#user-content-mcp-codex-app">Codex App</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -176,6 +189,11 @@ claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/
 ```bash
 codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>Codex App</summary>
 
 <p id="mcp-codex-app"><a href="#user-content-mcp-codex-cli">Codex CLI</a> · <b>Codex App</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -189,8 +207,13 @@ args = ["mcp"]
 
 </details>
 
+</details>
+
+<details name="whytap-provider">
+<summary><b>Google</b></summary>
+
 <details name="whytap-client">
-<summary><b>Google</b> &nbsp; <sub>Gemini CLI · Antigravity</sub></summary>
+<summary>Gemini CLI</summary>
 
 <p id="mcp-gemini-cli"><b>Gemini CLI</b> · <a href="#user-content-mcp-antigravity">Antigravity</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -199,6 +222,11 @@ args = ["mcp"]
 ```sh
 gemini mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>Antigravity</summary>
 
 <p id="mcp-antigravity"><a href="#user-content-mcp-gemini-cli">Gemini CLI</a> · <b>Antigravity</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -223,8 +251,13 @@ agy mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 
 </details>
 
+</details>
+
+<details name="whytap-provider">
+<summary><b>GitHub</b></summary>
+
 <details name="whytap-client">
-<summary><b>GitHub</b> &nbsp; <sub>Copilot CLI · VS Code</sub></summary>
+<summary>Copilot CLI</summary>
 
 <p id="mcp-copilot-cli"><b>Copilot CLI</b> · <a href="#user-content-mcp-vs-code">VS Code</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -233,6 +266,11 @@ agy mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```sh
 copilot mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>VS Code</summary>
 
 <p id="mcp-vs-code"><a href="#user-content-mcp-copilot-cli">Copilot CLI</a> · <b>VS Code</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -244,8 +282,13 @@ code --add-mcp '{"name":"whytap","type":"stdio","command":"/Applications/Whytap.
 
 </details>
 
+</details>
+
+<details name="whytap-provider">
+<summary><b>Cognition</b></summary>
+
 <details name="whytap-client">
-<summary><b>Cognition</b> &nbsp; <sub>Devin CLI · Windsurf</sub></summary>
+<summary>Devin CLI</summary>
 
 <p id="mcp-devin-cli"><b>Devin CLI</b> · <a href="#user-content-mcp-windsurf">Windsurf</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -254,6 +297,11 @@ code --add-mcp '{"name":"whytap","type":"stdio","command":"/Applications/Whytap.
 ```sh
 devin mcp add -s user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>Windsurf</summary>
 
 <p id="mcp-windsurf"><a href="#user-content-mcp-devin-cli">Devin CLI</a> · <b>Windsurf</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -272,8 +320,13 @@ devin mcp add -s user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap
 
 </details>
 
-<details name="whytap-client">
+</details>
+
+<details name="whytap-provider">
 <summary><b>Editors</b> &nbsp; <sub>Cursor · Cline · Kiro · Zed</sub></summary>
+
+<details name="whytap-client">
+<summary>Cursor</summary>
 
 <p id="mcp-cursor"><b>Cursor</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -289,6 +342,11 @@ devin mcp add -s user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap
   }
 }
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>Cline</summary>
 
 <p id="mcp-cline"><b>Cline</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -311,6 +369,11 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 }
 ```
 
+</details>
+
+<details name="whytap-client">
+<summary>Kiro</summary>
+
 <p id="mcp-kiro"><b>Kiro</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
 <sub><code>$HOME/.kiro/settings/mcp.json</code> · Merge with existing settings</sub>
@@ -325,6 +388,11 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
   }
 }
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>Zed</summary>
 
 <p id="mcp-zed"><b>Zed</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -344,8 +412,13 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 
 </details>
 
-<details name="whytap-client">
+</details>
+
+<details name="whytap-provider">
 <summary><b>Coding agents</b> &nbsp; <sub>Kimi Code · Muse Code · OpenCode · Qwen Code</sub></summary>
+
+<details name="whytap-client">
+<summary>Kimi Code</summary>
 
 <p id="mcp-kimi-code"><b>Kimi Code</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -362,6 +435,11 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 }
 ```
 
+</details>
+
+<details name="whytap-client">
+<summary>Muse Code</summary>
+
 <p id="mcp-muse-code"><b>Muse Code</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
 <sub><code>$HOME/.config/muse/settings.json</code> or <code>$XDG_CONFIG_HOME/muse/settings.json</code> · Merge with existing settings</sub>
@@ -377,6 +455,11 @@ cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
   }
 }
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>OpenCode</summary>
 
 <p id="mcp-opencode"><b>OpenCode</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -400,6 +483,11 @@ opencode mcp add whytap --global -- /Applications/Whytap.app/Contents/Helpers/wh
 }
 ```
 
+</details>
+
+<details name="whytap-client">
+<summary>Qwen Code</summary>
+
 <p id="mcp-qwen-code"><b>Qwen Code</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
 <sub>Terminal</sub>
@@ -410,8 +498,13 @@ qwen mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whyta
 
 </details>
 
-<details name="whytap-client">
+</details>
+
+<details name="whytap-provider">
 <summary><b>Terminal</b> &nbsp; <sub>Factory Droid · Grok Build CLI · Hermes Agent · Pi</sub></summary>
+
+<details name="whytap-client">
+<summary>Factory Droid</summary>
 
 <p id="mcp-factory-droid"><b>Factory Droid</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -421,6 +514,11 @@ qwen mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whyta
 droid mcp add whytap "/Applications/Whytap.app/Contents/Helpers/whytap mcp" --type stdio
 ```
 
+</details>
+
+<details name="whytap-client">
+<summary>Grok Build CLI</summary>
+
 <p id="mcp-grok-build-cli"><b>Grok Build CLI</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
 <sub>Terminal · Skip if Whytap is already listed.</sub>
@@ -429,6 +527,11 @@ droid mcp add whytap "/Applications/Whytap.app/Contents/Helpers/whytap mcp" --ty
 grok mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
+</details>
+
+<details name="whytap-client">
+<summary>Hermes Agent</summary>
+
 <p id="mcp-hermes-agent"><b>Hermes Agent</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
 <sub>Terminal · Choose which tools to enable.</sub>
@@ -436,6 +539,11 @@ grok mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```sh
 hermes mcp add whytap --command /Applications/Whytap.app/Contents/Helpers/whytap --args mcp
 ```
+
+</details>
+
+<details name="whytap-client">
+<summary>Pi</summary>
 
 <p id="mcp-pi"><b>Pi</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -447,8 +555,13 @@ pi mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 
 </details>
 
+</details>
+
+<details name="whytap-provider">
+<summary><b>Other</b></summary>
+
 <details name="whytap-client">
-<summary><b>Other MCP clients</b></summary>
+<summary>Other MCP clients</summary>
 
 <p id="mcp-other-mcp-clients"><b>Other MCP clients</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
@@ -457,6 +570,8 @@ pi mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```sh
 /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
+
+</details>
 
 </details>
 

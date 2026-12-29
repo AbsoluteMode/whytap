@@ -85,7 +85,7 @@ GROUPS = (
     ("Editors", ("Cursor", "Cline", "Kiro", "Zed")),
     ("Coding agents", ("Kimi Code", "Muse Code", "OpenCode", "Qwen Code")),
     ("Terminal", ("Factory Droid", "Grok Build CLI", "Hermes Agent", "Pi")),
-    ("Other MCP clients", ("Other MCP clients",)),
+    ("Other", ("Other MCP clients",)),
 )
 CLIENT_GUIDE = "docs/customization/mcp-clients.md"
 ICONS = REPO / "Resources/UsefulLinkIcons"
@@ -242,6 +242,11 @@ def client_link(name):
     return "#user-content-mcp-" + slug(name)
 
 
+def accordion(group, title, parts):
+    return "\n\n".join([f'<details name="whytap-{group}">\n<summary>{title}</summary>',
+                        *parts, '</details>'])
+
+
 def client_directory():
     blocks = client_blocks()
     tiles, groups = [], []
@@ -258,23 +263,24 @@ def client_directory():
             tabs = [f'<b>{item}</b>' if item == name else f'<a href="{client_link(item)}">{item}</a>'
                     for item in (names if paired else (name,))]
             tabs.append('<a href="#installation"><sub>↑ All clients</sub></a>')
-            content.append(f'<p id="mcp-{slug(name)}">' + ' · '.join(tabs) + '</p>')
+            panel = [f'<p id="mcp-{slug(name)}">' + ' · '.join(tabs) + '</p>']
             for hint, block in zip(hints, blocks[name]):
                 if block.startswith(("```json", "```toml")):
                     hint += " · Merge with existing settings"
-                content += [f'<sub>{hint}</sub>', block]
+                panel += [f'<sub>{hint}</sub>', block]
+            # A shared name keeps only the requested client's setup visible.
+            # Summaries also provide manual access in readers without fragment reveal.
+            content.append(accordion("client", name, panel))
         title = f"<b>{provider}</b>"
-        if len(names) > 1:
+        if len(names) > 2:
             title += " &nbsp; <sub>" + " · ".join(names) + "</sub>"
-        groups.append('\n\n'.join([f'<details name="whytap-client">\n<summary>{title}</summary>',
-                                   *content, '</details>']))
+        groups.append(accordion("provider", title, content))
     tiles.append(client_tile(None, "Setup guide", CLIENT_GUIDE))
     return "\n".join([
         '<p align="center">', *tiles, '</p>', '',
         '<details>', '<summary><b>Commands &amp; configs</b></summary>', '',
         '\n\n'.join(groups), '', '</details>',
     ])
-
 
 
 def section():

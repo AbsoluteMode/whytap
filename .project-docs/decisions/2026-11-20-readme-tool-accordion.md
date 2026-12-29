@@ -2,12 +2,15 @@
 id: readme-tool-accordion-2026-11-20
 type: decision
 title: README feature cards and demos
-summary: Each feature in the Edge README opens one illustrated example with a link to the demo or setup.
+summary: Each feature in the Edge README opens a card with six practical examples and a link to the demo or setup.
 status: confirmed
 tags: [readme, github, demos, documentation]
 canonical_for: [readme-tool-demos]
 verified_at: 2026-12-29
 sources:
+  - type: user-confirmed
+    reference: The maintainer approved the Agent card and requested the same format with examples specific to each of the other fourteen features.
+    confirmed_at: 2026-12-29
   - type: user-confirmed
     reference: The maintainer requested one self-contained card per feature, with the explanation inside the card. Calendar should show multiple accounts together and Type Helper should reflect the latest typing corrections.
     confirmed_at: 2026-12-29
@@ -32,8 +35,9 @@ related: []
 ## Edge release
 
 All 15 features use native GitHub disclosures. Agent starts open. Each
-summary names the feature and its purpose. Opening it reveals one linked
-illustration with a short explanation, an example and the destination.
+summary names the feature and its purpose. Opening it reveals a short
+introduction and six examples inside one linked card. Each row pairs a
+situation with a request, an action or a before-and-after example.
 The link opens the matching demo on the new Edge homepage. Plugins goes
 straight to the copyable installation instructions in the README.
 

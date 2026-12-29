@@ -104,7 +104,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#record/finish"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-meetings-phone.svg">
-  <img src="docs/assets/readme/edge/example-meetings-wide.svg" width="100%" alt="Whytap detects calls and asks to record. Choose Take notes with everyone’s consent, or drop a recording onto Edge. Get a transcript, decisions and tasks with owners and dates. Maya says she’ll send the brief by Friday. The notes capture the task, owner and deadline. See a meeting recap">
+  <img src="docs/assets/readme/edge/example-meetings-wide.svg" width="100%" alt="Whytap detects a call. Once everyone agrees, click Take notes to record it and get a recap. Interviews. Check a quote against the transcript. Decisions. Did we agree to launch Monday or Friday? Action items. See who’s sending the estimate and when. Follow-ups. Save “Send the estimate” to To Do. Missed a call? Drag a recording to Note in Edge for a recap. Handoffs. Share the minutes as HTML or Markdown. See a meeting recap">
 </picture></a></p>
 
 </details>
@@ -124,7 +124,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#drop/correction"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-drop-phone.svg">
-  <img src="docs/assets/readme/edge/example-drop-wide.svg" width="100%" alt="Hold Space to speak. Release to insert text. Smart cleans up false starts. If you keep correcting a name, Drop can offer to save your spelling for next time. Say “Check slide twelve, actually fourteen.” Drop Smart writes “Check slide fourteen.” Try voice typing">
+  <img src="docs/assets/readme/edge/example-drop-wide.svg" width="100%" alt="Hold Space in a text field, speak and release. Use Fast for a transcript or Smart to tidy it up. Quick reply. Dictate “Start without me” right in a chat. Self-correction. “Tuesday, sorry, Friday” → “Friday” Hesitations. “Um, we’re ready.” → “We’re ready.” Checklists. Dictate three tasks. Smart makes a list. Product names. Add “Whytap” to your vocabulary. Repeated edits. Fix a name twice. Drop can offer to save it. Try voice typing">
 </picture></a></p>
 
 </details>
@@ -144,7 +144,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#edit/date"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-edit-phone.svg">
-  <img src="docs/assets/readme/edge/example-edit-wide.svg" width="100%" alt="With Edit on, hold Space again within ten seconds to revise or extend the draft. Each edit restarts the timer. Say “Move it to Friday.” Tuesday at 3 PM becomes Friday at 3 PM. See a voice edit">
+  <img src="docs/assets/readme/edge/example-edit-wide.svg" width="100%" alt="Enable Edit. Dictate “Let’s meet Tuesday at 3.” Hold Space again within ten seconds. Reschedule. “Move it to Friday. Keep the time.” Ask a question. “Ask if that works for everyone.” Add a location. “Say we’ll meet in the lobby.” Add a greeting. “Say hi to Maya first.” Leave a detail out. “Remove the time.” Translate. “Write the whole message in French.” See a voice edit">
 </picture></a></p>
 
 </details>
@@ -164,7 +164,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#outputLang/german"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-translate-phone.svg">
-  <img src="docs/assets/readme/edge/example-translate-wide.svg" width="100%" alt="Select text, press your Translate shortcut and hit Return. To dictate a reply in another language, set it as the output in Drop Smart. Dictate “See you tomorrow.” The message appears in German as “Bis morgen.” See translated dictation">
+  <img src="docs/assets/readme/edge/example-translate-wide.svg" width="100%" alt="Select text, use your Translate shortcut and press Return. You can also type or dictate. Client email. “¿Te va bien?” → “Does that work for you?” Voice reply. Dictate in English. Drop Smart writes German. Team update. Translate one draft into French and German. Two-way chat. Read in English and reply in Spanish. Travel plans. Copy one line from translated directions. Live calls. Write a reply while subtitles stay on. See translated dictation">
 </picture></a></p>
 
 </details>
@@ -184,7 +184,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#layoutSwitch/typo"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-type-helper-phone.svg">
-  <img src="docs/assets/readme/edge/example-type-helper-wide.svg" width="100%" alt="Whytap uses context to fix English and Russian typos right on your Mac. Choose which fixes you want for spelling, punctuation and keyboard layout. In “I need thi money,” Whytap corrects “thi” to “the.” In “I need thi one,” it chooses “this.” See typing corrections">
+  <img src="docs/assets/readme/edge/example-type-helper-wide.svg" width="100%" alt="Fix English and Russian typos on your Mac. Choose spelling, punctuation or layout fixes. In context. I need thi money → I need the money Same typo. I need thi one → I need this one Two typos. I cnat beleive it → I can’t believe it Extra space. see you tom orrow → see you tomorrow Punctuation. Hello ,Whytap → Hello, Whytap Wrong layout. ghbdtn → привет See typing corrections">
 </picture></a></p>
 
 </details>
@@ -204,7 +204,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#subtitles/live"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-subtitles-phone.svg">
-  <img src="docs/assets/readme/edge/example-subtitles-wide.svg" width="100%" alt="See live captions and a translation side by side over a call or video. Scroll back to reread a line without pausing. An English astronomy talk says “That’s Earth’s shadow.” The live French translation reads “C’est l’ombre de la Terre.” See live subtitles">
+  <img src="docs/assets/readme/edge/example-subtitles-wide.svg" width="100%" alt="Choose two languages and press Start. Whytap captions audio playing on your Mac. Client calls. Read a French pitch in English as it happens. Product demos. Move captions clear of the slides. Missed a date? Scroll back while the speaker keeps talking. Language practice. Compare a phrase with its translation. Online courses. Follow a lecture in your own language. Study notes. Copy recent translations into your notes. See live subtitles">
 </picture></a></p>
 
 </details>
@@ -224,7 +224,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#calendar/connect"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-calendar-phone.svg">
-  <img src="docs/assets/readme/edge/example-calendar-wide.svg" width="100%" alt="Connect once to see your Mac’s calendars in Whytap. Mix work and personal calendars in one schedule and click an event to join. One agenda combines a Google team sync, an Outlook review and a personal appointment from iCloud. See how to add calendars">
+  <img src="docs/assets/readme/edge/example-calendar-wide.svg" width="100%" alt="Connect the calendars on your Mac to see Google, Outlook and iCloud together in Edge. Work and home. Spot a call that overlaps school pickup. Free time. Check if lunch fits between two meetings. One project. Show only the launch team’s calendar. Office visits. Hover to see the room and guest list. Video calls. Click the event to join the Zoom call. Change of plans. Open the original event to move lunch. See how to add calendars">
 </picture></a></p>
 
 </details>
@@ -238,13 +238,13 @@ brew install absolutemode/tap/whytap
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-notes-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-notes-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-notes-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-notes-wide.svg" width="92%" align="absmiddle" alt="To Do — Turn meeting follow-ups into tasks">
+  <img src="docs/assets/readme/edge/story-notes-wide.svg" width="92%" align="absmiddle" alt="To Do — Keep tasks in sight while you work">
 </picture></summary>
 <p></p>
 
 <p align="center"><a href="https://whytap.ai/#tasks/add"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-notes-phone.svg">
-  <img src="docs/assets/readme/edge/example-notes-wide.svg" width="100%" alt="Save a task from Meeting Notes or ask your agent to add it. Drag the list out of Edge to keep it above your other windows. Send the brief is done. Book the studio and confirm the shoot are next. See To Do">
+  <img src="docs/assets/readme/edge/example-notes-wide.svg" width="100%" alt="Add tasks in Edge or pull the list out to keep it above your other windows. During a call. Jot down “Ask Maya for the final quote.” Meeting Notes. Save a follow-up with its owner and due date. With your agent. Turn a launch plan into a checklist. While writing. Tick off edits without losing your cursor. Review queue. See how many tasks are ready for review. Closed too soon? Reopen a finished task from History. See To Do">
 </picture></a></p>
 
 </details>
@@ -264,7 +264,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#history/combine"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-history-phone.svg">
-  <img src="docs/assets/readme/edge/example-history-wide.svg" width="100%" alt="Find clipboard items, dictations and Agent replies in History. To combine several clips, Command-click them in the order you want and press Return to paste them together. Combine a time, a venue and a street address into one invitation. See multi-paste">
+  <img src="docs/assets/readme/edge/example-history-wide.svg" width="100%" alt="Command-click items across the History tabs. Press Return to paste them in that order. Clipboard. Recover a link after copying something else. Dictation. Reuse a reply you dictated in another app. Agent answers. Paste a suggested fix into a bug report. Screenshots. Preview similar screenshots before pasting. Mix sources. Pair a dictated update with a copied link. Invitations. Paste the time, venue and address together. See how to paste several clips">
 </picture></a></p>
 
 </details>
@@ -284,7 +284,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#screenshot/redact"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-shot-phone.svg">
-  <img src="docs/assets/readme/edge/example-shot-wide.svg" width="100%" alt="Capture a screen or a scrolling page. Mark it up, hide private details or copy text straight from the image. A train ticket has the departure time circled and the booking code hidden. See screenshot tools">
+  <img src="docs/assets/readme/edge/example-shot-wide.svg" width="100%" alt="Freeze the screen and select an area. Mark it up, then copy or save the image. Bug report. Point to a fleeting error with an arrow. How-to guide. Number each click in one screenshot. Travel plans. Cover the booking code before sharing. Tracking number. Copy text from a photo of a shipping label. Instructions. Pin a checklist above the app you’re using. Scrolling shots. Capture a long chat or a wide spreadsheet. See screenshot tools">
 </picture></a></p>
 
 </details>
@@ -304,7 +304,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#notifs/preview"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-notify-phone.svg">
-  <img src="docs/assets/readme/edge/example-notify-wide.svg" width="100%" alt="Ask your coding agent to connect a script or build to Notify. When the job finishes, click the alert in Edge to open the result. A notification tells you that all 212 tests passed and the preview is ready. See a build alert">
+  <img src="docs/assets/readme/edge/example-notify-wide.svg" width="100%" alt="Get alerts for meeting notes and tasks. Ask your coding agent to add other sources. After a call. Open the recap from the notification. Task updates. Jump to work that’s ready for review. Preview builds. Open your site as soon as the build finishes. Failed tests. Open the log for the test that failed. Agent requests. Hear when your agent needs a decision. Missed an alert? Find yesterday’s preview link in History. See a build alert">
 </picture></a></p>
 
 </details>
@@ -324,7 +324,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#monitor/latency"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-dash-phone.svg">
-  <img src="docs/assets/readme/edge/example-dash-wide.svg" width="100%" alt="Ask your coding agent to build a dashboard from your data. Track live metrics in Edge and expand a chart to see what changed. A chart shows API latency dropping from a peak of 642 ms to 124 ms. Explore Dash">
+  <img src="docs/assets/readme/edge/example-dash-wide.svg" width="100%" alt="Ask your coding agent to build a dashboard from your data, then open it in Edge. Sales. Compare this week’s revenue by channel. New signups. Did the redesign bring in more signups? API latency. Did checkout get faster after the deploy? Server health. Spot the server running low on memory. Support queue. See how long the oldest ticket has waited. AI budget. Track API spend against your monthly limit. Explore Dash">
 </picture></a></p>
 
 </details>
@@ -344,7 +344,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#caseVault/project"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-case-phone.svg">
-  <img src="docs/assets/readme/edge/example-case-wide.svg" width="100%" alt="Store keys by project on your Mac. Review a command and approve it once, or choose which keys each agent can use. The booking script requests BOOKINGS_READ by name. The value stays out of the conversation. See a key request">
+  <img src="docs/assets/readme/edge/example-case-wide.svg" width="100%" alt="Save API keys by project on your Mac. Connected agents can request them by name. Environments. Keep staging and production keys separate. New integration. Run a script without pasting its token. One-time access. Review a deploy command and allow it once. Per-agent access. Let one agent use only the reporting key. Key rotation. Update a key and keep its permissions. Case Protect. Spot saved keys in supported AI chats. See a key request">
 </picture></a></p>
 
 </details>
@@ -364,7 +364,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="#plugins"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-plugins-phone.svg">
-  <img src="docs/assets/readme/edge/example-plugins-wide.svg" width="100%" alt="Connect your agent to Whytap over local MCP. Change shortcuts, switch models or add tasks from the chat you already use. Tell your agent to switch Drop to Smart. The Plugins section has copyable setup instructions. Connect your agent">
+  <img src="docs/assets/readme/edge/example-plugins-wide.svg" width="100%" alt="Connect your agent to Whytap via local MCP. Ask it to make changes right from your chat. Dictation. “Switch Drop to Smart.” Shortcuts. “Reset my Drop shortcut to Space.” Languages. “Detect the language I speak automatically.” Toolbox. “Put Calendar first in my toolbox.” To Do. “Add these launch steps to To Do.” Models. “Which model writes my meeting notes?” Connect your agent">
 </picture></a></p>
 
 </details>

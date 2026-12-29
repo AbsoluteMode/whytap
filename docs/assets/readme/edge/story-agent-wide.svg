@@ -4,7 +4,6 @@
   .panel { fill:#faf9fc; stroke:#e0dfe8 }
   .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
   .desc { fill:#535e6d; letter-spacing:-.1px }
-  .arrow { stroke:#707987 }
   .mark { stroke:#38304f }
   .accent { stroke:#8168b9 }
   .beta { fill:#eee8fb }
@@ -13,7 +12,6 @@
     .panel { fill:#161720; stroke:#2b2d3e }
     .name { fill:#f0f4f8 }
     .desc { fill:#afb9c8 }
-    .arrow { stroke:#8994a4 }
     .mark { stroke:#e7e2fa }
     .accent { stroke:#aea5dc }
     .beta { fill:#2d2941 }
@@ -85,6 +83,6 @@
 <path d="M174.6379 67.7327A20 8.2 379.103 0 1 136.8406 54.6420A20 8.2 379.103 0 1 174.6379 67.7327Z"/></g>
 </g></svg>
   <text class="name" font-size="16" x="45" y="30">Agent</text>
-  <text class="desc" font-size="14" x="190" y="29">Fill out an expense report from a hotel receipt</text>
+  <text class="desc" font-size="14" x="190" y="29">Give your Mac a task by voice or text</text>
   <path d="M1 47.5H678" class="panel" fill="none"/>
 </svg>

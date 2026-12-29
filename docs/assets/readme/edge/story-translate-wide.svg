@@ -4,7 +4,6 @@
   .panel { fill:#faf9fc; stroke:#e0dfe8 }
   .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
   .desc { fill:#535e6d; letter-spacing:-.1px }
-  .arrow { stroke:#707987 }
   .mark { stroke:#38304f }
   .accent { stroke:#8168b9 }
   .beta { fill:#eee8fb }
@@ -13,7 +12,6 @@
     .panel { fill:#161720; stroke:#2b2d3e }
     .name { fill:#f0f4f8 }
     .desc { fill:#afb9c8 }
-    .arrow { stroke:#8994a4 }
     .mark { stroke:#e7e2fa }
     .accent { stroke:#aea5dc }
     .beta { fill:#2d2941 }
@@ -22,6 +20,6 @@
 </style>
   <g transform="translate(5 10.0) scale(.78)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path class="accent" stroke-width="1.8" d="M3 9 H21 M12 5 V9 M17 9 Q15.5 19 4 24 M7 13 Q9 18 15 20"/><path stroke-linejoin="miter" stroke-width="1.6" d="M15 30 L23.5 12 H24 L31 30 M18 24 H28 M12.5 30 H18 M27 30 H33"/><path d="M23 14 L29.4 29.8"/></g>
   <text class="name" font-size="16" x="45" y="30">Translate</text>
-  <text class="desc" font-size="14" x="190" y="29">Dictate in English and write in German</text>
+  <text class="desc" font-size="14" x="190" y="29">Read and write in another language</text>
   <path d="M1 47.5H678" class="panel" fill="none"/>
 </svg>

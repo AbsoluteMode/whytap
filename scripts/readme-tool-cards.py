@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Build the inline examples and linked tool cards in README.md."""
+"""Build the expandable feature cards in README.md."""
 # WHY: .project-docs/decisions/2026-11-20-readme-tool-accordion.md#edge-release
+from __future__ import annotations
+
 import argparse
 import html
+from dataclasses import dataclass
 from pathlib import Path
 
 from readme_figures import figure
@@ -13,34 +16,136 @@ ASSETS = Path("docs/assets/readme/edge")
 # GitHub's repository sidebar narrows the README again at 768 and 1012 px.
 COMPACT = "(max-width: 639px), (min-width: 768px) and (max-width: 903px)"
 
-# The scene previews are local stills. Only the picture inside an open
-# disclosure links to the corresponding chapter on the Edge landing page.
-STORIES = {
-    "agent": ("Agent", "Fill out an expense report from a hotel receipt", "agent/form",
-              "Agent fills in Harbor Inn, April 5–7, booking HI-4827 and $486 from the Gmail receipt for review."),
-    "meetings": ("Meeting Notes", "See who agreed to do what and by when", "notes/save",
-                 "Meeting Notes saves Alex’s task to send the timetable to riders by April 8 in To Do."),
-    "drop": ("Drop", "Correct yourself mid-sentence", "drop/correction",
-             "Say “Check slide twelve, actually slide fourteen.” Drop Smart writes “Check slide fourteen.”"),
-    "translate": ("Translate", "Dictate in English and write in German", "outputLang/german",
-                  "Ask for the final deck in English. Drop Smart writes the request in German in the email draft."),
-    "notify": ("Notify", "Open a build preview straight from the alert", "notifs/preview",
-               "A build notification in Edge opens the Pacific Rail preview after 212 tests pass."),
-}
 
-# Plugins demonstrates giving an agent access to one project in Case.
-TOOLS = [
-    ("edit", "Edit", ("Revise by voice",), "https://whytap.ai/#edit"),
-    ("type-helper", "Type Helper", ("Fix typos and", "layouts"), "https://whytap.ai/#layoutSwitch"),
-    ("calendar", "Calendar", ("See today’s events",), "https://whytap.ai/#calendar"),
-    ("notes", "To Do", ("Save meeting", "tasks"), "https://whytap.ai/#tasks"),
-    ("shot", "Shot", ("Mark up screenshots",), "https://whytap.ai/#screenshot/mark"),
-    ("subtitles", "Subtitles", ("Translate Mac audio",), "https://whytap.ai/#subtitles"),
-    ("history", "History", ("Reuse text and", "replies"), "https://whytap.ai/#history"),
-    ("case", "Case", ("Protect API keys",), "https://whytap.ai/#caseVault/protect"),
-    ("dash", "Dash", ("Track live metrics",), "https://whytap.ai/#monitor"),
-    ("plugins", "Plugins", ("For your agents",), "https://whytap.ai/#caseVault/project"),
-]
+@dataclass(frozen=True)
+class Story:
+    key: str
+    title: str
+    subtitle: str
+    body: str
+    alt: str
+    chapter: str
+    link: str
+    related: tuple[str, str] | None = None
+
+
+# Each key identifies a pair of local preview images. Chapter IDs match
+# desktop/mac/edge/cases.js in the landing project, including capitalization.
+STORIES = (
+    Story(
+        "agent", "Agent", "Give your Mac a task by voice or text",
+        "Tap **Right Command** to type or hold it to speak. Use connectors to search Gmail, "
+        "read Slack threads or check GitHub issues. With **Computer Use** enabled, Agent can click "
+        "and type in your apps to fill out forms and handle other quick tasks.",
+        "Agent fills in a hotel expense report using the dates, booking ID and $486 total from a Gmail receipt.",
+        "agent/form", "Computer Use",
+        ("Connectors", "agent/custom"),
+    ),
+    Story(
+        "meetings", "Meeting Notes", "Turn calls and recordings into notes",
+        "Whytap detects a supported call and offers to record it. Once everyone agrees, click **Take notes**. "
+        "After the call, open the notification for a summary, decisions, tasks and a transcript. "
+        "Already have a recording? Drag an audio or video file to Edge and choose **Note** or **Transcribe**.",
+        "Alex promises to send the timetable by April 8. The notes capture the deadline and the task goes into To Do.",
+        "notes/save", "Meeting notes",
+        ("Import a file", "record/import"),
+    ),
+    Story(
+        "drop", "Drop", "Dictate wherever you type",
+        "Click in a text field, hold **Space** and speak. Release to insert your words at the cursor. "
+        "Choose **Fast** for a quick transcript or **Smart** to clean up hesitations and corrections.",
+        "Say “Check slide twelve, actually slide fourteen.” Drop Smart writes “Check slide fourteen.”",
+        "drop/correction", "Try voice typing",
+    ),
+    Story(
+        "edit", "Edit", "Revise your last dictation by voice",
+        "With **Edit** enabled, leave the cursor at the end of your dictation. Hold **Space** again "
+        "within ten seconds and say what to change. You can rephrase a sentence, change a date or add a detail.",
+        "“Move it to Friday. Keep it at three.” The draft changes the day and keeps the time.",
+        "edit/date", "Try a voice edit",
+    ),
+    Story(
+        "translate", "Translate", "Read and write in another language",
+        "Type or paste a message into **Translate**, then click the translation to copy it. "
+        "To dictate in one language and write in another, choose an output language in **Drop Smart**.",
+        "Ask for the final deck in English. Drop Smart writes the request in German in the email draft.",
+        "outputLang/german", "Dictation",
+        ("Text translation", "translate/read"),
+    ),
+    Story(
+        "type-helper", "Type Helper", "Fix typos and keyboard layout slips",
+        "Choose which fixes you want for keyboard layout, typos and punctuation. Whytap checks "
+        "each word when you press Space. Press **Backspace** while the undo hint is visible to keep your original.",
+        "Typing Sounds with the Russian keyboard layout produces Ыщгтвы. Type Helper restores Sounds and switches to English.",
+        "layoutSwitch/layout", "See Type Helper in action",
+    ),
+    Story(
+        "subtitles", "Subtitles", "Follow a call or video in two languages",
+        "Choose the spoken language and your translation language, then click **Start**. "
+        "Whytap captions audio playing on your Mac and shows the translation alongside it. "
+        "Scroll back to reread a line without pausing the video.",
+        "An astronomy talk plays in English with live French captions.",
+        "subtitles/live", "See live subtitles",
+    ),
+    Story(
+        "calendar", "Calendar", "See your day across calendars",
+        "Open **Calendar** in Edge, click **Connect** and choose which calendars to show. "
+        "Check your schedule across accounts or hover over an event to see its location and guests.",
+        "Hovering over the 10:30 API latency review reveals Room 3 and two attendees.",
+        "calendar/place", "Explore Calendar",
+    ),
+    Story(
+        "notes", "To Do", "Keep track of follow-ups",
+        "Open **To Do** in Edge, type a task and press Return. You can also send an action item "
+        "straight from a meeting with **Add to To Do**. Check it off when you finish or restore it from History.",
+        "The call sheet is sent. Booking the studio and picking up the backdrop are still on the list.",
+        "tasks/done", "Explore To Do",
+    ),
+    Story(
+        "history", "History", "Find something you copied or dictated",
+        "Open **History** to revisit clipboard items, past dictations and Agent conversations. "
+        "To paste something you copied earlier, click in the destination field, select it under "
+        "**Clipboard** and press Return.",
+        "An address copied earlier is selected for pasting into Messages.",
+        "history/reuse", "See clipboard history",
+    ),
+    Story(
+        "shot", "Shot", "Capture, annotate and redact screenshots",
+        "Capture an area, the whole screen or a scrolling page. Add arrows and shapes to point out "
+        "a detail, then use **Redact** to cover anything private before you copy the image.",
+        "A train ticket shows the departure time with an arrow and the booking code covered.",
+        "screenshot/redact", "Explore screenshots",
+    ),
+    Story(
+        "notify", "Notify", "Get alerts from your scripts and builds",
+        "Copy the setup prompt from **Notifications** and give it to your coding agent to connect a script. "
+        "When a job finishes, its alert appears beside Edge. Click to open the attached link or find it later in History.",
+        "A build notification in Edge opens the Pacific Rail preview after 212 tests pass.",
+        "notifs/preview", "See build alerts",
+    ),
+    Story(
+        "dash", "Dash", "Track live metrics in Edge",
+        "Tell your coding agent what to track and where to get the data. It can build a custom dashboard "
+        "for your project. Open **Dash** to check live charts and expand a board for a closer look.",
+        "The API dashboard shows a latency spike at 642 ms and the current reading of 124 ms.",
+        "monitor/latency", "Explore Dash",
+    ),
+    Story(
+        "case", "Case", "Control which keys your agents can use",
+        "Save API keys by project in a local vault. Your agent can request a key by name. "
+        "Review the command and choose **Allow once** to run it without pasting the key into chat.",
+        "The Kiln House project lists two keys by name. You can grant access to BOOKINGS_READ separately.",
+        "caseVault/find", "Explore Case",
+    ),
+    Story(
+        "plugins", "Plugins", "Control Whytap with your own AI agent",
+        "Connect your AI agent to Whytap through local **MCP**. Ask it to switch dictation modes, "
+        "request a key from Case or, with your permission, turn meeting notes into tasks.",
+        "An agent asks to use the BOOKINGS_READ key for one booking check. Whytap lets you approve or deny the request.",
+        "caseVault/project", "Key requests",
+        ("Plugin setup", "#plugins"),
+    ),
+)
 
 # Hand-drawn marks share a 36-unit square and two ink colors.
 ICONS = {
@@ -104,7 +209,6 @@ STYLE = """<style>
   .panel { fill:#faf9fc; stroke:#e0dfe8 }
   .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
   .desc { fill:#535e6d; letter-spacing:-.1px }
-  .arrow { stroke:#707987 }
   .mark { stroke:#38304f }
   .accent { stroke:#8168b9 }
   .beta { fill:#eee8fb }
@@ -113,46 +217,12 @@ STYLE = """<style>
     .panel { fill:#161720; stroke:#2b2d3e }
     .name { fill:#f0f4f8 }
     .desc { fill:#afb9c8 }
-    .arrow { stroke:#8994a4 }
     .mark { stroke:#e7e2fa }
     .accent { stroke:#aea5dc }
     .beta { fill:#2d2941 }
     .badge { fill:#c6b4fb }
   }
 </style>"""
-
-
-def card(slug, title, lines, compact):
-    if compact:
-        w, h = 153, 116
-        x, y, size, body = 14, 65, 14, 12.2
-        arrow = 130, 24
-        origin = 13, 11
-    else:
-        w, h = 312, 70
-        x, y, size, body = 64, 31, 16, 13.5
-        arrow = 287, 26
-        origin = 15, 17
-        lines = [" ".join(lines)]
-    drawing = (f'<g transform="translate({origin[0]} {origin[1]})" class="mark" fill="none" '
-               f'stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">{ICONS[slug]}</g>')
-    badge = ""
-    if slug == "type-helper":
-        left = x + (84 if compact else 90)
-        badge = (f'<g transform="translate({left} {y-11})"><rect class="beta" width="28" height="14" rx="4"/>'
-                 '<text class="badge" font-size="9" font-weight="600" text-anchor="middle" x="14" y="10.5">beta</text></g>')
-    baseline = y + 20
-    subtitle = "".join(f'<tspan x="{x}" y="{baseline + i * 17}">{html.escape(line)}</tspan>'
-                       for i, line in enumerate(lines))
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
-{STYLE}
-  <rect class="panel" x="2.5" y="2.5" width="{w-5}" height="{h-5}" rx="12"/>
-  {drawing}
-  <text class="name" font-size="{size}" x="{x}" y="{y}">{html.escape(title)}</text>{badge}
-  <text class="desc" font-size="{body}">{subtitle}</text>
-  <path transform="translate({arrow[0]} {arrow[1]})" class="arrow" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M-4 4L4 -4 M-3.5 -4H4V3.5"/>
-</svg>
-'''
 
 
 def story_label(slug, title, description, phone):
@@ -163,51 +233,55 @@ def story_label(slug, title, description, phone):
     else:
         mark = (f'<svg x="3" y="{h/2-16}" width="32" height="32" viewBox="64 0 128 128">'
                 f'{figure(slug)}</svg>')
+    badge = ""
+    if slug == "type-helper":
+        x, y = (136, 13) if phone else (141, 19)
+        badge = (f'<g transform="translate({x} {y})"><rect class="beta" width="31" height="14" rx="4"/>'
+                 '<text class="badge" font-size="10" font-weight="600" text-anchor="middle" x="15.5" y="10.5">beta</text></g>')
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
 {STYLE}
   {mark}
-  <text class="name" font-size="{15 if phone else 16}" x="45" y="{24 if phone else 30}">{html.escape(title)}</text>
+  <text class="name" font-size="{15 if phone else 16}" x="45" y="{24 if phone else 30}">{html.escape(title)}</text>{badge}
   <text class="desc" font-size="{12 if phone else 14}" x="{45 if phone else 190}" y="{43 if phone else 29}">{html.escape(description)}</text>
   <path d="M1 {h-.5}H{w}" class="panel" fill="none"/>
 </svg>
 '''
 
 
+def chapter_link(label, chapter):
+    if chapter.startswith("#"):
+        return f'<a href="{chapter}">{html.escape(label)}&nbsp;↓</a>'
+    return f'<a href="https://whytap.ai/#{chapter}">{html.escape(label)}&nbsp;↗</a>'
+
+
 def generate():
     sections = ["## Features"]
-    for slug, (title, description, chapter, alt) in STORIES.items():
-        name = f"story-{slug}"
+    for story in STORIES:
+        name = f"story-{story.key}"
         for layout in ("wide", "phone"):
             path = ASSETS / f"{name}-{layout}"
             if not (ROOT / path.with_suffix(".webp")).is_file():
                 raise SystemExit(f"Missing feature still: {path}.webp")
-            yield ROOT / path.with_suffix(".svg"), story_label(slug, title, description, layout == "phone")
-        summary = picture_summary(name, f"{title} — {description}")
-        opened = " open" if slug == "agent" else ""
+            label = story_label(story.key, story.title, story.subtitle, layout == "phone")
+            yield ROOT / path.with_suffix(".svg"), label
+        summary = picture_summary(name, f"{story.title} — {story.subtitle}")
+        opened = " open" if story.key == "agent" else ""
+        links = [chapter_link(story.link, story.chapter)]
+        if story.related:
+            links.append(chapter_link(*story.related))
         sections.append(
-            f'<details{opened}>\n{summary}\n\n'
-            f'<p align="center"><a href="https://whytap.ai/#{chapter}"><picture>'
+            f'<details{opened}>\n{summary}\n\n{story.body}\n\n'
+            f'<p align="center"><a href="https://whytap.ai/#{story.chapter}"><picture>'
             f'<source media="{COMPACT}" srcset="{ASSETS}/{name}-phone.webp">'
-            f'<img src="{ASSETS}/{name}-wide.webp" width="100%" alt="{html.escape(alt)}">'
-            '</picture></a></p>\n</details>'
+            f'<img src="{ASSETS}/{name}-wide.webp" width="100%" alt="{html.escape(story.alt)}">'
+            '</picture></a></p>\n\n'
+            f'<p align="right">{" · ".join(links)}</p>\n</details>'
         )
-
-    links = []
-    for slug, title, lines, target in TOOLS:
-        path = ASSETS / slug
-        for layout in ("wide", "small"):
-            yield ROOT / f"{path}-{layout}.svg", card(slug, title, lines, layout == "small")
-        name = title + (" (beta)" if slug == "type-helper" else "")
-        alt = html.escape(f"{name} — {' '.join(lines)}")
-        links.append(f'<a href="{target}"><picture>'
-                     f'<source media="{COMPACT}" srcset="{path}-small.svg" width="48.8%">'
-                     f'<img src="{path}-wide.svg" width="48.8%" alt="{alt}"></picture></a>')
 
     path = ROOT / "README.md"
     text = path.read_text()
     start = text.index("## Features\n")
     end = text.index("\n## ", start)
-    sections.append('<p align="center">\n' + "\n".join(links) + "\n</p>")
     yield path, text[:start] + "\n\n".join(sections) + "\n" + text[end:]
 
 

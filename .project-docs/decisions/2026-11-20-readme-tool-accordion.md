@@ -2,7 +2,7 @@
 id: readme-tool-accordion-2026-11-20
 type: decision
 title: README feature cards and demos
-summary: The Edge README preview combines five inline examples with ten linked tool cards.
+summary: Each feature in the Edge README has an expandable description, a local example and a direct link to a landing page demo.
 status: confirmed
 tags: [readme, github, demos, documentation]
 canonical_for: [readme-tool-demos]
@@ -25,10 +25,11 @@ related: []
 
 ## Edge release
 
-The preview shows Agent, Meeting Notes, Drop, Translate and Notify in native
-GitHub disclosures. Agent starts open. Each row opens a local example, and
-the example image links to its chapter on the Edge landing page. The ten
-other cards link directly to their tools.
+All 15 features use native GitHub disclosures. Agent starts open. Each
+summary names the feature and its purpose. Inside, a short explanation and
+a local example show how to use it. The image and a visible text link open
+the matching chapter on the new Edge homepage. Plugins links to the Case
+key approval example and to installation instructions in the README.
 
 Keep the wide and phone WebP stills in `docs/assets/readme/edge/story-*`
 in sync with the landing scenes listed in `STORIES`. Run

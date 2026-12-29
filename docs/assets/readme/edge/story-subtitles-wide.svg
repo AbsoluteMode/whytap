@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="678" height="48" viewBox="0 0 678 48">
+<style>
+  svg { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif }
+  .panel { fill:#faf9fc; stroke:#e0dfe8 }
+  .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
+  .desc { fill:#535e6d; letter-spacing:-.1px }
+  .mark { stroke:#38304f }
+  .accent { stroke:#8168b9 }
+  .beta { fill:#eee8fb }
+  .badge { fill:#6543ce }
+  @media (prefers-color-scheme:dark) {
+    .panel { fill:#161720; stroke:#2b2d3e }
+    .name { fill:#f0f4f8 }
+    .desc { fill:#afb9c8 }
+    .mark { stroke:#e7e2fa }
+    .accent { stroke:#aea5dc }
+    .beta { fill:#2d2941 }
+    .badge { fill:#c6b4fb }
+  }
+</style>
+  <g transform="translate(5 10.0) scale(.78)" class="mark" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6H28 Q32 6 32 10 V23 Q32 27 28 27 H17 L10 32 V27 H8 Q4 27 4 23 V10 Q4 6 8 6Z"/><path class="accent" stroke-width="1.85" d="M9 15 H15 M19 15H26 M9 20H21 M25 20H26"/></g>
+  <text class="name" font-size="16" x="45" y="30">Subtitles</text>
+  <text class="desc" font-size="14" x="190" y="29">Follow a call or video in two languages</text>
+  <path d="M1 47.5H678" class="panel" fill="none"/>
+</svg>

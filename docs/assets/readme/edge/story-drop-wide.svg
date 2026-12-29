@@ -4,7 +4,6 @@
   .panel { fill:#faf9fc; stroke:#e0dfe8 }
   .name { fill:#1f2328; font-weight:600; letter-spacing:-.3px }
   .desc { fill:#535e6d; letter-spacing:-.1px }
-  .arrow { stroke:#707987 }
   .mark { stroke:#38304f }
   .accent { stroke:#8168b9 }
   .beta { fill:#eee8fb }
@@ -13,7 +12,6 @@
     .panel { fill:#161720; stroke:#2b2d3e }
     .name { fill:#f0f4f8 }
     .desc { fill:#afb9c8 }
-    .arrow { stroke:#8994a4 }
     .mark { stroke:#e7e2fa }
     .accent { stroke:#aea5dc }
     .beta { fill:#2d2941 }
@@ -75,6 +73,6 @@
 <path stroke-opacity="0.5500" d="M-5 63.96C-2 64.03 1 64.16 4 64.40S10 65.00 13 65.49S19 66.61 22 67.32S28 68.82 31 69.55S37 70.94 40 71.32S46 71.80 49 71.46S55 70.36 58 69.22S64 66.56 67 65.01S73 61.90 76 60.82S82 59.20 85 59.57S91 61.27 94 63.56S100 69.11 103 72.85S109 80.81 112 84.69S118 92.08 121 94.53S127 98.34 130 98.38S136 97.15 139 94.90S145 89.46 148 86.02S154 78.90 157 75.68S163 69.68 166 67.68S172 64.45 175 63.89S181 63.45 184 63.89S190 65.08 193 65.80S199 67.22 202 67.70S208 68.45 211 68.49S217 68.38 220 68.09S226 67.41 229 67.01S235 66.20 238 65.85S244 65.20 247 64.96S253 64.56 256 64.44S262 64.24 265 64.19"/></g>
 </g></svg>
   <text class="name" font-size="16" x="45" y="30">Drop</text>
-  <text class="desc" font-size="14" x="190" y="29">Correct yourself mid-sentence</text>
+  <text class="desc" font-size="14" x="190" y="29">Dictate wherever you type</text>
   <path d="M1 47.5H678" class="panel" fill="none"/>
 </svg>

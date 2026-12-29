@@ -49,29 +49,17 @@ struct OnboardingTaskRoute: Codable, Equatable {
     }
 }
 
-/// One example across all four pages. These strings are always local.
-/// The speech animation and the two agent responses never submit a request.
+/// The examples share a conversation. They never read the microphone,
+/// meeting history or subtitles, and submit no request to a provider.
 enum OnboardingExample {
-    static let message = "Can we test the new layout on Friday?"
-    static let reply = "Friday works. I’ll invite the team."
-    static let decision = "Test the new layout on Friday."
-
-    enum Question: String, CaseIterable, Identifiable {
-        case next = "What should I ask?"
-        case recap = "What did I miss?"
-
-        var id: Self { self }
-        var answer: String {
-            switch self {
-            case .next: return "“What time on Friday, and which version should I bring?”"
-            case .recap: return "The team will test the new layout on Friday. Maya will send the invites."
-            }
-        }
-    }
+    static let message = "Can we move the launch to Friday?"
+    static let reply = "Yes. I’ll send the new date to the team today."
+    static let question = "We need until Friday for testing. How do I say it?"
+    static let answer = "“We’re moving the launch to Friday so we can finish testing.”"
 }
 
-/// The app binds these to the same destinations used by Edge. No feature
-/// activation, microphone, clipboard or agent operation is needed to page through.
+/// Only explicit configuration and saving a task can affect the real app.
+/// No feature launcher belongs in this interface.
 @MainActor
 struct OnboardingTaskActions {
     var meetingsEnabled: () -> Bool
@@ -79,9 +67,6 @@ struct OnboardingTaskActions {
     var agentEnabled: () -> Bool
     var enableAgent: () -> String?
     var addTask: (String) throws -> Bool
-    var openToDo: () -> Void
-    var openSubtitles: () -> Void
-    var openAgent: () -> Bool = { false }
 
     static func addTask(_ title: String, to store: PlannerStore) throws -> Bool {
         try store.addTasks([title]).first?.isNew == true

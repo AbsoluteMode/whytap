@@ -166,13 +166,13 @@ struct OnboardingTaskStage: View {
     private var meetingReady: some View {
         let enabled = model.taskActions?.meetingsEnabled() == true
         let ready = model.meetingModelsReady(transcriptOnly: model.transcriptOnly)
-        let title = !ready ? "Review models" : enabled ? "Back to notes" : "Enable Meeting Notes"
+        let title = !ready ? "Review models" : enabled ? "Back to example" : "Enable Meeting Notes"
         return OnboardingTaskPage(title: "Ready for your next call.",
                                   detail: "When Whytap detects a call, choose Take notes to record or Skip to pass.") {
             OnboardingTaskCard {
                 OnboardingSample(label: "After the call", icon: "doc.text",
-                                 text: model.transcriptOnly ? "Open Notes and select Transcribe to read the conversation."
-                                    : "Open Notes for the summary, decisions and tasks.")
+                                 text: model.transcriptOnly ? "The transcript is saved in Meeting Notes."
+                                    : "Meeting Notes saves a summary, decisions and tasks.")
                 Text("Recording uses your microphone and Mac audio.")
                     .font(OnboardingTheme.sans(12.5))
                     .foregroundStyle(OnboardingTheme.ink2)
@@ -192,16 +192,11 @@ struct OnboardingTaskStage: View {
                                   detail: "No call audio needed.", height: 72) {
                     model.chooseCallContext(subtitles: false)
                 }
-                Divider().padding(.horizontal, 14)
                 if model.models.agentModel.settings.allowActions {
+                    Divider().padding(.horizontal, 14)
                     OnboardingTaskRow(icon: "captions.bubble", title: "Use live subtitles",
                                       detail: "Start subtitles and ask about recent lines.", height: 72) {
                         model.chooseCallContext(subtitles: true)
-                    }
-                } else {
-                    OnboardingTaskRow(icon: "captions.bubble", title: "Review agent settings",
-                                      detail: "Reading subtitles needs agent actions.", height: 72) {
-                        model.openSettings(.agentMode, nil)
                     }
                 }
             }
@@ -224,14 +219,7 @@ struct OnboardingTaskStage: View {
                 }
             }
         } actions: {
-            HStack(spacing: 8) {
-                OnboardingWirePill("Back to Agent", isDefault: true, action: model.next)
-                if subtitles {
-                    OnboardingWireLink(title: "Open Subtitles", arrow: "arrow.up.right") {
-                        model.taskActions?.openSubtitles()
-                    }
-                }
-            }
+            OnboardingWirePill("Back to example", isDefault: true, action: model.next)
         }
     }
 }

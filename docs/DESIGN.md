@@ -2339,18 +2339,21 @@ rail and Continue in place when the example changes. Back returns to
 the previous feature. Switching the example, finishing a take or waiting
 never changes the page.
 
-- **Type with your voice.** The animated key and waveform accompany an
-  English example. Replay affects only the placeholder. With Drop ready,
-  the editor accepts a real take and Try again clears it.
-- **Turn calls into notes.** Start with two speakers and reveal their
-  decision and task in the same space. The Transcript and Notes controls
-  let the reader compare the two views. A manual selection stops playback.
-- **Get help during a call.** Keep the speaker’s line visible as the reader
-  switches between asking for a follow-up and catching up. Show the answer
-  in place. Neither example starts a recording or calls a provider.
+- **Type with your voice.** The key and waveform play one example on entry.
+  Keep the field clear for dictation. Try again clears a real take.
+- **Take meeting notes.** Put the real Edge prompt under a two-person
+  sample call. Take notes starts the scene. The red Stop square reveals
+  the decision and owner. Skip shows how to start manually. A first-time
+  user can learn the controls before they have meetings of their own.
+- **Get help during a call.** Let the user click their current shortcut
+  to see how to ask. Include the context in the example question, since
+  a typed prompt alone gives the agent no access to the conversation.
+  Return shows the answer with Whytap’s own renderer inside the tour.
+  The keys shown on both call pages work in the focused example. Keep
+  the clickable versions available before a user has granted any access.
 - **Your tools live in Edge.** Mirror the saved position on a small Mac and
   light the real Edge while the window is key. The To Do field is blank
-  until the user types. Finish closes the window and
+  until the user types. Confirm a save in place. Finish closes the window and
   [Overview](https://whytap.ai/) opens the site.
 
 Reduce Motion shows completed examples without typing or automatic changes.

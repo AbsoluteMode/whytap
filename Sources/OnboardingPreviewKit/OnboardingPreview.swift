@@ -226,8 +226,7 @@ final class OnboardingPreviewSession {
                 enableMeetings: { system.meetingsEnabled = true },
                 agentEnabled: { system.agentEnabled },
                 enableAgent: { system.agentEnabled = true; return nil },
-                addTask: { system.tasks.insert($0).inserted },
-                openToDo: {}, openSubtitles: {}) : nil,
+                addTask: { system.tasks.insert($0).inserted }) : nil,
             // Simulated like every other permission here: no Core Audio tap.
             systemAudioProbe: { await MainActor.run { system.askedSystemAudio = true } },
             tryQuiet: OnboardingJourneyModel.tryQuiet * pace)

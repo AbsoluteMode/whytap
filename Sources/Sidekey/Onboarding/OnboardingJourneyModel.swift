@@ -203,6 +203,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// Where the shown step is kept for a relaunch; nil in tests and the preview.
     private let resumeDefaults: UserDefaults?
     let taskActions: OnboardingTaskActions?
+    let callPractice = OnboardingCallPractice()
     @Published private(set) var route: OnboardingTaskRoute? {
         didSet {
             guard let resumeDefaults, let route, let data = try? JSONEncoder().encode(route) else { return }
@@ -319,7 +320,6 @@ final class OnboardingJourneyModel: ObservableObject {
     private var subscriptions: Set<AnyCancellable> = []
 
     var onFinish: () -> Void = {}
-    var openSettings: (SettingsWindowTab, AIFeature?) -> Void = { _, _ in }
 
     /// The speech providers of the speech key step (Drop runs on these), in
     /// their tab order. OpenAI joins them once the app can run its speech
@@ -1616,11 +1616,6 @@ extension OnboardingJourneyModel {
         route = OnboardingTaskRoute()
         show(page, direction: .backward)
         if page == .tryDrop { refreshPractice() }
-    }
-
-    func openAgent() {
-        guard step == .callSample, agentReady else { return }
-        taskError = taskActions?.openAgent() == true ? nil : "The agent is busy. Try again in a moment."
     }
 
     func chooseMeetingOutput(transcriptOnly: Bool) {

@@ -29,184 +29,371 @@ struct OnboardingTourPage<Demo: View, Secondary: View>: View {
     }
 }
 
+/// Local to one window. No recorder, agent controller or route to another
+/// window is available to either lesson. A real Edge action cannot fire here.
+// WHY: docs/decisions/2026-12-29-first-task-onboarding.md
+@MainActor
+final class OnboardingCallPractice: ObservableObject {
+    enum Meeting { case detected, manual, recording, notes }
+    enum Agent { case shortcut, draft, answer }
+    enum Shortcut { case record, ask }
+
+    @Published private(set) var meeting: Meeting = .detected
+    @Published private(set) var agent: Agent = .shortcut
+    let readout = EdgeMeetingControlState()
+
+    init() {
+        readout.stop = { [weak self] in
+            guard let self, self.meeting == .recording else { return }
+            self.readout.enabled = false
+            self.meeting = .notes
+        }
+    }
+
+    /// A real meeting always keeps its Stop shortcut, including during startup.
+    @discardableResult
+    func handle(_ shortcut: Shortcut, on page: OnboardingStep, recording: Bool) -> Bool {
+        switch (shortcut, page) {
+        case (.ask, .callSample):
+            agent = agent == .draft ? .shortcut : .draft
+        case (.record, .meetingSample) where !recording:
+            if meeting == .recording { readout.stop() }
+            else { start() }
+        default: return false
+        }
+        return true
+    }
+
+    func choose(_ action: MeetingNudgeAction) {
+        guard meeting == .detected else { return }
+        switch action {
+        case .takeNotes: start()
+        case .skip: meeting = .manual
+        case .reconnect, .timedOut: break
+        }
+    }
+
+    func start() {
+        guard meeting != .recording else { return }
+        readout.elapsed = "00:00"
+        readout.hovered = false
+        readout.enabled = true
+        meeting = .recording
+    }
+
+    func compose() {
+        if agent == .shortcut { agent = .draft }
+    }
+
+    func send() {
+        if agent == .draft { agent = .answer }
+    }
+
+    /// Leaving a page cancels its example, so returning never resumes a timer.
+    func reset(_ page: OnboardingStep) {
+        switch page {
+        case .meetingSample:
+            readout.enabled = false
+            meeting = .detected
+        case .callSample:
+            agent = .shortcut
+        default: break
+        }
+    }
+}
+
 struct OnboardingConversationStage: View {
     @ObservedObject var model: OnboardingJourneyModel
+    @ObservedObject private var practice: OnboardingCallPractice
+    @ObservedObject private var hotkeys: HotkeyPreferences
     let step: OnboardingStep
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showingNotes = false
-    @State private var selectedManually = false
-    @State private var question = OnboardingExample.Question.next
-    @State private var answer = ""
-    @State private var replay = 0
-
     private var still: Bool { reduceMotion || OnboardingFinaleMotion.settlesAtOnce }
     private var meeting: Bool { step == .meetingSample }
+    private var canSetUp: Bool { meeting ? !model.meetingsReady : !model.agentReady }
+
+    init(model: OnboardingJourneyModel, step: OnboardingStep) {
+        self.model = model
+        self.step = step
+        practice = model.callPractice
+        hotkeys = model.hotkeys
+    }
+
+    private var instruction: String {
+        if meeting {
+            switch practice.meeting {
+            case .detected: return "Click Take notes when Whytap detects a call."
+            case .manual: return "If you skip the prompt, you can still use this shortcut."
+            case .recording: return "Click the red square to stop and see your notes."
+            case .notes: return "After the call, find the summary and tasks in Meeting Notes."
+            }
+        }
+        switch practice.agent {
+        case .shortcut: return "Tap \(hotkeys.configuration.agentTextShortcut.title) to open the agent. Try it below."
+        case .draft: return "Give the agent some context, then press Return."
+        case .answer: return "Your answer appears in Edge while the call continues."
+        }
+    }
 
     var body: some View {
         OnboardingTourPage(model: model,
-                           title: meeting ? "Turn calls into notes." : "Get help during a call.",
-                           detail: meeting ? "Whytap picks out decisions and tasks after a call."
-                                           : "Ask the agent for a recap or a follow-up question.") {
-            VStack(spacing: 6) {
+                           title: meeting ? "Take meeting notes." : "Get help during a call.",
+                           detail: instruction, usesReturn: meeting || practice.agent != .draft) {
+            Group {
                 if meeting { meetingDemo } else { agentDemo }
-                if let error = model.taskError {
-                    Text(error).font(OnboardingTheme.sans(12)).foregroundStyle(OnboardingTheme.orange)
-                }
             }
-            .padding(.horizontal, 6)
+            .frame(width: 432, height: 198)
+            .animation(still ? nil : OnboardingMotion.crossDissolve, value: practice.meeting)
+            .animation(still ? nil : OnboardingMotion.crossDissolve, value: practice.agent)
         } secondary: {
-            if meeting && model.meetingsReady {
-                OnboardingWireLink(title: "Open Notes", arrow: "arrow.up.right") { model.openSettings(.notes, nil) }
-            } else if !meeting && model.agentReady {
-                OnboardingWireLink(title: "Ask agent", arrow: "arrow.up.right", action: model.openAgent)
-            } else {
+            if canSetUp {
                 OnboardingWireLink(title: "Set up", arrow: "chevron.right") {
                     model.beginSetup(meeting ? .notes : .call)
                 }
                 .accessibilityLabel(meeting ? "Set up Meeting Notes" : "Set up the agent")
             }
         }
+        .onDisappear { practice.reset(step) }
     }
 
-    private var meetingDemo: some View {
-        OnboardingTaskCard {
-            HStack(spacing: 7) {
-                sampleCall
-                Spacer()
-                Picker("Sample meeting view", selection: Binding(
-                    get: { showingNotes },
-                    set: { value in
-                        selectedManually = true
-                        showingNotes = value
-                    })) {
-                    Text("Transcript").tag(false)
-                    Text("Notes").tag(true)
+    @ViewBuilder private var meetingDemo: some View {
+        switch practice.meeting {
+        case .detected, .manual:
+            VStack(spacing: 15) {
+                HStack(spacing: 8) {
+                    OnboardingCaller(name: "You", symbol: "Y", tint: .init(red: 0.55, green: 0.63, blue: 1))
+                    OnboardingCaller(name: "Maya", symbol: "M", tint: OnboardingWireframeInk.roseColor,
+                                     speaking: true, still: still)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 182)
-                .accessibilityIdentifier("onboarding.notes.view")
-            }
-            Divider()
-            Group {
-                if showingNotes {
-                    VStack(alignment: .leading, spacing: 14) {
-                        row("Decision", icon: "checkmark.circle", text: OnboardingExample.decision)
-                        row("Action item", icon: "checklist", text: "Maya will invite the team.")
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 14) {
-                        row("You", icon: "person", text: OnboardingExample.message)
-                        row("Maya", icon: "person", text: OnboardingExample.reply)
+                Group {
+                    if practice.meeting == .detected {
+                        EdgeMeetingPrompt(side: model.edgePlacement.position, deadline: nil, reduced: still) { action in
+                            guard model.step == .meetingSample else { return }
+                            practice.choose(action)
+                        }
+                    } else {
+                        exampleKey("Start sample", shortcut: hotkeys.configuration.meetingRecordShortcut,
+                                   action: practice.start)
                     }
                 }
+                .frame(height: 52)
             }
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-            .id(showingNotes)
-            .transition(still ? .identity : .opacity)
-        }
-        .animation(still ? nil : OnboardingMotion.crossDissolve, value: showingNotes)
-        .task(id: still) {
-            // Reveal once. A user selection always wins, even mid-animation.
-            guard !selectedManually, !showingNotes else { return }
-            if !still {
-                do { try await Task.sleep(for: .milliseconds(3100)) } catch { return }
+        case .recording:
+            VStack(spacing: 15) {
+                VStack(alignment: .leading, spacing: 13) {
+                    line("You", text: OnboardingExample.message, tint: .init(red: 0.67, green: 0.73, blue: 1))
+                    line("Maya", text: OnboardingExample.reply, tint: OnboardingWireframeInk.roseColor)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                HStack(spacing: 12) {
+                    OnboardingSpeechGlyph(still: still)
+                    Text("Sample call").font(OnboardingTheme.sans(13, weight: .medium))
+                        .foregroundStyle(OnboardingTheme.ink2)
+                    EdgeRecordingReadout(state: practice.readout)
+                        .accessibilityIdentifier("onboarding.call.stop")
+                }
+                .frame(height: 48)
             }
-            guard !Task.isCancelled, !selectedManually, model.step == step else { return }
-            showingNotes = true
+            .task {
+                let start = Date()
+                while !Task.isCancelled && practice.meeting == .recording {
+                    let elapsed = max(0, Int(Date().timeIntervalSince(start)))
+                    practice.readout.elapsed = String(format: "%02d:%02d", elapsed / 60, elapsed % 60)
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                }
+            }
+        case .notes:
+            OnboardingTaskCard {
+                Label("Launch plan", systemImage: "doc.text")
+                    .font(OnboardingTheme.sans(17, weight: .semibold))
+                Divider()
+                line("Decision", text: "The launch moves to Friday.", tint: OnboardingTheme.ink2)
+                line("Action item", text: "Maya will notify the team today.", tint: OnboardingTheme.ink2)
+            }
+            .accessibilityIdentifier("onboarding.call.notes")
         }
     }
 
-    private var sampleCall: some View {
-        Label("Sample call", systemImage: "waveform")
-            .font(OnboardingTheme.sans(12.5, weight: .medium))
-            .foregroundStyle(OnboardingTheme.ink2)
-    }
-
-    private func row(_ name: String, icon: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .frame(width: 18, height: 18)
-                .foregroundStyle(OnboardingWireframeInk.roseColor)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name)
-                    .font(OnboardingTheme.sans(12, weight: .semibold))
-                    .foregroundStyle(OnboardingTheme.ink2)
-                Text(text)
-                    .font(OnboardingTheme.sans(15, weight: .medium))
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    private func line(_ label: String, text: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(OnboardingTheme.sans(12.5, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(OnboardingTheme.sans(15, weight: .medium))
+                .foregroundStyle(OnboardingTheme.ink)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
 
     private var agentDemo: some View {
-        OnboardingTaskCard {
-            HStack {
-                sampleCall
-                Spacer()
-                Text("Maya").font(OnboardingTheme.sans(12.5)).foregroundStyle(OnboardingTheme.muted)
+        VStack(spacing: 17) {
+            HStack(spacing: 12) {
+                Text("M")
+                    .font(OnboardingTheme.sans(17, weight: .semibold))
+                    .frame(width: 42, height: 42)
+                    .background(OnboardingWireframeInk.roseColor.opacity(0.16), in: Circle())
+                    .accessibilityHidden(true)
+                line("Maya · Sample call", text: "“How do we explain the delay?”", tint: OnboardingTheme.ink2)
             }
-            Text("“\(OnboardingExample.reply)”")
-                .font(OnboardingTheme.sans(15, weight: .medium))
-            HStack(spacing: 6) {
-                ForEach(OnboardingExample.Question.allCases) { option in
-                    OnboardingPromptButton(title: option.rawValue, selected: question == option) {
-                        question = option
-                        replay += 1
-                    }
+            .frame(height: 52)
+            Group {
+                switch practice.agent {
+                case .shortcut:
+                    exampleKey("Try", shortcut: hotkeys.configuration.agentTextShortcut, action: practice.compose)
+                case .draft:
+                    OnboardingExampleComposer(still: still, send: practice.send)
+                case .answer:
+                    OnboardingExampleAnswer()
                 }
             }
-            Divider()
-            row("Whytap", icon: "sparkles", text: answer.isEmpty ? "…" : answer)
-                .frame(height: 60, alignment: .topLeading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Whytap. " + question.answer)
+            .frame(height: 105)
         }
-        .task(id: replay) {
-            let text = question.answer
-            if still { answer = text; return }
-            answer = ""
-            let words = text.split(separator: " ")
-            for word in words {
-                do { try await Task.sleep(for: .milliseconds(75)) } catch { return }
-                guard !Task.isCancelled, model.step == step else { return }
-                if still { answer = text; return }
-                answer += (answer.isEmpty ? "" : " ") + word
+    }
+
+    private func exampleKey(_ title: String, shortcut: HotkeyShortcut,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(title).font(OnboardingTheme.sans(14, weight: .semibold))
+                HotkeyHintView(contents: shortcut.contents, style: .keycaps, size: .regular)
             }
+            .padding(.horizontal, 21)
+            .frame(height: 48)
+        }
+        .buttonStyle(OnboardingPracticeStyle())
+        .accessibilityLabel("\(title) \(shortcut.title)")
+        .accessibilityIdentifier("onboarding.call.shortcut")
+    }
+}
+
+private struct OnboardingCaller: View {
+    let name: String
+    let symbol: String
+    let tint: Color
+    var speaking = false
+    var still = true
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(symbol)
+                .font(OnboardingTheme.sans(21, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 49, height: 49)
+                .background(tint.opacity(0.16), in: Circle())
+                .accessibilityHidden(true)
+            Text(name).font(OnboardingTheme.sans(13, weight: .medium))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 119)
+        .background(tint.opacity(0.085), in: RoundedRectangle(cornerRadius: 17))
+        .overlay(alignment: .topTrailing) {
+            if speaking { OnboardingSpeechGlyph(still: still).padding(13) }
         }
     }
 }
 
-private struct OnboardingPromptButton: View {
-    let title: String
-    let selected: Bool
-    let action: () -> Void
-    @FocusState private var focused: Bool
-    @State private var hover = false
-    @Environment(\.isEnabled) private var enabled
+private struct OnboardingSpeechGlyph: View {
+    let still: Bool
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(OnboardingTheme.sans(12.5, weight: .medium))
-                .foregroundColor(selected ? OnboardingWireframeInk.roseColor : OnboardingTheme.ink)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
-                .background(Capsule(style: .circular).fill((selected ? OnboardingWireframeInk.roseColor : Color.white)
-                    .opacity(enabled && hover ? 0.2 : selected ? 0.11 : 0.06)))
-                .overlay(Capsule(style: .circular).strokeBorder(focused ? OnboardingTheme.accent :
-                    selected ? OnboardingWireframeInk.roseColor.opacity(0.6) : OnboardingTheme.muted.opacity(0.65),
-                    lineWidth: focused ? 2 : 1))
-                .contentShape(Capsule(style: .circular))
+        Image(systemName: "waveform")
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(OnboardingWireframeInk.roseColor)
+            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !still)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct OnboardingPracticeStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @State private var hover = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = Capsule(style: .circular)
+        let active = enabled && hover
+        configuration.label
+            .foregroundStyle(OnboardingTheme.ink)
+            .background(shape.fill(.white.opacity(!enabled ? 0.04 : configuration.isPressed ? 0.25 : active ? 0.17 : 0.09)))
+            .overlay(shape.strokeBorder(focused ? OnboardingWireframeInk.roseColor : .white.opacity(active ? 0.62 : 0.4),
+                                        lineWidth: focused ? 2 : 1))
+            .contentShape(shape)
+            .opacity(enabled ? 1 : 0.45)
+            .onHover { hover = $0 }
+    }
+}
+
+private struct OnboardingExampleComposer: View {
+    let still: Bool
+    let send: () -> Void
+    @State private var draft = ""
+
+    var body: some View {
+        HStack(spacing: EdgeInputLayout.gap) {
+            VoiceOrbView(mode: .agentTextInputActive, levels: [], isDarkBackground: true)
+                .frame(width: EdgeInputLayout.diameter, height: EdgeInputLayout.diameter)
+                .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                Text(draft.isEmpty ? IslandAgentWingView.composerPlaceholder : draft)
+                    .font(OnboardingTheme.sans(14, weight: .medium))
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(draft.isEmpty ? OnboardingTheme.muted : OnboardingTheme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                    .accessibilityLabel(OnboardingExample.question)
+                Button(action: send) {
+                    HotkeyHintView(contents: [.symbol("return", accessibilityLabel: "Return")],
+                                   style: .bare, size: .regular)
+                        .frame(width: 37, height: 35)
+                }
+                .buttonStyle(OnboardingPracticeStyle())
+                .keyboardShortcut(.defaultAction)
+                .accessibilityLabel("Send sample question")
+                .accessibilityIdentifier("onboarding.call.send")
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 10)
+            .frame(width: EdgeInputLayout.limit, height: 60)
+            .background { EdgePanelSurface(radius: 22) }
         }
-        .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.45)
-        .focusEffectDisabled()
-        .focused($focused)
-        .onHover { hover = $0 }
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .task(id: still) {
+            if still { draft = OnboardingExample.question; return }
+            draft = ""
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+                for word in OnboardingExample.question.split(separator: " ") {
+                    guard !Task.isCancelled else { return }
+                    draft += (draft.isEmpty ? "" : " ") + word
+                    try await Task.sleep(for: .milliseconds(85))
+                }
+            } catch { return }
+        }
+    }
+}
+
+/// Feed one local fixture to the native answer renderer. No agent, active
+/// session, saved chat or network request participates in this preview.
+private struct OnboardingExampleAnswer: View {
+    @StateObject private var answer = AskResponseStore()
+    @StateObject private var selection = UsefulLinksSelectionState()
+
+    var body: some View {
+        AgentAnswerBodyView(store: answer, usefulLinksSelectionState: selection,
+                            contentMaxWidth: 410, contentMaxHeight: 104)
+            .environment(\.islandEdgeStyle, true)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(OnboardingExample.question + " " + OnboardingExample.answer)
+            .task {
+                answer.showTitle(OnboardingExample.question)
+                await answer.consume(AsyncStream { stream in
+                    stream.yield(.finalAnswer(text: OnboardingExample.answer))
+                    stream.yield(.done(sources: []))
+                    stream.finish()
+                })
+            }
     }
 }

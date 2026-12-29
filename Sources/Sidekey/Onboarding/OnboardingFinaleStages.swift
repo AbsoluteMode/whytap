@@ -67,7 +67,6 @@ struct OnboardingTryDropStage: View {
     @State private var take: String?
     @State private var attempt = 0
     @State private var sample = ""
-    @State private var playback = 0
     @ObservedObject private var onDevice: OnDeviceSpeechModelController
     private static let example = OnboardingExample.message
     private var sampleShown: Bool { !sample.isEmpty && state == .waiting && !voice.working }
@@ -121,17 +120,6 @@ struct OnboardingTryDropStage: View {
                            busy: voice.working) {
             VStack(spacing: 8) {
                 figure.frame(height: 84)
-                    .overlay {
-                        if canPlay {
-                            Button { playback += 1 } label: {
-                                Color.clear.frame(width: 58, height: 58).contentShape(Circle())
-                            }
-                            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .circle))
-                            .accessibilityLabel("Replay example dictation")
-                            .help("Replay example dictation")
-                            .offset(y: -10)
-                        }
-                    }
                 field.padding(.horizontal, 6)
             }
         } secondary: {
@@ -156,8 +144,8 @@ struct OnboardingTryDropStage: View {
         }
         // Playback paints only the placeholder. A real take always wins and
         // the example can never be saved, pasted or mistaken for an insertion.
-        .task(id: playback) {
-            guard canPlay, model.route != nil || playback > 0 else { return }
+        .task {
+            guard canPlay, model.route != nil else { return }
             if still { sample = Self.example; return }
             sample = ""
             do {
@@ -170,7 +158,6 @@ struct OnboardingTryDropStage: View {
                 }
             } catch { return }
         }
-        .onChange(of: playback) { _, _ in interrupted = false }
         .onChange(of: voice.working) { _, active in
             if active { interrupted = true; sample = "" }
         }
@@ -228,13 +215,7 @@ struct OnboardingTryDropStage: View {
                 let mode = model.dropMode == .smart ? "Smart" : "Fast"
                 Text(sampleShown || demoOnly ? "Drop · Example" : state == .done ? "Inserted · \(mode)" : "Drop · \(mode)")
                 Spacer(minLength: 8)
-                if canPlay {
-                    Button { playback += 1 } label: {
-                        Label("Replay", systemImage: "arrow.counterclockwise")
-                    }
-                    .buttonStyle(OnboardingFeedbackButtonStyle(shape: .text))
-                    .font(OnboardingTheme.sans(12, weight: .medium))
-                } else {
+                if !status.0.isEmpty {
                     Text(status.0)
                         .font(OnboardingTheme.mono(10, weight: .medium))
                         .tracking(0.8)

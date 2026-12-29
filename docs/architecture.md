@@ -2687,12 +2687,20 @@ order. Continue works on each example without visiting any setup. The
 optional setup pages use their originating feature as the Back destination.
 Completing setup returns to that same feature. The rail keeps four segments.
 
-OnboardingConversationStage uses the same local English exchange for the
-notes and agent pages. No example starts recording or sends a model
-request. A configured agent opens its empty composer on explicit request.
-The setup pickers use the real Meetings, Meeting notes, Agent and Subtitles
-assignments. Existing notes models are preserved. The Edge page adds only
-a submitted task title through PlannerStore. Preview actions are isolated.
+OnboardingConversationStage keeps the two call exercises in the tour.
+An EdgeMeetingPrompt with no deadline shows a sample call without installing
+the real nudge’s key handler or timeout. Take notes starts a local timer.
+EdgeRecordingReadout stops it and shows a decision and a task. Skip offers
+manual recording practice with the configured meeting shortcut. The agent
+example uses the current text shortcut and a local question. Return in the
+sample composer reveals the answer in a private AgentAnswerBodyView.
+No recorder, agent controller, saved session or provider receives these actions.
+The registered text tap and meeting shortcut can also drive these examples
+when their own page is key. Live recording and startup retain control of Stop.
+No new monitor or binding is installed. Leaving a page clears its exercise.
+Setup still uses the actual model pickers.
+Only Add or submitting the To Do field writes to PlannerStore. Its confirmation
+stays in the field. The tour has no actions that open other app windows.
 
 Optional Drop setup starts with the language globe. Drag, click a country or type
 a language. A complete language name appears once. English, Portuguese and
@@ -2779,8 +2787,8 @@ on the standalone Input Monitoring step. Keyboard control and Microphone
 refresh their action when the user returns (OnboardingJourneyModel.recheckPermissions),
 unless the system microphone prompt is still open.
 
-OnboardingTryDropStage presents the active shortcut and a local example
-that can be replayed with the keycap. Only a configured Drop exposes its
+OnboardingTryDropStage presents the active shortcut and types one local
+example on arrival. Only a configured Drop exposes its
 real focused text view. The animation writes to the placeholder and stops
 as soon as voice input starts. A real take stays visible until Try again.
 In the app Drop itself listens. The standalone preview listens for the

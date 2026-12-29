@@ -241,7 +241,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         OnboardingTaskActions(
             meetingsEnabled: { false }, enableMeetings: { XCTFail() },
             agentEnabled: { false }, enableAgent: { XCTFail(); return nil },
-            addTask: { _ in XCTFail(); return false }, openToDo: { XCTFail() }, openSubtitles: { XCTFail() })
+            addTask: { _ in XCTFail(); return false })
     }
 
     func testTourDropSetupReturnsToTheLiveFieldAndWaitsForContinue() async throws {
@@ -309,8 +309,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
                 writes += 1
                 if writes == 1 { throw CocoaError(.fileWriteUnknown) }
                 return true
-            },
-            openToDo: { XCTFail() }, openSubtitles: { XCTFail() })
+            })
         XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
         let first = try makeModel(env, resumeDefaults: env.defaults, taskActions: actions)
         XCTAssertEqual(first.step, .tryDrop)
@@ -523,15 +522,12 @@ final class OnboardingJourneyModelTests: XCTestCase {
 
     func testTheServerLinkChangesTheStepInPlace() throws {
         let model = try makeModel(makeEnv())
-        var settings: [SettingsWindowTab] = []
-        model.openSettings = { tab, _ in settings.append(tab) }
         model.chooseYourKey()
         model.useOwnServer(.speech)
         XCTAssertTrue(model.showsServerForm(.speech))
         XCTAssertFalse(model.showsServerForm(.languageModel))
         model.useOwnServer(.search)
         XCTAssertFalse(model.showsServerForm(.search), "search has no server")
-        XCTAssertTrue(settings.isEmpty)
         model.closeServerForm(.speech)
         XCTAssertFalse(model.showsServerForm(.speech))
     }

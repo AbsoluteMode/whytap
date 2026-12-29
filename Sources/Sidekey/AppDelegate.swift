@@ -574,28 +574,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     UserPreferencesCache.shared.setAgentEnabled($0)
                 }?.message
             },
-            addTask: { try OnboardingTaskActions.addTask($0, to: .shared) },
-            openToDo: { [weak self] in self?.show(.hoverPanel(.tasks)) },
-            openSubtitles: { [weak self] in self?.openTranslation(.subtitles) },
-            openAgent: { [weak self] in
-                guard let agent = self?.agentController else { return false }
-                if agent.isTextComposerOpen { return true }
-                guard AppState.shared.agentPhase == .idle, AppState.shared.phase == .idle else { return false }
-                return agent.openTextComposer()
-            }
+            addTask: { try OnboardingTaskActions.addTask($0, to: .shared) }
         )
         // A replay uses the live features, but never resets first-launch state.
         let model = OnboardingJourneyModel(resumeDefaults: replay ? nil : .standard, taskActions: tasks)
-        model.openSettings = { [weak self] tab, feature in
-            self?.openSettingsWindow(tab: tab, feature: feature)
+        // A system permission relaunch resumes setup. A tour opened from
+        // a link never owns the first-run bookmark.
+        let finishFirstLaunch = { [weak self] in
+            guard !replay, self?.isTerminating != true else { return }
+            OnboardingLaunch.finish(in: .standard)
         }
         let controller = OnboardingJourneyWindowController(model: model, inAppSwitcher: { shown in
             NSApp.setActivationPolicy(shown ? .regular : .accessory)
         }) { [weak self] in
-            // A quit (System Settings' Quit & Reopen after a privacy switch)
-            // is not the end of the onboarding: the relaunch continues it.
-            // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
-            if !replay, self?.isTerminating != true { OnboardingLaunch.finish(in: .standard) }
+            finishFirstLaunch()
             // Released after AppKit finishes closing the window.
             DispatchQueue.main.async { self?.onboardingWindowController = nil }
         }
@@ -1937,8 +1929,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// ⌥M (or the rebound shortcut) — toggle a manual meeting recording.
     private func onMeetingRecordHotkey() {
         registerIslandHotkeyActivity()
-        HotkeyRecordingCapture.enqueueAction {
-            await AppState.shared.meetingsCoordinator?.toggleManualRecording()
+        HotkeyRecordingCapture.enqueueAction { [weak self] in
+            let meetings = AppState.shared.meetingsCoordinator
+            if self?.onboardingWindowController?.practiceShortcut(
+                .record, recording: meetings?.hasRecordingInProgress == true
+            ) == true { return }
+            await meetings?.toggleManualRecording()
         }
     }
 
@@ -2422,6 +2418,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 agentController?.cancelAgentFlowFromIsland()
             }
         )
+        agentController.handleTextShortcutInTour = { [weak self] in
+            self?.onboardingWindowController?.practiceShortcut(.ask) == true
+        }
         agentController.start(googleCallbacks: makeGoogleCallbacks())
     }
 

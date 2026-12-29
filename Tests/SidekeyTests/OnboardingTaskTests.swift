@@ -15,6 +15,47 @@ final class OnboardingTaskTests: XCTestCase {
         return value
     }
 
+    func testSampleShortcutsOnlyBelongToTheirPageAndNeverOverrideLiveStop() {
+        let lesson = OnboardingCallPractice()
+        for step in OnboardingStep.allCases {
+            if step != .meetingSample { XCTAssertFalse(lesson.handle(.record, on: step, recording: false)) }
+            if step != .callSample { XCTAssertFalse(lesson.handle(.ask, on: step, recording: false)) }
+        }
+        XCTAssertFalse(lesson.handle(.record, on: .meetingSample, recording: true))
+        XCTAssertEqual(lesson.meeting, .detected)
+        XCTAssertTrue(lesson.handle(.record, on: .meetingSample, recording: false))
+        XCTAssertEqual(lesson.meeting, .recording)
+        XCTAssertFalse(lesson.handle(.record, on: .meetingSample, recording: true))
+        XCTAssertEqual(lesson.meeting, .recording)
+        XCTAssertTrue(lesson.handle(.record, on: .meetingSample, recording: false))
+        XCTAssertEqual(lesson.meeting, .notes)
+        lesson.readout.stop()
+        XCTAssertEqual(lesson.meeting, .notes)
+        lesson.reset(.meetingSample)
+        XCTAssertFalse(lesson.readout.enabled)
+        XCTAssertTrue(lesson.handle(.ask, on: .callSample, recording: false))
+        XCTAssertEqual(lesson.agent, .draft)
+        XCTAssertTrue(lesson.handle(.ask, on: .callSample, recording: false))
+        XCTAssertEqual(lesson.agent, .shortcut)
+        lesson.send()
+        XCTAssertEqual(lesson.agent, .shortcut)
+    }
+
+    func testHiddenWindowNeverClaimsShortcuts() throws {
+        _ = NSApplication.shared
+        let model = session().model
+        let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
+        defer { controller.window?.close() }
+        model.next()
+        XCTAssertEqual(model.step, .meetingSample)
+        XCTAssertFalse(controller.practiceShortcut(.record))
+        XCTAssertEqual(model.callPractice.meeting, .detected)
+        model.next()
+        XCTAssertEqual(model.step, .callSample)
+        XCTAssertFalse(controller.practiceShortcut(.ask))
+        XCTAssertEqual(model.callPractice.agent, .shortcut)
+    }
+
     func testContinueVisitsEachFeatureOnceWithoutActivatingOrConfiguringAnything() throws {
         let m = session().model
         let actions = try XCTUnwrap(m.taskActions)
@@ -284,27 +325,55 @@ extension OnboardingTaskTests {
         XCTAssertEqual(m.step, .tryDrop)
         try await click(260, 383)
         XCTAssertEqual(m.step, .meetingSample)
-        try capture("20-transcript")
-        if ProcessInfo.processInfo.environment["WHYTAP_ONBOARDING_RENDER_DIR"] != nil {
-            try await Task.sleep(for: .milliseconds(3200))
-            try capture("23-auto-notes")
+        func pressReturn() async throws {
+            XCTAssertTrue(window.performKeyEquivalent(with: try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                isARepeat: false, keyCode: 36))))
+            try await settle()
         }
-        XCTAssertTrue(window.performKeyEquivalent(with: try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
-            isARepeat: false, keyCode: 36))))
-        try await settle()
+        let practice = m.callPractice
+        try capture("20-prompt")
+        XCTAssertFalse(window.firstResponder is MeetingNudgeKeyHandler.KeyView)
+        try await click(300, 318)
+        try capture("21-recording")
+        XCTAssertEqual(practice.meeting, .recording)
+        try await click(286, 300)
+        try capture("22-notes")
+        XCTAssertEqual(practice.meeting, .notes)
+        XCTAssertEqual(m.step, .meetingSample)
+        try await pressReturn()
         XCTAssertEqual(m.step, .callSample)
-        try await click(261, 236)
-        XCTAssertEqual(m.step, .callSample)
+        try capture("23-key")
+        try await click(260, 286)
+        XCTAssertEqual(practice.agent, .draft)
         if ProcessInfo.processInfo.environment["WHYTAP_ONBOARDING_RENDER_DIR"] != nil {
             try await Task.sleep(for: .milliseconds(800))
-            try capture("21-recap")
+            try capture("24-composer")
         }
+        try await pressReturn()
+        try capture("25-answer")
+        XCTAssertEqual(m.step, .callSample)
+        XCTAssertEqual(practice.agent, .answer)
         try await click(33, 46)
         XCTAssertEqual(m.step, .meetingSample)
+        XCTAssertEqual(practice.meeting, .detected)
+        try await click(376, 318)
+        try capture("26-manual")
+        XCTAssertEqual(practice.meeting, .manual)
+        try await click(260, 318)
+        XCTAssertEqual(practice.meeting, .recording)
+        XCTAssertFalse(m.voice.working)
+        XCTAssertFalse(m.systemAudioAsked)
+        XCTAssertFalse(m.taskActions?.meetingsEnabled() == true)
+        XCTAssertFalse(m.taskActions?.agentEnabled() == true)
         try await click(260, 383)
         XCTAssertEqual(m.step, .callSample)
+        XCTAssertEqual(practice.agent, .shortcut)
+        try await click(260, 286)
+        XCTAssertEqual(practice.agent, .draft)
+        try await click(445, 286)
+        XCTAssertEqual(practice.agent, .answer)
         try await click(260, 383)
         XCTAssertEqual(m.step, .thanks)
         try await click(76, 320)
@@ -313,7 +382,7 @@ extension OnboardingTaskTests {
         try await settle()
         XCTAssertEqual(m.taskDraft, "Send the layout")
         XCTAssertNil(m.savedTask)
-        try capture("22-typing")
+        try capture("27-typing")
         editor.insertNewline(nil)
         try await settle()
         XCTAssertEqual(m.savedTask, "Send the layout")
@@ -353,7 +422,7 @@ extension OnboardingTaskTests {
         m.back()
         XCTAssertEqual(m.step, .tryDrop)
         m.next()
-        try await snap(.meetingSample, "02-notes")
+        try await snap(.meetingSample, "02-invite")
         m.beginSetup(.notes)
         try await snap(.meetingOutput, "03-output")
         m.chooseMeetingOutput(transcriptOnly: false)
@@ -379,9 +448,13 @@ extension OnboardingTaskTests {
         try await snap(.callQuestion, "12-ask")
         m.next()
         try await snap(.callSample, "13-connected")
+        m.callPractice.compose()
+        try await snap(.callSample, "18-typed")
+        m.callPractice.send()
+        try await snap(.callSample, "19-response")
         m.next()
         try await snap(.thanks, "14-edge")
-        m.taskDraft = "Send Maya the new layout"
+        m.taskDraft = "Confirm the launch date with Maya"
         try await snap(.thanks, "15-entry")
         m.saveTask(m.taskDraft)
         try await snap(.thanks, "16-saved")

@@ -129,12 +129,12 @@ Open `whytap://show/onboarding` to revisit the tour.
 
 1. **Type with your voice.** Watch Drop type a sample. If you already use
    Drop, try your own shortcut in the field. **Set up Drop** connects it.
-2. **Turn calls into notes.** Switch between **Transcript** and **Notes**.
-   Set up speech recognition for transcripts and a text model for notes.
-3. **Get help during a call.** Try both questions. The answers are samples.
-   A connected agent opens a blank composer when you click **Ask agent**.
-   Live subtitles are optional and send Mac audio to your chosen provider
-   when you start them.
+2. **Take meeting notes.** Click **Take notes** in the sample call. Click
+   the red square to see the decision and who will follow up. **Skip** lets
+   you try starting manually instead. The sample uses no microphone.
+3. **Get help during a call.** Click the shortcut in the example. Whytap
+   types a question with the relevant detail from the call. Press **Return**
+   to see the sample answer. Nothing is sent to a provider.
 4. **Your tools live in Edge.** Hover over the indicated light. To save a
    task in your own To Do list, enter a title and click **Add**. **Overview**
    opens [whytap.ai](https://whytap.ai/). Click **Finish** to close the tour.

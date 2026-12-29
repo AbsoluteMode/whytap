@@ -35,9 +35,12 @@ struct OnboardingToolsStage: View {
                             .help(saved)
                             .accessibilityLabel((model.wasNewTask ? "Added to To Do. " : "Already in To Do. ") + saved)
                         Spacer(minLength: 4)
-                        OnboardingWireLink(title: "Open To Do", arrow: "arrow.up.right") {
-                            model.taskActions?.openToDo()
-                        }
+                        Text(model.wasNewTask ? "Added to To Do" : "Already in To Do")
+                            .font(OnboardingTheme.sans(12.5, weight: .medium))
+                            .foregroundStyle(OnboardingTheme.ink2)
+                            .fixedSize()
+                            .padding(.trailing, 10)
+                            .accessibilityHidden(true)
                     } else {
                         Image(systemName: "checklist").foregroundStyle(OnboardingWireframeInk.roseColor)
                         TextField("Add a task to To Do", text: $model.taskDraft,

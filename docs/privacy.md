@@ -303,6 +303,10 @@ Data-use policies depend on the selected provider and its account settings.
   and its position for Edit and, only
   when Brightness keys is switched on in Settings → Features → Display, the
   Mac's brightness keys.
+  With Accessibility already granted, Whytap also filters duplicate pointer
+  motion sent to the active app while a Whytap window accepts the pointer.
+  This filter uses window numbers. It does not record pointer positions,
+  intercept clicks, drags, scrolls or keys, or request new permissions.
 - Microphone: dictation and meetings.
 - System Audio Recording: the other side of a call, only while a meeting is
   being recorded. The audio tap is created at recording start and torn down

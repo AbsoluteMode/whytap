@@ -56,6 +56,7 @@ enum DropCancelRoute: Equatable {
 // Sources/SidekeyApp via `SidekeyAppMain.run()` → `AppDelegate.main()`.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let hoverRouting = WhytapHoverRouting()
     private var translationWindowController: TranslationWindowController?
     private var screenshotCoordinator: ScreenshotCoordinator?
     private var screenshotShortcut = ScreenshotShortcutGesture()
@@ -425,6 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // text fields. Accessory apps have no menu bar, so without this the
         // Settings → Keys & models API-key field (and any other field) can't paste.
         AppMainMenu.installIfNeeded()
+        hoverRouting.start()
 
         // Load the model on this Mac now if a feature runs on it, so the
         // first take does not wait for Core ML.
@@ -682,6 +684,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         isTerminating = true
+        hoverRouting.stop()
         retireLiveEdit()
         dropEdit.reset()
         // A Drop paste may still be waiting for its target to read the

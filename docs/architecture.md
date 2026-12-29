@@ -4206,6 +4206,12 @@ is separate from the removed app-managed speech/LLM models. Guide:
   `CGEventTap` in `SpaceHoldMonitor` and the optional Brightness keys tap
   (`BrightnessKeyEventTap`), the optional Type Helper tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
   only while a prompt is queued; clicking remains available without the tap).
+  `WhytapHoverRouting` uses the existing grant for a mouse-move filter on
+  the active external process. It follows visible, mouse-enabled Whytap
+  windows, including Edge panels that switch hit testing as the cursor moves.
+  Only a duplicate move with a Whytap receiver is dropped. The filter stops
+  when the last interactive window disappears or Whytap becomes active.
+  WHY: `docs/decisions/2026-12-29-hover-through-windows.md`.
 - **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace,
   and for the Backspaces and Unicode key events Type Helper uses for corrections
   (`CGPreflightPostEventAccess` / `CGRequestPostEventAccess`, a separate TCC

@@ -95,9 +95,18 @@ struct EdgeAnchor: Equatable {
         return EdgeAnchor(side: side, fraction: min(1, max(0, value)))
     }
 
+    // A free light can sit in the middle of a narrow display. Limit the
+    // transparent host and editor to the space on the opening side.
+    func inwardArea(in area: CGRect) -> CGRect {
+        guard let freePosition else { return area }
+        let x = freePosition.boundary(in: area).x
+        return side == .left ? area.divided(atDistance: x - area.minX, from: .minXEdge).remainder
+                             : area.divided(atDistance: area.maxX - x, from: .maxXEdge).remainder
+    }
+
     func fanFrame(in area: CGRect, size proposed: CGSize? = nil) -> CGRect {
         let span = proposed ?? fanSize
-        let size = CGSize(width: min(area.width, span.width), height: min(area.height, span.height))
+        let size = CGSize(width: min(inwardArea(in: area).width, span.width), height: min(area.height, span.height))
         if let freePosition {
             let point = freePosition.boundary(in: area)
             return CGRect(x: min(area.maxX - size.width, max(area.minX, side == .left ? point.x : point.x - size.width)),
@@ -134,7 +143,7 @@ struct EdgeAnchor: Equatable {
     }
 
     func inputLayout(in area: CGRect) -> EdgeInputLayout {
-        EdgeInputLayout(side: side, origin: orbCenter(in: area), bounds: area)
+        EdgeInputLayout(side: side, origin: orbCenter(in: area), bounds: inwardArea(in: area))
     }
 
     func compactFrame(in area: CGRect) -> CGRect {
@@ -187,6 +196,7 @@ enum EdgeFanTarget: Hashable {
 /// bindings or selection changes. Hover never reflows a neighboring tool.
 struct EdgeFanLayout: Equatable {
     static let lightWidth: CGFloat = 4
+    static let lightInset = lightWidth / 2 + 2
     static let lightLength: CGFloat = 30
     static let triggerRadius: CGFloat = 17
     static let toolRadius: CGFloat = 10
@@ -226,7 +236,6 @@ struct EdgeFanLayout: Equatable {
     let motionGroup: [EdgeFanTarget: Int]
     let targets: [EdgeFanTarget]
     private(set) var menuBounds = CGRect.zero
-    private(set) var gripRects: [CGRect] = []
 
     @MainActor
     init(anchor: EdgeAnchor, slots: [HoverTool], recording: Bool = false, in area: CGRect? = nil,
@@ -269,7 +278,7 @@ struct EdgeFanLayout: Equatable {
         }
         let largest = max(widths.max() ?? 40, reserved.max() ?? 0)
         let work = area.flatMap { $0.isEmpty ? nil : $0 }
-        let maxWidth = work?.width ?? 1024
+        let maxWidth = work.map { anchor.inwardArea(in: $0).width } ?? 1024
         let maxHeight = work?.height ?? 640
         // Keep the host frame and reading direction fixed while scrolling. On
         // small displays allow room for the widest possible group after a swap.
@@ -397,7 +406,6 @@ struct EdgeFanLayout: Equatable {
         if let emptyResult { hull = hull.union(emptyResult) }
         menuBounds = hull.union(rect(.orb, open: true)).union(rect(.search, open: true, magnified: true))
             .insetBy(dx: -10, dy: -10).intersection(bounds)
-        gripRects = makeGripRects()
     }
 
     // The trigger and voice input stay anchored to the screen boundary.
@@ -430,7 +438,7 @@ struct EdgeFanLayout: Equatable {
         case .orb, .closeAnswer:
             let depth = open ? EdgeInputLayout.diameter : Self.lightWidth
             let length = open ? depth : Self.lightLength
-            let inset = depth / 2 + (open ? 0 : 2)
+            let inset = open ? depth / 2 : Self.lightInset
             let x = side.horizontal ? axis : (side == .left ? inset : size.width - inset)
             let y = side.horizontal ? (side == .top ? size.height - inset : inset) : axis
             let width = side.horizontal ? length : depth

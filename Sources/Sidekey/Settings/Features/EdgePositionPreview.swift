@@ -162,3 +162,16 @@ struct EdgePositionPreview: View {
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
+
+private struct EdgeMoveGrip: View {
+    let hovered: Bool
+    let pressed: Bool
+
+    var body: some View {
+        Capsule().fill(.white.opacity(pressed ? 1 : hovered ? 0.95 : 0.72))
+            .frame(width: pressed ? 5 : hovered ? 4 : 3, height: 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black.opacity(pressed ? 0.75 : hovered ? 0.6 : 0.35), in: Capsule())
+            .contentShape(Rectangle())
+    }
+}

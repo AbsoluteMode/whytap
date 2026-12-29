@@ -2477,10 +2477,10 @@ FeatureEdgeAccess observes HoverLayoutStore.edgeTools and HotkeyPreferences.
 The feature page and Edge shortcuts use the same membership, ordering,
 optional tool recorder (IslandHoverHotkeyEditor) and conflict rules. The
 primary Record shortcut remains separate. EdgePositionPreview and
-EdgeFanPanel save a normalized position through EdgeFanPreferences. The
-legacy side and fraction stay valid until a drag. EdgeGripDrag uses
-display-relative deltas and commits on mouse-up. Escape cancels. A grip
-never picks up a tool.
+EdgeFanPanel share EdgeFanPreferences. Only the Settings preview has side
+grips. On the desktop, drag the strip or ring. EdgePanelPosition tracks
+the visible control while the commands change sides. The previous side and
+fraction remain valid. Mouse-up saves the location and Escape cancels.
 
 FeatureScreenHeader offers bundled videos on demand. FeatureSwitchCard
 writes a real capability switch. SettingsDisclosure keeps secondary editors

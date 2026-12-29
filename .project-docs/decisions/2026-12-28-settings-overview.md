@@ -6,11 +6,14 @@ summary: Organize preferences by task, offer repairs only for unmet requirements
 status: confirmed
 tags: [settings, features, edge, permissions, hotkeys]
 canonical_for: [settings-overview, edge-feature-access, edge-free-placement]
-verified_at: 2026-12-28
+verified_at: 2026-12-29
 sources:
   - type: user-confirmed
     reference: The maintainer chose the Settings prototype, requested failure-only checks and dragging from either side, and requested the same checkbox and shortcut as Edge shortcuts.
     confirmed_at: 2026-12-28
+  - type: user-confirmed
+    reference: On 2026-12-29 the maintainer clarified that the two grips belong only in the Settings preview and reported the desktop light jumping away from the pointer.
+    confirmed_at: 2026-12-29
   - type: repository
     reference: Sources/Sidekey/Settings/Features/SettingsOverview.swift
     confirmed_at: 2026-12-28
@@ -45,5 +48,10 @@ Adding it again appends it to the list. A tool shortcut
 for Record is additional to the primary meeting-record shortcut.
 
 Save a normalized position on this Mac when a drag ends. Keep the old
-side and fraction until the first move. Either grip moves the panel.
-Dragging a command still reorders it. Escape cancels the move.
+side and fraction until the first move. Either grip moves the miniature
+in Settings. On the desktop only the light or ring moves Edge. A command
+drag still reorders tools. Escape cancels the move.
+
+The desktop light changes sides relative to its commands when crossing the
+display midpoint. Anchor placement to the visible light so reversing the
+menu never shifts it by the width of the menu.

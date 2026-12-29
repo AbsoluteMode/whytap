@@ -1,37 +1,147 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="372" height="566" viewBox="0 0 372 566"
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="702" viewBox="0 0 360 702"
      stroke-linecap="round" stroke-linejoin="round">
 <title>Case — Keep keys out of chat.</title>
-<desc>Save API keys by project on your Mac. Connected agents can request them by name. Environments. Keep staging and production keys separate. New integration. Run a script without pasting its token. One-time access. Review a deploy command and allow it once. Per-agent access. Let one agent use only the reporting key. Key rotation. Update a key and keep its permissions. Case Protect. Spot saved keys in supported AI chats.</desc>
+<desc>Save API keys by project on your Mac. Connected agents can request them by name. Environments. Keep staging and production keys separate. New integration. Run a script without pasting its token. One-time access. Review a deploy command and allow it once. Per-agent access. Let one agent use only the reporting key. Key rotation. Update a key and keep its permissions. Case Protect. Spot saved keys you paste into supported AI chats.</desc>
 <style>
-  text {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-  .serif,.italic {font-family:Georgia,"Times New Roman",serif}
-  .italic {font-style:italic}
-  .medium {font-weight:600}
-  .time {font-variant-numeric:tabular-nums}
-  .mono {font-family:Menlo,Consolas,monospace}
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.action,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
 </style>
 <defs>
-  <linearGradient id="night" x2=".92" y2=".64">
-    <stop stop-color="#10101f"/><stop offset="1" stop-color="#26204a"/>
-  </linearGradient>
-  <radialGradient id="dawn" cx=".84" cy="1.28" r=".8">
-    <stop stop-color="#eba196"/><stop offset=".51" stop-color="#8561ac" stop-opacity=".48"/>
-    <stop offset="1" stop-color="#5d51ab" stop-opacity="0"/>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
   </radialGradient>
-  <clipPath id="crop"><rect width="372" height="566" rx="14"/></clipPath>
 </defs>
-<g clip-path="url(#crop)">
-  <rect width="372" height="566" fill="url(#night)"/>
-  <rect width="372" height="566" fill="url(#dawn)"/>
-  <path d="M362 5h.01M365 300h.01M40 201h.01M302 349h.01M312 245h.01M366 440h.01M220 209h.01M338 280h.01M164 306h.01M116 512h.01M364 167h.01M64 211h.01M282 137h.01M33 419h.01M8 48h.01M310 382h.01M271 287h.01M319 558h.01M82 295h.01M287 322h.01M209 214h.01M94 329h.01M310 454h.01M5 160h.01M150 313h.01M123 217h.01M43 391h.01M33 470h.01M185 251h.01M178 556h.01M32 399h.01M215 278h.01M287 487h.01M183 99h.01M180 281h.01M293 484h.01M133 66h.01M267 473h.01M317 558h.01M361 66h.01M235 249h.01M199 550h.01M122 398h.01M4 397h.01M84 467h.01M241 176h.01M106 382h.01M360 35h.01M300 304h.01M140 285h.01M351 252h.01M194 383h.01M89 563h.01M361 358h.01M203 232h.01M184 77h.01M293 226h.01M174 123h.01M43 284h.01M251 490h.01M174 14h.01M184 77h.01M192 460h.01M252 82h.01M127 129h.01M53 38h.01M366 152h.01M362 420h.01M143 107h.01M181 212h.01M185 542h.01M205 334h.01M239 219h.01M367 189h.01M94 420h.01M132 409h.01M239 488h.01M263 158h.01M18 397h.01M10 117h.01" stroke="#fffaf3" stroke-width="1.1" opacity="0.35" fill="none"/>
-  <path d="M0 566L0 557.0L2 557.2L4 555.9L6 556.7L8 555.1L10 556.0L12 554.9L14 554.9L16 556.4L18 555.0L20 557.0L22 556.1L24 555.2L26 555.3L28 556.4L30 555.5L32 555.6L34 556.2L36 556.7L38 556.2L40 557.7L42 556.7L44 556.1L46 555.4L48 556.2L50 555.0L52 556.7L54 554.9L56 555.6L58 555.8L60 554.9L62 553.0L64 553.5L66 553.1L68 551.7L70 552.8L72 551.9L74 550.5L76 550.2L78 549.9L80 550.1L82 549.9L84 550.8L86 550.7L88 550.6L90 550.1L92 550.2L94 549.4L96 549.6L98 550.9L100 552.3L102 552.7L104 552.6L106 551.6L108 554.2L110 554.8L112 553.9L114 555.0L116 556.2L118 555.4L120 558.0L122 558.2L124 557.3L126 558.4L128 560.5L130 559.5L132 560.5L134 559.9L136 560.8L138 561.1L140 562.4L142 562.1L144 562.2L146 561.8L148 561.8L150 561.3L152 563.2L154 561.1L156 560.9L158 561.2L160 561.0L162 560.3L164 560.0L166 559.7L168 560.5L170 559.7L172 559.4L174 560.2L176 559.0L178 560.3L180 560.1L182 560.0L184 559.4L186 559.8L188 559.8L190 557.8L192 557.9L194 558.5L196 559.6L198 559.7L200 558.4L202 559.6L204 560.3L206 559.5L208 561.1L210 561.3L212 559.5L214 561.1L216 560.7L218 561.2L220 560.2L222 560.7L224 560.1L226 559.9L228 559.2L230 559.9L232 558.6L234 560.1L236 558.7L238 558.6L240 556.5L242 557.3L244 555.1L246 554.4L248 553.6L250 554.7L252 553.4L254 551.0L256 552.1L258 550.2L260 550.3L262 548.0L264 547.6L266 546.3L268 545.0L270 544.3L272 545.1L274 543.9L276 543.9L278 541.8L280 543.4L282 541.0L284 541.6L286 540.8L288 540.6L290 541.5L292 539.8L294 540.3L296 541.7L298 541.7L300 541.2L302 541.3L304 539.9L306 540.4L308 541.5L310 542.0L312 540.1L314 540.6L316 541.1L318 541.1L320 540.0L322 540.4L324 541.8L326 541.1L328 539.4L330 540.2L332 539.4L334 538.6L336 539.7L338 539.3L340 539.4L342 537.5L344 536.6L346 537.2L348 536.2L350 535.3L352 536.4L354 534.5L356 536.2L358 535.9L360 534.6L362 534.9L364 534.7L366 534.6L368 534.5L370 534.1L372 533.6V566Z" fill="#0d0d21" opacity="0.24"/><path d="M0 566L0 562.3L2 561.3L4 561.5L6 560.6L8 562.3L10 562.4L12 562.1L14 561.3L16 563.5L18 563.1L20 562.3L22 562.9L24 562.0L26 562.0L28 563.6L30 562.0L32 563.5L34 561.9L36 562.2L38 563.6L40 561.8L42 562.6L44 562.8L46 561.0L48 560.7L50 560.4L52 560.1L54 560.3L56 559.5L58 559.7L60 559.9L62 558.2L64 558.5L66 559.9L68 559.3L70 559.2L72 558.3L74 559.8L76 558.5L78 560.2L80 559.4L82 560.2L84 560.6L86 561.6L88 560.6L90 560.6L92 562.2L94 563.3L96 563.0L98 565.1L100 565.3L102 564.5L104 565.7L106 566.4L108 568.1L110 567.2L112 567.8L114 569.4L116 570.9L118 569.8L120 570.3L122 570.6L124 570.9L126 571.6L128 571.8L130 571.4L132 572.4L134 570.9L136 572.3L138 572.7L140 572.5L142 571.8L144 571.0L146 569.7L148 570.9L150 571.1L152 570.3L154 570.5L156 570.1L158 569.8L160 569.5L162 569.2L164 567.5L166 567.3L168 568.1L170 566.5L172 566.3L174 566.3L176 567.7L178 567.2L180 567.3L182 567.8L184 566.4L186 567.5L188 567.6L190 566.8L192 568.9L194 568.5L196 567.6L198 568.7L200 568.8L202 567.8L204 568.3L206 569.2L208 568.6L210 569.0L212 568.3L214 567.5L216 568.2L218 567.3L220 565.8L222 565.8L224 565.7L226 565.6L228 563.9L230 562.6L232 561.4L234 561.6L236 561.2L238 559.9L240 559.0L242 559.2L244 556.8L246 557.5L248 555.2L250 554.4L252 553.2L254 552.5L256 552.3L258 551.2L260 550.7L262 551.2L264 549.7L266 551.4L268 549.6L270 550.4L272 548.7L274 550.6L276 550.1L278 550.6L280 550.6L282 548.7L284 550.3L286 549.0L288 551.2L290 550.8L292 550.5L294 550.2L296 549.9L298 550.6L300 550.7L302 550.3L304 550.9L306 552.0L308 551.5L310 552.5L312 552.4L314 550.8L316 550.2L318 551.5L320 550.3L322 551.0L324 549.3L326 550.0L328 548.7L330 548.3L332 548.0L334 548.7L336 547.4L338 547.1L340 548.8L342 547.1L344 546.9L346 546.7L348 548.1L350 547.1L352 548.0L354 548.1L356 548.2L358 546.3L360 547.5L362 547.3L364 548.6L366 549.5L368 548.4L370 550.3L372 549.8V566Z" fill="#0d0d21" opacity="0.42"/><path d="M0 566L0 568.1L2 569.8L4 568.6L6 568.3L8 569.0L10 570.7L12 568.8L14 569.9L16 570.5L18 570.5L20 569.5L22 569.9L24 569.9L26 569.2L28 570.1L30 570.4L32 568.7L34 570.0L36 568.3L38 568.0L40 567.8L42 569.1L44 568.4L46 567.8L48 567.6L50 566.5L52 567.0L54 566.5L56 567.0L58 568.6L60 566.8L62 568.5L64 567.3L66 569.6L68 570.0L70 568.5L72 569.5L74 571.5L76 570.1L78 571.8L80 573.4L82 573.6L84 574.3L86 574.0L88 575.2L90 575.9L92 577.6L94 576.7L96 576.8L98 577.9L100 579.9L102 578.4L104 579.3L106 579.7L108 580.5L110 580.2L112 580.9L114 582.0L116 580.0L118 581.9L120 580.8L122 580.2L124 580.5L126 580.7L128 579.9L130 579.1L132 578.7L134 578.9L136 578.5L138 578.6L140 578.2L142 577.3L144 576.9L146 576.5L148 575.2L150 575.9L152 576.1L154 576.4L156 574.2L158 575.0L160 573.9L162 574.8L164 574.8L166 574.2L168 574.2L170 574.3L172 575.8L174 574.4L176 574.5L178 575.6L180 576.1L182 574.7L184 576.2L186 574.2L188 576.2L190 575.2L192 575.1L194 575.9L196 573.7L198 575.0L200 574.7L202 573.3L204 573.9L206 572.4L208 572.9L210 572.3L212 570.2L214 569.5L216 569.3L218 568.5L220 569.2L222 567.0L224 566.7L226 565.4L228 565.1L230 565.3L232 563.5L234 561.8L236 561.1L238 561.9L240 559.8L242 561.3L244 558.8L246 559.4L248 559.5L250 558.7L252 559.0L254 557.8L256 558.2L258 557.7L260 558.2L262 559.3L264 559.4L266 559.1L268 557.8L270 558.6L272 558.4L274 558.7L276 560.5L278 559.8L280 559.6L282 561.9L284 560.7L286 560.9L288 561.7L290 562.4L292 562.5L294 563.2L296 561.7L298 561.3L300 562.8L302 562.2L304 563.1L306 563.0L308 562.4L310 562.7L312 560.5L314 562.3L316 562.1L318 559.8L320 559.6L322 561.4L324 559.2L326 559.0L328 558.8L330 558.7L332 560.1L334 560.6L336 560.6L338 560.7L340 559.3L342 559.4L344 560.6L346 559.4L348 561.2L350 560.1L352 560.5L354 560.9L356 562.9L358 563.4L360 564.4L362 562.9L364 563.5L366 565.5L368 566.0L370 566.0L372 566.4V566Z" fill="#0d0d21" opacity="0.60"/>
+<rect x=".5" y=".5" width="359" height="701" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="359" height="701" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 48 48" x="258" y="16" width="88" height="84"><g transform="rotate(7 24 24)">
+      <path class="p" d="M14 15V11Q14 6 19 6H28Q33 6 33 11V15H29V11Q29 10 28 10H19Q18 10 18 11V15Z" />
+      <path class="v" d="M5 17H41L45 37Q45 41 41 41H7Q3 41 4 38Z" />
+      <rect class="p" x="3" y="14" width="39" height="25" rx="3" />
+      <path class="w" d="M3 21V16Q3 14 6 14H39Q42 14 42 16V21Q26 32 3 21Z" />
+      <path class="h" d="M5 18l2-2m-1 5 5-5m-2 7 7-7m-3 7 7-7m-2 6 6-6m-2 6 6-6m-2 7 7-7m-3 7 7-7m-3 7 5-5" />
+      <circle class="p" cx="23" cy="26.5" r="7.8" />
+      <path class="s" d="M21 26A3 3 0 1 1 25 26L26 31H20Z" />
+      <path class="f" d="M6 29V36H14M37 36H39V33" />
+    </g>
+  </svg>
+<path d="M19 29q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="50" y="33" font-size="15">Case</text>
+<text class="title" x="19" y="65" font-size="27">Keep keys</text>
+<text class="title" x="19" y="98" font-size="27">out of chat.</text>
+<text class="intro" x="19" y="128" font-size="15">Save API keys by project on</text>
+<text class="intro" x="19" y="149" font-size="15">your Mac. Connected agents</text>
+<text class="intro" x="19" y="170" font-size="15">can request them by name.</text>
+<path d="M19 193H341" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="211" width="39" height="39"><g transform="rotate(-6 24 24)">
+      <path class="v" d="M4 35V11q0-3 3-3h10q2 0 3 1.8L22 13h15q3 0 3 3v18l-3 4H8q-4 0-4-3Z" />
+      <path class="p" d="M8 35V14l25-4 3 23Z" />
+      <path class="p" d="M11 36V16h29v20Z" />
+      <path class="w" d="M4 35q1.8-3 2.6-6l2.1-7Q9.3 20 12 20h30q2.5 0 1.6 3L39 36q-.7 2-3 2H7q-3 0-3-3Z" />
+      <path class="h" d="M6 34l3 3m-2-6 6 6m-4-8 8 8m-4-8 8 8m-3-7 7 7m-1-4 4 4" />
+      <path class="p" d="M26 24h12l-1.5 5H24.5Z" />
+    </g>
+  </svg>
+<text class="label" x="68" y="227" font-size="15">Environments</text>
+<text class="example" x="68" y="250" font-size="15">Keep staging and production</text>
+<text class="example" x="68" y="270" font-size="15">keys separate.</text>
 </g>
-<g id="copy"><text x="20" y="41" font-size="23" fill="#fffaf3" class="serif" text-anchor="start">Keep keys out of chat.</text><text x="20" y="71" font-size="15" fill="#e1dbf6" class="" text-anchor="start">Save API keys by project on your Mac.</text><text x="20" y="93" font-size="15" fill="#e1dbf6" class="" text-anchor="start">Connected agents can request them by name.</text><path d="M20 118H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 129) scale(.82)"><path d="M3 17V6Q3 4 5 4H10L12.5 7H20Q22 7 22 9V11 M3 17Q3 20 6 20H18Q20 20 20.5 18L23 11H6Z" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="144" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">Environments</text><text x="20" y="167" font-size="15" fill="#fffaf3" class="" text-anchor="start">Keep staging and production keys separate.</text><path d="M20 182H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 193) scale(.82)"><path d="M8 6a6 6 0 1 0 5.65 8H18V18H21V14H23V10H13.65A6 6 0 0 0 8 6ZM6 12h1" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="208" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">New integration</text><text x="20" y="231" font-size="15" fill="#fffaf3" class="" text-anchor="start">Run a script without pasting its token.</text><path d="M20 246H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 257) scale(.82)"><path d="M21 12a9 9 0 1 1-6-8.5 M8 11l4 4 9-10" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="272" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">One-time access</text><text x="20" y="295" font-size="15" fill="#fffaf3" class="" text-anchor="start">Review a deploy command and allow it once.</text><path d="M20 310H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 321) scale(.82)"><path d="M12 3a4 4 0 1 0 .01 0M4 21Q4 14 12 14T20 21" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="336" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">Per-agent access</text><text x="20" y="359" font-size="15" fill="#fffaf3" class="" text-anchor="start">Let one agent use only the reporting key.</text><path d="M20 374H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 385) scale(.82)"><path d="M4 9Q5 4 12 4H20L17 1M20 4L17 7 M20 15Q19 20 12 20H4L7 17M4 20l3 3" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="400" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">Key rotation</text><text x="20" y="423" font-size="15" fill="#fffaf3" class="" text-anchor="start">Update a key and keep its permissions.</text><path d="M20 438H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 449) scale(.82)"><path d="M12 2L21 5V10Q21 18 12 22Q3 18 3 10V5ZM8 11L11 14L16 9" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="464" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">Case Protect</text><text x="20" y="487" font-size="15" fill="#fffaf3" class="" text-anchor="start">Spot saved keys in supported AI chats.</text><path d="M20 535l10 -10m-9 0h9v9" stroke="#ffdaa3" stroke-width="1.7" opacity="1" fill="none"/><text x="40" y="535" font-size="15" fill="#ffdaa3" class="medium" text-anchor="start">See a key request</text></g>
-<g clip-path="url(#crop)">
-  <g transform="translate(346 23) scale(0.26)">
-    <g fill="none" stroke="#d1c6ff" stroke-width=".65" opacity=".52"><ellipse rx="50" ry="18" transform="rotate(0) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(6) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(12) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(18) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(24) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(30) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(36) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(42) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(48) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(54) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(60) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(66) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(72) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(78) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(84) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(90) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(96) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(102) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(108) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(114) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(120) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(126) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(132) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(138) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(144) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(150) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(156) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(162) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(168) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(174) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(180) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(186) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(192) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(198) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(204) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(210) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(216) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(222) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(228) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(234) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(240) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(246) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(252) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(258) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(264) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(270) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(276) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(282) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(288) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(294) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(300) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(306) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(312) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(318) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(324) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(330) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(336) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(342) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(348) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(354) translate(58 0) rotate(42)"/></g>
-    <ellipse rx="151" ry="23" transform="rotate(-21)" fill="none" stroke="#ffdaa3" opacity=".48" stroke-width=".7"/>
-    <g fill="#ffdaa3"><circle cx="-114" cy="28" r="6.6000000000000005" opacity=".1"/><circle cx="-114" cy="28" r="3.9600000000000004" opacity=".16"/><circle cx="-114" cy="28" r="2.2"/></g><g fill="#fffaf3"><circle cx="0" cy="0" r="10.8" opacity=".1"/><circle cx="0" cy="0" r="6.48" opacity=".16"/><circle cx="0" cy="0" r="3.6"/></g>
-  </g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="286" width="39" height="39"><g transform="translate(24 24) rotate(-45) scale(.93) translate(-26 -23)">
+      <path class="w" d="M-1 22h33v5H10v8H6v-4H3v4h-4Z" />
+      <path class="h" d="M0 28l4-4m1 4 4-4m0 4 4-4m0 3 3-3m1 3 3-3m1 3 3-3" />
+      <path class="v" d="M27 20h4v9h-4Z" />
+      <path class="p" d="M31 19q-1-8 7-8 5 0 6 5 9-1 9 8-1 9-9 9-1 5-6 5-8 0-7-9Z" />
+      <path class="w" d="M35 23q-3-8 3-8 3 0 3 5 8-1 8 4 0 6-8 5-1 6-5 4-3-1-1-7Z" />
+      <path class="a" d="M39 24h5m-2-2v4" />
+    </g>
+  </svg>
+<text class="label" x="68" y="302" font-size="15">New integration</text>
+<text class="example" x="68" y="325" font-size="15">Run a script without</text>
+<text class="example" x="68" y="345" font-size="15">pasting its token.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="361" width="39" height="39"><g transform="rotate(-7 24 24)">
+      <circle class="w" cx="23" cy="25.5" r="18" />
+      <circle class="p" cx="23" cy="23" r="18" />
+      <path class="h" d="M7 24q1 12 14 15M10 27q1 7 9 9m-6-8q1.2 3.5 4 5.4" />
+      <path class="v" d="m11 22 4-4q3.6 1.5 7.5 6.5C27 19 35 12 43 9l1.2 3Q31 21 24 34l-4 .5Q16 26 11 22Z" />
+      <path class="r" d="m22.5 26 2.5-2-2.2 4.3-3-4.6Z" />
+    </g>
+  </svg>
+<text class="label" x="68" y="377" font-size="15">One-time access</text>
+<text class="example" x="68" y="400" font-size="15">Review a deploy command</text>
+<text class="example" x="68" y="420" font-size="15">and allow it once.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="436" width="39" height="39"><g transform="rotate(-5 24 24)">
+      <ellipse class="w" cx="24" cy="24" rx="19" ry="20" />
+      <ellipse class="p" cx="23" cy="23" rx="16.4" ry="17.2" />
+      <path class="h" d="M10 28l7-14m-5 16 7-15m-4 16 5-10m10 8 6-11m-4 13 5-10" />
+      <path class="v" d="M12 35Q14 29 21 27V22H26L28 27Q33 28 35 34Q24 45 12 35Z" />
+      <path class="p" d="M18 17Q18 11 24 11Q29 11 30 17L31 21H29Q29 26 24 26Q18 25 18 17Z" />
+      <path class="i" d="M18 23C12 14 22 6 28 11L30 10Q31 15 23 16Q20 16 22 21Z" />
+      <path class="f" d="M18 28l5 5 5-6M24 34v4" />
+    </g>
+  </svg>
+<text class="label" x="68" y="452" font-size="15">Per-agent access</text>
+<text class="example" x="68" y="475" font-size="15">Let one agent use only</text>
+<text class="example" x="68" y="495" font-size="15">the reporting key.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="511" width="39" height="39"><g transform="translate(24 24) rotate(-11) scale(.94) translate(-24 -25)">
+      <path class="v" d="M30 6v6C14 5 4 16 6 26h3q4-12 21-6v5l14-8-2-3Z" />
+      <path class="p" d="M29 4v6C15 5 3 13 6 26c2-8 11-13 23-8v5l13-9Z" />
+      <path class="h" d="M12 15l3-4m0 4 5-5m-1 5 5-5m-1 6 4-5m0 6 3-4" />
+      <path class="v" d="M19 26v6c13 4 21 0 23-9 5 15-8 21-23 18v5L6 36l-1-3Z" />
+      <path class="w" d="M18 24v6c13 5 22 0 24-8q3 21-24 16v6L5 34Z" />
+      <path class="h" d="m19 36 4-4m0 5 5-5m-1 5 5-5m0 4 4-5" />
+    </g>
+  </svg>
+<text class="label" x="68" y="527" font-size="15">Key rotation</text>
+<text class="example" x="68" y="550" font-size="15">Update a key and keep</text>
+<text class="example" x="68" y="570" font-size="15">its permissions.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="586" width="39" height="39"><path class="v" d="m8 10 15-6 19 6c0 17-4 26-16 34l-3-1L8 10Z" />
+    <path class="p" d="M6 10q10-1 17-6 7 6 16 7c-1 15-4 26-16 32C10 36 7 26 6 10Z" />
+    <path class="w" d="M10 13q7-1 13-5 6 5 12 6-1 15-12 24-11-7-13-25Z" />
+    <path class="h" d="m13 22 12-12m-11 7 5-5m-5 13 14-14M15 28l16-16M17 31l16-16M19 33l13-13M21 35l10-10" />
+    <path class="p" d="m13 23 3-3 5 4 9-10 3 3-12 14Z" />
+  </svg>
+<text class="label" x="68" y="602" font-size="15">Case Protect</text>
+<text class="example" x="68" y="625" font-size="15">Spot saved keys you paste</text>
+<text class="example" x="68" y="645" font-size="15">into supported AI chats.</text>
+</g>
+<path transform="translate(19 668)" d="M0 10L10 0M1 0H10V9" stroke="var(--accent)" stroke-width="1.7" fill="none"/>
+<text class="action" x="39" y="678" font-size="15">See a key request</text>
 </g>
 </svg>

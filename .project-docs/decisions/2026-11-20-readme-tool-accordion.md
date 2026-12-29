@@ -9,6 +9,9 @@ canonical_for: [readme-tool-demos]
 verified_at: 2026-12-29
 sources:
   - type: user-confirmed
+    reference: The maintainer approved the illustrated preview with pen-and-ink icons and requested the English version.
+    confirmed_at: 2026-12-29
+  - type: user-confirmed
     reference: The maintainer approved the Agent card and requested the same format with examples specific to each of the other fourteen features.
     confirmed_at: 2026-12-29
   - type: user-confirmed
@@ -36,13 +39,17 @@ related: []
 
 All 15 features use native GitHub disclosures. Agent starts open. Each
 summary names the feature and its purpose. Opening it reveals a short
-introduction and six examples inside one linked card. Each row pairs a
-situation with a request, an action or a before-and-after example.
+introduction and six illustrated examples inside one linked card. The
+examples use two columns on desktop and one on phones. Both layouts
+share the same English copy and adapt to light and dark themes.
 The link opens the matching demo on the new Edge homepage. Plugins goes
 straight to the copyable installation instructions in the README.
 
-Edit the copy, image descriptions and destinations in `STORIES` in
-`scripts/readme-tool-cards.py` and the artwork in `scripts/readme_examples.py`.
+Edit the English text and destinations in `STORIES` in
+`scripts/readme-tool-cards.py`. Each example can use a line break, which
+becomes a space in the accessible description. The layout lives in
+`scripts/readme_examples.py`, the icons in `scripts/readme_ink.svg` and
+the four custom header drawings in `scripts/readme_ink_art.py`.
 Run `python3 scripts/readme-tool-cards.py` to regenerate the wide and phone
 SVGs and README markup, then run it with `--check` to verify them.
 

@@ -1,37 +1,147 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="750" height="436" viewBox="0 0 750 436"
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="513" viewBox="0 0 720 513"
      stroke-linecap="round" stroke-linejoin="round">
 <title>Translate — Reply in their language.</title>
-<desc>Select text, use your Translate shortcut and press Return. You can also type or dictate. Client email. “¿Te va bien?” → “Does that work for you?” Voice reply. Dictate in English. Drop Smart writes German. Team update. Translate one draft into French and German. Two-way chat. Read in English and reply in Spanish. Travel plans. Copy one line from translated directions. Live calls. Write a reply while subtitles stay on.</desc>
+<desc>Select text, use your Translate shortcut and press Return. You can also type or dictate. Client email. “¿Te va bien?” → “Does that work for you?” Voice reply. Dictate in English. Drop Smart types it in German. Team update. Translate one draft into French and German. Two-way chat. Read in English and reply in Spanish. Travel plans. Copy one line from translated directions. Live calls. Write a reply while subtitles stay on.</desc>
 <style>
-  text {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-  .serif,.italic {font-family:Georgia,"Times New Roman",serif}
-  .italic {font-style:italic}
-  .medium {font-weight:600}
-  .time {font-variant-numeric:tabular-nums}
-  .mono {font-family:Menlo,Consolas,monospace}
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.action,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
 </style>
 <defs>
-  <linearGradient id="night" x2=".92" y2=".64">
-    <stop stop-color="#10101f"/><stop offset="1" stop-color="#26204a"/>
-  </linearGradient>
-  <radialGradient id="dawn" cx=".84" cy="1.28" r=".8">
-    <stop stop-color="#eba196"/><stop offset=".51" stop-color="#8561ac" stop-opacity=".48"/>
-    <stop offset="1" stop-color="#5d51ab" stop-opacity="0"/>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
   </radialGradient>
-  <clipPath id="crop"><rect width="750" height="436" rx="14"/></clipPath>
 </defs>
-<g clip-path="url(#crop)">
-  <rect width="750" height="436" fill="url(#night)"/>
-  <rect width="750" height="436" fill="url(#dawn)"/>
-  <path d="M486 334h.01M274 35h.01M640 195h.01M595 201h.01M177 109h.01M376 330h.01M11 185h.01M617 275h.01M424 287h.01M236 296h.01M654 319h.01M742 284h.01M70 166h.01M158 292h.01M449 323h.01M587 343h.01M539 138h.01M202 10h.01M322 359h.01M419 420h.01M217 110h.01M54 299h.01M1 81h.01M563 156h.01M467 91h.01M39 313h.01M146 102h.01M309 332h.01M490 393h.01M120 236h.01M119 284h.01M167 13h.01M469 151h.01M631 347h.01M498 172h.01M710 159h.01M543 92h.01M106 384h.01M329 37h.01M458 376h.01M527 188h.01M150 383h.01M536 180h.01M134 57h.01M717 222h.01M160 91h.01M516 278h.01M317 274h.01M315 196h.01M309 312h.01M132 68h.01M192 111h.01M105 395h.01M421 359h.01M315 321h.01M674 71h.01M689 325h.01M76 51h.01M513 299h.01M378 283h.01M230 21h.01M322 196h.01M427 16h.01M43 381h.01M411 56h.01M341 179h.01M141 197h.01M141 424h.01M512 340h.01M704 188h.01M165 240h.01M313 357h.01M622 167h.01M591 282h.01M4 210h.01M309 304h.01M313 318h.01M318 7h.01M1 162h.01M112 414h.01" stroke="#fffaf3" stroke-width="1.1" opacity="0.35" fill="none"/>
-  <path d="M0 436L0 427.5L2 425.8L4 427.2L6 425.6L8 425.4L10 425.3L12 425.7L14 426.1L16 425.1L18 425.0L20 426.0L22 425.9L24 425.4L26 426.4L28 426.4L30 425.9L32 426.9L34 425.9L36 425.0L38 425.0L40 426.0L42 425.6L44 425.1L46 425.7L48 425.7L50 427.3L52 426.8L54 427.4L56 426.9L58 426.0L60 427.0L62 425.6L64 427.6L66 426.7L68 427.2L70 427.7L72 427.2L74 427.2L76 426.2L78 427.7L80 426.2L82 425.7L84 427.2L86 426.6L88 426.6L90 426.0L92 426.4L94 425.9L96 426.3L98 425.2L100 425.6L102 425.9L104 425.8L106 425.2L108 424.5L110 426.4L112 425.7L114 425.0L116 423.8L118 424.7L120 424.5L122 423.8L124 423.1L126 423.9L128 422.7L130 423.9L132 422.7L134 424.0L136 423.8L138 422.6L140 421.9L142 421.2L144 421.5L146 421.8L148 421.6L150 422.5L152 422.3L154 420.6L156 422.0L158 419.8L160 421.2L162 421.6L164 420.5L166 420.4L168 421.3L170 420.2L172 420.7L174 421.1L176 419.1L178 419.6L180 420.6L182 419.1L184 421.2L186 419.7L188 419.3L190 420.4L192 420.0L194 419.6L196 420.3L198 421.9L200 420.1L202 420.3L204 421.5L206 421.2L208 420.9L210 421.2L212 421.4L214 423.7L216 422.0L218 423.7L220 423.0L222 422.8L224 423.6L226 425.4L228 425.3L230 426.1L232 425.4L234 424.7L236 425.6L238 425.4L240 427.7L242 427.5L244 426.4L246 426.7L248 428.0L250 428.3L252 429.6L254 427.9L256 428.2L258 429.9L260 430.7L262 429.0L264 430.2L266 429.5L268 431.7L270 430.4L272 430.1L274 430.8L276 431.4L278 431.1L280 431.7L282 431.4L284 431.0L286 432.6L288 431.6L290 432.7L292 432.3L294 431.3L296 431.8L298 432.3L300 431.3L302 432.8L304 432.8L306 432.7L308 431.7L310 432.1L312 432.5L314 431.5L316 431.4L318 432.8L320 431.2L322 431.6L324 430.9L326 430.3L328 430.2L330 430.6L332 431.4L334 430.8L336 430.6L338 430.0L340 431.4L342 430.7L344 429.6L346 430.5L348 428.9L350 430.7L352 428.6L354 428.5L356 428.9L358 429.3L360 428.2L362 428.2L364 429.6L366 428.0L368 428.5L370 428.4L372 429.9L374 428.9L376 428.8L378 427.8L380 429.3L382 427.8L384 427.9L386 428.4L388 427.9L390 429.0L392 429.5L394 429.1L396 429.6L398 428.7L400 428.3L402 428.4L404 428.4L406 430.0L408 430.1L410 428.7L412 429.3L414 430.4L416 429.0L418 430.1L420 431.2L422 430.3L424 431.3L426 429.9L428 430.5L430 430.5L432 430.1L434 430.6L436 431.2L438 431.2L440 431.2L442 431.7L444 429.7L446 430.7L448 431.7L450 430.6L452 430.1L454 431.5L456 429.9L458 429.3L460 430.2L462 431.1L464 429.9L466 429.2L468 429.0L470 428.8L472 429.1L474 429.4L476 428.1L478 429.4L480 428.6L482 428.3L484 426.5L486 426.7L488 427.3L490 425.5L492 426.1L494 425.2L496 424.4L498 425.5L500 425.1L502 424.2L504 423.2L506 423.8L508 423.9L510 423.0L512 421.0L514 422.6L516 421.1L518 420.7L520 419.7L522 419.8L524 419.4L526 417.9L528 418.5L530 417.6L532 418.2L534 417.3L536 417.4L538 416.0L540 415.6L542 415.2L544 415.3L546 414.5L548 413.6L550 413.8L552 415.0L554 413.2L556 413.4L558 414.2L560 413.9L562 413.7L564 412.9L566 412.7L568 413.0L570 412.8L572 411.2L574 412.5L576 410.4L578 411.8L580 412.2L582 412.1L584 410.0L586 409.9L588 411.9L590 410.8L592 411.8L594 411.2L596 410.2L598 411.7L600 410.7L602 411.2L604 410.2L606 409.8L608 411.3L610 411.3L612 411.8L614 411.9L616 409.9L618 410.4L620 410.0L622 410.5L624 411.0L626 411.1L628 411.1L630 410.6L632 411.1L634 411.1L636 411.6L638 410.6L640 410.6L642 411.1L644 410.1L646 411.5L648 411.0L650 410.4L652 410.4L654 410.8L656 410.7L658 409.6L660 409.5L662 409.4L664 409.3L666 409.6L668 409.0L670 409.8L672 410.7L674 408.5L676 408.9L678 409.7L680 410.0L682 408.3L684 408.6L686 407.4L688 407.7L690 407.5L692 407.8L694 407.1L696 406.3L698 407.1L700 406.4L702 406.7L704 405.5L706 406.3L708 406.1L710 406.4L712 406.2L714 406.5L716 404.8L718 404.2L720 405.5L722 405.9L724 405.7L726 403.6L728 405.5L730 403.9L732 404.3L734 403.7L736 405.2L738 405.1L740 403.1L742 404.5L744 405.0L746 404.1L748 403.1L750 405.1V436Z" fill="#0d0d21" opacity="0.24"/><path d="M0 436L0 432.3L2 431.3L4 430.3L6 431.4L8 432.5L10 432.0L12 431.6L14 432.7L16 431.8L18 430.8L20 432.9L22 431.0L24 432.6L26 432.2L28 432.8L30 432.9L32 431.5L34 432.1L36 432.1L38 431.7L40 432.8L42 433.8L44 433.9L46 433.4L48 432.0L50 433.0L52 433.0L54 433.0L56 433.1L58 432.5L60 432.5L62 434.0L64 432.5L66 433.4L68 433.9L70 432.3L72 433.3L74 431.7L76 432.1L78 433.5L80 433.4L82 431.8L84 431.6L86 431.5L88 431.9L90 431.7L92 431.1L94 432.5L96 430.8L98 431.6L100 432.0L102 429.8L104 431.2L106 431.0L108 429.4L110 430.2L112 429.1L114 430.4L116 430.3L118 429.1L120 428.5L122 428.4L124 429.8L126 429.7L128 429.1L130 429.0L132 427.9L134 427.9L136 428.3L138 429.3L140 429.7L142 429.2L144 428.2L146 428.8L148 429.8L150 428.3L152 428.9L154 429.5L156 429.6L158 429.2L160 430.3L162 428.5L164 429.1L166 429.8L168 429.5L170 431.2L172 429.4L174 430.6L176 431.4L178 430.1L180 431.4L182 431.2L184 432.0L186 431.3L188 433.6L190 432.9L192 434.2L194 434.0L196 432.9L198 434.7L200 433.6L202 435.4L204 436.2L206 435.6L208 436.4L210 435.8L212 437.1L214 435.9L216 436.8L218 437.1L220 437.9L222 438.7L224 439.5L226 439.8L228 438.6L230 440.4L232 440.1L234 440.9L236 439.1L238 440.9L240 440.6L242 441.3L244 441.9L246 440.6L248 440.8L250 441.9L252 440.5L254 442.6L256 440.7L258 441.8L260 442.3L262 442.4L264 440.9L266 442.9L268 442.9L270 442.4L272 441.4L274 440.8L276 441.3L278 442.2L280 441.6L282 441.0L284 440.4L286 441.3L288 442.2L290 441.0L292 439.9L294 439.8L296 441.1L298 441.5L300 440.8L302 439.1L304 440.0L306 438.8L308 440.7L310 440.5L312 438.3L314 438.2L316 439.0L318 438.4L320 439.2L322 438.1L324 437.4L326 438.3L328 438.7L330 438.0L332 436.9L334 438.3L336 436.7L338 438.1L340 438.1L342 437.5L344 437.4L346 438.4L348 436.3L350 436.3L352 437.3L354 438.2L356 437.2L358 436.7L360 436.2L362 437.3L364 436.3L366 436.8L368 438.4L370 436.4L372 438.4L374 436.5L376 438.1L378 437.6L380 438.2L382 436.7L384 436.8L386 438.4L388 438.9L390 438.0L392 438.5L394 439.1L396 437.6L398 437.7L400 439.2L402 439.3L404 437.8L406 439.3L408 439.3L410 437.3L412 438.3L414 437.8L416 437.2L418 438.2L420 438.1L422 437.5L424 437.9L426 438.8L428 437.7L430 438.1L432 438.4L434 436.8L436 436.1L438 437.4L440 435.7L442 436.5L444 436.7L446 436.0L448 434.7L450 434.4L452 436.1L454 433.8L456 435.5L458 434.2L460 434.3L462 433.5L464 432.6L466 432.7L468 431.3L470 430.9L472 432.0L474 431.6L476 431.7L478 429.8L480 428.9L482 430.4L484 428.0L486 428.6L488 429.2L490 427.2L492 426.3L494 425.9L496 427.0L498 425.1L500 426.7L502 425.8L504 424.4L506 423.5L508 423.7L510 423.3L512 423.0L514 422.6L516 422.8L518 422.0L520 423.2L522 421.4L524 421.2L526 421.9L528 421.2L530 421.5L532 421.3L534 420.6L536 419.9L538 421.3L540 421.1L542 420.5L544 419.9L546 418.8L548 420.2L550 420.7L552 418.6L554 420.1L556 419.1L558 419.1L560 420.1L562 420.1L564 418.6L566 419.1L568 420.2L570 420.7L572 418.8L574 420.9L576 421.0L578 419.0L580 419.1L582 419.2L584 421.3L586 421.4L588 420.5L590 421.6L592 421.2L594 420.3L596 421.9L598 421.4L600 421.5L602 420.6L604 420.2L606 421.2L608 421.3L610 422.3L612 421.4L614 422.4L616 421.9L618 420.5L620 421.5L622 421.5L624 422.0L626 420.9L628 422.4L630 420.9L632 420.8L634 420.8L636 422.2L638 421.6L640 420.0L642 419.9L644 419.8L646 420.2L648 421.6L650 419.5L652 420.3L654 419.2L656 420.1L658 419.4L660 420.3L662 420.6L664 419.9L666 420.3L668 419.6L670 418.0L672 418.3L674 418.7L676 418.0L678 419.4L680 418.2L682 418.6L684 417.4L686 416.8L688 417.7L690 418.6L692 417.5L694 417.4L696 417.8L698 416.7L700 417.7L702 417.6L704 417.6L706 417.0L708 416.5L710 416.5L712 418.1L714 418.1L716 416.6L718 416.7L720 417.3L722 417.8L724 416.9L726 418.0L728 417.7L730 418.8L732 418.0L734 419.1L736 419.3L738 417.5L740 419.7L742 419.4L744 419.1L746 420.3L748 420.1L750 418.8V436Z" fill="#0d0d21" opacity="0.42"/><path d="M0 436L0 437.6L2 437.7L4 439.3L6 439.0L8 439.1L10 440.2L12 438.3L14 438.4L16 440.0L18 440.1L20 438.7L22 439.3L24 438.8L26 439.4L28 438.9L30 439.5L32 440.5L34 440.5L36 439.5L38 441.0L40 440.5L42 440.5L44 439.5L46 440.4L48 438.9L50 438.8L52 439.7L54 440.7L56 439.6L58 439.5L60 438.9L62 438.3L64 438.7L66 438.1L68 440.0L70 438.9L72 439.8L74 438.7L76 439.1L78 438.5L80 437.4L82 437.3L84 437.7L86 437.1L88 438.5L90 437.4L92 437.3L94 437.2L96 437.2L98 437.6L100 437.1L102 438.0L104 438.5L106 438.5L108 438.0L110 438.0L112 438.0L114 438.1L116 437.6L118 437.7L120 437.3L122 436.8L124 437.5L126 438.6L128 437.7L130 437.4L132 437.5L134 437.7L136 438.9L138 440.1L140 439.9L142 439.1L144 439.8L146 439.6L148 441.4L150 441.2L152 441.0L154 442.3L156 442.6L158 442.9L160 442.7L162 443.5L164 441.9L166 442.7L168 443.6L170 444.4L172 445.3L174 445.6L176 445.5L178 445.8L180 444.6L182 445.0L184 445.3L186 447.7L188 448.0L190 446.3L192 447.6L194 448.4L196 447.2L198 448.5L200 448.7L202 450.0L204 448.2L206 449.4L208 450.2L210 450.9L212 450.0L214 449.7L216 450.4L218 450.5L220 449.6L222 450.2L224 450.8L226 449.9L228 449.9L230 452.0L232 450.0L234 450.0L236 451.5L238 450.9L240 449.9L242 449.8L244 451.8L246 450.2L248 450.6L250 450.5L252 449.4L254 450.2L256 450.6L258 450.4L260 449.3L262 450.6L264 449.4L266 450.2L268 448.6L270 449.4L272 447.7L274 449.0L276 447.8L278 449.1L280 448.4L282 446.7L284 448.5L286 446.8L288 446.6L290 446.9L292 445.7L294 446.6L296 445.4L298 446.7L300 445.6L302 445.4L304 446.3L306 445.1L308 445.0L310 445.4L312 445.8L314 445.7L316 444.1L318 445.5L320 444.0L322 444.9L324 444.9L326 443.8L328 444.3L330 445.8L332 445.2L334 445.2L336 443.7L338 443.7L340 444.8L342 445.8L344 445.8L346 443.8L348 444.9L350 443.9L352 443.9L354 445.5L356 446.0L358 444.0L360 444.1L362 445.1L364 445.6L366 445.2L368 445.2L370 446.2L372 446.2L374 445.7L376 444.2L378 446.2L380 445.7L382 445.7L384 445.7L386 444.1L388 446.0L390 444.5L392 445.4L394 445.8L396 443.7L398 444.1L400 444.9L402 443.3L404 444.6L406 444.9L408 444.2L410 442.5L412 442.3L414 443.6L416 443.8L418 442.6L420 442.8L422 441.0L424 442.7L426 440.9L428 440.1L430 441.7L432 440.4L434 439.0L436 440.2L438 440.3L440 438.4L442 438.0L444 437.7L446 438.3L448 438.4L450 436.5L452 437.6L454 437.2L456 435.8L458 436.4L460 435.5L462 434.1L464 435.2L466 433.3L468 432.5L470 432.1L472 431.7L474 431.4L476 433.0L478 430.7L480 430.4L482 431.6L484 430.3L486 431.5L488 429.8L490 430.5L492 429.8L494 429.1L496 429.3L498 430.2L500 428.5L502 427.8L504 428.2L506 428.1L508 429.5L510 427.4L512 428.8L514 429.3L516 428.2L518 428.7L520 429.2L522 428.7L524 428.7L526 427.8L528 427.3L530 427.9L532 428.9L534 427.5L536 429.6L538 429.2L540 427.8L542 429.5L544 428.6L546 430.2L548 430.4L550 430.0L552 429.2L554 429.3L556 429.0L558 431.1L560 430.3L562 429.4L564 431.1L566 431.2L568 431.4L570 430.5L572 430.1L574 431.8L576 430.9L578 430.5L580 431.1L582 431.2L584 432.8L586 432.4L588 432.0L590 431.6L592 431.6L594 431.2L596 433.2L598 431.7L600 432.3L602 433.3L604 433.3L606 431.8L608 431.7L610 432.7L612 431.2L614 431.6L616 433.1L618 431.5L620 432.9L622 432.3L624 430.7L626 430.7L628 431.1L630 431.9L632 430.3L634 431.7L636 431.1L638 431.5L640 431.9L642 431.8L644 429.7L646 430.0L648 430.9L650 430.8L652 430.2L654 430.1L656 429.5L658 431.0L660 429.4L662 428.8L664 428.8L666 429.2L668 429.2L670 429.6L672 429.1L674 429.1L676 430.1L678 430.6L680 430.1L682 428.7L684 429.7L686 430.8L688 428.9L690 431.0L692 430.6L694 431.2L696 429.3L698 430.9L700 430.1L702 431.3L704 431.4L706 430.1L708 431.3L710 432.5L712 431.2L714 431.5L716 431.7L718 432.4L720 433.7L722 433.4L724 432.7L726 433.4L728 432.7L730 432.9L732 434.7L734 435.5L736 434.2L738 434.5L740 435.2L742 434.5L744 435.2L746 437.0L748 435.2L750 436.9V436Z" fill="#0d0d21" opacity="0.60"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 48 48" x="544" y="21" width="148" height="140"><path class="v" d="M21 34H26L26 40Q34 40 34 44H13Q13 41 21 40Z" />
+    <path class="f" d="M18 42h11" />
+    <g transform="rotate(23 24 20)">
+      <path d="M24 2C1 2 1 38 24 38M24 2V38" />
+      <circle class="p" cx="24" cy="20" r="14.5" />
+      <path class="h" d="M11 20H37M13 12Q24 16 35 12M13 28Q24 23 35 28M24 6Q10 19 24 34M24 6Q38 19 24 34" />
+      <path class="s" d="M11 17Q11 11 19 8L22 12L18 14L20 17L16 17L19 22L23 24L21 27L20 32L17 29L16 24L13 21L11 20ZM29 7L34 11L33 14L36 16Q33 17 30 14L27 17L31 17L34 21L29 28L26 25L26 22L23 21L24 17L28 15L26 12L30 11Z" />
+      <path class="f" d="M36 25Q33 31 26 32" />
+    </g>
+  </svg>
+<path d="M33 38q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="64" y="42" font-size="15">Translate</text>
+<text class="title" x="33" y="91" font-size="38">Reply in their language.</text>
+<text class="intro" x="33" y="127" font-size="16.5">Select text, use your Translate shortcut and press Return.</text>
+<text class="intro" x="33" y="151" font-size="16.5">You can also type or dictate.</text>
+<path d="M33 182H687" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="207" width="43" height="43"><g transform="rotate(-9 24 24)">
+      <rect class="w" x="5" y="12" width="38" height="27" rx="2.7" />
+      <path class="h" d="M6 26l5-5m-5 9 7-7M6 34l9-9m19 0 4-4m-3 7 6-6m-4 8 5-5m-3 7 3-3" />
+      <path class="p" d="m6 37 16-14q2-2 4 0l16 14q-.5 1.8-3 2H9q-2.6 0-3-2Z" />
+      <path class="p" d="m5.6 13.3 16.5 13a3 3 0 0 0 3.8 0l16.5-13Q42 11 39 11H9q-2.8 0-3.4 2.3Z" />
+      <path class="h" d="M10 13.5h27" />
+      <path class="v" d="M24 21q3-1 4.2 1.6 2.4 1.5 1 4 0 2.8-3 3.2-2.1 2.1-4.4 0-2.8 0-2.8-3.2-1.6-2.6 1-4.1.9-2.3 4-1.5Z" />
+      <path class="r" d="M24 22.8q0 2.3 2.8 2.8Q24 26 24 28.4q-.5-2.4-2.8-2.8 2.3-.5 2.8-2.8Z" />
+    </g>
+  </svg>
+<text class="label" x="87" y="223" font-size="16">Client email</text>
+<text class="example" x="87" y="246" font-size="16">“¿Te va bien?”</text>
+<text class="result" x="87" y="268" font-size="16">→ “Does that work for you?”</text>
 </g>
-<g id="copy"><text x="31" y="45" font-size="30" fill="#fffaf3" class="serif" text-anchor="start">Reply in their language.</text><text x="31" y="75" font-size="16" fill="#e1dbf6" class="" text-anchor="start">Select text, use your Translate shortcut</text><text x="31" y="97" font-size="16" fill="#e1dbf6" class="" text-anchor="start">and press Return. You can also type or dictate.</text><path d="M31 126H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 137) scale(.82)"><path d="M2 6Q2 4 4 4H20Q22 4 22 6V18Q22 20 20 20H4Q2 20 2 18Z M2 6L12 14 22 6 M2 18L8 11 M22 18L16 11" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="152" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Client email</text><text x="232" y="152" font-size="17" fill="#fffaf3" class="" text-anchor="start">“¿Te va bien?” → <tspan fill="#ffdaa3">“Does that work for you?”</tspan></text><path d="M31 167H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 178) scale(.82)"><path d="M8 6a4 4 0 0 1 8 0V11a4 4 0 0 1-8 0Z M4 10a8 8 0 0 0 16 0M12 18V22M8 22H16" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="193" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Voice reply</text><text x="232" y="193" font-size="17" fill="#fffaf3" class="" text-anchor="start">Dictate in English. Drop Smart writes German.</text><path d="M31 208H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 219) scale(.82)"><path d="M4 9Q5 4 12 4H20L17 1M20 4L17 7 M20 15Q19 20 12 20H4L7 17M4 20l3 3" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="234" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Team update</text><text x="232" y="234" font-size="17" fill="#fffaf3" class="" text-anchor="start">Translate one draft into French and German.</text><path d="M31 249H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 260) scale(.82)"><path d="M5 4H19Q22 4 22 7V15Q22 18 19 18H12L6 22V18H5Q2 18 2 15V7Q2 4 5 4M7 9H17M7 13H13" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="275" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Two-way chat</text><text x="232" y="275" font-size="17" fill="#fffaf3" class="" text-anchor="start">Read in English and reply in Spanish.</text><path d="M31 290H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 301) scale(.82)"><path d="M8 9H21V22H8Z M4 15H2V3H15V5" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="316" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Travel plans</text><text x="232" y="316" font-size="17" fill="#fffaf3" class="" text-anchor="start">Copy one line from translated directions.</text><path d="M31 331H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 342) scale(.82)"><path d="M5 3H9L11 8L8.5 10Q10 14 14 15.5L16 13L21 15V19Q21 22 17 21Q5 18 3 7Q2 3 5 3Z" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="357" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Live calls</text><text x="232" y="357" font-size="17" fill="#fffaf3" class="" text-anchor="start">Write a reply while subtitles stay on.</text><path d="M31 405l10 -10m-9 0h9v9" stroke="#ffdaa3" stroke-width="1.7" opacity="1" fill="none"/><text x="51" y="405" font-size="15" fill="#ffdaa3" class="medium" text-anchor="start">See translated dictation</text></g>
-<g clip-path="url(#crop)">
-  <g transform="translate(652 39) scale(0.71)">
-    <g fill="none" stroke="#d1c6ff" stroke-width=".65" opacity=".52"><ellipse rx="50" ry="18" transform="rotate(0) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(6) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(12) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(18) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(24) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(30) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(36) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(42) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(48) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(54) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(60) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(66) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(72) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(78) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(84) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(90) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(96) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(102) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(108) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(114) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(120) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(126) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(132) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(138) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(144) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(150) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(156) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(162) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(168) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(174) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(180) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(186) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(192) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(198) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(204) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(210) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(216) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(222) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(228) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(234) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(240) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(246) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(252) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(258) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(264) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(270) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(276) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(282) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(288) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(294) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(300) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(306) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(312) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(318) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(324) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(330) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(336) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(342) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(348) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(354) translate(58 0) rotate(42)"/></g>
-    <ellipse rx="151" ry="23" transform="rotate(-21)" fill="none" stroke="#ffdaa3" opacity=".48" stroke-width=".7"/>
-    <g fill="#ffdaa3"><circle cx="-114" cy="28" r="6.6000000000000005" opacity=".1"/><circle cx="-114" cy="28" r="3.9600000000000004" opacity=".16"/><circle cx="-114" cy="28" r="2.2"/></g><g fill="#fffaf3"><circle cx="0" cy="0" r="10.8" opacity=".1"/><circle cx="0" cy="0" r="6.48" opacity=".16"/><circle cx="0" cy="0" r="3.6"/></g>
-  </g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="207" width="43" height="43"><path class="v" d="M22 31h4v9l7 2v2H15v-2l7-2z" />
+    <path class="p" d="M9 18h3v3c.5 14 23 15 24 0v-3h3v3c-.7 19-29 19-30 0z" />
+    <g transform="rotate(-8 24 17)">
+      <rect class="w" x="14" y="4" width="20" height="25" rx="9" />
+      <path class="p" d="M15 22C12 8 17 5 22 4c6 .2 9 3 9 11 0 9-3 13-9 13q-5-.4-7-6Z" />
+      <path class="f" d="M19 8l6-.1M16 11h6m3 0h4M15 15h7m3 0h5m-15 4h7m3 0h5M17 23h5m3 0h3" />
+      <path class="h" d="M32 11l-1 1m2 2-2 2m2 2-2 2m2 1-5 5" />
+    </g>
+    <path class="f" d="M10 19h4m20 0h4M19 41h9" />
+  </svg>
+<text class="label" x="430" y="223" font-size="16">Voice reply</text>
+<text class="example" x="430" y="246" font-size="16">Dictate in English.</text>
+<text class="example" x="430" y="268" font-size="16">Drop Smart types it in German.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="295" width="43" height="43"><g transform="translate(24 24) rotate(-11) scale(.94) translate(-24 -25)">
+      <path class="v" d="M30 6v6C14 5 4 16 6 26h3q4-12 21-6v5l14-8-2-3Z" />
+      <path class="p" d="M29 4v6C15 5 3 13 6 26c2-8 11-13 23-8v5l13-9Z" />
+      <path class="h" d="M12 15l3-4m0 4 5-5m-1 5 5-5m-1 6 4-5m0 6 3-4" />
+      <path class="v" d="M19 26v6c13 4 21 0 23-9 5 15-8 21-23 18v5L6 36l-1-3Z" />
+      <path class="w" d="M18 24v6c13 5 22 0 24-8q3 21-24 16v6L5 34Z" />
+      <path class="h" d="m19 36 4-4m0 5 5-5m-1 5 5-5m0 4 4-5" />
+    </g>
+  </svg>
+<text class="label" x="87" y="311" font-size="16">Team update</text>
+<text class="example" x="87" y="334" font-size="16">Translate one draft into</text>
+<text class="example" x="87" y="356" font-size="16">French and German.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="295" width="43" height="43"><path class="w" d="M20 16H37Q44 16 44 23V31Q44 36 38 37L39 44L29 37H20Q13 37 13 30L13 22Q13 16 20 16Z" />
+    <path class="h" d="M39 22l-6 12m8-7-4 8m4-3-2 3m-7-10-5 9m0-8-5 8m0-8-4 7" />
+    <g transform="rotate(-6 19 19)">
+      <path class="p" d="M12 6H27Q36 6 36 14V20Q36 28 27 28H19L9 35L10 28Q4 27 4 20V13Q4 6 12 6Z" />
+      <path class="a" d="M10 14H29M10 20H22" />
+      <path class="f" d="M25 20h3M9 9l4-.5" />
+    </g>
+  </svg>
+<text class="label" x="430" y="311" font-size="16">Two-way chat</text>
+<text class="example" x="430" y="334" font-size="16">Read in English</text>
+<text class="example" x="430" y="356" font-size="16">and reply in Spanish.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="383" width="43" height="43"><g transform="rotate(-11 24 24)">
+      <rect class="w" x="8" y="6" width="25" height="31" rx="2" />
+      <path class="h" d="m9 18 7-8m-7 13 12-15M9 28l10-12M9 33l8-10m-7 13 9-11m-5 11 6-8" />
+    </g>
+    <g transform="rotate(8 24 24)">
+      <path class="p" d="M17 11h15l9 9v21H17Z" />
+      <path class="w" d="M32 11v9h9Z" />
+      <path class="f" d="M22 29h14m-14 4h9" />
+      <path class="a" d="M22 24h10" />
+    </g>
+  </svg>
+<text class="label" x="87" y="399" font-size="16">Travel plans</text>
+<text class="example" x="87" y="422" font-size="16">Copy one line from</text>
+<text class="example" x="87" y="444" font-size="16">translated directions.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="383" width="43" height="43"><path class="w" d="M6 10q-3 3-1 10C9 33 23 44 33 43c5-.4 8-3 9-7l-11-6-4 2c-5-2-10-7-11-12l2-5-7-9Z" />
+    <path class="p" d="M6 10c-3 9 16 32 30 30l4-4-9-6q-6 4-13-6-4-6-1-10l-7-8Z" />
+    <path class="v" d="M9 7l4-2q2-1 3 2l4 8q.7 2-2 3l-3 1Q12 12 9 7Zm19 25 3-4q1.3-2 4 0l7 5q2 1 0 4l-2 2Z" />
+    <path class="h" d="M7 16l-2 2m3 1-2 2m4 1-2 3m4 0-2 2m4 1-2 2m5 1-2 2m5 0-2 3m5 0-2 2m5 0-2 2" />
+    <path class="a" d="M27 13q6 1 7 8M27 7q12 2 13 14" />
+  </svg>
+<text class="label" x="430" y="399" font-size="16">Live calls</text>
+<text class="example" x="430" y="422" font-size="16">Write a reply while</text>
+<text class="example" x="430" y="444" font-size="16">subtitles stay on.</text>
+</g>
+<path transform="translate(33 473)" d="M0 10L10 0M1 0H10V9" stroke="var(--accent)" stroke-width="1.7" fill="none"/>
+<text class="action" x="53" y="483" font-size="15">See translated dictation</text>
 </g>
 </svg>

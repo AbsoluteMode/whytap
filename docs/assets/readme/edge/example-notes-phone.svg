@@ -1,37 +1,156 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="372" height="566" viewBox="0 0 372 566"
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="702" viewBox="0 0 360 702"
      stroke-linecap="round" stroke-linejoin="round">
 <title>To Do — Keep the next step handy.</title>
-<desc>Add tasks in Edge or pull the list out to keep it above your other windows. During a call. Jot down “Ask Maya for the final quote.” Meeting Notes. Save a follow-up with its owner and due date. With your agent. Turn a launch plan into a checklist. While writing. Tick off edits without losing your cursor. Review queue. See how many tasks are ready for review. Closed too soon? Reopen a finished task from History.</desc>
+<desc>Add tasks in Edge or pull the list out to keep it above your other windows. During a call. Jot down “Ask Maya for the final quote.” Meeting Notes. Save a follow-up with its owner and due date. With your agent. Turn a launch plan into a checklist. While writing. Check off edits without losing your place. Review queue. See how many tasks are ready for review. Closed too soon? Reopen a finished task from History.</desc>
 <style>
-  text {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-  .serif,.italic {font-family:Georgia,"Times New Roman",serif}
-  .italic {font-style:italic}
-  .medium {font-weight:600}
-  .time {font-variant-numeric:tabular-nums}
-  .mono {font-family:Menlo,Consolas,monospace}
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.action,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
 </style>
 <defs>
-  <linearGradient id="night" x2=".92" y2=".64">
-    <stop stop-color="#10101f"/><stop offset="1" stop-color="#26204a"/>
-  </linearGradient>
-  <radialGradient id="dawn" cx=".84" cy="1.28" r=".8">
-    <stop stop-color="#eba196"/><stop offset=".51" stop-color="#8561ac" stop-opacity=".48"/>
-    <stop offset="1" stop-color="#5d51ab" stop-opacity="0"/>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
   </radialGradient>
-  <clipPath id="crop"><rect width="372" height="566" rx="14"/></clipPath>
 </defs>
-<g clip-path="url(#crop)">
-  <rect width="372" height="566" fill="url(#night)"/>
-  <rect width="372" height="566" fill="url(#dawn)"/>
-  <path d="M311 484h.01M218 192h.01M198 228h.01M17 187h.01M93 130h.01M136 110h.01M338 139h.01M137 237h.01M42 5h.01M174 122h.01M223 193h.01M152 65h.01M308 43h.01M14 139h.01M217 389h.01M199 539h.01M227 537h.01M249 403h.01M200 229h.01M71 104h.01M9 332h.01M77 475h.01M33 94h.01M160 538h.01M216 354h.01M351 256h.01M235 542h.01M299 237h.01M75 520h.01M99 510h.01M211 477h.01M181 467h.01M305 31h.01M362 384h.01M198 251h.01M28 12h.01M140 267h.01M241 20h.01M275 14h.01M313 109h.01M52 278h.01M161 76h.01M56 161h.01M326 87h.01M137 312h.01M253 562h.01M323 436h.01M93 477h.01M127 393h.01M337 146h.01M127 323h.01M0 547h.01M371 133h.01M354 151h.01M130 250h.01M95 509h.01M288 3h.01M86 468h.01M7 325h.01M270 72h.01M274 135h.01M5 238h.01M12 517h.01M366 337h.01M311 202h.01M130 122h.01M56 166h.01M230 252h.01M74 43h.01M195 138h.01M90 14h.01M158 117h.01M175 393h.01M191 76h.01M331 492h.01M25 142h.01M149 35h.01M191 82h.01M308 236h.01M333 562h.01" stroke="#fffaf3" stroke-width="1.1" opacity="0.35" fill="none"/>
-  <path d="M0 566L0 557.0L2 555.7L4 556.9L6 556.7L8 556.6L10 557.0L12 555.9L14 556.9L16 556.9L18 555.5L20 556.5L22 556.1L24 556.2L26 556.3L28 555.4L30 557.5L32 556.1L34 556.2L36 556.7L38 556.7L40 556.2L42 557.7L44 557.1L46 555.9L48 557.2L50 557.0L52 555.7L54 554.4L56 556.1L58 555.3L60 554.9L62 554.5L64 554.0L66 552.6L68 551.7L70 552.8L72 550.9L74 551.0L76 551.2L78 550.4L80 549.6L82 550.4L84 550.3L86 549.7L88 550.6L90 550.1L92 550.2L94 550.9L96 550.6L98 551.4L100 551.8L102 551.2L104 552.1L106 552.6L108 553.7L110 552.8L112 554.4L114 554.5L116 555.7L118 557.4L120 557.5L122 558.7L124 557.8L126 558.4L128 560.5L130 560.0L132 561.0L134 561.9L136 561.8L138 560.6L140 561.4L142 563.1L144 562.2L146 562.3L148 561.3L150 561.3L152 561.7L154 561.1L156 561.4L158 562.2L160 560.5L162 560.3L164 561.0L166 561.2L168 561.0L170 560.7L172 560.9L174 558.7L176 560.0L178 560.3L180 559.1L182 559.5L184 558.4L186 557.8L188 558.3L190 558.3L192 559.4L194 558.0L196 558.1L198 558.2L200 560.4L202 560.6L204 560.3L206 560.5L208 560.1L210 559.8L212 560.5L214 560.6L216 561.7L218 561.2L220 561.2L222 561.7L224 559.6L226 559.9L228 559.2L230 559.9L232 559.1L234 559.6L236 559.2L238 559.1L240 558.0L242 557.8L244 556.6L246 554.9L248 553.6L250 554.2L252 553.9L254 551.0L256 552.1L258 551.2L260 548.8L262 549.5L264 547.1L266 547.8L268 545.0L270 546.3L272 544.6L274 544.9L276 544.4L278 541.8L280 542.4L282 543.0L284 541.6L286 540.3L288 542.1L290 542.0L292 541.8L294 540.8L296 541.7L298 540.7L300 540.2L302 539.8L304 539.9L306 539.9L308 540.0L310 541.0L312 541.1L314 540.1L316 540.6L318 540.1L320 540.0L322 540.9L324 540.8L326 541.1L328 541.4L330 540.7L332 539.9L334 539.6L336 539.2L338 537.8L340 537.9L342 539.0L344 538.6L346 536.2L348 537.2L350 536.8L352 536.9L354 536.0L356 534.2L358 534.4L360 534.6L362 533.4L364 534.7L366 533.6L368 534.5L370 534.6L372 534.6V566Z" fill="#0d0d21" opacity="0.24"/><path d="M0 566L0 561.8L2 561.8L4 561.5L6 560.6L8 562.8L10 562.4L12 561.1L14 561.8L16 561.5L18 563.6L20 561.8L22 562.9L24 563.5L26 562.5L28 563.6L30 563.5L32 562.0L34 562.9L36 562.2L38 561.6L40 561.3L42 561.1L44 561.3L46 562.0L48 561.7L50 560.9L52 559.6L54 559.3L56 561.0L58 560.7L60 558.9L62 558.2L64 559.0L66 559.4L68 557.8L70 558.2L72 558.3L74 559.3L76 558.0L78 560.2L80 558.4L82 559.7L84 559.1L86 559.6L88 561.1L90 561.1L92 561.2L94 563.3L96 564.0L98 565.1L100 565.8L102 565.0L104 565.2L106 566.4L108 566.6L110 567.7L112 569.8L114 569.4L116 569.4L118 569.8L120 570.3L122 570.6L124 571.9L126 572.1L128 571.3L130 572.4L132 571.4L134 572.4L136 571.8L138 571.7L140 570.5L142 571.8L144 571.5L146 570.2L148 569.4L150 571.1L152 569.3L154 570.5L156 569.6L158 567.8L160 567.5L162 567.7L164 568.0L166 567.8L168 567.6L170 567.5L172 567.3L174 566.3L176 566.7L178 568.2L180 566.8L182 566.3L184 567.9L186 566.5L188 566.6L190 566.8L192 567.9L194 567.5L196 567.6L198 567.2L200 567.3L202 568.3L204 569.3L206 567.2L208 567.6L210 569.0L212 568.3L214 567.5L216 567.7L218 567.3L220 566.3L222 566.8L224 566.2L226 565.6L228 564.9L230 562.6L232 563.4L234 562.6L236 561.7L238 558.9L240 560.0L242 558.7L244 557.8L246 556.0L248 556.7L250 553.9L252 554.2L254 554.0L256 552.8L258 552.2L260 551.2L262 551.2L264 550.7L266 550.9L268 550.6L270 548.9L272 549.2L274 550.6L276 549.1L278 549.6L280 550.6L282 550.2L284 550.8L286 549.0L288 549.7L290 549.3L292 549.5L294 551.2L296 551.4L298 551.6L300 550.7L302 550.8L304 551.4L306 551.0L308 552.5L310 551.5L312 551.9L314 550.3L316 551.7L318 551.0L320 550.3L322 550.5L324 549.3L326 551.0L328 549.2L330 549.8L332 548.5L334 548.7L336 548.4L338 548.6L340 548.8L342 547.6L344 546.9L346 547.7L348 548.1L350 547.6L352 546.0L354 547.1L356 547.7L358 546.3L360 547.5L362 547.3L364 547.1L366 547.5L368 549.9L370 548.3L372 550.3V566Z" fill="#0d0d21" opacity="0.42"/><path d="M0 566L0 569.1L2 568.3L4 569.1L6 569.8L8 570.5L10 569.2L12 568.8L14 568.9L16 569.0L18 571.0L20 569.5L22 569.9L24 569.4L26 570.2L28 570.1L30 569.4L32 568.2L34 570.0L36 568.3L38 569.5L40 569.3L42 567.1L44 567.9L46 567.8L48 567.1L50 567.5L52 566.5L54 567.0L56 568.5L58 568.6L60 567.8L62 567.5L64 569.3L66 569.1L68 568.5L70 568.5L72 569.5L74 571.0L76 571.6L78 570.8L80 572.9L82 572.6L84 574.3L86 575.5L88 575.7L90 576.9L92 576.6L94 578.2L96 578.8L98 577.9L100 579.4L102 579.9L104 579.3L106 580.2L108 580.0L110 581.2L112 579.9L114 580.0L116 580.0L118 580.4L120 579.8L122 580.2L124 580.0L126 580.7L128 580.4L130 579.1L132 578.2L134 578.9L136 579.0L138 577.6L140 577.2L142 578.3L144 577.4L146 577.5L148 576.7L150 574.9L152 575.6L154 575.4L156 574.7L158 574.0L160 574.9L162 575.3L164 574.3L166 575.7L168 575.7L170 573.8L172 575.8L174 575.4L176 575.0L178 575.6L180 575.6L182 575.7L184 574.7L186 576.2L188 575.2L190 575.7L192 574.1L194 573.9L196 574.7L198 575.0L200 574.2L202 574.8L204 572.4L206 572.9L208 572.4L210 572.3L212 571.2L214 571.0L216 568.8L218 568.5L220 569.2L222 568.5L224 565.7L226 564.9L228 566.1L230 563.3L232 563.0L234 563.3L236 562.6L238 560.9L240 561.3L242 561.3L244 558.8L246 559.9L248 559.0L250 558.7L252 559.0L254 559.3L256 558.2L258 558.2L260 558.2L262 558.3L264 559.4L266 557.6L268 559.8L270 559.1L272 559.4L274 558.7L276 560.0L278 559.8L280 561.6L282 560.9L284 561.2L286 562.4L288 561.7L290 561.4L292 563.0L294 562.2L296 562.7L298 563.3L300 561.3L302 562.7L304 562.1L306 562.0L308 561.9L310 562.7L312 562.5L314 561.3L316 560.1L318 559.8L320 560.6L322 559.9L324 560.2L326 560.5L328 560.8L330 558.7L332 559.1L334 560.1L336 558.6L338 560.7L340 558.8L342 560.4L344 559.1L346 559.4L348 560.7L350 560.1L352 561.0L354 561.9L356 562.9L358 561.9L360 563.9L362 562.9L364 565.5L366 565.5L368 565.5L370 565.0L372 566.9V566Z" fill="#0d0d21" opacity="0.60"/>
+<rect x=".5" y=".5" width="359" height="701" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="359" height="701" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 60 52" x="258" y="16" width="88" height="84"><g transform="rotate(-5 26 26)">
+      <path class="v" d="M8 9H43V45Q43 48 40 48H10Q8 48 8 46Z" />
+      <path class="p" d="M6 6H41V38L35 45H6Z" />
+      <path d="M11 3v6m6-6v6m6-6v6m6-6v6m6-6v6" />
+      <path class="w" d="M35 45V38H41Z" />
+      <path class="f" d="M12 16h5v5h-5ZM12 25h5v5h-5ZM12 34h5v5h-5ZM21 18h13m-13 10h8m-8 9h5" />
+      <path class="a" d="M11 16l3 3 6-6M11 26l3 2 6-6" />
+    </g>
+    <g transform="rotate(35 43 24)">
+      <path class="w" d="M39 8Q39 6 41 6H45Q47 6 47 8V33L43 41L39 33Z" />
+      <path class="v" d="M39 13V8Q39 6 41 6H45Q47 6 47 8V13ZM39 33V16H42V33Z" />
+      <path class="f" d="M39 16H47M39 33H47M45 18V31" />
+      <path class="i" d="M41 37H45L43 41Z" />
+    </g>
+  </svg>
+<path d="M19 29q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="50" y="33" font-size="15">To Do</text>
+<text class="title" x="19" y="65" font-size="27">Keep the next</text>
+<text class="title" x="19" y="98" font-size="27">step handy.</text>
+<text class="intro" x="19" y="128" font-size="15">Add tasks in Edge or pull</text>
+<text class="intro" x="19" y="149" font-size="15">the list out to keep it</text>
+<text class="intro" x="19" y="170" font-size="15">above your other windows.</text>
+<path d="M19 193H341" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="211" width="39" height="39"><path class="a" d="M4 42Q21 37 37 41T31 43" />
+    <path class="p" d="M6 38L11 27L33 5Q35 3 38 5L42 9Q44 11 42 13L19 35Z" />
+    <path class="w" d="M19 35L6 38L10 28Q12 31 14 30Q15 33 17 32Z" />
+    <path class="v" d="M33 6L42 13L37 18L29 10Z" />
+    <path class="w" d="M14 30L32 12L37 17L19 35L17 32L15 33Z" />
+    <path class="f" d="M17 32L34 15M27 12l8 8M10 28l4 2" />
+    <path class="h" d="M20 29l3-1m0-2 3-1m0-2 3-1m0-2 3-1M12 33l3 2" />
+    <path class="i" d="M6 38l2-6 4 4Z" />
+  </svg>
+<text class="label" x="68" y="227" font-size="15">During a call</text>
+<text class="example" x="68" y="250" font-size="15">Jot down “Ask Maya</text>
+<text class="example" x="68" y="270" font-size="15">for the final quote.”</text>
 </g>
-<g id="copy"><text x="20" y="41" font-size="23" fill="#fffaf3" class="serif" text-anchor="start">Keep the next step handy.</text><text x="20" y="71" font-size="15" fill="#e1dbf6" class="" text-anchor="start">Add tasks in Edge or pull the list out</text><text x="20" y="93" font-size="15" fill="#e1dbf6" class="" text-anchor="start">to keep it above your other windows.</text><path d="M20 118H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 129) scale(.82)"><path d="M4 15L16 3Q17 2 18 3L21 6Q22 7 21 8L9 20L3 21Z M14 5L19 10 M4 15L9 20M14 21H21" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="144" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">During a call</text><text x="20" y="167" font-size="15" fill="#fffaf3" class="" text-anchor="start">Jot down “Ask Maya for the final quote.”</text><path d="M20 182H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 193) scale(.82)"><path d="M4 6h.5M4 12h.5M4 18h.5 M9 6H21M9 12H21M9 18H18" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="208" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">Meeting Notes</text><text x="20" y="231" font-size="15" fill="#fffaf3" class="" text-anchor="start">Save a follow-up with its owner and due date.</text><path d="M20 246H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 257) scale(.82)"><path d="M7 6L1.8 12 7 18 M17 6l5.2 6-5.2 6 M14.5 3L9.5 21" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="272" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">With your agent</text><text x="20" y="295" font-size="15" fill="#fffaf3" class="" text-anchor="start">Turn a launch plan into a checklist.</text><path d="M20 310H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 321) scale(.82)"><path d="M21 12a9 9 0 1 1-6-8.5 M8 11l4 4 9-10" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="336" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">While writing</text><text x="20" y="359" font-size="15" fill="#fffaf3" class="" text-anchor="start">Tick off edits without losing your cursor.</text><path d="M20 374H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 385) scale(.82)"><path d="M1 12Q12-4 23 12Q12 28 1 12ZM12 8.5a3.5 3.5 0 1 0 .01 0" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="400" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">Review queue</text><text x="20" y="423" font-size="15" fill="#fffaf3" class="" text-anchor="start">See how many tasks are ready for review.</text><path d="M20 438H352" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(20 449) scale(.82)"><path d="M3 9L9 3M3 9L9 15M3 9H14Q21 9 21 15Q21 21 14 21H10" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="52" y="464" font-size="15" fill="#d1c6ff" class="medium" text-anchor="start">Closed too soon?</text><text x="20" y="487" font-size="15" fill="#fffaf3" class="" text-anchor="start">Reopen a finished task from History.</text><path d="M20 535l10 -10m-9 0h9v9" stroke="#ffdaa3" stroke-width="1.7" opacity="1" fill="none"/><text x="40" y="535" font-size="15" fill="#ffdaa3" class="medium" text-anchor="start">See To Do</text></g>
-<g clip-path="url(#crop)">
-  <g transform="translate(346 23) scale(0.26)">
-    <g fill="none" stroke="#d1c6ff" stroke-width=".65" opacity=".52"><ellipse rx="50" ry="18" transform="rotate(0) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(6) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(12) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(18) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(24) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(30) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(36) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(42) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(48) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(54) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(60) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(66) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(72) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(78) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(84) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(90) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(96) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(102) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(108) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(114) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(120) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(126) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(132) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(138) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(144) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(150) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(156) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(162) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(168) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(174) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(180) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(186) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(192) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(198) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(204) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(210) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(216) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(222) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(228) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(234) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(240) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(246) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(252) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(258) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(264) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(270) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(276) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(282) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(288) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(294) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(300) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(306) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(312) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(318) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(324) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(330) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(336) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(342) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(348) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(354) translate(58 0) rotate(42)"/></g>
-    <ellipse rx="151" ry="23" transform="rotate(-21)" fill="none" stroke="#ffdaa3" opacity=".48" stroke-width=".7"/>
-    <g fill="#ffdaa3"><circle cx="-114" cy="28" r="6.6000000000000005" opacity=".1"/><circle cx="-114" cy="28" r="3.9600000000000004" opacity=".16"/><circle cx="-114" cy="28" r="2.2"/></g><g fill="#fffaf3"><circle cx="0" cy="0" r="10.8" opacity=".1"/><circle cx="0" cy="0" r="6.48" opacity=".16"/><circle cx="0" cy="0" r="3.6"/></g>
-  </g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="286" width="39" height="39"><g transform="rotate(7 24 24)">
+      <rect class="v" x="8" y="7.5" width="32" height="36" rx="4" />
+      <path class="p" d="M11 10h26v30H11Z" />
+      <path class="w" d="M17 12V8q0-2 3-2h1c0-4 6-4 6 0h1q3 0 3 2v4Z" />
+      <path class="h" d="m18 10 3-3m0 4 3-3m0 3 3-3m0 3 2-2" />
+      <path class="a" d="m14 19 2.3 2.1L20 16.5M14 26l2.3 2.1 3.7-4.6" />
+      <path class="f" d="M23 19h11m-11 7h8m-8 7h10" />
+      <rect class="w" x="14.5" y="31.5" width="4.1" height="4.1" rx=".7" stroke-width="1.2" />
+    </g>
+  </svg>
+<text class="label" x="68" y="302" font-size="15">Meeting Notes</text>
+<text class="example" x="68" y="325" font-size="15">Save a follow-up with</text>
+<text class="example" x="68" y="345" font-size="15">its owner and due date.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="361" width="39" height="39"><g transform="rotate(-8 24 24)">
+      <path class="w" d="M8 11H39Q42 11 42 14V38Q42 41 39 41H8Q5 41 5 38V14Q5 11 8 11Z" />
+      <path class="h" d="M9 40l3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3m2 3 3-3" />
+      <rect class="p" x="6" y="7" width="36" height="30" rx="3" />
+      <path class="w" d="M6 15v-5q0-3 3-3h30q3 0 3 3v5Z" />
+      <circle class="i" cx="11" cy="11" r="1.3" />
+      <circle class="s" cx="15.5" cy="11" r="1.3" />
+      <path class="f" d="M32 11h6" />
+      <path d="M18 21l-6 5 6 4.5M30 21l6 5-6 4.5" />
+      <path class="a" d="M26.5 19.5l-5 13" />
+    </g>
+  </svg>
+<text class="label" x="68" y="377" font-size="15">With your agent</text>
+<text class="example" x="68" y="400" font-size="15">Turn a launch plan</text>
+<text class="example" x="68" y="420" font-size="15">into a checklist.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="436" width="39" height="39"><g transform="rotate(-7 24 24)">
+      <circle class="w" cx="23" cy="25.5" r="18" />
+      <circle class="p" cx="23" cy="23" r="18" />
+      <path class="h" d="M7 24q1 12 14 15M10 27q1 7 9 9m-6-8q1.2 3.5 4 5.4" />
+      <path class="v" d="m11 22 4-4q3.6 1.5 7.5 6.5C27 19 35 12 43 9l1.2 3Q31 21 24 34l-4 .5Q16 26 11 22Z" />
+      <path class="r" d="m22.5 26 2.5-2-2.2 4.3-3-4.6Z" />
+    </g>
+  </svg>
+<text class="label" x="68" y="452" font-size="15">While writing</text>
+<text class="example" x="68" y="475" font-size="15">Check off edits without</text>
+<text class="example" x="68" y="495" font-size="15">losing your place.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="511" width="39" height="39"><g transform="rotate(-8 24 24)">
+      <path class="w" d="M3 24C15 8 33 7 45 24q-19 26-42 0Z" />
+      <path class="p" d="M3 24q20-19 42 0Q26 45 3 24Z" />
+      <circle class="v" cx="24" cy="24" r="9.4" />
+      <circle class="i" cx="24" cy="24" r="5.6" />
+      <circle class="r" cx="27" cy="21" r="2.5" />
+      <path class="h" d="M7 24l2 2m0-4 2 3m0-4 2 2m22 2 1 1m0-4 2 3m0-2 2 1" />
+      <path class="f" d="m11 16-3-4m9 1-2-5m9 4V6m7 7 2-5m4 8 3-4M17 36l-2 4m15-4 2 4m-8-3v5" />
+    </g>
+  </svg>
+<text class="label" x="68" y="527" font-size="15">Review queue</text>
+<text class="example" x="68" y="550" font-size="15">See how many tasks</text>
+<text class="example" x="68" y="570" font-size="15">are ready for review.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="18" y="586" width="39" height="39"><g transform="rotate(-9 24 24)">
+      <path class="v" d="M5 19 21 8v9C42 14 49 37 29 42c10-8 5-18-8-13v5Z" />
+      <path class="p" d="M4 19 19 5v9c17-2 26 5 23 16-1 5-5 9-13 12 11-13 3-20-10-17v7Z" />
+      <path class="w" d="M19 25c15-4 19 5 10 17 12-9 12-24-10-22Z" />
+      <path class="h" d="m22 24 3-4m1 4 3-3m1 4 3-3m0 5 3-3m-1 6 3-3m-3 7 3-3M9 21l2-2m1 5 3-3m0 5 2-2" />
+    </g>
+  </svg>
+<text class="label" x="68" y="602" font-size="15">Closed too soon?</text>
+<text class="example" x="68" y="625" font-size="15">Reopen a finished task</text>
+<text class="example" x="68" y="645" font-size="15">from History.</text>
+</g>
+<path transform="translate(19 668)" d="M0 10L10 0M1 0H10V9" stroke="var(--accent)" stroke-width="1.7" fill="none"/>
+<text class="action" x="39" y="678" font-size="15">See To Do</text>
 </g>
 </svg>

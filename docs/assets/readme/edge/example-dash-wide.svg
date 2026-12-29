@@ -1,37 +1,165 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="750" height="436" viewBox="0 0 750 436"
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="513" viewBox="0 0 720 513"
      stroke-linecap="round" stroke-linejoin="round">
 <title>Dash — What changed today?</title>
-<desc>Ask your coding agent to build a dashboard from your data, then open it in Edge. Sales. Compare this week’s revenue by channel. New signups. Did the redesign bring in more signups? API latency. Did checkout get faster after the deploy? Server health. Spot the server running low on memory. Support queue. See how long the oldest ticket has waited. AI budget. Track API spend against your monthly limit.</desc>
+<desc>Ask your coding agent to build a dashboard from your data, then open it in Edge. Sales. Compare this week’s revenue by channel. New signups. Did the redesign bring in more signups? API latency. Did checkout get faster after the deploy? Server health. Spot the server running low on memory. Support queue. How long has the oldest ticket been open? AI budget. Track API spend against your monthly limit.</desc>
 <style>
-  text {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-  .serif,.italic {font-family:Georgia,"Times New Roman",serif}
-  .italic {font-style:italic}
-  .medium {font-weight:600}
-  .time {font-variant-numeric:tabular-nums}
-  .mono {font-family:Menlo,Consolas,monospace}
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.action,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
 </style>
 <defs>
-  <linearGradient id="night" x2=".92" y2=".64">
-    <stop stop-color="#10101f"/><stop offset="1" stop-color="#26204a"/>
-  </linearGradient>
-  <radialGradient id="dawn" cx=".84" cy="1.28" r=".8">
-    <stop stop-color="#eba196"/><stop offset=".51" stop-color="#8561ac" stop-opacity=".48"/>
-    <stop offset="1" stop-color="#5d51ab" stop-opacity="0"/>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
   </radialGradient>
-  <clipPath id="crop"><rect width="750" height="436" rx="14"/></clipPath>
 </defs>
-<g clip-path="url(#crop)">
-  <rect width="750" height="436" fill="url(#night)"/>
-  <rect width="750" height="436" fill="url(#dawn)"/>
-  <path d="M326 354h.01M77 222h.01M369 364h.01M308 292h.01M75 59h.01M611 172h.01M80 11h.01M257 183h.01M164 301h.01M386 329h.01M725 135h.01M274 266h.01M524 274h.01M642 262h.01M265 371h.01M255 389h.01M244 116h.01M509 204h.01M289 315h.01M747 327h.01M658 93h.01M396 68h.01M531 229h.01M618 140h.01M421 282h.01M608 106h.01M149 217h.01M214 238h.01M314 413h.01M73 52h.01M180 186h.01M122 117h.01M6 416h.01M342 135h.01M615 264h.01M482 108h.01M660 0h.01M581 372h.01M17 307h.01M725 35h.01M532 189h.01M433 303h.01M399 357h.01M198 192h.01M83 136h.01M701 15h.01M446 291h.01M680 146h.01M68 392h.01M203 174h.01M439 340h.01M48 209h.01M217 121h.01M505 338h.01M654 160h.01M434 182h.01M30 141h.01M133 253h.01M260 139h.01M554 413h.01M475 372h.01M667 247h.01M418 336h.01M489 37h.01M592 196h.01M749 331h.01M734 21h.01M58 375h.01M278 139h.01M226 280h.01M697 343h.01M337 84h.01M86 188h.01M708 177h.01M546 411h.01M693 338h.01M592 355h.01M234 262h.01M699 128h.01M207 389h.01" stroke="#fffaf3" stroke-width="1.1" opacity="0.35" fill="none"/>
-  <path d="M0 436L0 427.5L2 427.8L4 426.2L6 426.1L8 425.9L10 426.3L12 426.2L14 425.1L16 427.1L18 427.0L20 425.5L22 426.9L24 426.9L26 425.4L28 425.4L30 426.9L32 425.9L34 424.9L36 425.0L38 427.0L40 427.0L42 426.6L44 427.1L46 426.2L48 425.2L50 427.3L52 425.3L54 425.9L56 425.4L58 425.5L60 426.5L62 426.6L64 427.1L66 427.2L68 426.2L70 427.2L72 426.2L74 426.7L76 427.2L78 427.2L80 425.7L82 427.2L84 426.7L86 426.1L88 427.6L90 427.0L92 427.4L94 425.9L96 425.8L98 426.2L100 426.6L102 425.9L104 425.3L106 426.2L108 424.5L110 425.4L112 425.2L114 425.5L116 424.8L118 424.7L120 425.5L122 424.8L124 423.6L126 422.9L128 423.2L130 424.4L132 423.7L134 423.0L136 423.3L138 423.1L140 421.4L142 423.2L144 421.0L146 422.8L148 420.6L150 421.5L152 422.3L154 421.1L156 422.0L158 419.8L160 421.7L162 420.6L164 420.5L166 420.4L168 420.8L170 421.2L172 421.2L174 420.1L176 420.6L178 421.1L180 421.1L182 420.6L184 421.2L186 419.7L188 419.8L190 419.4L192 419.5L194 419.6L196 421.3L198 421.4L200 420.6L202 421.8L204 421.5L206 422.2L208 420.9L210 422.7L212 422.4L214 422.2L216 422.5L218 423.2L220 422.5L222 422.8L224 424.6L226 424.9L228 423.8L230 424.1L232 426.4L234 424.7L236 426.6L238 426.9L240 425.7L242 427.0L244 426.4L246 427.7L248 427.0L250 427.3L252 427.6L254 428.9L256 429.7L258 429.9L260 429.7L262 429.5L264 429.7L266 431.0L268 431.7L270 429.9L272 430.6L274 431.8L276 430.4L278 431.1L280 431.7L282 432.9L284 432.5L286 432.6L288 431.1L290 431.7L292 432.3L294 433.3L296 432.3L298 431.3L300 432.3L302 431.3L304 431.8L306 431.7L308 432.7L310 432.1L312 431.0L314 431.0L316 431.9L318 431.3L320 432.2L322 431.1L324 430.9L326 431.8L328 430.7L330 430.6L332 431.9L334 430.3L336 431.1L338 429.5L340 429.4L342 430.2L344 430.1L346 429.0L348 428.9L350 430.2L352 430.1L354 430.0L356 428.9L358 428.8L360 430.2L362 429.7L364 430.1L366 428.5L368 428.0L370 428.9L372 427.9L374 427.9L376 427.8L378 429.3L380 427.8L382 429.8L384 428.4L386 429.9L388 428.4L390 428.5L392 429.0L394 428.6L396 429.1L398 429.7L400 428.3L402 428.9L404 429.9L406 429.0L408 429.6L410 428.7L412 429.8L414 429.9L416 429.5L418 430.6L420 431.2L422 430.3L424 429.8L426 429.9L428 431.0L430 431.0L432 431.1L434 430.6L436 431.2L438 430.2L440 431.2L442 430.7L444 431.2L446 429.7L448 431.7L450 429.6L452 430.1L454 431.5L456 430.4L458 429.3L460 429.2L462 429.6L464 430.4L466 430.7L468 430.0L470 429.3L472 429.6L474 428.9L476 427.6L478 428.9L480 427.1L482 428.8L484 427.5L486 426.7L488 425.8L490 426.5L492 426.6L494 426.2L496 425.9L498 424.5L500 424.6L502 423.2L504 424.2L506 424.3L508 423.4L510 423.0L512 423.0L514 421.6L516 420.1L518 421.7L520 419.7L522 420.8L524 420.4L526 418.9L528 417.5L530 419.1L532 417.2L534 417.8L536 416.9L538 417.5L540 415.1L542 416.7L544 414.8L546 415.0L548 414.6L550 415.3L552 415.0L554 412.7L556 412.9L558 413.2L560 411.9L562 413.7L564 412.4L566 411.2L568 413.0L570 412.8L572 412.2L574 411.0L576 410.9L578 410.3L580 410.2L582 411.6L584 412.0L586 411.9L588 411.4L590 410.3L592 411.8L594 409.7L596 411.7L598 411.2L600 411.7L602 410.2L604 411.2L606 410.8L608 410.3L610 410.3L612 411.8L614 410.9L616 411.9L618 410.9L620 410.0L622 410.0L624 412.0L626 411.1L628 410.1L630 412.1L632 411.1L634 411.1L636 411.6L638 411.6L640 410.6L642 411.6L644 411.6L646 411.0L648 410.0L650 410.4L652 410.9L654 410.8L656 411.7L658 410.6L660 410.5L662 410.4L664 411.3L666 409.1L668 410.0L670 409.8L672 409.7L674 408.5L676 409.4L678 408.2L680 408.0L682 408.8L684 408.6L686 407.4L688 409.2L690 407.0L692 408.8L694 408.1L696 406.8L698 406.1L700 407.9L702 406.2L704 406.5L706 405.8L708 406.6L710 406.9L712 405.7L714 406.5L716 404.3L718 404.7L720 404.0L722 404.4L724 404.2L726 404.1L728 405.5L730 404.4L732 403.3L734 405.2L736 403.7L738 405.1L740 405.1L742 403.5L744 405.0L746 405.1L748 403.6L750 405.1V436Z" fill="#0d0d21" opacity="0.24"/><path d="M0 436L0 432.3L2 432.3L4 430.8L6 431.9L8 432.0L10 431.5L12 431.1L14 430.7L16 432.3L18 432.3L20 431.4L22 433.0L24 431.1L26 431.2L28 433.3L30 432.4L32 432.5L34 433.6L36 431.6L38 433.7L40 433.8L42 431.8L44 432.4L46 432.4L48 433.5L50 433.0L52 433.5L54 432.5L56 432.1L58 434.0L60 432.5L62 432.0L64 432.0L66 432.4L68 433.9L70 433.8L72 433.8L74 432.7L76 431.6L78 431.5L80 432.4L82 431.8L84 432.6L86 432.5L88 432.9L90 432.7L92 431.6L94 431.0L96 431.3L98 430.1L100 431.5L102 429.8L104 429.7L106 430.0L108 430.9L110 429.2L112 429.1L114 430.4L116 429.8L118 429.1L120 430.5L122 429.4L124 429.8L126 428.2L128 429.6L130 429.5L132 428.9L134 429.4L136 429.8L138 429.8L140 428.7L142 428.7L144 429.7L146 427.8L148 427.8L150 427.8L152 429.9L154 428.0L156 428.1L158 429.7L160 428.3L162 430.0L164 429.6L166 429.3L168 429.0L170 429.2L172 431.4L174 431.6L176 431.4L178 431.1L180 430.9L182 432.2L184 432.5L186 432.8L188 431.6L190 432.4L192 432.2L194 434.5L196 434.9L198 434.2L200 434.1L202 433.9L204 434.2L206 436.6L208 436.4L210 437.3L212 435.6L214 437.9L216 437.8L218 437.1L220 437.9L222 438.7L224 439.5L226 438.8L228 438.6L230 438.4L232 439.6L234 438.9L236 439.6L238 440.4L240 441.1L242 439.8L244 440.9L246 442.1L248 440.8L250 441.4L252 440.5L254 440.6L256 440.7L258 441.3L260 442.8L262 441.4L264 442.9L266 442.4L268 442.9L270 442.4L272 441.9L274 442.3L276 441.8L278 442.2L280 441.1L282 441.5L284 440.9L286 441.8L288 440.7L290 440.0L292 441.4L294 440.8L296 440.6L298 440.5L300 440.8L302 441.1L304 439.5L306 440.8L308 438.7L310 440.0L312 439.3L314 440.2L316 438.0L318 439.9L320 437.7L322 439.1L324 438.9L326 437.8L328 437.2L330 439.0L332 438.4L334 438.8L336 437.2L338 437.1L340 436.6L342 437.0L344 437.9L346 437.4L348 436.3L350 438.3L352 437.8L354 438.2L356 436.2L358 436.7L360 437.2L362 437.3L364 436.8L366 437.8L368 438.4L370 436.4L372 436.4L374 438.5L376 438.6L378 437.1L380 437.7L382 436.7L384 438.8L386 436.9L388 438.4L390 439.0L392 438.5L394 439.1L396 438.1L398 438.2L400 439.2L402 437.3L404 437.8L406 437.3L408 437.3L410 437.8L412 439.3L414 438.8L416 438.2L418 438.7L420 439.1L422 437.5L424 438.9L426 437.8L428 436.7L430 437.1L432 436.9L434 438.3L436 437.1L438 436.9L440 437.7L442 437.5L444 435.2L446 436.5L448 435.2L450 434.4L452 434.1L454 434.3L456 435.0L458 435.2L460 433.3L462 434.0L464 433.6L466 432.7L468 432.8L470 431.4L472 431.0L474 430.1L476 430.2L478 431.3L480 428.9L482 429.9L484 429.0L486 428.6L488 428.2L490 426.7L492 428.3L494 426.4L496 427.5L498 426.6L500 426.2L502 424.3L504 425.9L506 425.5L508 425.2L510 423.3L512 424.5L514 423.1L516 422.3L518 421.5L520 423.2L522 422.4L524 422.7L526 421.9L528 422.2L530 422.0L532 421.8L534 420.6L536 419.4L538 420.8L540 421.1L542 421.0L544 418.9L546 420.3L548 418.7L550 420.7L552 420.1L554 419.6L556 419.1L558 420.1L560 418.6L562 420.6L564 418.6L566 419.1L568 419.7L570 420.7L572 420.3L574 418.9L576 420.0L578 419.0L580 420.1L582 421.2L584 420.8L586 419.4L588 420.5L590 419.6L592 419.7L594 420.3L596 419.9L598 420.4L600 421.5L602 421.1L604 421.2L606 421.2L608 421.8L610 420.8L612 421.9L614 421.9L616 420.4L618 422.0L620 421.0L622 422.0L624 422.0L626 422.4L628 422.4L630 422.4L632 422.3L634 421.8L636 422.2L638 420.1L640 421.5L642 419.9L644 419.8L646 421.2L648 419.6L650 419.5L652 421.3L654 420.2L656 419.1L658 420.9L660 419.3L662 419.1L664 418.4L666 419.8L668 419.1L670 419.0L672 418.8L674 419.7L676 418.0L678 418.4L680 417.7L682 418.6L684 416.9L686 418.3L688 418.7L690 417.6L692 416.5L694 416.4L696 418.3L698 416.7L700 416.7L702 418.1L704 418.1L706 418.0L708 416.0L710 417.0L712 417.1L714 418.1L716 417.1L718 417.7L720 418.3L722 418.3L724 416.9L726 418.0L728 417.2L730 418.3L732 417.5L734 417.6L736 417.8L738 419.5L740 417.7L742 419.9L744 419.1L746 418.8L748 419.1L750 419.8V436Z" fill="#0d0d21" opacity="0.42"/><path d="M0 436L0 439.6L2 438.2L4 437.8L6 439.0L8 439.6L10 439.2L12 439.3L14 439.4L16 438.5L18 440.1L20 438.7L22 440.8L24 440.8L26 438.9L28 440.9L30 440.0L32 439.5L34 439.0L36 441.0L38 440.5L40 440.0L42 440.0L44 439.5L46 439.9L48 438.9L50 438.8L52 439.2L54 440.7L56 439.6L58 438.5L60 439.9L62 439.3L64 440.2L66 439.1L68 440.0L70 438.9L72 437.8L74 439.2L76 438.6L78 439.0L80 439.4L82 438.8L84 439.2L86 437.6L88 437.0L90 437.4L92 436.8L94 437.2L96 437.2L98 437.1L100 438.6L102 437.0L104 437.5L106 438.0L108 437.5L110 437.5L112 437.0L114 437.1L116 438.6L118 436.7L120 438.3L122 438.8L124 438.0L126 439.1L128 437.2L130 439.4L132 438.5L134 437.7L136 439.4L138 439.6L140 438.9L142 439.1L144 440.3L146 440.6L148 439.9L150 440.7L152 440.0L154 442.3L156 441.1L158 440.9L160 441.2L162 442.5L164 441.9L166 443.7L168 443.6L170 443.4L172 445.3L174 445.6L176 446.0L178 445.3L180 444.6L182 446.5L184 445.3L186 446.2L188 447.5L190 446.8L192 448.6L194 448.4L196 448.7L198 448.5L200 449.2L202 449.0L204 448.7L206 448.9L208 449.2L210 450.4L212 450.0L214 449.2L216 450.9L218 451.0L220 450.6L222 449.7L224 451.3L226 450.4L228 450.4L230 450.0L232 452.0L234 451.0L236 451.0L238 451.9L240 450.9L242 451.3L244 451.8L246 449.7L248 449.6L250 451.0L252 451.4L254 450.7L256 449.1L258 450.4L260 449.3L262 450.1L264 450.4L266 448.7L268 448.6L270 448.4L272 448.2L274 448.5L276 448.3L278 447.6L280 448.9L282 448.7L284 448.5L286 446.3L288 446.1L290 446.9L292 446.2L294 447.6L296 445.4L298 446.7L300 446.1L302 445.4L304 446.8L306 445.1L308 446.0L310 445.4L312 444.8L314 444.2L316 444.1L318 445.0L320 444.5L322 443.9L324 445.4L326 445.3L328 444.8L330 443.8L332 445.7L334 444.2L336 444.2L338 445.7L340 445.8L342 444.3L344 445.8L346 443.8L348 445.9L350 445.4L352 443.9L354 445.5L356 445.0L358 444.0L360 445.6L362 444.6L364 444.6L366 444.2L368 445.7L370 444.2L372 445.2L374 446.2L376 445.2L378 445.7L380 445.7L382 445.2L384 445.2L386 446.1L388 446.0L390 445.0L392 445.4L394 445.3L396 444.7L398 445.6L400 443.9L402 444.3L404 444.1L406 444.9L408 443.7L410 443.0L412 444.3L414 444.1L416 443.3L418 442.6L420 442.3L422 442.0L424 441.7L426 442.4L428 440.6L430 440.7L432 439.9L434 440.0L436 438.7L438 440.3L440 438.4L442 439.5L444 437.2L446 437.8L448 437.9L450 436.5L452 437.1L454 436.2L456 435.3L458 434.4L460 434.5L462 434.1L464 434.7L466 433.3L468 433.5L470 433.6L472 433.2L474 432.9L476 432.0L478 432.7L480 431.4L482 430.1L484 430.3L486 431.0L488 429.8L490 430.0L492 429.8L494 429.1L496 428.8L498 429.2L500 429.5L502 429.3L504 428.7L506 429.6L508 429.0L510 427.4L512 428.8L514 427.8L516 427.7L518 428.7L520 428.7L522 427.2L524 428.7L526 429.3L528 427.3L530 428.4L532 428.4L534 429.0L536 428.6L538 427.7L540 428.3L542 429.0L544 428.6L546 430.2L548 429.4L550 429.0L552 428.7L554 429.3L556 430.5L558 429.6L560 431.3L562 430.4L564 430.6L566 430.2L568 430.4L570 432.0L572 431.6L574 431.8L576 430.4L578 430.5L580 431.1L582 431.7L584 432.8L586 432.4L588 432.0L590 432.6L592 432.6L594 432.2L596 432.7L598 433.2L600 431.3L602 432.3L604 431.8L606 432.3L608 431.2L610 432.7L612 433.2L614 432.1L616 431.6L618 432.0L620 432.9L622 430.8L624 430.7L626 431.7L628 430.6L630 432.4L632 431.3L634 431.7L636 432.1L638 431.5L640 430.9L642 429.8L644 429.7L646 430.0L648 431.4L650 431.3L652 429.7L654 429.1L656 430.0L658 429.0L660 429.4L662 430.3L664 430.8L666 429.7L668 429.7L670 428.6L672 429.1L674 428.6L676 430.6L678 430.6L680 430.6L682 430.2L684 429.2L686 428.8L688 430.9L690 429.5L692 430.6L694 430.2L696 429.8L698 430.4L700 431.6L702 429.8L704 430.9L706 431.1L708 430.3L710 432.5L712 432.7L714 432.5L716 431.7L718 433.4L720 432.2L722 432.4L724 432.2L726 434.4L728 434.7L730 433.9L732 433.2L734 435.5L736 434.2L738 434.0L740 436.2L742 435.5L744 435.7L746 436.5L748 437.2L750 436.4V436Z" fill="#0d0d21" opacity="0.60"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 60 52" x="544" y="21" width="148" height="140"><g transform="rotate(-5 30 26)">
+      <path class="v" d="M8 39A24 24 0 1 1 52 39L49 44H12Z" />
+      <path class="p" d="M9 41A23 23 0 1 1 48 41Z" />
+      <path class="w" d="M11 31A18 18 0 0 1 46 21L41 23A13 13 0 0 0 16 31Z" />
+      <path class="v" d="M39 15L42 10Q50 16 49 31H43Q44 21 39 15Z" />
+      <path class="h" d="M15 34l-2 3m6-3-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4m6-4-3 4" />
+      <path class="f" d="M29 10v4m-8-3 2 4m-9 1 3 3m-6 4 4 1m20-9 2-4M45 24l4-1" />
+      <path class="s" d="M27 27L44 16L31 31Z" />
+      <circle class="p" cx="29" cy="29" r="3.7" />
+      <circle class="i" cx="29" cy="29" r="1.4" />
+    </g>
+  </svg>
+<path d="M33 38q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="64" y="42" font-size="15">Dash</text>
+<text class="title" x="33" y="91" font-size="38">What changed today?</text>
+<text class="intro" x="33" y="127" font-size="16.5">Ask your coding agent to build a dashboard</text>
+<text class="intro" x="33" y="151" font-size="16.5">from your data, then open it in Edge.</text>
+<path d="M33 182H687" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="207" width="43" height="43"><g transform="rotate(-4 24 24)">
+      <path d="M4 41h39" />
+      <path class="p" d="M7 41V29h7v12ZM19 41V23h7v18Z" />
+      <path class="w" d="M31 41V15h7v26Z" />
+      <path class="v" d="M14 41V29l3-3v12l-3 3ZM26 41V23l3-3v18l-3 3ZM38 41V15l3-3v26l-3 3Z" />
+      <path class="p" d="M7 29l3-3h7l-3 3ZM19 23l3-3h7l-3 3ZM31 15l3-3h7l-3 3Z" />
+      <path class="h" d="M9 39l3-3m9 3 3-3m-3-1 3-3m9 7 3-3m-3-1 3-3m-3-1 3-3m-3-1 3-3" />
+      <path class="a" d="M6 21l12-9 6 2L36 5m-7 0h7l-2 5" />
+    </g>
+  </svg>
+<text class="label" x="87" y="223" font-size="16">Sales</text>
+<text class="example" x="87" y="246" font-size="16">Compare this week’s</text>
+<text class="example" x="87" y="268" font-size="16">revenue by channel.</text>
 </g>
-<g id="copy"><text x="31" y="45" font-size="30" fill="#fffaf3" class="serif" text-anchor="start">What changed today?</text><text x="31" y="75" font-size="16" fill="#e1dbf6" class="" text-anchor="start">Ask your coding agent to build a dashboard</text><text x="31" y="97" font-size="16" fill="#e1dbf6" class="" text-anchor="start">from your data, then open it in Edge.</text><path d="M31 126H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 137) scale(.82)"><path d="M3 3V21H22M8 17V11M13 17V7M18 17V4" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="152" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Sales</text><text x="232" y="152" font-size="17" fill="#fffaf3" class="" text-anchor="start">Compare this week’s revenue by channel.</text><path d="M31 167H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 178) scale(.82)"><path d="M12 3a4 4 0 1 0 .01 0M4 21Q4 14 12 14T20 21" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="193" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">New signups</text><text x="232" y="193" font-size="17" fill="#fffaf3" class="" text-anchor="start">Did the redesign bring in more signups?</text><path d="M31 208H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 219) scale(.82)"><path d="M1 12H6L10 3L14 21L18 12H23" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="234" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">API latency</text><text x="232" y="234" font-size="17" fill="#fffaf3" class="" text-anchor="start">Did checkout get faster after the deploy?</text><path d="M31 249H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 260) scale(.82)"><path d="M3 3H21V10H3ZM3 14H21V21H3ZM6 6.5H7M6 17.5H7M17 6.5h1M17 17.5h1" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="275" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Server health</text><text x="232" y="275" font-size="17" fill="#fffaf3" class="" text-anchor="start">Spot the server running low on memory.</text><path d="M31 290H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 301) scale(.82)"><path d="M12 2a10 10 0 1 0 .01 0M12 6V12L16 15" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="316" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Support queue</text><text x="232" y="316" font-size="17" fill="#fffaf3" class="" text-anchor="start">See how long the oldest ticket has waited.</text><path d="M31 331H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 342) scale(.82)"><path d="M21 11V7H5Q1 6 5 4L17 2V6M3 5V20H21V16M22 11H16a2.5 2.5 0 1 0 0 5H22Z" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="357" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">AI budget</text><text x="232" y="357" font-size="17" fill="#fffaf3" class="" text-anchor="start">Track API spend against your monthly limit.</text><path d="M31 405l10 -10m-9 0h9v9" stroke="#ffdaa3" stroke-width="1.7" opacity="1" fill="none"/><text x="51" y="405" font-size="15" fill="#ffdaa3" class="medium" text-anchor="start">Explore Dash</text></g>
-<g clip-path="url(#crop)">
-  <g transform="translate(652 39) scale(0.71)">
-    <g fill="none" stroke="#d1c6ff" stroke-width=".65" opacity=".52"><ellipse rx="50" ry="18" transform="rotate(0) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(6) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(12) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(18) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(24) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(30) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(36) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(42) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(48) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(54) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(60) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(66) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(72) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(78) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(84) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(90) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(96) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(102) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(108) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(114) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(120) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(126) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(132) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(138) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(144) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(150) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(156) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(162) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(168) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(174) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(180) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(186) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(192) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(198) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(204) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(210) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(216) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(222) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(228) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(234) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(240) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(246) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(252) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(258) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(264) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(270) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(276) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(282) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(288) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(294) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(300) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(306) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(312) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(318) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(324) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(330) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(336) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(342) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(348) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(354) translate(58 0) rotate(42)"/></g>
-    <ellipse rx="151" ry="23" transform="rotate(-21)" fill="none" stroke="#ffdaa3" opacity=".48" stroke-width=".7"/>
-    <g fill="#ffdaa3"><circle cx="-114" cy="28" r="6.6000000000000005" opacity=".1"/><circle cx="-114" cy="28" r="3.9600000000000004" opacity=".16"/><circle cx="-114" cy="28" r="2.2"/></g><g fill="#fffaf3"><circle cx="0" cy="0" r="10.8" opacity=".1"/><circle cx="0" cy="0" r="6.48" opacity=".16"/><circle cx="0" cy="0" r="3.6"/></g>
-  </g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="207" width="43" height="43"><g transform="rotate(-5 24 24)">
+      <ellipse class="w" cx="24" cy="24" rx="19" ry="20" />
+      <ellipse class="p" cx="23" cy="23" rx="16.4" ry="17.2" />
+      <path class="h" d="M10 28l7-14m-5 16 7-15m-4 16 5-10m10 8 6-11m-4 13 5-10" />
+      <path class="v" d="M12 35Q14 29 21 27V22H26L28 27Q33 28 35 34Q24 45 12 35Z" />
+      <path class="p" d="M18 17Q18 11 24 11Q29 11 30 17L31 21H29Q29 26 24 26Q18 25 18 17Z" />
+      <path class="i" d="M18 23C12 14 22 6 28 11L30 10Q31 15 23 16Q20 16 22 21Z" />
+      <path class="f" d="M18 28l5 5 5-6M24 34v4" />
+    </g>
+  </svg>
+<text class="label" x="430" y="223" font-size="16">New signups</text>
+<text class="example" x="430" y="246" font-size="16">Did the redesign bring in</text>
+<text class="example" x="430" y="268" font-size="16">more signups?</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="295" width="43" height="43"><g transform="translate(1.44 1.44) scale(.94)">
+      <g transform="rotate(-7 24 24)">
+        <path class="w" d="M21 12V7h6v5M34 15l4-5 3 3-4 5Z" />
+        <rect class="v" x="19" y="3" width="10" height="5" rx="1.5" />
+        <circle class="w" cx="24" cy="27" r="16.5" />
+        <path class="h" d="M23 42l3-3m1 3 4-4m0 3 8-8m-1-3 2-2" />
+        <circle class="p" cx="23.5" cy="26.4" r="13.1" />
+        <path class="f" d="M23.5 15v2M15 18l1.5 1.5M32 18l-1.5 1.5M23.5 35.5v2" />
+      </g>
+      <path class="a" d="M4 28h13l3-5 4 10.5 3.5-13L31 28h13" />
+    </g>
+  </svg>
+<text class="label" x="87" y="311" font-size="16">API latency</text>
+<text class="example" x="87" y="334" font-size="16">Did checkout get faster</text>
+<text class="example" x="87" y="356" font-size="16">after the deploy?</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="295" width="43" height="43"><g transform="rotate(-6 24 24)">
+      <path class="w" d="M6 28l8-6h27q2 0 2 2v10l-6 5H7Z" />
+      <path class="h" d="M37 31l5-5m-5 9 5-5m-4 8 4-4" />
+      <rect class="p" x="4" y="28" width="34" height="12" rx="2.5" />
+      <path class="w" d="M6 12l8-6h27q2 0 2 2v10l-6 5H7Z" />
+      <path class="f" d="M37 13l5-5" />
+      <path class="h" d="M37 16l5-5m-5 9 5-5m-4 8 4-4M12 10l3-2m2 2 3-2m2 2 3-2" />
+      <rect class="p" x="4" y="12" width="34" height="12" rx="2.5" />
+      <path d="M9 16v4m4-4v4m4-4v4M9 32v4m4-4v4m4-4v4" />
+      <circle class="v" cx="31" cy="18" r="2.5" />
+      <circle class="v" cx="31" cy="34" r="2.5" />
+    </g>
+  </svg>
+<text class="label" x="430" y="311" font-size="16">Server health</text>
+<text class="example" x="430" y="334" font-size="16">Spot the server running</text>
+<text class="example" x="430" y="356" font-size="16">low on memory.</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="383" width="43" height="43"><g transform="rotate(14 24 25)">
+      <circle class="p" cx="24" cy="6" r="3.5" />
+      <path class="v" d="M21 8h6v5h-6Z" />
+      <circle class="w" cx="24" cy="27" r="17" />
+      <circle class="p" cx="22.8" cy="26" r="14.4" />
+      <path class="h" d="M26 37l1-1m1 0 2-2m1-1 2-2m-1-1 1-1" />
+      <path class="f" d="M23 14v2m0 20v2M11 26h2m20 0h2M16 18l.5 1m13.5 14 .8 1M30 18l-.9 1M16 34l1-1" />
+      <path d="m16 22 7 4 5-8" />
+      <circle class="s" cx="23" cy="26" r="2.3" />
+    </g>
+  </svg>
+<text class="label" x="87" y="399" font-size="16">Support queue</text>
+<text class="example" x="87" y="422" font-size="16">How long has the oldest</text>
+<text class="example" x="87" y="444" font-size="16">ticket been open?</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="383" width="43" height="43"><g transform="translate(1.44 1.44) scale(.94)">
+      <g transform="rotate(-7 24 24)">
+        <path class="v" d="M5 15q0-3 4-4l25-3q4 0 4 3v22H5Z" />
+        <path class="p" d="M10 18L31 3l9 14-17 8Z" />
+        <path class="h" d="M19 17l11-10 4 6" />
+        <path class="w" d="M10 18l29-7 2 9Z" />
+        <path class="p" d="M5 14Q5 18 10 18H39Q42 18 42 21V38Q42 41 39 41H10Q5 41 5 36Z" />
+        <path class="f" stroke-dasharray="2 3" d="M10 21h29v17H10Q8 38 8 35V22" />
+        <path class="h" d="M9 32l4-4m-4 8 8-8m-4 8 7-7m-3 7 4-4m0 4 2-2" />
+        <path class="w" d="M43 24H33a5 5 0 0 0 0 10h10q1 0 1-1v-8q0-1-1-1Z" />
+        <circle class="v" cx="33.5" cy="29" r="2.2" />
+      </g>
+    </g>
+  </svg>
+<text class="label" x="430" y="399" font-size="16">AI budget</text>
+<text class="example" x="430" y="422" font-size="16">Track API spend against</text>
+<text class="example" x="430" y="444" font-size="16">your monthly limit.</text>
+</g>
+<path transform="translate(33 473)" d="M0 10L10 0M1 0H10V9" stroke="var(--accent)" stroke-width="1.7" fill="none"/>
+<text class="action" x="53" y="483" font-size="15">Explore Dash</text>
 </g>
 </svg>

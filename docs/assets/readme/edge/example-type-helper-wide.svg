@@ -1,37 +1,147 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="750" height="436" viewBox="0 0 750 436"
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="513" viewBox="0 0 720 513"
      stroke-linecap="round" stroke-linejoin="round">
 <title>Type Helper — The next word matters.</title>
 <desc>Fix English and Russian typos on your Mac. Choose spelling, punctuation or layout fixes. In context. I need thi money → I need the money Same typo. I need thi one → I need this one Two typos. I cnat beleive it → I can’t believe it Extra space. see you tom orrow → see you tomorrow Punctuation. Hello ,Whytap → Hello, Whytap Wrong layout. ghbdtn → привет</desc>
 <style>
-  text {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-  .serif,.italic {font-family:Georgia,"Times New Roman",serif}
-  .italic {font-style:italic}
-  .medium {font-weight:600}
-  .time {font-variant-numeric:tabular-nums}
-  .mono {font-family:Menlo,Consolas,monospace}
+  :root {
+    --paper:#fdfbf7; --edge:#e4dbce; --text:#241a35; --copy:#524b5e;
+    --accent:#644096; --pen:#785497; --ink:#322348; --page:#fffdf7;
+    --wash:#e6d9fa; --violet:#9975ce; --spot:#7748b1; --hatch:#7954a4;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#211e2b; --edge:#473d52; --text:#fffaf0; --copy:#e2dbe8;
+      --accent:#d4b6ff; --pen:#ceaff4; --ink:#f0e7ff; --page:#272032;
+      --wash:#4a3860; --violet:#9979cd; --spot:#d5acff; --hatch:#c9a8ee;
+    }
+  }
+  text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; fill:var(--text) }
+  .title,.quote { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.025em }
+  .quote { font-style:italic }
+  .intro { fill:var(--copy) }
+  .label,.action,.result { font-weight:600; fill:var(--accent) }
+  .mark { fill:none; stroke:var(--ink); stroke-width:1.8 }
+  .hero { color:var(--pen); stroke-width:1.33 }
+  .p { fill:var(--page) }
+  .w { fill:var(--wash) }
+  .v { fill:var(--violet) }
+  .i { fill:var(--ink); stroke:none }
+  .a { stroke:var(--spot); stroke-width:2; fill:none }
+  .h { stroke:var(--hatch); stroke-width:.95; fill:none }
+  .f { stroke:var(--ink); stroke-width:1.2; fill:none }
+  .s { fill:var(--spot); stroke:none }
+  .r { fill:var(--page); stroke:none }
 </style>
 <defs>
-  <linearGradient id="night" x2=".92" y2=".64">
-    <stop stop-color="#10101f"/><stop offset="1" stop-color="#26204a"/>
-  </linearGradient>
-  <radialGradient id="dawn" cx=".84" cy="1.28" r=".8">
-    <stop stop-color="#eba196"/><stop offset=".51" stop-color="#8561ac" stop-opacity=".48"/>
-    <stop offset="1" stop-color="#5d51ab" stop-opacity="0"/>
+  <radialGradient id="tint" cx=".92" cy=".01" r=".5">
+    <stop stop-color="var(--pen)" stop-opacity=".1"/>
+    <stop offset="1" stop-color="var(--pen)" stop-opacity="0"/>
   </radialGradient>
-  <clipPath id="crop"><rect width="750" height="436" rx="14"/></clipPath>
 </defs>
-<g clip-path="url(#crop)">
-  <rect width="750" height="436" fill="url(#night)"/>
-  <rect width="750" height="436" fill="url(#dawn)"/>
-  <path d="M579 156h.01M370 109h.01M745 403h.01M535 174h.01M542 362h.01M692 385h.01M401 406h.01M15 334h.01M510 160h.01M203 345h.01M377 127h.01M130 353h.01M53 124h.01M738 261h.01M400 375h.01M264 52h.01M377 65h.01M166 234h.01M114 416h.01M676 398h.01M612 262h.01M259 412h.01M631 268h.01M446 137h.01M495 248h.01M422 11h.01M194 13h.01M56 45h.01M729 304h.01M649 133h.01M488 201h.01M236 49h.01M684 379h.01M525 96h.01M731 424h.01M240 121h.01M276 175h.01M542 302h.01M342 213h.01M699 202h.01M659 348h.01M706 15h.01M372 325h.01M113 125h.01M76 272h.01M165 153h.01M696 417h.01M271 74h.01M627 267h.01M383 150h.01M478 388h.01M297 2h.01M34 141h.01M379 32h.01M620 268h.01M226 267h.01M744 145h.01M461 95h.01M600 179h.01M165 151h.01M449 226h.01M47 173h.01M469 74h.01M111 182h.01M181 156h.01M41 79h.01M150 81h.01M520 17h.01M282 92h.01M123 301h.01M94 40h.01M632 224h.01M429 162h.01M740 225h.01M722 256h.01M37 29h.01M224 296h.01M225 213h.01M548 422h.01M570 206h.01" stroke="#fffaf3" stroke-width="1.1" opacity="0.35" fill="none"/>
-  <path d="M0 436L0 426.5L2 427.8L4 426.2L6 426.1L8 426.9L10 426.8L12 425.2L14 426.6L16 427.1L18 426.0L20 426.0L22 425.4L24 426.9L26 425.9L28 425.9L30 426.4L32 426.4L34 426.9L36 425.5L38 426.0L40 425.5L42 425.1L44 426.6L46 427.2L48 425.2L50 427.3L52 426.3L54 426.9L56 425.4L58 426.0L60 426.5L62 425.6L64 427.1L66 426.2L68 427.2L70 426.7L72 427.2L74 427.7L76 427.7L78 425.7L80 426.2L82 427.7L84 426.2L86 427.1L88 425.6L90 427.5L92 426.9L94 426.4L96 425.8L98 425.7L100 425.1L102 424.9L104 426.8L106 425.2L108 425.0L110 424.4L112 424.7L114 425.5L116 424.8L118 424.2L120 424.5L122 424.3L124 424.6L126 424.9L128 424.2L130 422.4L132 423.2L134 423.0L136 422.3L138 422.6L140 421.4L142 422.2L144 422.5L146 421.8L148 422.1L150 420.5L152 421.8L154 421.6L156 420.0L158 419.8L160 419.7L162 420.1L164 420.0L166 420.4L168 419.8L170 419.7L172 419.2L174 419.6L176 419.1L178 420.1L180 420.1L182 420.1L184 420.2L186 419.7L188 419.8L190 420.9L192 419.5L194 421.1L196 420.3L198 420.4L200 422.1L202 422.3L204 420.5L206 422.2L208 420.9L210 421.7L212 422.9L214 423.2L216 423.0L218 422.2L220 423.5L222 423.3L224 424.6L226 423.9L228 425.8L230 426.1L232 425.4L234 426.7L236 427.1L238 426.4L240 426.2L242 426.5L244 426.9L246 427.7L248 427.0L250 427.3L252 429.1L254 429.4L256 428.2L258 430.4L260 430.7L262 429.5L264 431.2L266 431.5L268 430.2L270 430.9L272 431.1L274 430.3L276 430.4L278 430.6L280 431.2L282 430.9L284 433.0L286 432.1L288 431.1L290 431.7L292 432.3L294 431.3L296 432.3L298 431.3L300 431.3L302 433.3L304 433.3L306 433.2L308 433.2L310 431.6L312 431.5L314 432.5L316 431.9L318 432.3L320 432.2L322 432.6L324 430.9L326 431.3L328 430.7L330 432.1L332 431.4L334 431.3L336 430.1L338 429.5L340 429.9L342 430.2L344 430.1L346 429.0L348 428.9L350 430.7L352 430.6L354 429.5L356 428.4L358 430.3L360 428.7L362 430.2L364 430.1L366 429.0L368 430.0L370 429.4L372 427.9L374 429.4L376 429.8L378 427.8L380 429.8L382 427.8L384 429.9L386 428.4L388 429.4L390 429.0L392 428.5L394 430.1L396 429.6L398 429.2L400 430.3L402 428.4L404 430.4L406 430.0L408 429.1L410 429.2L412 430.3L414 428.9L416 429.0L418 431.1L420 430.2L422 430.3L424 429.8L426 429.9L428 430.0L430 430.5L432 429.6L434 430.6L436 429.7L438 431.7L440 430.2L442 431.7L444 430.7L446 430.7L448 430.7L450 430.6L452 430.1L454 430.0L456 431.4L458 431.3L460 429.2L462 429.1L464 430.9L466 430.2L468 428.5L470 430.3L472 429.6L474 429.9L476 427.6L478 428.4L480 428.6L482 428.8L484 428.5L486 426.7L488 427.3L490 427.5L492 426.1L494 424.7L496 426.4L498 425.5L500 425.6L502 423.2L504 424.7L506 422.8L508 423.9L510 421.5L512 421.5L514 420.6L516 421.6L518 420.7L520 419.7L522 420.3L524 418.9L526 418.9L528 417.5L530 418.1L532 418.2L534 416.8L536 416.9L538 417.0L540 415.1L542 415.2L544 414.8L546 416.0L548 413.6L550 414.8L552 415.0L554 413.7L556 414.4L558 413.2L560 412.4L562 413.7L564 413.4L566 411.7L568 411.5L570 412.3L572 412.7L574 411.5L576 411.9L578 410.8L580 412.2L582 410.1L584 412.0L586 410.4L588 410.4L590 411.8L592 411.3L594 409.7L596 410.2L598 410.2L600 409.7L602 409.7L604 410.2L606 409.8L608 410.3L610 411.8L612 410.3L614 411.4L616 411.9L618 410.4L620 412.0L622 411.0L624 411.0L626 411.6L628 411.1L630 411.1L632 412.1L634 412.1L636 412.1L638 411.6L640 412.1L642 411.1L644 411.6L646 411.5L648 410.0L650 411.4L652 411.4L654 410.8L656 411.2L658 409.6L660 411.5L662 410.4L664 409.8L666 411.1L668 409.0L670 409.8L672 409.2L674 410.5L676 408.4L678 408.7L680 409.5L682 409.8L684 409.6L686 407.9L688 408.2L690 407.0L692 408.8L694 407.1L696 407.8L698 407.6L700 406.9L702 407.7L704 407.0L706 406.8L708 407.1L710 405.9L712 405.2L714 406.0L716 404.8L718 404.2L720 406.0L722 404.9L724 405.7L726 404.6L728 405.0L730 403.4L732 404.8L734 405.2L736 404.7L738 405.1L740 404.6L742 404.0L744 403.0L746 405.1L748 403.6L750 405.1V436Z" fill="#0d0d21" opacity="0.24"/><path d="M0 436L0 430.3L2 430.8L4 431.8L6 430.4L8 431.5L10 431.0L12 432.1L14 431.2L16 430.8L18 431.3L20 430.9L22 431.5L24 431.1L26 431.2L28 432.3L30 432.4L32 432.0L34 431.6L36 433.1L38 433.2L40 431.8L42 431.8L44 433.9L46 432.4L48 433.0L50 432.0L52 434.0L54 433.0L56 432.1L58 432.5L60 433.5L62 432.5L64 434.0L66 432.4L68 432.4L70 433.3L72 431.8L74 433.7L76 433.1L78 433.5L80 431.9L82 431.3L84 432.1L86 432.0L88 431.9L90 432.7L92 431.1L94 432.0L96 430.3L98 432.1L100 430.0L102 431.8L104 430.7L106 430.5L108 430.9L110 430.2L112 430.1L114 429.9L116 429.3L118 430.1L120 430.0L122 429.9L124 429.3L126 428.7L128 428.6L130 429.0L132 428.4L134 428.4L136 428.8L138 429.8L140 428.2L142 428.7L144 429.2L146 429.3L148 427.8L150 427.8L152 429.9L154 429.0L156 430.1L158 428.2L160 428.8L162 429.0L164 429.1L166 430.3L168 430.0L170 430.7L172 429.9L174 430.1L176 430.9L178 430.6L180 431.4L182 430.7L184 431.5L186 433.3L188 433.1L190 432.9L192 433.2L194 433.5L196 433.9L198 434.2L200 435.1L202 433.9L204 434.7L206 436.6L208 435.4L210 435.8L212 436.6L214 436.9L216 436.3L218 436.6L220 436.9L222 438.2L224 438.0L226 437.8L228 439.6L230 440.4L232 439.1L234 439.9L236 440.6L238 439.9L240 441.6L242 441.3L244 441.9L246 441.1L248 440.3L250 441.9L252 441.5L254 441.6L256 441.7L258 442.8L260 441.3L262 441.9L264 442.9L266 441.4L268 442.4L270 440.9L272 441.4L274 442.3L276 440.8L278 442.2L280 440.6L282 442.5L284 442.4L286 440.8L288 441.2L290 440.0L292 439.9L294 441.8L296 441.1L298 440.5L300 439.8L302 440.6L304 440.5L306 438.8L308 439.7L310 440.0L312 439.3L314 438.7L316 440.0L318 439.9L320 437.7L322 438.6L324 437.4L326 438.3L328 437.2L330 437.5L332 437.9L334 437.3L336 438.7L338 438.6L340 438.1L342 437.0L344 436.4L346 437.9L348 437.8L350 437.3L352 436.8L354 436.2L356 436.2L358 438.2L360 438.2L362 438.3L364 436.8L366 438.3L368 438.4L370 437.9L372 436.4L374 436.5L376 437.6L378 438.6L380 438.2L382 436.7L384 436.8L386 438.4L388 437.9L390 439.0L392 438.5L394 438.1L396 438.1L398 438.2L400 438.7L402 439.3L404 438.3L406 438.8L408 437.8L410 437.8L412 437.3L414 439.3L416 437.2L418 438.7L420 438.6L422 437.0L424 438.4L426 438.8L428 437.2L430 437.1L432 437.4L434 436.8L436 436.1L438 437.9L440 437.7L442 437.5L444 436.7L446 437.0L448 436.2L450 434.9L452 434.1L454 435.8L456 434.5L458 434.2L460 433.3L462 433.0L464 433.1L466 432.7L468 431.8L470 432.4L472 431.5L474 431.6L476 430.2L478 431.3L480 429.9L482 429.9L484 428.5L486 427.6L488 427.2L490 428.2L492 427.3L494 426.9L496 426.5L498 425.6L500 426.2L502 424.8L504 424.9L506 425.0L508 425.2L510 423.3L512 424.0L514 422.1L516 423.3L518 423.0L520 421.2L522 422.4L524 421.7L526 421.9L528 421.7L530 421.0L532 421.3L534 419.6L536 420.4L538 420.8L540 419.6L542 419.0L544 420.4L546 418.8L548 420.2L550 420.7L552 419.6L554 420.6L556 418.6L558 419.6L560 419.6L562 420.6L564 419.6L566 420.6L568 419.2L570 420.7L572 420.8L574 420.4L576 419.0L578 419.0L580 419.6L582 419.7L584 419.3L586 420.4L588 421.0L590 421.1L592 421.7L594 420.8L596 421.9L598 419.9L600 420.0L602 420.6L604 422.2L606 421.2L608 420.8L610 421.8L612 422.4L614 422.4L616 422.4L618 422.0L620 420.5L622 422.5L624 421.0L626 420.4L628 421.4L630 421.4L632 420.3L634 420.3L636 421.2L638 421.6L640 421.0L642 421.9L644 420.3L646 421.2L648 421.1L650 420.0L652 421.3L654 421.2L656 419.1L658 419.4L660 420.3L662 420.1L664 418.4L666 418.3L668 418.1L670 419.0L672 418.8L674 417.7L676 419.0L678 417.9L680 418.7L682 418.6L684 417.9L686 417.3L688 417.7L690 418.1L692 417.5L694 418.4L696 417.3L698 416.2L700 417.2L702 416.1L704 416.1L706 418.0L708 416.0L710 416.0L712 416.1L714 417.6L716 417.6L718 416.7L720 417.3L722 416.8L724 417.4L726 417.5L728 418.7L730 418.8L732 418.5L734 417.6L736 418.3L738 418.0L740 417.7L742 419.4L744 419.6L746 419.8L748 419.6L750 419.3V436Z" fill="#0d0d21" opacity="0.42"/><path d="M0 436L0 439.1L2 439.2L4 439.8L6 439.0L8 439.1L10 439.7L12 439.8L14 438.9L16 439.5L18 438.6L20 439.2L22 440.8L24 440.3L26 440.4L28 439.9L30 439.5L32 440.0L34 441.0L36 441.0L38 439.5L40 439.0L42 441.0L44 440.0L46 439.4L48 439.4L50 440.3L52 438.7L54 439.2L56 440.6L58 439.0L60 439.4L62 439.8L64 440.2L66 438.6L68 439.0L70 437.9L72 437.8L74 437.7L76 438.1L78 439.5L80 438.9L82 437.3L84 438.7L86 437.1L88 439.0L90 438.4L92 437.8L94 436.7L96 436.7L98 437.1L100 437.6L102 438.5L104 437.0L106 436.5L108 438.0L110 438.0L112 438.5L114 437.6L116 437.6L118 438.2L120 438.8L122 437.3L124 439.0L126 437.6L128 437.7L130 437.9L132 439.0L134 438.2L136 438.9L138 438.1L140 439.4L142 440.1L144 439.3L146 439.1L148 440.4L150 440.2L152 441.5L154 441.8L156 442.1L158 442.9L160 441.2L162 441.5L164 442.4L166 443.2L168 444.6L170 444.4L172 443.3L174 444.1L176 445.5L178 444.8L180 444.6L182 445.5L184 447.3L186 445.7L188 446.5L190 448.3L192 448.6L194 447.4L196 448.2L198 449.0L200 449.7L202 449.5L204 450.2L206 450.4L208 448.7L210 449.9L212 451.0L214 450.7L216 450.4L218 450.5L220 450.6L222 450.2L224 449.8L226 450.4L228 450.4L230 452.0L232 451.0L234 450.0L236 451.0L238 449.9L240 451.9L242 449.8L244 450.8L246 449.7L248 451.1L250 450.0L252 451.4L254 449.2L256 449.1L258 450.4L260 450.3L262 449.6L264 450.4L266 448.7L268 449.6L270 449.4L272 447.7L274 448.5L276 449.3L278 448.6L280 447.4L282 447.7L284 446.5L286 446.3L288 448.1L290 446.9L292 447.2L294 447.1L296 445.4L298 445.2L300 445.6L302 445.4L304 444.8L306 445.1L308 446.5L310 444.9L312 446.3L314 445.7L316 445.1L318 445.5L320 445.0L322 445.9L324 444.4L326 445.3L328 445.3L330 445.8L332 445.2L334 445.7L336 445.2L338 445.2L340 444.8L342 444.3L344 445.8L346 444.8L348 444.9L350 445.9L352 444.4L354 444.5L356 445.5L358 445.0L360 444.6L362 445.6L364 446.1L366 445.2L368 445.7L370 444.7L372 444.7L374 446.2L376 445.2L378 445.7L380 446.2L382 446.2L384 444.2L386 444.1L388 444.0L390 445.0L392 444.4L394 444.8L396 445.2L398 444.1L400 443.9L402 443.8L404 445.1L406 444.9L408 442.7L410 444.0L412 443.3L414 442.1L416 442.8L418 441.6L420 442.3L422 442.5L424 441.7L426 442.4L428 440.1L430 439.7L432 439.9L434 440.0L436 439.7L438 439.8L440 439.4L442 438.5L444 439.2L446 438.3L448 438.4L450 436.5L452 437.1L454 437.2L456 436.3L458 434.4L460 435.0L462 435.6L464 435.2L466 432.8L468 434.0L470 434.1L472 432.2L474 433.4L476 432.0L478 432.7L480 430.9L482 430.1L484 431.3L486 431.5L488 430.8L490 430.5L492 430.8L494 428.6L496 429.8L498 428.2L500 428.0L502 429.8L504 427.7L506 429.6L508 429.5L510 429.4L512 428.3L514 429.3L516 427.7L518 427.7L520 428.7L522 427.7L524 427.7L526 429.3L528 427.3L530 428.9L532 428.9L534 429.5L536 427.6L538 428.2L540 429.3L542 428.0L544 428.6L546 428.7L548 428.4L550 429.5L552 430.7L554 429.8L556 430.0L558 430.1L560 430.3L562 430.4L564 431.6L566 430.2L568 429.9L570 430.0L572 431.1L574 430.3L576 431.9L578 431.0L580 432.1L582 431.2L584 430.8L586 430.9L588 433.0L590 431.6L592 431.1L594 432.2L596 431.2L598 433.2L600 431.8L602 433.3L604 432.8L606 431.8L608 431.7L610 433.2L612 431.2L614 432.6L616 431.1L618 433.0L620 430.9L622 430.8L624 430.7L626 432.7L628 431.6L630 431.4L632 432.3L634 430.2L636 431.1L638 431.5L640 431.9L642 429.8L644 430.2L646 431.5L648 430.4L650 429.3L652 430.2L654 430.6L656 429.5L658 429.0L660 429.4L662 429.8L664 429.8L666 429.2L668 429.7L670 430.6L672 430.6L674 428.6L676 429.1L678 430.6L680 430.6L682 428.7L684 429.7L686 429.3L688 429.9L690 430.0L692 429.6L694 429.7L696 429.8L698 431.4L700 431.6L702 431.3L704 430.9L706 432.1L708 432.3L710 431.5L712 431.2L714 433.0L716 433.2L718 432.4L720 433.2L722 431.9L724 433.7L726 434.4L728 433.2L730 433.9L732 435.2L734 434.0L736 434.7L738 435.5L740 435.7L742 435.5L744 434.7L746 435.0L748 437.2L750 436.9V436Z" fill="#0d0d21" opacity="0.60"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="var(--paper)"/>
+<rect x=".5" y=".5" width="719" height="512" rx="16" fill="url(#tint)" stroke="var(--edge)"/>
+<g id="copy">
+<svg xmlns="http://www.w3.org/2000/svg" class="hero mark" viewBox="0 0 60 52" x="544" y="21" width="148" height="140"><g transform="rotate(-12 20 21)">
+      <path class="v" d="M6 12H30L33 31Q33 36 29 36H8Q3 36 4 31Z" />
+      <rect class="p" x="6" y="8" width="25" height="23" rx="4" />
+      <path class="s" d="M10 26H14L13 25L14 22H20L21 25L20 26H27L25 25L19 12H17L11 25ZM15 20L17 15L19.3 20Z" fill-rule="evenodd" />
+      <path class="h" d="M8 34l2-2m1 3 3-3m0 3 3-3m0 3 3-3m0 3 3-3" />
+    </g>
+    <g transform="rotate(8 39 30)">
+      <path class="w" d="M29 21H52L56 41Q56 45 51 45H29Q24 45 25 41Z" />
+      <rect class="p" x="27" y="16" width="27" height="24" rx="4" />
+      <path class="v" d="M32 27L38 32L49 21L50 24L38 36L30 29Z" />
+      <path class="h" d="M29 44l3-3m0 3 3-3m0 3 3-3m0 3 3-3m0 3 3-3m0 3 3-3m0 3 3-3" />
+    </g>
+    <path class="a" d="M38 12l3-5m2 6 6-3" />
+  </svg>
+<path d="M33 38q13-3 23-1q-14 2-23 1" fill="var(--accent)"/>
+<text class="label" x="64" y="42" font-size="15">Type Helper  ·  beta</text>
+<text class="title" x="33" y="91" font-size="38">The next word matters.</text>
+<text class="intro" x="33" y="127" font-size="16.5">Fix English and Russian typos on your Mac.</text>
+<text class="intro" x="33" y="151" font-size="16.5">Choose spelling, punctuation or layout fixes.</text>
+<path d="M33 182H687" stroke="var(--pen)" stroke-opacity=".26"/>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="207" width="43" height="43"><g transform="rotate(6 24 24)">
+      <path class="w" d="M8 5H40L43 9V39L39 43H8L5 39V9Z" />
+      <rect class="p" x="5" y="5" width="34" height="34" rx="3" />
+      <path class="h" d="M10 42l3-2m2 2 3-2m2 2 3-2m2 2 3-2m2 2 3-2m2 2 3-2M40 15l2-4m-2 9 2-4m-2 9 2-4m-2 9 2-4m-2 9 2-4" />
+      <path class="s" d="M11 11H33L34 18H32Q31 13 25 13V29Q25 31 29 31V33H15V31Q19 31 19 29V13Q13 13 12 18H10Z" />
+      <path class="f" d="M12 11H32M19 14V29M16 33H28" />
+    </g>
+  </svg>
+<text class="label" x="87" y="223" font-size="16">In context</text>
+<text class="example" x="87" y="246" font-size="16">I need thi money</text>
+<text class="result" x="87" y="268" font-size="16">→ I need the money</text>
 </g>
-<g id="copy"><text x="31" y="45" font-size="30" fill="#fffaf3" class="serif" text-anchor="start">The next word matters.</text><text x="31" y="75" font-size="16" fill="#e1dbf6" class="" text-anchor="start">Fix English and Russian typos on your Mac.</text><text x="31" y="97" font-size="16" fill="#e1dbf6" class="" text-anchor="start">Choose spelling, punctuation or layout fixes.</text><path d="M31 126H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 137) scale(.82)"><path d="M4 8V4H20V8M12 4V20M8 20H16" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="152" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">In context</text><text x="232" y="152" font-size="17" fill="#fffaf3" class="" text-anchor="start">I need thi money → <tspan fill="#ffdaa3">I need the money</tspan></text><path d="M31 167H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 178) scale(.82)"><path d="M4 9Q5 4 12 4H20L17 1M20 4L17 7 M20 15Q19 20 12 20H4L7 17M4 20l3 3" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="193" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Same typo</text><text x="232" y="193" font-size="17" fill="#fffaf3" class="" text-anchor="start">I need thi one → <tspan fill="#ffdaa3">I need this one</tspan></text><path d="M31 208H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 219) scale(.82)"><path d="M4 15L16 3Q17 2 18 3L21 6Q22 7 21 8L9 20L3 21Z M14 5L19 10 M4 15L9 20M14 21H21" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="234" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Two typos</text><text x="232" y="234" font-size="17" fill="#fffaf3" class="" text-anchor="start">I cnat beleive it → <tspan fill="#ffdaa3">I can’t believe it</tspan></text><path d="M31 249H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 260) scale(.82)"><path d="M3 5V19M21 5V19 M2 12H9L6 9M9 12L6 15M22 12H15L18 9M15 12L18 15" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="275" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Extra space</text><text x="232" y="275" font-size="17" fill="#fffaf3" class="" text-anchor="start">see you tom orrow → <tspan fill="#ffdaa3">see you tomorrow</tspan></text><path d="M31 290H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 301) scale(.82)"><path d="M5 11a3.5 3.5 0 1 1 7 0Q12 18 5 21Q9 17 8 14Q5 14 5 11M17 7h.5M17 13h.5" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="316" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Punctuation</text><text x="232" y="316" font-size="17" fill="#fffaf3" class="" text-anchor="start">Hello ,Whytap → <tspan fill="#ffdaa3">Hello, Whytap</tspan></text><path d="M31 331H719" stroke="#d1c6ff" stroke-width="0.8" opacity="0.19" fill="none"/><g transform="translate(31 342) scale(.82)"><path d="M2 5H22V19H2Z M6 9h.3M10 9h.3M14 9h.3M18 9h.3M6 12h.3M10 12h.3M14 12h.3M18 12h.3M8 15H16" stroke="#ffdaa3" stroke-width="1.65" opacity="1" fill="none"/></g><text x="63" y="357" font-size="16" fill="#d1c6ff" class="medium" text-anchor="start">Wrong layout</text><text x="232" y="357" font-size="17" fill="#fffaf3" class="" text-anchor="start">ghbdtn → <tspan fill="#ffdaa3">привет</tspan></text><path d="M31 405l10 -10m-9 0h9v9" stroke="#ffdaa3" stroke-width="1.7" opacity="1" fill="none"/><text x="51" y="405" font-size="15" fill="#ffdaa3" class="medium" text-anchor="start">See typing corrections</text></g>
-<g clip-path="url(#crop)">
-  <g transform="translate(652 39) scale(0.71)">
-    <g fill="none" stroke="#d1c6ff" stroke-width=".65" opacity=".52"><ellipse rx="50" ry="18" transform="rotate(0) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(6) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(12) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(18) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(24) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(30) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(36) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(42) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(48) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(54) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(60) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(66) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(72) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(78) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(84) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(90) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(96) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(102) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(108) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(114) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(120) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(126) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(132) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(138) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(144) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(150) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(156) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(162) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(168) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(174) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(180) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(186) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(192) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(198) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(204) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(210) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(216) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(222) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(228) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(234) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(240) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(246) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(252) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(258) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(264) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(270) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(276) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(282) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(288) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(294) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(300) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(306) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(312) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(318) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(324) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(330) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(336) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(342) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(348) translate(58 0) rotate(42)"/><ellipse rx="50" ry="18" transform="rotate(354) translate(58 0) rotate(42)"/></g>
-    <ellipse rx="151" ry="23" transform="rotate(-21)" fill="none" stroke="#ffdaa3" opacity=".48" stroke-width=".7"/>
-    <g fill="#ffdaa3"><circle cx="-114" cy="28" r="6.6000000000000005" opacity=".1"/><circle cx="-114" cy="28" r="3.9600000000000004" opacity=".16"/><circle cx="-114" cy="28" r="2.2"/></g><g fill="#fffaf3"><circle cx="0" cy="0" r="10.8" opacity=".1"/><circle cx="0" cy="0" r="6.48" opacity=".16"/><circle cx="0" cy="0" r="3.6"/></g>
-  </g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="207" width="43" height="43"><g transform="translate(24 24) rotate(-11) scale(.94) translate(-24 -25)">
+      <path class="v" d="M30 6v6C14 5 4 16 6 26h3q4-12 21-6v5l14-8-2-3Z" />
+      <path class="p" d="M29 4v6C15 5 3 13 6 26c2-8 11-13 23-8v5l13-9Z" />
+      <path class="h" d="M12 15l3-4m0 4 5-5m-1 5 5-5m-1 6 4-5m0 6 3-4" />
+      <path class="v" d="M19 26v6c13 4 21 0 23-9 5 15-8 21-23 18v5L6 36l-1-3Z" />
+      <path class="w" d="M18 24v6c13 5 22 0 24-8q3 21-24 16v6L5 34Z" />
+      <path class="h" d="m19 36 4-4m0 5 5-5m-1 5 5-5m0 4 4-5" />
+    </g>
+  </svg>
+<text class="label" x="430" y="223" font-size="16">Same typo</text>
+<text class="example" x="430" y="246" font-size="16">I need thi one</text>
+<text class="result" x="430" y="268" font-size="16">→ I need this one</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="295" width="43" height="43"><path class="a" d="M4 42Q21 37 37 41T31 43" />
+    <path class="p" d="M6 38L11 27L33 5Q35 3 38 5L42 9Q44 11 42 13L19 35Z" />
+    <path class="w" d="M19 35L6 38L10 28Q12 31 14 30Q15 33 17 32Z" />
+    <path class="v" d="M33 6L42 13L37 18L29 10Z" />
+    <path class="w" d="M14 30L32 12L37 17L19 35L17 32L15 33Z" />
+    <path class="f" d="M17 32L34 15M27 12l8 8M10 28l4 2" />
+    <path class="h" d="M20 29l3-1m0-2 3-1m0-2 3-1m0-2 3-1M12 33l3 2" />
+    <path class="i" d="M6 38l2-6 4 4Z" />
+  </svg>
+<text class="label" x="87" y="311" font-size="16">Two typos</text>
+<text class="example" x="87" y="334" font-size="16">I cnat beleive it</text>
+<text class="result" x="87" y="356" font-size="16">→ I can’t believe it</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="295" width="43" height="43"><path class="w" d="M5 35V13H15V35Z M33 13H43V35H33Z" />
+    <path class="h" d="M6 19l5-5m-5 10 8-8M6 29l8-8m-8 13 8-8m-3 8 3-3m20-12 5-5m-5 10 8-8m-8 13 8-8m-7 12 7-7m-3 8 3-3" />
+    <path class="p" d="M8 20H16V16L23 24L16 32V28H8ZM40 20H32V16L25 24L32 32V28H40Z" />
+    <path class="a" d="M24 5V13M18 8l2 4M30 8l-2 4M24 35V43" />
+    <path class="f" d="M11 25h6m14 0h6" />
+  </svg>
+<text class="label" x="430" y="311" font-size="16">Extra space</text>
+<text class="example" x="430" y="334" font-size="16">see you tom orrow</text>
+<text class="result" x="430" y="356" font-size="16">→ see you tomorrow</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="32" y="383" width="43" height="43"><g transform="rotate(-8 24 24)">
+      <path class="w" d="M11 36Q21 32 19 25C8 25 8 9 21 9C38 9 36 37 12 41Z" />
+      <path class="h" d="M14 39l6-4m-1 3 7-6m-2 4 6-6m-3 2 5-6m-1-4 2-2" />
+      <path class="v" d="M10 36Q20 29 17 22C7 22 7 6 20 6C37 6 34 34 10 38Z" />
+      <path class="r" d="M12 15Q12 9 20 9Q13 12 16 15Q14 18 12 15Z" />
+      <path class="f" d="M27 19Q28 25 21 30" />
+    </g>
+    <path class="a" d="M5 43H42" />
+  </svg>
+<text class="label" x="87" y="399" font-size="16">Punctuation</text>
+<text class="example" x="87" y="422" font-size="16">Hello ,Whytap</text>
+<text class="result" x="87" y="444" font-size="16">→ Hello, Whytap</text>
+</g>
+<g class="case">
+<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="0 0 48 48" x="375" y="383" width="43" height="43"><g transform="rotate(-7 24 24)">
+      <path class="w" d="M4 31v4q0 2 3 2.5h34q3 0 3-2.5v-5L24 27Z" />
+      <path class="h" d="M20 37l3-4m1 4 3-4m1 4 3-4m1 4 3-4m1 4 3-4m1 4 3-4" />
+      <path class="p" d="M7.5 13.5q.4-2.5 3-2.5h27q2.6 0 3 2.5l3.4 17q.5 2.5-2.9 2.5H7q-3.4 0-2.9-2.5Z" />
+      <path class="i" d="M10.5 14h3v2.6h-3ZM16 14h3v2.6h-3ZM21.5 14h3v2.6h-3ZM27 14h3v2.6h-3ZM32.5 14h5v2.6h-5ZM9.5 19h5v2.7h-5ZM17 19h3v2.7h-3ZM22.5 19h3v2.7h-3ZM28 19h3v2.7h-3ZM8.5 24h5.8v2.7H8.5ZM17 24h3v2.7h-3ZM22.5 24h3v2.7h-3ZM28 24h3v2.7h-3Z" />
+      <path class="s" d="M33.5 19H38l1.2 7.8h-5.7Z" />
+      <path class="a" d="M13 29.6h21" />
+    </g>
+  </svg>
+<text class="label" x="430" y="399" font-size="16">Wrong layout</text>
+<text class="example" x="430" y="422" font-size="16">ghbdtn</text>
+<text class="result" x="430" y="444" font-size="16">→ привет</text>
+</g>
+<path transform="translate(33 473)" d="M0 10L10 0M1 0H10V9" stroke="var(--accent)" stroke-width="1.7" fill="none"/>
+<text class="action" x="53" y="483" font-size="15">See typing corrections</text>
 </g>
 </svg>

@@ -84,7 +84,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#agent/team"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-agent-phone.svg">
-  <img src="docs/assets/readme/edge/example-agent-wide.svg" width="100%" alt="Connect your language model and apps. Tap Right Command to type or hold it to talk. Quick questions. “How do I reopen a closed tab in Safari?” Project code. “Where in our code do we retry payments?” Files on your Mac. “Find the signed contract in Downloads.” Computer Use. “Fill out this form using the email I have open.” Your database. “How many people signed up today?” Gmail connector. “Email Sasha that I’ll be ten minutes late.” Explore Agent">
+  <img src="docs/assets/readme/edge/example-agent-wide.svg" width="100%" alt="Connect your language model and apps. Tap Right Command to type or hold it to speak. Quick questions. “How do I reopen a closed tab in Safari?” Project code. “Where in the code do we retry payments?” Files on your Mac. “Find the signed contract in Downloads.” Computer Use. “Fill out this form using the email I have open.” Your database. “How many people signed up today?” Gmail connector. “Email Sasha that I’ll be ten minutes late.” Explore Agent">
 </picture></a></p>
 
 </details>
@@ -104,7 +104,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#record/finish"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-meetings-phone.svg">
-  <img src="docs/assets/readme/edge/example-meetings-wide.svg" width="100%" alt="Whytap detects a call. Once everyone agrees, click Take notes to record it and get a recap. Interviews. Check a quote against the transcript. Decisions. Did we agree to launch Monday or Friday? Action items. See who’s sending the estimate and when. Follow-ups. Save “Send the estimate” to To Do. Missed a call? Drag a recording to Note in Edge for a recap. Handoffs. Share the minutes as HTML or Markdown. See a meeting recap">
+  <img src="docs/assets/readme/edge/example-meetings-wide.svg" width="100%" alt="Whytap detects your call. Once everyone agrees, click Take notes to record it and get a recap. Interviews. Check a quote against the transcript. Decisions. Did we agree to launch Monday or Friday? Action items. See who’s sending the estimate and when. Follow-ups. Save “Send the estimate” to To Do. Missed a call? Drag a recording to Note in Edge for a recap. Share with the team. Send the notes as HTML or Markdown. See a meeting recap">
 </picture></a></p>
 
 </details>
@@ -144,7 +144,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#edit/date"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-edit-phone.svg">
-  <img src="docs/assets/readme/edge/example-edit-wide.svg" width="100%" alt="Enable Edit. Dictate “Let’s meet Tuesday at 3.” Hold Space again within ten seconds. Reschedule. “Move it to Friday. Keep the time.” Ask a question. “Ask if that works for everyone.” Add a location. “Say we’ll meet in the lobby.” Add a greeting. “Say hi to Maya first.” Leave a detail out. “Remove the time.” Translate. “Write the whole message in French.” See a voice edit">
+  <img src="docs/assets/readme/edge/example-edit-wide.svg" width="100%" alt="Turn on Edit and dictate “Let’s meet on Tuesday at three.” Within ten seconds, hold Space again and say what to change. Reschedule. “Move it to Friday at the same time.” Ask a question. “Ask if that works for everyone.” Add a location. “Say we’ll meet in the lobby.” Add a greeting. “Say hi to Maya first.” Remove a detail. “Leave out the time.” Translate. “Write the whole message in French.” See a voice edit">
 </picture></a></p>
 
 </details>
@@ -164,7 +164,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#outputLang/german"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-translate-phone.svg">
-  <img src="docs/assets/readme/edge/example-translate-wide.svg" width="100%" alt="Select text, use your Translate shortcut and press Return. You can also type or dictate. Client email. “¿Te va bien?” → “Does that work for you?” Voice reply. Dictate in English. Drop Smart writes German. Team update. Translate one draft into French and German. Two-way chat. Read in English and reply in Spanish. Travel plans. Copy one line from translated directions. Live calls. Write a reply while subtitles stay on. See translated dictation">
+  <img src="docs/assets/readme/edge/example-translate-wide.svg" width="100%" alt="Select text, use your Translate shortcut and press Return. You can also type or dictate. Client email. “¿Te va bien?” → “Does that work for you?” Voice reply. Dictate in English. Drop Smart types it in German. Team update. Translate one draft into French and German. Two-way chat. Read in English and reply in Spanish. Travel plans. Copy one line from translated directions. Live calls. Write a reply while subtitles stay on. See translated dictation">
 </picture></a></p>
 
 </details>
@@ -204,7 +204,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#subtitles/live"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-subtitles-phone.svg">
-  <img src="docs/assets/readme/edge/example-subtitles-wide.svg" width="100%" alt="Choose two languages and press Start. Whytap captions audio playing on your Mac. Client calls. Read a French pitch in English as it happens. Product demos. Move captions clear of the slides. Missed a date? Scroll back while the speaker keeps talking. Language practice. Compare a phrase with its translation. Online courses. Follow a lecture in your own language. Study notes. Copy recent translations into your notes. See live subtitles">
+  <img src="docs/assets/readme/edge/example-subtitles-wide.svg" width="100%" alt="Choose the spoken language and the translation language. Press Start to caption audio playing on your Mac. Client calls. They speak French. You read English in real time. Product demos. Move captions clear of the slides. Missed a date? Scroll back while the speaker keeps talking. Language practice. Compare a phrase with its translation. Online courses. Follow a lecture in your own language. Study notes. Copy recent translations into your notes. See live subtitles">
 </picture></a></p>
 
 </details>
@@ -224,7 +224,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#calendar/connect"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-calendar-phone.svg">
-  <img src="docs/assets/readme/edge/example-calendar-wide.svg" width="100%" alt="Connect the calendars on your Mac to see Google, Outlook and iCloud together in Edge. Work and home. Spot a call that overlaps school pickup. Free time. Check if lunch fits between two meetings. One project. Show only the launch team’s calendar. Office visits. Hover to see the room and guest list. Video calls. Click the event to join the Zoom call. Change of plans. Open the original event to move lunch. See how to add calendars">
+  <img src="docs/assets/readme/edge/example-calendar-wide.svg" width="100%" alt="Connect the calendars on your Mac to see Google, Outlook and iCloud together in Edge. Work and home. Spot a call that overlaps school pickup. Free time. Check if lunch fits between two meetings. One project. Show only the calendar for the launch team. Office visits. Hover to see the room and guest list. Video calls. Click the event to join the Zoom call. Change of plans. Open the original event to move lunch. See how to add calendars">
 </picture></a></p>
 
 </details>
@@ -244,7 +244,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#tasks/add"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-notes-phone.svg">
-  <img src="docs/assets/readme/edge/example-notes-wide.svg" width="100%" alt="Add tasks in Edge or pull the list out to keep it above your other windows. During a call. Jot down “Ask Maya for the final quote.” Meeting Notes. Save a follow-up with its owner and due date. With your agent. Turn a launch plan into a checklist. While writing. Tick off edits without losing your cursor. Review queue. See how many tasks are ready for review. Closed too soon? Reopen a finished task from History. See To Do">
+  <img src="docs/assets/readme/edge/example-notes-wide.svg" width="100%" alt="Add tasks in Edge or pull the list out to keep it above your other windows. During a call. Jot down “Ask Maya for the final quote.” Meeting Notes. Save a follow-up with its owner and due date. With your agent. Turn a launch plan into a checklist. While writing. Check off edits without losing your place. Review queue. See how many tasks are ready for review. Closed too soon? Reopen a finished task from History. See To Do">
 </picture></a></p>
 
 </details>
@@ -284,7 +284,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#screenshot/redact"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-shot-phone.svg">
-  <img src="docs/assets/readme/edge/example-shot-wide.svg" width="100%" alt="Freeze the screen and select an area. Mark it up, then copy or save the image. Bug report. Point to a fleeting error with an arrow. How-to guide. Number each click in one screenshot. Travel plans. Cover the booking code before sharing. Tracking number. Copy text from a photo of a shipping label. Instructions. Pin a checklist above the app you’re using. Scrolling shots. Capture a long chat or a wide spreadsheet. See screenshot tools">
+  <img src="docs/assets/readme/edge/example-shot-wide.svg" width="100%" alt="Freeze the screen and select an area. Mark it up, then copy or save the image. Bug report. Point to a fleeting error with an arrow. How-to guide. Number each click in one screenshot. Travel plans. Cover the booking code before sharing. Tracking number. Copy the tracking number from a photo of the label. Instructions. Pin a checklist above the app you’re using. Scrolling shots. Capture a long chat or a wide spreadsheet. See screenshot tools">
 </picture></a></p>
 
 </details>
@@ -304,7 +304,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#notifs/preview"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-notify-phone.svg">
-  <img src="docs/assets/readme/edge/example-notify-wide.svg" width="100%" alt="Get alerts for meeting notes and tasks. Ask your coding agent to add other sources. After a call. Open the recap from the notification. Task updates. Jump to work that’s ready for review. Preview builds. Open your site as soon as the build finishes. Failed tests. Open the log for the test that failed. Agent requests. Hear when your agent needs a decision. Missed an alert? Find yesterday’s preview link in History. See a build alert">
+  <img src="docs/assets/readme/edge/example-notify-wide.svg" width="100%" alt="Get alerts for meeting notes and tasks. Ask your coding agent to add other sources. After a call. Open the recap from the notification. Task updates. Jump to work that’s ready for review. Preview builds. Open your site as soon as the build finishes. Failed tests. Open the log for the test that failed. Agent requests. Get a sound alert when your agent needs a decision. Missed an alert? Find yesterday’s preview link in your notification history. See a build alert">
 </picture></a></p>
 
 </details>
@@ -324,7 +324,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#monitor/latency"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-dash-phone.svg">
-  <img src="docs/assets/readme/edge/example-dash-wide.svg" width="100%" alt="Ask your coding agent to build a dashboard from your data, then open it in Edge. Sales. Compare this week’s revenue by channel. New signups. Did the redesign bring in more signups? API latency. Did checkout get faster after the deploy? Server health. Spot the server running low on memory. Support queue. See how long the oldest ticket has waited. AI budget. Track API spend against your monthly limit. Explore Dash">
+  <img src="docs/assets/readme/edge/example-dash-wide.svg" width="100%" alt="Ask your coding agent to build a dashboard from your data, then open it in Edge. Sales. Compare this week’s revenue by channel. New signups. Did the redesign bring in more signups? API latency. Did checkout get faster after the deploy? Server health. Spot the server running low on memory. Support queue. How long has the oldest ticket been open? AI budget. Track API spend against your monthly limit. Explore Dash">
 </picture></a></p>
 
 </details>
@@ -344,7 +344,7 @@ brew install absolutemode/tap/whytap
 
 <p align="center"><a href="https://whytap.ai/#caseVault/project"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-case-phone.svg">
-  <img src="docs/assets/readme/edge/example-case-wide.svg" width="100%" alt="Save API keys by project on your Mac. Connected agents can request them by name. Environments. Keep staging and production keys separate. New integration. Run a script without pasting its token. One-time access. Review a deploy command and allow it once. Per-agent access. Let one agent use only the reporting key. Key rotation. Update a key and keep its permissions. Case Protect. Spot saved keys in supported AI chats. See a key request">
+  <img src="docs/assets/readme/edge/example-case-wide.svg" width="100%" alt="Save API keys by project on your Mac. Connected agents can request them by name. Environments. Keep staging and production keys separate. New integration. Run a script without pasting its token. One-time access. Review a deploy command and allow it once. Per-agent access. Let one agent use only the reporting key. Key rotation. Update a key and keep its permissions. Case Protect. Spot saved keys you paste into supported AI chats. See a key request">
 </picture></a></p>
 
 </details>

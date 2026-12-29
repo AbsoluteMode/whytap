@@ -176,6 +176,8 @@ extension AgentMacAccess {
         let issuedAt = ContinuousClock.now
         let app = try await launch(candidate)
         if let live = turn.liveTurn, live.canOperate {
+            turn.lastClick = nil
+            if turn.macSubject != app { turn.obstacle = nil }
             turn.macSubject = app
             live.follow(app)
             if !standalone && live.usingMac {

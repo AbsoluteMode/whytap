@@ -116,6 +116,7 @@ extension AgentWorkTurn {
             } else if action == "click", let view = bound.view, id == nil || id == view.id, let inspect = view.target {
                 do {
                     let point = try LiveMacPointer(kind: .click, args: args, bounds: view.bounds)
+                    if let refusal = obstacle?.refusal(point, in: app, bounds: view.bounds) { throw refusal }
                     target = try await inspect(point)
                 } catch let issue as AgentWorkError {
                     // Preserve the normal one-time control lookup after a
@@ -138,6 +139,10 @@ extension AgentWorkTurn {
             // Explicit navigation may proceed while the user is describing
             // the next step. An unclassified click still waits for a pause.
             macNavigation = target?.navigates == true || call.macIntent == .navigate
+            return false
+        }
+        if pendingEffect == app {
+            macClickFailure = .issue("unconfirmed", "Check the previous reviewed action with whytap_mac_inspect before continuing. No new action was issued. Do not resubmit.")
             return false
         }
         var details: [String: String] = ["Confirmation": decision.title]

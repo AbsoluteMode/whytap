@@ -2778,6 +2778,53 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(page.pointers.count, 1)
             XCTAssertEqual(page.reads, 0)
             XCTAssertEqual(try liveImageCounts(), [1, 1])
+            let bodies = StubURLProtocol.capturedBodies
+            XCTAssertFalse(String(decoding: try XCTUnwrap(bodies.first), as: UTF8.self).contains("violet ring"))
+            XCTAssertTrue(String(decoding: try XCTUnwrap(bodies.last), as: UTF8.self).contains("violet ring"))
+        }
+    }
+
+    func testLiveMacReplacedTargetOffersTheControlInTheSameStepAndDoesNotClickAgain() async throws {
+        let page = LiveMacPage()
+        page.pointerReview = { _ in throw AgentMacAccess.changed }
+        let plan = [call("left_click", ["x": 500, "y": 250, "intent": "navigate"], id: "point"),
+                    app("whytap_mac_action", ["action":"press", "id":"tab", "intent":"navigate"], id:"alternate"),
+                    app("whytap_mac_inspect", [:], id:"check"), final("The form is open.")]
+        try await withLiveConversation("Open the form", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            await waitFor { live.job == nil && !controller.responseStore.streamingText.isEmpty }
+            XCTAssertEqual(controller.responseStore.streamingText, "The form is open.")
+            XCTAssertEqual(page.events, ["navigate"])
+            XCTAssertTrue(page.pointers.isEmpty)
+            XCTAssertEqual(page.reads, 2, "One read on a miss, one explicit result check")
+            let bodies = StubURLProtocol.capturedBodies
+            XCTAssertEqual(bodies.count, 4)
+            let recovery = String(decoding: try XCTUnwrap(bodies.dropFirst().first), as: UTF8.self)
+            XCTAssertTrue(recovery.contains("window_changed"))
+            XCTAssertTrue(recovery.contains("Switch from coordinates"))
+            XCTAssertTrue(recovery.contains("Form"))
+            XCTAssertFalse(recovery.contains("violet ring"))
+        }
+    }
+
+    func testLiveMacFillFieldTakesOneDecisionFromAnUnfocusedEditorToReadback() async throws {
+        let page = LiveMacPage()
+        page.destination = true
+        page.activeField = ""
+        let plan = [call("fill_field", ["x":500, "y":500, "text":" Привет 🐳 "], id:"fill"),
+                    final("Текст в черновике.")]
+        try await withLiveConversation("Набери в пустом поле", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            await waitFor { live.job == nil && !controller.responseStore.streamingText.isEmpty }
+            XCTAssertEqual(controller.responseStore.streamingText, "Текст в черновике.")
+            XCTAssertEqual(page.field, " Привет 🐳 ")
+            XCTAssertEqual(page.events, ["focus"])
+            XCTAssertTrue(page.pointers.isEmpty)
+            XCTAssertEqual(page.reads, 0)
+            XCTAssertTrue(page.submissions.isEmpty)
+            XCTAssertEqual(try liveImageCounts(), [1, 1])
+            let receipt = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertTrue(receipt.contains("fieldVerified"))
         }
     }
 
@@ -3325,6 +3372,32 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertTrue(body.contains(more))
             XCTAssertTrue(body.contains("before finishing"))
             XCTAssertFalse(body.contains("Each action needs review"))
+        }
+    }
+
+    func testLiveMacSubmissionCannotBeReplayedWithAnotherToolBeforeObservation() async throws {
+        let page = LiveMacPage()
+        page.destination = true
+        page.afterInput = { [weak page] in
+            guard let page else { return }
+            await page.display.send(try page.display.frame(0.85))
+        }
+        let script = [
+            call("text_pc", ["text":"Hello", "submit":"send"], id:"submit"),
+            call("left_click", ["x":510, "y":250, "intent":"send"], id:"duplicate"),
+            app("whytap_mac_inspect", ["text":true], id:"check"), final("I checked the result.")
+        ]
+        try await withLiveConversation("Send hello", objects: page.workspace(), script: script,
+            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            let store = controller.responseStore
+            await waitFor { store.actionablePermission != nil }
+            store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
+            await waitFor { live.job == nil || (StubURLProtocol.capturedBodies.count > 1 && store.actionablePermission != nil) }
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertEqual(page.submissions, ["Hello"])
+            XCTAssertTrue(page.pointers.isEmpty)
+            XCTAssertEqual(page.reads, 1)
+            XCTAssertTrue(String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self).contains("Do not resubmit"))
         }
     }
 

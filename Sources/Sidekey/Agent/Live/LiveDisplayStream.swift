@@ -86,7 +86,9 @@ final class LiveDisplayStream: LiveDisplayStreaming {
         config.minimumFrameInterval = CMTime(value: 1, timescale: usingMac ? 10 : 6)
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
-        config.showsCursor = true
+        // Manual sharing includes the user's pointer. A Computer Use
+        // frame has its own marker and compares the unobscured target.
+        config.showsCursor = !usingMac
         config.scalesToFit = true
         config.queueDepth = 3
         config.capturesAudio = false

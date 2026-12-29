@@ -1156,15 +1156,39 @@ struct AgentLiveTurn: Equatable {
 
     /// ScreenCaptureKit coalesces idle frames. Give a changed page a chance
     /// to reach the next model step without waiting on a static desktop.
-    @MainActor func settle(after time: ContinuousClock.Instant, changedFrom prior: LiveScreenFrame? = nil) async throws {
-        // Allow three capture intervals for a change on a quiet display.
-        let deadline = ContinuousClock.now.advanced(by: .milliseconds(300))
+    @discardableResult
+    @MainActor func settle(after time: ContinuousClock.Instant, changedFrom prior: LiveScreenFrame? = nil,
+                           action: LiveMacPointAction? = nil,
+                           verifiedEdit: Bool = false,
+                           read: (@Sendable () async -> LiveMacFeedback?)? = nil) async throws -> LiveMacFeedback? {
+        // One capture interval for an edit already verified on the field.
+        // Give a visual transition up to three intervals on a quiet display.
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(verifiedEdit ? 100 : 300))
+        var lastFrame: ContinuousClock.Instant?
+        var sampled = false
+        var state: LiveMacFeedback?
         while current, !hasAddition, .now < deadline {
             let frame = try latestFrame()
-            if frame.time > time, prior.map({ frame.differs(from: $0) }) ?? true { break }
+            var changed = false
+            if frame.time > time, frame.time != lastFrame {
+                lastFrame = frame.time
+                if let prior, let action { changed = action.changed(from: prior, to: frame) }
+                else { changed = true }
+            }
+            // One read on the first useful frame, or after one capture
+            // interval when the display stays still. Only reads can repeat.
+            if let read, !sampled, changed || time.duration(to: .now) >= .milliseconds(100) {
+                sampled = true
+                state = await read()
+            }
+            if state != .unchanged && (changed || state != nil) { break }
             try await Task.sleep(for: .milliseconds(30))
         }
         guard current else { throw CancellationError() }
+        if let read, !hasAddition, .now >= deadline, state == nil || state == .unchanged {
+            state = await read()
+        }
+        return state
     }
 
     @MainActor func waitForScreen() async throws {
@@ -1263,11 +1287,13 @@ extension AgentRunOptions {
         or page, away from fixed headers and sidebars. Positive dy moves down the document,
         negative up. For example use 400 to see more below. Recheck the next view, stop when
         the target appears or scrolling no longer moves that pane. Never click to scroll.
+        To fill a visible empty field use fill_field(x,y,text) directly, without a click or inspect.
+        It focuses that editor and checks the text. It never presses Return. Do not retype verified text.
         Use text_pc(text,submit) only for literal input in the focused field. submit none only types.
         When the user asked to send or post text in the open chat or form and Return submits there, call
         text_pc once with submit send or publish: one confirmation, then typing and Return. Never
         type first and send in a second step, and do not click Send afterwards.
-        For a named form field prefer its current control id and set_text. If no_focus or
+        To replace existing content use its current control id and set_text. If no_focus or
         target_unavailable returns controls, use the matching id directly. Open the editor
         first if needed. Do not repeat a failed point or type into a search box by default.
         Use text_user(text) alone to reply or ask the user a question in Whytap. Never type

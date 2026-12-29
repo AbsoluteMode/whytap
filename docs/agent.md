@@ -142,6 +142,15 @@ the same task. For example, it can try the browser's own **Make Default**
 control when the setting is unavailable in System Settings. Handle system
 permission and authentication requests yourself.
 
+A violet ring and pointer briefly mark the Agent's click. Your mouse stays
+where you left it. The Agent sees the mark on its next image. It checks
+the control and the area around the click. If a point is unavailable, it can
+use a named control instead. A click by itself never proves a message arrived.
+
+Try “Fill in the empty Amount field”. Whytap can focus that field, enter
+the text and check it in one step. For an existing draft, say whether to
+insert text or replace it. Entering text leaves the form open.
+
 **Confirm by voice.** Ordinary clicks, form entry and local edits proceed
 immediately. Whytap asks before sending, publishing, paying, deleting or
 making another irreversible change. Click the top row to check the details.

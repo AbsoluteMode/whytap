@@ -24,14 +24,16 @@ WIDTHS = (
     ("(min-width: 1280px)", "wide", 97.5),
 )
 
+DARK_COLORS = """--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd"""
+
 STYLE = """
 <style>
   svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
        --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
        --title:#1f2328;--body:#555e6d}
   @media (prefers-color-scheme:dark) {
-    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
-         --title:#f0f4f8;--body:#b5bfcd}
+    svg {""" + DARK_COLORS + """}
   }
   .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
   .violet {stroke:var(--accent)}
@@ -113,9 +115,13 @@ ICONS = {
 }
 
 
-def svg(w, h, body):
+def svg(w, h, body, *, header=False):
+    # WebKit can paint some images on a cold page with the system palette.
+    # The dark <picture> source explicitly targets this rule in the header.
+    mode = ' id="dark"' if header else ''
+    palette = f'<style>svg:target {{{DARK_COLORS}}}</style>\n' if header else ''
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
-            f'viewBox="0 0 {w} {h}">\n{STYLE}\n{body}\n</svg>\n')
+            f'viewBox="0 0 {w} {h}"{mode}>\n{STYLE}\n{palette}{body}\n</svg>\n')
 
 
 def label(x, y, text, size, style="note", align="start"):
@@ -170,36 +176,37 @@ def emit(name, content, directory=ROOT / ART):
         path.write_text(content)
 
 
-def ink_picture(name, alt, width=None, sizes=()):
+def ink_picture(name, alt, width=None, sizes=(), *, header=False):
     """Use separate image cache entries so WebKit repaints transparent text on theme changes."""
     def width_attr(value):
         return f' width="{value}"' if value else ""
 
     sources = []
+    suffix = "?theme=dark#dark" if header else "?theme=dark"
     for media, asset, size in (*sizes, ("", name, width)):
         queries = media.split(", ") if media else ()
         dark = ", ".join(f"{q} and (prefers-color-scheme: dark)" for q in queries)
         dark = dark or "(prefers-color-scheme: dark)"
         attr = width_attr(size)
-        sources.append(f'<source media="{dark}" srcset="{ART}/{asset}.svg?theme=dark"{attr}>')
+        sources.append(f'<source media="{dark}" srcset="{ART}/{asset}.svg{suffix}"{attr}>')
         if media:
             sources.append(f'<source media="{media}" srcset="{ART}/{asset}.svg"{attr}>')
     return (f'<picture>{"".join(sources)}<img src="{ART}/{name}.svg" alt="{escape(alt)}"'
             f'{width_attr(width)} align="absmiddle"></picture>')
 
 
-def ink_row(items):
+def ink_row(items, *, header=False):
     """Keep each caption independently clickable and fit the row on phones."""
     total = sum(width + 20 for _, _, _, width in items)
     links = []
     for name, url, title, width in items:
         asset = f"link-{name}"
-        emit(asset, svg(width+20, 35, ink_link(10, 21, title, width, 16)))
+        emit(asset, svg(width+20, 35, ink_link(10, 21, title, width, 16), header=header))
         # GitHub narrows the content column to 254 px at a 320 px viewport.
         narrow = int((width+20) * 252 / total)
         small = min(width+20, int((width+20) * 302 / total))
-        picture = ink_picture(asset, title, sizes=(("(max-width: 369px)", asset, narrow),
-                                                  ("(max-width: 449px)", asset, small)))
+        sizes = (("(max-width: 369px)", asset, narrow), ("(max-width: 449px)", asset, small))
+        picture = ink_picture(asset, title, sizes=sizes, header=header)
         links.append(f'<a href="{escape(url)}">{picture}</a>')
     return "".join(links)
 
@@ -240,14 +247,68 @@ def usage():
             f'srcset="{ART}/usage-phone.svg"><img src="{ART}/usage-wide.svg" width="100%" alt="{alt}"></picture>')
 
 
-def star():
-    return svg(322, 34, """
+def star(*, still, dark):
+    # Outlines keep the gradient wordmark sharp on Retina screens in WebKit.
+    # Offset the stops by a quarter cycle so the highlight travels across the word.
+    motion = "" if still else """
+  @keyframes shimmer {
+    0%,100% {stop-color:var(--iris)}
+    25% {stop-color:var(--blue)}
+    50% {stop-color:var(--rose)}
+    75% {stop-color:var(--lilac)}
+  }
+  stop {animation:shimmer 4s linear infinite}
+  stop:nth-child(2) {animation-delay:-3s}
+  stop:nth-child(3) {animation-delay:-2s}
+  stop:nth-child(4) {animation-delay:-1s}"""
+    artwork = svg(322, 34, """
+<style>
+  svg {--iris:#5948cc;--lilac:#8637ba;--rose:#bc357e;--blue:#1961b9}
+  @media (prefers-color-scheme:dark) {
+    svg {--iris:#a49aff;--lilac:#dbadff;--rose:#ffb4d2;--blue:#82d8ff}
+  }""" + motion + """
+</style>
+<defs>
+  <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="-7" x2="65" spreadMethod="repeat">
+    <stop stop-color="var(--iris)"/>
+    <stop offset=".25" stop-color="var(--lilac)"/>
+    <stop offset=".5" stop-color="var(--rose)"/>
+    <stop offset=".75" stop-color="var(--blue)"/>
+    <stop offset="1" stop-color="var(--iris)"/>
+  </linearGradient>
+</defs>
 <g class="ink" transform="translate(15 16) rotate(-11)">
   <path class="wash" d="M0-10 3-3 10-3 5 2 6 9 0 5-6 9-5 2-10-3-3-3Z"/>
   <path class="violet" stroke-width=".75" d="M0 0V-9M0 0-6 8M0 0 6 8M0 0-9-3M0 0 9-3"/>
   <path class="violet" d="M10-8H14M12-10V-6M-13 3H-10M-11.5 1.5V4.5"/>
 </g>
-<text x="36" y="22" font-size="14" class="note"><tspan class="title">Star this repo</tspan> to help others find Whytap.</text>""")
+<text x="36" y="22" font-size="14" class="title" textLength="85" lengthAdjust="spacingAndGlyphs">Star this repo</text>
+<text x="242" y="22" font-size="14" class="note" textLength="117" lengthAdjust="spacingAndGlyphs" text-anchor="end">to help others find</text>
+<g transform="translate(246 12)" fill="url(#spectrum)" fill-rule="evenodd" aria-label="Whytap">
+  <path d="M0 0H2.26L4.01 7.46H4.1L6 0H8.02L9.92 7.46H10L11.76 0H14.01L11.29 10H9.03L7.06 3H6.97L5 10H2.74Z"/>
+  <path d="M14.85 0H16.9V3.78H16.96C17.37 2.78 18.16 2.26 19.38 2.26C21.1 2.26 21.99 3.33 21.99 5.09V10H19.93V5.51C19.93 4.47 19.41 3.89 18.49 3.89C17.52 3.89 16.9 4.6 16.9 5.62V10H14.85Z"/>
+  <path d="M22.66 2.42H24.9L26.64 8.33H26.72L28.43 2.42H30.62L27.88 10.17C27.21 12.07 26.31 12.77 24.39 12.77H23.54V11.19H24.25C25.02 11.19 25.44 10.96 25.62 10.21L25.66 10Z"/>
+  <path d="M32.12 .53H34.18V2.42H35.75V3.99H34.18V7.5Q34.18 8.48 35.17 8.48H35.75V10Q35.32 10.1 34.65 10.1Q32.12 10.1 32.12 7.88V3.99H30.92V2.42H32.12Z"/>
+  <path d="M36.77 4.71C36.87 3.18 38.2 2.26 40.1 2.26Q43.34 2.26 43.34 4.99V10H41.35V8.89H41.29Q40.61 10.14 39 10.14C37.51 10.14 36.49 9.2 36.49 7.82Q36.49 5.71 39.45 5.54L41.31 5.43V4.92Q41.31 3.8 39.98 3.8Q38.92 3.8 38.74 4.71ZM41.31 6.64L39.77 6.75Q38.52 6.83 38.52 7.7Q38.52 8.64 39.73 8.64C40.62 8.64 41.31 8.05 41.31 7.23Z"/>
+  <path d="M44.7 2.42H46.72V3.7H46.78Q47.48 2.26 49.11 2.26C51.08 2.26 52.27 3.76 52.27 6.21S51.08 10.13 49.16 10.13Q47.53 10.13 46.82 8.77H46.75V12.65H44.7ZM46.72 6.2C46.72 7.57 47.39 8.47 48.44 8.47S50.17 7.59 50.17 6.2S49.5 3.93 48.44 3.93S46.72 4.81 46.72 6.2Z"/>
+</g>
+<text x="299" y="22" font-size="14" class="note">.</text>""")
+    # Animated SVG images can lose the page's color scheme in WebKit.
+    # Let <picture> select the palette and freeze it inside the image.
+    return artwork.replace("@media (prefers-color-scheme:dark)", "@media all" if dark else "@media not all")
+
+
+def star_picture():
+    for still in (False, True):
+        for dark in (False, True):
+            name = "star" + ("-still" if still else "") + ("-dark" if dark else "")
+            emit(name, star(still=still, dark=dark))
+    return f'''<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="{ART}/star-still-dark.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="{ART}/star-still.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="{ART}/star-dark.svg">
+  <img src="{ART}/star.svg" alt="Star this repo to help others find Whytap." align="absmiddle">
+</picture>'''
 
 
 def header_notes():
@@ -262,20 +323,19 @@ def header_notes():
 <g class="ink violet" transform="translate(149 16)">
   <circle r="8.5" class="wash"/><path d="M-4 0L-1 3L4-3" stroke-width="1.65"/>
 </g>
-{ink_link(166, 21, "Notarized", 72, 16)}"""))
-    emit("star", star())
+{ink_link(166, 21, "Notarized", 72, 16)}""", header=True))
     links = ink_row((
         ("brew", "#get-started", "Homebrew", 80),
         ("help", "https://whytap.ai/help/", "Help", 34),
         ("privacy", "docs/privacy.md", "Privacy", 56),
         ("license", "LICENSE", "Apache 2.0", 80),
-    ))
+    ), header=True)
     return f'''<p align="center">
-  <a href="docs/install.md#download-and-open">{ink_picture("platform", info)}</a><br>
+  <a href="docs/install.md#download-and-open">{ink_picture("platform", info, header=True)}</a><br>
   {links}
 </p>
 
-<p align="center">{ink_picture("star", "Star this repo to help others find Whytap.")}</p>'''
+<p align="center">{star_picture()}</p>'''
 
 
 def license_notes():

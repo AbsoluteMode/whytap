@@ -1,20 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="146" height="46" viewBox="0 0 146 46" fill="none">
-  <style>
-    rect { fill: #f6f5fc; stroke: #dcd8ec; }
-    text { fill: #272379; }
-    .icon { stroke: #6947de; }
-    @media (prefers-color-scheme: dark) {
-      rect { fill: #1b1a29; stroke: #39364e; }
-      text { fill: #f1efff; }
-      .icon { stroke: #b6a2ff; }
-    }
-  </style>
-  <rect x="1" y="1" width="144" height="44" rx="22"/>
-  <!-- Lucide globe, ISC. See ../tool-icons.LICENSE.txt. -->
-  <g class="icon" transform="translate(26 14) scale(.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-    <path d="M2 12h20" />
+<svg id="dark" xmlns="http://www.w3.org/2000/svg" width="146" height="56" viewBox="0 0 146 56" fill="none">
+<style>
+  svg {--paper:#fcfaff;--edge:#d0c6e3;--ink:#2d2146;--tint:#e8dffb;--violet:#754abe;--mist:#ccb7ff}
+  svg:target {--paper:#191728;--edge:#493d67;--ink:#f8f2ff;--tint:#453263;--violet:#c5a4ff;--mist:#7552ba}
+  .tint{fill:var(--tint)}
+  .accent{stroke:var(--violet)}
+  .orbit{stroke:var(--paper)}
+  .star{stroke:none;fill:var(--violet)}
+</style>
+<defs>
+  <radialGradient id="glow" cx=".17" cy=".32" r=".69">
+    <stop stop-color="var(--mist)" stop-opacity=".27"/>
+    <stop offset="1" stop-color="var(--mist)" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x="1" y="1" width="144" height="54" rx="10" fill="var(--paper)"/>
+<rect x="1" y="1" width="144" height="54" rx="10" fill="url(#glow)" stroke="var(--edge)"/>
+<g transform="translate(29 27.5) scale(1)" stroke="var(--ink)" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="rotate(18)">
+    <circle r="11" class="tint"/>
+    <path d="M0-11C-8.6-10-8.6 10 0 11C8.6 10 8.6-10 0-11ZM0-11V11M-11 0H11M-9-6Q0-2.4 9-6M-9 6Q0 2.4 9 6" stroke-width=".8"/>
+    <path d="M-7-8C-13 1-6 11 3 10.4M-8 3l4 5m-2-5 3 3" stroke-width=".75" class="accent"/>
   </g>
-  <text x="52" y="28" font-family="system-ui, sans-serif" font-size="14.5" font-weight="550">whytap.ai</text>
+  <path d="M-10-2C-23 3-14 8 2 4C14 1 23-6 10-5" class="orbit" stroke-width="3.3"/>
+  <path d="M-10-2C-23 3-14 8 2 4C14 1 23-6 10-5" stroke-width="1.45" class="accent"/>
+  <path d="M11-15Q11-11 15-11Q11-11 11-7Q11-11 7-11Q11-11 11-15Z" class="star"/>
+  <circle class="star" cx="-13" cy="9" r="1"/>
+</g>
+<text x="91" y="33" text-anchor="middle" fill="var(--ink)" font-family="Georgia,'Times New Roman',serif" font-size="16" font-style="italic">whytap.ai</text>
 </svg>

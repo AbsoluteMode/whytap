@@ -18,26 +18,6 @@
 
 <p align="center"><sub>⭐ <b>Star this repo</b> to help more people discover Whytap.</sub></p>
 
-## Features
-
-<p align="center">
-<a href="https://whytap.ai/#drop"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/drop-small.svg" width="100%"><img src="docs/assets/readme/edge/drop-wide.svg" width="32.5%" alt="Drop — Speak and your words appear at the cursor."></picture></a>
-<a href="https://whytap.ai/#notes/decisions"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/meetings-small.svg" width="100%"><img src="docs/assets/readme/edge/meetings-wide.svg" width="32.5%" alt="Meeting Notes — Get a transcript, decisions and next steps."></picture></a>
-<a href="https://whytap.ai/#agent"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/agent-small.svg" width="100%"><img src="docs/assets/readme/edge/agent-wide.svg" width="32.5%" alt="Agent — Give your agent a task by voice or text."></picture></a>
-<a href="https://whytap.ai/#edit"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/edit-small.svg" width="48.8%"><img src="docs/assets/readme/edge/edit-wide.svg" width="32.5%" alt="Edit — Revise by voice"></picture></a>
-<a href="https://whytap.ai/#outputLang/german"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/translate-small.svg" width="48.8%"><img src="docs/assets/readme/edge/translate-wide.svg" width="32.5%" alt="Translate — Translate as you dictate"></picture></a>
-<a href="https://whytap.ai/#layoutSwitch"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/type-helper-small.svg" width="48.8%"><img src="docs/assets/readme/edge/type-helper-wide.svg" width="32.5%" alt="Type Helper (beta) — Fix typos and layouts"></picture></a>
-<a href="https://whytap.ai/#calendar"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/calendar-small.svg" width="48.8%"><img src="docs/assets/readme/edge/calendar-wide.svg" width="32.5%" alt="Calendar — See today’s events"></picture></a>
-<a href="https://whytap.ai/#tasks"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/notes-small.svg" width="48.8%"><img src="docs/assets/readme/edge/notes-wide.svg" width="32.5%" alt="To Do — Save meeting tasks"></picture></a>
-<a href="https://whytap.ai/#notifs"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/notify-small.svg" width="48.8%"><img src="docs/assets/readme/edge/notify-wide.svg" width="32.5%" alt="Notify — Custom notifications"></picture></a>
-<a href="https://whytap.ai/#screenshot/mark"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/shot-small.svg" width="48.8%"><img src="docs/assets/readme/edge/shot-wide.svg" width="32.5%" alt="Shot — Mark up screenshots"></picture></a>
-<a href="https://whytap.ai/#subtitles"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/subtitles-small.svg" width="48.8%"><img src="docs/assets/readme/edge/subtitles-wide.svg" width="32.5%" alt="Subtitles — Translate Mac audio"></picture></a>
-<a href="https://whytap.ai/#history"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/history-small.svg" width="48.8%"><img src="docs/assets/readme/edge/history-wide.svg" width="32.5%" alt="History — Reuse text and replies"></picture></a>
-<a href="https://whytap.ai/#caseVault/protect"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/case-small.svg" width="48.8%"><img src="docs/assets/readme/edge/case-wide.svg" width="32.5%" alt="Case — Protect API keys"></picture></a>
-<a href="https://whytap.ai/#monitor"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/dash-small.svg" width="48.8%"><img src="docs/assets/readme/edge/dash-wide.svg" width="32.5%" alt="Dash — Track live metrics"></picture></a>
-<a href="https://whytap.ai/#caseVault/project"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/plugins-small.svg" width="48.8%"><img src="docs/assets/readme/edge/plugins-wide.svg" width="32.5%" alt="Plugins — For your agents"></picture></a>
-</p>
-
 ## Get started
 
 <p align="center">
@@ -69,6 +49,26 @@ brew install absolutemode/tap/whytap
 - Enable [Edit](docs/privacy.md#edit-with-a-second-drop), [Agent](docs/agent.md#connect) or Type Helper in **Settings → Features**.
 
 </details>
+
+## Features
+
+<p align="center">
+<a href="https://whytap.ai/#drop"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/drop-small.svg" width="100%"><img src="docs/assets/readme/edge/drop-wide.svg" width="32.5%" alt="Drop — Speak and your words appear at the cursor."></picture></a>
+<a href="https://whytap.ai/#notes/decisions"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/meetings-small.svg" width="100%"><img src="docs/assets/readme/edge/meetings-wide.svg" width="32.5%" alt="Meeting Notes — Get a transcript, decisions and next steps."></picture></a>
+<a href="https://whytap.ai/#agent"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/agent-small.svg" width="100%"><img src="docs/assets/readme/edge/agent-wide.svg" width="32.5%" alt="Agent — Give your agent a task by voice or text."></picture></a>
+<a href="https://whytap.ai/#edit"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/edit-small.svg" width="48.8%"><img src="docs/assets/readme/edge/edit-wide.svg" width="32.5%" alt="Edit — Revise by voice"></picture></a>
+<a href="https://whytap.ai/#outputLang/german"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/translate-small.svg" width="48.8%"><img src="docs/assets/readme/edge/translate-wide.svg" width="32.5%" alt="Translate — Translate as you dictate"></picture></a>
+<a href="https://whytap.ai/#layoutSwitch"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/type-helper-small.svg" width="48.8%"><img src="docs/assets/readme/edge/type-helper-wide.svg" width="32.5%" alt="Type Helper (beta) — Fix typos and layouts"></picture></a>
+<a href="https://whytap.ai/#calendar"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/calendar-small.svg" width="48.8%"><img src="docs/assets/readme/edge/calendar-wide.svg" width="32.5%" alt="Calendar — See today’s events"></picture></a>
+<a href="https://whytap.ai/#tasks"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/notes-small.svg" width="48.8%"><img src="docs/assets/readme/edge/notes-wide.svg" width="32.5%" alt="To Do — Save meeting tasks"></picture></a>
+<a href="https://whytap.ai/#notifs"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/notify-small.svg" width="48.8%"><img src="docs/assets/readme/edge/notify-wide.svg" width="32.5%" alt="Notify — Custom notifications"></picture></a>
+<a href="https://whytap.ai/#screenshot/mark"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/shot-small.svg" width="48.8%"><img src="docs/assets/readme/edge/shot-wide.svg" width="32.5%" alt="Shot — Mark up screenshots"></picture></a>
+<a href="https://whytap.ai/#subtitles"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/subtitles-small.svg" width="48.8%"><img src="docs/assets/readme/edge/subtitles-wide.svg" width="32.5%" alt="Subtitles — Translate Mac audio"></picture></a>
+<a href="https://whytap.ai/#history"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/history-small.svg" width="48.8%"><img src="docs/assets/readme/edge/history-wide.svg" width="32.5%" alt="History — Reuse text and replies"></picture></a>
+<a href="https://whytap.ai/#caseVault/protect"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/case-small.svg" width="48.8%"><img src="docs/assets/readme/edge/case-wide.svg" width="32.5%" alt="Case — Protect API keys"></picture></a>
+<a href="https://whytap.ai/#monitor"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/dash-small.svg" width="48.8%"><img src="docs/assets/readme/edge/dash-wide.svg" width="32.5%" alt="Dash — Track live metrics"></picture></a>
+<a href="https://whytap.ai/#caseVault/project"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/plugins-small.svg" width="48.8%"><img src="docs/assets/readme/edge/plugins-wide.svg" width="32.5%" alt="Plugins — For your agents"></picture></a>
+</p>
 
 ## Plugins
 

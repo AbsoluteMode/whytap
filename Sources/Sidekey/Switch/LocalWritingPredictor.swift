@@ -118,7 +118,8 @@ final class LocalWritingPredictor: WritingPredictor, @unchecked Sendable {
         return { words in
             let terms = CommaReview.input(words)
             guard !terms.isEmpty else { return ([], []) }
-            return (infer(terms) ?? [], clauses.confirmed(words))
+            let scores = infer(terms) ?? []
+            return (scores, clauses.confirmed(words, scores: scores))
         }
     }
 

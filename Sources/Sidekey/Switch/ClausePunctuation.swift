@@ -5,131 +5,49 @@ import NaturalLanguage
 /// one instance on the punctuation queue. It only returns *new* comma sites.
 // WHY: docs/decisions/2026-12-29-type-helper-comma-window.md
 final class ClausePunctuation {
-    private struct Role: OptionSet {
-        let rawValue: UInt16
-        static let subject = Self(rawValue: 1)
-        static let verb = Self(rawValue: 2)
-        static let intransitive = Self(rawValue: 4)
-        static let first = Self(rawValue: 8)
-        static let second = Self(rawValue: 16)
-        static let third = Self(rawValue: 32)
-        static let plural = Self(rawValue: 64)
-        static let masculine = Self(rawValue: 128)
-        static let feminine = Self(rawValue: 256)
-        static let neuter = Self(rawValue: 512)
-        static let notObject = Self(rawValue: 1024)
-        static let imperative = Self(rawValue: 2048)
-        static let adverb = Self(rawValue: 4096)
-        static let shortAdjective = Self(rawValue: 8192)
-        static let genders: Self = [.masculine, .feminine, .neuter]
-    }
-    private let roles: [String: UInt16]
+    private let russian: RussianClauses
     private let tagger: NLTagger?
-    private static let pronouns = ["я", "ты", "он", "она", "оно", "мы", "вы", "они"]
-    private static let openers = ["если", "когда", "пока", "хотя", "поскольку"]
     private static let links = ["and", "but", "or", "so", "yet"]
     private static let conditions = ["if", "when", "unless", "although", "once", "while", "before", "after"]
 
     init(roles: [String: UInt16]) {
-        self.roles = roles
+        russian = RussianClauses(roles: roles)
         tagger = NLTagger.availableTagSchemes(for: .word, language: .english).contains(.lexicalClass)
             ? NLTagger(tagSchemes: [.lexicalClass]) : nil
     }
 
     /// Distances from the final word. Do not infer a second clause across an
     /// existing delimiter, a dangling identifier or a shared conditional.
-    func confirmed(_ words: [String]) -> Set<Int> {
+    func confirmed(_ words: [String], scores: [Float] = []) -> Set<Int> {
         let start = words.dropLast().lastIndex { $0.last.map(LayoutWriting.marks.contains) == true }
         let tail = words[(start.map { $0 + 1 } ?? 0)...]
-        guard tail.count >= 3, tail.count < 12 else { return [] }
-        let t = tail.map { $0.prefix(while: { $0.isLetter || $0.isNumber || $0 == "'" }).lowercased() }
-        guard !t.contains(""), zip(t, tail).allSatisfy({ token, raw in
-            raw.dropFirst(token.count).allSatisfy(LayoutWriting.marks.contains)
-        }) else { return [] }
+        guard (3...12).contains(tail.count) else { return [] }
+        let link = tail.suffix(CommaReview.linkReach).lastIndex { ["и", "или"].contains($0.lowercased()) }
+        guard tail.count < 12 || link != nil else { return [] }
+        var t: [String] = []
+        for i in tail.indices {
+            let raw = tail[i]
+            if link == i + 1, WritingWindow.closedFragment(raw) {
+                t.append("") // A title or score cannot act as a predicate or subject.
+                continue
+            }
+            let stem = raw.prefix { $0.isLetter || $0.isNumber || $0 == "'" || (link != nil && $0 == "-") }
+            guard !stem.isEmpty, raw.dropFirst(stem.count).allSatisfy(LayoutWriting.marks.contains) else { return [] }
+            t.append(stem.lowercased())
+        }
         if t[0].first?.isASCII == true {
             return english(t, raw: tail.joined(separator: " "))
         }
-        if (3...4).contains(t.count), tail.first?.first?.isUppercase == true,
-           SentencePunctuation.vocatives.contains(t[0]),
-           role(t[t.count - 1]).contains(.imperative),
-           t.dropFirst().dropLast().allSatisfy({ modifier($0) || ["сегодня", "завтра"].contains($0) }) {
-            return [t.count - 1]
-        }
-        if t.count == 3, tail.first?.first?.isUppercase == true,
-           SentencePunctuation.vocatives.contains(t[0]), role(t[1]).contains(.imperative) { return [2] }
-        return russian(t)
-    }
-
-    private func role(_ word: String) -> Role { Role(rawValue: roles[word] ?? 0) }
-
-    private func agrees(_ subject: String, _ verb: String) -> Bool {
-        let v = role(verb)
-        guard v.contains(.verb) else { return false }
-        if Self.pronouns.contains(subject) {
-            guard v.contains(.plural) == ["мы", "вы", "они"].contains(subject) else { return false }
-            if v.contains(.first) { return ["я", "мы"].contains(subject) }
-            if v.contains(.second) { return ["ты", "вы"].contains(subject) }
-            if v.contains(.third) { return ["он", "она", "оно", "они"].contains(subject) }
-            return true
-        }
-        let n = role(subject)
-        guard n.contains(.subject), v.isDisjoint(with: [.first, .second]) else { return false }
-        if v.contains(.plural) { return n.contains(.plural) }
-        return v.isDisjoint(with: .genders) || !v.intersection(.genders).isDisjoint(with: n)
-    }
-
-    private func modifier(_ s: String) -> Bool {
-        role(s).contains(.adverb) || ["не", "уже", "снова", "ещё", "еще", "тут", "же", "даже", "вдруг"].contains(s)
-    }
-
-    private func russian(_ t: [String]) -> Set<Int> {
-        let last = t.count - 1
-        if ["конечно", "пожалуй", "наверное", "безусловно", "видимо"].contains(t[last - 1]),
-           Self.pronouns.contains(t[last - 2]),
-           agrees(t[last - 2], t[last]) || role(t[last]).contains(.shortAdjective) {
-            return [2, 1]
-        }
-        if let j = t.lastIndex(of: "потому"), j >= 2, t.count - j >= 3, t.count - j <= 4,
-           t[j + 1] == "что", t[..<j].contains(where: { role($0).contains(.verb) }),
-           !["не", "только", "именно", "лишь", "ещё", "еще", "особенно", "и", "а"].contains(t[j - 1]) {
-            return [t.count - j]
-        }
-        if Self.openers.contains(t[0]), t.count >= 4 {
-            // Two predicates must be visible. Never split a compound predicate,
-            // a list of actions or an embedded question merely at its subject.
-            for i in max(2, last - 2)...last {
-                let prefix = t[1..<i]
-                guard prefix.filter({ role($0).contains(.verb) }).count == 1,
-                      !prefix.contains(where: { ["и", "что", "как", "где", "чтобы", "или", "ли"].contains($0) }),
-                      !["не", "и", "но", "в", "на", "к", "за", "у", "до", "с"].contains(t[i - 1])
-                else { continue }
-                let gap = t.count - i + (t[i - 1] == "то" && t[0] == "если" ? 1 : 0)
-                if i == last, role(t[i]).contains(.imperative) { return [gap] }
-                if i < last, Self.pronouns.contains(t[i]), agrees(t[i], t[last]),
-                   t[(i + 1)..<last].allSatisfy(modifier) { return [gap] }
-            }
-        }
-        guard let j = t.lastIndex(of: "и"), j >= 2, (3...4).contains(t.count - j),
-              !t[..<j].contains(where: { Self.openers.contains($0) || ["и", "или", "что", "чтобы", "как", "где", "пусть"].contains($0) })
-        else { return [] }
-        let verbs = t[..<j].indices.filter { role(t[$0]).contains(.verb) }
-        guard verbs.count == 1, verbs[0] > 0, agrees(t[0], t[verbs[0]]) else { return [] }
-        // Subject first ("и ты ответил") or an intransitive predicate
-        // followed by its subject ("и открылось меню"). Object nouns after
-        // a transitive verb cannot prove a new subject ("и открыл меню").
-        let into = t[(j + 1)...]
-        if Self.pronouns.contains(t[0]), into.count == 3,
-           Self.pronouns.contains(t[j + 1]), ["его", "её", "ее", "меня", "тебя", "нас", "вас", "их", "ему", "ей", "мне"].contains(t[j + 2]),
-           agrees(t[j + 1], t[last]) { return [t.count - j] }
-        let right = into.filter { !modifier($0) }
-        guard right.count == 2 else { return [] }
-        let a = right[0], b = right[1]
-        if a == "стало", Self.pronouns.contains(t[0]), t[0] != "оно",
-           role(b).isSuperset(of: [.shortAdjective, .neuter]) { return [t.count - j] }
-        let firstSubject = agrees(a, b)
-        let lastSubject = agrees(b, a) && role(b).contains(.subject)
-            && (role(a).contains(.intransitive) || role(b).contains(.notObject))
-        return firstSubject || lastSubject ? [t.count - j] : []
+        let shared = link != nil && (start.map { i in
+            guard words[i].last == "," else { return false }
+            let prefix = words[...i].reversed().prefix { $0.last.map { !".!?…".contains($0) } == true }.reversed()
+            let head = prefix.first?.lowercased()
+            return prefix.contains { SentenceLead.classify($0) == .dependent }
+                || head == "раз" || head == "как"
+        } ?? false)
+        let question = link.map { RussianClauses.sharedQuestion(words, at: $0) } ?? false
+        return russian.confirmed(t, title: tail.first?.first?.isUppercase == true,
+                                 shared: shared || question, ending: tail.last?.last, scores: scores)
     }
 
     private func english(_ t: [String], raw: String) -> Set<Int> {

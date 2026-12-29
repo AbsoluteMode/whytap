@@ -82,10 +82,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#agent/custom"><picture>
+<p align="center"><a href="https://whytap.ai/#agent/custom"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-agent-phone.svg">
   <img src="docs/assets/readme/edge/example-agent-wide.svg" width="100%" alt="Tap Right Command to type or hold it to talk. Connect Slack, Gmail or a database via MCP. Turn on Computer Use to let Agent click and type in your apps. Ask your connected data source how many people signed up today. Agent finds 38, up from 26 yesterday. See how connectors work">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -102,10 +102,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#record/finish"><picture>
+<p align="center"><a href="https://whytap.ai/#record/finish"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-meetings-phone.svg">
   <img src="docs/assets/readme/edge/example-meetings-wide.svg" width="100%" alt="Whytap detects calls and asks to record. Choose Take notes with everyone’s consent, or drop a recording onto Edge. Get a transcript, decisions and tasks with owners and dates. Maya says she’ll send the brief by Friday. The notes capture the task, owner and deadline. See a meeting recap">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -122,10 +122,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#drop/correction"><picture>
+<p align="center"><a href="https://whytap.ai/#drop/correction"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-drop-phone.svg">
   <img src="docs/assets/readme/edge/example-drop-wide.svg" width="100%" alt="Hold Space to speak. Release to insert text. Smart cleans up false starts. If you keep correcting a name, Drop can offer to save your spelling for next time. Say “Check slide twelve, actually fourteen.” Drop Smart writes “Check slide fourteen.” Try voice typing">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -142,10 +142,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#edit/date"><picture>
+<p align="center"><a href="https://whytap.ai/#edit/date"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-edit-phone.svg">
   <img src="docs/assets/readme/edge/example-edit-wide.svg" width="100%" alt="With Edit on, hold Space again within ten seconds to revise or extend the draft. Each edit restarts the timer. Say “Move it to Friday.” Tuesday at 3 PM becomes Friday at 3 PM. See a voice edit">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -162,10 +162,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#outputLang/german"><picture>
+<p align="center"><a href="https://whytap.ai/#outputLang/german"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-translate-phone.svg">
   <img src="docs/assets/readme/edge/example-translate-wide.svg" width="100%" alt="Select text, press your Translate shortcut and hit Return. To dictate a reply in another language, set it as the output in Drop Smart. Dictate “See you tomorrow.” The message appears in German as “Bis morgen.” See translated dictation">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -182,10 +182,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#layoutSwitch/typo"><picture>
+<p align="center"><a href="https://whytap.ai/#layoutSwitch/typo"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-type-helper-phone.svg">
   <img src="docs/assets/readme/edge/example-type-helper-wide.svg" width="100%" alt="Whytap uses context to fix English and Russian typos right on your Mac. Choose which fixes you want for spelling, punctuation and keyboard layout. In “I need thi money,” Whytap corrects “thi” to “the.” In “I need thi one,” it chooses “this.” See typing corrections">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -202,10 +202,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#subtitles/live"><picture>
+<p align="center"><a href="https://whytap.ai/#subtitles/live"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-subtitles-phone.svg">
   <img src="docs/assets/readme/edge/example-subtitles-wide.svg" width="100%" alt="See live captions and a translation side by side over a call or video. Scroll back to reread a line without pausing. An English astronomy talk says “That’s Earth’s shadow.” The live French translation reads “C’est l’ombre de la Terre.” See live subtitles">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -222,10 +222,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#calendar/connect"><picture>
+<p align="center"><a href="https://whytap.ai/#calendar/connect"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-calendar-phone.svg">
   <img src="docs/assets/readme/edge/example-calendar-wide.svg" width="100%" alt="Connect once to see your Mac’s calendars in Whytap. Mix work and personal calendars in one schedule and click an event to join. One agenda combines a Google team sync, an Outlook review and a personal appointment from iCloud. See how to add calendars">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -242,10 +242,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#tasks/add"><picture>
+<p align="center"><a href="https://whytap.ai/#tasks/add"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-notes-phone.svg">
   <img src="docs/assets/readme/edge/example-notes-wide.svg" width="100%" alt="Save a task from Meeting Notes or ask your agent to add it. Drag the list out of Edge to keep it above your other windows. Send the brief is done. Book the studio and confirm the shoot are next. See To Do">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -262,10 +262,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#history/combine"><picture>
+<p align="center"><a href="https://whytap.ai/#history/combine"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-history-phone.svg">
   <img src="docs/assets/readme/edge/example-history-wide.svg" width="100%" alt="Find clipboard items, dictations and Agent replies in History. To combine several clips, Command-click them in the order you want and press Return to paste them together. Combine a time, a venue and a street address into one invitation. See multi-paste">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -282,10 +282,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#screenshot/redact"><picture>
+<p align="center"><a href="https://whytap.ai/#screenshot/redact"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-shot-phone.svg">
   <img src="docs/assets/readme/edge/example-shot-wide.svg" width="100%" alt="Capture a screen or a scrolling page. Mark it up, hide private details or copy text straight from the image. A train ticket has the departure time circled and the booking code hidden. See screenshot tools">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -302,10 +302,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#notifs/preview"><picture>
+<p align="center"><a href="https://whytap.ai/#notifs/preview"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-notify-phone.svg">
   <img src="docs/assets/readme/edge/example-notify-wide.svg" width="100%" alt="Ask your coding agent to connect a script or build to Notify. When the job finishes, click the alert in Edge to open the result. A notification tells you that all 212 tests passed and the preview is ready. See a build alert">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -322,10 +322,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#monitor/latency"><picture>
+<p align="center"><a href="https://whytap.ai/#monitor/latency"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-dash-phone.svg">
   <img src="docs/assets/readme/edge/example-dash-wide.svg" width="100%" alt="Ask your coding agent to build a dashboard from your data. Track live metrics in Edge and expand a chart to see what changed. A chart shows API latency dropping from a peak of 642 ms to 124 ms. Explore Dash">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -342,10 +342,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="https://whytap.ai/#caseVault/project"><picture>
+<p align="center"><a href="https://whytap.ai/#caseVault/project"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-case-phone.svg">
   <img src="docs/assets/readme/edge/example-case-wide.svg" width="100%" alt="Store keys by project on your Mac. Review a command and approve it once, or choose which keys each agent can use. The booking script requests BOOKINGS_READ by name. The value stays out of the conversation. See a key request">
-</picture></a>
+</picture></a></p>
 
 </details>
 
@@ -362,10 +362,10 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<a href="#plugins"><picture>
+<p align="center"><a href="#plugins"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-plugins-phone.svg">
   <img src="docs/assets/readme/edge/example-plugins-wide.svg" width="100%" alt="Connect your agent to Whytap over local MCP. Change shortcuts, switch models or add tasks from the chat you already use. Tell your agent to switch Drop to Smart. The Plugins section has copyable setup instructions. Connect your agent">
-</picture></a>
+</picture></a></p>
 
 </details>
 

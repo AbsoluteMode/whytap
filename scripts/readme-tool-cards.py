@@ -290,12 +290,14 @@ def generate():
         opened = " open" if story.key == "agent" else ""
         url = story.chapter if story.chapter.startswith("#") else f"https://whytap.ai/#{story.chapter}"
         alt = " ".join((*story.lines, story.example, story.link))
+        # Start a block with <p>. Otherwise GitHub closes the inline link
+        # before <source> and links the orphaned image to its own file.
         sections.append(
             f'<details{opened}>\n{summary}\n\n'
-            f'<a href="{url}"><picture>\n'
+            f'<p align="center"><a href="{url}"><picture>\n'
             f'  <source media="{COMPACT}" srcset="{ASSETS}/{panel}-phone.svg">\n'
             f'  <img src="{ASSETS}/{panel}-wide.svg" width="100%" alt="{html.escape(alt)}">\n'
-            '</picture></a>\n\n</details>'
+            '</picture></a></p>\n\n</details>'
         )
 
     path = ROOT / "README.md"

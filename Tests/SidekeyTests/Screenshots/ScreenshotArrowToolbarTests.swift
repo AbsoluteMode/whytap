@@ -73,7 +73,7 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
     func testScrollRequiresAnUneditedSelectionAndReturnsAfterUndo() throws {
         let (canvas, toolbar, _, _) = try fixture()
         let scroll = try XCTUnwrap(toolbar.focusableControls.first { $0.identifier?.rawValue == "command.scroll" } as? ScreenshotToolbarButton)
-        XCTAssertEqual(scroll.title, "Scroll")
+        XCTAssertTrue(scroll.title.isEmpty)
         XCTAssertNotNil(scroll.image)
         XCTAssertEqual(scroll.accessibilityLabel(), "Scroll")
         var requests: [ScreenshotCommand] = []
@@ -104,27 +104,42 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
         XCTAssertTrue(toolbar.focusableControls.contains(scroll))
     }
 
-    func testScrollIconAndTitleStayCenteredOnOneLineWhenToolbarWraps() throws {
-        for width: CGFloat in [320, 390, 768, 1440] {
+    func testMainActionsStayIconOnlyAndKeepTheirHitAreasWhenToolbarWraps() throws {
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        for width: CGFloat in [320, 390, 768, 1024, 1728] {
             let (canvas, toolbar, _, _) = try fixture()
-            let scroll = try XCTUnwrap(toolbar.focusableControls.first { $0.identifier?.rawValue == "command.scroll" } as? ScreenshotToolbarButton)
             toolbar.configure(availableWidth: width)
             toolbar.setFrameSize(toolbar.fittingSize)
             toolbar.layoutSubtreeIfNeeded()
-            let frames = try XCTUnwrap(scroll.leadingLabelFrames)
-            let size = (scroll.title as NSString).size(withAttributes: [.font: scroll.font ?? NSFont.systemFont(ofSize: 13)])
-            XCTAssertEqual(frames.label.size, size)
-            XCTAssertEqual(frames.icon.midY, frames.label.midY, accuracy: 0.5)
-            XCTAssertLessThan(frames.icon.maxX, frames.label.minX)
-            let group = frames.icon.union(frames.label)
-            XCTAssertTrue(scroll.bounds.insetBy(dx: 6, dy: 1).contains(group))
-            XCTAssertEqual(group.midX, scroll.bounds.midX, accuracy: 0.5)
-            XCTAssertTrue(toolbar.bounds.contains(scroll.convert(scroll.bounds, to: toolbar)))
+            if width >= 1024 {
+                XCTAssertEqual(toolbar.bounds.width, 790, accuracy: 1)
+                XCTAssertEqual(toolbar.bounds.height, 42)
+            }
+            let buttons = descendants(toolbar).compactMap { $0 as? ScreenshotToolbarButton }
+                .filter { $0.assignmentArrow == nil }
+            XCTAssertEqual(buttons.count, 14)
+            for button in buttons {
+                let label = try XCTUnwrap(button.accessibilityLabel())
+                XCTAssertFalse(label.isEmpty)
+                XCTAssertTrue(button.title.isEmpty, label)
+                XCTAssertNotNil(button.image, label)
+                XCTAssertEqual(button.imagePosition, .imageOnly, label)
+                XCTAssertTrue(toolbar.bounds.contains(button.convert(button.bounds, to: toolbar)), label)
+                if button.dragAction == .copy {
+                    XCTAssertTrue(button.isPrimaryAction)
+                    let hint = try XCTUnwrap(button.subviews.first { $0.identifier?.rawValue == "screenshot.return-keycap" })
+                    XCTAssertEqual(button.bounds.height, 30)
+                    XCTAssertEqual(hint.frame.minX, 35, accuracy: 0.5)
+                    XCTAssertEqual(button.bounds.maxX - hint.frame.maxX, 10, accuracy: 0.5)
+                } else {
+                    XCTAssertEqual(button.bounds.size, CGSize(width: 30, height: 30), label)
+                }
+            }
+            let frames = buttons.map { $0.convert($0.bounds, to: toolbar) }
             canvas.busy = true
             toolbar.refresh()
             toolbar.layoutSubtreeIfNeeded()
-            XCTAssertEqual(scroll.leadingLabelFrames?.icon, frames.icon)
-            XCTAssertEqual(scroll.leadingLabelFrames?.label, frames.label)
+            XCTAssertEqual(buttons.map { $0.convert($0.bounds, to: toolbar) }, frames)
         }
     }
 

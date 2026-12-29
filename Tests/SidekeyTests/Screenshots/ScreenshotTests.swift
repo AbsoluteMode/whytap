@@ -418,7 +418,9 @@ final class ScreenshotTests: XCTestCase {
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         let buttons = descendants(toolbar).compactMap { $0 as? NSButton }
         let settings = descendants(toolbar.toolSettings)
-        XCTAssertTrue(buttons.contains { $0.title == "Redact" && $0.state == .on && $0.image == nil })
+        let redact = try XCTUnwrap(buttons.first { $0.identifier?.rawValue == "blur" })
+        XCTAssertEqual(redact.state, .on)
+        XCTAssertEqual(redact.accessibilityLabel(), "Redact · B")
         XCTAssertTrue(buttons.contains { $0.toolTip?.hasPrefix("Download to Downloads") == true && $0.title.isEmpty && $0.image != nil })
         XCTAssertFalse(buttons.contains { $0.toolTip == "More tools" })
         XCTAssertEqual(buttons.count, 18, "Fourteen tools/actions plus four inline arrow assignment controls")
@@ -447,7 +449,7 @@ final class ScreenshotTests: XCTestCase {
         let mode = try XCTUnwrap(settings.compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.contains("Text and numbers") })
         XCTAssertEqual(mode.titleOfSelectedItem, "Entire area")
         XCTAssertEqual(mode.itemTitles, ["Entire area", "Text and numbers"])
-        let copy = try XCTUnwrap(buttons.first { $0.title == "Copy & exit" })
+        let copy = try XCTUnwrap(buttons.first { $0.identifier?.rawValue == "command.copy" })
         XCTAssertEqual(copy.accessibilityLabel(), "Copy screenshot and exit")
         let download = try XCTUnwrap(buttons.first { $0.toolTip?.hasPrefix("Download to Downloads") == true })
         let copyText = try XCTUnwrap(buttons.first { $0.identifier?.rawValue == "command.copyText" })

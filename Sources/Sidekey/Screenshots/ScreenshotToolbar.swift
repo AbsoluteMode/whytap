@@ -36,58 +36,51 @@ final class ScreenshotToolbar: NSView {
             rows.topAnchor.constraint(equalTo: topAnchor), rows.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         controls += [arrowCluster, separator()]
-        for (tool, symbol, title, help) in [
-            (ScreenshotTool.arrow, "arrow.up.right", "", "Arrow · A — draw an arrow pointing to a detail"),
-            (.rectangle, "rectangle", "", "Shape · R / O — draw a rectangle or an oval"),
-            (.pen, "pencil", "", "Pen · P — draw freehand; hold Shift for a straight line"),
-            (.text, "textformat", "", "Text · T — click in the selection and type"),
-            (.blur, "", ScreenshotEditorAction.blur.title, "Redact · B — cover an area in black or hide detected text and numbers"),
-            (.counter, "number.circle", "", "Numbered steps · N — place numbers 1, 2, 3…")
+        for (editorAction, help) in [
+            (ScreenshotEditorAction.arrow, "Arrow · A — draw an arrow pointing to a detail"),
+            (.rectangle, "Shape · R / O — draw a rectangle or an oval"),
+            (.pen, "Pen · P — draw freehand; hold Shift for a straight line"),
+            (.text, "Text · T — click in the selection and type"),
+            (.blur, "Redact · B — cover an area in black or hide detected text and numbers"),
+            (.counter, "Numbered steps · N — place numbers 1, 2, 3…")
         ] {
-            let button = makeButton(symbol: symbol, title: title, help: help, action: #selector(chooseTool(_:)))
+            guard let tool = editorAction.tool else { continue }
+            let button = makeButton(editorAction, help: help, action: #selector(chooseTool(_:)))
             button.identifier = NSUserInterfaceItemIdentifier(tool.rawValue)
-            button.dragAction = ScreenshotEditorAction(rawValue: tool.rawValue)
             button.setButtonType(.toggle); controls.append(button); tools[tool] = button
         }
         controls.append(separator())
-        let scroll = makeButton(symbol: "arrow.up.and.down.and.arrow.left.and.right", title: "Scroll",
+        let scroll = makeButton(symbol: "arrow.up.and.down.and.arrow.left.and.right",
                                 help: Self.scrollHelp(for: canvas),
                                 action: #selector(command(_:)))
-        scroll.setContentCompressionResistancePriority(.required, for: .horizontal)
         scroll.identifier = NSUserInterfaceItemIdentifier("command.scroll")
         commands[.scroll] = scroll
         controls.append(scroll)
-        let copyText = makeButton(symbol: "doc.text.viewfinder",
+        let copyText = makeButton(.copyText,
                                   help: "Copy text — recognize the text in the selection, copy it and close (OCR on this Mac)",
                                   action: #selector(command(_:)))
         copyText.identifier = NSUserInterfaceItemIdentifier("command.copyText")
-        copyText.dragAction = .copyText
         commands[.copyText] = copyText
         controls.append(copyText)
         controls.append(separator())
-        undoButton = makeButton(symbol: "arrow.uturn.backward", help: "Undo · ⌘Z — undo the last edit", action: #selector(undo(_:)))
-        redoButton = makeButton(symbol: "arrow.uturn.forward", help: "Redo · ⇧⌘Z — restore the last undone edit", action: #selector(redo(_:)))
-        undoButton.dragAction = .undo; redoButton.dragAction = .redo
+        undoButton = makeButton(.undo, help: "Undo · ⌘Z — undo the last edit", action: #selector(undo(_:)))
+        redoButton = makeButton(.redo, help: "Redo · ⇧⌘Z — restore the last undone edit", action: #selector(redo(_:)))
         controls += [undoButton, redoButton, separator()]
-        let pin = makeButton(symbol: ScreenshotEditorAction.pin.symbol, title: ScreenshotEditorAction.pin.title,
+        let pin = makeButton(.pin,
                              help: "Pin — keep this selection above other windows and close the editor",
                              action: #selector(command(_:)))
         pin.identifier = NSUserInterfaceItemIdentifier("command.pin")
-        pin.dragAction = .pin
         commands[.pin] = pin
         controls.append(pin)
-        let download = makeButton(symbol: "arrow.down.to.line", help: "Download to Downloads · ⌘S — save a PNG and keep editing", action: #selector(command(_:)))
-        download.dragAction = .download
+        let download = makeButton(.download, help: "Download to Downloads · ⌘S — save a PNG and keep editing", action: #selector(command(_:)))
         commands[.download] = download; controls.append(download)
-        let copy = ScreenshotToolbarButton(title: "Copy & exit", target: self, action: #selector(command(_:)))
-        copy.bezelStyle = .rounded; copy.bezelColor = .controlAccentColor; copy.focusRingType = .exterior
-        copy.isPrimaryAction = true; copy.font = .systemFont(ofSize: 13, weight: .semibold)
+        let copy = makeButton(.copy, help: "Copy & exit · Return / ⌘C — copy the selected area and close", action: #selector(command(_:)))
+        copy.identifier = NSUserInterfaceItemIdentifier("command.copy")
+        copy.isPrimaryAction = true
         copy.showsReturnKeycap = true
-        copy.dragAction = .copy
-        copy.setAccessibilityLabel("Copy screenshot and exit"); copy.toolTip = "Copy & exit · Return / ⌘C — copy the selected area and close"
+        copy.setAccessibilityLabel("Copy screenshot and exit")
         commands[.copy] = copy; controls.append(copy)
-        let cancel = makeButton(symbol: "xmark", help: "Cancel capture · Esc — close without copying", action: #selector(command(_:)))
-        cancel.dragAction = .cancel
+        let cancel = makeButton(.cancel, help: "Cancel capture · Esc — close without copying", action: #selector(command(_:)))
         commands[.cancel] = cancel; controls.append(cancel)
         toolSettings.onCommand = { [weak self] command in self?.onCommand?(command) }
         configure(availableWidth: 1200)
@@ -159,14 +152,18 @@ final class ScreenshotToolbar: NSView {
         }
         return "Scroll — scroll vertically or horizontally inside the selection, then click Done to join the images"
     }
-    private func makeButton(symbol: String, title: String = "", help: String, action: Selector) -> ScreenshotToolbarButton {
-        let button = ScreenshotToolbarButton(title: title, target: self, action: action)
-        button.image = symbol.isEmpty ? nil : NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        button.imagePosition = symbol.isEmpty ? .noImage : title.isEmpty ? .imageOnly : .imageLeading
+    private func makeButton(_ editorAction: ScreenshotEditorAction, help: String, action: Selector) -> ScreenshotToolbarButton {
+        let button = makeButton(symbol: editorAction.symbol, help: help, action: action)
+        button.dragAction = editorAction
+        return button
+    }
+    private func makeButton(symbol: String, help: String, action: Selector) -> ScreenshotToolbarButton {
+        let button = ScreenshotToolbarButton(title: "", target: self, action: action)
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        button.imagePosition = .imageOnly
         button.bezelStyle = .inline; button.isBordered = false; button.focusRingType = .exterior
         button.toolTip = help; button.setAccessibilityLabel(help.components(separatedBy: " — ")[0])
-        button.widthAnchor.constraint(greaterThanOrEqualToConstant: title.isEmpty ? 30 : 60).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
         return button
     }
     private func separator() -> NSView {

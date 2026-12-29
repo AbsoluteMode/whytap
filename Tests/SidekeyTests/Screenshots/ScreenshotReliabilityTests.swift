@@ -148,9 +148,11 @@ final class ScreenshotReliabilityTests: XCTestCase {
 
     func testButtonsShowHoverAndPressedFeedbackAndSuppressDisabledHover() throws {
         _ = NSApplication.shared
-        let button = ScreenshotToolbarButton(title: "Copy & exit", target: nil, action: nil)
+        let button = ScreenshotToolbarButton(title: "", target: nil, action: nil)
+        button.image = NSImage(systemSymbolName: ScreenshotEditorAction.pin.symbol, accessibilityDescription: "Pin")
+        button.imagePosition = .imageOnly
         button.bezelStyle = .inline; button.isBordered = false
-        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 160, height: 32), styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: button.intrinsicContentSize), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false; window.contentView = button
         window.appearance = NSAppearance(named: .darkAqua)
         defer { window.contentView = nil; window.close() }
@@ -176,9 +178,12 @@ final class ScreenshotReliabilityTests: XCTestCase {
 
     func testPrimaryCopyButtonKeepsAccentInNonKeyWindowInBothAppearances() throws {
         _ = NSApplication.shared
-        let button = ScreenshotToolbarButton(title: "Copy & exit", target: nil, action: nil)
+        let button = ScreenshotToolbarButton(title: "", target: nil, action: nil)
+        button.image = NSImage(systemSymbolName: ScreenshotEditorAction.copy.symbol, accessibilityDescription: "Copy screenshot and exit")
+        button.imagePosition = .imageOnly
+        button.bezelStyle = .inline; button.isBordered = false
         button.isPrimaryAction = true; button.showsReturnKeycap = true
-        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 160, height: 32), styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: button.intrinsicContentSize), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false; window.contentView = button
         defer { window.contentView = nil; window.close() }
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {

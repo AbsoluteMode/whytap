@@ -3291,10 +3291,10 @@ WHY: `.project-docs/decisions/2026-10-20-screenshot-toolbar.md`.
 
 Screenshot is an action tool in hover search/Toolbox with an optional named
 hotkey. ScreenshotCoordinator explicitly captures displays with ScreenCaptureKit,
-then shows a frozen selection canvas and a wrapping native toolbar exposing all
-commands, Copy & exit with a centered Return keycap, and Download. The keycap
+then shows a frozen selection canvas and a wrapping native toolbar with icons
+for all commands. Copy & exit pairs its icon with a Return keycap. The keycap
 uses HotkeyHintView through a click-through hosting view inside the same native
-button; its label and keycap group are centered together. Color/width and other contextual controls
+button. Its icon and keycap are centered together. Color/width and other contextual controls
 live in a separate adjacent ScreenshotToolSettings panel. Every toolbar and
 settings control has short hover help (what it does, plus its key) shown by
 ScreenshotHoverHint: one click-through panel just above screen-saver level,
@@ -3332,7 +3332,9 @@ Shape, Pen, Text, Redact, Numbered steps, Scroll, Copy text and Pin are on the m
 Pin renders an independent crop off the main thread. ScreenshotCoordinator
 retains the floating ScreenshotPinPanel separately from the editor until the
 user closes it. The panel stays visible across Spaces without taking keyboard
-focus. Stitched images scroll at their original point size.
+focus. The viewport uses the same PanelResizeHandle and PanelResizeHint as
+detached To-do. Edge and corner drags preserve the aspect ratio of a regular
+image. Stitched images scroll at their original point size.
 WHY: `docs/decisions/2026-12-29-shot-pin.md`.
 Pen with Shift held draws one straight line from the press, snapped to
 45 degrees and shortened (never bent) at the crop edge. There is no Select/crop button or V shortcut; initial area selection

@@ -28,33 +28,28 @@ final class ScreenshotToolbarButton: NSButton, NSDraggingSource {
     }
     private var returnHint: NSView?
     private var keycapSize: CGSize { returnHint?.fittingSize ?? CGSize(width: 22, height: 22) }
-    private var labelSize: CGSize { (title as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 13)]) }
-    private static let iconSide: CGFloat = 16
-    private static let iconGap: CGFloat = 5
-    private var hasLeadingIcon: Bool { imagePosition == .imageLeading && image != nil && !title.isEmpty }
-    override var intrinsicContentSize: NSSize {
-        if hasLeadingIcon {
-            return NSSize(width: Self.iconSide + Self.iconGap + ceil(labelSize.width) + 16, height: 30)
-        }
-        guard showsReturnKeycap else { return super.intrinsicContentSize }
-        return NSSize(width: ceil(labelSize.width) + 8 + keycapSize.width + 20, height: max(30, keycapSize.height + 8))
+    private static let copyIconSide: CGFloat = 17
+    private var copyContentWidth: CGFloat { Self.copyIconSide + 8 + keycapSize.width }
+    // The native inline cell adds different alignment insets for each symbol.
+    // We draw the entire button ourselves, including hover and keyboard focus.
+    override var alignmentRectInsets: NSEdgeInsets {
+        imagePosition == .imageOnly ? NSEdgeInsets() : super.alignmentRectInsets
     }
-
-    // Size the row from the same metrics used to draw it. The inline AppKit
-    // cell measures a smaller icon and can leave too little room for the title.
-    var leadingLabelFrames: (icon: CGRect, label: CGRect)? {
-        guard hasLeadingIcon else { return nil }
-        let text = labelSize
-        let start = bounds.midX - (Self.iconSide + Self.iconGap + text.width) / 2
-        let icon = CGRect(x: start, y: bounds.midY - Self.iconSide / 2, width: Self.iconSide, height: Self.iconSide)
-        let label = CGRect(x: icon.maxX + Self.iconGap, y: bounds.midY - text.height / 2, width: text.width, height: text.height)
-        return (icon, label)
+    override var intrinsicContentSize: NSSize {
+        if showsReturnKeycap { return NSSize(width: copyContentWidth + 20, height: 30) }
+        guard imagePosition == .imageOnly, assignmentArrow == nil else { return super.intrinsicContentSize }
+        return NSSize(width: 30, height: 30)
+    }
+    private var iconFrame: CGRect {
+        guard showsReturnKeycap else { return bounds.insetBy(dx: 6, dy: 6) }
+        return CGRect(x: bounds.midX - copyContentWidth / 2, y: bounds.midY - Self.copyIconSide / 2,
+                      width: Self.copyIconSide, height: Self.copyIconSide)
     }
     override func layout() {
         super.layout()
         guard let returnHint else { return }
-        let size = keycapSize, groupWidth = labelSize.width + 8 + size.width
-        returnHint.frame = CGRect(x: bounds.midX + groupWidth / 2 - size.width,
+        let size = keycapSize
+        returnHint.frame = CGRect(x: bounds.midX + copyContentWidth / 2 - size.width,
                                   y: bounds.midY - size.height / 2, width: size.width, height: size.height)
     }
     private var hoverTracking: NSTrackingArea?
@@ -215,29 +210,21 @@ final class ScreenshotToolbarButton: NSButton, NSDraggingSource {
             NSColor.labelColor.withAlphaComponent(isHighlighted ? 0.16 : 0.09).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6).fill()
         }
-        guard isPrimaryAction || !isBordered, let cell = cell as? NSButtonCell else { return }
+        guard isPrimaryAction || !isBordered else { return }
         // Inline cells dim unselected content even when enabled. Draw semantic
         // foregrounds at full opacity so the expanded toolbar stays readable.
         let foreground = isEnabled ? (isPrimaryAction ? primaryForeground : NSColor.labelColor) : .disabledControlTextColor
-        let leading = leadingLabelFrames
         if let image {
             let symbol = image.withSymbolConfiguration(.init(paletteColors: [foreground])) ?? image
-            let available = leading?.icon ?? bounds.insetBy(dx: 6, dy: 6)
+            let available = iconFrame
             let scale = min(available.width / symbol.size.width, available.height / symbol.size.height)
             let rect = CGRect(x: available.midX - symbol.size.width * scale / 2,
                               y: available.midY - symbol.size.height * scale / 2,
                               width: symbol.size.width * scale, height: symbol.size.height * scale)
             symbol.draw(in: rect, from: .zero, operation: .sourceOver,
                         fraction: 1, respectFlipped: true, hints: nil)
-        }
-        if let leading {
-            (title as NSString).draw(at: leading.label.origin,
-                                    withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: foreground])
-        } else if showsReturnKeycap {
-            let size = labelSize, groupWidth = size.width + 8 + keycapSize.width
-            (title as NSString).draw(at: CGPoint(x: bounds.midX - groupWidth / 2, y: bounds.midY - size.height / 2),
-                                    withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: foreground])
-        } else if !title.isEmpty {
+        } else if !title.isEmpty, let cell = cell as? NSButtonCell {
+            // The separate scrolling capture panel uses text-only Done and Cancel.
             let paragraph = NSMutableParagraphStyle(); paragraph.alignment = .center
             (title as NSString).draw(in: cell.titleRect(forBounds: bounds), withAttributes: [
                 .font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: foreground,

@@ -165,6 +165,14 @@ Modifier glyphs and their VoiceOver pronunciations live on
   descriptions never name a remappable key in plain text (it would go stale
   after a rebind); they point to Hotkeys instead.
 
+## Practicing during onboarding
+
+With the onboarding window focused, the Agent text shortcut opens the local
+question on the agent page. Return reveals the sample answer. On the Meeting
+Notes page, the record shortcut toggles the sample timer. A real recording
+keeps its Stop shortcut. The examples use the existing bindings and register
+no new hotkeys. Switching to another app restores the regular behavior.
+
 ## Agent input
 
 Use the voice shortcut to talk to Whytap Agent. In Hold mode, press

@@ -9,6 +9,8 @@ import Foundation
 /// Add a case only if it is show-only (Invariant 7).
 /// WHY: .project-docs/decisions/2026-10-20-whytap-links.md
 enum WhytapLinkDestination: Equatable {
+    /// Show the task chooser. A link cannot select a path or perform a step.
+    case onboarding
     /// Expand the island and open this inline hover panel.
     case hoverPanel(HoverInlinePanel)
     /// Open Settings and highlight this sidebar tab or the Quit row.
@@ -48,7 +50,7 @@ enum WhytapLinkChangePlan: Equatable {
     case conflict(actionTitles: [String])
 }
 
-/// Parses `whytap://tool/<HoverTool rawValue>`,
+/// Parses `whytap://show/onboarding`, `whytap://tool/<HoverTool rawValue>`,
 /// `whytap://settings/<SettingsWindowTab rawValue>`,
 /// `whytap://meeting/<meeting id without dashes>` and
 /// `whytap://hotkey/<HoverTool rawValue>?keys=option+shift+s`. The enums
@@ -85,6 +87,8 @@ enum WhytapLink {
         else { return nil }
 
         switch kind {
+        case "show" where id == "onboarding" && components.query == nil && components.fragment == nil:
+            return .show(.onboarding)
         case "tool":
             return .show(HoverTool(rawValue: id).map(destination(for:)) ?? .island)
         case "settings":

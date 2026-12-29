@@ -59,6 +59,42 @@ final class AgentControllerTests: XCTestCase {
         XCTAssertEqual(AppState.shared.agentPhase, .textInputActive)
     }
 
+    func testOnboardingTapDoesNotOpenTheLiveComposerOrRequireAgentSetup() async {
+        let snapshot = makeSnapshot()
+        let monitor = MockRightCmdGestureMonitor()
+        let store = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: store)
+        let lesson = OnboardingCallPractice()
+        var enabled = false
+        let controller = AgentController(
+            gestureMonitor: monitor,
+            snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
+            responseStore: store,
+            agentEnabled: { enabled },
+            onAgentSetupRequired: { XCTFail("An example cannot open Settings") },
+            islandAgentFlow: flow
+        )
+        controller.handleTextShortcutInTour = {
+            lesson.handle(.ask, on: .callSample, recording: false)
+        }
+        controller.start()
+        defer { controller.stop() }
+        monitor.onTap?()
+        await waitUntil { lesson.agent == .draft }
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertEqual(flow.wing, .hidden)
+        enabled = true
+        monitor.onTap?()
+        await waitUntil { lesson.agent == .shortcut }
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertEqual(flow.wing, .hidden)
+        controller.handleTextShortcutInTour = { false }
+        monitor.onTap?()
+        await waitUntil { flow.wing == .composing }
+        XCTAssertEqual(controller.state, .textInput)
+    }
+
     func testAgentOffTapAndHoldAreSilentNoOps() async {
         let snapshot = makeSnapshot()
         let monitor = MockRightCmdGestureMonitor()

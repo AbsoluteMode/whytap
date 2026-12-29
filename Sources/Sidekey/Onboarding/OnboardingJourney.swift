@@ -1,10 +1,12 @@
 import Foundation
 
-/// The steps of the first-launch onboarding, in their only order. One
+/// A step in the native first launch. One
 /// decision or one action per step; a step whose action succeeds moves on by
 /// itself, and only the informational steps have a Next button.
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
-enum OnboardingStep: String, CaseIterable, Equatable {
+enum OnboardingStep: String, CaseIterable, Equatable, Codable {
+    case meetingSample, meetingOutput, meetingModels, meetingReady
+    case callSample, agentSetup, callContext, callSubtitles, callQuestion
     /// The language the user speaks, or automatic detection.
     case language
     /// On this Mac or your own key: two cards.
@@ -29,6 +31,14 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     /// Edge location, Finish and the website.
     case thanks
 
+    var isTaskStage: Bool {
+        switch self {
+        case .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
+             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion: return true
+        default: return false
+        }
+    }
+
     /// A step the user can pass without doing it. Required steps still have
     /// "Set up later" in the window; this marks the ones that are a real choice.
     var isOptional: Bool {
@@ -41,6 +51,10 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     /// The four acts of the progress bar: wider gaps separate them.
     var act: OnboardingAct {
         switch self {
+        case .meetingSample: return .engine
+        case .callSample: return .access
+        case .meetingOutput, .meetingModels, .agentSetup, .callContext, .callSubtitles: return .access
+        case .meetingReady, .callQuestion: return .tryDrop
         case .source, .speechKey, .search, .language: return .engine
         case .keyboard, .microphone, .inputMonitoring, .screenRecording: return .access
         case .tryDrop: return .tryDrop
@@ -51,6 +65,15 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     /// The step's name in the footer ("Next: Language") and for VoiceOver.
     var shortTitle: String {
         switch self {
+        case .meetingSample: return "Meeting Notes"
+        case .meetingOutput: return "Meeting output"
+        case .meetingModels: return "Meeting models"
+        case .meetingReady: return "Take notes"
+        case .callSample: return "Agent"
+        case .agentSetup: return "Ask Whytap"
+        case .callContext: return "Call context"
+        case .callSubtitles: return "Live subtitles"
+        case .callQuestion: return "Ask on a call"
         case .source: return "Speech"
         case .speechKey: return "Speech key"
         case .llmKey: return "Language model"
@@ -69,6 +92,8 @@ enum OnboardingStep: String, CaseIterable, Equatable {
     /// or `nil` for steps that wait for Continue or Finish.
     var dwell: TimeInterval? {
         switch self {
+        case .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
+             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion: return nil
         case .source, .language: return 0.62
         // The padlock plays to the end first: the key turns, the shackle opens
         // and settles (the design pass moves on after 1.15 s).
@@ -142,6 +167,8 @@ enum OnboardingJourney {
 
     static func isOnTheWay(_ step: OnboardingStep, start: OnboardingStart, progress: OnboardingProgress) -> Bool {
         switch step {
+        case .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
+             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion: return false
         case .source:
             // Without local speech there is nothing to choose: your key it is.
             return !start.speechReady && start.onDeviceSupported
@@ -225,7 +252,7 @@ extension OnboardingJourney {
     /// the way. `done` lists the steps whose action succeeded in this window.
     static func segments(start: OnboardingStart, progress: OnboardingProgress, current: OnboardingStep,
                          done: Set<OnboardingStep>, currentPassed: Bool = false) -> [OnboardingSegment] {
-        let order = OnboardingStep.allCases
+        let order = OnboardingStep.allCases.filter { !$0.isTaskStage }
         let currentIndex = order.firstIndex(of: current) ?? 0
         return order.enumerated().compactMap { index, step in
             let onTheWay = isOnTheWay(step, start: start, progress: progress)
@@ -252,6 +279,8 @@ extension OnboardingJourney {
 
     private static func doneAtStart(_ step: OnboardingStep, _ start: OnboardingStart) -> Bool {
         switch step {
+        case .meetingSample, .meetingOutput, .meetingModels, .meetingReady,
+             .callSample, .agentSetup, .callContext, .callSubtitles, .callQuestion: return false
         case .source, .speechKey: return start.speechReady
         case .llmKey: return start.llmReady
         case .language: return start.languageChosen

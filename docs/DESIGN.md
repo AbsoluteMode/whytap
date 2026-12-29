@@ -2339,33 +2339,34 @@ small outward arrow for HTML dashboards. Keep the remove target separate.
 
 ### Current flow — 2026-12-29
 
-Use one dark 520 × 440 pt window. Keep Back, the segmented progress rail
-and the step count in the header. Center the italic serif title, wire
-illustration and action. The rail adapts to the speech route and required
-permissions. The standard On this Mac path has six steps.
+Use one native 520 × 440 pt window with four pages. Keep the progress
+rail and Continue in place when the example changes. Back returns to
+the previous feature. Switching the example, finishing a take or waiting
+never changes the page.
 
-Start with the globe and a searchable language field. Once the field
-contains a full language name, show only distinct choices below it, such
-as regional variants. Follow with speech setup and the keyboard and
-microphone permissions. On macOS 27.3 and later, Keyboard control shows
-one instruction for the current grant. Guide the user to Override System
-Protections, Input Monitoring or a restart as needed. Microphone has one
-button below the wire illustration. Disable Allow Microphone while the
-system prompt is open and show Open System Settings after a denial.
+- **Type with your voice.** The key and waveform play one example on entry.
+  Keep the field clear for dictation. Try again clears a real take.
+- **Take meeting notes.** Put the real Edge prompt under a two-person
+  sample call. Take notes starts the scene. The red Stop square reveals
+  the decision and owner. Skip shows how to start manually. A first-time
+  user can learn the controls before they have meetings of their own.
+- **Get help during a call.** Let the user click their current shortcut
+  to see how to ask. Include the context in the example question, since
+  a typed prompt alone gives the agent no access to the conversation.
+  Return shows the answer with Whytap’s own renderer inside the tour.
+  The keys shown on both call pages work in the focused example. Keep
+  the clickable versions available before a user has granted any access.
+- **Your tools live in Edge.** Mirror the saved position on a small Mac and
+  light the real Edge while the window is key. The To Do field is blank
+  until the user types. Confirm a save in place. Finish closes the window and
+  [Overview](https://whytap.ai/) opens the site.
 
-Try Drop shows the actual shortcut, a live waveform and a focused field.
-Clicking the keycap plays an English sample in the placeholder and keeps
-the field empty for a real take. Set up access returns to a missing
-permission. After insertion, leave the text visible until Continue or
-Try again. Try again clears the field and restores focus. Continue and
-Skip go straight to the Edge screen. Back returns to Try Drop.
-
-The last screen shows the current Edge light on a wire laptop. The
-pointer approaches the light twice and settles. Reduce Motion keeps
-the illustration still. A label beside the actual light helps locate it
-on the selected display. Use “You’re all set.” when Drop access is ready
-and “Finish setup later.” otherwise. Place Finish above a single
-[Overview](https://whytap.ai/) link.
+Reduce Motion shows completed examples without typing or automatic changes.
+Setup is a secondary action. Return to the same page after setup so the
+newly configured feature is available immediately. Keep the animated globe,
+search, speech choice, key and permission illustrations in Drop setup.
+An exact language match only appears once. Show the current keyboard
+permission action and one microphone button.
 
 ## Translate: target chips and loading fill — 2026-11-29
 

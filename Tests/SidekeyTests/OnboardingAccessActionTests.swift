@@ -43,6 +43,19 @@ final class OnboardingAccessActionTests: XCTestCase {
         XCTAssertEqual(Action.restart.title, "Restart Whytap")
     }
 
+    func testCallAccessExplainsTheAgentShortcutAndPastingOnBothKeyboardPanes() throws {
+        for action in [Action.allowKeyboard, .accessibility, .addWhytap, .overrideProtection, .inputMonitoring] {
+            let copy = try XCTUnwrap(action.instruction(for: .call))
+            XCTAssertFalse(copy.contains("Drop"))
+            XCTAssertTrue(copy.contains(action == .inputMonitoring ? "shortcut" : "paste answers in any app"))
+            XCTAssertEqual(copy.contains("Override System Protections"),
+                           action == .addWhytap || action == .overrideProtection)
+            XCTAssertEqual(action.instruction(for: .dictate), action.instruction)
+        }
+        XCTAssertEqual(Action.restart.instruction(for: .call), Action.restart.instruction)
+        XCTAssertNil(Action.next.instruction(for: .call))
+    }
+
     func testOlderKeyboardRequestsAccessibilityThenReopensThePane() {
         XCTAssertEqual(Action.keyboard(settingsOnly: false, setup: .addWhytap, state: .rest,
                                        opensSettings: false), .allowKeyboard)

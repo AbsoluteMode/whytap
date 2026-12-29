@@ -139,6 +139,21 @@ enum OnboardingAccessAction: Equatable {
         }
     }
 
+    func instruction(for goal: OnboardingGoal?) -> String? {
+        guard goal == .call else { return instruction }
+        switch self {
+        case .allowKeyboard, .accessibility:
+            return "Allow Whytap in Accessibility to hear your shortcut\nand paste answers in any app."
+        case .addWhytap:
+            return "Click + and add Whytap to paste answers in any app.\nChoose Override System Protections."
+        case .overrideProtection:
+            return "Choose Override System Protections\nto paste answers in any app."
+        case .inputMonitoring:
+            return "Add Whytap in Input Monitoring to use your shortcut."
+        default: return instruction
+        }
+    }
+
     var instruction: String? {
         switch self {
         case .allowKeyboard, .accessibility:
@@ -702,7 +717,7 @@ struct OnboardingAccessStage: View {
 
     @ViewBuilder private func primary(_ action: OnboardingAccessAction) -> some View {
         let inactive = action == .microphonePending || (action == .restart && model.restartPending)
-        if kind == .keyboard, let instruction = model.restartNote ?? action.instruction {
+        if kind == .keyboard, let instruction = model.restartNote ?? action.instruction(for: model.route?.goal) {
             line(instruction, color: model.restartNote == nil ? OnboardingTheme.muted : OnboardingWireframeInk.amberColor)
                 .frame(height: 46)
                 .padding(.horizontal, 42)

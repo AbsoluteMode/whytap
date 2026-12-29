@@ -90,13 +90,14 @@ final class OnboardingTaskTests: XCTestCase {
         if feature == .agent { await model.models.agentModel.useModel() }
     }
 
-    func testLLMPromptsFollowEachModelEvenBeforeTheFeatureIsEnabled() async throws {
+    func testAgentConnectionHidesBothLLMPromptsUntilTheLastModelIsRemoved() async throws {
         let m = session().model
         XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
         XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
         try await connect(m, feature: .agent)
         XCTAssertEqual(m.conversationSetup(for: .callSample), .setUp)
-        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .setUp)
+        XCTAssertNil(m.models.currentRoute(for: .meetingNotes))
         try await connect(m, feature: .meetingNotes)
         XCTAssertEqual(m.conversationSetup(for: .meetingSample), .setUp)
         XCTAssertFalse(m.meetingModelsReady(transcriptOnly: false), "Speech is still missing")
@@ -105,16 +106,39 @@ final class OnboardingTaskTests: XCTestCase {
         XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
     }
 
-    func testSharedLLMHidesOnlyThePromptForTheFeatureItSupplies() async throws {
+    func testSharedLLMHidesBothPromptsWithoutAssigningTheAgent() async throws {
         let m = session().model
         let error = await m.models.addKey("preview-key-for-tests-only-12345", kind: .anthropic)
         XCTAssertNil(error)
         m.models.proposal = nil
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM, "A key alone is not a model")
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
         let selected = await m.models.selectShared(model: "claude-sonnet-5-5", account: .anthropic,
                                                    kind: .llm, replaceCustom: false)
         XCTAssertTrue(selected)
         XCTAssertNotNil(m.models.currentRoute(for: .meetingNotes))
         XCTAssertEqual(m.conversationSetup(for: .meetingSample), .setUp)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .setUp)
+        XCTAssertNil(m.models.currentRoute(for: .agent))
+        XCTAssertFalse(m.models.agentModel.connected)
+    }
+
+    func testAnLLMForEditHidesBothPromptsEvenWithTranscriptOnlyMeetings() async throws {
+        let m = session().model
+        try await connect(m, feature: .meetings)
+        m.next()
+        m.beginSetup(.notes)
+        m.chooseMeetingOutput(transcriptOnly: true)
+        m.confirmMeetingSetup()
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
+        try await connect(m, feature: .dropEdit)
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .setUp)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .setUp)
+        XCTAssertNil(m.models.currentRoute(for: .meetingNotes))
+        XCTAssertNil(m.models.currentRoute(for: .agent))
+        XCTAssertNil(m.models.remove(.anthropic))
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
         XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
     }
 
@@ -142,7 +166,7 @@ final class OnboardingTaskTests: XCTestCase {
         XCTAssertFalse(actions.agentEnabled())
         XCTAssertTrue(m.meetingsReady)
         XCTAssertEqual(m.conversationSetup(for: .meetingSample), .ready)
-        XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .setUp)
         let notes = m.models.currentRoute(for: .meetingNotes)
         m.next()
         m.back()
@@ -344,6 +368,24 @@ extension OnboardingTaskTests {
         XCTAssertEqual(m.step, .agentSetup)
         try await click(33, 46)
         XCTAssertEqual(m.step, .callSample)
+        // A model connected while the page is visible removes the original
+        // hit target. Feature setup remains available beside Continue.
+        try await connect(m, feature: .dropEdit)
+        try await settle()
+        try capture("22-agent-with-llm")
+        try await click(260, 344)
+        XCTAssertEqual(m.step, .callSample)
+        try await click(441, 383)
+        XCTAssertEqual(m.step, .agentSetup)
+        try await click(33, 46)
+        XCTAssertEqual(m.step, .callSample)
+        try await click(33, 46)
+        XCTAssertEqual(m.step, .meetingSample)
+        try capture("23-meetings-with-llm")
+        try await click(260, 344)
+        XCTAssertEqual(m.step, .meetingSample)
+        try await click(441, 383)
+        XCTAssertEqual(m.step, .meetingOutput)
         try await click(33, 46)
         XCTAssertEqual(m.step, .meetingSample)
         XCTAssertFalse(m.voice.working)

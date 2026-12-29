@@ -2810,12 +2810,12 @@ Completing setup returns to that same feature. The rail keeps four segments.
 
 OnboardingConversationStage explains Meeting Notes and Whytap Agent.
 Its illustrations use only the animation clock. The pages leave meeting
-and agent shortcuts with their normal handlers. A local model check
-controls the optional setup action on each page. Meeting summaries use
-FeatureCatalog.modelState for .meetingNotes independently of the speech
-route. AgentModelSettings.connected checks the agent’s tool-capable model.
-A configured model hides the LLM prompt even if the feature still needs
-enabling. Continue and Finish share OnboardingNavigationButton.
+and agent shortcuts with their normal handlers. Both pages hide the LLM
+prompt when FeatureCatalog.modelState reports a usable route for any
+SharedModelKind.llm feature or AgentModelSettings.connected is true.
+Speech alone leaves the prompt visible. Set up stays available until
+that feature is ready, preserving independent summary and agent routes.
+Continue and Finish share OnboardingNavigationButton.
 Only Add or submitting the To Do field writes to PlannerStore. Its confirmation
 stays in the field. The tour has no actions that open other app windows.
 

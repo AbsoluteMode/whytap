@@ -2351,9 +2351,9 @@ for the keyboard. Back returns to the previous feature.
 - **Meeting Notes.** A sheet and a waveform accompany a short explanation
   of detection, consent to record, automatic stop and the resulting notes.
 - **Whytap Agent.** Use one question about a Jira issue and a Git change to
-  explain how connected tools help during a call. The two information pages
-  offer LLM setup only when the corresponding model is missing. They require
-  no practice or connection to continue.
+  explain how connected tools help during a call. Both pages offer to
+  connect an LLM only while Whytap has none. With a model connected,
+  show **Set up** only for unfinished features. Continue always works.
 - **Your tools live in Edge.** Mirror the saved position on a small Mac and
   light the real Edge while the window is key. The To Do field is blank
   until the user types. Confirm a save in place. Finish closes the window and

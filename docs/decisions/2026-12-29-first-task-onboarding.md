@@ -11,10 +11,11 @@ each page. Show when recording starts and stops, where decisions come
 from, and a concrete project question the agent can answer with the
 right connections. Only Drop and To Do use live input in the tour.
 
-Decide whether to offer a language model separately for each feature.
-Someone who chose transcripts only can still add summaries later. The
-agent has its own model with tool support. A missing speech model or a
-disabled feature alone should never produce a request for another LLM.
+Once someone connects an LLM anywhere in Whytap, asking them to connect
+again on the next page suggests their setup was lost. Hide that prompt
+on both pages while any text model or the agent is connected. Keep
+**Set up** for unfinished features. Each feature keeps its own model
+choice. Someone who chose transcripts only can still add summaries later.
 
 Optional setup belongs to the feature where it started. On completion or
 deferral, return to that page so the user can try it immediately. Remember

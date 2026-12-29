@@ -1567,23 +1567,21 @@ final class OnboardingJourneyModel: ObservableObject {
 // MARK: - Four pages and optional setup
 
 extension OnboardingJourneyModel {
-    // A transcript can be ready while its optional summary model is missing.
-    // The agent uses its own tool-capable model, independently of the shared LLM.
-    var notesModelReady: Bool { meetingModelReady(.meetingNotes) }
-
     enum ConversationSetup { case connectLLM, setUp, ready }
 
     func conversationSetup(for step: OnboardingStep) -> ConversationSetup {
         switch step {
         case .meetingSample:
-            guard notesModelReady else { return .connectLLM }
-            return meetingsReady ? .ready : .setUp
+            if taskActions?.meetingsEnabled() == true && meetingModelsReady(transcriptOnly: false) { return .ready }
         case .callSample:
-            guard models.agentModel.connected else { return .connectLLM }
-            return agentReady ? .ready : .setUp
+            if agentReady { return .ready }
         default:
             return .ready
         }
+        // Any connected LLM hides the prompt on both pages. Selecting a
+        // model for another feature is a separate, explicit setup action.
+        let hasLLM = models.agentModel.connected || SharedModelKind.llm.features.contains { modelReady($0) }
+        return hasLLM ? .setUp : .connectLLM
     }
 
     var meetingsReady: Bool {
@@ -1645,10 +1643,10 @@ extension OnboardingJourneyModel {
     }
 
     func meetingModelsReady(transcriptOnly: Bool) -> Bool {
-        meetingModelReady(.meetings) && (transcriptOnly || notesModelReady)
+        modelReady(.meetings) && (transcriptOnly || modelReady(.meetingNotes))
     }
 
-    private func meetingModelReady(_ feature: AIFeature) -> Bool {
+    private func modelReady(_ feature: AIFeature) -> Bool {
         let snapshot = FeatureSetupSnapshot(models: [feature: models.currentModelStatus(for: feature)])
         return FeatureCatalog.modelState(feature, snapshot: snapshot).isMet
     }

@@ -192,6 +192,37 @@ final class ScreenshotPinTests: XCTestCase {
         XCTAssertEqual(pin.frame, original)
     }
 
+    func testWhiteDocumentShowsOnlyTheHoveredGrip() throws {
+        _ = NSApplication.shared
+        let screen = CGRect(x: -21000, y: -21000, width: 1200, height: 800)
+        let pin = ScreenshotPinPanel(image: try fixture(), selection: CGRect(x: -20600, y: -20500, width: 400, height: 200),
+                                     screen: screen, longCapture: false)
+        defer { pin.close() }
+        pin.setCursor = { _ in }
+        let view = try XCTUnwrap(pin.contentView)
+        func render(at point: CGPoint) throws -> NSBitmapImageRep {
+            try send(.mouseMoved, to: pin, at: pin.convertPoint(toScreen: point))
+            view.layoutSubtreeIfNeeded()
+            view.displayIfNeeded()
+            CATransaction.flush()
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 200,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+            try XCTUnwrap(view.layer).render(in: context.cgContext)
+            return bitmap
+        }
+        func hasInk(_ image: NSBitmapImageRep, near x: Int) -> Bool {
+            (x..<(x + 14)).contains { (image.colorAt(x: $0, y: 100)?.redComponent ?? 1) < 0.9 }
+        }
+        let edge = try render(at: CGPoint(x: 5, y: 100))
+        XCTAssertTrue(hasInk(edge, near: 0))
+        XCTAssertFalse(hasInk(edge, near: 386))
+        let center = try render(at: CGPoint(x: 200, y: 100))
+        XCTAssertFalse(hasInk(center, near: 0))
+        XCTAssertFalse(hasInk(center, near: 386))
+    }
+
     func testPinGripStaysOnViewportWhileInstructionScrollsAndResizes() throws {
         _ = NSApplication.shared
         let screen = CGRect(x: -21000, y: -21000, width: 1200, height: 800)

@@ -61,12 +61,14 @@ final class ScreenshotPinPanel: NSPanel, NSWindowDelegate {
         // The grip stays on the viewport when the user scrolls a long instruction.
         if let contentView {
             resizeHint.frame = contentView.bounds
-            // Keep the white grip readable against a white document too.
-            resizeHint.layer?.shadowColor = NSColor.black.cgColor
-            resizeHint.layer?.shadowOffset = .zero
-            resizeHint.layer?.shadowRadius = 1.5
-            resizeHint.layer?.shadowOpacity = 0.8
             contentView.addSubview(resizeHint)
+            // AppKit resets shadowOpacity on its backing layer. Use the view
+            // property so the white grip stays legible over a white document.
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.9)
+            shadow.shadowOffset = .zero
+            shadow.shadowBlurRadius = 2.5
+            resizeHint.shadow = shadow
             resizeHint.addTrackingArea(NSTrackingArea(rect: .zero,
                 options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
                 owner: resizeHint, userInfo: nil))

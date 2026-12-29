@@ -309,10 +309,14 @@ final class NativeAgentAppControlTests: XCTestCase {
             "tasks": .array([.object(["title": .string("Review fixture")])])
         ]))
         XCTAssertTrue(saved.ok)
-        for command in ["Покажи задачи", "Show my Whytap tasks"] {
-            let result = try await quick(e, command)
-            XCTAssertEqual(result.labels, ["Reading Tasks"])
-            XCTAssertTrue(result.finalText?.contains("Review fixture") == true)
+        for options in [AgentRunOptions(model: "fixture"),
+                        AgentRunOptions(model: "fixture", allowActions: false, bypassMode: true)] {
+            for command in ["Покажи задачи", "Show my Whytap tasks"] {
+                let result = try await quick(e, command, options: options)
+                XCTAssertEqual(result.labels, [NativeAgentAppControl.label("whytap_todo_list")])
+                XCTAssertFalse(result.events.contains { if case .permissionRequest = $0 { return true }; return false })
+                XCTAssertTrue(result.finalText?.contains("Review fixture") == true)
+            }
         }
         XCTAssertEqual(e.planner.archive.tasks.count, 1)
     }

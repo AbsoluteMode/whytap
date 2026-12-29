@@ -242,6 +242,8 @@ struct DropEditTarget {
     }
 
     private func checkContents() -> Check {
+        if mayConsumeEmptyLine, length == NSMaxRange(range) + 1,
+           field.text(NSRange(location: NSMaxRange(range), length: 1)) != "\n" { return .content }
         if let terminal, terminal.trailingSpaces > 0 {
             let padding = NSRange(location: NSMaxRange(terminal.native), length: terminal.trailingSpaces + 1)
             guard field.text(padding) == String(repeating: " ", count: terminal.trailingSpaces) + "\n"
@@ -304,14 +306,27 @@ struct DropEditTarget {
         guard !text.isEmpty, NSMaxRange(range) == length, field.focused(),
               let selection = field.selection(), selection.length == 0,
               let count = field.count(), count <= Int(Int32.max),
-              selection.location > length, selection.location == count,
+              selection.location > length, selection.location <= count,
               selection.location - length + separator.utf16.count <= 32 else { return nil }
+        // An inline break can leave a second <br> under the caret until
+        // paste. Never include that placeholder in the editable range.
+        // WHY: docs/decisions/2026-12-29-drop-empty-line.md
+        let placeholder = selection.location != count
+        if placeholder {
+            guard count == selection.location + 1, selection.location == length + 1,
+                  field.text(NSRange(location: length, length: 2)) == "\n\n" else { return nil }
+        }
         let visible = NSRange(location: range.location, length: selection.location - range.location)
         guard let value = field.text(visible), value.utf16.count == visible.length,
               value.utf16.starts(with: text.utf16), let last = value.last else { return nil }
         let suffix = (value as NSString).substring(from: range.length)
+        if placeholder && suffix != "\n" { return nil }
         if suffix.allSatisfy(\.isWhitespace) {
             var expanded = Self(original: self, replacement: value)
+            if placeholder {
+                expanded.length = count
+                expanded.mayConsumeEmptyLine = true
+            }
             expanded.separator = separator + suffix
             return expanded
         }
@@ -814,6 +829,30 @@ extension DropEditTarget.Field {
             }
             return Paragraphs(lengths: lengths, characters: count, markers: markers)
         }
+        func inEmptyLastGroup(_ count: Int) -> Bool {
+            var size = 0
+            var values: CFArray?
+            var owner: pid_t = 0
+            var node: CFTypeRef?
+            var index: CFTypeRef?
+            guard AXUIElementGetAttributeValueCount(element, kAXChildrenAttribute as CFString, &size) == .success,
+                  (2...48).contains(size), markerLength(element) == count,
+                  AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, size - 1, 1, &values) == .success,
+                  let group = (values as? [AXUIElement])?.first,
+                  AXUIElementGetPid(group, &owner) == .success, owner == pid,
+                  read(group, kAXRoleAttribute) as? String == kAXGroupRole, markerLength(group) == 1,
+                  string(element, NSRange(location: count - 1, length: 1)) == "\n",
+                  let selected = read(element, "AXSelectedTextMarkerRange"),
+                  CFGetTypeID(selected) == AXTextMarkerRangeGetTypeID() else { return false }
+            let selectedRange = selected as! AXTextMarkerRange
+            let start = AXTextMarkerRangeCopyStartMarker(selectedRange)
+            guard CFEqual(start, AXTextMarkerRangeCopyEndMarker(selectedRange)),
+                  AXUIElementCopyParameterizedAttributeValue(element, "AXUIElementForTextMarker" as CFString,
+                                                             start, &node) == .success, let node, CFEqual(group, node),
+                  AXUIElementCopyParameterizedAttributeValue(element, "AXIndexForTextMarker" as CFString,
+                                                             start, &index) == .success else { return false }
+            return (index as? NSNumber)?.intValue == 0
+        }
         // Refresh the mapping on each selection read. Re-prove it at the
         // native selection boundary. A read of a suffix never needs a prefix.
         var offsets: Paragraphs?
@@ -825,7 +864,7 @@ extension DropEditTarget.Field {
                   let count = (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue else { return nil }
             offsets = NSMaxRange(raw) < count ? paragraphs(count) : nil
             if let offsets { return offsets.logical(raw) }
-            return raw
+            return Self.paragraphCaret(raw, count: count) { inEmptyLastGroup(count) }
         }, count: {
             (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
         }, text: { range in

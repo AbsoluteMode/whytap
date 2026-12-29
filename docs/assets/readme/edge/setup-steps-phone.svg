@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="315" height="420" viewBox="0 0 315 420">
+<svg xmlns="http://www.w3.org/2000/svg" width="315" height="614" viewBox="0 0 315 614">
 
 <style>
   svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
@@ -41,22 +41,38 @@
     <rect fill="url(#dots)" x="-119" y="-62" width="238" height="124"/>
   </g>
 </defs>
-<rect class="paper" x=".5" y=".5" width="314" height="419" rx="14"/>
+<rect class="paper" x=".5" y=".5" width="314" height="613" rx="14"/>
+<style>
+  .example {fill:#38304f}
+  .quote {fill:#6746a0;font-family:Georgia,'Times New Roman',serif;font-style:italic}
+  @media (prefers-color-scheme:dark) {
+    .example {fill:#e5dff4}
+    .quote {fill:#c6afff}
+  }
+</style>
 <text x="20" y="32" text-anchor="start" font-size="17" class="title">Drop</text>
-<text x="20" y="56" text-anchor="start" font-size="13.5" class="body">Pick a language. Use your speech</text>
-<text x="20" y="75" text-anchor="start" font-size="13.5" class="body">provider’s API key to dictate.</text>
-<text x="20" y="94" text-anchor="start" font-size="13.5" class="body">For offline dictation on Apple Silicon,</text>
-<text x="20" y="113" text-anchor="start" font-size="13.5" class="body">choose <tspan class="strong">On this Mac</tspan>.</text>
-<text x="20" y="132" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Keyboard control</tspan> and <tspan class="strong">Microphone</tspan>.</text>
-<path class="thread" opacity=".3" d="M20 159H295"/>
-<text x="20" y="191" text-anchor="start" font-size="17" class="title">Meeting Notes</text>
-<text x="20" y="215" text-anchor="start" font-size="13.5" class="body">Choose a speech model for the transcript.</text>
-<text x="20" y="234" text-anchor="start" font-size="13.5" class="body">Add a text model for decisions and tasks.</text>
-<text x="20" y="253" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Microphone</tspan> and <tspan class="strong">System audio</tspan>.</text>
-<path class="thread" opacity=".3" d="M20 280H295"/>
-<text x="20" y="312" text-anchor="start" font-size="17" class="title">Agent</text>
-<text x="20" y="336" text-anchor="start" font-size="13.5" class="body">Choose a model that can use tools.</text>
-<text x="20" y="355" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Keyboard control</tspan> for the shortcut.</text>
-<text x="20" y="374" text-anchor="start" font-size="13.5" class="body">For voice, set up speech recognition</text>
-<text x="20" y="393" text-anchor="start" font-size="13.5" class="body">and allow <tspan class="strong">Microphone</tspan>.</text>
+<text x="20" y="56" text-anchor="start" font-size="14" class="example">Dictate a full page of notes, reply to</text>
+<text x="20" y="76" text-anchor="start" font-size="14" class="example">a teammate, or prompt your agent.</text>
+<text x="20" y="100" text-anchor="start" font-size="14" class="quote">“Can you review this before lunch?”</text>
+<text x="20" y="131" text-anchor="start" font-size="13.5" class="body">Pick a language. Use a speech API key</text>
+<text x="20" y="150" text-anchor="start" font-size="13.5" class="body">or dictate offline on Apple Silicon</text>
+<text x="20" y="169" text-anchor="start" font-size="13.5" class="body">with <tspan class="strong">On this Mac</tspan>.</text>
+<text x="20" y="188" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Keyboard control</tspan> and <tspan class="strong">Microphone</tspan>.</text>
+<path class="thread" opacity=".3" d="M20 211H295"/>
+<text x="20" y="243" text-anchor="start" font-size="17" class="title">Meeting Notes</text>
+<text x="20" y="267" text-anchor="start" font-size="14" class="example">After a call, see what you agreed on</text>
+<text x="20" y="287" text-anchor="start" font-size="14" class="example">and who’s taking the next step.</text>
+<text x="20" y="311" text-anchor="start" font-size="14" class="quote">“Maya will send the quote by Friday.”</text>
+<text x="20" y="342" text-anchor="start" font-size="13.5" class="body">Choose a speech model for the transcript.</text>
+<text x="20" y="361" text-anchor="start" font-size="13.5" class="body">Add a text model for the recap.</text>
+<text x="20" y="380" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Microphone</tspan> and <tspan class="strong">System audio</tspan>.</text>
+<path class="thread" opacity=".3" d="M20 403H295"/>
+<text x="20" y="435" text-anchor="start" font-size="17" class="title">Agent</text>
+<text x="20" y="459" text-anchor="start" font-size="14" class="example">Find last month’s invoice on your Mac</text>
+<text x="20" y="479" text-anchor="start" font-size="14" class="example">or ask a quick question during a call.</text>
+<text x="20" y="503" text-anchor="start" font-size="14" class="quote">“How do I ask for more time politely?”</text>
+<text x="20" y="534" text-anchor="start" font-size="13.5" class="body">Choose a model that can use tools.</text>
+<text x="20" y="553" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Keyboard control</tspan> for the shortcut.</text>
+<text x="20" y="572" text-anchor="start" font-size="13.5" class="body">For voice, add a speech model</text>
+<text x="20" y="591" text-anchor="start" font-size="13.5" class="body">and allow <tspan class="strong">Microphone</tspan>.</text>
 </svg>

@@ -19,19 +19,28 @@ TOUR = "Use *Continue* to browse the tour.|Set up only the tools you want."
 TOOLS = (
     ("drop", "Drop",
      ("Hold *Space* in a text field.", "Speak, then release the key", "to insert your words."),
-     ("Pick a language. Use your speech|provider’s API key to dictate.",
-      "For offline dictation on Apple Silicon,|choose *On this Mac*.",
+     ("Dictate a full page of notes, reply to",
+      "a teammate, or prompt your agent."),
+     "Can you review this before lunch?",
+     ("Pick a language. Use a speech API key",
+      "or dictate offline on Apple Silicon|with *On this Mac*.",
       "Allow *Keyboard control* and *Microphone*.")),
     ("meetings", "Meeting Notes",
      ("When a call starts, choose", "*Take notes* to record it.", "Open *Notes* for the recap."),
+     ("After a call, see what you agreed on",
+      "and who’s taking the next step."),
+     "Maya will send the quote by Friday.",
      ("Choose a speech model for the transcript.",
-      "Add a text model for decisions and tasks.",
+      "Add a text model for the recap.",
       "Allow *Microphone* and *System audio*.")),
     ("agent", "Agent",
      ("Tap *Right Command* to type.", "To ask by voice, hold it", "while you speak."),
+     ("Find last month’s invoice on your Mac",
+      "or ask a quick question during a call."),
+     "How do I ask for more time politely?",
      ("Choose a model that can use tools.",
       "Allow *Keyboard control* for the shortcut.",
-      "For voice, set up speech recognition|and allow *Microphone*.")),
+      "For voice, add a speech model|and allow *Microphone*.")),
 )
 
 DEFS = """
@@ -99,7 +108,7 @@ def guide(compact):
     for i, text in enumerate(TOUR.split("|") if compact else [TOUR.replace("|", " ")]):
         parts.append(line(w/2, (28+i*19 if compact else 34), text, 13.5 if compact else 15,
                           align="middle"))
-    for i, (slug, title, action, _) in enumerate(TOOLS):
+    for i, (slug, title, action, *_) in enumerate(TOOLS):
         # Each tool has the same illustration in the feature list below.
         if compact:
             cx, cy = 50, 121+i*108
@@ -119,18 +128,31 @@ def guide(compact):
 
 def walkthrough(compact):
     w = 315 if compact else 690
-    parts = []
+    parts = ["""<style>
+  .example {fill:#38304f}
+  .quote {fill:#6746a0;font-family:Georgia,'Times New Roman',serif;font-style:italic}
+  @media (prefers-color-scheme:dark) {
+    .example {fill:#e5dff4}
+    .quote {fill:#c6afff}
+  }
+</style>"""]
     top = 0
-    for _, title, _, setup in TOOLS:
+    for _, title, _, example, quote, setup in TOOLS:
         if top:
             parts.append(f'<path class="thread" opacity=".3" d="M20 {top}H{w-20}"/>')
         parts.append(line(20, top+32, title, 17 if compact else 18, "title"))
-        x, y = (20, top+56) if compact else (196, top+31)
+        y = top + 56
+        for text in example:
+            parts.append(line(20, y, text, 14 if compact else 15, "example"))
+            y += 20 if compact else 21
+        parts.append(line(20, y+4, f"“{quote}”", 14 if compact else 15, "quote"))
+        example_end = y+25
+        x, y = (20, example_end+10) if compact else (320, top+43)
         for paragraph in setup:
             for text in (paragraph.split("|") if compact else [paragraph.replace("|", " ")]):
-                parts.append(line(x, y, text, 13.5 if compact else 14.5))
+                parts.append(line(x, y, text, 13.5 if compact else 14))
                 y += 19 if compact else 21
-        top = y+8
+        top = max(y, example_end) + 4
     return sheet(w, top, parts)
 
 
@@ -288,9 +310,10 @@ def files():
         yield ART / f"setup-steps-{layout}.svg", walkthrough(compact)
         yield ART / f"help-card-{layout}.svg", help_card(compact)
     alt = " ".join([TOUR.replace("|", " ")] + [
-        f"{title}. {' '.join(action)}" for _, title, action, _ in TOOLS
+        f"{title}. {' '.join(action)}" for _, title, action, *_ in TOOLS
     ]).replace("*", "")
-    caption = " ".join(f"{title}. {' '.join(setup)}" for _, title, _, setup in TOOLS)
+    caption = " ".join(f"{title}. {' '.join(example)} “{quote}” {' '.join(setup)}"
+                       for _, title, _, example, quote, setup in TOOLS)
     caption = caption.replace("|", " ").replace("*", "")
     path = Path("README.md")
     text = (ROOT / path).read_text()

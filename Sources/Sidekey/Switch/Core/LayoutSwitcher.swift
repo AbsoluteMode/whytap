@@ -79,6 +79,17 @@ public final class LayoutSwitcher {
         /// ("jr" is the Russian "ок"). As typed, lowercased; turned alone
         /// while nothing typed confirms the layout on screen.
         public var favoured: Set<String> = ["jr"]
+        /// A three-letter Russian word right after a change by hand ("'nj"
+        /// -> "это") needs this much, and on screen either a letter that
+        /// prints as a mark or no established word against an everyday one.
+        public var chosenThreshold: Float = 3.5
+        public var everydayFloor: Float = -3
+        /// Lowercase codes people type inside a Russian line. The general bar
+        /// for initialisms is too high for them, so they are named.
+        public var codes: Set<String> = [
+            "pst", "pdt", "est", "edt", "cst", "cdt", "utc", "cet", "btc", "eth", "usd", "eur",
+        ]
+        public var codeThreshold: Float = 0.5
         /// The same for one letter ("b" -> "и"), where less can be known.
         public var singleThreshold: Float = 1.5
         /// Capitals of up to five letters turn into Latin only with this much.
@@ -392,6 +403,8 @@ public final class LayoutSwitcher {
     private func confidentFinalWord(_ change: LayoutReplacement, other: String) -> Bool {
         let original = change.original.lowercased()
         if !change.staysInLayout, forced.contains(original) { return true }
+        if russianPair, !change.staysInLayout,
+           GluedUnits.reading(of: change.original, other: other, toLatin: change.layout == 0)?.evidence == .certain { return true }
         if change.staysInLayout, change.corrections == .typos,
            LayoutSpelling.isCommonSlip(original) || change.insert.lowercased() == original { return true }
         // One glued token, two real words and every letter accounted for.
@@ -656,6 +669,19 @@ public final class LayoutSwitcher {
         // Kazakh letters sit on the digit row: "8i3y" is "үшін", so a
         // token counts as a number only if both layouts print a digit.
         let numeric = Self.hasDigit(shown) && Self.hasDigit(rawOther)
+        // A unit on the number does say it: "4зь" is "4pm" and nothing else.
+        // WHY: docs/decisions/2026-12-29-switch-mixed-lines.md
+        if russianPair, numeric, shown != rawOther,
+           let unit = GluedUnits.reading(of: shown, other: rawOther, toLatin: active == 1),
+           unit.evidence == .certain {
+            trace?("w\(presses.count):REPLACED unit")
+            run.removeAll()
+            home = streak >= 2 ? active : nil
+            streak = 0
+            confirmed = 0
+            active = 1 - active
+            return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: unit.text, layout: active, original: shown)
+        }
         if shown == rawOther || numeric {
             // Digits and symbols say nothing about the language. They wait in
             // the run: if the words next to them are converted, their
@@ -791,8 +817,10 @@ public final class LayoutSwitcher {
         let initialism = russianPair && certain && target.script == .latin && there.letters == 3 && (plain || punctuated)
             && (!there.acronym || Self.technicalInitialisms.contains(String(other.prefix(3))))
             && raw >= 2.2 && other.lowercased().allSatisfy { !"aeiouy".contains($0) }
+        let code = russianPair && certain && target.script == .latin && (plain || punctuated) && raw >= config.codeThreshold
+            && config.codes.contains(other.lowercased().prefix(while: \.isLetter).description)
         let shortSolo = here != nil && there.known && !single
-            && (initialism || ((!there.acronym || toLatin) && (raw >= bar || favoured)))
+            && (initialism || code || ((!there.acronym || toLatin) && (raw >= bar || favoured)))
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
         // Established words on screen are not outvoted as a group either:
@@ -809,8 +837,14 @@ public final class LayoutSwitcher {
         // and the other layout has a known word. Three letters are enough for
         // that: the keys of the Russian "мне" are no English word at all.
         let certainShort = certain && !there.acronym && there.letters >= config.minChosenLetters
+        // The keys of an everyday word such as «это» can print a known English
+        // fragment ("'nj"). Two letters stay the person's own choice.
+        let everyday = chosen && russianPair && target.script == .native && there.known && !there.acronym
+            && there.letters == 3 && other.unicodeScalars.allSatisfy(target.script.isLetter) && raw >= config.chosenThreshold
+            && (!shown.unicodeScalars.allSatisfy(screenScript.isLetter)
+                || (!solid && there.score >= config.everydayFloor && !config.kept.contains(bareTyped)))
         let alone = chosen
-            ? (certain && (solo || certainShort) && advantage >= config.wordThreshold)
+            ? (certain && (solo || certainShort) && advantage >= config.wordThreshold) || everyday
                 || (shortSolo && (glued || favoured))
             : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
@@ -822,9 +856,14 @@ public final class LayoutSwitcher {
         }
         trace?("w\(presses.count):REPLACED run\(words.count)" + (chosen ? " chosen" : ""))
 
-        var converted = run.map { token in
+        let firstWord = run.firstIndex { !$0.neutral } ?? run.count
+        var converted = run.enumerated().map { index, token in
             let text: String
-            if token.neutral {
+            if token.neutral, russianPair,
+               let unit = GluedUnits.reading(of: token.shown, other: token.other, toLatin: target.script == .latin),
+               unit.evidence != .ambiguous || index > firstWord {
+                text = unit.text
+            } else if token.neutral {
                 text = Self.convertedSymbols(token.shown, to: token.other)
             } else if russianPair {
                 text = token.other

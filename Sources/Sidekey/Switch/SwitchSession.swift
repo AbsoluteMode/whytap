@@ -103,7 +103,9 @@ final class SwitchSession {
     static let returnKey: UInt16 = 36
     static let keypadEnter: UInt16 = 76
     /// How long after a replacement Backspace still means "take it back".
-    static let undoWindow: TimeInterval = 10
+    /// Longer than that it is ordinary deleting.
+    // WHY: docs/decisions/2026-12-29-switch-mixed-lines.md
+    static let undoWindow: TimeInterval = 4
     static let undosBeforeAsking = 2
     /// Option-Y and Option-N answer the exception question while it is shown.
     static let yesKey: UInt16 = 16

@@ -57,7 +57,8 @@ with that control, including when a binding moves focus.
   `SwitchSession`; the replacement is typed as tagged Backspaces and Unicode
   key events and the layout is selected with TIS. No clipboard.
 - **Taking it back**: Backspace right after a replacement, before any other
-  key and within 10 s, restores the word and the layout; the island shows the
+  key and within 4 s (10 s until [2026-12-29](../../docs/decisions/2026-12-29-switch-mixed-lines.md)),
+  restores the word and the layout; the island shows the
   layout code with a Backspace mark exactly while that holds. Option-Z (the
   owner found the first choice, Option-Shift-Space, too awkward; the shortcut
   is recorded on the Switch screen) only turns by hand the last word Switch

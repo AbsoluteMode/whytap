@@ -17,6 +17,8 @@ final class DropEditTests: XCTestCase {
         var onSettle: (() -> Void)?
         var onSelect: ((NSRange) -> Bool)?
         var onCommandDown: (() -> Void)?
+        var onPaste: ((String) -> Void)?
+        var onUnicode: ((String) -> Bool)?
         var geometry: (NSRange) -> CGRect? = { _ in nil }
         var field: DropEditTarget.Field {
             DropEditTarget.Field(selection: { self.range }, count: { self.value.utf16.count },
@@ -54,7 +56,7 @@ final class DropEditTests: XCTestCase {
                     return true
                 })
         }
-        func engine() -> AutoPasteEngine {
+        func engine(bundleID: String? = nil) -> AutoPasteEngine {
             AutoPasteEngine(flagsState: { [] }, frontmostAppInfo: { self.app },
                 activate: { _ in XCTFail("Edit must never restore focus"); return false },
                 isTerminated: { _ in false }, permissionGranted: { _ in true },
@@ -73,10 +75,19 @@ final class DropEditTests: XCTestCase {
                 postEventToPid: { key, down, _, pid in
                     XCTAssertEqual(pid, self.app.pid)
                     if down && key == 55 { self.onCommandDown?() }
-                    if down && key == 9 { self.pastes += 1; self.paste(self.clipboard) }
+                    if down && key == 9 {
+                        self.pastes += 1
+                        if let onPaste = self.onPaste { onPaste(self.clipboard) }
+                        else { self.paste(self.clipboard) }
+                    }
                 }, sleepUs: { _ in },
                 asyncSleepMs: { _ in self.onSettle?(); await Task.yield() },
                 nowMs: { 0 }, logEmit: { _, _ in },
+                targetBundleID: { _ in bundleID }, postUnicode: { text, pid in
+                    XCTAssertEqual(pid, self.app.pid)
+                    guard let onUnicode = self.onUnicode else { XCTFail("Unexpected direct input"); return false }
+                    return onUnicode(text)
+                },
                 currentChangeCount: { self.changeCount }, restoreTiming: .init(fallbackMs: 1))
         }
     }
@@ -362,6 +373,119 @@ final class DropEditTests: XCTestCase {
         XCTAssertEqual(editor.pastes, 0)
         XCTAssertEqual(editor.range, NSRange(location: 0, length: 0))
         XCTAssertEqual(editor.value, "📌 abc.")
+    }
+
+    func testDelayedEditKeepsSelectionUntilComposerHandlesTheOnlyPaste() async throws {
+        let editor = Editor()
+        let target = try editor.drop("Возьми пример is it me.")
+        let expected = editor.value.replacingOccurrences(of: "is it me", with: "из readme")
+        let engine = editor.engine(bundleID: "com.openai.codex")
+        let updated = "Возьми пример из readme."
+        var pending: Task<Void, Never>?
+        editor.onPaste = { [weak editor] text in
+            pending = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(750))
+                XCTAssertEqual(editor?.range, target.range)
+                editor?.paste(text)
+            }
+        }
+        let confirmed = await target.replace(with: updated, using: engine)
+        await pending?.value
+        editor.onPaste = nil
+        XCTAssertEqual(confirmed?.text, updated)
+        XCTAssertEqual(editor.value, expected)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+
+    func testCodexCorrectsOnePhraseInALongDraftWithOneUnicodeEvent() async throws {
+        let editor = Editor()
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let engine = editor.engine(bundleID: "com.openai.codex")
+        let prefix = "Возьми пример 𝄞 "
+        let suffix = " и проверь документацию."
+        let first = try editor.drop(prefix + "is it me" + suffix)
+        let expected = editor.value.replacingOccurrences(of: "is it me", with: "из readme")
+        session.offer(first) { self.repeatRoute }
+        session.begin(recipient: editor.app, at: .now)
+        let claim = await session.claim()
+        let context = try XCTUnwrap(claim)
+        let ready = await session.prepare(context)
+        XCTAssertEqual(ready, .ready)
+        let request = DropEditRequest(previous: first.text, speech: "Поменяй is it me на из readme",
+                                      mode: .smart, outputLanguage: nil, formatting: .plain)
+        let answer = try await request.decode(#"["edit",[["is it me","из readme"]],""]"#, fillerTerms: [])
+        var writes = [String]()
+        editor.onUnicode = { [weak editor] text in
+            XCTAssertEqual(editor?.range, NSRange(location: first.range.location + prefix.utf16.count, length: 8))
+            writes.append(text)
+            editor?.paste(text)
+            return true
+        }
+        let success = await session.apply(answer, to: context, using: engine) { true }
+        editor.onUnicode = nil
+        XCTAssertTrue(success)
+        XCTAssertEqual(writes, ["из readme"])
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(editor.changeCount, 0)
+        XCTAssertEqual(editor.value, expected)
+        session.begin(recipient: editor.app, at: .now)
+        let next = await session.claim()
+        XCTAssertEqual(next?.target.previousDictation, answer.text)
+    }
+
+    func testCodexPatchVerifiesSurroundingDraftAndNeverReplaysIgnoredInput() async throws {
+        for mutateBeforePost in [true, false] {
+            let editor = Editor()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let first = try editor.drop("One is it me")
+            let engine = editor.engine(bundleID: "com.openai.codex")
+            session.offer(first) { self.repeatRoute }
+            session.begin(recipient: editor.app, at: .now)
+            let claim = await session.claim()
+            let context = try XCTUnwrap(claim)
+            let request = DropEditRequest(previous: first.text, speech: "Замени is it me на из readme",
+                                          mode: .fast, outputLanguage: nil, formatting: .plain)
+            let answer = try await request.decode(#"["edit",[["is it me","из readme"]],""]"#, fillerTerms: [])
+            editor.onSelect = { [weak editor] range in
+                editor?.range = range
+                if mutateBeforePost, let editor {
+                    editor.value = editor.value.replacingOccurrences(of: "One", with: "Two")
+                }
+                return true
+            }
+            var posts = 0
+            editor.onUnicode = { _ in posts += 1; return true }
+            let delivered = await session.apply(answer, to: context, using: engine) { true }
+            XCTAssertFalse(delivered)
+            XCTAssertEqual(context.mayHavePosted, !mutateBeforePost)
+            if !mutateBeforePost {
+                let replay = await session.apply(answer, to: context, using: engine) { true }
+                XCTAssertFalse(replay)
+                XCTAssertEqual(editor.range, NSRange(location: 7, length: 8))
+            }
+            XCTAssertEqual(posts, mutateBeforePost ? 0 : 1)
+            XCTAssertEqual(editor.pastes, 0)
+            XCTAssertEqual(editor.changeCount, 0)
+        }
+    }
+
+    func testFullDraftPasteForOtherEditorsOrCorrectionsThatCannotUseOneEvent() async throws {
+        for (app, correction) in [("com.apple.TextEdit", "из readme"), ("com.openai.codex", "A\nB"),
+                                  ("com.openai.codex", String(repeating: "a", count: 33))] {
+            let editor = Editor()
+            let engine = editor.engine(bundleID: app)
+            let first = try editor.drop("Text is it me.")
+            let patch = DropEditRequest.Patch(range: NSRange(location: 5, length: 8), replacement: correction)
+            let result = "Text " + correction + "."
+            let updated = await first.replace(with: result, using: engine, singlePatch: patch)
+            XCTAssertEqual(updated?.text, result)
+            XCTAssertEqual(editor.clipboard, result)
+            XCTAssertEqual(editor.pastes, 1)
+            await engine.waitForPendingRestore()
+        }
     }
 
     func testWaitingForSelectionDoesNotPasteOverANewCopy() async throws {
@@ -886,8 +1010,9 @@ extension DropEditTests {
 }
 
 extension DropEditTests {
-    private func longDraft(in editor: Editor, session: DropEditSession) async throws -> DropEditSession.Context {
-        editor.value = ""
+    private func longDraft(in editor: Editor, session: DropEditSession,
+                           initial: String = "") async throws -> DropEditSession.Context {
+        editor.value = initial
         editor.range = NSRange(location: 0, length: 0)
         let first = try editor.drop(String(repeating: "я", count: 1254))
         session.offer(first) { self.repeatRoute }
@@ -1192,18 +1317,95 @@ extension DropEditTests {
         }
     }
 
-    func testBlankDraftNeedsStableProofAndNeverCarriesTheSentTextIntoAnotherRequest() async throws {
+    func testClearingComposerBeforeSecondDropSkipsEditEvenWhileHintIsVisible() async throws {
         for placeholder in ["", "\n"] {
+            let editor = Editor()
+            editor.value = ""
+            editor.range = NSRange(location: 0, length: 0)
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let first = try editor.drop("Не та фраза.")
+            session.offer(first) { self.repeatRoute }
+            try await waitForHint(session, true)
+            editor.value = placeholder
+            editor.range = NSRange(location: 0, length: 0)
+            session.begin(recipient: editor.app, at: .now)
+            let claim = await session.claim()
+            XCTAssertNil(claim)
+            XCTAssertFalse(session.hasRepeat)
+            XCTAssertFalse(session.offersEdit)
+        }
+    }
+
+    func testStableClearRetiresOfferEvenIfEditorReportsTheOldDraftAgain() async throws {
+        let editor = Editor()
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let first = try editor.drop("Не та фраза.")
+        session.offer(first) { self.repeatRoute }
+        try await waitForHint(session, true)
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        try await waitForHint(session, false)
+        try await Task.sleep(for: .milliseconds(350))
+        editor.paste(first.text)
+        session.begin(recipient: editor.app, at: .now)
+        let claim = await session.claim()
+        XCTAssertNil(claim)
+    }
+
+    func testClearCanBeConfirmedAcrossTheStartOfRecording() async throws {
+        let editor = Editor()
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        var clock = ContinuousClock.now
+        let session = DropEditSession(enabled: { true }, now: { clock })
+        defer { session.reset() }
+        let phrase = "Старый текст."
+        var restoreAfterRead = false
+        let field = editor.field
+        let delayed = DropEditTarget.Field(selection: field.selection, count: {
+            let count = field.count()
+            if restoreAfterRead {
+                restoreAfterRead = false
+                editor.paste(phrase)
+            }
+            return count
+        }, text: field.text, select: field.select, bounds: field.bounds, focused: field.focused)
+        let first = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: delayed, text: phrase))
+        editor.paste(phrase)
+        session.offer(first) { self.repeatRoute }
+        try await waitForHint(session, true)
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        try await waitForHint(session, false)
+        // The first sample during recording confirms the blank. Further
+        // reads would return the previous draft and its original caret.
+        clock = clock.advanced(by: .milliseconds(160))
+        restoreAfterRead = true
+        session.begin(recipient: editor.app, at: clock)
+        let claim = await session.claim()
+        XCTAssertFalse(restoreAfterRead)
+        XCTAssertNil(claim)
+    }
+
+    func testBlankDraftNeedsStableProofAndNeverCarriesTheSentTextIntoAnotherRequest() async throws {
+        // A web composer may keep its initial line break after the first
+        // paste and publish the deletion only after the next Drop starts.
+        for (initial, placeholder) in [("", ""), ("", "\n"), ("\n", ""), ("\n", "\n")] {
             let editor = Editor()
             let session = DropEditSession(enabled: { true })
             defer { session.reset() }
-            let context = try await longDraft(in: editor, session: session)
+            let context = try await longDraft(in: editor, session: session, initial: initial)
             editor.value = placeholder
             editor.range = NSRange(location: 0, length: 0)
             let state = await session.prepare(context)
             XCTAssertEqual(state, .ready)
+            guard state == .ready else { continue }
             XCTAssertTrue(context.isNewDraft)
-            XCTAssertTrue(context.target.text.isEmpty)
+            XCTAssertTrue(context.target.previousDictation.isEmpty)
             let engine = editor.engine()
             let next = "Новая фраза."
             let delivered = await session.apply(.init(action: .append, text: next, chunk: next, formatting: .plain),
@@ -1215,6 +1417,21 @@ extension DropEditTests {
             let followUp = await session.claim()
             XCTAssertEqual(followUp?.target.text, next)
             await engine.waitForPendingRestore()
+        }
+    }
+
+    func testClearingLargerDraftCannotReinterpretAMidRecordingEdit() async throws {
+        let editor = Editor()
+        for (initial, caret) in [("x", 0), ("x", 1), ("x\n\n", 2), ("\n", 0)] {
+            editor.value = initial
+            editor.range = NSRange(location: caret, length: 0)
+            let first = try editor.drop("Фраза")
+            if initial == "\n" { editor.value = first.text + "x" }
+            let confirmed = await first.confirmed()
+            let target = try XCTUnwrap(confirmed)
+            editor.value = ""
+            editor.range = NSRange(location: 0, length: 0)
+            XCTAssertNil(target.blankInsertion())
         }
     }
 

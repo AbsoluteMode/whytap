@@ -80,6 +80,7 @@ final class AutoPasteEngine {
         /// Once a write might have reached the editor, never replay the edit.
         var willPost: (@MainActor () -> Void)? = nil
         var allowsChunkedInsertion = false
+        var singleUnicodeReplacement = false
     }
 
     typealias FlagsStateFn = () -> CGEventFlags
@@ -506,6 +507,14 @@ final class AutoPasteEngine {
             return false
         }
 
+        // The selection covers only the patch. Never fall through to a
+        // clipboard paste or split a destructive replacement across events.
+        // WHY: docs/decisions/2026-12-29-drop-codex-edit.md
+        if let editSelection, editSelection.singleUnicodeReplacement {
+            return await insertEditDirectly(text, formatting: .plain, target: target,
+                                            generation: generation, selection: editSelection)
+        }
+
         // Step 1: the user's clipboard to restore after the paste. A take
         // that arrives while the previous paste still waits for its read
         // waits for it (the previous target must read its own dictation)
@@ -525,8 +534,8 @@ final class AutoPasteEngine {
             return false
         case .remote:
             if let editSelection {
-                return await insertEditPreservingRemoteCopy(text, formatting: formatting, target: target,
-                                                            generation: generation, selection: editSelection)
+                return await insertEditDirectly(text, formatting: formatting, target: target,
+                                                generation: generation, selection: editSelection)
             }
             return await insertPreservingRemoteCopy(text, formatting: formatting, target: target, generation: generation)
         case let .local(saved, handedOver):
@@ -792,7 +801,7 @@ final class AutoPasteEngine {
     /// These composers can acknowledge AXSelectedText without inserting it.
     /// Pick one writer before touching the field, including for a repeat.
     /// WHY: docs/decisions/2026-12-16-drop-remote-clipboard.md
-    private enum RemoteWriter {
+    private enum DirectWriter {
         case accessibility, unicode, browserUnicode
 
         init(_ bundleID: String?) {
@@ -802,12 +811,21 @@ final class AutoPasteEngine {
             default: self = .accessibility
             }
         }
+
+        func canTypeCorrection(_ text: String) -> Bool {
+            self == .unicode && text.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+                && DropUnicodeInput.chunks(text)?.count == 1
+        }
     }
 
-    /// An Edit with no safe clipboard snapshot stays bound to the original
-    /// field. Never reactivate an app or look up a fresh insertion target.
+    func canTypeCorrection(_ text: String, in target: RememberedTarget) -> Bool {
+        DirectWriter(targetBundleID(target.pid)).canTypeCorrection(text)
+    }
+
+    /// Direct input stays bound to the original field. Never reactivate an
+    /// app or look up a fresh insertion target.
     /// WHY: docs/decisions/2026-12-19-drop-edit.md
-    private func insertEditPreservingRemoteCopy(
+    private func insertEditDirectly(
         _ text: String, formatting: SmartFormattingProfile, target: RememberedTarget?,
         generation: Int, selection: EditSelection
     ) async -> Bool {
@@ -827,7 +845,11 @@ final class AutoPasteEngine {
         }
 
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
-        guard RemoteWriter(targetBundleID(target.pid)) != .accessibility else {
+        let writer = DirectWriter(targetBundleID(target.pid))
+        if selection.singleUnicodeReplacement {
+            guard !selection.allowsChunkedInsertion, writer.canTypeCorrection(plain) else { return false }
+        }
+        guard writer != .accessibility else {
             guard let insert = selection.insertDirect, await prepare() else { return false }
             selection.willPost?()
             return insert(plain)
@@ -872,7 +894,7 @@ final class AutoPasteEngine {
             operationRefusal = .targetNotInFront
             return false
         }
-        let writer = RemoteWriter(targetBundleID(target.pid))
+        let writer = DirectWriter(targetBundleID(target.pid))
         // A tab change can leave the same browser PID in front. Bind the
         // original field before settling and recheck it before every event.
         let sameField = writer == .browserUnicode ? browserFieldFocus(target.pid) : nil

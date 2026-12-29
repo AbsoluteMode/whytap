@@ -74,7 +74,11 @@ struct DropEditTarget {
     private var prefix: TextBlock.Prefix?
     private var blankLineAdvance: CGFloat?
     private var length: Int
-    private var mayConsumeEmptyLine = false
+    // Only the first paste may consume a placeholder. A retained newline
+    // stays outside the edit and counts as part of the original blank field.
+    // WHY: docs/decisions/2026-12-29-drop-cleared-composer.md
+    private enum TrailingBreak { case none, placeholder, retained }
+    private var trailingBreak = TrailingBreak.none
 
     // A short extension typed during capture stays in the editor. Verify the
     // old Drop and that extension again at paste without keeping the keystrokes.
@@ -142,12 +146,13 @@ struct DropEditTarget {
         // A real newline in a native editor can stay, so verify both outcomes.
         if selection.length == 0, count - selection.location == 1 {
             let suffix = min(count, 2)
-            mayConsumeEmptyLine = field.text(NSRange(location: count - suffix, length: suffix))
-                == (suffix == 1 ? "\n" : "\n\n")
+            if field.text(NSRange(location: count - suffix, length: suffix)) == (suffix == 1 ? "\n" : "\n\n") {
+                trailingBreak = .placeholder
+            }
         }
         // The first paste can already exceed the scroll viewport. The empty
         // paragraph still gives us the real distance between two baselines.
-        if selection.location == 0, count == 0 || mayConsumeEmptyLine {
+        if selection.location == 0, count == 0 || trailingBreak == .placeholder {
             blankLineAdvance = field.blankLineAdvance?()
         }
     }
@@ -161,7 +166,7 @@ struct DropEditTarget {
         text = replacement
         range = NSRange(location: original.range.location, length: text.utf16.count)
         length = original.length - original.range.length + range.length
-        mayConsumeEmptyLine = original.mayConsumeEmptyLine
+        trailingBreak = original.trailingBreak
         typingBoundary = original.typingBoundary
     }
 
@@ -174,7 +179,7 @@ struct DropEditTarget {
         typingBoundary = boundary
         range = NSRange(location: boundary.map { NSMaxRange($0.range) } ?? 0, length: 0)
         length = count
-        mayConsumeEmptyLine = count == range.location + 1
+        if count == range.location + 1 { trailingBreak = .placeholder }
     }
 
     private var caret: NSRange { NSRange(location: NSMaxRange(range), length: 0) }
@@ -192,7 +197,7 @@ struct DropEditTarget {
         }
     }
 
-    func check(selected: Bool = false) -> Check {
+    func check(expectedSelection: NSRange? = nil) -> Check {
         guard field.focused() else { return .focus }
         guard let selection = field.selection(), let count = field.count() else { return .unreadable }
         if selection == NSRange(location: 0, length: 0),
@@ -201,23 +206,23 @@ struct DropEditTarget {
         }
         // Returning the caret cannot repair a changed draft.
         guard count == length else { return .length }
-        guard selection == (selected ? range : caret) else { return .selection }
+        guard selection == (expectedSelection ?? caret) else { return .selection }
         if let boundary = typingBoundary {
             guard let prior = field.text(boundary.range) else { return .unreadable }
             guard SHA256.hash(data: Data(prior.utf8)) == boundary.digest else { return .content }
-            if text.isEmpty { return selected ? .selection : .ready }
+            if text.isEmpty { return expectedSelection == nil ? .ready : .selection }
         }
         guard !text.isEmpty else { return .selection }
         guard let visible = field.text(range) else { return .unreadable }
         return visible.utf16.elementsEqual(text.utf16) ? .ready : .content
     }
 
-    func matches(selected: Bool = false) -> Bool { check(selected: selected) == .ready }
+    func matches() -> Bool { check() == .ready }
 
     /// Never treat a blank AX reading as proof that an unrelated field or
     /// part of a larger draft is available. The caller also checks stability.
     func blankInsertion() -> Self? {
-        guard range.location == 0, range.length == length, !text.isEmpty,
+        guard range.location == 0, range.length == length || trailingBreak == .retained, !text.isEmpty,
               let count = field.count(), count == 0 || count == 1 else { return nil }
         let blank = Self(insertionIn: self, count: count)
         return blank.matches() ? blank : nil
@@ -332,17 +337,41 @@ struct DropEditTarget {
     }
 
     /// The paste event is asynchronous even after the paste engine returns.
-    func confirmed() async -> Self? {
-        for _ in 0..<12 {
-            if Task.isCancelled { return nil }
+    func confirmed(timeout: Duration = .milliseconds(600), patchCaret: NSRange? = nil,
+                   stillCurrent: () -> Bool = { true }) async -> Self? {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        var expectedPatchCaret = patchCaret
+        while !Task.isCancelled, stillCurrent() {
             var candidate = self
-            if mayConsumeEmptyLine, field.count() == NSMaxRange(range) {
+            if trailingBreak == .placeholder, field.count() == NSMaxRange(range) {
                 candidate.length = NSMaxRange(range)
             }
-            // Pin the observed length for every subsequent check and edit.
-            candidate.mayConsumeEmptyLine = false
-            if candidate.matches() { return candidate }
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
+            let state = candidate.check()
+            if state == .ready {
+                // Pin the observed length. An extra character alone cannot
+                // prove that this Drop was the only content of the composer.
+                if trailingBreak != .none {
+                    let retained = range.location == 0 && candidate.length == range.length + 1
+                        && field.text(NSRange(location: range.length, length: 1)) == "\n"
+                    candidate.trailingBreak = retained ? .retained : .none
+                }
+                return candidate
+            }
+            // A short correction leaves the caret just after that phrase.
+            // Return to the draft end only once, after proving the entire
+            // new draft and the exact caret produced by the input event.
+            if state == .focus { expectedPatchCaret = nil }
+            if state == .selection, let expected = expectedPatchCaret,
+               candidate.check(expectedSelection: expected) == .ready, stillCurrent(), !Task.isCancelled,
+               field.focused() {
+                expectedPatchCaret = nil
+                _ = field.select(candidate.caret)
+                continue
+            }
+            let now = ContinuousClock.now
+            guard now < deadline else { return nil }
+            do { try await Task.sleep(until: min(deadline, now.advanced(by: .milliseconds(50))), clock: .continuous) }
+            catch { return nil }
         }
         return nil
     }
@@ -379,6 +408,8 @@ struct DropEditTarget {
     /// intact by inserting only the suffix, then rebinds the whole confirmed draft.
     func replace(with replacement: String, using engine: AutoPasteEngine, appendOnly: Bool = false,
                  formatting: SmartFormattingProfile = .plain,
+                 singlePatch: DropEditRequest.Patch? = nil,
+                 diagnostics: DropEditDiagnostics? = nil,
                  willPost: @escaping @MainActor () -> Void = {},
                  stillCurrent: @escaping @MainActor () -> Bool = { true }) async -> Self? {
         guard !Task.isCancelled, stillCurrent(), !replacement.isEmpty,
@@ -401,26 +432,42 @@ struct DropEditTarget {
             updated = insertion
         }
 
+        // A short, unique Codex correction can use one targeted input event.
+        // Check the full result including any local separator before narrowing
+        // the selection. The rest of the draft remains part of every check.
+        // WHY: docs/decisions/2026-12-29-drop-codex-edit.md
+        let correction: (range: NSRange, text: String)?
+        if !appendOnly, let patch = singlePatch, patch.range.length > 0,
+           engine.canTypeCorrection(patch.replacement, in: recipient),
+           let span = Range(patch.range, in: text),
+           text.replacingCharacters(in: span, with: patch.replacement).utf16.elementsEqual(replacement.utf16) {
+            correction = (NSRange(location: range.location + patch.range.location, length: patch.range.length),
+                          patch.replacement)
+        } else {
+            correction = nil
+        }
+        let selectionRange = correction?.range ?? range
         // Select only at the posting boundary, after waiting for modifiers
         // and the clipboard. The take can expire during either wait.
         var selected = false
+        var posted = false
         let selection = AutoPasteEngine.EditSelection(prepare: {
             guard !Task.isCancelled, stillCurrent(), matches() else { return false }
             if appendOnly { return true }
-            guard field.select(range) else { return false }
+            guard field.select(selectionRange) else { return false }
             selected = true
             // Some editors publish the AX range on the next run loop. Wait
             // only while the original caret is still there. Never reselect.
             for attempt in 0...15 {
                 guard !Task.isCancelled, stillCurrent(), field.focused() else { return false }
                 let current = field.selection()
-                if current == range { return matches(selected: true) }
+                if current == selectionRange { return check(expectedSelection: selectionRange) == .ready }
                 guard (current == nil || current == caret), attempt < 15 else { return false }
                 do { try await Task.sleep(for: .milliseconds(12)) } catch { return false }
             }
             return false
         }, isCurrent: {
-            stillCurrent() && matches(selected: !appendOnly)
+            stillCurrent() && check(expectedSelection: appendOnly ? nil : selectionRange) == .ready
         }, acceptsPrefix: { prefix in
             guard appendOnly, !prefix.isEmpty else { return false }
             let partial = Self(original: self, replacement: text + prefix)
@@ -432,22 +479,38 @@ struct DropEditTarget {
                 }
                 guard stillCurrent(), !Task.isCancelled, field.focused() else { return false }
                 if partial.matches() { return true }
-                if partial.mayConsumeEmptyLine, field.count() == NSMaxRange(partial.range) {
+                if partial.trailingBreak == .placeholder, field.count() == NSMaxRange(partial.range) {
                     var consumed = partial
                     consumed.length = NSMaxRange(partial.range)
                     if consumed.matches() { return true }
                 }
             }
             return false
-        }, insertDirect: field.insertDirect, willPost: willPost, allowsChunkedInsertion: appendOnly)
-        let outcome = await engine.pasteWithOutcome(plan.insertion, formatting: plan.formatting,
+        }, insertDirect: field.insertDirect, willPost: {
+            posted = true
+            willPost()
+        }, allowsChunkedInsertion: appendOnly, singleUnicodeReplacement: correction != nil)
+        let outcome = await engine.pasteWithOutcome(correction?.text ?? plan.insertion, formatting: plan.formatting,
                                                     to: recipient, editSelection: selection)
-        if outcome.pasted, var confirmed = await updated.confirmed() {
+        // A busy renderer can still consume the paste after the first 600 ms.
+        // Never collapse its selection or replay input once a write was possible.
+        let timing = AutoPasteEngine.RestoreTiming.standard
+        let timeout = Duration.milliseconds(timing.fallbackMs + timing.afterReadMs)
+        let patchCaret = correction.map { NSRange(location: $0.range.location + $0.text.utf16.count, length: 0) }
+        if outcome.pasted, var confirmed = await updated.confirmed(timeout: timeout, patchCaret: patchCaret,
+                                                                  stillCurrent: stillCurrent) {
             confirmed.typingBoundary = nil
             continuation?.measurement = nil
             return confirmed
         }
-        if selected, matches(selected: true) { _ = field.select(caret) }
+        if posted {
+            if let diagnostics, !Task.isCancelled, stillCurrent() {
+                diagnostics.unconfirmed(updated.check(), singlePatch: correction != nil,
+                                        originalSelected: selected && check(expectedSelection: selectionRange) == .ready)
+            }
+        } else if selected, check(expectedSelection: selectionRange) == .ready {
+            _ = field.select(caret)
+        }
         return nil
     }
 }

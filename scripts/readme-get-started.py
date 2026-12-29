@@ -40,7 +40,8 @@ TOOLS = (
      "How do I ask for more time politely?",
      ("Choose a model that can use tools.",
       "Allow *Keyboard control* for the shortcut.",
-      "For voice, add a speech model|and allow *Microphone*.")),
+      "For voice, add a speech model|and allow *Microphone*.",
+      "*Screen Recording* (optional) lets Agent|see your screen.")),
 )
 
 DEFS = """
@@ -145,7 +146,8 @@ def walkthrough(compact):
             y += 20 if compact else 21
         parts.append(line(20, y+4, f"“{quote}”", 14 if compact else 15, "quote"))
         example_end = y+25
-        x, y = (20, example_end+10) if compact else (320, top+43)
+        # Center the setup lines beside the example on wide screens.
+        x, y = (20, example_end+10) if compact else (310, top+64 - 21*(len(setup)-1)//2)
         for paragraph in setup:
             for text in (paragraph.split("|") if compact else [paragraph.replace("|", " ")]):
                 parts.append(line(x, y, text, 13.5 if compact else 14, "note"))

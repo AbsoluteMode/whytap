@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="315" height="614" viewBox="0 0 315 614" id="dark">
+<svg xmlns="http://www.w3.org/2000/svg" width="315" height="652" viewBox="0 0 315 652" id="dark">
 
 <style>
   svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
@@ -17,7 +17,7 @@
 </style>
 <style>svg:target {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
          --title:#f0f4f8;--body:#b5bfcd}</style>
-<rect class="paper" x=".5" y=".5" width="314" height="613" stroke="var(--line)" rx="14"/>
+<rect class="paper" x=".5" y=".5" width="314" height="651" stroke="var(--line)" rx="14"/>
 <style>
   .example, .strong {fill:var(--ink)}
   .strong {font-weight:600}
@@ -49,4 +49,6 @@
 <text x="20" y="553" text-anchor="start" font-size="13.5" class="note">Allow <tspan class="strong">Keyboard control</tspan> for the shortcut.</text>
 <text x="20" y="572" text-anchor="start" font-size="13.5" class="note">For voice, add a speech model</text>
 <text x="20" y="591" text-anchor="start" font-size="13.5" class="note">and allow <tspan class="strong">Microphone</tspan>.</text>
+<text x="20" y="610" text-anchor="start" font-size="13.5" class="note"><tspan class="strong">Screen Recording</tspan> (optional) lets Agent</text>
+<text x="20" y="629" text-anchor="start" font-size="13.5" class="note">see your screen.</text>
 </svg>

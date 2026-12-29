@@ -57,11 +57,17 @@ struct VoiceOrbThreads: View {
             }
     }
 
-    /// The composer uses the first processing frame without inheriting the
-    /// preceding recording's phase or installing motion callbacks.
-    static func textFrame(library: ShaderLibrary, palette: VoiceOrbView.PaletteFlavor) -> some View {
+    /// Only the folds travel. Vary their speed gently without stopping at a
+    /// turning point. The shader repeats every 2π, so wrap before converting to Float.
+    static func textDrift(at time: TimeInterval) -> Double {
+        let cycle = time.truncatingRemainder(dividingBy: 30) * 2 * .pi / 30
+        return cycle + 0.10 * sin(2 * cycle)
+    }
+
+    static func textFrame(library: ShaderLibrary, palette: VoiceOrbView.PaletteFlavor,
+                          drift: Double = 0) -> some View {
         Frame(library: library, palette: palette, inNotch: false,
-              phase: VoiceOrbMotion().phase, energy: 0.32, accent: 0, spin: 0)
+              phase: VoiceOrbMotion().phase + Float(drift), energy: 0.32, accent: 0, spin: 0)
     }
 
     /// Transparent exports of textFrame at the final Edge scale, before

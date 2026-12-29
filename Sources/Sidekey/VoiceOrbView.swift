@@ -75,10 +75,10 @@ enum VoiceOrbMode: Equatable {
 /// - Edge uses woven light for all voice and processing modes, or the
 ///   gradient ring if Metal is unavailable. Other surfaces retain the
 ///   BlobShape stack for Google and for builds without the shader.
-/// - Edge text entry holds the threads still, using the same bundled frame
-///   without Metal. Other text surfaces keep their rotating gradient.
+/// - Agent and Google text in Edge let the folds drift slowly.
+///   Other text surfaces keep their rotating gradient.
 ///
-/// One TimelineView drives each surface and pauses at idle and in Edge text entry.
+/// One TimelineView drives each surface and pauses when its image is static.
 struct VoiceOrbView: View {
     /// Orb diameter in points. Maxim's 30% vertical-shrink directive
     /// («всю рамку правую + карточки уменьшить по вертикали») applied
@@ -118,10 +118,12 @@ struct VoiceOrbView: View {
         case threads(ShaderLibrary)
         case edgeText(ShaderLibrary?)
 
-        var isStill: Bool {
+        func frameInterval(reduceMotion: Bool) -> TimeInterval? {
+            guard !reduceMotion else { return nil }
             switch self {
-            case .ring, .edgeText: true
-            case .gradientRing, .activeOrb, .threads: false
+            case .ring: return nil
+            case .edgeText: return 1.0 / 24
+            case .gradientRing, .activeOrb, .threads: return 1.0 / 60
             }
         }
     }
@@ -259,7 +261,8 @@ struct VoiceOrbView: View {
     @State private var timeReference: TimeInterval? = nil
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: composition.isStill || reduceMotion)) { context in
+        let interval = composition.frameInterval(reduceMotion: reduceMotion)
+        TimelineView(.animation(minimumInterval: interval, paused: interval == nil)) { context in
             // Reduced Motion: pin the timeline so the orb stops breathing
             // and rotating. The orb still appears, it just stops animating.
             //
@@ -284,10 +287,12 @@ struct VoiceOrbView: View {
                     idleRing(palette: palette)
                         .transition(.opacity)
                 case .edgeText(let library):
+                    let drift = interval == nil ? 0 : VoiceOrbThreads.textDrift(at: time)
                     if let library {
-                        VoiceOrbThreads.textFrame(library: library, palette: palette)
+                        VoiceOrbThreads.textFrame(library: library, palette: palette, drift: drift)
                     } else {
                         VoiceOrbThreads.TextSnapshot(palette: palette)
+                            .hueRotation(.degrees(6 * sin(3 * drift)))
                     }
                 case .gradientRing:
                     gradientRing(time: time, palette: palette)

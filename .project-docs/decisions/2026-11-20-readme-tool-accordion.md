@@ -2,11 +2,11 @@
 id: readme-tool-accordion-2026-11-20
 type: decision
 title: README feature cards and demos
-summary: The Edge release replaces the inline accordion with a linked feature map. The demos remain in one guide.
+summary: The Edge README preview combines five inline examples with ten linked tool cards.
 status: confirmed
 tags: [readme, github, demos, documentation]
 canonical_for: [readme-tool-demos]
-verified_at: 2026-12-28
+verified_at: 2026-12-29
 sources:
   - type: user-confirmed
     reference: The maintainer chose a compact showcase with three illustrated features and twelve smaller cards, including Translate, Notify and Plugins.
@@ -25,13 +25,15 @@ related: []
 
 ## Edge release
 
-All 15 cards open a feature or example on the homepage using its catalog key
-and optional chapter. Meeting Notes opens the decisions example. Translate
-opens dictation in another language. Plugins opens the Case example for
-connecting an agent to one project. Keep the link on the entire image because
-GitHub disables interaction inside SVGs.
+The preview shows Agent, Meeting Notes, Drop, Translate and Notify in native
+GitHub disclosures. Agent starts open. Each row opens a local example, and
+the example image links to its chapter on the Edge landing page. The ten
+other cards link directly to their tools.
 
-Run `python3 scripts/readme-tool-cards.py` to regenerate both layouts.
+Keep the wide and phone WebP stills in `docs/assets/readme/edge/story-*`
+in sync with the landing scenes listed in `STORIES`. Run
+`python3 scripts/readme-tool-cards.py` to regenerate the labels, tool
+cards and README markup. The script checks for both stills per example.
 The original accordion decision follows for reference.
 
 ## Context

@@ -1,31 +1,39 @@
 #!/usr/bin/env python3
-"""Build the linked Features grid in README.md with the Python standard library."""
+"""Build the inline examples and linked tool cards in README.md."""
 # WHY: .project-docs/decisions/2026-11-20-readme-tool-accordion.md#edge-release
 import argparse
 import html
 from pathlib import Path
 
 from readme_figures import figure
+from readme_panels import picture_summary
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = Path("docs/assets/readme/edge")
 # GitHub's repository sidebar narrows the README again at 768 and 1012 px.
 COMPACT = "(max-width: 639px), (min-width: 768px) and (max-width: 903px)"
 
-# The landing opens #tool or #tool/example directly on desktop and mobile.
+# The scene previews are local stills. Only the picture inside an open
+# disclosure links to the corresponding chapter on the Edge landing page.
+STORIES = {
+    "agent": ("Agent", "Fill out an expense report from a hotel receipt", "agent/form",
+              "Agent fills in Harbor Inn, April 5–7, booking HI-4827 and $486 from the Gmail receipt for review."),
+    "meetings": ("Meeting Notes", "See who agreed to do what and by when", "notes/save",
+                 "Meeting Notes saves Alex’s task to send the timetable to riders by April 8 in To Do."),
+    "drop": ("Drop", "Correct yourself mid-sentence", "drop/correction",
+             "Say “Check slide twelve, actually slide fourteen.” Drop Smart writes “Check slide fourteen.”"),
+    "translate": ("Translate", "Dictate in English and write in German", "outputLang/german",
+                  "Ask for the final deck in English. Drop Smart writes the request in German in the email draft."),
+    "notify": ("Notify", "Open a build preview straight from the alert", "notifs/preview",
+               "A build notification in Edge opens the Pacific Rail preview after 212 tests pass."),
+}
+
 # Plugins demonstrates giving an agent access to one project in Case.
-LEADS = [
-    ("drop", "Drop", ("Speak and your words", "appear at the cursor."), "https://whytap.ai/#drop"),
-    ("meetings", "Meeting Notes", ("Get a transcript, decisions", "and next steps."), "https://whytap.ai/#notes/decisions"),
-    ("agent", "Agent", ("Give your agent a task", "by voice or text."), "https://whytap.ai/#agent"),
-]
 TOOLS = [
     ("edit", "Edit", ("Revise by voice",), "https://whytap.ai/#edit"),
-    ("translate", "Translate", ("Translate as you", "dictate"), "https://whytap.ai/#outputLang/german"),
     ("type-helper", "Type Helper", ("Fix typos and", "layouts"), "https://whytap.ai/#layoutSwitch"),
     ("calendar", "Calendar", ("See today’s events",), "https://whytap.ai/#calendar"),
     ("notes", "To Do", ("Save meeting", "tasks"), "https://whytap.ai/#tasks"),
-    ("notify", "Notify", ("Custom notifications",), "https://whytap.ai/#notifs"),
     ("shot", "Shot", ("Mark up screenshots",), "https://whytap.ai/#screenshot/mark"),
     ("subtitles", "Subtitles", ("Translate Mac audio",), "https://whytap.ai/#subtitles"),
     ("history", "History", ("Reuse text and", "replies"), "https://whytap.ai/#history"),
@@ -115,39 +123,25 @@ STYLE = """<style>
 
 
 def card(slug, title, lines, compact):
-    lead = slug not in ICONS
-    if lead:
-        if compact:
-            w, h = 302, 92
-            x, y, size, body = 15, 34, 16, 12.5
-            arrow = 178, 28
-            box = 'x="195" y="8" width="104" height="76" preserveAspectRatio="xMidYMid slice"'
-        else:
-            w, h = 228, 210
-            x, y, size, body = 18, 141, 19, 13.2
-            arrow = 202, 134
-            box = 'x="3" y="4" width="222" height="111"'
-        drawing = f'<svg {box} viewBox="0 0 256 128">{figure(slug)}</svg>'
+    if compact:
+        w, h = 153, 116
+        x, y, size, body = 14, 65, 14, 12.2
+        arrow = 130, 24
+        origin = 13, 11
     else:
-        if compact:
-            w, h = 153, 116
-            x, y, size, body = 14, 65, 14, 12.2
-            arrow = 130, 24
-            origin = 13, 11
-        else:
-            w, h = 228, 76
-            x, y, size, body = 64, 33, 15, 12.6
-            arrow = 205, 28
-            origin = 15, 20
-            lines = [" ".join(lines)]
-        drawing = (f'<g transform="translate({origin[0]} {origin[1]})" class="mark" fill="none" '
-                   f'stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">{ICONS[slug]}</g>')
+        w, h = 312, 70
+        x, y, size, body = 64, 31, 16, 13.5
+        arrow = 287, 26
+        origin = 15, 17
+        lines = [" ".join(lines)]
+    drawing = (f'<g transform="translate({origin[0]} {origin[1]})" class="mark" fill="none" '
+               f'stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">{ICONS[slug]}</g>')
     badge = ""
     if slug == "type-helper":
         left = x + (84 if compact else 90)
         badge = (f'<g transform="translate({left} {y-11})"><rect class="beta" width="28" height="14" rx="4"/>'
                  '<text class="badge" font-size="9" font-weight="600" text-anchor="middle" x="14" y="10.5">beta</text></g>')
-    baseline = y + (23 if lead and not compact else 20)
+    baseline = y + 20
     subtitle = "".join(f'<tspan x="{x}" y="{baseline + i * 17}">{html.escape(line)}</tspan>'
                        for i, line in enumerate(lines))
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
@@ -161,24 +155,60 @@ def card(slug, title, lines, compact):
 '''
 
 
+def story_label(slug, title, description, phone):
+    w, h = (318, 58) if phone else (678, 48)
+    if slug in ICONS:
+        mark = (f'<g transform="translate(5 {h/2-14}) scale(.78)" class="mark" fill="none" '
+                f'stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">{ICONS[slug]}</g>')
+    else:
+        mark = (f'<svg x="3" y="{h/2-16}" width="32" height="32" viewBox="64 0 128 128">'
+                f'{figure(slug)}</svg>')
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+{STYLE}
+  {mark}
+  <text class="name" font-size="{15 if phone else 16}" x="45" y="{24 if phone else 30}">{html.escape(title)}</text>
+  <text class="desc" font-size="{12 if phone else 14}" x="{45 if phone else 190}" y="{43 if phone else 29}">{html.escape(description)}</text>
+  <path d="M1 {h-.5}H{w}" class="panel" fill="none"/>
+</svg>
+'''
+
+
 def generate():
+    sections = ["## Features"]
+    for slug, (title, description, chapter, alt) in STORIES.items():
+        name = f"story-{slug}"
+        for layout in ("wide", "phone"):
+            path = ASSETS / f"{name}-{layout}"
+            if not (ROOT / path.with_suffix(".webp")).is_file():
+                raise SystemExit(f"Missing feature still: {path}.webp")
+            yield ROOT / path.with_suffix(".svg"), story_label(slug, title, description, layout == "phone")
+        summary = picture_summary(name, f"{title} — {description}")
+        opened = " open" if slug == "agent" else ""
+        sections.append(
+            f'<details{opened}>\n{summary}\n\n'
+            f'<p align="center"><a href="https://whytap.ai/#{chapter}"><picture>'
+            f'<source media="{COMPACT}" srcset="{ASSETS}/{name}-phone.webp">'
+            f'<img src="{ASSETS}/{name}-wide.webp" width="100%" alt="{html.escape(alt)}">'
+            '</picture></a></p>\n</details>'
+        )
+
     links = []
-    for slug, title, lines, target in LEADS + TOOLS:
+    for slug, title, lines, target in TOOLS:
         path = ASSETS / slug
         for layout in ("wide", "small"):
             yield ROOT / f"{path}-{layout}.svg", card(slug, title, lines, layout == "small")
-        width = "48.8%" if slug in ICONS else "100%"
         name = title + (" (beta)" if slug == "type-helper" else "")
         alt = html.escape(f"{name} — {' '.join(lines)}")
         links.append(f'<a href="{target}"><picture>'
-                     f'<source media="{COMPACT}" srcset="{path}-small.svg" width="{width}">'
-                     f'<img src="{path}-wide.svg" width="32.5%" alt="{alt}"></picture></a>')
+                     f'<source media="{COMPACT}" srcset="{path}-small.svg" width="48.8%">'
+                     f'<img src="{path}-wide.svg" width="48.8%" alt="{alt}"></picture></a>')
 
     path = ROOT / "README.md"
     text = path.read_text()
     start = text.index("## Features\n")
     end = text.index("\n## ", start)
-    yield path, text[:start] + '## Features\n\n<p align="center">\n' + "\n".join(links) + "\n</p>\n" + text[end:]
+    sections.append('<p align="center">\n' + "\n".join(links) + "\n</p>")
+    yield path, text[:start] + "\n\n".join(sections) + "\n" + text[end:]
 
 
 if __name__ == "__main__":

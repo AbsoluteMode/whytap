@@ -1920,7 +1920,7 @@ Edge placement:
   host and the fan's measured frames, including hovered extents. The 4 pt
   resting light keeps a 17 pt hit radius at the boundary.
   EdgeLightReveal opens its stroke into the existing ring for tools.
-  For Agent, it unfolds the real orb from the strip along the inward axis
+  For Agent, Drop and Google, it unfolds the orb inward from the strip
   and suppresses the nested idle-ring fade. The voice input and drag
   position use the same boundary point independently of the light.
   HoverLayoutStore.edgeTools is the order used by the fan, Settings →

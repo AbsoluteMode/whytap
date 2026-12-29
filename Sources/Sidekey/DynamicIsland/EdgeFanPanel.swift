@@ -31,6 +31,8 @@ struct EdgeFanStatus: Equatable {
 
     var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
 
+    var unfoldsOrb: Bool { voice?.isActive == true }
+
     var closesTranslation: Bool { command == .translate || command == .subtitles }
 
     func symbol(highlighted: Bool) -> String? {
@@ -967,7 +969,7 @@ private struct EdgeFanControl: View {
                 : displayed.rect(target, open: expanded || status.showsFullRing, magnified: large)
         }
         let showLight = center && !expanded && !status.showsFullRing
-        let agent = center && status.voice?.isAgent == true
+        let unfoldsOrb = center && status.unfoldsOrb
         let size = center ? CGSize(width: EdgeInputLayout.diameter, height: EdgeInputLayout.diameter) : rect.size
         let radius = center ? size.height / 2 : EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
@@ -1046,7 +1048,7 @@ private struct EdgeFanControl: View {
         // of the disabled button's automatic tint and interaction state.
         .modifier(EdgeLightReveal(horizontal: side.horizontal, state: status.light,
                                   highlighted: highlighted, pressed: down, opaque: reduceTransparency,
-                                  progress: showLight ? 0 : 1, agent: agent ? 1 : 0, returning: showLight))
+                                  progress: showLight ? 0 : 1, orb: unfoldsOrb ? 1 : 0, returning: showLight))
         .allowsHitTesting(!status.indicatorOnly && !passive && !disabled)
         .accessibilityHidden(status.indicatorOnly || passive || (center && status.hasRequest && !closing))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1089,7 +1091,7 @@ private struct EdgeFanControl: View {
         .shadow(color: .black.opacity(center && !closeOnly ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
         .position(x: rect.midX, y: layout.size.height - rect.midY)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.36), value: agent)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.36), value: unfoldsOrb)
         .zIndex(lifted ? 2 : 0)
         // Only neighbours slide into place. The lifted card follows the pointer.
         .animation(reduceMotion || lifted || layout.window.filtering ? nil : .easeInOut(duration: 0.16),
@@ -1135,10 +1137,10 @@ struct EdgeFanScrollMark: View {
 }
 
 private extension EnvironmentValues {
-    @Entry var foldingAgent = false
+    @Entry var foldingOrb = false
 }
 
-/// Agent opens perpendicular to the display edge. Compress the actual
+/// The orb opens perpendicular to the display edge. Compress the actual
 /// strands into the light, keeping a single button, meter and timeline.
 struct EdgeLightReveal: ViewModifier, Animatable {
     let horizontal: Bool
@@ -1148,19 +1150,19 @@ struct EdgeLightReveal: ViewModifier, Animatable {
     let opaque: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var progress: CGFloat
-    var agent: CGFloat
+    var orb: CGFloat
     let returning: Bool
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { .init(progress, agent) }
-        set { progress = newValue.first; agent = newValue.second }
+        get { .init(progress, orb) }
+        set { progress = newValue.first; orb = newValue.second }
     }
 
     func body(content: Content) -> some View {
         let t = min(1, max(0, progress))
         // Interpolate both weights so reversing mid-flight retraces the
         // same shape. Opening tools still draws the original white stroke.
-        let mix = t > 0 ? min(1, max(0, agent / t)) : 0
+        let mix = t > 0 ? min(1, max(0, orb / t)) : 0
         let diameter = EdgeInputLayout.diameter
         let depth = 1 - mix * (1 - t) * (1 - (EdgeFanLayout.lightWidth + 2) / diameter)
         let length = 1 - mix * (1 - t * t) * (1 - (EdgeFanLayout.lightLength + 2) / diameter)
@@ -1170,7 +1172,7 @@ struct EdgeLightReveal: ViewModifier, Animatable {
         let line = max(0, 1 - t / 0.30)
         let gather = (1 - line) * mix
         content
-            .environment(\.foldingAgent, returning && agent > 0 && t > 0)
+            .environment(\.foldingOrb, returning && orb > 0 && t > 0)
             .scaleEffect(x: horizontal ? length : depth, y: horizontal ? depth : length)
             .opacity(ring + (strands - ring) * mix)
             .overlay {
@@ -1247,13 +1249,13 @@ private struct EdgeRing: View {
     let requestedMode: VoiceOrbMode
     let diameter: CGFloat
     @ObservedObject var meter: DictationMeter
-    @Environment(\.foldingAgent) private var foldingAgent
-    @State private var lastAgent: VoiceOrbMode?
+    @Environment(\.foldingOrb) private var foldingOrb
+    @State private var lastActiveMode: VoiceOrbMode?
 
     // Cancelling resets the status immediately. Finish folding the
     // outgoing strands before switching back to the hidden idle ring.
     private var mode: VoiceOrbMode {
-        foldingAgent ? lastAgent ?? requestedMode : requestedMode
+        foldingOrb ? lastActiveMode ?? requestedMode : requestedMode
     }
 
     var body: some View {
@@ -1262,12 +1264,12 @@ private struct EdgeRing: View {
             .scaleEffect((diameter - (mode.isActive ? 14 : 11)) / VoiceOrbView.orbSize)
             .frame(width: diameter, height: diameter)
             .onChange(of: requestedMode, initial: true) { _, next in
-                if next.isAgent { lastAgent = next }
+                if next.isActive { lastActiveMode = next }
             }
             // The outer reveal owns this transition. Do not dissolve the
-            // idle white ring over the first frames of the Agent.
-            .transaction(value: mode.isAgent) { transaction in
-                guard mode.isAgent else { return }
+            // idle white ring over the first frames of the active orb.
+            .transaction(value: mode.isActive) { transaction in
+                guard mode.isActive else { return }
                 transaction.animation = nil
                 transaction.disablesAnimations = true
             }

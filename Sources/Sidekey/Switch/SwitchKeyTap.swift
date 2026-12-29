@@ -40,7 +40,7 @@ final class SwitchKeyTap: SwitchKeyTapping {
         // A test host is not an app: it must never install a global key filter.
         guard Bundle.main.bundleURL.pathExtension == "app" else { return false }
         let session = SwitchKeyTapSession(core: core, select: select, applied: applied, onFailure: onFailure)
-        session.owner = self
+        session.tap = self
         activeSwitchKeyTapSession.withLock { $0 = session }
         let mask = CGEventMask((1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.flagsChanged.rawValue)
@@ -105,8 +105,10 @@ private final class SwitchKeyTapSession: @unchecked Sendable {
     let reenables = OSAllocatedUnfairLock(initialState: 0)
     /// Events the tap callback received, of any kind.
     let events = OSAllocatedUnfairLock(initialState: 0)
+    /// Tap thread only.
+    var owner = SwitchOwnerWatch()
     /// Main thread only.
-    weak var owner: SwitchKeyTap?
+    weak var tap: SwitchKeyTap?
 
     init(core: SwitchSession,
          select: @escaping @MainActor (Int) -> Void,
@@ -130,20 +132,26 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         }
         // Keys went by unseen: what the core remembers is not what is before
         // the cursor any more, and nothing may be retyped from it.
+        session.owner.mayHaveMoved()
         session.lock.lock()
         session.core.forget()
         session.lock.unlock()
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { session.owner?.tapWasDisabled(session, attempt: attempt) }
+            MainActor.assumeIsolated { session.tap?.tapWasDisabled(session, attempt: attempt) }
         }
         return unchanged
     }
     // Modifier changes pass through untouched. In particular, Shift must
     // never enter the mouse/focus reset path below.
     if type == .flagsChanged {
+        // A panel's shortcut can be taken before it reaches this tap; its
+        // modifiers are still seen here.
+        if !event.flags.isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate, .maskSecondaryFn]) {
+            session.owner.mayHaveMoved()
+        }
         if SwitchKeyTap.canSwitchLayout(event) {
             session.lock.lock()
-            if session.core.destination == .external { session.core.preserveTypedPrefixOnLayoutChange() }
+            if session.core.followsKeys { session.core.preserveTypedPrefixOnLayoutChange() }
             session.lock.unlock()
         }
         return unchanged
@@ -152,6 +160,7 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     session.events.withLock { $0 += 1 }
     guard type == .keyDown else {
         // A click moves the cursor: what was typed is no longer before it.
+        session.owner.mayHaveMoved()
         session.lock.lock()
         let couldTakeBack = session.core.canTakeBack
         session.core.forget()
@@ -171,18 +180,42 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     // When macOS already identifies our process, stay out even if a key
     // window notification has not run yet.
     guard event.getIntegerValueField(.eventTargetUnixProcessID) != Int64(getpid()) else { return unchanged }
-    session.lock.lock()
-    guard session.core.destination == .external else {
-        session.lock.unlock()
-        return unchanged
-    }
+    let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
     let flags = event.flags
-    let priorLayout = session.core.activeLayout
     let modifiers = SwitchSession.Modifiers(
         shift: flags.contains(.maskShift), capsLock: flags.contains(.maskAlphaShift),
         command: flags.contains(.maskCommand), control: flags.contains(.maskControl),
         option: flags.contains(.maskAlternate), function: flags.contains(.maskSecondaryFn),
         repeated: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+    // The app in front may be under a panel that has the keyboard. Ask
+    // outside the lock: the main thread reads the layout under it.
+    let asks = session.owner.shouldAsk(keyCode: keyCode, modifiers: modifiers, now: ProcessInfo.processInfo.systemUptime)
+    session.lock.lock()
+    if asks, session.core.destination == .external || session.core.destination == .quiet {
+        let revision = session.core.focusRevision
+        session.lock.unlock()
+        let reading = SwitchKeyboardOwner.read()
+        session.lock.lock()
+        // The app in front changed meanwhile: the answer is about the old one.
+        if session.core.focusRevision == revision {
+            let couldTakeBack = session.core.canTakeBack
+            session.core.keyboardMoved(to: reading)
+            if couldTakeBack, !session.core.canTakeBack {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { session.applied(SwitchKeyOutcome(undoEnded: true)) }
+                }
+            }
+            if reading == .unknown { session.owner.mayHaveMoved() }
+        } else {
+            session.owner.mayHaveMoved()
+        }
+    }
+    guard session.core.followsKeys else {
+        session.lock.unlock()
+        return unchanged
+    }
+    let panel = session.core.panel
+    let priorLayout = session.core.activeLayout
     // What this press types in the layout macOS is really using.
     var length = 0
     var units = [UniChar](repeating: 0, count: 4)
@@ -199,10 +232,11 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
             defer { session.lock.unlock() }
             return session.core.focusRevision == revision
         }
-        func reject() -> Unmanaged<CGEvent> {
+        func reject(_ reason: SwitchSession.Rejection) -> Unmanaged<CGEvent> {
+            session.owner.mayHaveMoved()
             session.lock.lock()
             if session.core.focusRevision == revision {
-                session.core.rejectedEdit(restoring: priorLayout)
+                session.core.rejectedEdit(restoring: priorLayout, because: reason)
             }
             session.lock.unlock()
             DispatchQueue.main.async {
@@ -212,10 +246,22 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         }
         let target = event.getIntegerValueField(.eventTargetUnixProcessID)
         let delta = outcome.keepsLayout ? edit.changedSuffix : edit
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              target <= 0 || target == Int64(pid), stillFocused(),
-              SwitchKeyDelivery.suffix(edit.original, in: pid).permits(edit, beforeReturn: !outcome.swallow),
-              let events = SwitchKeyDelivery.events(for: delta, replacing: event) else { return reject() }
+        // A launcher runs its selected result on Return. Results for the
+        // corrected text would not be there yet.
+        if panel != nil, !outcome.swallow { return reject(.panelReturn) }
+        guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier, stillFocused()
+        else { return reject(.focus) }
+        let pid = panel?.pid ?? front
+        /// The word and the edit have to go to the same window.
+        func sameOwner() -> Bool {
+            NSWorkspace.shared.frontmostApplication?.processIdentifier == front
+                && SwitchKeyboardOwner.read().allowsEdit(in: panel)
+        }
+        guard target <= 0 || target == Int64(pid) || target == Int64(front), sameOwner() else { return reject(.moved) }
+        let suffix = SwitchKeyDelivery.suffix(edit.original, in: pid)
+        guard suffix.permits(edit, in: panel, beforeReturn: !outcome.swallow)
+        else { return reject(suffix == .unavailable ? .unreadable : .changed) }
+        guard let events = SwitchKeyDelivery.events(for: delta, replacing: event) else { return reject(.focus) }
         // The layout first, so the person's next keys already print in it;
         // the replacement itself is typed as characters and does not depend on it.
         // Waited for only briefly: this callback holds every key of the
@@ -229,8 +275,8 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
             }
             _ = selected.wait(timeout: .now() + .milliseconds(150))
         }
-        guard stillFocused(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-              !IsSecureEventInputEnabled() else { return reject() }
+        guard stillFocused(), !IsSecureEventInputEnabled() else { return reject(.focus) }
+        guard sameOwner() else { return reject(.moved) }
         // The very same Return goes through once, after all corrections.
         for key in events { key.tapPostEvent(proxy) }
         DispatchQueue.main.async {

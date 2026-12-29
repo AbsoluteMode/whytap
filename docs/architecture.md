@@ -2268,6 +2268,22 @@ are skipped. It prepares tagged Backspaces and Unicode events as copies
 of the boundary event, then posts them through the tap proxy before
 the next physical key. It never uses the clipboard or synthesizes Return.
 
+`NSWorkspace` keeps naming the app in front while a nonactivating panel over
+it (Raycast, Spotlight) has the keyboard. `SwitchKeyboardOwner` asks the
+system-wide Accessibility element for the focused application and accepts
+another process only when it has a text cursor. `SwitchSession.panel` then
+decides both whether keys are followed (`quietApps` applies to the panel, and
+an app in front that is `.quiet` does not silence a panel over it) and whose
+field `SwitchKeyDelivery` reads. The words and the undo end when the panel
+changes. Without an answer in time the last known window holds, the next key
+asks again, and an edit in a panel needs the exact text before its cursor.
+`SwitchOwnerWatch` limits the question to the first key after a shortcut, a
+click, a key that is not text, or a pause of a second; it is asked again
+before an edit. The wait is at most 30 ms. Return in a panel is never
+corrected. A rejected edit is counted by reason (`SwitchSession.Rejection`)
+in the diagnostics line, without text.
+WHY: docs/decisions/2026-12-29-switch-panels.md
+
 **Compatibility with earlier builds.** The following describes layout
 switching before the final-word check. The same pause rules still apply.
 `LayoutSwitchController` reads the

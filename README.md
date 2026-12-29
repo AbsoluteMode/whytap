@@ -106,42 +106,361 @@ brew install absolutemode/tap/whytap
 
 ## Installation
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-harness-claude-code-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-harness-claude-code-light.svg"><img alt="Claude Code" src="docs/assets/readme/plugin-harness-claude-code-dark.svg" width="126" align="absmiddle"></picture></p>
+<sub>Keep Whytap open. Choose your client below.</sub>
+
+<p align="center">
+<a href="#user-content-mcp-claude-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-claude-code.svg" width="48.8%"><img src="docs/assets/readme/edge/install-claude-code.svg" width="24.2%" alt="Claude Code"></picture></a>
+<a href="#user-content-mcp-claude-desktop"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-claude-desktop.svg" width="48.8%"><img src="docs/assets/readme/edge/install-claude-desktop.svg" width="24.2%" alt="Claude Desktop"></picture></a>
+<a href="#user-content-mcp-codex-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-codex-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/install-codex-cli.svg" width="24.2%" alt="Codex CLI"></picture></a>
+<a href="#user-content-mcp-codex-app"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-codex-app.svg" width="48.8%"><img src="docs/assets/readme/edge/install-codex-app.svg" width="24.2%" alt="Codex App"></picture></a>
+<a href="#user-content-mcp-gemini-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-gemini-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/install-gemini-cli.svg" width="24.2%" alt="Gemini CLI"></picture></a>
+<a href="#user-content-mcp-antigravity"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-antigravity.svg" width="48.8%"><img src="docs/assets/readme/edge/install-antigravity.svg" width="24.2%" alt="Antigravity"></picture></a>
+<a href="#user-content-mcp-copilot-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-copilot-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/install-copilot-cli.svg" width="24.2%" alt="Copilot CLI"></picture></a>
+<a href="#user-content-mcp-vs-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-vs-code.svg" width="48.8%"><img src="docs/assets/readme/edge/install-vs-code.svg" width="24.2%" alt="VS Code"></picture></a>
+<a href="#user-content-mcp-devin-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-devin-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/install-devin-cli.svg" width="24.2%" alt="Devin CLI"></picture></a>
+<a href="#user-content-mcp-windsurf"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-windsurf.svg" width="48.8%"><img src="docs/assets/readme/edge/install-windsurf.svg" width="24.2%" alt="Windsurf"></picture></a>
+<a href="#user-content-mcp-cursor"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-cursor.svg" width="48.8%"><img src="docs/assets/readme/edge/install-cursor.svg" width="24.2%" alt="Cursor"></picture></a>
+<a href="#user-content-mcp-cline"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-cline.svg" width="48.8%"><img src="docs/assets/readme/edge/install-cline.svg" width="24.2%" alt="Cline"></picture></a>
+<a href="#user-content-mcp-kiro"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-kiro.svg" width="48.8%"><img src="docs/assets/readme/edge/install-kiro.svg" width="24.2%" alt="Kiro"></picture></a>
+<a href="#user-content-mcp-zed"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-zed.svg" width="48.8%"><img src="docs/assets/readme/edge/install-zed.svg" width="24.2%" alt="Zed"></picture></a>
+<a href="#user-content-mcp-kimi-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-kimi-code.svg" width="48.8%"><img src="docs/assets/readme/edge/install-kimi-code.svg" width="24.2%" alt="Kimi Code"></picture></a>
+<a href="#user-content-mcp-muse-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-muse-code.svg" width="48.8%"><img src="docs/assets/readme/edge/install-muse-code.svg" width="24.2%" alt="Muse Code"></picture></a>
+<a href="#user-content-mcp-opencode"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-opencode.svg" width="48.8%"><img src="docs/assets/readme/edge/install-opencode.svg" width="24.2%" alt="OpenCode"></picture></a>
+<a href="#user-content-mcp-qwen-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-qwen-code.svg" width="48.8%"><img src="docs/assets/readme/edge/install-qwen-code.svg" width="24.2%" alt="Qwen Code"></picture></a>
+<a href="#user-content-mcp-factory-droid"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-factory-droid.svg" width="48.8%"><img src="docs/assets/readme/edge/install-factory-droid.svg" width="24.2%" alt="Factory Droid"></picture></a>
+<a href="#user-content-mcp-grok-build-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-grok-build-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/install-grok-build-cli.svg" width="24.2%" alt="Grok Build CLI"></picture></a>
+<a href="#user-content-mcp-hermes-agent"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-hermes-agent.svg" width="48.8%"><img src="docs/assets/readme/edge/install-hermes-agent.svg" width="24.2%" alt="Hermes Agent"></picture></a>
+<a href="#user-content-mcp-pi"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-pi.svg" width="48.8%"><img src="docs/assets/readme/edge/install-pi.svg" width="24.2%" alt="Pi"></picture></a>
+<a href="#user-content-mcp-other-mcp-clients"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-other-mcp-clients.svg" width="48.8%"><img src="docs/assets/readme/edge/install-other-mcp-clients.svg" width="24.2%" alt="Other MCP clients"></picture></a>
+<a href="docs/customization/mcp-clients.md"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/install-setup-guide.svg" width="48.8%"><img src="docs/assets/readme/edge/install-setup-guide.svg" width="24.2%" alt="Setup guide"></picture></a>
+</p>
+
+<details>
+<summary><b>Commands &amp; configs</b></summary>
+
+<details name="whytap-client">
+<summary><b>Anthropic</b> &nbsp; <sub>Claude Code · Claude Desktop</sub></summary>
+
+<p id="mcp-claude-code"><b>Claude Code</b> · <a href="#user-content-mcp-claude-desktop">Claude Desktop</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal</sub>
 
 ```bash
 claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-harness-codex-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-harness-codex-light.svg"><img alt="Codex" src="docs/assets/readme/plugin-harness-codex-dark.svg" width="78" align="absmiddle"></picture></p>
+<p id="mcp-claude-desktop"><a href="#user-content-mcp-claude-code">Claude Code</a> · <b>Claude Desktop</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Settings → Developer → Edit Config · Restart Claude after saving · Merge with existing settings</sub>
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+</details>
+
+<details name="whytap-client">
+<summary><b>OpenAI</b> &nbsp; <sub>Codex CLI · Codex App</sub></summary>
+
+<p id="mcp-codex-cli"><b>Codex CLI</b> · <a href="#user-content-mcp-codex-app">Codex App</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal</sub>
 
 ```bash
 codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p align="center">
-<a href="docs/customization/mcp-clients.md#antigravity"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-antigravity.svg" width="48.8%"><img src="docs/assets/readme/edge/client-antigravity.svg" width="24.2%" alt="Antigravity"></picture></a>
-<a href="docs/customization/mcp-clients.md#claude-desktop"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-claude-desktop.svg" width="48.8%"><img src="docs/assets/readme/edge/client-claude-desktop.svg" width="24.2%" alt="Claude Desktop"></picture></a>
-<a href="docs/customization/mcp-clients.md#cline"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-cline.svg" width="48.8%"><img src="docs/assets/readme/edge/client-cline.svg" width="24.2%" alt="Cline"></picture></a>
-<a href="docs/customization/mcp-clients.md#codex-app"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-codex-app.svg" width="48.8%"><img src="docs/assets/readme/edge/client-codex-app.svg" width="24.2%" alt="Codex App"></picture></a>
-<a href="docs/customization/mcp-clients.md#copilot-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-copilot-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/client-copilot-cli.svg" width="24.2%" alt="Copilot CLI"></picture></a>
-<a href="docs/customization/mcp-clients.md#cursor"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-cursor.svg" width="48.8%"><img src="docs/assets/readme/edge/client-cursor.svg" width="24.2%" alt="Cursor"></picture></a>
-<a href="docs/customization/mcp-clients.md#devin-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-devin-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/client-devin-cli.svg" width="24.2%" alt="Devin CLI"></picture></a>
-<a href="docs/customization/mcp-clients.md#factory-droid"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-factory-droid.svg" width="48.8%"><img src="docs/assets/readme/edge/client-factory-droid.svg" width="24.2%" alt="Factory Droid"></picture></a>
-<a href="docs/customization/mcp-clients.md#gemini-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-gemini-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/client-gemini-cli.svg" width="24.2%" alt="Gemini CLI"></picture></a>
-<a href="docs/customization/mcp-clients.md#grok-build-cli"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-grok-build-cli.svg" width="48.8%"><img src="docs/assets/readme/edge/client-grok-build-cli.svg" width="24.2%" alt="Grok Build CLI"></picture></a>
-<a href="docs/customization/mcp-clients.md#hermes-agent"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-hermes-agent.svg" width="48.8%"><img src="docs/assets/readme/edge/client-hermes-agent.svg" width="24.2%" alt="Hermes Agent"></picture></a>
-<a href="docs/customization/mcp-clients.md#kimi-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-kimi-code.svg" width="48.8%"><img src="docs/assets/readme/edge/client-kimi-code.svg" width="24.2%" alt="Kimi Code"></picture></a>
-<a href="docs/customization/mcp-clients.md#kiro"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-kiro.svg" width="48.8%"><img src="docs/assets/readme/edge/client-kiro.svg" width="24.2%" alt="Kiro"></picture></a>
-<a href="docs/customization/mcp-clients.md#muse-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-muse-code.svg" width="48.8%"><img src="docs/assets/readme/edge/client-muse-code.svg" width="24.2%" alt="Muse Code"></picture></a>
-<a href="docs/customization/mcp-clients.md#opencode"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-opencode.svg" width="48.8%"><img src="docs/assets/readme/edge/client-opencode.svg" width="24.2%" alt="OpenCode"></picture></a>
-<a href="docs/customization/mcp-clients.md#pi"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-pi.svg" width="48.8%"><img src="docs/assets/readme/edge/client-pi.svg" width="24.2%" alt="Pi"></picture></a>
-<a href="docs/customization/mcp-clients.md#qwen-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-qwen-code.svg" width="48.8%"><img src="docs/assets/readme/edge/client-qwen-code.svg" width="24.2%" alt="Qwen Code"></picture></a>
-<a href="docs/customization/mcp-clients.md#vs-code"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-vs-code.svg" width="48.8%"><img src="docs/assets/readme/edge/client-vs-code.svg" width="24.2%" alt="VS Code"></picture></a>
-<a href="docs/customization/mcp-clients.md#windsurf"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-windsurf.svg" width="48.8%"><img src="docs/assets/readme/edge/client-windsurf.svg" width="24.2%" alt="Windsurf"></picture></a>
-<a href="docs/customization/mcp-clients.md#zed"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/client-zed.svg" width="48.8%"><img src="docs/assets/readme/edge/client-zed.svg" width="24.2%" alt="Zed"></picture></a>
-</p>
+<p id="mcp-codex-app"><a href="#user-content-mcp-codex-cli">Codex CLI</a> · <b>Codex App</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
 
-<p align="center"><a href="docs/customization/mcp-clients.md#other-mcp-clients">Other MCP clients</a></p>
+<sub><code>$HOME/.codex/config.toml</code> · Skip if you used the CLI · Merge with existing settings</sub>
+
+```toml
+[mcp_servers.whytap]
+command = "/Applications/Whytap.app/Contents/Helpers/whytap"
+args = ["mcp"]
+```
+
+</details>
+
+<details name="whytap-client">
+<summary><b>Google</b> &nbsp; <sub>Gemini CLI · Antigravity</sub></summary>
+
+<p id="mcp-gemini-cli"><b>Gemini CLI</b> · <a href="#user-content-mcp-antigravity">Antigravity</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal · Use a trusted folder.</sub>
+
+```sh
+gemini mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+<p id="mcp-antigravity"><a href="#user-content-mcp-gemini-cli">Gemini CLI</a> · <b>Antigravity</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal · Shared with the app and IDE.</sub>
+
+```sh
+agy mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+<sub>Without agy · <code>$HOME/.gemini/config/mcp_config.json</code> · Merge with existing settings</sub>
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+</details>
+
+<details name="whytap-client">
+<summary><b>GitHub</b> &nbsp; <sub>Copilot CLI · VS Code</sub></summary>
+
+<p id="mcp-copilot-cli"><b>Copilot CLI</b> · <a href="#user-content-mcp-vs-code">VS Code</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal</sub>
+
+```sh
+copilot mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+<p id="mcp-vs-code"><a href="#user-content-mcp-copilot-cli">Copilot CLI</a> · <b>VS Code</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal</sub>
+
+```sh
+code --add-mcp '{"name":"whytap","type":"stdio","command":"/Applications/Whytap.app/Contents/Helpers/whytap","args":["mcp"]}'
+```
+
+</details>
+
+<details name="whytap-client">
+<summary><b>Cognition</b> &nbsp; <sub>Devin CLI · Windsurf</sub></summary>
+
+<p id="mcp-devin-cli"><b>Devin CLI</b> · <a href="#user-content-mcp-windsurf">Windsurf</a> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal · User scope</sub>
+
+```sh
+devin mcp add -s user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+<p id="mcp-windsurf"><a href="#user-content-mcp-devin-cli">Devin CLI</a> · <b>Windsurf</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Cascade → MCP → Open MCP config file · Merge with existing settings</sub>
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+</details>
+
+<details name="whytap-client">
+<summary><b>Editors</b> &nbsp; <sub>Cursor · Cline · Kiro · Zed</sub></summary>
+
+<p id="mcp-cursor"><b>Cursor</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub><code>$HOME/.cursor/mcp.json</code> · Merge with existing settings</sub>
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+<p id="mcp-cline"><b>Cline</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal · Confirm the prefilled fields.</sub>
+
+```sh
+cline mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+<sub>Extension → MCP Servers → Configure → Configure MCP Servers · Merge with existing settings</sub>
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+<p id="mcp-kiro"><b>Kiro</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub><code>$HOME/.kiro/settings/mcp.json</code> · Merge with existing settings</sub>
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+<p id="mcp-zed"><b>Zed</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Command palette → <code>zed: open settings file</code> · Merge with existing settings</sub>
+
+```json
+{
+  "context_servers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"],
+      "env": {}
+    }
+  }
+}
+```
+
+</details>
+
+<details name="whytap-client">
+<summary><b>Coding agents</b> &nbsp; <sub>Kimi Code · Muse Code · OpenCode · Qwen Code</sub></summary>
+
+<p id="mcp-kimi-code"><b>Kimi Code</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub><code>$HOME/.kimi-code/mcp.json</code> or <code>$KIMI_CODE_HOME/mcp.json</code> · Merge with existing settings</sub>
+
+```json
+{
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+<p id="mcp-muse-code"><b>Muse Code</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub><code>$HOME/.config/muse/settings.json</code> or <code>$XDG_CONFIG_HOME/muse/settings.json</code> · Merge with existing settings</sub>
+
+```json
+{
+  "schema_version": 1,
+  "mcpServers": {
+    "whytap": {
+      "command": "/Applications/Whytap.app/Contents/Helpers/whytap",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+<p id="mcp-opencode"><b>OpenCode</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>v2 · Terminal</sub>
+
+```sh
+opencode mcp add whytap --global -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+<sub>v1 · <code>$HOME/.config/opencode/opencode.json</code> or <code>opencode.jsonc</code> · Merge with existing settings</sub>
+
+```json
+{
+  "mcp": {
+    "whytap": {
+      "type": "local",
+      "command": ["/Applications/Whytap.app/Contents/Helpers/whytap", "mcp"],
+      "enabled": true
+    }
+  }
+}
+```
+
+<p id="mcp-qwen-code"><b>Qwen Code</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal</sub>
+
+```sh
+qwen mcp add --scope user whytap /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+</details>
+
+<details name="whytap-client">
+<summary><b>Terminal</b> &nbsp; <sub>Factory Droid · Grok Build CLI · Hermes Agent · Pi</sub></summary>
+
+<p id="mcp-factory-droid"><b>Factory Droid</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal</sub>
+
+```sh
+droid mcp add whytap "/Applications/Whytap.app/Contents/Helpers/whytap mcp" --type stdio
+```
+
+<p id="mcp-grok-build-cli"><b>Grok Build CLI</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal · Skip if Whytap is already listed.</sub>
+
+```sh
+grok mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+<p id="mcp-hermes-agent"><b>Hermes Agent</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal · Choose which tools to enable.</sub>
+
+```sh
+hermes mcp add whytap --command /Applications/Whytap.app/Contents/Helpers/whytap --args mcp
+```
+
+<p id="mcp-pi"><b>Pi</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Terminal · Run <code>/reload</code> in open sessions.</sub>
+
+```sh
+pi mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+</details>
+
+<details name="whytap-client">
+<summary><b>Other MCP clients</b></summary>
+
+<p id="mcp-other-mcp-clients"><b>Other MCP clients</b> · <a href="#installation"><sub>↑ All clients</sub></a></p>
+
+<sub>Local stdio · Name <code>whytap</code> · Full command</sub>
+
+```sh
+/Applications/Whytap.app/Contents/Helpers/whytap mcp
+```
+
+</details>
+
+</details>
 
 </details>
 

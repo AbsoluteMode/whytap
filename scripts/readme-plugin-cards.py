@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Write the README "Plugins" section with example requests and installation.
-
-Six cards in one image as wide as the README column, three columns on wide
-screens and two on phones (docs/assets/readme/plugin-grid-*.svg, dark and
-light), show one request per thing a coding agent can do with Whytap: the
-bundled plugin's meetings, To Do, models and Case key names, and the
-agent-installed Notify sources and Dash dashboards
-(docs/customization/notifications.md, dashboards.md). Claude Code and Codex
-appear as logos; each has its own code block that adds Whytap's one MCP
-server (application tools and Case key names), so each copies on its own. Details and limits
-stay in docs/customization/app-control.md. Other clients link to their
-setup instructions in docs/customization/mcp-clients.md.
-
-Usage: python3 scripts/readme-plugin-cards.py [--check]
-"""
+"""Generate the Plugins examples and grouped, copyable client setups for the README."""
 # WHY: .project-docs/decisions/2026-10-21-app-control-plugin.md
 import html, math, pathlib, re, sys
 from readme_panels import ART, disclosure, emit, label, svg as panel_svg
@@ -88,22 +74,48 @@ MARKS = {
         </g>""",
 }
 
-# Logo asset, name, label width, theme colours, one copyable MCP command.
-HARNESSES = [
-    ("claude-code", "Claude Code", 96.9, {"dark": "#d97757", "light": "#d97757"},
-     f"claude mcp add --scope user whytap -- {HELPER} mcp"),
-    ("codex", "Codex", 48.3, {"dark": None, "light": None},
-     f"codex mcp add whytap -- {HELPER} mcp"),
-]
-CLIENT_GUIDE = "docs/customization/mcp-clients.md"
-CLIENTS = (
-    "Antigravity", "Claude Desktop", "Cline", "Codex App",
-    "Copilot CLI", "Cursor", "Devin CLI", "Factory Droid",
-    "Gemini CLI", "Grok Build CLI", "Hermes Agent", "Kimi Code",
-    "Kiro", "Muse Code", "OpenCode", "Pi",
-    "Qwen Code", "VS Code", "Windsurf", "Zed",
+# Keep related apps adjacent at both four and two columns. The second item
+# in a pair is an independent link, even when its provider is the same.
+GROUPS = (
+    ("Anthropic", ("Claude Code", "Claude Desktop")),
+    ("OpenAI", ("Codex CLI", "Codex App")),
+    ("Google", ("Gemini CLI", "Antigravity")),
+    ("GitHub", ("Copilot CLI", "VS Code")),
+    ("Cognition", ("Devin CLI", "Windsurf")),
+    ("Editors", ("Cursor", "Cline", "Kiro", "Zed")),
+    ("Coding agents", ("Kimi Code", "Muse Code", "OpenCode", "Qwen Code")),
+    ("Terminal", ("Factory Droid", "Grok Build CLI", "Hermes Agent", "Pi")),
+    ("Other MCP clients", ("Other MCP clients",)),
 )
+CLIENT_GUIDE = "docs/customization/mcp-clients.md"
 ICONS = REPO / "Resources/UsefulLinkIcons"
+COMMANDS = {
+    "Claude Code": f"claude mcp add --scope user whytap -- {HELPER} mcp",
+    "Codex CLI": f"codex mcp add whytap -- {HELPER} mcp",
+}
+# The full examples live in the client guide. Supply just the destination
+# and any caveat needed to paste each individual block in the right place.
+HINTS = {
+    "Claude Desktop": ("Settings → Developer → Edit Config · Restart Claude after saving",),
+    "Codex App": ("<code>$HOME/.codex/config.toml</code> · Skip if you used the CLI",),
+    "Gemini CLI": ("Terminal · Use a trusted folder.",),
+    "Devin CLI": ("Terminal · User scope",),
+    "Windsurf": ("Cascade → MCP → Open MCP config file",),
+    "Cursor": ("<code>$HOME/.cursor/mcp.json</code>",),
+    "Cline": ("Terminal · Confirm the prefilled fields.", "Extension → MCP Servers → Configure → Configure MCP Servers"),
+    "Kiro": ("<code>$HOME/.kiro/settings/mcp.json</code>",),
+    "Zed": ("Command palette → <code>zed: open settings file</code>",),
+    "Kimi Code": ("<code>$HOME/.kimi-code/mcp.json</code> or <code>$KIMI_CODE_HOME/mcp.json</code>",),
+    "Muse Code": ("<code>$HOME/.config/muse/settings.json</code> or <code>$XDG_CONFIG_HOME/muse/settings.json</code>",),
+    "OpenCode": ("v2 · Terminal", "v1 · <code>$HOME/.config/opencode/opencode.json</code> or <code>opencode.jsonc</code>"),
+    "Antigravity": ("Terminal · Shared with the app and IDE.", "Without agy · <code>$HOME/.gemini/config/mcp_config.json</code>"),
+    "Grok Build CLI": ("Terminal · Skip if Whytap is already listed.",),
+    "Hermes Agent": ("Terminal · Choose which tools to enable.",),
+    "Pi": ("Terminal · Run <code>/reload</code> in open sessions.",),
+    "Other MCP clients": ("Local stdio · Name <code>whytap</code> · Full command",),
+}
+
+
 THEMES = {
     "dark": dict(bg="#161720", border="#2b2d3e", ink="#f0f4f8", sub="#b5bfcd", accent="#bba8f6"),
     "light": dict(bg="#faf9fc", border="#e0dfe8", ink="#1f2328", sub="#535e6d", accent="#7153a9"),
@@ -156,47 +168,113 @@ def grid(theme, layout):
     return "\n".join(out) + "\n</svg>\n"
 
 
-def lockup(asset, name, tw, colors, theme):
-    """Brand lockup next to the corresponding command, at native text size."""
-    c = THEMES[theme]
-    w = math.ceil(29 + tw)
-    color = colors[theme] or c["ink"]
-    svg = (ICONS / f"{asset}.svg").read_text()
-    svg = re.sub(r"<title>.*?</title>", "", svg, flags=re.S)
-    svg = re.sub(r"#(?:111111|000000)", color, svg)
-    if 'fill="' not in svg.split(">", 1)[0]:
-        svg = svg.replace("<svg ", f'<svg fill="{color}" ', 1)
-    svg = svg.replace("<svg ", '<svg x="0" y="2" width="21" height="21" ', 1)
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="25" viewBox="0 0 {w} 25">
-  {svg}
-  <text x="29" y="18" textLength="{tw}" lengthAdjust="spacingAndGlyphs" font-family="{FONT}" font-size="16" font-weight="600" fill="{c['ink']}">{html.escape(name)}</text>
-</svg>
-'''
+def client_blocks():
+    """Use the guide's tested commands verbatim, including both OpenCode versions."""
+    source = (REPO / CLIENT_GUIDE).read_text()
+    sections = re.split(r"^## (.+)$", source, flags=re.M)[1:]
+    blocks = {name: re.findall(r"^```\w+\n.*?^```$", body, re.M | re.S)
+              for name, body in zip(sections[::2], sections[1::2])}
+    blocks.update({name: [f"```bash\n{command}\n```"] for name, command in COMMANDS.items()})
+    # A client with two installation methods needs a separate Copy for each.
+    for name in ("Antigravity", "Cline"):
+        blocks[name].extend(blocks["Claude Desktop"])
+    expected = [name for _, names in GROUPS for name in names]
+    if sorted(blocks) != sorted(expected):
+        raise ValueError(f"Client list and {CLIENT_GUIDE} disagree")
+    return blocks
 
 
-def themed(path, alt, width, extra=""):
-    return ("<picture>"
-            f'<source media="(prefers-color-scheme: dark)" srcset="{path("dark")}">'
-            f'<source media="(prefers-color-scheme: light)" srcset="{path("light")}">'
-            f'<img alt="{alt}" src="{path("dark")}" width="{width}"{extra}></picture>')
+def client_icon(provider, name, terminal):
+    # Reuse the app's provider marks. For unbranded clients draw the place
+    # where the user will paste the snippet.
+    logos = {"Anthropic": "claude-code", "OpenAI": "codex", "Google": "google", "GitHub": "github"}
+    asset = logos.get(provider) or {"Cursor": "cursor", "OpenCode": "opencode"}.get(name)
+    if asset:
+        mark = (ICONS / f"{asset}.svg").read_text()
+        mark = mark[mark.index("<svg "):]
+        mark = re.sub(r' (?:width|height)="[\d.]+"', "", mark, count=2)
+        color = "#da7049" if provider == "Anthropic" else "var(--title)"
+        mark = re.sub(r"<title>.*?</title>", "", mark, flags=re.S)
+        mark = re.sub(r"#(?:111111|000000|edecec|F1ECEC)", color, mark)
+        return mark.replace("<svg ", f'<svg x="11" y="11" width="19" height="19" style="fill:{color}" ', 1)
+    if name == "Other MCP clients":
+        return """<g class="ink violet" stroke-width="1.6" transform="translate(20 21) rotate(37)">
+  <path d="M-3-3V-8M3-3V-8M-6-3H6V-1A6 6 0 0 1-6-1ZM0 5V9"/>
+</g>"""
+    if name == "Setup guide":
+        return """<g class="ink violet">
+  <path class="wash" d="M12 14Q17 12 20 15Q24 12 29 14V27Q25 25 20 28Q16 25 12 27ZM20 15V28"/>
+  <path d="M135 24L143 16M135 16H143V24" stroke-width="1.7"/>
+</g>"""
+    symbol = ('M15.5 17.5L18.5 20.5L15.5 23.5M21 23.5H25' if terminal else
+              'M12 18H29M17 18V28M20 21H25M20 24H23')
+    return f"""<g class="ink violet">
+  <rect class="wash" x="12" y="13" width="17" height="15" rx="3"/>
+  <path d="{symbol}" stroke-width="1.45"/>
+</g>"""
+
+
+def client_tile(provider, name, href, *, pair_index=None, terminal=False):
+    left, right = (4 if pair_index == 1 else 10), (4 if pair_index == 0 else 10)
+    face = (f"M{left+1} 1H{159-right}q{right} 0 {right} {right}V{40-right}"
+            f"q0 {right} -{right} {right}H{left+1}q-{left} 0 -{left} -{left}"
+            f"V{left+1}q0 -{left} {left} -{left}Z")
+    asset = "install-" + slug(name)
+    emit(asset, panel_svg(160, 41, f"""
+<path d="{face}" class="paper" stroke="var(--line)"/>
+{client_icon(provider, name, terminal)}
+{label(38, 25.5, name, 13.5 if len(name) < 15 else 12.3, "title")}
+"""))
+    path = f"{ART}/{asset}.svg"
+    compact = ", ".join(COMPACT)
+    return (f'<a href="{href}"><picture>'
+            f'<source media="{compact}" srcset="{path}" width="48.8%">'
+            f'<img src="{path}" width="24.2%" alt="{html.escape(name)}"></picture></a>')
+
+
+def slug(name):
+    return name.lower().replace(" ", "-")
+
+
+def client_link(name):
+    # GitHub prefixes custom IDs. A direct fragment reveals the containing
+    # disclosure before scrolling to the selected client's snippet.
+    return "#user-content-mcp-" + slug(name)
 
 
 def client_directory():
-    links = []
-    compact = ", ".join(COMPACT)
-    for name in CLIENTS:
-        slug = name.lower().replace(" ", "-")
-        asset = f"client-{slug}"
-        emit(asset, panel_svg(160, 40, f"""
-<rect class="paper" x=".5" y=".5" width="159" height="39" rx="10" stroke="var(--line)"/>
-{label(12, 25, name, 14, "title")}
-<path class="ink violet" d="M138 24L146 16M138 16H146V24"/>"""))
-        path = f"{ART}/{asset}.svg"
-        links.append(f'<a href="{CLIENT_GUIDE}#{slug}"><picture>'
-                     f'<source media="{compact}" srcset="{path}" width="48.8%">'
-                     f'<img src="{path}" width="24.2%" alt="{html.escape(name)}"></picture></a>')
-    return "\n".join(['<p align="center">', *links, '</p>', '',
-                      f'<p align="center"><a href="{CLIENT_GUIDE}#other-mcp-clients">Other MCP clients</a></p>'])
+    blocks = client_blocks()
+    tiles, groups = [], []
+    for provider, names in GROUPS:
+        content = []
+        for index, name in enumerate(names):
+            hints = HINTS.get(name, ("Terminal",))
+            if len(hints) != len(blocks[name]):
+                raise ValueError(f"Missing paste destination for {name}")
+            paired = len(names) == 2
+            tiles.append(client_tile(provider, name, client_link(name),
+                                     pair_index=index if paired else None,
+                                     terminal=blocks[name][0].startswith(("```sh", "```bash"))))
+            tabs = [f'<b>{item}</b>' if item == name else f'<a href="{client_link(item)}">{item}</a>'
+                    for item in (names if paired else (name,))]
+            tabs.append('<a href="#installation"><sub>↑ All clients</sub></a>')
+            content.append(f'<p id="mcp-{slug(name)}">' + ' · '.join(tabs) + '</p>')
+            for hint, block in zip(hints, blocks[name]):
+                if block.startswith(("```json", "```toml")):
+                    hint += " · Merge with existing settings"
+                content += [f'<sub>{hint}</sub>', block]
+        title = f"<b>{provider}</b>"
+        if len(names) > 1:
+            title += " &nbsp; <sub>" + " · ".join(names) + "</sub>"
+        groups.append('\n\n'.join([f'<details name="whytap-client">\n<summary>{title}</summary>',
+                                   *content, '</details>']))
+    tiles.append(client_tile(None, "Setup guide", CLIENT_GUIDE))
+    return "\n".join([
+        '<p align="center">', *tiles, '</p>', '',
+        '<details>', '<summary><b>Commands &amp; configs</b></summary>', '',
+        '\n\n'.join(groups), '', '</details>',
+    ])
+
 
 
 def section():
@@ -214,14 +292,6 @@ def section():
              f'<source media="(prefers-color-scheme: dark)" srcset="{src("wide", "dark")}">'
              f'<source media="(prefers-color-scheme: light)" srcset="{src("wide", "light")}">'
              f'<img alt="{alt}" src="{src("wide", "dark")}" width="100%"></picture>')
-    install = []
-    for asset, name, width, colors, command in HARNESSES:
-        for t in THEMES:
-            svg = lockup(asset, name, width, colors, t)
-            emit(f"plugin-harness-{asset}-{t}", svg, OUT)
-        w = re.search(r'width="(\d+)"', svg).group(1)
-        logo = themed(lambda t: f"{A}/plugin-harness-{asset}-{t}.svg", name, w, ' align="absmiddle"')
-        install += [f"<p>{logo}</p>", "", "```bash", command, "```", ""]
     return "\n".join([
         HEADING,
         "",
@@ -233,7 +303,8 @@ def section():
         "",
         "## Installation",
         "",
-        *install,
+        '<sub>Keep Whytap open. Choose your client below.</sub>',
+        "",
         client_directory(),
         "",
         "</details>",
@@ -251,12 +322,9 @@ def updated(readme):
         if not nxt:
             return readme.rstrip("\n") + "\n\n" + new
         return readme[:start] + new + "\n" + readme[start:]
-    # Skip headings inside the disclosure, including Installation.
+    # Installation is a subsection inside Plugins, even with nested disclosures.
     offset = start + len(HEADING)
-    details = re.match(r"\s*<details>.*?</details>", readme[offset:], re.S)
-    if details:
-        offset += details.end()
-    nxt = re.search(r"^## ", readme[offset:], re.M)
+    nxt = re.search(r"^## (?!Installation$)", readme[offset:], re.M)
     end = offset + nxt.start() if nxt else len(readme)
     return readme[:start] + new + ("\n" + readme[end:] if nxt else "")
 

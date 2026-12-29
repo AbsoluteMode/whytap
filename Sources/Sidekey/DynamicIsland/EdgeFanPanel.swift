@@ -967,6 +967,7 @@ private struct EdgeFanControl: View {
                 : displayed.rect(target, open: expanded || status.showsFullRing, magnified: large)
         }
         let showLight = center && !expanded && !status.showsFullRing
+        let agent = center && status.voice?.isAgent == true
         let size = center ? CGSize(width: EdgeInputLayout.diameter, height: EdgeInputLayout.diameter) : rect.size
         let radius = center ? size.height / 2 : EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
@@ -975,7 +976,7 @@ private struct EdgeFanControl: View {
         } label: {
             ZStack {
                 if center {
-                    EdgeRing(mode: status.voice ?? status.drawerActivity ?? .idle, diameter: size.width, meter: meeting.dictationMeter)
+                    EdgeRing(requestedMode: status.voice ?? status.drawerActivity ?? .idle, diameter: size.width, meter: meeting.dictationMeter)
                         .allowsHitTesting(false)
                         .modifier(EdgeContentVisibility(hidden: closeOnly))
                     if showsClose {
@@ -1045,7 +1046,7 @@ private struct EdgeFanControl: View {
         // of the disabled button's automatic tint and interaction state.
         .modifier(EdgeLightReveal(horizontal: side.horizontal, state: status.light,
                                   highlighted: highlighted, pressed: down, opaque: reduceTransparency,
-                                  progress: showLight ? 0 : 1))
+                                  progress: showLight ? 0 : 1, agent: agent ? 1 : 0, returning: showLight))
         .allowsHitTesting(!status.indicatorOnly && !passive && !disabled)
         .accessibilityHidden(status.indicatorOnly || passive || (center && status.hasRequest && !closing))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1088,6 +1089,7 @@ private struct EdgeFanControl: View {
         .shadow(color: .black.opacity(center && !closeOnly ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
         .position(x: rect.midX, y: layout.size.height - rect.midY)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.36), value: agent)
         .zIndex(lifted ? 2 : 0)
         // Only neighbours slide into place. The lifted card follows the pointer.
         .animation(reduceMotion || lifted || layout.window.filtering ? nil : .easeInOut(duration: 0.16),
@@ -1132,10 +1134,13 @@ struct EdgeFanScrollMark: View {
     }
 }
 
-/// The white stroke starts as a solid line. Its inside opens up before
-/// the live orb takes over. Keeping the same button lets a new gesture
-/// interrupt the animation without moving the trigger or restarting audio.
-private struct EdgeLightReveal: ViewModifier, Animatable {
+private extension EnvironmentValues {
+    @Entry var foldingAgent = false
+}
+
+/// Agent opens perpendicular to the display edge. Compress the actual
+/// strands into the light, keeping a single button, meter and timeline.
+struct EdgeLightReveal: ViewModifier, Animatable {
     let horizontal: Bool
     let state: EdgeLightState
     let highlighted: Bool
@@ -1143,22 +1148,39 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
     let opaque: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var progress: CGFloat
+    var agent: CGFloat
+    let returning: Bool
 
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { .init(progress, agent) }
+        set { progress = newValue.first; agent = newValue.second }
     }
 
     func body(content: Content) -> some View {
         let t = min(1, max(0, progress))
-        // Reveal the live ring underneath only once the stroke has almost
-        // reached its diameter. Fading both at once makes a dark double rim.
-        content.opacity(min(1, max(0, (t - 0.88) / 0.06)))
+        // Interpolate both weights so reversing mid-flight retraces the
+        // same shape. Opening tools still draws the original white stroke.
+        let mix = t > 0 ? min(1, max(0, agent / t)) : 0
+        let diameter = EdgeInputLayout.diameter
+        let depth = 1 - mix * (1 - t) * (1 - (EdgeFanLayout.lightWidth + 2) / diameter)
+        let length = 1 - mix * (1 - t * t) * (1 - (EdgeFanLayout.lightLength + 2) / diameter)
+        let ring = min(1, max(0, (t - 0.88) / 0.06))
+        let strands = min(1, t / 0.16)
+        let stroke = min(1, (1 - t) / 0.06)
+        let line = max(0, 1 - t / 0.30)
+        let gather = (1 - line) * mix
+        content
+            .environment(\.foldingAgent, returning && agent > 0 && t > 0)
+            .scaleEffect(x: horizontal ? length : depth, y: horizontal ? depth : length)
+            .opacity(ring + (strands - ring) * mix)
             .overlay {
                 if t < 1 {
-                    light(at: t)
+                    light(at: t * (1 - mix))
                         .compositingGroup()
-                        .opacity(min(1, (1 - t) / 0.06))
+                        .scaleEffect(x: 1 - (horizontal ? 0.58 : 0.3) * gather,
+                                     y: 1 - (horizontal ? 0.3 : 0.58) * gather)
+                        .blur(radius: 1.8 * gather)
+                        .opacity(stroke + (line - stroke) * mix)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                         .transition(.identity)
@@ -1222,15 +1244,33 @@ private struct EdgeContentVisibility: ViewModifier {
 /// Keep a single orb alive when a gesture changes state. Audio levels
 /// invalidate only its drawing, never the positions of the controls.
 private struct EdgeRing: View {
-    let mode: VoiceOrbMode
+    let requestedMode: VoiceOrbMode
     let diameter: CGFloat
     @ObservedObject var meter: DictationMeter
+    @Environment(\.foldingAgent) private var foldingAgent
+    @State private var lastAgent: VoiceOrbMode?
+
+    // Cancelling resets the status immediately. Finish folding the
+    // outgoing strands before switching back to the hidden idle ring.
+    private var mode: VoiceOrbMode {
+        foldingAgent ? lastAgent ?? requestedMode : requestedMode
+    }
 
     var body: some View {
         VoiceOrbView(mode: mode, levels: mode.isVoiceDriven ? meter.levels : [], isDarkBackground: true)
             .frame(width: VoiceOrbView.canvasSize, height: VoiceOrbView.canvasSize)
             .scaleEffect((diameter - (mode.isActive ? 14 : 11)) / VoiceOrbView.orbSize)
             .frame(width: diameter, height: diameter)
+            .onChange(of: requestedMode, initial: true) { _, next in
+                if next.isAgent { lastAgent = next }
+            }
+            // The outer reveal owns this transition. Do not dissolve the
+            // idle white ring over the first frames of the Agent.
+            .transaction(value: mode.isAgent) { transaction in
+                guard mode.isAgent else { return }
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
     }
 }
 

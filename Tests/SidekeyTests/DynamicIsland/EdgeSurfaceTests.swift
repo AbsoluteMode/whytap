@@ -138,8 +138,11 @@ final class EdgeSurfaceTests: XCTestCase {
                     let frame = MeetingPillPanel.suggestionFrame(on: screen, ribbon: ribbon)
                     XCTAssertEqual(NSHostingView(rootView: view).fittingSize, frame.size)
                     XCTAssertTrue(area.contains(frame))
-                    if width == 360, ribbon.gapLabel != nil {
-                        XCTAssertEqual(frame.size, CGSize(width: 236, height: 92))
+                    XCTAssertEqual(frame.height, 84)
+                    switch ribbon {
+                    case .detected: XCTAssertEqual(frame.width, 164)
+                    case .enable: XCTAssertEqual(frame.width, 176)
+                    case .reconnect: XCTAssertEqual(frame.width, 236)
                     }
                     let live = EdgePopupLayout(anchor: anchor, voice: true)
                         .place(frame.size, in: area, kind: .request)

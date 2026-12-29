@@ -176,7 +176,7 @@ struct OnboardingConversationStage: View {
                                    action: practice.start)
                     }
                 }
-                .frame(height: 52)
+                .frame(height: EdgeMeetingRibbon.detected.size.height)
             }
         case .recording:
             VStack(spacing: 15) {
@@ -287,8 +287,7 @@ private struct OnboardingCaller: View {
                 .accessibilityHidden(true)
             Text(name).font(OnboardingTheme.sans(13, weight: .medium))
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 119)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(tint.opacity(0.085), in: RoundedRectangle(cornerRadius: 17))
         .overlay(alignment: .topTrailing) {
             if speaking { OnboardingSpeechGlyph(still: still).padding(13) }

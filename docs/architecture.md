@@ -1236,9 +1236,12 @@ Meeting Notes:
   Silero VAD, a separate Core ML model downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
   the mic)
-       -> island nudge: Take notes / Skip (20s) -> MeetingRecorder (mic +
-          system audio, 16 kHz PCM16; the system-audio tap exists only while
-          recording, WHY: docs/decisions/2026-06-16-system-audio-tap-on-record-only.md)
+       -> EdgeMeetingPrompt shows Take notes and Skip under a 20s countdown.
+          MeetingPillPanel accepts pointer movement without becoming key.
+          The panel and the SwiftUI prompt share EdgeMeetingRibbon sizing.
+       -> MeetingRecorder (mic + system audio, 16 kHz PCM16).
+          The system-audio tap exists only while
+          recording, WHY: docs/decisions/2026-06-16-system-audio-tap-on-record-only.md
        -> processing: BYOK processor only (routes of the meetings and
           meetingNotes features: Soniox file API with speaker-attributed
           turns and durable job/transcript checkpoint; ElevenLabs

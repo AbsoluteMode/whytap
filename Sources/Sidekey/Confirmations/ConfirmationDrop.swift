@@ -60,6 +60,7 @@ struct ConfirmationButtonStyle: ButtonStyle {
     var selected = false
     var radius: CGFloat = 18
     var destructive = false
+    var pointerInside: Bool?
     @Environment(\.isEnabled) private var enabled
     @Environment(\.isFocused) private var keyboardFocus
     @Environment(\.islandHoverNativePressed) private var nativePressed
@@ -69,7 +70,7 @@ struct ConfirmationButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let press = enabled && (nativePressed || configuration.isPressed)
         let focus = enabled && (focused || keyboardFocus)
-        let light = enabled && (hovering || focus)
+        let light = enabled && ((pointerInside ?? hovering) || focus)
         configuration.label
             .environment(\.confirmationHover, light || press)
             .foregroundStyle(destructive ? Color(red: 1, green: 0.83, blue: 0.85) : Color.white)

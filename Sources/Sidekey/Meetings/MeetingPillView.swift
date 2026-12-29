@@ -18,6 +18,7 @@ struct MeetingPillView: View {
     @ObservedObject var controller: MeetingPillController
     var edgeSide: IslandPosition
     var edgeWidth: CGFloat = .infinity
+    var hovered: MeetingNudgeAction?
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
@@ -33,7 +34,7 @@ struct MeetingPillView: View {
             Color.clear
         case .suggesting(let meetingId, let deadline), .suggestingReconnect(let meetingId, _, _, let deadline):
             EdgeMeetingPrompt(side: edgeSide, deadline: deadline,
-                              ribbon: state.edgeRibbon, maximumWidth: edgeWidth, reduced: reduced) {
+                              ribbon: state.edgeRibbon, maximumWidth: edgeWidth, hovered: hovered, reduced: reduced) {
                 handleNudgeAction($0, expected: state)
             }
             .id(meetingId)
@@ -99,12 +100,15 @@ final class MeetingPillPanel: NSPanel {
             .fullScreenAuxiliary,
         ]
         self.isOpaque = false
-        self.backgroundColor = .clear
+        // Keep a continuous window surface when the pointer crosses the
+        // clear seams between the three glass shapes. One alpha step
+        // covers only the tightly fitted prompt, including the 8 pt gaps.
+        self.backgroundColor = NSColor.black.withAlphaComponent(1.0 / 255)
         self.hasShadow = false
-        // Pill needs to receive button clicks. Hit-testing is restricted
-        // to the visible card contents via the SwiftUI background being
-        // transparent outside the inner card.
+        // SwiftUI installs an active tracking area. Accept movement in
+        // this non-key panel before a click, while the call keeps focus.
         self.ignoresMouseEvents = false
+        self.acceptsMouseMovedEvents = true
         self.isMovable = false
         self.hidesOnDeactivate = false
 
@@ -147,6 +151,22 @@ final class MeetingPillPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    override func sendEvent(_ event: NSEvent) {
+        // Movement on a non-key panel can arrive before SwiftUI's onHover.
+        // Keep it local to the prompt and leave clicks and keys to AppKit.
+        switch event.type {
+        case .mouseMoved, .mouseEntered, .mouseExited:
+            if let host = contentView as? MeetingPromptHost {
+                let choice = event.type == .mouseExited ? nil : host.rootView.controller.state.edgeRibbon
+                    .hover(at: event.locationInWindow, width: host.bounds.width)
+                if host.rootView.hovered != choice { host.rootView.hovered = choice }
+                if event.type == .mouseMoved { return }
+            }
+        default: break
+        }
+        super.sendEvent(event)
+    }
+
     override func constrainFrameRect(
         _ frameRect: NSRect,
         to screen: NSScreen?
@@ -183,6 +203,9 @@ final class MeetingPillPanel: NSPanel {
     }
 
     private func applyState(_ newState: MeetingPillState) {
+        if let host = contentView as? MeetingPromptHost, host.rootView.hovered != nil {
+            host.rootView.hovered = nil
+        }
         switch newState {
         case .hidden, .recording, .paused:
             hasShadow = Self.hasWindowShadow(for: newState)

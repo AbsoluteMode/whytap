@@ -675,6 +675,9 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   except loopback, fixed headers or a personal OAuth credential). Limits: 16 MB per message, results clipped to 24,000
   characters, reads 10 s, sends 60 s, proof 15 s, connect 20 s HTTP / 90 s stdio, idle
   stop 10 min, stop on sleep, at most three restarts in five minutes.
+  Each connection owns one ordered event listener. It starts in a detached
+  task at the caller's priority so it cannot keep the opening Agent turn's
+  approval callback. Interactive calls retain their own one-time review.
   The user sets access on each connector. New and previously enabled
   connectors start in Read only. Disabled connectors stay Off. Whytap
   classifies methods automatically and reapplies the active mode on

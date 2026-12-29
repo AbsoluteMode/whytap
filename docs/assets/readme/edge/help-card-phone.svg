@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="328" height="216" viewBox="-5 0 328 216">
+<svg xmlns="http://www.w3.org/2000/svg" width="318" height="217" viewBox="0 0 318 217" id="dark">
 
 <style>
   svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
@@ -26,6 +26,17 @@
     .strong {fill:#e4ddf9}
     .thread {stroke:#9886c7}
   }
+  svg:target .paper {fill:#161720;stroke:#2b2d3e}
+  svg:target .plate {fill:#161720}
+  svg:target .ink {stroke:#e5dffa}
+  svg:target .foil {stroke:#b7a2fb}
+  svg:target .wash {fill:#2b2945}
+  svg:target .tint {fill:#a890f2}
+  svg:target .label {fill:#f0eaff}
+  svg:target .title {fill:#f0f4f8}
+  svg:target .body {fill:#b5bfcd}
+  svg:target .strong {fill:#e4ddf9}
+  svg:target .thread {stroke:#9886c7}
 </style>
 <defs>
   <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
@@ -44,6 +55,7 @@
 <style>
   :root { --accent:#6648b1 }
   @media (prefers-color-scheme:dark) { :root { --accent:#c7aff9 } }
+  svg:target { --accent:#c7aff9 }
 </style>
 <defs>
   <clipPath id="card"><rect width="318" height="211" rx="8"/></clipPath>

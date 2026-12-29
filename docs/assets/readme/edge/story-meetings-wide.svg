@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="678" height="48" viewBox="0 0 678 48">
+<svg xmlns="http://www.w3.org/2000/svg" width="678" height="48" viewBox="0 0 678 48" id="dark">
 <style>
   svg { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif }
   .panel { fill:#faf9fc; stroke:#e0dfe8 }
@@ -17,24 +17,22 @@
     .beta { fill:#2d2941 }
     .badge { fill:#c6b4fb }
   }
+  svg:target .panel { fill:#161720; stroke:#2b2d3e }
+  svg:target .name { fill:#f0f4f8 }
+  svg:target .desc { fill:#afb9c8 }
+  svg:target .mark { stroke:#e7e2fa }
+  svg:target .accent { stroke:#aea5dc }
+  svg:target .beta { fill:#2d2941 }
+  svg:target .badge { fill:#c6b4fb }
 </style>
   <svg x="3" y="8.0" width="32" height="32" viewBox="64 0 128 128"><g id="wt-figure-meetings" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <style>
-  #wt-figure-meetings { --hi:#201a40; --mid:#6550a4; --far:#8a7fb1; --paper:#eeebfa; --glow:#9982dc16; --dot:#2612572a }
+  #wt-figure-meetings { --hi:#201a40; --mid:#6550a4; --far:#8a7fb1; --paper:#eeebfa }
   @media (prefers-color-scheme:dark) {
-    #wt-figure-meetings { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35 }
+    #wt-figure-meetings { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b }
   }
+  svg:target #wt-figure-meetings { --hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b }
 </style>
-<defs>
-  <radialGradient id="wt-figure-meetings-light">
-    <stop stop-color="var(--glow)"/><stop offset="1" stop-color="var(--glow)" stop-opacity="0"/>
-  </radialGradient>
-  <pattern id="wt-figure-meetings-dots" width="10" height="10" patternUnits="userSpaceOnUse">
-    <circle fill="var(--dot)" cx="8" cy="8" r=".44"/>
-  </pattern>
-</defs>
-<ellipse cx="128" cy="69" rx="109" ry="85" fill="url(#wt-figure-meetings-light)"/>
-<rect width="256" height="128" fill="url(#wt-figure-meetings-dots)"/>
 <defs><linearGradient id="wt-edge" gradientUnits="userSpaceOnUse" x1="-39" y1="-41" x2="41" y2="40"><stop offset="0" stop-color="var(--mid)"/><stop offset="0.28" stop-color="var(--hi)"/><stop offset="0.48" stop-color="var(--far)"/><stop offset="0.79" stop-color="var(--hi)"/><stop offset="1" stop-color="var(--mid)"/></linearGradient><linearGradient id="wt-mark" gradientUnits="userSpaceOnUse" x1="-30" y1="-30" x2="22" y2="38"><stop offset="0" stop-color="var(--hi)"/><stop offset="0.31" stop-color="var(--mid)"/><stop offset="0.68" stop-color="var(--hi)"/><stop offset="1" stop-color="var(--mid)"/></linearGradient><clipPath id="wt-sheet"><path d="M-35 -45 Q-38 -45 -38 -42 L-38 41 Q-38 45 -34 45 H34 Q38 45 38 41 V-28 L21 -45 Z"/></clipPath></defs>
 <g transform="translate(128 64) rotate(-5.55769)">
   <path fill="var(--paper)" d="M-35 -45 Q-38 -45 -38 -42 L-38 41 Q-38 45 -34 45 H34 Q38 45 38 41 V-28 L21 -45 Z"/>

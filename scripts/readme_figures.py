@@ -77,20 +77,16 @@ def _meetings():
 </g>'''
 
 
-def figure(slug, *, target_dark=False):
+def figure(slug, *, target_dark=False, backdrop=True):
     """Embed in an SVG with viewBox="0 0 256 128"."""
     art = {"drop": _drop, "meetings": _meetings, "agent": _agent}[slug]()
     name = f"wt-figure-{slug}"
-    dark = "--hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b; --glow:#7d5ade22; --dot:#e1d3ff35"
-    override = f"\n  svg:target #{name} {{ {dark} }}" if target_dark else ""
-    return f'''<g id="{name}" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<style>
-  #{name} {{ --hi:#201a40; --mid:#6550a4; --far:#8a7fb1; --paper:#eeebfa; --glow:#9982dc16; --dot:#2612572a }}
-  @media (prefers-color-scheme:dark) {{
-    #{name} {{ {dark} }}
-  }}{override}
-</style>
-<defs>
+    light = "--hi:#201a40; --mid:#6550a4; --far:#8a7fb1; --paper:#eeebfa"
+    dark = "--hi:#fbf9ff; --mid:#bdaefb; --far:#8878b9; --paper:#25223b"
+    if backdrop:
+        light += "; --glow:#9982dc16; --dot:#2612572a"
+        dark += "; --glow:#7d5ade22; --dot:#e1d3ff35"
+        art = f'''<defs>
   <radialGradient id="{name}-light">
     <stop stop-color="var(--glow)"/><stop offset="1" stop-color="var(--glow)" stop-opacity="0"/>
   </radialGradient>
@@ -100,5 +96,14 @@ def figure(slug, *, target_dark=False):
 </defs>
 <ellipse cx="128" cy="69" rx="109" ry="85" fill="url(#{name}-light)"/>
 <rect width="256" height="128" fill="url(#{name}-dots)"/>
+{art}'''
+    override = f"\n  svg:target #{name} {{ {dark} }}" if target_dark else ""
+    return f'''<g id="{name}" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<style>
+  #{name} {{ {light} }}
+  @media (prefers-color-scheme:dark) {{
+    #{name} {{ {dark} }}
+  }}{override}
+</style>
 {art}
 </g>'''

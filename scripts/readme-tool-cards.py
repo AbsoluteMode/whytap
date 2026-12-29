@@ -10,7 +10,7 @@ from pathlib import Path
 
 from readme_examples import example_card
 from readme_figures import figure
-from readme_panels import picture_summary
+from readme_panels import dark_rules, picture_summary
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = Path("docs/assets/readme/edge")
@@ -302,7 +302,8 @@ STYLE = """<style>
   .accent { stroke:#8168b9 }
   .beta { fill:#eee8fb }
   .badge { fill:#6543ce }
-  @media (prefers-color-scheme:dark) {
+"""
+DARK_RULES = """
     .panel { fill:#161720; stroke:#2b2d3e }
     .name { fill:#f0f4f8 }
     .desc { fill:#afb9c8 }
@@ -310,25 +311,27 @@ STYLE = """<style>
     .accent { stroke:#aea5dc }
     .beta { fill:#2d2941 }
     .badge { fill:#c6b4fb }
-  }
-</style>"""
+"""
 
 
 def story_label(slug, title, description, phone):
     w, h = (318, 58) if phone else (678, 48)
+    target_dark = slug not in ICONS
+    theme_id = ' id="dark"' if target_dark else ""
     if slug in ICONS:
         mark = (f'<g transform="translate(5 {h/2-14}) scale(.78)" class="mark" fill="none" '
                 f'stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">{ICONS[slug]}</g>')
     else:
         mark = (f'<svg x="3" y="{h/2-16}" width="32" height="32" viewBox="64 0 128 128">'
-                f'{figure(slug)}</svg>')
+                f'{figure(slug, backdrop=False, target_dark=True)}</svg>')
     badge = ""
     if slug == "type-helper":
         x, y = (136, 13) if phone else (141, 19)
         badge = (f'<g transform="translate({x} {y})"><rect class="beta" width="31" height="14" rx="4"/>'
                  '<text class="badge" font-size="10" font-weight="600" text-anchor="middle" x="15.5" y="10.5">beta</text></g>')
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
-{STYLE}
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"{theme_id}>
+{STYLE}{dark_rules(DARK_RULES, target_dark=target_dark)}
+</style>
   {mark}
   <text class="name" font-size="{15 if phone else 16}" x="45" y="{24 if phone else 30}">{html.escape(title)}</text>{badge}
   <text class="desc" font-size="{12 if phone else 14}" x="{45 if phone else 190}" y="{43 if phone else 29}">{html.escape(description)}</text>
@@ -347,7 +350,7 @@ def generate():
             label = story_label(story.key, story.title, story.subtitle, phone)
             yield ROOT / ASSETS / f"{name}-{layout}.svg", label
             yield ROOT / ASSETS / f"{panel}-{layout}.svg", example_card(story, phone)
-        summary = picture_summary(name, f"{story.title} — {story.subtitle}")
+        summary = picture_summary(name, f"{story.title} — {story.subtitle}", target_dark=story.key not in ICONS)
         opened = " open" if story.key == "agent" else ""
         url = story.chapter if story.chapter.startswith("#") else f"https://whytap.ai/#{story.chapter}"
         alt = " ".join((*story.lines, story.description, story.link))

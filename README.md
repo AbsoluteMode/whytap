@@ -58,19 +58,26 @@ brew install absolutemode/tap/whytap
 </picture>
 
 <p align="center">
-  <a href="https://whytap.ai/help/"><picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/help-card-phone.svg" width="100%"><img src="docs/assets/readme/edge/help-card-wide.svg" alt="Help Center. Something not working? Tell us what went wrong, anytime. Share a screenshot, report a bug, or suggest a feature. Talk to the agent." width="49.5%" align="absmiddle"></picture><picture><source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask-still.webp" width="100%"><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-ask-still.webp"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask.webp" width="100%"><img src="docs/assets/readme/demo-ask.webp" width="49.5%" align="absmiddle" loading="lazy" alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider."></picture></a>
+  <a href="https://whytap.ai/help/"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/help-card-phone.svg?theme=dark#dark" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/help-card-phone.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/help-card-wide.svg?theme=dark#dark" width="51%"><img src="docs/assets/readme/edge/help-card-wide.svg" alt="Help Center. Something not working? Tell us what went wrong, anytime. Share a screenshot, report a bug, or suggest a feature. Talk to the agent." width="51%" align="absmiddle"></picture><picture><source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask-still.webp" width="100%"><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-ask-still.webp"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask.webp" width="100%"><img src="docs/assets/readme/demo-ask.webp" width="49%" align="absmiddle" loading="lazy" alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider."></picture></a>
 </p>
 
 ## Features
 
 <details open>
 <summary><picture>
+  <source media="(max-width: 400px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-agent-phone.svg?theme=dark#dark" width="92%">
   <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/story-agent-phone.svg" width="92%">
+  <source media="(max-width: 639px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-agent-phone.svg?theme=dark#dark" width="94%">
   <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/story-agent-phone.svg" width="94%">
+  <source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-agent-wide.svg?theme=dark#dark" width="96%">
   <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="96%">
+  <source media="(max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-agent-phone.svg?theme=dark#dark" width="95%">
   <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/story-agent-phone.svg" width="95%">
+  <source media="(max-width: 1011px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-agent-wide.svg?theme=dark#dark" width="96%">
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="96%">
+  <source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-agent-wide.svg?theme=dark#dark" width="96.5%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="96.5%">
+  <source media="(min-width: 1280px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-agent-wide.svg?theme=dark#dark" width="97.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="97.5%">
   <img src="docs/assets/readme/edge/story-agent-wide.svg" width="92%" align="absmiddle" alt="Agent — Quick questions and everyday tasks">
 </picture></summary>
@@ -85,12 +92,19 @@ brew install absolutemode/tap/whytap
 
 <details>
 <summary><picture>
+  <source media="(max-width: 400px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-meetings-phone.svg?theme=dark#dark" width="92%">
   <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/story-meetings-phone.svg" width="92%">
+  <source media="(max-width: 639px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-meetings-phone.svg?theme=dark#dark" width="94%">
   <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/story-meetings-phone.svg" width="94%">
+  <source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-meetings-wide.svg?theme=dark#dark" width="96%">
   <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/story-meetings-wide.svg" width="96%">
+  <source media="(max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-meetings-phone.svg?theme=dark#dark" width="95%">
   <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/story-meetings-phone.svg" width="95%">
+  <source media="(max-width: 1011px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-meetings-wide.svg?theme=dark#dark" width="96%">
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-meetings-wide.svg" width="96%">
+  <source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-meetings-wide.svg?theme=dark#dark" width="96.5%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-meetings-wide.svg" width="96.5%">
+  <source media="(min-width: 1280px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-meetings-wide.svg?theme=dark#dark" width="97.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-meetings-wide.svg" width="97.5%">
   <img src="docs/assets/readme/edge/story-meetings-wide.svg" width="92%" align="absmiddle" alt="Meeting Notes — Get a transcript, decisions and tasks">
 </picture></summary>
@@ -105,12 +119,19 @@ brew install absolutemode/tap/whytap
 
 <details>
 <summary><picture>
+  <source media="(max-width: 400px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-drop-phone.svg?theme=dark#dark" width="92%">
   <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/story-drop-phone.svg" width="92%">
+  <source media="(max-width: 639px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-drop-phone.svg?theme=dark#dark" width="94%">
   <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/story-drop-phone.svg" width="94%">
+  <source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-drop-wide.svg?theme=dark#dark" width="96%">
   <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/story-drop-wide.svg" width="96%">
+  <source media="(max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-drop-phone.svg?theme=dark#dark" width="95%">
   <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/story-drop-phone.svg" width="95%">
+  <source media="(max-width: 1011px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-drop-wide.svg?theme=dark#dark" width="96%">
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-drop-wide.svg" width="96%">
+  <source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-drop-wide.svg?theme=dark#dark" width="96.5%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-drop-wide.svg" width="96.5%">
+  <source media="(min-width: 1280px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/story-drop-wide.svg?theme=dark#dark" width="97.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-drop-wide.svg" width="97.5%">
   <img src="docs/assets/readme/edge/story-drop-wide.svg" width="92%" align="absmiddle" alt="Drop — Dictate wherever you type">
 </picture></summary>

@@ -195,11 +195,26 @@ def disclosure(key, title, detail, *, phone_labels=None):
     return picture_summary(name, f"{title} · {detail}")
 
 
-def picture_summary(name, alt):
+def dark_rules(rules, *, target_dark=False):
+    """Keep the system palette and the explicit #dark source in sync."""
+    lines = [rule.strip() for rule in rules.splitlines() if rule.strip()]
+    css = ["  @media (prefers-color-scheme:dark) {", *("    " + rule for rule in lines), "  }"]
+    if target_dark:
+        css.extend("  svg:target " + rule for rule in lines)
+    return "\n".join(css)
+
+
+def picture_summary(name, alt, *, target_dark=False):
     # A bare image becomes a link on GitHub. Keep the whole picture inside
     # summary so pointer and keyboard activation toggle the native details.
-    sources = "\n".join(f'  <source media="{media}" srcset="{ART}/{name}-{layout}.svg" width="{width}%">'
-                        for media, layout, width in WIDTHS)
+    sources = []
+    for media, layout, width in WIDTHS:
+        asset = f"{ART}/{name}-{layout}.svg"
+        if target_dark:
+            sources.append(f'  <source media="{media} and (prefers-color-scheme: dark)" '
+                           f'srcset="{asset}?theme=dark#dark" width="{width}%">')
+        sources.append(f'  <source media="{media}" srcset="{asset}" width="{width}%">')
+    sources = "\n".join(sources)
     return (f'<summary><picture>\n{sources}\n'
             f'  <img src="{ART}/{name}-wide.svg" width="92%" align="absmiddle" '
             f'alt="{escape(alt)}">\n</picture></summary>\n<p></p>')

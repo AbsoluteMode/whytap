@@ -4,7 +4,7 @@ import argparse
 from html import escape
 from pathlib import Path
 from readme_figures import figure
-from readme_panels import ink_link, svg
+from readme_panels import dark_rules, ink_link, ink_picture, svg
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = Path("docs/assets/readme/edge")
@@ -62,7 +62,7 @@ DEFS = """
   .body {fill:#535e6d;letter-spacing:-.1px}
   .strong {fill:#302749;font-weight:600}
   .thread {stroke:#937fc1}
-  @media (prefers-color-scheme:dark) {
+""" + dark_rules("""
     .paper {fill:#161720;stroke:#2b2d3e}
     .plate {fill:#161720}
     .ink {stroke:#e5dffa}
@@ -74,7 +74,7 @@ DEFS = """
     .body {fill:#b5bfcd}
     .strong {fill:#e4ddf9}
     .thread {stroke:#9886c7}
-  }
+""", target_dark=True) + """
 </style>
 <defs>
   <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
@@ -278,27 +278,31 @@ HELP_LINES = (
     "or suggest a feature.",
 )
 HELP_ACTION = "Talk to the agent"
+# GitHub drops CSS margins. The card carries the gutter inside its SVG so
+# both visible panels fill the same share of the row and sit flush outside.
+HELP_PANEL_PERCENT = 49
 
 
 def help_card(compact):
-    # The 1040×878 demo has a 1008×844 window at (16, 10). Match its
-    # visible frame at half scale. Stacked cards need only the side insets.
     if compact:
-        width, height, left, top = 328, 216, 5, 0
         w, h, scale = 318, 211, 1
+        width, height = w, h + 6
         x, label_y, title_y, copy_y, link_y = 21, 30, 73, 99, 178
     else:
-        width, height, left, top = 520, 439, 8, 5
+        # Match the 1008×844 browser window at half scale.
         w, h, scale = 504, 422, 1.3
+        width = round(w * (100 - HELP_PANEL_PERCENT) / HELP_PANEL_PERCENT, 3)
+        height = h
         x, label_y, title_y, copy_y, link_y = 29, 50, 118, 157, 269
     copy = "".join(f'<text x="{x}" y="{copy_y+i*(18 if compact else 24)}" class="body" '
                    f'font-size="{14 if compact else 17}">{escape(line)}</text>'
                    for i, line in enumerate(HELP_LINES))
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{-left} {-top} {width} {height}">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" id="dark">
 {DEFS}
 <style>
   :root {{ --accent:#6648b1 }}
   @media (prefers-color-scheme:dark) {{ :root {{ --accent:#c7aff9 }} }}
+  svg:target {{ --accent:#c7aff9 }}
 </style>
 <defs>
   <clipPath id="card"><rect width="{w}" height="{h}" rx="8"/></clipPath>
@@ -323,17 +327,17 @@ def help_card(compact):
 
 
 def help_link():
-    alt = escape(" ".join(("Help Center.", HELP_TITLE, *HELP_LINES, HELP_ACTION + ".")))
+    alt = " ".join(("Help Center.", HELP_TITLE, *HELP_LINES, HELP_ACTION + "."))
     demo = ART.parent / "demo-ask"
     still = f"{demo}-still.webp"
     reduced = ", ".join(f"(prefers-reduced-motion: reduce) and {q}" for q in COMPACT.split(", "))
     # GitHub underlines even a single space between images inside a link.
-    card = (f'<picture><source media="{COMPACT}" srcset="{ART}/help-card-phone.svg" width="100%">'
-            f'<img src="{ART}/help-card-wide.svg" alt="{alt}" width="49.5%" align="absmiddle"></picture>')
+    card = ink_picture("help-card-wide", alt, f"{100-HELP_PANEL_PERCENT}%",
+                       sizes=((COMPACT, "help-card-phone", "100%"),), header=True)
     preview = (f'<picture><source media="{reduced}" srcset="{still}" width="100%">'
                f'<source media="(prefers-reduced-motion: reduce)" srcset="{still}">'
                f'<source media="{COMPACT}" srcset="{demo}.webp" width="100%">'
-               f'<img src="{demo}.webp" width="49.5%" align="absmiddle" loading="lazy" '
+               f'<img src="{demo}.webp" width="{HELP_PANEL_PERCENT}%" align="absmiddle" loading="lazy" '
                'alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider."></picture>')
     return f'<p align="center">\n  <a href="https://whytap.ai/help/">{card}{preview}</a>\n</p>'
 

@@ -15,47 +15,6 @@ final class OnboardingTaskTests: XCTestCase {
         return value
     }
 
-    func testSampleShortcutsOnlyBelongToTheirPageAndNeverOverrideLiveStop() {
-        let lesson = OnboardingCallPractice()
-        for step in OnboardingStep.allCases {
-            if step != .meetingSample { XCTAssertFalse(lesson.handle(.record, on: step, recording: false)) }
-            if step != .callSample { XCTAssertFalse(lesson.handle(.ask, on: step, recording: false)) }
-        }
-        XCTAssertFalse(lesson.handle(.record, on: .meetingSample, recording: true))
-        XCTAssertEqual(lesson.meeting, .detected)
-        XCTAssertTrue(lesson.handle(.record, on: .meetingSample, recording: false))
-        XCTAssertEqual(lesson.meeting, .recording)
-        XCTAssertFalse(lesson.handle(.record, on: .meetingSample, recording: true))
-        XCTAssertEqual(lesson.meeting, .recording)
-        XCTAssertTrue(lesson.handle(.record, on: .meetingSample, recording: false))
-        XCTAssertEqual(lesson.meeting, .notes)
-        lesson.readout.stop()
-        XCTAssertEqual(lesson.meeting, .notes)
-        lesson.reset(.meetingSample)
-        XCTAssertFalse(lesson.readout.enabled)
-        XCTAssertTrue(lesson.handle(.ask, on: .callSample, recording: false))
-        XCTAssertEqual(lesson.agent, .draft)
-        XCTAssertTrue(lesson.handle(.ask, on: .callSample, recording: false))
-        XCTAssertEqual(lesson.agent, .shortcut)
-        lesson.send()
-        XCTAssertEqual(lesson.agent, .shortcut)
-    }
-
-    func testHiddenWindowNeverClaimsShortcuts() throws {
-        _ = NSApplication.shared
-        let model = session().model
-        let controller = OnboardingJourneyWindowController(model: model, onClosed: {})
-        defer { controller.window?.close() }
-        model.next()
-        XCTAssertEqual(model.step, .meetingSample)
-        XCTAssertFalse(controller.practiceShortcut(.record))
-        XCTAssertEqual(model.callPractice.meeting, .detected)
-        model.next()
-        XCTAssertEqual(model.step, .callSample)
-        XCTAssertFalse(controller.practiceShortcut(.ask))
-        XCTAssertEqual(model.callPractice.agent, .shortcut)
-    }
-
     func testContinueVisitsEachFeatureOnceWithoutActivatingOrConfiguringAnything() throws {
         let m = session().model
         let actions = try XCTUnwrap(m.taskActions)
@@ -131,6 +90,58 @@ final class OnboardingTaskTests: XCTestCase {
         if feature == .agent { await model.models.agentModel.useModel() }
     }
 
+    func testAgentConnectionHidesBothLLMPromptsUntilTheLastModelIsRemoved() async throws {
+        let m = session().model
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
+        try await connect(m, feature: .agent)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .setUp)
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .setUp)
+        XCTAssertNil(m.models.currentRoute(for: .meetingNotes))
+        try await connect(m, feature: .meetingNotes)
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .setUp)
+        XCTAssertFalse(m.meetingModelsReady(transcriptOnly: false), "Speech is still missing")
+        XCTAssertNil(m.models.remove(.anthropic))
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
+    }
+
+    func testSharedLLMHidesBothPromptsWithoutAssigningTheAgent() async throws {
+        let m = session().model
+        let error = await m.models.addKey("preview-key-for-tests-only-12345", kind: .anthropic)
+        XCTAssertNil(error)
+        m.models.proposal = nil
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM, "A key alone is not a model")
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
+        let selected = await m.models.selectShared(model: "claude-sonnet-5-5", account: .anthropic,
+                                                   kind: .llm, replaceCustom: false)
+        XCTAssertTrue(selected)
+        XCTAssertNotNil(m.models.currentRoute(for: .meetingNotes))
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .setUp)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .setUp)
+        XCTAssertNil(m.models.currentRoute(for: .agent))
+        XCTAssertFalse(m.models.agentModel.connected)
+    }
+
+    func testAnLLMForEditHidesBothPromptsEvenWithTranscriptOnlyMeetings() async throws {
+        let m = session().model
+        try await connect(m, feature: .meetings)
+        m.next()
+        m.beginSetup(.notes)
+        m.chooseMeetingOutput(transcriptOnly: true)
+        m.confirmMeetingSetup()
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
+        try await connect(m, feature: .dropEdit)
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .setUp)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .setUp)
+        XCTAssertNil(m.models.currentRoute(for: .meetingNotes))
+        XCTAssertNil(m.models.currentRoute(for: .agent))
+        XCTAssertNil(m.models.remove(.anthropic))
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .connectLLM)
+    }
+
     func testMeetingNotesConfiguresOnlyMeetingModelsAndNeedsAnExplicitEnable() async throws {
         let m = session().model
         let actions = try XCTUnwrap(m.taskActions)
@@ -154,6 +165,8 @@ final class OnboardingTaskTests: XCTestCase {
         XCTAssertEqual(m.step, .meetingSample)
         XCTAssertFalse(actions.agentEnabled())
         XCTAssertTrue(m.meetingsReady)
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .ready)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .setUp)
         let notes = m.models.currentRoute(for: .meetingNotes)
         m.next()
         m.back()
@@ -173,6 +186,13 @@ final class OnboardingTaskTests: XCTestCase {
         XCTAssertNil(m.models.currentRoute(for: .meetingNotes))
         XCTAssertEqual(m.step, .meetingSample)
         XCTAssertTrue(m.meetingsReady)
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .connectLLM)
+        m.beginSetup(.notes)
+        XCTAssertEqual(m.step, .meetingOutput)
+        m.chooseMeetingOutput(transcriptOnly: false)
+        XCTAssertEqual(m.step, .meetingModels)
+        try await connect(m, feature: .meetingNotes)
+        XCTAssertEqual(m.conversationSetup(for: .meetingSample), .ready)
     }
 
     func testAgentWorksByTextAndSubtitlesRemainOptional() async throws {
@@ -203,6 +223,7 @@ final class OnboardingTaskTests: XCTestCase {
         m.skip()
         XCTAssertEqual(m.step, .callSample)
         XCTAssertTrue(m.agentReady)
+        XCTAssertEqual(m.conversationSetup(for: .callSample), .ready)
         XCTAssertEqual(m.steps, OnboardingTaskRoute.pages)
         m.beginSetup(.call)
         XCTAssertEqual(m.step, .callContext)
@@ -323,7 +344,7 @@ extension OnboardingTaskTests {
 
         try await settle()
         XCTAssertEqual(m.step, .tryDrop)
-        try await click(335, 383) // Outside the button, where the old arrow disc was.
+        try await click(350, 383) // Outside the visible button.
         XCTAssertEqual(m.step, .tryDrop)
         try await click(260, 383)
         XCTAssertEqual(m.step, .meetingSample)
@@ -334,49 +355,46 @@ extension OnboardingTaskTests {
                 isARepeat: false, keyCode: 36))))
             try await settle()
         }
-        let practice = m.callPractice
-        try capture("20-prompt")
-        XCTAssertFalse(window.firstResponder is MeetingNudgeKeyHandler.KeyView)
-        try await click(228, 332) // Take notes below the sample call
-        try capture("21-recording")
-        XCTAssertEqual(practice.meeting, .recording)
-        try await click(286, 300)
-        try capture("22-notes")
-        XCTAssertEqual(practice.meeting, .notes)
-        XCTAssertEqual(m.step, .meetingSample)
-        try await pressReturn()
-        XCTAssertEqual(m.step, .callSample)
-        try capture("23-key")
-        try await click(260, 286)
-        XCTAssertEqual(practice.agent, .draft)
-        if ProcessInfo.processInfo.environment["WHYTAP_ONBOARDING_RENDER_DIR"] != nil {
-            try await Task.sleep(for: .milliseconds(800))
-            try capture("24-composer")
-        }
-        try await pressReturn()
-        try capture("25-answer")
-        XCTAssertEqual(m.step, .callSample)
-        XCTAssertEqual(practice.agent, .answer)
+        try capture("20-meetings")
+        try await click(260, 344)
+        XCTAssertEqual(m.step, .meetingOutput)
         try await click(33, 46)
         XCTAssertEqual(m.step, .meetingSample)
-        XCTAssertEqual(practice.meeting, .detected)
-        try await click(314, 332) // Skip
-        try capture("26-manual")
-        XCTAssertEqual(practice.meeting, .manual)
-        try await click(260, 308)
-        XCTAssertEqual(practice.meeting, .recording)
+        XCTAssertFalse(window.firstResponder is MeetingNudgeKeyHandler.KeyView)
+        try await pressReturn()
+        XCTAssertEqual(m.step, .callSample)
+        try capture("21-agent")
+        try await click(260, 344)
+        XCTAssertEqual(m.step, .agentSetup)
+        try await click(33, 46)
+        XCTAssertEqual(m.step, .callSample)
+        // A model connected while the page is visible removes the original
+        // hit target. Feature setup remains available beside Continue.
+        try await connect(m, feature: .dropEdit)
+        try await settle()
+        try capture("22-agent-with-llm")
+        try await click(260, 344)
+        XCTAssertEqual(m.step, .callSample)
+        try await click(441, 383)
+        XCTAssertEqual(m.step, .agentSetup)
+        try await click(33, 46)
+        XCTAssertEqual(m.step, .callSample)
+        try await click(33, 46)
+        XCTAssertEqual(m.step, .meetingSample)
+        try capture("23-meetings-with-llm")
+        try await click(260, 344)
+        XCTAssertEqual(m.step, .meetingSample)
+        try await click(441, 383)
+        XCTAssertEqual(m.step, .meetingOutput)
+        try await click(33, 46)
+        XCTAssertEqual(m.step, .meetingSample)
         XCTAssertFalse(m.voice.working)
         XCTAssertFalse(m.systemAudioAsked)
         XCTAssertFalse(m.taskActions?.meetingsEnabled() == true)
         XCTAssertFalse(m.taskActions?.agentEnabled() == true)
         try await click(260, 383)
         XCTAssertEqual(m.step, .callSample)
-        XCTAssertEqual(practice.agent, .shortcut)
-        try await click(260, 286)
-        XCTAssertEqual(practice.agent, .draft)
-        try await click(445, 286)
-        XCTAssertEqual(practice.agent, .answer)
-        try await click(260, 383)
+        try await pressReturn()
         XCTAssertEqual(m.step, .thanks)
         try await click(76, 320)
         let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
@@ -388,6 +406,10 @@ extension OnboardingTaskTests {
         editor.insertNewline(nil)
         try await settle()
         XCTAssertEqual(m.savedTask, "Send the layout")
+        var finished = 0
+        m.onFinish = { finished += 1 }
+        try await click(260, 383)
+        XCTAssertEqual(finished, 1)
         XCTAssertFalse(window.isKeyWindow)
     }
 
@@ -424,7 +446,7 @@ extension OnboardingTaskTests {
         m.back()
         XCTAssertEqual(m.step, .tryDrop)
         m.next()
-        try await snap(.meetingSample, "02-invite")
+        try await snap(.meetingSample, "02-meetings")
         m.beginSetup(.notes)
         try await snap(.meetingOutput, "03-output")
         m.chooseMeetingOutput(transcriptOnly: false)
@@ -450,10 +472,6 @@ extension OnboardingTaskTests {
         try await snap(.callQuestion, "12-ask")
         m.next()
         try await snap(.callSample, "13-connected")
-        m.callPractice.compose()
-        try await snap(.callSample, "18-typed")
-        m.callPractice.send()
-        try await snap(.callSample, "19-response")
         m.next()
         try await snap(.thanks, "14-edge")
         m.taskDraft = "Confirm the launch date with Maya"

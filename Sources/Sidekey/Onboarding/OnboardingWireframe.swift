@@ -2126,11 +2126,14 @@ struct OnboardingFeedbackButtonStyle: ButtonStyle {
         @Environment(\.isFocused) private var focused
         @State private var hovered = false
 
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         private var lit: Bool { hovered && enabled }
+        private var pressed: Bool { enabled && configuration.isPressed }
 
         var body: some View {
             styled
-                .scaleEffect(configuration.isPressed && enabled ? 0.95 : lit && shape == .circle ? 1.05 : 1)
+                .scaleEffect(reduceMotion ? 1 : pressed ? (shape == .primary ? 0.98 : 0.95)
+                             : lit && shape == .circle ? 1.05 : 1)
                 .animation(.easeOut(duration: 0.12), value: lit)
                 .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
                 .onHover { inside in
@@ -2143,13 +2146,28 @@ struct OnboardingFeedbackButtonStyle: ButtonStyle {
         @ViewBuilder private var styled: some View {
             switch shape {
             case .primary:
-                let rect = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                let rect = RoundedRectangle(cornerRadius: 17, style: .continuous)
+                let rose = OnboardingWireframeInk.roseColor
                 configuration.label
-                    .font(OnboardingTheme.sans(14, weight: .semibold))
+                    .font(OnboardingTheme.sans(15, weight: .semibold))
                     .foregroundStyle(OnboardingTheme.bg)
-                    .frame(width: 132, height: 38)
-                    .background(rect.fill(Color.white.opacity(lit ? 1 : 0.91)))
-                    .overlay(rect.strokeBorder(focused && enabled ? OnboardingTheme.accent : .clear, lineWidth: 2))
+                    .lineLimit(1)
+                    .padding(.horizontal, 24)
+                    .frame(minWidth: 164)
+                    .frame(height: 44)
+                    .fixedSize()
+                    .background {
+                        rect.fill(LinearGradient(
+                            colors: [Color(red: 1, green: 0.89, blue: 0.95),
+                                     Color(red: 1, green: 0.73, blue: 0.85)],
+                            startPoint: .top, endPoint: .bottom))
+                        rect.fill(.white.opacity(lit && !pressed ? 0.38 : 0))
+                        rect.strokeBorder(.white.opacity(0.45), lineWidth: 0.8)
+                    }
+                    .brightness(pressed ? -0.14 : 0)
+                    .shadow(color: rose.opacity(!enabled || pressed ? 0 : lit ? 0.28 : 0.14),
+                            radius: lit ? 13 : 9, y: 3)
+                    .overlay(rect.inset(by: -3).stroke(focused && enabled ? rose : .clear, lineWidth: 1.5))
                     .contentShape(rect)
                     .opacity(enabled ? 1 : 0.4)
             case .text:

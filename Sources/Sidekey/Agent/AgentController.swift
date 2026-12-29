@@ -369,15 +369,6 @@ final class AgentController: ObservableObject {
         static let noOp = GoogleCallbacks()
     }
 
-    /// The focused onboarding can demonstrate the configured tap locally.
-    /// Toolbar actions and held gestures always keep their usual behavior.
-    var handleTextShortcutInTour: @MainActor () -> Bool = { false }
-
-    private func textShortcutTapped() {
-        guard !handleTextShortcutInTour(), agentEnabled() else { return }
-        handleTap()
-    }
-
     // WHY: with the agent off, the Right Command gesture (tap and hold) is a
     // silent no-op: the key behaves like a plain Command. The gesture closures
     // in `start` check `agentEnabled()` before routing; island-button triggers
@@ -395,7 +386,8 @@ final class AgentController: ObservableObject {
                 },
                 onTextTap: { [weak self] in
                     HotkeyRecordingCapture.enqueueAction {
-                        self?.textShortcutTapped()
+                        guard self?.agentEnabled() == true else { return }
+                        self?.handleTap()
                     }
                 },
                 onVoiceTap: { [weak self] in
@@ -437,7 +429,8 @@ final class AgentController: ObservableObject {
             },
             onTap: { [weak self] in
                 Task { @MainActor in
-                    self?.textShortcutTapped()
+                    guard self?.agentEnabled() == true else { return }
+                    self?.handleTap()
                 }
             },
             onHoldStart: { [weak self] in

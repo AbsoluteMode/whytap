@@ -61,14 +61,6 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
 
     var isVisible: Bool { window?.isVisible == true }
 
-    /// Use the app's existing shortcut dispatch. No extra hotkey monitor,
-    /// keyboard permission or persistent binding is needed for an example.
-    func practiceShortcut(_ shortcut: OnboardingCallPractice.Shortcut, recording: Bool = false) -> Bool {
-        guard let window, NSApp.isActive, window.isKeyWindow, window.isVisible,
-              window.attachedSheet == nil, model.route?.goal == nil else { return false }
-        return model.callPractice.handle(shortcut, on: model.step, recording: recording)
-    }
-
     /// ⌘Tab or a Dock click brought Whytap back: the onboarding comes forward.
     func bringForward() {
         guard let window, window.isVisible else { return }

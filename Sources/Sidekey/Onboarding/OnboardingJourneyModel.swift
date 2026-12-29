@@ -203,7 +203,6 @@ final class OnboardingJourneyModel: ObservableObject {
     /// Where the shown step is kept for a relaunch; nil in tests and the preview.
     private let resumeDefaults: UserDefaults?
     let taskActions: OnboardingTaskActions?
-    let callPractice = OnboardingCallPractice()
     @Published private(set) var route: OnboardingTaskRoute? {
         didSet {
             guard let resumeDefaults, let route, let data = try? JSONEncoder().encode(route) else { return }
@@ -1568,6 +1567,23 @@ final class OnboardingJourneyModel: ObservableObject {
 // MARK: - Four pages and optional setup
 
 extension OnboardingJourneyModel {
+    enum ConversationSetup { case connectLLM, setUp, ready }
+
+    func conversationSetup(for step: OnboardingStep) -> ConversationSetup {
+        switch step {
+        case .meetingSample:
+            if taskActions?.meetingsEnabled() == true && meetingModelsReady(transcriptOnly: false) { return .ready }
+        case .callSample:
+            if agentReady { return .ready }
+        default:
+            return .ready
+        }
+        // Any connected LLM hides the prompt on both pages. Selecting a
+        // model for another feature is a separate, explicit setup action.
+        let hasLLM = models.agentModel.connected || SharedModelKind.llm.features.contains { modelReady($0) }
+        return hasLLM ? .setUp : .connectLLM
+    }
+
     var meetingsReady: Bool {
         taskActions?.meetingsEnabled() == true &&
             meetingModelsReady(transcriptOnly: models.currentRoute(for: .meetingNotes) == nil)
@@ -1627,11 +1643,12 @@ extension OnboardingJourneyModel {
     }
 
     func meetingModelsReady(transcriptOnly: Bool) -> Bool {
-        let required: [AIFeature] = transcriptOnly ? [.meetings] : [.meetings, .meetingNotes]
-        return required.allSatisfy { feature in
-            let snapshot = FeatureSetupSnapshot(models: [feature: models.currentModelStatus(for: feature)])
-            return FeatureCatalog.modelState(feature, snapshot: snapshot).isMet
-        }
+        modelReady(.meetings) && (transcriptOnly || modelReady(.meetingNotes))
+    }
+
+    private func modelReady(_ feature: AIFeature) -> Bool {
+        let snapshot = FeatureSetupSnapshot(models: [feature: models.currentModelStatus(for: feature)])
+        return FeatureCatalog.modelState(feature, snapshot: snapshot).isMet
     }
 
     var transcriptOnly: Bool {

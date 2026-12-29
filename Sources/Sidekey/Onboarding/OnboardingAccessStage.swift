@@ -898,9 +898,9 @@ struct OnboardingAccessPill: View {
         case .rest:
             OnboardingAccessButton(title: "Allow", action: action).accessibilityLabel("Allow \(kind.pane)")
         case .waiting:
-            OnboardingWirePill("Waiting…", tone: .active, disc: .none, interactive: false, action: action)
+            OnboardingAccessStatus(allowed: false)
         case .granted:
-            OnboardingWirePill("Allowed", tone: .done, disc: .check, interactive: false, action: {})
+            OnboardingAccessStatus(allowed: true)
         case .notOn:
             OnboardingAccessButton(title: "Allow again", action: action)
         case .restarting:

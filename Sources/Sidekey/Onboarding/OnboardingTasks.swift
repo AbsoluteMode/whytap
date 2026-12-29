@@ -49,15 +49,6 @@ struct OnboardingTaskRoute: Codable, Equatable {
     }
 }
 
-/// The examples share a conversation. They never read the microphone,
-/// meeting history or subtitles, and submit no request to a provider.
-enum OnboardingExample {
-    static let message = "Can we move the launch to Friday?"
-    static let reply = "Yes. I’ll send the new date to the team today."
-    static let question = "We need until Friday for testing. How do I say it?"
-    static let answer = "“We’re moving the launch to Friday so we can finish testing.”"
-}
-
 /// Only explicit configuration and saving a task can affect the real app.
 /// No feature launcher belongs in this interface.
 @MainActor

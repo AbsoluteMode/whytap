@@ -32,7 +32,13 @@ final class AdaptiveDictationTests: XCTestCase {
             captures += 1
             return capturable ? AdaptiveFieldHandle(pid: pid, element: AXUIElementCreateApplication(pid)) : nil
         }
-        func isStillFocused(_ handle: AdaptiveFieldHandle) -> Bool { focused }
+        var pendingFocusChecks = 0
+        func pasteFocus(_ handle: AdaptiveFieldHandle) -> AdaptivePasteFocus {
+            guard focused else { return .lost }
+            guard pendingFocusChecks > 0 else { return .confirmed }
+            pendingFocusChecks -= 1
+            return .pending
+        }
         func read(_ handle: AdaptiveFieldHandle) -> AdaptiveFieldRead {
             readCount += 1
             guard focused else { return .focusLeft }
@@ -395,6 +401,50 @@ final class AdaptiveDictationTests: XCTestCase {
         XCTAssertEqual(field.captures, 0)
         XCTAssertEqual(field.readCount, 0)
         XCTAssertFalse(feature.isWatching)
+    }
+
+    func testDelayedPasteFocusCanRecoverBeforeAnyTextIsRead() async {
+        let feature = makeFeature()
+        for _ in 0..<2 {
+            let count = field.readCount
+            field.pendingFocusChecks = 2
+            editDraft(feature)
+            XCTAssertEqual(field.readCount, count)
+            for _ in 0..<200 where field.readCount == count { await Task.yield() }
+            XCTAssertGreaterThan(field.readCount, count)
+            field.onChange?(.value)
+            field.send?(.enter)
+            blank()
+            blank(after: 0.09)
+            later.run(AdaptiveDictation.settleSeconds)
+        }
+        XCTAssertEqual(feature.question, .vocabAdd(term: "Supabase"))
+        XCTAssertTrue(vocabulary.isEmpty)
+    }
+
+    func testPendingPasteFocusExpiresOrCancelsWithoutReadingOrLearning() async {
+        let feature = makeFeature()
+        for reason in ["timeout", "late confirmation", "new take", "switch", "removed", "disabled"] {
+            field.pendingFocusChecks = 100
+            editDraft(feature)
+            field.send?(.enter)
+            switch reason {
+            case "late confirmation":
+                now += 0.7
+                field.pendingFocusChecks = 0
+                field.onChange?(.value)
+            case "new take": feature.takeStarted(targetPID: 42)
+            case "switch": field.focused = false; field.onChange?(.focusLeft)
+            case "removed": field.onChange?(.removed)
+            case "disabled": feature.setEnabled(false)
+            default: break
+            }
+            for _ in 0..<200 where feature.isWatching { await Task.yield() }
+            XCTAssertFalse(feature.isWatching, reason)
+            XCTAssertNil(field.send, reason)
+            XCTAssertEqual(field.readCount, 0, reason)
+            XCTAssertNil(defaults.data(forKey: AdaptiveDictationLedger.key), reason)
+        }
     }
 
     func testAFieldThatLostFocusDuringThePasteIsNeverRead() async {

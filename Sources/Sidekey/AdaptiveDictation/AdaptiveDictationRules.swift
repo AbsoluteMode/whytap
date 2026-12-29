@@ -300,7 +300,9 @@ enum AdaptiveDictationRules {
             || wanted.contains(where: \.isNumber) || AdaptiveSound.script(of: wanted) == .mixed
         guard isTerm else { note("sub.notTerm"); return replacement }
         guard !inVocab else { note("sub.inVocab"); return replacement }
-        let vocabKey = soundsAlike && nameSuffix == nil ? "fix|" + wantedKey : "term|\(heardKey)|\(wantedKey)"
+        // Sound-alike readings of the first word support the same complete
+        // Vocab term. Replace still needs its own exact pair in replace().
+        let vocabKey = soundsAlike ? "fix|" + wantedKey : "term|\(heardKey)|\(wantedKey)"
         var fallback = replacement
         fallback?.vocabularyEvidence = vocabKey
         guard let account = take.speechAccount else { note("sub.noVocabRoute"); return fallback }

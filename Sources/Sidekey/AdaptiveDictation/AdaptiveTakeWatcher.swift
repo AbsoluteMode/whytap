@@ -9,6 +9,8 @@ final class AdaptiveTakeWatcher {
     static let pollInterval: Double = 0.5
     /// The paste must show up in the field this soon, or it is not watched.
     static let alignSeconds: Double = 5
+    static let focusRetryInterval = 0.05
+    static let focusRetrySeconds = 0.6
     static let maxSeconds: Double = 120
     /// Accessibility can report the clear before the passive event arrives.
     static let eventGrace = 0.12
@@ -24,6 +26,7 @@ final class AdaptiveTakeWatcher {
         case submitted
         case cleared, focusLeft, removed, timeout, newTake, noMonitor
         case rewritten, notPasted, unreadable, switchedOff, ambiguous
+        case noTarget, unconfirmedFocus, denied
     }
 
     struct Seen {
@@ -51,6 +54,7 @@ final class AdaptiveTakeWatcher {
         let take: AdaptiveTake
         let handle: AdaptiveFieldHandle
         let startedAt: TimeInterval
+        var confirmed = false
         var first: String?
         var last: String?
         var context: AdaptiveEditDiff.Context?
@@ -106,7 +110,10 @@ final class AdaptiveTakeWatcher {
     /// focus: a field focused in between is never read.
     func delivered(_ take: AdaptiveTake, handle: AdaptiveFieldHandle?) {
         end(.newTake, keepLease: true)
-        guard let handle, system.fields.isStillFocused(handle) else { return releaseLease() }
+        guard let handle else {
+            releaseLease()
+            return onEnd(.noTarget, nil)
+        }
         let watch = Watch(take: take, handle: handle, startedAt: system.clock())
         self.watch = watch
         leaseTimer?.cancel()
@@ -123,7 +130,9 @@ final class AdaptiveTakeWatcher {
             self.read(watch, gesture: gesture)
         }
         guard watch.stopSend != nil else { return end(.noMonitor) }
-        schedule(watch, after: 0)
+        // Let the receiving app handle Cmd+V before querying focus. An AX
+        // notification can also bring this check forward.
+        schedule(watch, after: Self.focusRetryInterval)
     }
 
     /// The take did not reach another app's field.
@@ -168,6 +177,22 @@ final class AdaptiveTakeWatcher {
         let elapsed = max(0, now - watch.startedAt)
         if elapsed >= Self.maxSeconds { return end(.timeout) }
         if watch.last == nil, elapsed >= Self.alignSeconds { return end(.notPasted) }
+        // No text or send evidence is kept until the original field is
+        // confirmed. After confirmation a failed read always discards it.
+        if !watch.confirmed {
+            guard elapsed < Self.focusRetrySeconds else { return end(.unconfirmedFocus) }
+            let focus = system.fields.pasteFocus(watch.handle)
+            guard self.watch === watch else { return }
+            guard system.clock() - watch.startedAt < Self.focusRetrySeconds else {
+                return end(.unconfirmedFocus)
+            }
+            switch focus {
+            case .lost: return end(.focusLeft)
+            case .denied: return end(.denied)
+            case .pending: return schedule(watch, after: Self.focusRetryInterval)
+            case .confirmed: watch.confirmed = true
+            }
+        }
         if let signal = watch.signal, now - signal.time > Self.sendWindow { watch.signal = nil }
         defer {
             if self.watch === watch {

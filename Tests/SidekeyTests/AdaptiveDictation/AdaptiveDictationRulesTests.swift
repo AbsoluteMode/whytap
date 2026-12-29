@@ -72,17 +72,27 @@ final class AdaptiveDictationRulesTests: XCTestCase {
                        [.vocabAdd(term: "satorama XR")])
     }
 
-    func testExpandedNameCountsTheWholePairOncePerSubmission() {
+    func testExpandedNameCountsTheWholeTermOncePerSubmission() {
         lexicon.unknown.insert("satorama")
         XCTAssertEqual(send("Storm XR and Storm XR", "satorama XR and satorama XR"), [])
-        XCTAssertEqual(send("Try Stream XR", "Try satorama XR"), [])
         XCTAssertEqual(send("Try Storm VR", "Try satorama VR"), [])
-        XCTAssertEqual(send("Try Storm XR", "Try satorama XR"), [.vocabAdd(term: "satorama XR")])
+        XCTAssertEqual(send("Try Stream XR", "Try satorama XR"), [.vocabAdd(term: "satorama XR")])
+    }
+
+    func testVocabPoolsDifferentReadingsOnlyForTheSameFullName() {
+        lexicon.unknown.insert("satorama")
+        XCTAssertEqual(send("Try Storm XR.", "Try satorama XR.", account: .elevenLabs, sameDay: true), [])
+        XCTAssertEqual(send("Try Atorama XR.", "Try satorama XR.", account: .elevenLabs, sameDay: true),
+                       [.vocabAdd(term: "satorama XR")])
+        XCTAssertEqual(send("Try StormXR.", "Try satorama.", account: .elevenLabs, sameDay: true), [])
     }
 
     func testUnrelatedAcronymOrTypoDoesNotTurnAWordIntoAName() {
         lexicon.unknown.formUnion(["satorama", "storum", "strom"])
         for _ in 0..<3 {
+            XCTAssertEqual(send("Try Atorama", "Try satorama"), [])
+            XCTAssertEqual(send("Try Atorama XR", "Try satorama XR", raw: "Try Atorama"), [])
+            XCTAssertEqual(send("Try Winter XR", "Try satorama XR"), [])
             XCTAssertEqual(send("Try Storm XR", "Try satorama XR", raw: "Try Storm"), [])
             XCTAssertEqual(send("Try Storm XR", "Try satorama XR", raw: "Try Storm. XR"), [])
             XCTAssertEqual(send("Try Storm. XR", "Try satorama. XR"), [])
@@ -111,6 +121,7 @@ final class AdaptiveDictationRulesTests: XCTestCase {
         lexicon.unknown.insert("satorama")
         lists.vocabulary = ["satorama XR"]
         for _ in 0..<4 { XCTAssertEqual(send("Try Storm XR", "Try satorama XR"), []) }
+        XCTAssertEqual(send("Try Atorama XR", "Try satorama XR"), [])
         XCTAssertEqual(send("Open Storm XR", "Open satorama XR"), [rule("Storm XR", "satorama XR")])
     }
 

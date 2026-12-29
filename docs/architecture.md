@@ -1847,7 +1847,10 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   only on Yes and runs locally without a model. AppDelegate reports the start of a
   take, captures the focused field right before the paste (metadata only) and
   hands over what was pasted. AdaptiveTakeWatcher then reads that one field
-  using AX notifications and a 0.5 s poll. On AX cannotComplete, the target
+  using AX notifications and a 0.5 s poll. Before the first read it retries
+  inconclusive focus checks every 50 ms for up to 600 ms on that same editor.
+  A confirmed focus change or security refusal stops the watch immediately.
+  On AX cannotComplete, the target
   must be frontmost and both the editor and its window must confirm focus
   through the app and editor attributes. An interrupted range read needs
   a fresh zero length before it counts as a blank. AdaptiveSendGesture detects Return
@@ -1867,8 +1870,9 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   rewrites. Replace evidence is specific to a source and target. Vocab can
   combine sound-alike variants, while distinctive technical terms without
   a sound match need the same anchored correction in separate submissions.
-  An unfamiliar expanded name sharing the original consonants can include
-  its adjacent uppercase abbreviation. The full pair must recur.
+  An unfamiliar name with matching consonants or a missed initial sound
+  can include its adjacent uppercase abbreviation. Different similar readings
+  then count toward the same full Vocab name.
   AdaptiveDictationLedger counts them (salted hashes and day numbers in
   sidekey.adaptiveDictation.ledger.v1, 30 days, outside backup and sync).
   Counts that may include drafts are ignored. Declines and saved rules survive.

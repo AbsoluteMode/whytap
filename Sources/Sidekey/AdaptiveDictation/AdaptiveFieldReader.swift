@@ -30,8 +30,9 @@ protocol AdaptiveFieldAccess: AnyObject {
     func capture(pid: pid_t) -> AdaptiveFieldHandle?
     /// Why the last capture returned nil, as a fixed name.
     var lastRefusal: String? { get }
-    /// The same element still has keyboard focus and is still allowed.
-    func isStillFocused(_ handle: AdaptiveFieldHandle) -> Bool
+    /// A failed focus lookup while Cmd+V is in flight can be retried before
+    /// the first read. Never adopt another element.
+    func pasteFocus(_ handle: AdaptiveFieldHandle) -> AdaptivePasteFocus
     /// The field's text; `.focusLeft` when keyboard focus verifiably moved
     /// away (another element or app, the app quit); `.unreadable` when the
     /// same field is still focused but cannot be read now (an AX failure,
@@ -55,6 +56,8 @@ extension AdaptiveFieldAccess {
     var lastRefusal: String? { nil }
     func countAfterSendClick(_ handle: AdaptiveFieldHandle) -> Int? { nil }
 }
+
+enum AdaptivePasteFocus { case confirmed, pending, lost, denied }
 
 enum AdaptiveFieldRead: Equatable {
     /// The field's text and, when the field reports it, the end of its
@@ -193,8 +196,21 @@ final class AXAdaptiveFieldAccess: AdaptiveFieldAccess {
     /// focus query confirms that same element, and the gate still allows
     /// it. An app keeps its own focused element while another app is in
     /// front, so that alone is not focus.
-    func isStillFocused(_ handle: AdaptiveFieldHandle) -> Bool {
-        stop(handle) == nil
+    func pasteFocus(_ handle: AdaptiveFieldHandle) -> AdaptivePasteFocus {
+        let pid = handle.pid
+        guard let identity = handle.processIdentity, let captured = handle.capturedFacts,
+              system.processIdentity(pid) == identity, system.frontmostPID() == pid,
+              system.elementPID(handle.element) == pid else { return .lost }
+        guard !secureInputActive(pid) else { return .denied }
+        let before = focusLoss(handle)
+        if before == .focusLeft { return .lost }
+        let facts = system.facts(handle.element, pid)
+        guard facts == captured, AdaptiveFieldGate.allowsRead(facts) else { return .denied }
+        let after = focusLoss(handle)
+        guard after != .focusLeft, system.processIdentity(pid) == identity,
+              system.frontmostPID() == pid else { return .lost }
+        guard !secureInputActive(pid) else { return .denied }
+        return before == nil && after == nil ? .confirmed : .pending
     }
 
     /// Why the field may not be read now, or nil when it may. The gate's

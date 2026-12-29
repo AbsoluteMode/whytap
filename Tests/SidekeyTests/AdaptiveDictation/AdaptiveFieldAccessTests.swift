@@ -153,7 +153,7 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         let handle = try XCTUnwrap(access.capture(pid: targetPID))
         frontmost = otherPID
         focused = otherField
-        XCTAssertFalse(access.isStillFocused(handle))
+        XCTAssertEqual(access.pasteFocus(handle), .lost)
         XCTAssertEqual(access.read(handle), .focusLeft)
         XCTAssertTrue(requestedRanges.isEmpty)
     }
@@ -652,6 +652,31 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         XCTAssertTrue(requestedRanges.isEmpty)
     }
 
+    func testOnlyAnInconclusivePasteFocusCanWaitForTheSameEditor() throws {
+        var lookup = AdaptiveFocus.element(field)
+        let access = AXAdaptiveFieldAccess(system: systemForFocus { lookup })
+        let handle = try XCTUnwrap(access.capture(pid: targetPID))
+        for result in [AdaptiveFocus.failed, .none, .cannotComplete] {
+            lookup = result
+            XCTAssertEqual(access.pasteFocus(handle), .pending)
+        }
+        secureInput = true
+        XCTAssertEqual(access.pasteFocus(handle), .denied)
+        secureInput = false
+        lookup = .element(field)
+        XCTAssertEqual(access.pasteFocus(handle), .confirmed)
+        role = "AXTextField"
+        XCTAssertEqual(access.pasteFocus(handle), .denied)
+        role = "AXTextArea"
+        lookup = .element(otherField)
+        XCTAssertEqual(access.pasteFocus(handle), .lost)
+        lookup = .element(field)
+        identity = "app@2"
+        XCTAssertEqual(access.pasteFocus(handle), .lost)
+        XCTAssertTrue(requestedRanges.isEmpty)
+        XCTAssertTrue(countedElements.isEmpty)
+    }
+
     func testUnavailableSystemQueryUsesOnlyConfirmedFrontEditorAndWindow() throws {
         var lookup = AdaptiveFocus.cannotComplete
         var system = systemForFocus { lookup }
@@ -672,7 +697,7 @@ final class AdaptiveFieldAccessTests: XCTestCase {
         }
         let access = AXAdaptiveFieldAccess(system: system)
         let handle = try XCTUnwrap(access.capture(pid: targetPID))
-        XCTAssertTrue(access.isStillFocused(handle))
+        XCTAssertEqual(access.pasteFocus(handle), .confirmed)
         XCTAssertEqual(access.read(handle), .text(text))
         requestedRanges = []
         count = 0

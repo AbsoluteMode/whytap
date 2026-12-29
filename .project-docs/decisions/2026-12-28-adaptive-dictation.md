@@ -74,6 +74,10 @@ takes became a Filler suggestion, including common pronouns and negations, and
   the workspace, the target app, its focused window and the editor's own
   focus and window attributes. Retain the process, security and field
   checks around reads. Never use this path to enable accessibility in an app.
+  During paste, retry an inconclusive focus lookup at 50 ms intervals for
+  up to 600 ms. Require the original process, editor and security metadata.
+  Stop on a confirmed switch or denial. Once tracking begins, a failed
+  read discards the draft.
   An invalidated range during Send needs a fresh count of zero before it can
   count as one blank. Diagnostics record only fixed reasons and counts.
 - **The bar follows the cost of a mistake.** Vocab is a hint to the provider;
@@ -151,9 +155,11 @@ takes became a Filler suggestion, including common pronouns and negations, and
   correction of a familiar word to an unfamiliar longer spelling can look
   like a typo in isolation. Include the following uppercase abbreviation
   (2–6 letters) when it is directly adjacent in speech, paste and submission.
-  Require at least two extra letters, three matching normalized consonants
-  in the same sequence, close spelling and the same script. Count the full
-  pair across separate takes. Scope any subsequent replacement to that pair.
+  Require close spelling in the same script. Allow two or more extra letters
+  with the same sequence of at least three normalized consonants, or one
+  missing initial sound with at least two consonants remaining and three
+  in the full spelling. For Vocab, combine similar readings of the same full
+  name across submissions. Keep each Replace pair separate.
 - **Sound.** Compare spelling, consonants across scripts and spoken letters
   of abbreviations. A multi-word span can contain a deletion beside a term.
   Keep only the uniquely closest matching part and ignore the remainder.

@@ -63,14 +63,17 @@ enum AdaptiveSound {
         return spelling <= 0.5 || consonants <= 0.34 || spelling + consonants <= 1
     }
 
-    /// Extra vowels in a name can make a familiar word unrecognizable to
-    /// the spell checker. Require a matching consonant sequence and exclude
-    /// single-key typos and transpositions.
+    /// A recognizer can miss the initial sound or collapse vowels inside a
+    /// name. Only used for a novel word before an unchanged initialism.
+    /// A single letter inserted elsewhere or a transposition is too ambiguous.
     static func expandedName(_ heard: String, _ wanted: String) -> Bool {
         guard script(of: heard) == script(of: wanted), heard.allSatisfy(\.isLetter),
-              wanted.allSatisfy(\.isLetter), wanted.count >= heard.count + 2 else { return false }
+              wanted.allSatisfy(\.isLetter), wanted.count > heard.count else { return false }
         let a = latin(heard), b = latin(wanted)
         let consonants = skeleton(a)
+        if wanted.count == heard.count + 1 {
+            return b.hasSuffix(a) && consonants.count >= 2 && skeleton(b).count >= 3 && distance(a, b) <= 0.34
+        }
         return consonants.count >= 3 && consonants == skeleton(b) && distance(a, b) <= 0.5
     }
 

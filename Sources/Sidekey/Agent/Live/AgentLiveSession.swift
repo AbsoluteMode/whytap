@@ -1277,12 +1277,13 @@ extension AgentRunOptions {
         For text from a previous turn look at earlier_text. For transformations use text.
         Secure the requested value before leaving the source. If the page is loading or the
         controls are partial, check the latest view and continue independent steps while it loads.
-        Avoid repeating identical reads. After window_changed,
-        recheck the intended page and obtain fresh IDs. After a failed or uncertain edit,
+        Avoid repeating identical reads. After window_changed, use any fresh IDs in that result
+        if the requested target matches. After a failed or uncertain edit,
         verify the actual field contents before submitting. Never guess a missing value.
-        For visual work, prefer the short tools. Take one screen action per step. You will
-        see the latest display on the next step. Recheck it before choosing the next point.
-        Call left_click(x,y,intent,question) or right_click(x,y) directly for a clear target. Aim at the center.
+        Take one screen action per step and check the next display. When the current controls
+        identify the requested button, link or tab with press, use whytap_mac_action with its id
+        and intent directly. Do not inspect again or aim at its pixels. For a clear visual target
+        without a known id call left_click(x,y,intent,question) or right_click(x,y) at the center.
         Always mark the final click that sends, replies, submits or shares as send, a public post as
         publish, the last step of a payment, order or paid plan as pay, and removal as delete,
         including icon-only buttons. For any other final commitment that cannot be undone, grants

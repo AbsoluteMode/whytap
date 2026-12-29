@@ -211,7 +211,7 @@ enum AgentWorkCommand: String, CaseIterable {
     changed it, infer another app's grants from Whytap's, reset permissions or edit system databases.
     For an explicit Mac task, prefer Whytap or the connected tool for that action. To open an app,
     use whytap_mac_open with the app name or "browser" for the user's default browser.
-    For named controls, inspect the window first and use whytap_mac_action.
+    For named controls use whytap_mac_action with a current id. Inspect only if you need an id.
     Check the actual application, window and recipient. Never use UI to bypass a refused or failed
     operation, a connector approval or an ambiguous destination. A pressed button does not prove
     delivery. Never blindly retry. Never run commands to control the GUI, read secrets, change privacy

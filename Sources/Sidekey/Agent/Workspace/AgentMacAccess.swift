@@ -199,13 +199,18 @@ struct AgentMacAccess {
                     }
                 }
                 result["view_id"] = .string(canvas.id)
+                var guidance = [String]()
+                if view.controls.contains(where: { !$0.label.isEmpty && $0.actions.contains(.press) }) {
+                    guidance.append("If the next requested control is listed with press, use whytap_mac_action with its id and intent directly. No coordinate click or second lookup needed.")
+                }
                 if view.truncated || view.controls.isEmpty {
                     let repeated = prior?.app == app && prior?.title == view.title &&
                         prior?.controls.map(\.label) == view.controls.map(\.label)
-                    result["next"] = .string(repeated
+                    guidance.append(repeated
                         ? "The same partial controls were returned twice. Check the image, try another route to this goal or work on the next independent requested item while this loads. Do not repeat an effect."
                         : "The controls may still be loading. If the target is missing, inspect again or check the shared view. Verify the source and fields before proceeding.")
                 }
+                if !guidance.isEmpty { result["next"] = .string(guidance.joined(separator: " ")) }
                 turn.lastClick = nil
                 if turn.pendingEffect == app, !view.controls.isEmpty { turn.pendingEffect = nil }
                 turn.macNeedsObservation = turn.pendingEffect != nil

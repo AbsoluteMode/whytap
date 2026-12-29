@@ -65,6 +65,10 @@ delivery. The local check never unlocks a second submission.
 A redrawn child can make a chat row appear to have changed. Press its
 parent only with the original accessible object, name, identifier, frame
 and point intact. A nearby row with the same name is insufficient.
+If an inspection already listed the intended control and it supports
+press, prefer its current one-use ID. A visual click on changing pixels
+can otherwise force another lookup. The app never guesses which listed
+control to use after a mismatch.
 
 ## Resolution and consequences
 

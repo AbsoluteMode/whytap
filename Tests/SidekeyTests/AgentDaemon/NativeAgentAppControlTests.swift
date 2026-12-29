@@ -2784,6 +2784,29 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveMacInspectedButtonUsesItsCurrentHandleWithoutAPixelClickOrAnotherRead() async throws {
+        let page = LiveMacPage()
+        page.activationPoint = CGPoint(x: page.bounds.midX, y: page.bounds.midY)
+        let plan = [app("whytap_mac_inspect", [:], id: "read"),
+                    app("whytap_mac_action", ["action": "press", "id": "tab", "intent": "navigate"], id: "open"),
+                    final("The form is open.")]
+        try await withLiveConversation("Find and open the form", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            await waitFor { page.destination }
+            await page.display.send(try page.display.frame(0.8))
+            await waitFor { live.job == nil }
+            XCTAssertEqual(controller.responseStore.streamingText, "The form is open.")
+            XCTAssertEqual(page.events, ["navigate"])
+            XCTAssertTrue(page.pointers.isEmpty)
+            XCTAssertEqual(page.reads, 1)
+            let bodies = StubURLProtocol.capturedBodies
+            XCTAssertEqual(bodies.count, 3)
+            let choices = String(decoding: try XCTUnwrap(bodies.dropFirst().first), as: UTF8.self)
+            XCTAssertTrue(choices.contains("No coordinate click or second lookup needed"))
+            XCTAssertTrue(choices.contains("Form"))
+        }
+    }
+
     func testLiveMacReplacedTargetOffersTheControlInTheSameStepAndDoesNotClickAgain() async throws {
         let page = LiveMacPage()
         page.pointerReview = { _ in throw AgentMacAccess.changed }

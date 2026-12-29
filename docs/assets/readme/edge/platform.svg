@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="375" height="33" viewBox="0 0 375 33">
+<svg xmlns="http://www.w3.org/2000/svg" width="242" height="33" viewBox="0 0 242 33">
 
 <style>
   svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
@@ -22,11 +22,10 @@
   <path class="violet" d="M10 17H16M5 4H7"/>
 </g>
 <text x="38" y="21" font-size="14" text-anchor="start" class="title">macOS 14.2+</text>
-<text x="135" y="21" font-size="14" text-anchor="start" class="note">Apple Silicon &amp; Intel</text>
-<g class="ink violet" transform="translate(282 16)">
+<g class="ink violet" transform="translate(149 16)">
   <circle r="8.5" class="wash"/><path d="M-4 0L-1 3L4-3" stroke-width="1.65"/>
 </g>
-<g transform="translate(299 21)">
+<g transform="translate(166 21)">
   <text class="action" font-size="16" textLength="72" lengthAdjust="spacingAndGlyphs"
         style="font-family:Georgia,'Times New Roman',serif;font-style:italic;fill:var(--accent)">Notarized</text>
   <path transform="translate(-1 6) scale(0.72 1)" fill="var(--accent)"

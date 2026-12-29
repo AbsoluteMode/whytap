@@ -251,19 +251,18 @@ def star():
 
 
 def header_notes():
-    info = "macOS 14.2+ · Apple Silicon & Intel · Notarized"
-    emit("platform", svg(375, 33, f"""
+    info = "macOS 14.2+ · Notarized"
+    emit("platform", svg(242, 33, f"""
 <g class="ink" transform="translate(3 6)">
   <rect x="2" y="1" width="22" height="15" rx="2" class="wash"/>
   <path d="M2 16L0 19Q0 20 2 20H24Q26 20 26 19L24 16Z"/>
   <path class="violet" d="M10 17H16M5 4H7"/>
 </g>
 {label(38, 21, "macOS 14.2+", 14, "title")}
-{label(135, 21, "Apple Silicon & Intel", 14)}
-<g class="ink violet" transform="translate(282 16)">
+<g class="ink violet" transform="translate(149 16)">
   <circle r="8.5" class="wash"/><path d="M-4 0L-1 3L4-3" stroke-width="1.65"/>
 </g>
-{ink_link(299, 21, "Notarized", 72, 16)}"""))
+{ink_link(166, 21, "Notarized", 72, 16)}"""))
     emit("star", star())
     links = ink_row((
         ("brew", "#get-started", "Homebrew", 80),

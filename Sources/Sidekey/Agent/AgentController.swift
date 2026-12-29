@@ -134,7 +134,7 @@ final class AgentController: ObservableObject {
     private var voiceSession: (any AgentVoiceSessioning)?
     /// The in-flight realtime voice session, set once the session factory
     /// resolves. `handleHoldEnd` calls `stop()` on it (finalize → transcript);
-    /// `stop()`/`handleCancel()`/a re-entrant `handleHoldStart` tear it down
+    /// `stop()`/`handleCancel(_:)`/a re-entrant `handleHoldStart` tear it down
     /// via `teardownRealtimeVoiceSession()` (cancel). Stays `nil` while the
     /// factory is still suspended on a JWT refresh — teardown during that
     /// window cancels the run Task, whose post-factory `Task.isCancelled`
@@ -409,7 +409,7 @@ final class AgentController: ObservableObject {
                 },
                 onCancel: { [weak self] in
                     Task { @MainActor in
-                        self?.handleCancel()
+                        self?.handleCancel(.gesture)
                     }
                 },
                 onGoogleTextTap: googleCallbacks.onTextTap,
@@ -446,7 +446,7 @@ final class AgentController: ObservableObject {
             },
             onCancel: { [weak self] in
                 Task { @MainActor in
-                    self?.handleCancel()
+                    self?.handleCancel(.gesture)
                 }
             }
         )
@@ -607,9 +607,7 @@ final class AgentController: ObservableObject {
     private func makeResponseCloseHotkey() -> AgentResponseCloseHotkeyControlling {
         let hotkey = closeHotkeyFactory()
         hotkey.setOnHotkey { [weak self] in
-            // Funnel through the same cancel path the wing/answer dismiss
-            // affordances use so panel close is a single source of truth.
-            self?.handleCancel()
+            self?.handleCancel(.answerShortcut)
         }
         return hotkey
     }
@@ -625,7 +623,7 @@ final class AgentController: ObservableObject {
         escapeCloseHotkey = hotkey
         // Edit uses this same monitor so a consumed key-up can drain across
         // the handoff. Rebind the answer on every new ownership interval.
-        hotkey.setOnHotkey { [weak self] in self?.handleCancel() }
+        hotkey.setOnHotkey { [weak self] in self?.handleCancel(.escape) }
         do {
             try hotkey.start()
             escapeCloseHotkeyActive = true
@@ -842,7 +840,8 @@ final class AgentController: ObservableObject {
             cancel()
         }
         AppState.shared.agentPhase = phase
-        islandAgentFlow?.agentPhaseChanged(phase)
+        let liveVoice = liveSession?.job != nil && liveSession?.isTypedTurn == false
+        islandAgentFlow?.agentPhaseChanged(phase, liveVoice: liveVoice)
     }
 
     func submitTextQuery(_ text: String, snapshot: FocusSnapshot, attachments: [AgentAttachment] = []) {
@@ -955,12 +954,9 @@ final class AgentController: ObservableObject {
         handleTextSubmit(text, attachments: attachments)
     }
 
-    /// Cancel the active agent flow from an island affordance (Esc in the
-    /// composing wing, the answer panel's dismiss button). Routes through the
-    /// existing `handleCancel` teardown so focus restore, telemetry close,
-    /// and the store reset run exactly as a gesture-driven cancel.
+    /// The composer's cancel action and the answer's close button share this route.
     func cancelAgentFlowFromIsland() {
-        handleCancel()
+        handleCancel(textInputActive ? .composer : .island)
     }
 
     private func submitQuery(_ text: String, snapshot: FocusSnapshot, mode: HistoryQueryMode,
@@ -1100,6 +1096,9 @@ final class AgentController: ObservableObject {
     }
 
     func displayLiveHold(_ held: Bool) {
+        if !held, liveTurn != nil {
+            os_log("live_input_ended task_running=true", log: Self.log, type: .default)
+        }
         islandAgentFlow?.liveHoldChanged(held)
     }
 
@@ -1121,7 +1120,11 @@ final class AgentController: ObservableObject {
         guard responseStore.displayedPermission == nil else { return }
         let visible = responseStore.visibleLiveCards.filter { ids.contains($0.id) && $0.isVisible() }
         guard !visible.isEmpty else { return }
-        responseStore.dismissLiveCards(Set(visible.map(\.id)))
+        dismissLiveCards(Set(visible.map(\.id)))
+    }
+
+    private func dismissLiveCards(_ ids: Set<String>) {
+        responseStore.dismissLiveCards(ids)
         islandAgentFlow?.querySubmitted(responseStore.chatTitle ?? "")
         islandAgentFlow?.refreshFromResponseStore()
     }
@@ -1364,7 +1367,7 @@ final class AgentController: ObservableObject {
         // snapshot and returning to idle. Only the text-input state qualifies;
         // voice and executing states keep their own dismissal paths.
         if state == .textInput, textInputActive {
-            handleCancel()
+            handleCancel(.composer)
             return
         }
         prepareNewTurn()
@@ -1393,7 +1396,7 @@ final class AgentController: ObservableObject {
         // NOT run for a Google submit.
         if islandAgentFlow?.activeSourceIsGoogle == true {
             textInputActive = false
-            guard attachments.isEmpty else { handleCancel(); return }
+            guard attachments.isEmpty else { handleCancel(.composer); return }
             onGoogleTextSubmit(text)
             return
         }
@@ -1405,7 +1408,7 @@ final class AgentController: ObservableObject {
             return
         }
         guard let snapshot = currentSnapshot else {
-            handleCancel()
+            handleCancel(.composer)
             return
         }
         textInputActive = false
@@ -1702,7 +1705,28 @@ final class AgentController: ObservableObject {
         }
     }
 
-    private func handleCancel() {
+    private enum CancelSource: String { case gesture, answerShortcut, escape, island, composer }
+
+    private func handleCancel(_ source: CancelSource) {
+        // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
+        // A discarded modifier chord can send cancel without ever starting
+        // a recording. It has no claim on speech already handed to the Agent.
+        if let liveSession, liveSession.active, liveSession.pushToTalk,
+           !liveSession.held, !liveSession.typing, !liveSession.isTypedTurn {
+            if source == .gesture {
+                os_log("live_close source=gesture outcome=ignored", log: Self.log, type: .default)
+                return
+            }
+            if source == .island || source == .answerShortcut,
+               let liveTurn, liveSession.job == liveTurn, responseStore.showsOnlySavedLiveAnswers {
+                os_log("live_close source=%{public}@ outcome=dismiss", log: Self.log, type: .default, source.rawValue)
+                dismissLiveCards(Set(responseStore.liveCards.map(\.id)))
+                return
+            }
+        }
+        if liveTurn != nil {
+            os_log("live_close source=%{public}@ outcome=cancel", log: Self.log, type: .default, source.rawValue)
+        }
         // A Live permission may have opened a history row before the
         // provider stream is cut off. No terminal event follows Escape.
         if liveTurn != nil, pendingLiveQuery == nil { markActiveRowError(message: "Cancelled") }

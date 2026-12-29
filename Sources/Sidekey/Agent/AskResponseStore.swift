@@ -401,6 +401,12 @@ final class AskResponseStore: ObservableObject {
         currentLiveCard == nil && (hasAnswerContent || displayedPermission != nil)
     }
 
+    /// Before the first tool the previous result still owns the main slot.
+    /// After that it lives in a snapshot. Neither belongs to the running job.
+    var showsOnlySavedLiveAnswers: Bool {
+        !showsPendingAnswer && approvalFeedback == nil && !visibleLiveCards.isEmpty
+    }
+
     var visibleLiveCards: [LiveAnswerCard] {
         guard displayedPermission == nil, status != .failed else { return [] }
         return showsPendingAnswer ? liveCards.suffix(1).filter(\.staysBesideNext) : liveCards

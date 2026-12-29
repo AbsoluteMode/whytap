@@ -177,6 +177,7 @@ final class IslandAgentFlowStore: ObservableObject {
     /// `AgentProviderStore`. Returns nil when no CLI is connected.
     private let agentProviderBrand: @MainActor () -> TranscriptionProviderBrand?
     private var phase: AgentPhase = .idle
+    private var runningVoiceTask = false
     private var transcript: String = ""
 
     // The shortcut owns the visible input independently of the running job.
@@ -329,7 +330,8 @@ final class IslandAgentFlowStore: ObservableObject {
             .store(in: &cancellables)
     }
 
-    func agentPhaseChanged(_ newPhase: AgentPhase) {
+    func agentPhaseChanged(_ newPhase: AgentPhase, liveVoice: Bool = false) {
+        runningVoiceTask = liveVoice && newPhase == .executing
         if case .failed = wing, newPhase != .idle {
             // Starting a new cycle dismisses the transient failure notice
             // early; a trailing `.idle` (e.g. the tail of the cancel path)
@@ -499,8 +501,9 @@ final class IslandAgentFlowStore: ObservableObject {
             // An empty terminal reply may have reached idle during feedback.
             answerPanelVisible = false
             queryText = ""
-        } else if phase == .executing, answerPanelVisible, responseStore.currentToolLabel != nil {
-            // A tool can retract an early preview. Restore the progress wing.
+        } else if phase == .executing, answerPanelVisible,
+                  runningVoiceTask || responseStore.currentToolLabel != nil {
+            // The last saved reply closed or a tool retracted an early preview.
             answerPanelVisible = false
         }
         // The Orb indicates work. A visible plan belongs to the Agent,
@@ -547,7 +550,11 @@ final class IslandAgentFlowStore: ObservableObject {
             if agentActing { agentActing = false }
             return
         }
-        if answerPanelVisible {
+        // A saved reply, preview or checklist can share the working Orb.
+        // A decision needs its controls until it has been answered.
+        let workingBesideReply = runningVoiceTask && responseStore.displayedPermission == nil
+            && responseStore.approvalFeedback == nil && responseStore.status != .failed
+        if answerPanelVisible && !workingBesideReply {
             recordingProviderBrand = nil
             // The wing hosts the close controls ([Esc] [✕]) while the answer
             // is up — it would otherwise sit empty next to the centred card.

@@ -2042,7 +2042,8 @@ Edge placement:
   original away from the main actor and falls back to the thumbnail.
   A visible Agent reply can share the display with an active recording.
   The fan keeps the Orb and transcript while the existing answer window
-  uses the space outside the input strip. Its close control waits for release.
+  uses the space outside the input strip. The Orb keeps its place through
+  the spoken task. The close control returns when the Agent finishes.
   LiveAgentOrb samples the live microphone independently of Drop's volume
   calibration. While an Agent job runs, VoiceOrbThreads adds rotation and
   a low pulse so speech can still drive the amplitude. Review uses a
@@ -3565,7 +3566,12 @@ VoiceOrbView reads the Live microphone level on animation ticks and tints
 the Orb blue only while the screen has a computer control grant.
 After the final speech drains, NativeAgentModel updates the key state in
 the latest spoken message at the next ordinary step. Completed commands
-are never submitted again when the microphone closes.
+are never submitted again when the microphone closes. AgentController
+ignores discarded modifier gestures after voice input ends. Closing just
+the saved replies preserves the current stream and history row. Escape
+still cancels the request when the answer owns it. IslandAgentFlowStore
+keeps the Orb in its working state beside saved answers and live plans
+until the voice task ends or a decision needs the controls.
 WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
 
 LiveSpeech skips common hesitations and carries short unfinished phrases

@@ -208,8 +208,11 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   keeps scrolling. Ask “Hello, are you there?” and keep talking. The reply
   appears beside your words as soon as it arrives.
 - Release the key or press again in Toggle. Whytap closes the microphone and
-  passes on any remaining words once. The Agent finishes outstanding work
-  and ends the session. Use the shortcut again to resume the conversation.
+  passes on any remaining words once. The Orb keeps moving while the Agent
+  works, even beside an earlier reply or a checklist. You can close an
+  earlier reply with **⌥Q** by default and let the next task finish.
+  The session ends when the work is done. Use the voice shortcut again
+  to resume the conversation.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
 

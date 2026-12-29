@@ -57,9 +57,11 @@ struct MCPToolResult: Equatable, Sendable {
 }
 
 /// A minimal MCP client: initialize, tools/list, tools/call, ping and
-/// cancellation. No sampling, elicitation or roots: a server cannot ask our
-/// model anything. Hand-written instead of the official Swift SDK, which would
-/// add swift-nio and three more packages.
+/// cancellation. No sampling, roots or server-initiated forms. Only the
+/// built-in Google services may continue an exact pending call after a
+/// separate one-time confirmation, without exposing that choice to a model.
+/// Hand-written instead of the official Swift SDK, which would add swift-nio
+/// and three more packages.
 ///
 /// Approval is bound to the exact list: `listTools` returns the epoch it was
 /// read under and records each tool's pin; `callTool` checks the caller's
@@ -84,6 +86,9 @@ actor MCPClient {
 
     private let transport: MCPTransport
     private let mask: SourceSecretMask
+    private let gmail: Bool
+    private let googleCalendar: Bool
+    private var workspace: Bool { gmail || googleCalendar }
     /// `listEpoch` and the closed state, readable off the actor at the send boundary.
     private let authority = MCPAuthority()
     private var pending: [Int: CheckedContinuation<MCPValue, Error>] = [:]
@@ -102,7 +107,10 @@ actor MCPClient {
     private var sends: [Int: Task<Void, Never>] = [:]
     private var started = false
 
-    init(transport: MCPTransport, mask: SourceSecretMask = SourceSecretMask([])) {
+    init(transport: MCPTransport, mask: SourceSecretMask = SourceSecretMask([]),
+         gmail: Bool = false, googleCalendar: Bool = false) {
+        self.gmail = gmail
+        self.googleCalendar = googleCalendar
         self.transport = transport
         self.mask = mask
     }
@@ -153,8 +161,11 @@ actor MCPClient {
 
     private func handshake(deadline: Date) async throws {
         let (stream, continuation) = AsyncStream<MCPTransportEvent>.makeStream()
-        consumer = Task { [weak self] in
-            for await event in stream { await self?.handle(event) }
+        // A long-lived listener must not retain an interactive turn's prompt.
+        consumer = GmailApproval.$prompt.withValue(nil) {
+            Task { [weak self] in
+                for await event in stream { await self?.handle(event) }
+            }
         }
         do { try await transport.start { continuation.yield($0) } }
         catch {
@@ -166,6 +177,15 @@ actor MCPClient {
         guard !Task.isCancelled, deadline.timeIntervalSinceNow > 0, closedError == nil else {
             retire()
             throw closedError ?? MCPError.cancelled
+        }
+        if workspace {
+            guard gmail != googleCalendar else { throw MCPError.notAllowed }
+            transport.setProtocolVersion(GmailApproval.version)
+            let discovery = try await request("server/discover", params: .object([:]), deadline: deadline)
+            guard discovery.object != nil else { throw MCPError.invalidResponse }
+            protocolVersion = GmailApproval.version
+            serverName = discovery["_meta"]?["io.modelcontextprotocol/serverInfo"]?["name"]?.string.map { mask.text($0) }
+            return
         }
         let result = try await request("initialize", params: .object([
             "protocolVersion": .string(Self.requestedVersion),
@@ -191,7 +211,10 @@ actor MCPClient {
         var tools: [MCPToolInfo] = [], cursor: String?
         let epoch = listEpoch
         for _ in 0..<20 {
-            let params: MCPValue? = cursor.map { .object(["cursor": .string($0)]) }
+            var values: [String: MCPValue] = [:]
+            if let cursor { values["cursor"] = .string(cursor) }
+            if workspace { values["_meta"] = GmailApproval.metadata }
+            let params: MCPValue? = values.isEmpty ? nil : .object(values)
             let result = try await request("tools/list", params: params, deadline: deadline)
             // Each entry is redacted (strings, keys, numbers) before it is
             // parsed and its description clipped; the cursor stays opaque.
@@ -217,13 +240,49 @@ actor MCPClient {
     /// valid, the list is still `epoch` and the tool's pin is `expectedPin`.
     func callTool(_ name: String, arguments: MCPValue, timeout: TimeInterval, maxCharacters: Int,
                   lease: SourceLease, epoch: Int, expectedPin: String,
-                  requireSendReceipt: Bool = false) async throws -> MCPToolResult {
+                  requireSendReceipt: Bool = false, creationService: ConnectorService? = nil) async throws -> MCPToolResult {
         let authority = authority
-        let result = try await request("tools/call", params: .object(["name": .string(name), "arguments": arguments]),
-                                       deadline: Date().addingTimeInterval(timeout),
-                                       authorize: { lease.isValid && authority.isCurrent(epoch) }) { [self] in
-            guard lease.isValid, listEpoch == epoch, pinsEpoch == epoch, pins[name] == expectedPin else {
-                throw MCPError.notAllowed
+        var params: [String: MCPValue] = ["name": .string(name), "arguments": arguments]
+        if workspace {
+            if requireSendReceipt {
+                guard gmail, GmailAction.accepts(name, arguments: arguments) else { throw MCPError.notAllowed }
+            } else {
+                let reads = gmail ? GmailAction.readTools : GmailAction.calendarReadTools
+                guard reads.contains(name) else { throw MCPError.notAllowed }
+            }
+            params["_meta"] = GmailApproval.metadata
+        }
+        func dispatch(_ fields: [String: MCPValue]) async throws -> MCPValue {
+            guard !Task.isCancelled else { throw MCPError.cancelled }
+            return try await request("tools/call", params: .object(fields), deadline: Date().addingTimeInterval(timeout),
+                                     authorize: { lease.isValid && authority.isCurrent(epoch) }) { [self] in
+                guard lease.isValid, listEpoch == epoch, pinsEpoch == epoch, pins[name] == expectedPin else {
+                    throw MCPError.notAllowed
+                }
+            }
+        }
+        var result = try await dispatch(params)
+        if workspace, result["resultType"]?.string == "input_required" {
+            guard lease.isValid, authority.isCurrent(epoch) else { throw MCPError.notAllowed }
+            let approval = try await GmailApproval.resolve(result, tool: name, arguments: arguments,
+                                                            calendar: googleCalendar, mask: mask)
+            // Re-check the exact permission at the boundary after human review.
+            // Only an input_required response may trigger this continuation.
+            // A timeout or an ambiguous result never triggers another send.
+            params["requestState"] = approval.state
+            params["inputResponses"] = approval.response
+            if !approval.allowed {
+                // A lost acknowledgement of DENY_ONCE cannot authorize a retry.
+                _ = try? await dispatch(params)
+                throw ConnectorActionDeclined()
+            }
+            result = try await dispatch(params)
+        }
+        if workspace {
+            guard result["resultType"] == .string("complete"), result["inputRequests"] == nil,
+                  result["requestState"] == nil else { throw MCPError.invalidResponse }
+            if requireSendReceipt, result["isError"]?.bool != true, !GmailAction.hasReceipt(result) {
+                throw MCPError.invalidResponse
             }
         }
         // The answer counts only under the list it was approved for: a change
@@ -234,12 +293,19 @@ actor MCPClient {
         // A missing result or malformed error flag must not become a successful
         // send through the read renderer's default isError = false.
         if requireSendReceipt, result["isError"]?.bool != true {
-            guard result["content"]?.array != nil,
+            // Inspect structured evidence before rendering or truncating any content.
+            guard creationService?.hasCreationReceipt(result) != false,
+                  result["content"]?.array != nil,
                   result["isError"] == nil || result["isError"]?.bool == false else {
                 throw MCPError.invalidResponse
             }
         }
         return Self.toolResult(result, maxCharacters: maxCharacters, mask: mask)
+    }
+
+    func slackDestination(_ channel: String, lease: SourceLease) async throws -> String {
+        guard isOpen, let slack = transport as? SlackConnectorTransport else { throw MCPError.notAllowed }
+        return try await slack.destination(channel, lease: lease)
     }
 
     func ping(timeout: TimeInterval) async throws {

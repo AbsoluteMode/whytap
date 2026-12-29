@@ -553,6 +553,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Both windows can be open at once. Minimizing a window or switching
+    /// apps leaves it open, so isVisible cannot determine Dock membership.
+    struct AppSwitcherWindows {
+        var onboarding = false
+        var settings = false
+
+        var activationPolicy: NSApplication.ActivationPolicy {
+            onboarding || settings ? .regular : .accessory
+        }
+    }
+
+    private var appSwitcherWindows = AppSwitcherWindows() {
+        didSet {
+            guard appSwitcherWindows.activationPolicy != oldValue.activationPolicy else { return }
+            if appSwitcherWindows.activationPolicy == .regular {
+                NSApp.setActivationPolicy(.regular)
+            } else {
+                // Let AppKit finish the close and Settings hand back focus.
+                DispatchQueue.main.async { [weak self] in
+                    guard self?.appSwitcherWindows.activationPolicy == .accessory else { return }
+                    NSApp.setActivationPolicy(.accessory)
+                }
+            }
+        }
+    }
+
     private func presentOnboarding() {
         if let existing = onboardingWindowController {
             existing.show()
@@ -562,8 +588,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openSettings = { [weak self] tab, feature in
             self?.openSettingsWindow(tab: tab, feature: feature)
         }
-        let controller = OnboardingJourneyWindowController(model: model, inAppSwitcher: { shown in
-            NSApp.setActivationPolicy(shown ? .regular : .accessory)
+        let controller = OnboardingJourneyWindowController(model: model, inAppSwitcher: { [weak self] shown in
+            self?.appSwitcherWindows.onboarding = shown
         }) { [weak self] in
             // A quit (System Settings' Quit & Reopen after a privacy switch)
             // is not the end of the onboarding: the relaunch continues it.
@@ -583,11 +609,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        visibleOnboarding?.bringForwardOnActivation(keyWindow: NSApp.keyWindow)
+        // A key Settings sheet can itself be an NSPanel. Leave ordinary
+        // activation to AppKit while Settings is open.
+        if !appSwitcherWindows.settings {
+            visibleOnboarding?.bringForwardOnActivation(keyWindow: NSApp.keyWindow)
+        }
         refreshRuntimePermissions()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if appSwitcherWindows.settings, let settingsWindowController {
+            if sender.isHidden { sender.unhide(nil) }
+            if !sender.isActive { sender.activate() }
+            settingsWindowController.bringForward()
+            return false
+        }
         showRuntimeSurfaceAfterReopen()
         visibleOnboarding?.bringForward()
         return true
@@ -1384,6 +1420,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func ensureSettingsWindowController() -> SettingsWindowController {
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(
+                inAppSwitcher: { [weak self] shown in
+                    self?.appSwitcherWindows.settings = shown
+                },
                 screenshotProtectionChanged: { enabled in
                     IslandPanel.setScreenshotProtectionEnabled(enabled)
                     IslandNotificationPanel.setScreenshotProtectionEnabled(enabled)

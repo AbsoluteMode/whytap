@@ -1872,6 +1872,8 @@ final class AgentController: ObservableObject {
     /// so a controller built without a chat-stack store (tests, feature gate
     /// off) still emits the analytics event.
     private func finalizeActiveRow() {
+        let hidden = (activeTurnProvider as? NativeAgentProvider)?.transientTurnID
+        let transient = hidden != nil && activeTurnId == hidden
         let shouldEmitTelemetry = !didEmitTurnTerminator
         if !didFinalizeActiveRow {
             if let chatStackStore, let rowId = activeRowId {
@@ -1885,10 +1887,12 @@ final class AgentController: ObservableObject {
                 if !hasText, !answer.isEmpty {
                     blocks.insert(.textAnswer(TextAnswerBlock(body: answer)), at: 0)
                 }
+                // Keep the response visible, but never copy Slack search
+                // content or card links into history.
                 chatStackStore.finalizeChat(
                     rowId: rowId,
-                    blocks: blocks,
-                    markdown: composeResponseMarkdown(blocks: blocks)
+                    blocks: transient ? [] : blocks,
+                    markdown: transient ? "Slack search results are not saved." : composeResponseMarkdown(blocks: blocks)
                 )
                 os_log(
                     "chat_row_finalized rowId=%{public}lld",

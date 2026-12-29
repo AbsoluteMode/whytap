@@ -10,6 +10,9 @@ final class NativeAgentProvider: CLIProvider {
     let installURL = URL(string: "https://github.com/AbsoluteMode/whytap")!
     private let lock = NSLock()
     private var sessionID: String?
+    /// Keep only the request identifier so the history UI can suppress
+    /// storage of answers derived from Slack real-time search.
+    @MainActor private(set) var transientTurnID: String?
     var lastSessionID: String? { lock.withLock { sessionID } }
     private let keys: ProviderKeyStore
     private let routing: AIRoutingStore?
@@ -144,27 +147,53 @@ final class NativeAgentProvider: CLIProvider {
                             events: AsyncStream<AgentSSEEvent>.Continuation) async throws {
         guard calls.count == 1, let call = calls.first, let catalog, let send = catalog.send,
               let request = NativeAgentSources.Send(call, catalog: catalog) else {
-            events.yield(.error(code: "native_agent", message: "Nothing sent. Ask separately for one message or file using an enabled connector.", retryable: false))
+            events.yield(.error(code: "native_agent", message: "Nothing submitted. Request one action at a time through an enabled connector.", retryable: false))
             return
         }
-        let name = "mcp__telegram__" + request.target.tool.tool
-        guard try await askOnce(tool: name, inputJSON: request.preview, events: events) else {
-            events.yield(.finalAnswer(text: "Sending declined."))
-            events.yield(.done(sources: []))
-            return
+        var preview = request.preview
+        if request.target.service == .slack {
+            do {
+                guard let resolve = catalog.slackDestination, let channel = request.arguments["channel"]?.string,
+                      var fields = request.arguments.object else { throw MCPError.notAllowed }
+                let destination = try await resolve(request.target, channel)
+                let lines = destination.components(separatedBy: "\n")
+                guard lines.count == 2 else { throw MCPError.invalidResponse }
+                fields["channel"] = .string(lines[0])
+                fields["from"] = .string(lines[1])
+                fields["connector"] = .string(request.target.tool.sourceName)
+                preview = MCPValue.object(fields).canonicalJSON
+            } catch {
+                try Task.checkCancellation()
+                events.yield(.error(code: "native_agent", message: "Nothing sent. Couldn’t verify the Slack conversation. Check access to the channel or chat.", retryable: false))
+                return
+            }
         }
-        try Task.checkCancellation()
-        events.yield(.toolExecuting(tool: NativeAgentSources.sendName, label: "Sending in Telegram"))
+        let telegram = request.target.service == nil
+        let failure: AgentActionIssue = telegram ? .connectorError : .actionFailed
         let issue: AgentActionIssue?
         do {
-            let result = try await send(request.target, request.arguments)
-            issue = result.isError ? .connectorError : nil
+            guard try await askOnce(tool: request.target.approvalName, inputJSON: preview, events: events) else {
+                throw ConnectorActionDeclined()
+            }
+            try Task.checkCancellation()
+            events.yield(.toolExecuting(tool: NativeAgentSources.sendName, label: request.target.progress))
+            let result = try await GmailApproval.$prompt.withValue({ [self] tool, json in
+                try await askOnce(tool: tool, inputJSON: json, events: events)
+            }) {
+                try await send(request.target, request.arguments)
+            }
+            issue = result.isError ? failure : nil
+        } catch is ConnectorActionDeclined {
+            try Task.checkCancellation()
+            events.yield(.finalAnswer(text: telegram ? "Sending declined." : "Action declined."))
+            events.yield(.done(sources: []))
+            return
         } catch MCPError.server {
-            issue = .connectorError
+            issue = failure
         } catch {
             // A timeout, disconnect or invalidated lease can follow delivery.
             // Do not feed the request back to the model or replay it here.
-            issue = .deliveryUnconfirmed
+            issue = telegram ? .deliveryUnconfirmed : .actionUnconfirmed
         }
         try Task.checkCancellation()
         if let issue {
@@ -653,8 +682,13 @@ final class NativeAgentProvider: CLIProvider {
                 let historyAnswer = [text, returnedItems].filter { !$0.isEmpty }.joined(separator: "\n\n")
                 if !tainted { work?.rememberInsert(final.insert) }
                 if tainted { conversation.sourceReads = readSources.sorted() }
-                try? conversation.append(user: prompt, assistant: historyAnswer, directory: directory)
-                lock.withLock { sessionID = conversation.id }
+                if transientTurnID == turn {
+                    // A fresh ID will not match any saved conversation.
+                    lock.withLock { sessionID = UUID().uuidString }
+                } else {
+                    try? conversation.append(user: prompt, assistant: historyAnswer, directory: directory)
+                    lock.withLock { sessionID = conversation.id }
+                }
                 continuation.yield(.finalAnswer(text: text))
                 if !actions.items.isEmpty { continuation.yield(.blockComplete(.usefulActions(actions))) }
                 continuation.yield(.done(sources: []))
@@ -678,8 +712,23 @@ final class NativeAgentProvider: CLIProvider {
                         let label = NativeAgentSources.label(read, catalog: sourceCatalog)
                         continuation.yield(.toolExecuting(tool: read.name, label: label))
                     }
-                    let response = try await NativeAgentSources.executePlan(plan, catalog: sourceCatalog)
+                    let response: NativeAgentSources.Batch
+                    do {
+                        response = try await GmailApproval.$prompt.withValue({ [self] tool, json in
+                            guard options.onlyTools == nil, options.codexReadOnly == nil else { throw MCPError.notAllowed }
+                            return try await askOnce(tool: tool, inputJSON: json, events: continuation)
+                        }) {
+                            try await NativeAgentSources.executePlan(plan, catalog: sourceCatalog)
+                        }
+                    } catch is ConnectorActionDeclined {
+                        try Task.checkCancellation()
+                        lock.withLock { sessionID = nil }
+                        continuation.yield(.finalAnswer(text: "Access declined."))
+                        continuation.yield(.done(sources: []))
+                        return
+                    }
                     try Task.checkCancellation()
+                    if response.transient { transientTurnID = turn }
                     results += zip(plan, response.results)
                     if !response.readFrom.isEmpty {
                         readSources.formUnion(response.readFrom)

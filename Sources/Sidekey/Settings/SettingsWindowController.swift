@@ -48,6 +48,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var onAgentToggle: (Bool) -> Void = { _ in }
     private var otherOnMeetingsToggle: (Bool) -> Void = { _ in }
     private var otherOnGoogleToggle: (Bool) -> Void = { _ in }
+    private let inAppSwitcher: (Bool) -> Void
     private let privacyPreferences: PrivacyPreferences
     private let screenshotProtectionChanged: (Bool) -> Void
 
@@ -57,6 +58,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     init(
         privacyPreferences: PrivacyPreferences? = nil,
+        inAppSwitcher: @escaping (Bool) -> Void = { _ in },
         screenshotProtectionChanged: @escaping (Bool) -> Void = { _ in },
         notesControllerProvider: @escaping () -> MeetingsContentController? = { nil }
     ) {
@@ -67,6 +69,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.permissionsViewModel = permissionsViewModel
         self.apiAndModelsViewModel = apiAndModelsViewModel
         self.privacyPreferences = privacyPreferences ?? .shared
+        self.inAppSwitcher = inAppSwitcher
         self.screenshotProtectionChanged = screenshotProtectionChanged
 
         selection.notesControllerProvider = { notesControllerProvider() }
@@ -83,7 +86,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         // and force a fresh fetch on every reopen.
         window.isReleasedWhenClosed = false
         window.standardWindowButton(.closeButton)?.isEnabled = true
-        SidekeyWindowChrome.configureHoverOverlayPolicy(window)
+        SidekeyWindowChrome.configureSettingsPolicy(window)
         SidekeyWindowChrome.configure(window)
         // SidekeyWindowChrome.configure sets isMovableByWindowBackground=true
         // for chromeless windows, but Settings has drag-and-drop catalog
@@ -116,6 +119,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         if window?.isVisible != true {
             NotificationCenter.default.post(name: Self.didStartVisit, object: self)
         }
+        inAppSwitcher(true)
         // Up to date before the window draws its first frame.
         apiAndModelsViewModel.setPresented(true)
         if let feature {
@@ -137,7 +141,20 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         Task { await loadIfNeeded(tab: selection.selectedTab) }
     }
 
+    /// Dock reopen must preserve the current tab, sheet and window position.
+    func bringForward() {
+        guard let window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        var target = window
+        while let sheet = target.attachedSheet {
+            target.orderFront(nil)
+            target = sheet
+        }
+        target.makeKeyAndOrderFront(nil)
+    }
+
     func windowWillClose(_ notification: Notification) {
+        defer { inAppSwitcher(false) }
         toolboxDeps.endToolSessions()
         // WHY: .project-docs/decisions/2026-11-27-settings-models-recompute-while-hidden.md
         apiAndModelsViewModel.setPresented(false)

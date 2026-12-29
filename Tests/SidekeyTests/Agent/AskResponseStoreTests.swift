@@ -3,6 +3,34 @@ import XCTest
 
 @MainActor
 final class AskResponseStoreTests: XCTestCase {
+    func testConnectorDoneWithdrawsParallelApprovalsAfterOneRefusal() async throws {
+        let store = AskResponseStore()
+        var decisions: [(String, PermissionDecision)] = []
+        store.onPermissionDecision = { decisions.append(($0, $1)) }
+        await store.consume(stream([
+            .permissionRequest(id: "one", toolName: "mcp__gmail__allow_once", summary: "", inputJSON: "{}"),
+            .permissionRequest(id: "two", toolName: "mcp__google_calendar__allow_once", summary: "", inputJSON: "{}"),
+            .permissionRequest(id: "three", toolName: "mcp__gmail__allow_once", summary: "", inputJSON: "{}")
+        ]))
+        let declined = try XCTUnwrap(store.actionablePermission)
+        store.respond(to: declined, allow: false)
+        let sibling = try XCTUnwrap(store.pendingPermission)
+        XCTAssertEqual(sibling.id, "two")
+        await store.consume(stream([.finalAnswer(text: "Access declined."), .done(sources: [])]), onCompletionEvent: {
+            XCTAssertNil(store.pendingPermission)
+        })
+        XCTAssertEqual(store.streamingText, "Access declined.")
+        XCTAssertFalse(store.actionCompleted)
+        XCTAssertNil(store.actionablePermission)
+        XCTAssertEqual(store.displayedPermission, declined, "Keep feedback for the user's actual choice")
+        store.respond(to: sibling, allow: true)
+        store.reset()
+        XCTAssertEqual(decisions.map(\.0), ["one", "two", "three"])
+        for (_, decision) in decisions {
+            guard case .deny = decision else { return XCTFail("A cancelled read was allowed") }
+        }
+    }
+
     func testGenerationGuardRejectsBufferedEventsWithoutRelyingOnCancellation() async {
         let store = AskResponseStore()
         var generation = 1

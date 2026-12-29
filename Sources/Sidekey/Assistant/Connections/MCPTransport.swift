@@ -93,6 +93,7 @@ final class MCPHTTPTransport: NSObject, MCPTransport, URLSessionTaskDelegate, @u
     let url: URL
     private let headers: [String: String]
     private let session: URLSession
+    private let bearer: (@Sendable () async throws -> String)?
     private let lock = NSLock()
     private var sessionID: String?
     /// The session is fixed by the first answer (initialize); a later answer
@@ -103,7 +104,9 @@ final class MCPHTTPTransport: NSObject, MCPTransport, URLSessionTaskDelegate, @u
     private var onEvent: (@Sendable (MCPTransportEvent) -> Void)?
     private var closed = false
 
-    init(url: URL, headers: [String: String], session: URLSession = .shared) {
+    init(url: URL, headers: [String: String], session: URLSession = .shared,
+         bearer: (@Sendable () async throws -> String)? = nil) {
+        self.bearer = bearer
         self.url = url; self.headers = headers; self.session = session
     }
 
@@ -137,9 +140,26 @@ final class MCPHTTPTransport: NSObject, MCPTransport, URLSessionTaskDelegate, @u
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if let bearer {
+            let token = try await bearer()
+            try Task.checkCancellation()
+            guard !lock.withLock({ closed }) else { throw MCPError.cancelled }
+            request.httpShouldHandleCookies = false
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        }
         let (session, version) = lock.withLock { (sessionID, protocolVersion) }
         if let session { request.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }
         if let version { request.setValue(version, forHTTPHeaderField: "MCP-Protocol-Version") }
+        if version == GmailApproval.version, bearer != nil {
+            let rpc = try MCPValue.decode(message)
+            if let method = rpc["method"]?.string, ["server/discover", "tools/list", "tools/call"].contains(method) {
+                request.setValue(method, forHTTPHeaderField: "Mcp-Method")
+                if method == "tools/call", let name = rpc["params"]?["name"]?.string,
+                   name.utf8.allSatisfy({ (33...126).contains($0) }) {
+                    request.setValue(name, forHTTPHeaderField: "Mcp-Name")
+                }
+            }
+        }
         let bytes: URLSession.AsyncBytes, response: URLResponse
         // The send boundary: nothing leaves after a revocation or the deadline.
         guard authorize() else { throw MCPError.notAllowed }
@@ -207,7 +227,8 @@ final class MCPHTTPTransport: NSObject, MCPTransport, URLSessionTaskDelegate, @u
             defer { sessionID = nil; onEvent = nil; closed = true }
             return sessionID
         }
-        guard let id else { return }
+        // Never re-read revoked credentials for a best-effort DELETE.
+        guard let id, bearer == nil else { return }
         // Best effort: tell the server the session is over.
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
         request.httpMethod = "DELETE"
@@ -224,7 +245,7 @@ final class MCPHTTPTransport: NSObject, MCPTransport, URLSessionTaskDelegate, @u
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         let same = request.url?.scheme == url.scheme && request.url?.host == url.host && request.url?.port == url.port
-        completionHandler(same ? request : nil)
+        completionHandler(same && bearer == nil ? request : nil)
     }
 
     private static func isResponse(_ data: Data, id: Int?) -> Bool {

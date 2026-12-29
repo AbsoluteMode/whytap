@@ -48,6 +48,18 @@ struct PermissionPrompt: Equatable, Identifiable {
                 primary = email.to
                 secondary = email.subject
                 content = email.detail
+            } else if toolName == "mcp__notion__create_page",
+                      let pages = input["pages"] as? [ApprovalFields.Object], pages.count == 1,
+                      let page = pages.first, Set(page.keys).isSubset(of: ["properties", "content"]),
+                      page["content"] == nil || page["content"] is String,
+                      let properties = page["properties"] as? [String: String], properties.count == 1,
+                      let (column, value) = properties.first, !value.isEmpty {
+                // A database title column is user-defined. Keep its exact name
+                // and literal text, even for a column named "html" or "due_at".
+                primary = value
+                if column != "title" { secondary = "Title property · " + column }
+                fields.values.removeValue(forKey: "pages")
+                content = ApprovalFields.sections(fields.lines, page["content"] as? String ?? "")
             } else {
                 // A resolved Telegram chat may replace its internal routing ID.
                 // Elsewhere keep the literal destination if a summary differs.
@@ -68,6 +80,14 @@ struct PermissionPrompt: Equatable, Identifiable {
                     }
                 }
                 if tool.service == "Telegram", tool.isMessage { file = fields.take(["path"]) }
+                // Personal Gmail sends carry an array of plain addresses.
+                // Put all recipients above the subject, including long lists.
+                if primary.isEmpty, tool.service == "Gmail", tool.isMessage,
+                   let addresses = input["to"] as? [String], !addresses.isEmpty,
+                   addresses.allSatisfy({ !$0.isEmpty }) {
+                    primary = ApprovalFields.render(addresses)
+                    fields.values.removeValue(forKey: "to")
+                }
                 if primary.isEmpty {
                     let titles = ["title", "subject", "summary", "name", "title_ru", "title_en"]
                     let targets = ["to", "recipient", "channel", "email", "chat", "user_email"]

@@ -4,7 +4,7 @@ import argparse
 from html import escape
 from pathlib import Path
 from readme_figures import figure
-from readme_panels import disclosure, ink_link
+from readme_panels import disclosure, ink_link, svg
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = Path("docs/assets/readme/edge")
@@ -129,12 +129,10 @@ def guide(compact):
 def walkthrough(compact):
     w = 315 if compact else 690
     parts = ["""<style>
-  .example {fill:#38304f}
-  .quote {fill:#6746a0;font-family:Georgia,'Times New Roman',serif;font-style:italic}
-  @media (prefers-color-scheme:dark) {
-    .example {fill:#e5dff4}
-    .quote {fill:#c6afff}
-  }
+  .example, .strong {fill:var(--ink)}
+  .strong {font-weight:600}
+  .quote {fill:var(--accent);font-family:Georgia,'Times New Roman',serif;font-style:italic}
+  .thread {stroke:var(--accent)}
 </style>"""]
     top = 0
     for _, title, _, example, quote, setup in TOOLS:
@@ -150,10 +148,11 @@ def walkthrough(compact):
         x, y = (20, example_end+10) if compact else (320, top+43)
         for paragraph in setup:
             for text in (paragraph.split("|") if compact else [paragraph.replace("|", " ")]):
-                parts.append(line(x, y, text, 13.5 if compact else 14))
+                parts.append(line(x, y, text, 13.5 if compact else 14, "note"))
                 y += 19 if compact else 21
         top = max(y, example_end) + 4
-    return sheet(w, top, parts)
+    frame = f'<rect class="paper" x=".5" y=".5" width="{w-1}" height="{top-1}" stroke="var(--line)" rx="14"/>'
+    return svg(w, top, "\n".join([frame, *parts]), header=True)
 
 
 def install_row(dmg, compact):
@@ -227,8 +226,15 @@ def install_row(dmg, compact):
 """
 
 
-def picture(name, alt):
-    return f"""<picture>
+def picture(name, alt, *, target_dark=False):
+    # Use the header's explicit dark palette when WebKit loads a new SVG on resize.
+    dark = ""
+    if target_dark:
+        media = ", ".join(f"{q} and (prefers-color-scheme: dark)" for q in COMPACT.split(", "))
+        dark = f"""
+  <source media="{media}" srcset="{ART}/{name}-phone.svg?theme=dark#dark">
+  <source media="(prefers-color-scheme: dark)" srcset="{ART}/{name}-wide.svg?theme=dark#dark">"""
+    return f"""<picture>{dark}
   <source media="{COMPACT}" srcset="{ART}/{name}-phone.svg">
   <img src="{ART}/{name}-wide.svg" width="100%" alt="{escape(alt)}">
 </picture>"""
@@ -325,7 +331,7 @@ def files():
     button = f'<p align="center">\n<a href="{DMG_URL}">{dmg}</a>\n</p>'
     command = "```sh\nbrew install absolutemode/tap/whytap\n```"
     header = disclosure("setup", "Setup by feature", f"{len(TOOLS)} guides")
-    details = f'<details>\n{header}\n\n{picture("setup-steps", caption)}\n\n</details>'
+    details = f'<details>\n{header}\n\n{picture("setup-steps", caption, target_dark=True)}\n\n</details>'
     block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command,
                          picture("start", alt), details, help_link()))
     yield path, text[:start] + block + text[end:]

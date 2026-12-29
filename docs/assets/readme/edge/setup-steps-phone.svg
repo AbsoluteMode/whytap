@@ -1,78 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="315" height="614" viewBox="0 0 315 614">
+<svg xmlns="http://www.w3.org/2000/svg" width="315" height="614" viewBox="0 0 315 614" id="dark">
 
 <style>
-  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-  .paper {fill:#faf9fc;stroke:#e0dfe8}
-  .plate {fill:#faf9fc}
-  .ink {stroke:#413660;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;fill:none}
-  .foil {stroke:#7254b5}
-  .wash {fill:#eee9fa}
-  .tint {fill:#7c62bf}
-  .label {fill:#413660;font-weight:500}
-  .title {fill:#1f2328;font-weight:600;letter-spacing:-.45px}
-  .body {fill:#535e6d;letter-spacing:-.1px}
-  .strong {fill:#302749;font-weight:600}
-  .thread {stroke:#937fc1}
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+       --bg:#faf9fc;--line:#e0dfe8;--ink:#413660;--accent:#7152b6;--wash:#eee9fa;
+       --title:#1f2328;--body:#555e6d}
   @media (prefers-color-scheme:dark) {
-    .paper {fill:#161720;stroke:#2b2d3e}
-    .plate {fill:#161720}
-    .ink {stroke:#e5dffa}
-    .foil {stroke:#b7a2fb}
-    .wash {fill:#2b2945}
-    .tint {fill:#a890f2}
-    .label {fill:#f0eaff}
-    .title {fill:#f0f4f8}
-    .body {fill:#b5bfcd}
-    .strong {fill:#e4ddf9}
-    .thread {stroke:#9886c7}
+    svg {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}
   }
+  .ink {stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .violet {stroke:var(--accent)}
+  .wash {fill:var(--wash)}
+  .paper {fill:var(--bg)}
+  .title {fill:var(--title);font-weight:600;letter-spacing:-.35px}
+  .note {fill:var(--body);letter-spacing:-.1px}
 </style>
-<defs>
-  <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
-    <circle cx="1" cy="1" r=".57" class="tint" opacity=".35"/>
-  </pattern>
-  <pattern id="hatch" width="2.4" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(29)">
-    <path class="foil" stroke-width=".67" d="M.3 0V3"/>
-  </pattern>
-  <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
-  <mask id="mist"><ellipse cx="0" cy="0" rx="119" ry="62" fill="url(#fade)"/></mask>
-  <g id="sky" mask="url(#mist)">
-    <ellipse cx="0" cy="0" rx="118" ry="61" class="tint" opacity=".13"/>
-    <rect fill="url(#dots)" x="-119" y="-62" width="238" height="124"/>
-  </g>
-</defs>
-<rect class="paper" x=".5" y=".5" width="314" height="613" rx="14"/>
+<style>svg:target {--bg:#161720;--line:#2b2d3e;--ink:#e5dffa;--accent:#b7a2fb;--wash:#2b2945;
+         --title:#f0f4f8;--body:#b5bfcd}</style>
+<rect class="paper" x=".5" y=".5" width="314" height="613" stroke="var(--line)" rx="14"/>
 <style>
-  .example {fill:#38304f}
-  .quote {fill:#6746a0;font-family:Georgia,'Times New Roman',serif;font-style:italic}
-  @media (prefers-color-scheme:dark) {
-    .example {fill:#e5dff4}
-    .quote {fill:#c6afff}
-  }
+  .example, .strong {fill:var(--ink)}
+  .strong {font-weight:600}
+  .quote {fill:var(--accent);font-family:Georgia,'Times New Roman',serif;font-style:italic}
+  .thread {stroke:var(--accent)}
 </style>
 <text x="20" y="32" text-anchor="start" font-size="17" class="title">Drop</text>
 <text x="20" y="56" text-anchor="start" font-size="14" class="example">Dictate a full page of notes, reply to</text>
 <text x="20" y="76" text-anchor="start" font-size="14" class="example">a teammate, or prompt your agent.</text>
 <text x="20" y="100" text-anchor="start" font-size="14" class="quote">“Can you review this before lunch?”</text>
-<text x="20" y="131" text-anchor="start" font-size="13.5" class="body">Pick a language. Use a speech API key</text>
-<text x="20" y="150" text-anchor="start" font-size="13.5" class="body">or dictate offline on Apple Silicon</text>
-<text x="20" y="169" text-anchor="start" font-size="13.5" class="body">with <tspan class="strong">On this Mac</tspan>.</text>
-<text x="20" y="188" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Keyboard control</tspan> and <tspan class="strong">Microphone</tspan>.</text>
+<text x="20" y="131" text-anchor="start" font-size="13.5" class="note">Pick a language. Use a speech API key</text>
+<text x="20" y="150" text-anchor="start" font-size="13.5" class="note">or dictate offline on Apple Silicon</text>
+<text x="20" y="169" text-anchor="start" font-size="13.5" class="note">with <tspan class="strong">On this Mac</tspan>.</text>
+<text x="20" y="188" text-anchor="start" font-size="13.5" class="note">Allow <tspan class="strong">Keyboard control</tspan> and <tspan class="strong">Microphone</tspan>.</text>
 <path class="thread" opacity=".3" d="M20 211H295"/>
 <text x="20" y="243" text-anchor="start" font-size="17" class="title">Meeting Notes</text>
 <text x="20" y="267" text-anchor="start" font-size="14" class="example">After a call, see what you agreed on</text>
 <text x="20" y="287" text-anchor="start" font-size="14" class="example">and who’s taking the next step.</text>
 <text x="20" y="311" text-anchor="start" font-size="14" class="quote">“Maya will send the quote by Friday.”</text>
-<text x="20" y="342" text-anchor="start" font-size="13.5" class="body">Choose a speech model for the transcript.</text>
-<text x="20" y="361" text-anchor="start" font-size="13.5" class="body">Add a text model for the recap.</text>
-<text x="20" y="380" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Microphone</tspan> and <tspan class="strong">System audio</tspan>.</text>
+<text x="20" y="342" text-anchor="start" font-size="13.5" class="note">Choose a speech model for the transcript.</text>
+<text x="20" y="361" text-anchor="start" font-size="13.5" class="note">Add a text model for the recap.</text>
+<text x="20" y="380" text-anchor="start" font-size="13.5" class="note">Allow <tspan class="strong">Microphone</tspan> and <tspan class="strong">System audio</tspan>.</text>
 <path class="thread" opacity=".3" d="M20 403H295"/>
 <text x="20" y="435" text-anchor="start" font-size="17" class="title">Agent</text>
 <text x="20" y="459" text-anchor="start" font-size="14" class="example">Find last month’s invoice on your Mac</text>
 <text x="20" y="479" text-anchor="start" font-size="14" class="example">or ask a quick question during a call.</text>
 <text x="20" y="503" text-anchor="start" font-size="14" class="quote">“How do I ask for more time politely?”</text>
-<text x="20" y="534" text-anchor="start" font-size="13.5" class="body">Choose a model that can use tools.</text>
-<text x="20" y="553" text-anchor="start" font-size="13.5" class="body">Allow <tspan class="strong">Keyboard control</tspan> for the shortcut.</text>
-<text x="20" y="572" text-anchor="start" font-size="13.5" class="body">For voice, add a speech model</text>
-<text x="20" y="591" text-anchor="start" font-size="13.5" class="body">and allow <tspan class="strong">Microphone</tspan>.</text>
+<text x="20" y="534" text-anchor="start" font-size="13.5" class="note">Choose a model that can use tools.</text>
+<text x="20" y="553" text-anchor="start" font-size="13.5" class="note">Allow <tspan class="strong">Keyboard control</tspan> for the shortcut.</text>
+<text x="20" y="572" text-anchor="start" font-size="13.5" class="note">For voice, add a speech model</text>
+<text x="20" y="591" text-anchor="start" font-size="13.5" class="note">and allow <tspan class="strong">Microphone</tspan>.</text>
 </svg>

@@ -25,6 +25,11 @@ available only for a confirmed Russian «и» or «или».
   `CommaReview`. It can use a score of 0.77 after two words on the right,
   or 0.56 with a personal pronoun or finite verb, subject to the checks above.
   For repeated «и», 0.62 can support a pair after another word arrives.
+- A subject can follow both verbs in «Играли и смеялись маленькие дети».
+  Require evidence of an earlier actor before using this inverted phrase
+  as a second clause. Words governed by a preposition and durations such as
+  «долгие годы» are unreliable actors. In «возьми или чай, или кофе», the
+  governing verb can precede the first «или».
 - In «Я открыл дверь, и тут же зазвонил телефон», the subject arrives
   five spaces after «дверь». That position can use the existing word roles
   alone. No extension of the model input, wait budget or Return path.

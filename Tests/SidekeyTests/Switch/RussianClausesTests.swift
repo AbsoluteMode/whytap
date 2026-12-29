@@ -9,6 +9,8 @@ final class RussianClausesTests: XCTestCase {
         "пришёл": 134, "ушёл": 134, "позвал": 130, "пришло": 518, "сообщение": 513, "ушла": 262,
         "поторопись": 2048, "опоздаешь": 22, "напиши": 2048, "позвони": 2048, "молоко": 513,
         "покупает": 34, "продаёт": 34, "изделия": 1601, "открылись": 70, "окна": 577,
+        "играли": 66, "смеялись": 70, "годы": 193, "дети": 1217, "началась": 262, "гроза": 1281,
+        "территории": 321, "возникали": 70, "гибли": 70, "города": 577, "выбрала": 258,
         "знаю": 10, "работал": 134, "спал": 134, "днём": 4096, "ночью": 4096,
     ])
 
@@ -30,6 +32,24 @@ final class RussianClausesTests: XCTestCase {
         ] {
             XCTAssertEqual(gaps(text), [], text)
         }
+    }
+
+    func testInvertedSubjectCanBelongToBothPredicates() {
+        for text in [
+            "Играли и смеялись маленькие дети", "Долгие годы играли и смеялись наши дети",
+            "Рядом на территории края возникали и гибли древние города",
+        ] {
+            XCTAssertTrue(gaps(text).isEmpty, text)
+        }
+        XCTAssertEqual(gaps("Он ушёл и смеялись маленькие дети"), [4])
+        XCTAssertEqual(gaps("Я открыл дверь и началась сильная гроза"), [4])
+    }
+
+    func testRepeatedAlternativesAfterTheGoverningVerb() {
+        XCTAssertEqual(gaps("Она выбрала или чай или кофе"), [2])
+        XCTAssertEqual(gaps("Я куплю или хлеб или молоко"), [2])
+        XCTAssertEqual(gaps("Мы купим или хлеб или молоко"), [2])
+        XCTAssertTrue(gaps("Я купил хлеб или молоко").isEmpty)
     }
 
     func testSharedConditionAndSettingSurviveHighScoresAndAnEarlierComma() {

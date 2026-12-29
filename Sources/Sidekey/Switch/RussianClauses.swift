@@ -43,6 +43,17 @@ struct RussianClauses {
         return v.isDisjoint(with: .genders) || !v.intersection(.genders).isDisjoint(with: n)
     }
 
+    // The role table omits forms with multiple readings (e.g. «мы
+    // опоздаем»). Use endings only next to a first-person pronoun.
+    private func firstPerson(_ subject: String, _ verb: String) -> Bool {
+        guard role(verb).isEmpty else { return false }
+        switch subject {
+        case "мы": return ["ем", "ём", "им"].contains(where: verb.hasSuffix)
+        case "я": return verb.hasSuffix("у") || verb.hasSuffix("ю")
+        default: return false
+        }
+    }
+
     private func modifier(_ s: String) -> Bool {
         role(s).contains(.adverb) || ["не", "уже", "снова", "ещё", "еще", "тут", "же", "даже", "вдруг"].contains(s)
     }
@@ -135,9 +146,7 @@ struct RussianClauses {
             // Wait for a predicate even in «или мы …». Some first-person
             // forms are ambiguous and absent from the role dictionary.
             let simple = after.dropFirst().dropLast().allSatisfy(modifier)
-            let inferred = simple && role(end).isEmpty && after.count >= 2
-                && ((start == "мы" && ["ем", "ём", "им"].contains(where: end.hasSuffix))
-                    || (start == "я" && (end.hasSuffix("у") || end.hasSuffix("ю"))))
+            let inferred = simple && after.count >= 2 && firstPerson(start, end)
             if alternative, (event || inferred), !after.contains(where: Self.prepositions.contains) { return [gap] }
             if personal && agrees(start, end) && simple { return [gap] }
         }
@@ -152,7 +161,17 @@ struct RussianClauses {
            before.suffix(3).contains(where: Self.prepositions.contains),
            !before.suffix(2).contains(where: { role($0).contains(.verb) }),
            !role(start).contains(.notObject) && !role(end).contains(.intransitive) { return [] }
-        let actor = before[..<verb].last { agrees($0, t[verb]) }
+        let actor = before[..<verb].indices.last { i in
+            // A prepositional phrase or a duration may contain an
+            // ambiguous noun, e.g. «на территории» or «долгие годы».
+            guard agrees(t[i], t[verb]) else { return false }
+            if i > 0 && Self.prepositions.contains(t[i - 1]) { return false }
+            if i > 0, ["годы", "дни", "часы", "недели", "месяцы", "время"].contains(t[i]),
+               ["долгие", "долгое", "целые", "многие", "последние", "всё", "все"].contains(t[i - 1]) {
+                return false
+            }
+            return true
+        }.map { t[$0] }
         let inverse = before[(verb + 1)...].first { agrees($0, t[verb]) && role($0).contains(.subject) }
         return rightClause(after, left: actor ?? inverse) ? [gap] : []
     }
@@ -162,7 +181,15 @@ struct RussianClauses {
         let a = t[first + 1], b = t[second + 1]
         if a == b && Self.prepositions.contains(a) && t.count > second + 2 { return true }
         if t[second] == "или" {
-            return (first == 0 && t.count < 12) || (b == "же" && t.count > second + 2)
+            if first == 0 { return t.count < 12 }
+            // A verb governing both alternatives is outside the pair,
+            // e.g. «возьми или чай, или кофе».
+            if b == "же" && t.count > second + 2 { return true }
+            let i = first - 1
+            if !role(t[i]).isDisjoint(with: [.verb, .imperative]) { return true }
+            guard i > 0 else { return false }
+            return firstPerson(t[i - 1], t[i])
+                || (Self.objects.contains(t[i]) && role(t[i - 1]).contains(.imperative))
         }
         if second == first + 2 {
             if ["днём ночью", "днем ночью", "стар млад", "так сяк", "так этак", "смех грех", "туда сюда",
@@ -176,7 +203,18 @@ struct RussianClauses {
             if first == 0 || Self.timeOrPlace.contains(t[first - 1]),
                role(a).contains(.subject), role(b).contains(.subject) { return true }
         }
+        // Two occurrences need not be a pair. A clause can begin
+        // with «и» and contain another conjunction of its own.
+        if Self.prepositions.contains(a) && Self.prepositions.contains(b) { return false }
+        if first > 0, t[..<first].contains(where: Self.subordinate.contains),
+           !role(t[first - 1]).contains(.verb), b == "это" || Self.pronouns.contains(b) { return false }
         return signal >= 0.62 && t.count > second + 2
+    }
+
+    private func describesNoun(_ word: String) -> Bool {
+        if ["все", "мой", "моя", "моё", "мои", "твой", "твоя", "твои", "наш", "наша",
+            "наши", "ваш", "ваша", "ваши", "этот", "эта", "эти", "их"].contains(word) { return true }
+        return ["ый", "ий", "ой", "ая", "яя", "ое", "ее", "ые", "ие"].contains(where: word.hasSuffix)
     }
 
     private func rightClause(_ part: ArraySlice<String>, left: String?) -> Bool {
@@ -196,9 +234,13 @@ struct RussianClauses {
                 return agrees(v, terms[1]) && (role(v).contains(.notObject) || role(terms[1]).contains(.intransitive))
             }
             if role(terms[1]).contains(.subject), agrees(terms[1], v), !Self.prepositions.contains(start),
-               role(start).isDisjoint(with: [.verb, .subject]), !start.hasSuffix("ть"), !start.hasSuffix("ться"),
+               role(start).isDisjoint(with: [.verb, .subject, .shortAdjective]),
+               describesNoun(start),
                role(terms[1]).contains(.notObject) || role(v).contains(.intransitive) { return true }
-            if role(start).isSuperset(of: [.verb, .intransitive]), role(v).contains(.subject), agrees(v, start),
+            // In «играли и смеялись маленькие дети» the final noun
+            // belongs to both verbs. Require a separate actor on the left.
+            if left != nil, role(start).isSuperset(of: [.verb, .intransitive]),
+               role(v).contains(.subject), agrees(v, start),
                !Self.prepositions.contains(terms[1]) && !role(terms[1]).contains(.verb) { return true }
             return false
         }

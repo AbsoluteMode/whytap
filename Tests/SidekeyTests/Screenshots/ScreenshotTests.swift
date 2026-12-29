@@ -421,14 +421,14 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(buttons.contains { $0.title == "Redact" && $0.state == .on && $0.image == nil })
         XCTAssertTrue(buttons.contains { $0.toolTip?.hasPrefix("Download to Downloads") == true && $0.title.isEmpty && $0.image != nil })
         XCTAssertFalse(buttons.contains { $0.toolTip == "More tools" })
-        XCTAssertEqual(buttons.count, 17, "Thirteen tools/actions including Scroll plus four inline arrow assignment controls")
-        for removed in ["Select & crop", "Highlighter", "Spotlight", "Pin above windows", "Output size", "Share"] {
+        XCTAssertEqual(buttons.count, 18, "Fourteen tools/actions plus four inline arrow assignment controls")
+        for removed in ["Select & crop", "Highlighter", "Spotlight", "Output size", "Share"] {
             XCTAssertFalse(buttons.contains { $0.toolTip?.hasPrefix(removed) == true }, removed)
         }
         for tool in [ScreenshotTool.arrow, .rectangle, .pen, .text, .blur, .counter] {
             XCTAssertTrue(buttons.contains { $0.identifier?.rawValue == tool.rawValue })
         }
-        for label in ["Copy text", "Undo", "Redo", "Cancel capture"] {
+        for label in ["Copy text", "Undo", "Redo", "Pin", "Cancel capture"] {
             XCTAssertTrue(buttons.contains { $0.toolTip?.hasPrefix(label) == true }, label)
         }
         let arrow = try XCTUnwrap(buttons.first { $0.identifier?.rawValue == "arrow" })

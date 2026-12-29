@@ -555,7 +555,7 @@ an existing arrow assignment onto another pair to replace only the destination;
 the source stays available. Click anywhere in a pair to choose any tool/command from its
 native menu or reset that direction. Changes save immediately and preserve the
 screenshot. The physical arrow keys execute the assigned functions. Shift-arrows move the crop 10 points; Option-arrows resize it. Assign
-Move crop in an arrow menu for 1-point movement. Copy text is also available in
+Move crop in an arrow menu for 1-point movement. Pin and Copy text are also available in
 the menu. An arrow previously assigned to Share uses its default action again.
 Other assignments stay in place. Screenshot temporarily releases
 Agent Useful Links hotkeys so it owns arrows first. A bare arrow assigned to

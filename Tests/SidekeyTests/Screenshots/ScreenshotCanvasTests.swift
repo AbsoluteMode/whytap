@@ -10,7 +10,7 @@ final class ScreenshotCanvasTests: XCTestCase {
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let canvas = ScreenshotCanvas(image: try XCTUnwrap(context.makeImage()), size: CGSize(width: 500, height: 200)) {
             var bindings = ScreenshotArrowBindings.defaults
-            bindings[.up] = .copy; bindings[.down] = .copyText; bindings[.left] = .download
+            bindings[.up] = .copy; bindings[.down] = .copyText; bindings[.left] = .download; bindings[.right] = .pin
             return bindings
         }
         let panel = ScreenshotCapturePanel(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: canvas.bounds.size),
@@ -35,7 +35,7 @@ final class ScreenshotCanvasTests: XCTestCase {
             }
             let enter = try key(36, "\r")
             let shortcuts = try [enter, key(76, "\u{3}", .numericPad), key(8, "c", .command), key(1, "s", .command),
-                                 key(126, "\u{f700}"), key(125, "\u{f701}"), key(123, "\u{f702}")]
+                                 key(126, "\u{f700}"), key(125, "\u{f701}"), key(123, "\u{f702}"), key(124, "\u{f703}")]
             var commands: [ScreenshotCommand] = []
             canvas.onCommand = { commands.append($0) }
             XCTAssertFalse(canvas.canExportSelection)

@@ -185,10 +185,12 @@ enum ScreenshotRenderer {
         }
     }
 
-    static func image(source: CGImage, size: CGSize, annotations: [ScreenshotAnnotation], crop: CGRect) throws -> CGImage {
+    static func image(source: CGImage, size: CGSize, annotations: [ScreenshotAnnotation], crop: CGRect,
+                      independentStorage: Bool = false) throws -> CGImage {
         let pixelRect = ScreenshotGeometry.pixelRect(crop, size: size, pixels: CGSize(width: source.width, height: source.height))
         guard !pixelRect.isNull, !pixelRect.isEmpty, let cropped = source.cropping(to: pixelRect) else { throw ScreenshotImageError.emptySelection }
-        guard !annotations.isEmpty else { return cropped }
+        // A pinned crop can outlive the editor. CGImage.cropping shares the original backing.
+        guard independentStorage || !annotations.isEmpty else { return cropped }
         guard let context = CGContext(data: nil, width: cropped.width, height: cropped.height, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw ScreenshotImageError.rendering }

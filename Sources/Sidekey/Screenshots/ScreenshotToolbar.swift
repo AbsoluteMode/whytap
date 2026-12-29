@@ -69,6 +69,13 @@ final class ScreenshotToolbar: NSView {
         redoButton = makeButton(symbol: "arrow.uturn.forward", help: "Redo · ⇧⌘Z — restore the last undone edit", action: #selector(redo(_:)))
         undoButton.dragAction = .undo; redoButton.dragAction = .redo
         controls += [undoButton, redoButton, separator()]
+        let pin = makeButton(symbol: ScreenshotEditorAction.pin.symbol, title: ScreenshotEditorAction.pin.title,
+                             help: "Pin — keep this selection above other windows and close the editor",
+                             action: #selector(command(_:)))
+        pin.identifier = NSUserInterfaceItemIdentifier("command.pin")
+        pin.dragAction = .pin
+        commands[.pin] = pin
+        controls.append(pin)
         let download = makeButton(symbol: "arrow.down.to.line", help: "Download to Downloads · ⌘S — save a PNG and keep editing", action: #selector(command(_:)))
         download.dragAction = .download
         commands[.download] = download; controls.append(download)

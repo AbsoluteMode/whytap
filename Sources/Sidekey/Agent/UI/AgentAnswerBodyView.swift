@@ -9,7 +9,6 @@ import SwiftUI
 @MainActor
 struct AgentAnswerBodyView: View {
     @Environment(\.islandEdgeStyle) private var edge
-    @Environment(\.reservesAnswerClose) private var reservesClose
     /// Max width the inner pills hug before truncating / wrapping. Pill 1
     /// caps the request at this width; the value tracks the
     /// historical response-panel content width (336pt) so the pills keep
@@ -30,9 +29,14 @@ struct AgentAnswerBodyView: View {
     /// (compactWidth > 336). Defaults to the legacy 336 for any other host.
     var contentMaxWidth: CGFloat = AgentAnswerBodyView.panelWidth
     let contentMaxHeight: CGFloat
+    /// Tells a stack of answers how much room this one asks for.
+    var onExtent: (AnswerExtent) -> Void = { _ in }
     @State private var shotHeight: CGFloat = 0
     @State private var headerHeight: CGFloat = 0
+    @State private var stepsHeight: CGFloat = 0
     @State private var blocksHeight: CGFloat = 0
+    @State private var textHeight: CGFloat = 0
+    @State private var errorHeight: CGFloat = 0
 
     var body: some View {
         let blocks = displayBlocks
@@ -42,9 +46,24 @@ struct AgentAnswerBodyView: View {
             // two different corner radii and an extra strip below the message.
             StateErrorView(block: failure, maxHeight: contentMaxHeight)
                 .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { errorHeight = $0 }
+                .onChange(of: errorHeight, initial: true) { onExtent(AnswerExtent(full: $1, brief: $1)) }
         } else {
             answerStack(blocks)
+                .onChange(of: extent(hasBlocks: !blocks.isEmpty), initial: true) { onExtent($1) }
         }
+    }
+
+    private var showsText: Bool {
+        store.displayedPermission == nil && store.status != .failed && !store.streamingText.isEmpty
+    }
+
+    private func extent(hasBlocks: Bool) -> AnswerExtent {
+        AnswerExtent(header: hasHeader ? headerHeight : 0,
+                     steps: store.displayedPermission == nil && !store.taskSteps.isEmpty ? stepsHeight : 0,
+                     text: showsText ? textHeight + 2 * ToolLabelPill.verticalPadding : 0,
+                     shot: shotHeight, blocks: hasBlocks ? blocksHeight : 0,
+                     padding: Self.topPadding + Self.bottomPadding, spacing: Self.pillSpacing)
     }
 
     private func answerStack(_ blocks: [UIBlock]) -> some View {
@@ -54,18 +73,20 @@ struct AgentAnswerBodyView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             }
-            if store.displayedPermission == nil, store.status != .failed, !store.streamingText.isEmpty {
+            if showsText {
                 ToolLabelPill(
                     text: store.streamingText,
                     isCompleted: store.streamCompleted,
-                    maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty)
+                    maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty),
+                    answerBodyHeight: $textHeight
                 )
             }
             if store.displayedPermission == nil, store.streamCompleted, store.status != .failed,
                let id = store.answerTurnID, let workspace = AgentWorkspace.installed,
                workspace.preview(for: id) != nil {
                 AgentShotCard(workspace: workspace, turn: id, width: contentMaxWidth,
-                              maxHeight: min(220, max(80, contentMaxHeight * (blocks.isEmpty ? 0.46 : 0.36))))
+                              maxHeight: min(220, max(AnswerExtent.briefShot,
+                                                      contentMaxHeight * (blocks.isEmpty ? 0.46 : 0.36))))
                     .id(id)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shotHeight = $0 }
                     .onDisappear { shotHeight = 0 }
@@ -75,7 +96,7 @@ struct AgentAnswerBodyView: View {
                 // of text in a shared slot. Keep the actions scrollable.
                 if shotHeight > 0, contentMaxHeight < 380 {
                     ScrollView(.vertical) { renderedBlocks(blocks) }
-                        .frame(height: floor(contentMaxHeight * 0.23))
+                        .frame(height: floor(contentMaxHeight * AnswerExtent.sharedBlocks))
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
                 } else {
                     renderedBlocks(blocks)
@@ -84,7 +105,6 @@ struct AgentAnswerBodyView: View {
                 }
             }
         }
-        .padding(.trailing, reservesClose && !shouldShowChatTitlePill ? 28 : 0)
         .padding(.top, Self.topPadding)
         .padding(.bottom, Self.bottomPadding)
         .background {
@@ -135,7 +155,9 @@ struct AgentAnswerBodyView: View {
                 // Leave room for the question and the beginning of the reply
                 // even when both cards have a long plan.
                 AgentTaskStepsView(steps: store.taskSteps, isCompleted: store.streamCompleted,
-                                   maximumHeight: max(44, contentMaxHeight - (store.streamingText.isEmpty ? 86 : 148)))
+                                   maximumHeight: max(AnswerExtent.briefSteps,
+                                                      contentMaxHeight - (store.streamingText.isEmpty ? 86 : 148)))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stepsHeight = $0 }
             }
         }
     }
@@ -207,7 +229,6 @@ struct AgentAnswerBodyView: View {
 
 /// A speaker label with the submitted request.
 private struct ChatTitlePill: View {
-    @Environment(\.reservesAnswerClose) private var reservesClose
     @Environment(\.islandEdgeStyle) private var edge
     let text: String
     let request: String?
@@ -250,7 +271,6 @@ private struct ChatTitlePill: View {
         // Padding shrunk alongside the font (Subtask A): 12/8 → 9/4 so
         // the capsule's intrinsic envelope tracks the smaller glyphs
         // and the whole chip lands in the ~21pt-tall neighbourhood.
-        .padding(.trailing, reservesClose ? 24 : 0)
         .padding(.horizontal, edge ? 12 : 9)
         .padding(.vertical, edge ? 7 : 4)
         // Hug short titles, but CAP at the panel width so a long title
@@ -286,8 +306,9 @@ private struct ToolLabelPill: View {
     /// to the full cap even for a one-line answer (the legacy NSPanel host
     /// used to clamp this from outside; the island host does not). Sizing
     /// the frame to the measured content keeps the capsule as small as the
-    /// answer until the cap kicks in.
-    @State private var answerBodyHeight: CGFloat = 0
+    /// answer until the cap kicks in. The card uses the same number to ask
+    /// for more room.
+    @Binding var answerBodyHeight: CGFloat
     @Environment(\.islandAnswerHitBridge) private var answerHitBridge
     @Environment(\.hasLiveAnswerRegion) private var hasLiveAnswerRegion
 

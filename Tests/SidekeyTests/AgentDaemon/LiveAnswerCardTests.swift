@@ -263,26 +263,59 @@ final class LiveAnswerCardTests: XCTestCase {
         XCTAssertFalse(context.references.contains("Question"))
         XCTAssertTrue(context.references.contains("visible=false"))
         XCTAssertTrue(LiveCardContext(store.liveCards, session: "different").references.isEmpty)
-        func terminal(_ ids: Any) -> NativeAgentToolCall {
-            .init(id: "test", name: "text_user", arguments: ["text": "Reply", "close_cards": ids])
+        func entry(_ id: String, _ needed: Any = false) -> [String: Any] { ["id": id, "still_needed": needed] }
+        func terminal(_ review: Any) -> NativeAgentToolCall {
+            .init(id: "test", name: "text_user", arguments: ["text": "Reply", "visible_cards": review])
         }
-        let bad: [Any] = [[last.id], [first.id, "unknown"], [first.id, first.id], [first.id, last.id], first.id, 10]
+        let bad: [Any] = [[entry(last.id)], [entry(first.id), entry("unknown")], [entry(first.id), entry(first.id, true)],
+                          [entry(first.id, "no")], [["id": first.id]], [first.id], first.id, 10]
         for value in bad {
             var calls = [terminal(value)]
             XCTAssertTrue(context.extract(from: &calls).isEmpty)
             XCTAssertEqual(calls[0].arguments as? [String: String], ["text": "Reply"])
         }
-        let click = NativeAgentToolCall(id: "other", name: "left_click", arguments: ["close_cards": [first.id]])
-        var mixed = [terminal([first.id]), click]
+        let click = NativeAgentToolCall(id: "other", name: "left_click", arguments: ["visible_cards": [entry(first.id)]])
+        var mixed = [terminal([entry(first.id)]), click]
         XCTAssertTrue(context.extract(from: &mixed).isEmpty)
-        XCTAssertNotNil(mixed[1].arguments["close_cards"])
+        XCTAssertNotNil(mixed[1].arguments["visible_cards"])
         last.noteInteraction()
-        var both = [terminal([first.id, last.id])]
-        XCTAssertTrue(context.extract(from: &both).isEmpty, "Visibility is frozen at request time")
-        both = [terminal([first.id, last.id])]
+        var both = [terminal([entry(first.id), entry(last.id)])]
+        XCTAssertEqual(context.extract(from: &both), [first.id: false], "Visibility is frozen at request time")
+        both = [terminal([entry(first.id, true), entry(last.id)])]
         let shown = LiveCardContext(store.liveCards, session: "a")
-        XCTAssertEqual(shown.extract(from: &both), [first.id, last.id])
+        XCTAssertEqual(shown.extract(from: &both), [first.id: true, last.id: false])
         XCTAssertEqual(LiveMacCommand.normalize(both[0]).name, NativeAgentFinalAnswer.toolName)
+    }
+
+    // WHY: .project-docs/decisions/2026-12-29-agent-reviews-visible-answers.md
+    func testTheAgentDecidesWhichEarlierAnswerStaysBesideItsReply() async throws {
+        let store = AskResponseStore()
+        // Plain text normally gives way. A decision keeps it for one reply,
+        // from the first word of that reply.
+        let car = try await answer("Машиной около 14 часов.", in: store)
+        car.stillNeeded = true
+        store.reset(keepingLiveCards: true)
+        await store.consume(AsyncStream { stream in
+            stream.yield(.finalAnswer(text: "Поездом 9 часов."))
+            stream.finish()
+        })
+        XCTAssertEqual(store.visibleLiveCards.map(\.id), [car.id])
+        let train = try await answer("Поездом 9 часов.", in: store)
+        XCTAssertEqual(store.liveCards.map(\.id), [car.id, train.id])
+        // The older card can be the useful one.
+        train.stillNeeded = false
+        let price = try await answer("Бензин около 9 000 ₽.", in: store, closing: [train.id])
+        XCTAssertEqual(store.liveCards.map(\.id), [car.id, price.id])
+        // Without a decision the usual rule returns: text gives way.
+        car.stillNeeded = nil
+        let next = try await answer("Напоминание готово.", in: store)
+        XCTAssertEqual(store.liveCards.map(\.id), [next.id])
+        // Even links and an opened card leave once they are no longer needed.
+        let links = try await answer("Вот ссылки.", in: store, links: true)
+        links.noteInteraction()
+        links.stillNeeded = false
+        let last = try await answer("Другая тема.", in: store, closing: [links.id])
+        XCTAssertEqual(store.liveCards.map(\.id), [last.id])
     }
 
     func testClosingTheLastResultLeavesOnlyTheNewOneAndOldIdsCannotCloseNewResults() async throws {
@@ -416,8 +449,9 @@ final class LiveAnswerCardTests: XCTestCase {
             .environment(\.colorScheme, .dark)
             .environment(\.islandAnswerHitBridge, bridge)
             .transaction { $0.disablesAnimations = true }
-        let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 292, height: 440),
+        let room = IslandFrameLayout.answerCloseReach
+        let host = NSHostingView(rootView: view.padding(.trailing, room))
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 292 + room, height: 440),
                               styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = host
@@ -449,8 +483,18 @@ final class LiveAnswerCardTests: XCTestCase {
             region.setHovered(true)
             try await settle()
             let target = try XCTUnwrap(frame(card))
-            XCTAssertTrue(area.contains(target))
+            XCTAssertFalse(area.intersects(target), "The × stands outside the card")
+            XCTAssertEqual(target.minX - area.maxX, AnswerCloseGeometry.gap, accuracy: 0.5)
+            XCTAssertEqual(target.maxY, area.maxY, accuracy: 0.5)
             XCTAssertGreaterThanOrEqual(target.width, 22)
+            // The card reports an exit while the pointer is still on its way.
+            XCTAssertNil(bridge.routeAnswerClose(at: CGPoint(x: area.maxX + 3, y: target.minY - 40), in: window))
+            region.setHovered(false)
+            try await settle()
+            XCTAssertEqual(frame(card), target, "The × must wait for the pointer")
+            XCTAssertEqual(bridge.routeAnswerClose(at: CGPoint(x: target.midX, y: target.midY), in: window), target)
+            XCTAssertNil(bridge.routeAnswerClose(at: CGPoint(x: target.minX + 1, y: target.minY + 1), in: window),
+                         "Clicks beside the circle reach the app underneath")
             XCTAssertNil(frame(card === top ? bottom : top))
             if card === bottom, let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {
                 let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -463,11 +507,12 @@ final class LiveAnswerCardTests: XCTestCase {
             XCTAssertEqual(bridge.pressedID, .init(agentControl: card.content.closeButtonID))
             bridge.mouseUp(at: .zero, in: window, allowed: false, allowsAnswer: true)
             XCTAssertTrue(store.visibleLiveCards.contains { $0 === card })
-            region.setHovered(false)
+            XCTAssertNil(bridge.routeAnswerClose(at: CGPoint(x: area.maxX + 200, y: area.midY), in: window))
             try await settle()
             XCTAssertNil(frame(card))
             region.setHovered(true)
             try await settle()
+            bridge.clearAnswerClose()
             XCTAssertEqual(frame(card), target, "Revealing the control must not reflow the question")
             XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: false, allowsAnswer: true))
             bridge.mouseUp(at: point, in: window, allowed: false, allowsAnswer: true)
@@ -588,5 +633,107 @@ final class LiveAnswerCardTests: XCTestCase {
         }
         XCTAssertTrue(first.interacted)
         XCTAssertEqual(store.currentLiveCard?.interacted, false)
+    }
+
+    func testAnOpenedAnswerTakesOnlyTheRoomItNeedsAndTheTotalNeverChanges() {
+        let room: CGFloat = 448
+        let long = AnswerExtent(full: 700, brief: 120)
+        let medium = AnswerExtent(full: 300, brief: 110)
+        let short = AnswerExtent(full: 90, brief: 80)
+        func shown(_ own: AnswerExtent, _ other: AnswerExtent, _ focus: AnswerRoom.Focus) -> CGFloat {
+            min(own.full, AnswerRoom.limit(in: room, own: own, other: other, focus: focus))
+        }
+        for (own, other) in [(long, long), (long, medium), (medium, long), (medium, medium), (long, short), (short, long)] {
+            let split = shown(own, other, .none)
+            let open = shown(own, other, .own)
+            XCTAssertGreaterThanOrEqual(open, split)
+            XCTAssertEqual(split + shown(other, own, .none), room, accuracy: 0.01)
+            XCTAssertEqual(open + shown(other, own, .other), room, accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(shown(other, own, .other), min(other.full, other.brief))
+        }
+        XCTAssertEqual(shown(long, long, .none), 224)
+        XCTAssertEqual(shown(long, long, .own), 328)
+        XCTAssertEqual(shown(medium, long, .own), 300, "A whole answer needs no more room")
+        XCTAssertEqual(AnswerRoom.limit(in: room, own: long, other: .unknown, focus: .own), 224)
+        // The size a card is given must not lower the least it asks for.
+        func extent(steps: CGFloat, shot: CGFloat) -> AnswerExtent {
+            AnswerExtent(header: 64 + steps, steps: steps, text: 200, shot: shot, blocks: 60, padding: 10, spacing: 6)
+        }
+        XCTAssertEqual(extent(steps: 210, shot: 0).brief, extent(steps: 60, shot: 0).brief)
+        XCTAssertEqual(extent(steps: 60, shot: 180).brief, extent(steps: 60, shot: 90).brief)
+    }
+
+    func testRestingOnASqueezedAnswerOpensItAndLeavingRestoresTheSplit() async throws {
+        let store = AskResponseStore()
+        let line = "Из Питера до Нижнего Новгорода на машине около 1120 км, 13–15 часов с короткими остановками. "
+        let top = try await answer(String(repeating: line, count: 6), in: store,
+                                   request: "Сколько занимает путь от Питера до Нижнего Новгорода на машине? И сколько это стоит?",
+                                   links: true)
+        try await answer(String(repeating: line, count: 7), in: store, request: "А если ехать через Москву?")
+        let bridge = IslandHoverHitBridge()
+        let room = IslandFrameLayout.answerCloseReach
+        for edge in [HorizontalEdge.trailing, .leading] {
+            var heights: [CGFloat] = []
+            let view = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: 292, closeEdge: edge)
+                .environment(\.islandEdgeStyle, true)
+                .environment(\.colorScheme, .dark)
+                .environment(\.islandAnswerHitBridge, bridge)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.append($0) }
+                .padding(.horizontal, room)
+                .frame(height: 480, alignment: .top)
+                .background(Color(white: 0.72))
+                .transaction { $0.disablesAnimations = true }
+            let host = NSHostingView(rootView: view)
+            let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 292 + 2 * room, height: 480),
+                                  styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.close() }
+            func settle(_ steps: Int = 8) async throws {
+                for _ in 0..<steps {
+                    host.layoutSubtreeIfNeeded()
+                    try await Task.sleep(for: .milliseconds(15))
+                }
+            }
+            func render(_ name: String) throws {
+                guard let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] else { return }
+                let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: image)
+                try XCTUnwrap(image.representation(using: .png, properties: [:]))
+                    .write(to: URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("answer-\(name)-\(edge).png"))
+            }
+            func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+                ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { all(type, in: $0) }
+            }
+            try await settle()
+            let surface = try XCTUnwrap(top.surface)
+            func area() -> CGRect { surface.convert(surface.bounds, to: nil) }
+            let split = area()
+            let total = try XCTUnwrap(heights.last)
+            let region = try XCTUnwrap(all(CaseHoverRegion.Target.self, in: host).first {
+                $0.bounds.width > 250 && $0.convert($0.bounds, to: nil).contains(CGPoint(x: split.midX, y: split.midY))
+            })
+            try render("split")
+            // Passing over the card is not a request to open it.
+            region.setHovered(true)
+            try await settle(2)
+            region.setHovered(false)
+            try await settle(14)
+            XCTAssertEqual(area(), split)
+            heights = []
+            region.setHovered(true)
+            try await settle(16)
+            XCTAssertGreaterThan(area().height, split.height + 60)
+            XCTAssertEqual(area().maxY, split.maxY, accuracy: 0.5)
+            XCTAssertTrue(heights.allSatisfy { abs($0 - total) <= 1 }, "\(heights) \(total)")
+            let close = try XCTUnwrap(bridge.targetFrame(.init(agentControl: top.content.closeButtonID), in: window))
+            XCTAssertEqual(edge == .trailing ? close.minX - split.maxX : split.minX - close.maxX,
+                           AnswerCloseGeometry.gap, accuracy: 0.5)
+            try render("open")
+            region.setHovered(false)
+            for _ in 0..<120 where area() != split { try await settle(1) }
+            XCTAssertEqual(area(), split)
+            XCTAssertTrue(heights.allSatisfy { abs($0 - total) <= 1 }, "\(heights) \(total)")
+        }
     }
 }

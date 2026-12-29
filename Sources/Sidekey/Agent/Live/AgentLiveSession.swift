@@ -54,7 +54,7 @@ final class AgentLiveSession: ObservableObject {
         didSet {
             if oldValue != job {
                 macStep = nil
-                closingCards = []
+                review(cards: [:])
             }
         }
     }
@@ -139,7 +139,12 @@ final class AgentLiveSession: ObservableObject {
     private var watchers: Set<AnyCancellable> = []
     fileprivate weak var owner: AgentController?
     fileprivate var cards: [LiveAnswerCard] { owner?.responseStore.liveCards ?? [] }
-    fileprivate(set) var closingCards = Set<String>()
+    private(set) var closingCards = Set<String>()
+    /// One reply's decision about the earlier cards. It ends with that reply.
+    fileprivate func review(cards decisions: [String: Bool]) {
+        closingCards = Set(decisions.filter { !$0.value }.keys)
+        for card in cards { card.stillNeeded = decisions[card.id] }
+    }
     fileprivate var reviewing = false
     var canLaunch: Bool { !active && ports.ready() }
 
@@ -1083,9 +1088,9 @@ struct AgentLiveTurn: Equatable {
         LiveCardContext(current && !typed ? owner?.cards ?? [] : [], session: session)
     }
 
-    @MainActor func closeOnCompletion(_ ids: Set<String>) {
+    @MainActor func reviewCards(_ decisions: [String: Bool]) {
         guard current, !typed, !hasAddition else { return }
-        owner?.closingCards = ids
+        owner?.review(cards: decisions)
     }
 
     @MainActor func enterComputer(app: AgentMacAccess.App, stays: Bool) throws {

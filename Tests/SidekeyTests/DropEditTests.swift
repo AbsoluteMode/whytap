@@ -1744,7 +1744,7 @@ extension DropEditTests {
             appState: state, hoverHitBridge: bridge, agentFlow: flow,
             displayPreferences: DisplayPreferences(defaults: defaults), hoverLayout: HoverLayoutStore(defaults: defaults))
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: IslandHoverPanelHitZone.hostWidth(compactWidth: 310), height: 671),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host

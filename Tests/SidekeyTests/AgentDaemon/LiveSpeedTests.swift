@@ -271,7 +271,6 @@ final class LiveSpeedTests: XCTestCase {
         await wait { live.phase == .standby }
         XCTAssertNil(mic.output, "The microphone closes with the key")
         XCTAssertTrue(live.active)
-        XCTAssertNotNil(VoiceOrbView.controlTint(for: .idle, screen: live.screen))
         mic.next = "И ещё одну"
         live.beginHold()
         await wait { live.phase == .listening }
@@ -281,7 +280,6 @@ final class LiveSpeedTests: XCTestCase {
         XCTAssertEqual(feed.stops, 0)
         live.stop()
         XCTAssertEqual(feed.stops, 1)
-        XCTAssertNil(VoiceOrbView.controlTint(for: .idle, screen: live.screen))
     }
 
     func testAPictureAloneDoesNotKeepTheScreenOpen() async throws {

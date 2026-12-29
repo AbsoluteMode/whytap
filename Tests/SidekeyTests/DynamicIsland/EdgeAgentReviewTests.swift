@@ -22,7 +22,7 @@ final class EdgeAgentReviewTests: XCTestCase {
                 hoverLayout: HoverLayoutStore(defaults: defaults)
             )
             let host = NSHostingView(rootView: view)
-            let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+            let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: IslandHoverPanelHitZone.hostWidth(compactWidth: 310), height: 671),
                                   styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
@@ -50,7 +50,7 @@ final class EdgeAgentReviewTests: XCTestCase {
             let presentation = try XCTUnwrap(current)
             XCTAssertTrue(presentation.showsRow)
             XCTAssertEqual(flow.visibleWing, .answerControls)
-            let frame = NSRect(x: 300, y: host.isFlipped ? 0 : host.bounds.maxY - 38, width: 310, height: 38)
+            let frame = NSRect(x: IslandHoverPanelHitZone.leftHostReservation(compactWidth: 310), y: host.isFlipped ? 0 : host.bounds.maxY - 38, width: 310, height: 38)
             let zones = IslandAgentHitZones(
                 boundsSize: host.bounds.size, compactSize: frame.size,
                 rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,

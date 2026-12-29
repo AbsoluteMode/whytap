@@ -30,42 +30,6 @@ final class AgentSurfaceTests: XCTestCase {
     }
     #endif
 
-    func testOnlyComputerControlTurnsTheAgentRingBlue() async throws {
-        let display = LocalLiveDisplay()
-        let screen = display.screen()
-        defer { screen.stop() }
-        func tint(_ mode: VoiceOrbMode = .agentProcessing) -> Color? {
-            VoiceOrbView.controlTint(for: mode, screen: screen)
-        }
-        XCTAssertNil(tint())
-        screen.toggle()
-        XCTAssertTrue(screen.state.engaged)
-        XCTAssertNil(tint())
-        screen.stop()
-        display.controlGranted = false
-        screen.toggle(usingMac: true)
-        XCTAssertNil(tint())
-        display.controlGranted = true
-        screen.toggle(usingMac: true)
-        let blue = try XCTUnwrap(tint())
-        XCTAssertEqual(blue, Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1))
-        XCTAssertEqual(tint(.agentVoice), blue)
-        XCTAssertEqual(tint(.idle), blue, "Computer Use can wait for a follow-up")
-        for mode in [VoiceOrbMode.dropVoice, .dropProcessing, .googleVoice,
-                     .googleTextInputActive, .agentTextInputActive] {
-            XCTAssertNil(tint(mode))
-        }
-        for _ in 0..<200 where display.sink == nil { await Task.yield() }
-        await display.send(try display.frame(0.55))
-        for _ in 0..<200 where screen.state != .sharing { await Task.yield() }
-        XCTAssertEqual(screen.state, .sharing)
-        XCTAssertEqual(tint(), blue)
-        display.controlGranted = false
-        screen.recheck()
-        XCTAssertEqual(screen.state, .accessibility)
-        XCTAssertNil(tint())
-    }
-
     func testComputerUseSettingWithActionsAvailableOrDisabled() throws {
         let name = "LiveComputerUseRow-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

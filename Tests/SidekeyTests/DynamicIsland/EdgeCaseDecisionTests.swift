@@ -9,7 +9,7 @@ final class EdgeCaseDecisionTests: XCTestCase {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let frame = CGRect(x: 300, y: 0, width: 310, height: 38)
+        let frame = CGRect(x: IslandHoverPanelHitZone.leftHostReservation(compactWidth: 310), y: 0, width: 310, height: 38)
         for side in [IslandPosition.left, .right, .top, .bottom] {
             let edge = EdgeAnchor(side: side, fraction: 0.5)
             let state = AppState()
@@ -23,7 +23,7 @@ final class EdgeCaseDecisionTests: XCTestCase {
                 hoverLayout: HoverLayoutStore(defaults: defaults)
             )
             let host = NSHostingView(rootView: view)
-            let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+            let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: IslandHoverPanelHitZone.hostWidth(compactWidth: 310), height: 671),
                                   styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
@@ -42,7 +42,7 @@ final class EdgeCaseDecisionTests: XCTestCase {
                 XCTAssertEqual(current?.showsRow, true)
                 XCTAssertEqual(current?.boundaryInset, EdgeFanLayout.passiveInset)
                 let row = try XCTUnwrap(current?.row(in: frame))
-                XCTAssertEqual(row, CGRect(x: edge.opensRight ? 300 : 540, y: 0, width: 70, height: 38))
+                XCTAssertEqual(row, CGRect(x: edge.opensRight ? frame.minX : frame.maxX - 70, y: 0, width: 70, height: 38))
                 let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: row))
                 host.cacheDisplay(in: row, to: image)
                 let scale = CGFloat(image.pixelsWide) / row.width

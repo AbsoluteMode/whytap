@@ -65,13 +65,15 @@ final class IslandHoverPanelHitZoneTests: XCTestCase {
             let original = reservedHost(for: pill)
             let extended = IslandPanelFramePolicy.reservingHoverPreview(in: original, compactFrame: pill)
             let overhang = IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)
-            XCTAssertEqual(extended.minX, original.minX - overhang, accuracy: 0.001)
+            // The left margin also holds an answer's × while tools are open.
+            let close = IslandFrameLayout.answerCloseReach
+            XCTAssertEqual(extended.minX, original.minX - overhang - close, accuracy: 0.001)
             XCTAssertEqual(extended.maxX, original.maxX, accuracy: 0.001)
             XCTAssertEqual(extended.minY, original.minY, accuracy: 0.001)
             XCTAssertEqual(extended.maxY, original.maxY, accuracy: 0.001)
             let previewMinX = pill.minX - overhang - 8 - HistoryHoverPreviewPolicy.bubbleWidth
             XCTAssertGreaterThanOrEqual(previewMinX, extended.minX)
-            XCTAssertEqual(previewMinX - extended.minX, 12, accuracy: 0.001)
+            XCTAssertEqual(previewMinX - extended.minX, 12 + close, accuracy: 0.001)
             XCTAssertEqual(IslandPanelFramePolicy.reservingHoverPreview(in: extended, compactFrame: pill),
                            extended, "Capacity reservation must be idempotent.")
         }

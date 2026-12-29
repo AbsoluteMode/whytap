@@ -1054,12 +1054,9 @@ final class AgentController: ObservableObject {
     // A held command uses the normal Agent ring and transcript. A follow-up
     // during execution must not replace the current task's progress or answer.
     func displayLiveInput(_ phase: AgentLiveSession.Phase) {
-        if let islandAgentFlow, islandAgentFlow.computerStandby != (phase == .standby) {
-            islandAgentFlow.computerStandby = phase == .standby
-            if phase == .standby {
-                os_log("live_computer standby", log: Self.log, type: .default)
-            }
-        }
+        // Waiting for a follow-up adds nothing on screen. The light rests as usual.
+        // WHY: .project-docs/decisions/2026-12-29-no-computer-use-ring.md
+        if phase == .standby { os_log("live_computer standby", log: Self.log, type: .default) }
         guard liveTurn == nil, !textInputActive, let liveSession else { return }
         if case .problem(let message) = phase {
             islandAgentFlow?.sttFailed(message: message, keepingAnswer: responseStore.streamCompleted)

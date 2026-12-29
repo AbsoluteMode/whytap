@@ -35,6 +35,7 @@ struct IslandHoverHitTargetID: Hashable {
         default: return nil
         }
     }
+    var agentControlID: UUID? { if case .agentControl(let id) = control { return id }; return nil }
     var isPin: Bool { if case .pin = control { return true }; return false }
     init(pin tool: HoverTool) { surface = .moreTools; control = .pin(tool) }
     init(edgePin tool: HoverTool) { surface = .edgeShortcuts; control = .pin(tool) }
@@ -279,6 +280,26 @@ final class IslandHoverHitBridge: ObservableObject {
     func setUpdateHover(_ action: IslandHoverHitTargetID.UpdateAction?) {
         if updateHover.value != action { updateHover.send(action) }
     }
+    /// The answer whose × the pointer is on, or on its way to. The × stands
+    /// outside the card, so a hover region alone would drop it in between.
+    let answerClose = CurrentValueSubject<UUID?, Never>(nil)
+    func clearAnswerClose() {
+        if answerClose.value != nil { answerClose.send(nil) }
+    }
+
+    /// Keep an already revealed × while the pointer is beside its card.
+    /// Returns the button's frame only when the pointer is on the button.
+    func routeAnswerClose(at point: CGPoint, in window: NSWindow) -> CGRect? {
+        let targets = snapshots(in: window, allowsHover: false, allowsAnswer: true)
+            .filter { $0.id.agentControlID != nil }
+        // Two short answers stand close together. The button under the pointer
+        // wins over the way to its neighbour.
+        let button = targets.first { AnswerCloseGeometry.contains(point, in: $0.frame) }
+        let target = button ?? targets.first { AnswerCloseGeometry.approach(to: $0.frame).contains(point) }
+        if answerClose.value != target?.id.agentControlID { answerClose.send(target?.id.agentControlID) }
+        return button?.frame
+    }
+
     /// Where the reorder is, with the lift it belongs to. The island observes
     /// this, not the tool alone: a release and a new lift of the same tile in
     /// one display pass still change the generation, so the new lift gets its

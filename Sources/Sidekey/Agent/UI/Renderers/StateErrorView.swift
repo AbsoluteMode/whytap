@@ -5,7 +5,6 @@ struct StateErrorView: View {
     var maxHeight: CGFloat?
     @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.islandAnswerHitBridge) private var answerHitBridge
-    @Environment(\.reservesAnswerClose) private var reservesClose
     @Environment(\.hasLiveAnswerRegion) private var hasAnswerRegion
 
     var body: some View {
@@ -20,7 +19,6 @@ struct StateErrorView: View {
                 }
             }
             .font(.system(size: 13, weight: .semibold))
-            .padding(.trailing, reservesClose ? 22 : 0)
             .fixedSize(horizontal: false, vertical: true)
 
             ViewThatFits(in: .vertical) {

@@ -435,11 +435,22 @@ the labels with ⌥N and ⌥Y without moving or resizing the buttons.
 Animate the rim when voice confirmation is ready. Reduce Motion keeps
 the rim still.
 
-Computer Use changes one thing on screen. The existing Agent ring turns
-blue while the Agent has control of the Mac. It keeps its size, position,
-motion and hit area. Keep the standard Agent colors while listening, during
-an ordinary reply and after control ends. The composer has no Live button.
+Computer Use adds no ring and no color of its own. The Agent keeps its
+standard colors while it controls the Mac. Between two requests the light
+rests as usual. The composer has no Live button.
 Use the existing Agent surface for progress, answers, errors and approvals.
+See the [ring decision](../.project-docs/decisions/2026-12-29-no-computer-use-ring.md).
+
+Two answers share one fixed height. Rest the pointer on a shortened answer
+for 110 ms to give it the room it needs. The other one shrinks by the same
+amount and nothing outside the pair moves. The split returns 240 ms after the
+pointer leaves. Reduce Motion skips the travel.
+
+An answer's × is a 24 pt circle in the card's material, 6 pt outside the
+frame, at the top corner away from the light. Draw it with two rounded 1.5 pt
+strokes. It appears on hover or keyboard focus and stays while the pointer
+crosses the gap. Never place it over the text or reserve space for it inside
+the card.
 
 A task's plan sits between its title and the current action, on the same
 material. Each state has its own symbol, not only a color. The running step

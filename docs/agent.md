@@ -215,8 +215,8 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   passes on any remaining words once. The Orb keeps moving while the Agent
   works, even beside an earlier reply or a checklist. You can close an
   earlier reply with **⌥Q** by default and let the next task finish.
-  When the task finishes, a blue resting ring means Computer Use is ready
-  for a follow-up in the same app. Use the voice shortcut again to speak.
+  When the task finishes, Computer Use stays ready for a follow-up in the
+  same app for up to 60 seconds. Use the voice shortcut again to speak.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
 
@@ -232,10 +232,11 @@ the voice key, **Open** (default **→**) shows the note in Whytap. **Insert**
 (default **←**) pastes the same link into the previous field.
 Each text reply shows the words you spoke or typed above it. A long
 request takes up to three lines. Hover over it to read the full text.
-A new answer replaces the previous text, even while you keep talking. A
-screenshot, a draft, links or a card you clicked stays beside the next
-answer. Hover over a completed answer and click **×** in its upper right
-corner to close just that card. The other card, microphone and current task
+With each reply the Agent also looks at the answers still on screen and
+decides whether you need them. An outdated answer goes. One you may still
+want, such as a route to compare, stays beside the new one. If two answers
+are too long to fit, rest the pointer on one to open it. Hover over a completed
+answer and click **×** beside its top corner to close just that card. The other card, microphone and current task
 keep their state. You can also say “Hide the first answer” or “Hide both cards”.
 If you finish a sentence while the answer is already on its way, the Agent
 answers again only if your last words change something. Whytap handles these explicit card
@@ -272,7 +273,7 @@ one step. Simply asking to open an app does not start screen sharing.
 If you say “Use Computer Use and open the browser”, Whytap can open
 and check its window locally. A completed checklist row shows the verified
 app, for example **Computer Use · Dia**. Keep holding or press again to
-say what to do there. Closing the answer leaves the blue ring in place.
+say what to do there. Closing the answer leaves Computer Use ready.
 The Agent knows which app is in front when you speak.
 With instructions open in one app, say “Help me do this in the browser”. It
 keeps the text of the window it leaves and works through the steps. It asks
@@ -318,15 +319,15 @@ appears. A speech recognition error or misleading page can affect a step.
 
 1. Open a page on that display. Hold **Right Command**, say “Take the
    total from the last invoice and put it in Amount on the form”, then pause.
-2. The Agent ring turns blue when the Agent takes control of the Mac.
-   The Agent can click either mouse button, scroll, read visible controls
+2. The Agent takes control of the Mac.
+   It can click either mouse button, scroll, read visible controls
    and type into a focused field. Try “Scroll down in the chat on the
    right” or “Scroll up in the invoice”. The reply stays in Whytap.
 3. Keep holding to add “Use the December invoice” or ask to submit the form.
    Say “Wait” to interrupt pending work. An action already performed cannot
    be undone this way.
-4. Computer Use stays on for your next request in the same app. The ring
-   stays blue, also after you release the key, and each phrase includes a
+4. Computer Use stays on for your next request in the same app, also after
+   you release the key. Nothing on screen marks this. Each phrase includes a
    current picture of the display. It ends when you say “stop”, switch to
    another app, open the text field or say nothing for 60 seconds.
 

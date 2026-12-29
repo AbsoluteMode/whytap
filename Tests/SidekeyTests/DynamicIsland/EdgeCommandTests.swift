@@ -232,6 +232,11 @@ final class EdgeCommandTests: XCTestCase {
                                 }
                                 XCTAssertFalse(layout.drawer.intersects(layout.answer), detail)
                                 XCTAssertFalse(ring.intersects(layout.answer), detail)
+                                let reach = IslandFrameLayout.answerCloseReach
+                                let close = CGRect(x: edge.opensRight ? layout.answer.maxX : layout.answer.minX - reach,
+                                                   y: layout.answer.maxY - 24, width: reach, height: 24)
+                                XCTAssertTrue(area.contains(close), detail)
+                                XCTAssertFalse(close.intersects(layout.drawer) || close.intersects(ring), detail)
                             }
                         }
                     }
@@ -372,7 +377,7 @@ final class EdgeCommandTests: XCTestCase {
             onAgentKeyboardFocusChange: { composing = $0 },
             displayPreferences: preferences, hoverLayout: store, vocabulary: { VocabularyCache(defaults: defaults) })
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: IslandHoverPanelHitZone.hostWidth(compactWidth: 310), height: 671),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host

@@ -33,7 +33,7 @@ final class IslandDropModeSwitchMotionTests: XCTestCase {
                               displayPreferences: DisplayPreferences(defaults: defaults),
                               hoverLayout: HoverLayoutStore(defaults: defaults))
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 910, height: 671),
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: IslandHoverPanelHitZone.hostWidth(compactWidth: 310), height: 671),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host

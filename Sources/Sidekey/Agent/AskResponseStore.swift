@@ -411,7 +411,17 @@ final class AskResponseStore: ObservableObject {
 
     var visibleLiveCards: [LiveAnswerCard] {
         guard displayedPermission == nil, status != .failed else { return [] }
-        return showsPendingAnswer ? liveCards.suffix(1).filter(\.staysBesideNext) : liveCards
+        guard showsPendingAnswer else { return liveCards }
+        return companion(among: liveCards).map { [$0] } ?? []
+    }
+
+    /// One earlier card can stay beside a new answer: the last one, or the
+    /// one above it if the Agent chose it. Closing the last card alone
+    /// never brings the older one back.
+    private func companion(among cards: [LiveAnswerCard], closing: Set<String> = []) -> LiveAnswerCard? {
+        cards.last { card in
+            !closing.contains(card.id) && (card.stillNeeded == true || (card === cards.last && card.staysBesideNext))
+        }
     }
 
     var currentLiveCard: LiveAnswerCard? {
@@ -476,12 +486,11 @@ final class AskResponseStore: ObservableObject {
         snapshot.showAnswer(from: self)
         let next = LiveAnswerCard(session: session, turn: turn, shot: shot, content: snapshot, local: local)
         // A new answer replaces the last one, and a new revision replaces its
-        // old Shot. Only the last card can stay. Closing it never brings an
-        // older one back.
+        // old Shot.
         // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
-        let previous = liveCards.last { $0.session == session && $0.turn != turn }.flatMap {
-            $0.staysBesideNext && !closing.contains($0.id)
-                && (shot == nil || $0.shot != shot) && !$0.superseded(by: next) ? $0 : nil
+        let earlier = liveCards.filter { $0.session == session && $0.turn != turn }
+        let previous = companion(among: earlier, closing: closing).flatMap {
+            (shot == nil || $0.shot != shot) && !$0.superseded(by: next) ? $0 : nil
         }
         if !local, let previous, let age = previous.turnsAgo { previous.turnsAgo = age + 1 }
         liveCards = [previous, next].compactMap { $0 }

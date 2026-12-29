@@ -523,7 +523,7 @@ eye tracking or additional screen capture is involved.
 
 **Computer Use** is off on a new installation. If enabled with Agent actions,
 a spoken or typed task can start screen sharing and immediate control.
-The existing Agent ring is blue while the Agent has control. Sharing stays
+Whytap shows no separate sign while the Agent has control. Sharing stays
 on between requests in the same app, also after you release the key. During
 that time each phrase you say to the Agent includes the current view of the
 display. Sharing ends when you say “stop”, switch to another app, open the

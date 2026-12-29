@@ -574,7 +574,6 @@ struct IslandView: View {
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: tools ? nil : inputMode, drawerActivity: tools ? inputMode : nil,
                                          activeAnswer: working && canShareAnswer, closesAnswer: standaloneAnswer,
-                                         computerStandby: agentFlow.computerStandby && inputMode == nil && !tools && !request,
                                          showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
                                          recordingPaused: appState.meetingRecordingPaused,
@@ -950,7 +949,8 @@ struct IslandView: View {
         IslandAgentAnswerPanelView(
             responseStore: agentFlow.responseStoreForViews,
             linksSelection: agentLinksSelection,
-            panelWidth: EdgeAnchor.answerWidth
+            panelWidth: EdgeAnchor.answerWidth,
+            closeEdge: edge.opensRight ? .trailing : .leading
         )
         .environment(\.islandAnswerHitBridge, hoverHitBridge)
         // Measure the rendered card height (before the layout paddings) and

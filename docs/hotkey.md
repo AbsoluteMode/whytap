@@ -182,10 +182,10 @@ Tap the text shortcut to type without opening a microphone. Both default
 to Right Command. Return submits. Escape cancels.
 
 With Computer Use enabled, the built-in Agent can use the Mac during a
-task. The blue ring stays visible between requests in the same app. Hover
-over a completed answer and click **×** to dismiss just that answer.
-While the blue ring is waiting, closing the answer with Escape or the
-configured shortcut also leaves Computer Use ready for the next request.
+task and stays ready for your next request in the same app. Hover
+over a completed answer and click **×** beside it to dismiss just that answer.
+Closing the answer with Escape or the configured shortcut also leaves
+Computer Use ready for the next request.
 Say “stop” to end it. Opening the text field ends screen sharing.
 
 ## Conflict model

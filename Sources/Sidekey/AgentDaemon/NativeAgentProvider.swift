@@ -621,7 +621,7 @@ final class NativeAgentProvider: CLIProvider {
                 append([])
                 continue
             }
-            let dismissals = options.liveTurn?.typed == false ? cards?.extract(from: &calls) ?? [] : []
+            let cardReview = options.liveTurn?.typed == false ? cards?.extract(from: &calls) ?? [:] : [:]
             // Opening the automatic view, either directly or through
             // use_computer, is preparation. A proposal cancelled by new
             // speech hasn't run. Never hide a failed grant or actual work.
@@ -650,7 +650,7 @@ final class NativeAgentProvider: CLIProvider {
                     append([(call, .init(text: LiveSilence.finished))])
                     continue
                 }
-                if silence == .aside, !tainted { options.liveTurn?.closeOnCompletion(dismissals) }
+                if silence == .aside, !tainted { options.liveTurn?.reviewCards(cardReview) }
                 continuation.yield(.keepListening(silence))
                 return
             }
@@ -886,7 +886,7 @@ final class NativeAgentProvider: CLIProvider {
                         return
                     }
                     showFinalPlan(verified: true)
-                    options.liveTurn?.closeOnCompletion(dismissals)
+                    options.liveTurn?.reviewCards(cardReview)
                     try? conversation.append(user: prompt, assistant: "✓", directory: directory)
                     lock.withLock { sessionID = conversation.id }
                     if work?.hasPreview == true {
@@ -930,7 +930,7 @@ final class NativeAgentProvider: CLIProvider {
                 let historyAnswer = [text, returnedItems].filter { !$0.isEmpty }.joined(separator: "\n\n")
                 if !tainted {
                     work?.rememberInsert(final.insert)
-                    options.liveTurn?.closeOnCompletion(dismissals)
+                    options.liveTurn?.reviewCards(cardReview)
                 }
                 if tainted { conversation.sourceReads = readSources.sorted() }
                 if transientTurnID == turn {

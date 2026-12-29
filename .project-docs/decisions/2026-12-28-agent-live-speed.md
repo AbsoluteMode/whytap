@@ -35,7 +35,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveSpeedTests.swift
     confirmed_at: 2026-12-28
-related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-initiative.md, 2026-12-29-agent-bypass-review.md]
+related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-initiative.md, 2026-12-29-agent-bypass-review.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-29-no-computer-use-ring.md]
 ---
 
 # Follow-ups without re-entering Computer Use
@@ -62,9 +62,9 @@ model and the setting itself still end it at once.
 
 - The next phrase starts with the current view, so it needs no separate
   request for the display. A screenshot therefore goes to the chosen model
-  with each phrase while the ring is blue. No request is made in silence.
+  with each phrase during that time. No request is made in silence.
 - After key-up the microphone is closed. The session waits in `standby`
-  with a blue resting ring. Activity gates treat it as active.
+  with [no ring](2026-12-29-no-computer-use-ring.md). Activity gates treat it as active.
 - An app opened by the Agent, or the app of a follow-up that joined a
   running task, becomes the app of the task.
 - Words already spoken when the share closes are kept and sent without it.
@@ -125,8 +125,9 @@ before showing a ready answer would slow every reply.
 ## Cards and the ticker
 
 A new answer replaces plain text. A Shot, a draft, links or a card the user
-opened stays beside the next answer only. Closing a card does not bring an
-older one back. Plain text also goes after the second quiet action. History
+opened stays beside the next answer only. The Agent can decide otherwise:
+[it reviews the cards on screen](2026-12-29-agent-reviews-visible-answers.md)
+with each reply. Closing a card does not bring an older one back. Plain text also goes after the second quiet action. History
 keeps every answer.
 
 The ticker shows the phrase being spoken or the request in progress. It

@@ -594,7 +594,7 @@ final class EdgeFanTests: XCTestCase {
                               agentFlow: flow, cancelAgentFlow: { closes += 1 }, displayPreferences: prefs,
                               hoverLayout: tools)
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: IslandHoverPanelHitZone.hostWidth(compactWidth: 310), height: 671),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
@@ -689,14 +689,6 @@ final class EdgeFanTests: XCTestCase {
         XCTAssertEqual(current?.fan?.showsAnswerEscape, true)
         XCTAssertEqual(current?.fan?.symbol(highlighted: false), "xmark")
         XCTAssertEqual(current?.fan?.symbol(highlighted: true), "xmark")
-        flow.computerStandby = true
-        try await settle()
-        XCTAssertEqual(current?.fan?.showsFullRing, true)
-        XCTAssertNil(current?.fan?.symbol(highlighted: false))
-        XCTAssertEqual(current?.fan?.symbol(highlighted: true), "xmark")
-        XCTAssertNil(current?.fan?.voice)
-        flow.computerStandby = false
-        try await settle()
         state.hotkeyRecordingActive = true
         try await settle()
         XCTAssertEqual(current?.fan?.showsAnswerEscape, false)

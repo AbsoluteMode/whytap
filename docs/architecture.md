@@ -3577,8 +3577,9 @@ presentation captured at speech onset. The voice requirement survives key-up
 and applies to connector requests without a display. LiveMacIntent combines
 the model's click intent with the local target before a submission.
 See the [review rules](../.project-docs/decisions/2026-12-27-live-mac-review.md).
-VoiceOrbView reads the Live microphone level on animation ticks and tints
-the Orb blue only while the screen has a computer control grant.
+VoiceOrbView reads the Live microphone level on animation ticks. A computer
+control grant changes nothing in the Orb.
+WHY: .project-docs/decisions/2026-12-29-no-computer-use-ring.md
 After the final speech drains, NativeAgentModel updates the key state in
 the latest spoken message at the next ordinary step. Completed commands
 are never submitted again when the microphone closes. AgentController
@@ -3596,8 +3597,16 @@ turn neither starts a local history row nor appends a conversation pair.
 AskResponseStore defers replacing a result until the first material event.
 LiveAnswerStack keeps the saved cards during tool activity. The first
 visible content of a new answer or checklist replaces plain text at once.
-A Shot, draft, links or an opened card stays beside that one answer.
-LiveAnswerCard.staysBesideNext holds this rule. Each saved card retains its own selection and request.
+The terminal call carries visible_cards, one still_needed decision per card
+offered in LiveCardContext. AgentLiveTurn.reviewCards stores it on the
+card. LiveAnswerCard.staysBesideNext uses it and falls back to the content:
+a Shot, draft, links or an opened card stays beside that one answer.
+WHY: .project-docs/decisions/2026-12-29-agent-reviews-visible-answers.md
+LiveAnswerStack divides a fixed height. AnswerRoom gives a hovered card the
+height AgentAnswerBodyView measured for it and takes it from the other.
+AnswerDismissal draws the close control outside the card. IslandFrameLayout
+reserves answerCloseReach for it on both sides, and IslandHoverHitBridge
+keeps it while the pointer crosses the gap. Each saved card retains its own selection and request.
 Each card keeps its submitted display text in AskResponseStore.chatTitle.
 The three-line request header and its full-text tooltip use that snapshot.
 Each completed card retains its local close button ID when it moves. The
@@ -3620,8 +3629,7 @@ the conversation ID, object scope, tool results and additional utterances.
 A correction disarms stale tool proposals. An automatic share stays for
 follow-ups in the same app. It ends on stop, another front app, typing or
 60 seconds of silence (Ports.computerSilence). With the key up the session
-waits in the standby phase without a microphone. IslandAgentFlowStore
-keeps the resting Edge ring visible even when the reply closes. An
+waits in the standby phase without a microphone or any mark in Edge. An
 explicit local launch into Computer Use shows one checklist step after
 the first frame and window binding agree. No model call is needed.
 A single Shot or screen

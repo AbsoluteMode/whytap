@@ -50,7 +50,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-27
-related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-28-agent-live-speed.md]
+related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-28-agent-live-speed.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-29-no-computer-use-ring.md]
 ---
 
 # Voice input and text replies run together
@@ -97,9 +97,9 @@ even a direct presence check look unanswered.
   has visibly moved. Show one checklist step once the window is verified.
   Retire that receipt on the next completed action so it cannot resurface
   after a review. Leave other checklists and saved replies alone.
-  Keep the resting blue ring visible while waiting for more speech.
+  The light [rests as usual](2026-12-29-no-computer-use-ring.md) while waiting for more speech.
   Closing answers in standby leaves the original screen timeout running.
-- Drive the Orb from the Live mic. Computer Use keeps its blue tint.
+- Drive the Orb from the Live mic, in the Agent's own colors.
   The visible transcript shows [the current phrase](2026-12-28-agent-live-speed.md).
   It never serves as an instruction.
 

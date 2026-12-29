@@ -31,11 +31,6 @@ struct EdgeFanStatus: Equatable {
 
     var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
 
-    var dragInset: CGFloat {
-        if voice != nil && !drawerOpen { return EdgeInputLayout.margin + EdgeInputLayout.diameter / 2 }
-        return showsFullRing ? EdgeInputLayout.diameter / 2 : EdgeFanLayout.lightInset
-    }
-
     var closesTranslation: Bool { command == .translate || command == .subtitles }
 
     func symbol(highlighted: Bool) -> String? {
@@ -446,7 +441,7 @@ final class EdgeFanPanel: NSPanel {
     // Keep the grab point on the visible control, independent of menu width.
     private func placement(at cursor: CGPoint) -> EdgeAnchor {
         let center = CGPoint(x: cursor.x - grabOffset.width, y: cursor.y - grabOffset.height)
-        return EdgePanelPosition.dropped(at: center, in: workArea, inset: model.status.dragInset)
+        return .nearest(to: center, in: workArea, preferring: currentAnchor.side)
     }
 
     private func move(to next: EdgeAnchor) {

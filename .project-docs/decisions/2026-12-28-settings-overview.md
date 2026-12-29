@@ -5,14 +5,14 @@ title: Overview and per-feature access in Settings
 summary: Organize preferences by task, offer repairs only for unmet requirements, and edit Edge visibility and shortcuts in place.
 status: confirmed
 tags: [settings, features, edge, permissions, hotkeys]
-canonical_for: [settings-overview, edge-feature-access, edge-free-placement]
+canonical_for: [settings-overview, edge-feature-access, edge-placement]
 verified_at: 2026-12-29
 sources:
   - type: user-confirmed
     reference: The maintainer chose the Settings prototype, requested failure-only checks and dragging from either side, and requested the same checkbox and shortcut as Edge shortcuts.
     confirmed_at: 2026-12-28
   - type: user-confirmed
-    reference: On 2026-12-29 the maintainer clarified that the two grips belong only in the Settings preview and reported the desktop light jumping away from the pointer.
+    reference: On 2026-12-29 the maintainer clarified that the two grips belong only in the Settings preview and requested that Edge stay on the screen perimeter.
     confirmed_at: 2026-12-29
   - type: repository
     reference: Sources/Sidekey/Settings/Features/SettingsOverview.swift
@@ -47,11 +47,12 @@ preserves the order of the remaining tools and keeps its keyboard binding.
 Adding it again appends it to the list. A tool shortcut
 for Record is additional to the primary meeting-record shortcut.
 
-Save a normalized position on this Mac when a drag ends. Keep the old
-side and fraction until the first move. Either grip moves the miniature
-in Settings. On the desktop only the light or ring moves Edge. A command
-drag still reorders tools. Escape cancels the move.
+Keep Edge on one of the four sides while moving and after release. Save
+the side and the fraction along it. A previous free placement resolves to
+the nearest side on the selected display. Reading it leaves the profile
+intact until the next move.
 
-The desktop light changes sides relative to its commands when crossing the
-display midpoint. Anchor placement to the visible light so reversing the
-menu never shifts it by the width of the menu.
+Either grip moves the miniature in Settings. On the desktop the light
+or ring moves Edge. A command drag still reorders tools. Escape cancels
+the move. Project the drag in display or preview points so a wide screen
+and a tall screen each use their own distances to the four edges.

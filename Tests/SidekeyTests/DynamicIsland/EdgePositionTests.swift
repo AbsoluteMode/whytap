@@ -8,58 +8,57 @@ final class EdgePositionTests: XCTestCase {
     private let area = CGRect(x: -30000, y: -30000, width: 1440, height: 900)
     private let tools: [HoverTool] = [.dropMode, .clipboard, .notes, .meetingRecord, .calendar, .tasks, .caseVault]
 
-    func testPlacementIsLocalClampedAndOnlyCommitsWhenTheDragEnds() throws {
+    func testSavedFreePositionDocksWithoutRewritingItUntilTheNextMove() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "sidekey.dynamicIsland.freePosition"
+        defaults.set([0.5, 0.5], forKey: key)
         let center = NotificationCenter()
         let preferences = EdgeFanPreferences(defaults: defaults, center: center)
-        let first = preferences.edge
-        XCTAssertNil(first.freePosition)
-        let start = EdgePanelPosition(first)
-        let travel = CGSize(width: 196, height: 82)
-        XCTAssertEqual(start.moved(by: CGSize(width: -300, height: 100), travel: travel), EdgePanelPosition(x: 0, y: 1))
-        XCTAssertEqual(start.moved(by: CGSize(width: 300, height: -100), travel: travel), EdgePanelPosition(x: 1, y: 0))
-        XCTAssertEqual(preferences.edge, first)
-        let next = start.moved(by: CGSize(width: -132, height: -12), travel: travel).anchor
+        let display = IslandScreenCache.shared.selectedDescriptor().visibleFrame
+        let midpoint = CGPoint(x: display.midX, y: display.midY)
+        XCTAssertEqual(preferences.edge, .nearest(to: midpoint, in: display))
+        XCTAssertEqual(defaults.array(forKey: key) as? [Double], [0.5, 0.5])
+        let next = EdgeAnchor(side: .top, fraction: 0.25)
         preferences.set(next)
+        XCTAssertNil(defaults.object(forKey: key))
         XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, next)
-        preferences.set(.bottom, fraction: 0.25)
-        XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, EdgeAnchor(side: .bottom, fraction: 0.25))
-        XCTAssertEqual(EdgePanelPosition.dropped(at: CGPoint(x: area.midX, y: area.midY), in: area).freePosition,
-                       EdgePanelPosition(x: 0.5, y: 0.5))
-        XCTAssertEqual(EdgePanelPosition.dropped(at: CGPoint(x: area.midX, y: area.minY), in: area),
-                       EdgeAnchor(side: .bottom, fraction: 0.5))
     }
 
-    func testMirroringKeepsTheStripAndActiveRingsOnThePointer() {
-        for area in [area, CGRect(x: -900, y: 150, width: 640, height: 400)] {
-            for dx: CGFloat in [-90, -1, 0, 1, 90] {
-                let cursor = CGPoint(x: area.midX + dx, y: area.midY + 53)
-                for inset in [EdgeFanLayout.lightInset, EdgeInputLayout.diameter / 2,
-                              EdgeInputLayout.margin + EdgeInputLayout.diameter / 2] {
-                    let anchor = EdgePanelPosition.dropped(at: cursor, in: area, inset: inset)
-                    let boundary = anchor.orbCenter(in: area)
-                    XCTAssertEqual(boundary.x + (anchor.side == .left ? inset : -inset), cursor.x, accuracy: 0.5)
-                    XCTAssertEqual(boundary.y, cursor.y, accuracy: 0.5)
-                }
-            }
-            for edge in [IslandPosition.left, .right, .bottom, .top] {
-                let anchor = EdgeAnchor(side: edge, fraction: 0.5)
-                XCTAssertEqual(EdgePanelPosition.dropped(at: anchor.orbCenter(in: area), in: area), anchor)
-            }
+    func testPreviousCoordinatesUseTheClosestEdgeOfTheSelectedDisplay() {
+        for (x, y, side) in [(0.02, 0.5, IslandPosition.left), (0.98, 0.5, .right),
+                              (0.5, 0.97, .top), (0.5, 0.03, .bottom)] {
+            XCTAssertEqual(EdgeAnchor.legacyPlacement(x: x, y: y, in: area), EdgeAnchor(side: side, fraction: 0.5))
         }
+        let middle = EdgeAnchor.legacyPlacement(x: 0.5, y: 0.5, in: area)
+        XCTAssertTrue(middle.side.horizontal)
+        XCTAssertEqual(middle.fraction, 0.5)
     }
 
-    func testControlsAndInputStayOnScreenOnOldAndFreePlacements() {
+    func testPreviewDragAndKeyboardStayOnThePerimeter() {
+        let start = EdgeAnchor(side: .right, fraction: 0.5)
+        let travel = CGSize(width: 196, height: 82)
+        func moved(_ x: CGFloat, _ y: CGFloat) -> EdgeAnchor {
+            start.draggedInPreview(by: CGSize(width: x, height: y), travel: travel)
+        }
+        XCTAssertEqual(moved(-8, 0), start)
+        XCTAssertEqual(moved(-98, -6), EdgeAnchor(side: .top, fraction: 0.5))
+        XCTAssertEqual(moved(-98, 6), EdgeAnchor(side: .bottom, fraction: 0.5))
+        XCTAssertEqual(moved(-196, 0), EdgeAnchor(side: .left, fraction: 0.5))
+        XCTAssertEqual(moved(-350, 100).previewPosition, .zero)
+        XCTAssertEqual(moved(100, -240).previewPosition, CGPoint(x: 1, y: 1))
+        XCTAssertEqual(start.nudged(toward: .left, step: 0.02), EdgeAnchor(side: .left, fraction: 0.5))
+        XCTAssertEqual(start.nudged(toward: .top, step: 0.1), EdgeAnchor(side: .right, fraction: 0.6))
+        let corner = EdgeAnchor(side: .right, fraction: 1)
+        XCTAssertEqual(corner.nudged(toward: .top, step: 0.02), EdgeAnchor(side: .top, fraction: 1))
+        XCTAssertEqual(corner.draggedInPreview(by: .zero, travel: travel), corner)
+    }
+
+    func testControlsAndInputStayOnScreenOnEverySide() {
         for area in [area, CGRect(x: -2000, y: 15, width: 640, height: 400), CGRect(x: -872.5, y: 110.5, width: 800, height: 510)] {
-            var anchors = [IslandPosition.left, .right, .top, .bottom].flatMap { side in
-                [0.0, 0.5, 1.0].map { EdgeAnchor(side: side, fraction: $0) }
-            }
-            for x: CGFloat in [0, 0.24, 0.5, 0.75, 1] {
-                for y: CGFloat in [0, 0.5, 1] {
-                    anchors.append(EdgePanelPosition(x: x, y: y).anchor)
-                }
+            let anchors = [IslandPosition.left, .right, .top, .bottom].flatMap { side in
+                [0.0, 0.24, 0.5, 0.75, 1.0].map { EdgeAnchor(side: side, fraction: $0) }
             }
             for anchor in anchors {
                 for selected in [[], tools, HoverTool.allCases] {
@@ -82,7 +81,7 @@ final class EdgePositionTests: XCTestCase {
         }
     }
 
-    func testStripAndExpandedRingFollowThePointerWithoutActivatingOrReordering() throws {
+    func testStripAndExpandedRingFollowTheClosestEdgeWithoutActivatingOrReordering() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -128,22 +127,36 @@ final class EdgePositionTests: XCTestCase {
             let down = CGPoint(x: source.midX, y: source.midY + offset)
             XCTAssertTrue(panel.route(down))
             try send(.leftMouseDown, at: down)
-            for dx: CGFloat in [300, 2, 1, 0, -1, -2, -240, 100] {
-                let cursor = CGPoint(x: area.midX + dx, y: area.midY + dx / 4)
+            let path: [(CGFloat, CGFloat, IslandPosition)] = [
+                (660, 110, .right), (450, 65, .right), (85, 320, .top), (-80, 0, .top),
+                (-600, 100, .left), (-630, -120, .left), (0, -360, .bottom)
+            ]
+            for (dx, dy, side) in path {
+                let cursor = CGPoint(x: area.midX + dx, y: area.midY + dy + offset)
                 try send(.leftMouseDragged, at: cursor)
                 XCTAssertEqual(preferences.edge, before)
                 XCTAssertFalse(panel.isExpanded)
-                XCTAssertEqual(control(false).midX, cursor.x, accuracy: 0.5)
-                XCTAssertEqual(control(false).midY, cursor.y - offset, accuracy: 0.5)
+                XCTAssertEqual(panel.currentAnchor.side, side)
+                let light = control(false)
+                if side.horizontal {
+                    let y = side == .bottom ? area.minY + EdgeFanLayout.lightInset : area.maxY - EdgeFanLayout.lightInset
+                    XCTAssertEqual(light.midX, cursor.x, accuracy: 0.5)
+                    XCTAssertEqual(light.midY, y, accuracy: 0.5)
+                } else {
+                    let x = side == .left ? area.minX + EdgeFanLayout.lightInset : area.maxX - EdgeFanLayout.lightInset
+                    XCTAssertEqual(light.midX, x, accuracy: 0.5)
+                    XCTAssertEqual(light.midY, cursor.y - offset, accuracy: 0.5)
+                }
             }
             let finish = CGPoint(x: area.midX - 80, y: area.midY - 130)
             try send(.leftMouseUp, at: finish)
+            XCTAssertEqual(panel.currentAnchor.side, .bottom)
             XCTAssertEqual(control(false).midX, finish.x, accuracy: 0.5)
-            XCTAssertEqual(control(false).midY, finish.y - offset, accuracy: 0.5)
+            XCTAssertEqual(control(false).midY, area.minY + EdgeFanLayout.lightInset, accuracy: 0.5)
             XCTAssertEqual(panel.currentAnchor, preferences.edge)
             XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: NotificationCenter()).edge, preferences.edge)
             let saved = preferences.edge
-            try send(.leftMouseDown, at: finish)
+            try send(.leftMouseDown, at: CGPoint(x: control(false).midX, y: control(false).midY))
             try send(.leftMouseDragged, at: down)
             XCTAssertNotNil(panel.dragAnchor)
             let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],

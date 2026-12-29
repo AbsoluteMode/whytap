@@ -42,8 +42,21 @@ enum OnboardingWireDisc: Equatable {
     case arrow, check, finish, none
 }
 
+/// Preserve the footer height without extending the clickable area past the button.
+struct OnboardingContinueButton: View {
+    var isDefault = true
+    let action: () -> Void
+
+    var body: some View {
+        Button("Continue", action: action)
+            .buttonStyle(OnboardingFeedbackButtonStyle(shape: .primary))
+            .keyboardShortcut(isDefault ? .defaultAction : nil)
+            .frame(height: 46)
+    }
+}
+
 /// The dark capsule of the wire steps: a label and a white disc (Allow →,
-/// Continue →, Finish ✓), or a status with no disc. Never a spinner.
+/// Finish ✓), or a status with no disc. Never a spinner.
 struct OnboardingWirePill<Label: View>: View {
     let tone: OnboardingWireTone
     let disc: OnboardingWireDisc

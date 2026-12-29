@@ -51,7 +51,7 @@ struct OnboardingTaskSetup: View {
                 if let message { problem(message) }
             }
         } actions: {
-            actions(ready: ready, busy: busy, title: "Continue", proceed: model.next)
+            actions(ready: ready, busy: busy, proceed: model.next)
         }
     }
 
@@ -81,8 +81,7 @@ struct OnboardingTaskSetup: View {
                 }
             }
         } actions: {
-            actions(ready: ready, busy: busy, title: needsEnable ? "Enable Ask Whytap" : "Continue",
-                    proceed: model.confirmAgentSetup)
+            actions(ready: ready, busy: busy, enableAgent: needsEnable, proceed: model.confirmAgentSetup)
         }
     }
 
@@ -101,7 +100,7 @@ struct OnboardingTaskSetup: View {
         } actions: {
             HStack(spacing: 8) {
                 if slot.isActive {
-                    OnboardingWirePill("Continue", isDefault: true, action: model.next)
+                    OnboardingContinueButton(action: model.next)
                 } else {
                     OnboardingWirePill("Add API key", isDefault: true, action: openKeys)
                 }
@@ -118,12 +117,15 @@ struct OnboardingTaskSetup: View {
             .help(text)
     }
 
-    private func actions(ready: Bool, busy: Bool, title: String, proceed: @escaping () -> Void) -> some View {
+    private func actions(ready: Bool, busy: Bool, enableAgent: Bool = false,
+                         proceed: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             if busy {
                 ProgressView("Checking model…").controlSize(.small)
+            } else if ready && enableAgent {
+                OnboardingWirePill("Enable Ask Whytap", isDefault: true, action: proceed)
             } else if ready {
-                OnboardingWirePill(title, isDefault: true, action: proceed)
+                OnboardingContinueButton(action: proceed)
             } else {
                 OnboardingWirePill("API keys and servers", isDefault: true, action: openKeys)
             }

@@ -609,7 +609,7 @@ final class SwitchLocalEditorTests: XCTestCase {
 
     func testNonactivatingPanelWinsOnlyWhileItOwnsTheKeyboard() {
         for front in ["com.apple.Terminal", "com.apple.dt.Xcode", "com.apple.Passwords", "com.apple.ScreenSharing"] {
-            XCTAssertEqual(LayoutSwitchController.destination(front: front, ownsKeyboard: false, otherSwitcher: false), .paused)
+            XCTAssertEqual(LayoutSwitchController.destination(front: front, ownsKeyboard: false, otherSwitcher: false), .quiet)
             XCTAssertEqual(LayoutSwitchController.destination(front: front, ownsKeyboard: true, otherSwitcher: false), .local)
         }
         XCTAssertEqual(LayoutSwitchController.destination(front: "com.apple.finder", ownsKeyboard: false, otherSwitcher: false), .external)

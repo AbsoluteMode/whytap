@@ -248,6 +248,10 @@ does not support this check, it skips changes to earlier words and all
 corrections on Return. It can still correct a single word at a space or
 remove the space you just typed. It never copies the field to the clipboard.
 
+A window such as Raycast can take the keyboard while another app stays in front.
+To find it, Type Helper asks macOS which app has the keyboard and whether a text
+cursor stands in it. This question does not include any text.
+
 While Type Helper is on, it keeps the keys of the last few words in memory, compares them with
 word lists inside the app, and forgets them when you click, use a shortcut or
 change app. A word you took back with Backspace is remembered, in memory only,

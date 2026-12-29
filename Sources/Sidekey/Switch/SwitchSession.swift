@@ -114,8 +114,35 @@ final class SwitchSession {
     private let switcher: LayoutSwitcher
     /// Only one source can feed a word. When Whytap owns the keyboard the
     /// global tap must not inspect or retype its keys.
-    enum Destination { case external, local, paused }
-    var destination: Destination = .external { didSet { forget() } }
+    enum Destination {
+        case external, local, paused
+        /// The app in front is one Switch stays out of. A panel over it
+        /// (Raycast over a terminal) can still take words.
+        case quiet
+    }
+    var destination: Destination = .external {
+        didSet {
+            panel = nil
+            forget()
+        }
+    }
+    /// The panel that has the keyboard over the app in front, if any.
+    private(set) var panel: SwitchPanel?
+
+    /// The global tap may read and retype keys now.
+    var followsKeys: Bool {
+        guard let panel else { return destination == .external }
+        return !panel.quiet && (destination == .external || destination == .quiet)
+    }
+
+    /// The keys go to another window than before: the words typed so far
+    /// are not before its cursor.
+    func keyboardMoved(to reading: SwitchKeyboardOwner.Reading) {
+        guard !reading.allowsEdit(in: panel) else { return }
+        if case .panel(let next) = reading { panel = next } else { panel = nil }
+        count("panel")
+        forget()
+    }
     /// Focus can change while a global edit waits for the main thread.
     private(set) var focusRevision = 0
     /// False while macOS uses a layout outside the pair.
@@ -219,9 +246,29 @@ final class SwitchSession {
         justArrived = true
     }
 
+    /// Why a decided edit was not typed. Counted by name only, so a window
+    /// where corrections never arrive can be told from one with no mistakes.
+    enum Rejection: String, CaseIterable {
+        /// The keys go to another window than the word did.
+        case moved
+        /// The field shows other text before the cursor, or a selection.
+        case changed
+        /// The field cannot be read and the edit needs that.
+        case unreadable
+        /// Return in a panel: it may run the result found for the old text.
+        case panelReturn
+        /// Focus, a password field or the event itself ruled it out.
+        case focus
+
+        var step: String { "rejected \(rawValue)" }
+    }
+
     /// The decision advanced the core but the field no longer matches.
     /// No layout or undo should survive a change we never delivered.
-    func rejectedEdit(restoring layout: Int) {
+    func rejectedEdit(restoring layout: Int, because reason: Rejection = .focus) {
+        count(reason.step)
+        // It may be the panel that is gone. The next key asks again.
+        panel = nil
         forget()
         if switcher.active != layout { switcher.layoutChanged(to: layout) }
     }
@@ -260,7 +307,7 @@ final class SwitchSession {
     /// the core's layout for diagnostics only.
     func keyDown(keyCode: UInt16, modifiers: Modifiers, printed: String? = nil, now: TimeInterval,
                  local: Bool = false) -> SwitchKeyOutcome {
-        guard destination == (local ? .local : .external) else { return .pass }
+        guard local ? destination == .local : followsKeys else { return .pass }
         let couldTakeBack = canTakeBack
         var outcome = handle(keyCode: keyCode, modifiers: modifiers, printed: printed, now: now)
         if couldTakeBack, !canTakeBack, outcome.edit == nil { outcome.undoEnded = true }

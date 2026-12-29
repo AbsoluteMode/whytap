@@ -10,6 +10,12 @@ enum SwitchKeyDelivery {
     enum Suffix {
         case matches, changed, unavailable
 
+        /// The panel was found a moment ago and may have closed since. Only
+        /// the exact text before its cursor shows that it is still there.
+        func permits(_ edit: SwitchEdit, in panel: SwitchPanel?, beforeReturn: Bool) -> Bool {
+            panel == nil ? permits(edit, beforeReturn: beforeReturn) : self == .matches
+        }
+
         func permits(_ edit: SwitchEdit, beforeReturn: Bool) -> Bool {
             switch self {
             case .matches: return true

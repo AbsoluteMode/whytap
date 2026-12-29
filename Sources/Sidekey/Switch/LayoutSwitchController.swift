@@ -88,7 +88,7 @@ final class LayoutSwitchController: ObservableObject {
     static let punctuationKey = "sidekey.preferences.layoutSwitchPunctuation"
 
     /// Apps where a "word" is a command, a path or a password: Switch stays out.
-    static let quietApps: Set<String> = [
+    nonisolated static let quietApps: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty",
         "org.alacritty", "com.github.wez.wezterm", "com.mitchellh.ghostty", "co.zeit.hyper",
         "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "dev.zed.Zed",
@@ -96,6 +96,7 @@ final class LayoutSwitchController: ObservableObject {
         "com.jetbrains.WebStorm", "com.jetbrains.goland", "com.jetbrains.CLion",
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
         "org.keepassxc.keepassxc", "com.apple.keychainaccess", "com.apple.Passwords",
+        "com.apple.SecurityAgent", "com.apple.loginwindow",
         "com.apple.ScreenSharing", "com.microsoft.rdc.macos", "com.parallels.desktop.console",
         "com.vmware.fusion",
     ]
@@ -422,6 +423,13 @@ final class LayoutSwitchController: ObservableObject {
     static let diagnosticsKey = "sidekey.debug.layoutSwitchDiagnostics"
     var diagnosticsOn: Bool { defaults.bool(forKey: Self.diagnosticsKey) }
 
+    /// The app of the panel that has the keyboard over the one in front.
+    private var panelName: String? {
+        var panel: SwitchPanel?
+        tap.withSession { panel = $0.panel }
+        return panel.map { NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier ?? "-" }
+    }
+
     /// Where key presses ended, as counts: "events 120 · keys 98 · spaces 17 · retyped 3".
     func diagnostics() -> String {
         var counts: [String: Int] = [:]
@@ -430,8 +438,10 @@ final class LayoutSwitchController: ObservableObject {
         tap.withSession { counts = $0.counts; active = $0.activeLayout; trace = $0.trace }
         defaults.set(trace.joined(separator: " | "), forKey: "sidekey.debug.layoutSwitchTrace")
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-"
-        let order = ["keys", "spaces", "retyped", "polled", "eventDisagrees", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
+        let order = ["keys", "spaces", "retyped", "polled", "eventDisagrees", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot", "panel"]
+            + SwitchSession.Rejection.allCases.map(\.step)
         let parts = order.compactMap { name in counts[name].map { "\(name) \($0)" } }
+            + (panelName.map { ["over the front \($0)"] } ?? [])
         let line = (["state \(state)", "events \(tap.eventCount)"] + parts
             + ["core \(active)", "layout \(SwitchSystemLayouts.currentID() ?? "-")", "pair \(pair.map(\.id).joined(separator: "+"))",
                "front \(front)"]).joined(separator: " · ")
@@ -664,10 +674,12 @@ final class LayoutSwitchController: ObservableObject {
 
     /// Nonactivating panels take the keyboard while the previous app stays
     /// frontmost. Its exclusions still apply when it gets focus back.
+    /// Panels of other apps are found by the tap (`SwitchKeyboardOwner`).
     static func destination(front: String?, ownsKeyboard: Bool, otherSwitcher: Bool) -> SwitchSession.Destination {
         if otherSwitcher { return .paused }
         if ownsKeyboard { return .local }
-        if let front, front == Bundle.main.bundleIdentifier || quietApps.contains(front) { return .paused }
+        if let front, front == Bundle.main.bundleIdentifier { return .paused }
+        if let front, quietApps.contains(front) { return .quiet }
         return .external
     }
 

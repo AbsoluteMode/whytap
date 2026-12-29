@@ -66,7 +66,7 @@ ICONS = {
   <path class="wash" d="M12-2Q5-9 5-13A7 7 0 1 1 19-13Q19-9 12-2Z"/>
   <circle cx="12" cy="-13" r="2.7" class="violet paper"/>
 </g>""",
-    "plugins": """
+    "agent-control": """
 <g class="ink" transform="rotate(37)">
   <path d="M-6-7V-19Q-4-22-2-19V-7M6-7V-19Q4-22 2-19V-7" class="wash"/>
   <path d="M-11-5V0A11 11 0 0 0 11 0V-5Z" class="wash"/>

@@ -199,7 +199,7 @@ def section():
         HEADING,
         "",
         '<details>',
-        disclosure("plugins", "Control Whytap with your AI agent", "Local MCP · stdio",
+        disclosure("agent-control", "Control Whytap with your AI agent", "Local MCP · stdio",
                    phone_labels=("Control Whytap", "with your AI agent via MCP")),
         "",
         f'<p align="center">{cards}</p>',

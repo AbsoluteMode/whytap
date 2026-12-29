@@ -535,8 +535,7 @@ final class IslandPanel: NSPanel {
             let row = presentation.row(in: layout.compactFrame)
             cluster.occupied = agentSurfaceScreenFrames()
             if presentation.showsRow {
-                cluster.occupied.append(row)
-                if let close = presentation.update?.close(in: row), !close.isNull { cluster.occupied.append(close) }
+                cluster.occupied.append(presentation.update?.footprint(in: row) ?? row)
             }
             if host?.acceptsExpandedHitTesting == true {
                 cluster.occupied.append(hoverPanelHitZone(layout: layout).drawerFrame)
@@ -1515,6 +1514,8 @@ final class IslandPanel: NSPanel {
                     || self.edgePresentation?.showsRow != presentation.showsRow
                     || self.edgePresentation?.boundaryInset != presentation.boundaryInset
                     || self.edgePresentation?.update != presentation.update
+                    || (presentation.update?.isIcon == true
+                        && self.edgePresentation?.displayedFan?.showsFullRing != presentation.displayedFan?.showsFullRing)
                     || self.edgePresentation?.fan?.command != presentation.fan?.command
                     || (self.edgePresentation?.fan?.voice != nil) != (presentation.fan?.voice != nil)
                     || self.edgePresentation?.leading != presentation.leading
@@ -1894,18 +1895,22 @@ final class IslandPanel: NSPanel {
             hoverFrames: [hover.drawerFrame],
             showsCompact: edgePresentation?.showsRow != false && edgePresentation?.update == nil
         )
-        var updateAction: IslandHoverHitTargetID.UpdateAction?
+        var updateHover: IslandUpdateHover?
         if !idleHidden, let presentation = edgePresentation, presentation.showsRow,
            let update = presentation.update {
-            // Use the visible shapes, including the five points reserved above
-            // the chip. AppKit eats clicks on transparent panel margins.
+            // Keep the close button across the gap without capturing the gap.
+            // Keyboard focus can also have revealed it before the pointer arrives.
             let compact = IslandHoverPanelHitZone.onScreen(compactFrame: layout.compactFrame,
                 bandHeight: 0, commandInset: 0, edgeWindow: self).compactFrame
             let face = presentation.row(in: compact)
-            updateAction = update.action(at: cursor, in: face)
-            if updateAction != nil { activeFrames.append(face.union(update.close(in: face))) }
+            if update.footprint(in: face).contains(cursor) {
+                let revealed = hoverHitBridge.updateHover.value != nil
+                    || hoverHitBridge.targetFrame(.init(update: .skip), in: self) != nil
+                updateHover = update.hover(at: cursor, in: face, revealed: revealed)
+                if case .button = updateHover { activeFrames.append(update.footprint(in: face)) }
+            }
         }
-        hoverHitBridge.setUpdateHover(updateAction)
+        hoverHitBridge.setUpdateHover(updateHover)
 
         if hoverHitBridge.blocksPillAfterTodoDrag {
             hoverHitBridge.updateTodoDragExit(insidePill: layout.compactFrame.contains(cursor))

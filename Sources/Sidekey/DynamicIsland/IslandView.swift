@@ -563,7 +563,8 @@ struct IslandView: View {
         let canOpen = !isHoverExpanded && (!active || standaloneAnswer || inputMode != nil)
         let update = appState.updateAvailable.flatMap { pending -> IslandUpdateGeometry? in
             guard !agentSurfaceActive, !isCasePinned, appState.meetingImportStatus == nil else { return nil }
-            return IslandUpdateGeometry(stage: .init(pending.stage), mirrored: edge.side == .left)
+            let stage = IslandUpdateAvailablePillStage(pending.stage)
+            return IslandUpdateGeometry(stage: stage, mirrored: stage == .readyToInstall ? edge.side == .left : edge.opensRight)
         }
         let timer = appState.meetingRecordingActive
         let indicator = canOpen || tools ? nil : EdgeFanStatus(
@@ -1940,7 +1941,7 @@ private struct IslandCompactRow: View {
                 CaseDecisionMark(decision: decision, compactHeight: compactHeight)
             }
         }
-        .frame(width: showsUpdateAvailable ? IslandUpdateGeometry.width : IslandFrameLayout.rightSideWidth,
+        .frame(width: showsUpdateAvailable ? updateGeometry?.width : IslandFrameLayout.rightSideWidth,
                alignment: .center)
     }
 }

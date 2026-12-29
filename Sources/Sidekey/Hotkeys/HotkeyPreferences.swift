@@ -653,10 +653,6 @@ struct HotkeyTapCombo: Codable, Hashable, Identifiable, RawRepresentable {
         UInt32(kVK_ANSI_Slash): "/"
     ]
 
-    /// F1–F20 titles. Function-key events carry Unicode PUA scalars in
-    /// `charactersIgnoringModifiers` (`NSF5FunctionKey` & co), which survive
-    /// the whitespace trim above and would render as tofu keycaps. The Carbon
-    /// key codes are non-contiguous, hence an explicit table.
     /// Bare keys that do not insert or erase text when typed: the four
     /// arrows, the nav cluster (Home/End/Page Up/Page Down) and F1–F20.
     /// Grabbing them globally doesn't break typing, so the bare-key caption
@@ -685,6 +681,10 @@ struct HotkeyTapCombo: Codable, Hashable, Identifiable, RawRepresentable {
         return codes
     }()
 
+    /// F1–F20 titles. Function-key events carry Unicode PUA scalars in
+    /// `charactersIgnoringModifiers` (`NSF5FunctionKey` & co), which survive
+    /// the whitespace trim above and would render as tofu keycaps. The Carbon
+    /// key codes are non-contiguous, hence an explicit table.
     private static let functionKeyTitles: [UInt32: String] = [
         UInt32(kVK_F1): "F1",
         UInt32(kVK_F2): "F2",

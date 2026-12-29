@@ -255,7 +255,7 @@ final class AdaptiveDictationPanel: NSPanel {
     private let feature: AdaptiveDictation
     private let popups: EdgePopupCoordinator
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
-    /// Option-Y and Option-N, taken only while the question is shown.
+    /// The current confirmation shortcuts, active only while the question is shown.
     struct Keys {
         var start: (@escaping @MainActor (Bool) -> Void) -> Void
         var stop: () -> Void

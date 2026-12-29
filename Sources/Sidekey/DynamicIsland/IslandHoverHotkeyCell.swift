@@ -76,7 +76,9 @@ struct IslandHoverHotkeyCell: View {
     private var compactCell: some View {
         let expanded = editor.surface == .moreTools && editor.keys.count > 2
         let actualWidth = expanded ? width * 2 + IslandHoverControlsLayout.columnSpacing : width
-        return HStack(spacing: 4) {
+        let showsAnswers = reviewing && editor.surface == .edgeShortcuts && actualWidth >= 220
+        let hintsWidth = actualWidth - (showsAnswers ? 106 : reviewing ? 58 : 14)
+        return HStack(spacing: showsAnswers ? 5 : 4) {
             Group {
                 if editor.keys.isEmpty {
                     HStack(spacing: 5) {
@@ -85,7 +87,11 @@ struct IslandHoverHotkeyCell: View {
                     }
                     .font(.system(size: 11, weight: .medium))
                 } else {
-                    IslandHoverHotkeyHint(contents: editor.keys, width: actualWidth - (reviewing ? 58 : 14), saved: false)
+                    IslandHoverHotkeyHint(contents: editor.keys, width: hintsWidth, saved: false)
+                        .frame(height: showsAnswers ? 28 : nil)
+                        .background {
+                            if showsAnswers { ConfirmationSurface(radius: 14) }
+                        }
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -93,16 +99,18 @@ struct IslandHoverHotkeyCell: View {
             .accessibilityValue(editor.keys.isEmpty ? "Press keys" : HotkeySettingRow.spokenKeys(editor.keys))
             .accessibilityFocused($readsKeys)
             if reviewing {
-                button(.cancel)
-                button(.confirm)
+                button(.cancel, showsHint: showsAnswers)
+                button(.confirm, showsHint: showsAnswers)
                     .disabled(!editor.canConfirm)
             }
         }
         .foregroundStyle(.white)
         .frame(width: actualWidth, height: IslandHoverMoreToolsLayout.rowHeight)
         .background {
-            Capsule().fill(Color(white: 0.13))
-                .overlay(Capsule().fill(accent.opacity(0.18)))
+            if !showsAnswers {
+                Capsule().fill(Color(white: 0.13))
+                    .overlay(Capsule().fill(accent.opacity(0.18)))
+            }
         }
         .clipShape(Capsule())
         .islandHoverHitRegion(bridge: bridge, surface: .hotkeyEditor)
@@ -110,16 +118,27 @@ struct IslandHoverHotkeyCell: View {
         .animation(Self.transitionAnimation(reduceMotion: reduceMotion), value: expanded)
     }
 
-    private func button(_ action: IslandHoverHotkeyEditor.Action) -> some View {
+    private func button(_ action: IslandHoverHotkeyEditor.Action, showsHint: Bool = false) -> some View {
         let save = action == .confirm
         let compact = editor.surface == .moreTools || editor.surface == .edgeShortcuts
-        let size: CGFloat = compact ? 21 : 26
+        let size: CGFloat = showsHint ? 28 : compact ? 21 : 26
+        let returnTarget = editor.focused ?? .confirm
         let label = save ? "Save hotkey for \(editor.title)" : "Cancel"
         return Button { editor.perform(action) } label: {
-            Image(systemName: save ? "checkmark" : "xmark")
-                .font(.system(size: compact ? 10 : 12, weight: .bold))
-                .frame(width: size, height: size)
-                .contentShape(Circle())
+            HStack(spacing: 4) {
+                Image(systemName: save ? "checkmark" : "xmark")
+                    .font(.system(size: compact ? 10 : 12, weight: .bold))
+                if showsHint {
+                    // Return follows keyboard focus. Escape always cancels.
+                    if !save && returnTarget != .cancel {
+                        HotkeyHintView.confirmation([.symbol("escape", accessibilityLabel: "Escape")])
+                    } else if action == returnTarget && (!save || editor.canConfirm) {
+                        HotkeyHintView.confirmation([.symbol("return", accessibilityLabel: "Return")])
+                    }
+                }
+            }
+            .frame(width: showsHint ? 48 : size, height: size)
+            .contentShape(Rectangle())
         }
         .buttonStyle(ConfirmationButtonStyle(focused: editor.focused == action, radius: size / 2))
         .islandHoverHitTarget(bridge: bridge, id: .init(hotkey: action, surface: editor.surface), context: context,

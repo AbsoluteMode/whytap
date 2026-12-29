@@ -168,7 +168,7 @@ struct AgentReviewCard: View {
     /// together whenever the title can be read in full on two lines.
     static func fitsInline(title: String, width: CGFloat, choiceWidth: CGFloat) -> Bool {
         let labelWidth = width - 2 * (choiceWidth + Layout.horizontalGap) - 68
-        guard labelWidth >= 86 else { return false }
+        guard labelWidth >= 76 else { return false }
         let font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
         let bounds = (title as NSString).boundingRect(
             with: NSSize(width: labelWidth, height: .greatestFiniteMagnitude),
@@ -195,9 +195,10 @@ struct AgentReviewCard: View {
                                     .accessibilityHidden(true)
                             }
                             VStack(alignment: .leading, spacing: 0) {
+                                // Reserve two full lines, even for a short question.
                                 spokenReply(summary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .frame(minHeight: Layout.button)
+                                    .frame(minHeight: Layout.header)
                                 if resumeHeight > 0 {
                                     Text("Resume voice to confirm")
                                         .font(.system(size: 12))
@@ -223,7 +224,7 @@ struct AgentReviewCard: View {
                         .padding(.top, Layout.gap)
                     }
                 }
-                .padding(.vertical, spoken ? 9 : inline ? 2 : 7)
+                .padding(.vertical, spoken ? 8 : inline ? 2 : 7)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     if spoken { spokenHeight = height }
                 }
@@ -294,7 +295,7 @@ struct AgentReviewCard: View {
                 Text(verbatim: delivery.fallback(russian: keys.reviewInRussian))
             }
             .font(.system(size: 14, weight: .semibold))
-            .frame(maxHeight: max(Layout.button, min(80, maxHeight - Layout.regular - resumeHeight - Layout.disclosureInset)))
+            .frame(maxHeight: max(Layout.header, min(80, maxHeight - Layout.regular - resumeHeight - Layout.disclosureInset)))
             .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(voice && !keys.armed ? "Listening…" : "Say “Confirm” or “Cancel”")

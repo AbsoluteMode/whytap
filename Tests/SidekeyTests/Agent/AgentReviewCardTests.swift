@@ -85,6 +85,8 @@ final class AgentReviewCardTests: XCTestCase {
         let long = ConfirmationKeyLabel.width([.text(HotkeyGlyph.command), .text(HotkeyGlyph.control),
                                                 .text(HotkeyGlyph.shift), .text(HotkeyGlyph.option), .text("Forward Delete")])
         let title = AgentReviewSummary(chat).label
+        let remapped = ConfirmationKeyLabel.width([.text(HotkeyGlyph.control), .text("J")])
+        XCTAssertTrue(AgentReviewCard.fitsInline(title: title, width: EdgeAnchor.answerWidth, choiceWidth: remapped))
         XCTAssertTrue(AgentReviewCard.fitsInline(title: title, width: EdgeAnchor.answerWidth, choiceWidth: standard))
         XCTAssertFalse(AgentReviewCard.fitsInline(title: title, width: EdgeAnchor.answerWidth, choiceWidth: long))
         XCTAssertFalse(AgentReviewCard.fitsInline(title: String(repeating: title, count: 4),

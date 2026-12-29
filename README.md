@@ -64,7 +64,15 @@ brew install absolutemode/tap/whytap
 </details>
 
 <p align="center">
-  <a href="https://whytap.ai/help/"><picture><img src="docs/assets/readme/edge/help-center.svg" alt="Help Center — Questions? Ask here on whytap.ai."></picture></a>
+<a href="https://whytap.ai/help/"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/help-card-phone.svg" width="100%">
+  <img src="docs/assets/readme/edge/help-card-wide.svg" alt="Help Center. Something not working? Tell us what went wrong, anytime. Share a screenshot, report a bug, or suggest a feature. Talk to the agent." width="49.5%" align="absmiddle">
+</picture><picture>
+  <source media="(prefers-reduced-motion: reduce) and (max-width: 639px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask-still.webp" width="100%">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-ask-still.webp">
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/demo-ask.webp" width="100%">
+  <img src="docs/assets/readme/demo-ask.webp" width="49.5%" align="absmiddle" loading="lazy" alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider.">
+</picture></a>
 </p>
 
 ## Features
@@ -554,7 +562,10 @@ Earlier releases keep their original terms. Material carried forward from those 
 
 </details>
 
-<p align="center"><picture><img src="docs/assets/readme/edge/horizon.svg" alt="" width="100%"></picture></p>
+<p align="center"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/horizon-phone.svg">
+  <img src="docs/assets/readme/edge/horizon-wide.svg" alt="I hope Whytap makes your workday better &lt;3" width="100%">
+</picture></p>
 
 <!-- Related projects -->
 <p align="center"><sub><a href="https://github.com/AbsoluteMode/session-recall">Session Recall</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/flora">flora</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/harness-link">Harness Link</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/whycode">whycode</a></sub></p>

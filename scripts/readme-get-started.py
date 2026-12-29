@@ -476,6 +476,68 @@ def picture(name, alt):
 </picture>"""
 
 
+HELP_TITLE = "Something not working?"
+HELP_LINES = (
+    "Tell us what went wrong, anytime.",
+    "Share a screenshot, report a bug,",
+    "or suggest a feature.",
+)
+HELP_ACTION = "Talk to the agent"
+
+
+def help_card(compact):
+    # Match the adjacent demo window on wide screens. Stack on narrow ones.
+    w, h = (328, 211) if compact else (400, 338)
+    x, top = (21, 30) if compact else (30, 53)
+    title_y, copy_y, button_y = (73, 99, 155) if compact else (124, 163, 251)
+    copy = "".join(f'<text x="{x}" y="{copy_y+i*(18 if compact else 24)}" class="body" '
+                   f'font-size="{14 if compact else 17}">{escape(line)}</text>'
+                   for i, line in enumerate(HELP_LINES))
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+{DEFS}
+<defs>
+  <linearGradient id="violet" x2="1" y2="1">
+    <stop stop-color="#7753ea"/><stop offset="1" stop-color="#5732da"/>
+  </linearGradient>
+</defs>
+<rect x=".5" y=".5" width="{w-1}" height="{h-1}" class="paper" rx="14"/>
+<use href="#sky" transform="translate({x+18} {top})"/>
+<g transform="translate({x+16} {top}) rotate(-8)" class="ink">
+  <path class="foil" fill="url(#hatch)" d="M-2-5H7Q13-5 13 1V6Q13 10 9 11V15L3 11H-2Q-7 11-7 6V1Q-7-5-2-5Z"/>
+  <path class="wash" d="M-7-12H1Q8-12 8-5V0Q8 6 1 6H-4L-11 11V5Q-14 4-14 0V-6Q-14-12-7-12Z"/>
+  <path class="foil" stroke-width="1.65" d="M-6-6C-6-10 1-10 0-6Q0-5-2-4Q-3-3-3-2M-3 1V1.3"/>
+</g>
+<text x="{x+41}" y="{top+5}" class="strong" font-size="{15 if compact else 17}">Help Center</text>
+<text x="{x}" y="{title_y}" class="title" font-size="{22 if compact else 27}">{HELP_TITLE}</text>
+{copy}
+<g transform="translate({x} {button_y}) scale({.92 if compact else 1})">
+  <rect width="192" height="44" rx="22" fill="url(#violet)"/>
+  <text x="19" y="28" fill="white" font-size="16" font-weight="600">{HELP_ACTION}</text>
+  <path d="M160 27L170 17M160 17H170V27" stroke="white" stroke-linecap="round"
+        stroke-linejoin="round" stroke-width="1.8" fill="none"/>
+</g>
+</svg>
+"""
+
+
+def help_link():
+    alt = escape(" ".join(("Help Center.", HELP_TITLE, *HELP_LINES, HELP_ACTION + ".")))
+    demo = ART.parent / "demo-ask"
+    still = f"{demo}-still.webp"
+    reduced = ", ".join(f"(prefers-reduced-motion: reduce) and {q}" for q in COMPACT.split(", "))
+    return f"""<p align="center">
+<a href="https://whytap.ai/help/"><picture>
+  <source media="{COMPACT}" srcset="{ART}/help-card-phone.svg" width="100%">
+  <img src="{ART}/help-card-wide.svg" alt="{alt}" width="49.5%" align="absmiddle">
+</picture><picture>
+  <source media="{reduced}" srcset="{still}" width="100%">
+  <source media="(prefers-reduced-motion: reduce)" srcset="{still}">
+  <source media="{COMPACT}" srcset="{demo}.webp" width="100%">
+  <img src="{demo}.webp" width="49.5%" align="absmiddle" loading="lazy" alt="Demo of the Help Center agent drafting a GitHub feature request for a Qwen provider.">
+</picture></a>
+</p>"""
+
+
 def files():
     for layout in ("wide", "phone"):
         compact = layout == "phone"
@@ -483,6 +545,7 @@ def files():
         yield ART / f"homebrew-label-{layout}.svg", install_row(dmg=False, compact=compact)
         yield ART / f"start-{layout}.svg", guide(compact)
         yield ART / f"setup-steps-{layout}.svg", walkthrough(compact)
+        yield ART / f"help-card-{layout}.svg", help_card(compact)
     caption = " ".join(f"{i}. {title}. {' '.join(lines)} {description}"
                        for i, (title, lines, description) in enumerate(WALKTHROUGH, 1))
     alt = " ".join(f"{title}. {' '.join(lines)}" for title, lines in STEPS).replace("*", "")
@@ -491,13 +554,14 @@ def files():
     heading = text.index("## Get started\n")
     boundary = text.index("\n## ", heading)
     start = text.index("\n\n", heading, boundary) + 2
-    end = text.index("</details>", start, boundary) + len("</details>")
+    end = text.index("</p>", text.index('href="https://whytap.ai/help/"', start, boundary), boundary) + len("</p>")
     dmg = picture("download-dmg", "Download the DMG. Open it and drag Whytap to Applications.")
     button = f'<p align="center">\n<a href="{DMG_URL}">{dmg}</a>\n</p>'
     command = "```sh\nbrew install absolutemode/tap/whytap\n```"
     header = disclosure("setup", "Step-by-step setup", f"{len(WALKTHROUGH)} steps")
     details = f'<details>\n{header}\n\n{picture("setup-steps", caption)}\n\n</details>'
-    block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command, picture("start", alt), details))
+    block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command,
+                         picture("start", alt), details, help_link()))
     yield path, text[:start] + block + text[end:]
 
 

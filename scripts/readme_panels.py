@@ -205,15 +205,20 @@ def star():
 </g>""")
 
 
-def horizon():
-    """A miniature of the cover's valley, with the ring setting over the ridges."""
+SIGNOFF = ("I hope Whytap makes", "your workday better <3")
+
+
+def horizon(compact=False):
+    """Keep the sign-off above the setting ring, with two lines on phones."""
     rng = Random(72)
-    w, h = 840, 104
-    sky = """
+    w, h = (360, 158) if compact else (840, 152)
+    center = w // 2
+    sky = f"""
 <defs>
   <linearGradient id="twilight" x2="0" y2="1">
-    <stop stop-color="#171436"/><stop offset=".55" stop-color="#7463a2"/>
-    <stop offset=".85" stop-color="#e6a7ac"/><stop offset="1" stop-color="#fddecd"/>
+    <stop stop-color="#14112e"/><stop offset=".31" stop-color="#332858"/>
+    <stop offset=".63" stop-color="#7463a2"/><stop offset=".85" stop-color="#e6a7ac"/>
+    <stop offset="1" stop-color="#fddecd"/>
   </linearGradient>
   <radialGradient id="light">
     <stop stop-color="#ffe4d7" stop-opacity=".83"/><stop offset="1" stop-color="#ffc1d9" stop-opacity="0"/>
@@ -223,17 +228,24 @@ def horizon():
     <stop offset=".58" stop-color="#f3dfff"/><stop offset=".69" stop-color="#a985fc" stop-opacity=".55"/>
     <stop offset="1" stop-color="#ad93fe" stop-opacity="0"/>
   </radialGradient>
-  <clipPath id="corners"><rect width="840" height="104" rx="13"/></clipPath>
+  <clipPath id="corners"><rect width="{w}" height="{h}" rx="13"/></clipPath>
 </defs>
 <g clip-path="url(#corners)">
-<rect width="840" height="104" fill="url(#twilight)"/>
-<ellipse cx="420" cy="89" rx="375" ry="66" fill="url(#light)"/>
-<circle cx="420" cy="34" r="26" fill="url(#ring)"/>
-<circle cx="420" cy="34" r="15" stroke="#fff7ff" stroke-width="1.6" fill="none"/>"""
+<rect width="{w}" height="{h}" fill="url(#twilight)"/>
+<ellipse cx="{center}" cy="{h-12}" rx="{w*.46:.0f}" ry="68" fill="url(#light)"/>
+<circle cx="{center}" cy="{h-70}" r="24" fill="url(#ring)"/>
+<circle cx="{center}" cy="{h-70}" r="14" stroke="#fff7ff" stroke-width="1.5" fill="none"/>"""
     parts = [sky]
     for size in (.4, .65, .8):
-        points = "".join(f"M{rng.randrange(w)} {rng.randrange(58)}h.01" for _ in range(int(30/size)))
+        stars = [(rng.randrange(w), rng.randrange(h-46)) for _ in range(int(w/21/size))]
+        points = "".join(f"M{x} {y}h.01" for x, y in stars
+                         if y < 13 or y > 60 or abs(x-center) > (134 if compact else 286))
         parts.append(f'<path stroke="white" stroke-width="{2*size}" stroke-linecap="round" opacity=".62" d="{points}"/>')
+    lines = SIGNOFF if compact else (" ".join(SIGNOFF),)
+    for i, line in enumerate(lines):
+        parts.append(f'<text x="{center}" y="{32+24*i if compact else 43}" text-anchor="middle" '
+                     f'font-family="Georgia, Times New Roman, serif" font-style="italic" '
+                     f'font-size="{20 if compact else 26}" fill="#fff9ee">{escape(line)}</text>')
     # Midpoint displacement gives each ridge a different contour at every scale.
     def ridge(a, b, amplitude, depth):
         if not depth:
@@ -242,12 +254,12 @@ def horizon():
         return ridge(a, mid, amplitude*.61, depth-1) + ridge(mid, b, amplitude*.61, depth-1)
 
     for layer, color in enumerate(("#b1839d", "#896993", "#59467e", "#382d5c", "#211d40", "#100f21")):
-        profile = ridge(0, 0, 18, 9)
+        profile = ridge(0, 0, 12 if compact else 18, 8 if compact else 9)
         points = []
         for i, offset in enumerate(profile):
             x = w*i/len(profile)
             valley = abs(1-2*x/w)
-            y = 65+layer*8 - (33+6*layer)*valley**1.4 + offset
+            y = h-39+layer*8 - (33+6*layer)*valley**1.4 + offset
             if layer > 2 and rng.random() < valley*.89:
                 tip = rng.uniform(.9, 3.2) * (layer-2)
                 points.extend(((x-1.6, y+.6), (x-.6, y-tip*.56),
@@ -261,7 +273,8 @@ def horizon():
 
 if __name__ == "__main__":
     emit("star", star())
-    emit("horizon", horizon())
+    emit("horizon-wide", horizon())
+    emit("horizon-phone", horizon(compact=True))
     license_bar = disclosure("license", "Apache 2.0", "Whytap core since 2.3.1")
     path = ROOT / "README.md"
     text = path.read_text()
@@ -270,8 +283,16 @@ if __name__ == "__main__":
     if text.startswith("\n<p></p>", end):
         end += len("\n<p></p>")
     updated = text[:start] + license_bar + text[end:]
+    footer = f"""<p align="center"><picture>
+  <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="{ART}/horizon-phone.svg">
+  <img src="{ART}/horizon-wide.svg" alt="{escape(' '.join(SIGNOFF))}" width="100%">
+</picture></p>"""
+    art = updated.index(f"{ART}/horizon", start)
+    start = updated.rindex('<p align="center">', start, art)
+    end = updated.index("</p>", art) + len("</p>")
+    updated = updated[:start] + footer + updated[end:]
     if "--check" in sys.argv:
         if updated != text:
-            raise SystemExit("The license panel is stale. Run python3 scripts/readme_panels.py.")
+            raise SystemExit("The license or footer is stale. Run python3 scripts/readme_panels.py.")
     else:
         path.write_text(updated)

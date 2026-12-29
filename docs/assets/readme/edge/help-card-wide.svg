@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="338" viewBox="0 0 400 338">
+
+<style>
+  svg {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+  .paper {fill:#faf9fc;stroke:#e0dfe8}
+  .plate {fill:#faf9fc}
+  .ink {stroke:#413660;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;fill:none}
+  .foil {stroke:#7254b5}
+  .wash {fill:#eee9fa}
+  .tint {fill:#7c62bf}
+  .label {fill:#413660;font-weight:500}
+  .title {fill:#1f2328;font-weight:600;letter-spacing:-.45px}
+  .body {fill:#535e6d;letter-spacing:-.1px}
+  .strong {fill:#302749;font-weight:600}
+  .thread {stroke:#937fc1}
+  @media (prefers-color-scheme:dark) {
+    .paper {fill:#161720;stroke:#2b2d3e}
+    .plate {fill:#161720}
+    .ink {stroke:#e5dffa}
+    .foil {stroke:#b7a2fb}
+    .wash {fill:#2b2945}
+    .tint {fill:#a890f2}
+    .label {fill:#f0eaff}
+    .title {fill:#f0f4f8}
+    .body {fill:#b5bfcd}
+    .strong {fill:#e4ddf9}
+    .thread {stroke:#9886c7}
+  }
+</style>
+<defs>
+  <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
+    <circle cx="1" cy="1" r=".57" class="tint" opacity=".35"/>
+  </pattern>
+  <pattern id="hatch" width="2.4" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(29)">
+    <path class="foil" stroke-width=".67" d="M.3 0V3"/>
+  </pattern>
+  <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+  <mask id="mist"><ellipse cx="0" cy="0" rx="119" ry="62" fill="url(#fade)"/></mask>
+  <g id="sky" mask="url(#mist)">
+    <ellipse cx="0" cy="0" rx="118" ry="61" class="tint" opacity=".13"/>
+    <rect fill="url(#dots)" x="-119" y="-62" width="238" height="124"/>
+  </g>
+</defs>
+<defs>
+  <linearGradient id="violet" x2="1" y2="1">
+    <stop stop-color="#7753ea"/><stop offset="1" stop-color="#5732da"/>
+  </linearGradient>
+</defs>
+<rect x=".5" y=".5" width="399" height="337" class="paper" rx="14"/>
+<use href="#sky" transform="translate(48 53)"/>
+<g transform="translate(46 53) rotate(-8)" class="ink">
+  <path class="foil" fill="url(#hatch)" d="M-2-5H7Q13-5 13 1V6Q13 10 9 11V15L3 11H-2Q-7 11-7 6V1Q-7-5-2-5Z"/>
+  <path class="wash" d="M-7-12H1Q8-12 8-5V0Q8 6 1 6H-4L-11 11V5Q-14 4-14 0V-6Q-14-12-7-12Z"/>
+  <path class="foil" stroke-width="1.65" d="M-6-6C-6-10 1-10 0-6Q0-5-2-4Q-3-3-3-2M-3 1V1.3"/>
+</g>
+<text x="71" y="58" class="strong" font-size="17">Help Center</text>
+<text x="30" y="124" class="title" font-size="27">Something not working?</text>
+<text x="30" y="163" class="body" font-size="17">Tell us what went wrong, anytime.</text><text x="30" y="187" class="body" font-size="17">Share a screenshot, report a bug,</text><text x="30" y="211" class="body" font-size="17">or suggest a feature.</text>
+<g transform="translate(30 251) scale(1)">
+  <rect width="192" height="44" rx="22" fill="url(#violet)"/>
+  <text x="19" y="28" fill="white" font-size="16" font-weight="600">Talk to the agent</text>
+  <path d="M160 27L170 17M160 17H170V27" stroke="white" stroke-linecap="round"
+        stroke-linejoin="round" stroke-width="1.8" fill="none"/>
+</g>
+</svg>

@@ -194,12 +194,16 @@ Opening tools next to a completed answer moves that answer toward the
 center of the display.
 
 On meeting detection the existing Edge light signals a pending request.
-Keep the title and countdown together in a glass capsule. Place Take notes
-and Skip in one row 8 pt below it, aligned to the same outer edges. The
-whole suggestion measures 164 × 84 pt. A reconnect offer widens to 236 pt
-to show the gap above Notes, Reconnect and Skip. A manual request while
-the feature is off asks to enable Meeting Notes in the same two-row layout.
-Hover highlights a choice without activating it or taking keyboard focus.
+Center the title inside the 40 pt glass capsule. The water level behind
+the title is the only visible indication of the 20-second deadline. It
+falls from top to bottom. Keep the reflection soft behind the letters
+and let the waves settle at the rim. With Reduce Motion the water stays
+still between one-second steps.
+Place Take notes and Skip in one row 8 pt below the capsule, aligned to
+the same outer edges. The whole suggestion measures 164 × 84 pt. Allow
+176 pt for Enable Meeting Notes? and 236 pt for a reconnect offer with
+the gap above Notes, Reconnect and Skip. Hover highlights a choice
+without activating it or taking keyboard focus.
 
 An Adaptive Dictation offer is one 52 pt line on the same surface: what to
 do, the word or both words, the reason with a thin countdown under it, and

@@ -1236,7 +1236,8 @@ Meeting Notes:
   Silero VAD, a separate Core ML model downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
   the mic)
-       -> EdgeMeetingPrompt shows Take notes and Skip under a 20s countdown.
+       -> EdgeMeetingPrompt shows Take notes and Skip below a centered title.
+          The water level behind the title falls over 20 seconds.
           MeetingPillPanel accepts pointer movement without becoming key.
           The panel and the SwiftUI prompt share EdgeMeetingRibbon sizing.
        -> MeetingRecorder (mic + system audio, 16 kHz PCM16).
@@ -2074,9 +2075,13 @@ Edge placement:
   PrivacyPreferences updates existing and new auxiliary windows on local
   or synced changes, including deletion of the synced preference and
   approvals awaiting a decision.
-  EdgeMeetingPrompt uses the deadline of the current suggestion.
-  EdgeMeetingRibbon measures the choices for the selected screen, including
-  a second row on narrow displays. The view, nonactivating panel and popup
+  EdgeMeetingPrompt uses the suggestion deadline for the fill behind
+  the centered title and exposes the remaining time to VoiceOver.
+  EdgeMeetingFill animates EdgeMeetingWater once to that deadline.
+  Both waves and the reflection follow the same progress value. Reduce
+  Motion fixes the wave phase and updates the level once per second.
+  EdgeMeetingRibbon measures the heading and the row of choices below it
+  for the selected screen. The view, nonactivating panel and popup
   coordinator share those bounds. MeetingPillView checks
   the original suggestion again before dispatching a closing card's answer.
   EdgeSurfacePhase opens a detached card inside its final bounds.

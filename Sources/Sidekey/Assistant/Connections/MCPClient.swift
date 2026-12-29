@@ -161,11 +161,11 @@ actor MCPClient {
 
     private func handshake(deadline: Date) async throws {
         let (stream, continuation) = AsyncStream<MCPTransportEvent>.makeStream()
-        // A long-lived listener must not retain an interactive turn's prompt.
-        consumer = GmailApproval.$prompt.withValue(nil) {
-            Task { [weak self] in
-                for await event in stream { await self?.handle(event) }
-            }
+        // This listener belongs to the connection and can outlive the Agent
+        // turn. Inherit its priority only. Synchronously clearing the approval
+        // closure with TaskLocal.withValue(nil) crashes in optimized builds.
+        consumer = Task.detached(priority: Task.currentPriority) { [weak self] in
+            for await event in stream { await self?.handle(event) }
         }
         do { try await transport.start { continuation.yield($0) } }
         catch {

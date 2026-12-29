@@ -3,6 +3,8 @@ import XCTest
 @testable import Sidekey
 
 final class GmailActionTests: XCTestCase {
+    @TaskLocal private static var inConnectingTurn = false
+
     private static let arguments: MCPValue = .object([
         "to": .array([.string("alex+work@example.com")]), "subject": .string("Friday"),
         "cc": .array([.string("team@example.com")]), "body": .string("Ready for review.\nСпасибо!")])
@@ -43,6 +45,26 @@ final class GmailActionTests: XCTestCase {
             edited[key] = value
             XCTAssertFalse(GmailAction.accepts(send, arguments: .object(edited)), key)
         }
+    }
+
+    func testListenerAnswersServerPingOutsideTheConnectingTurn() async throws {
+        let pong = expectation(description: "Server ping handled after the initiating turn ended")
+        let wire = Wire(results: [], onPong: {
+            XCTAssertNil(GmailApproval.prompt)
+            XCTAssertFalse(Self.inConnectingTurn)
+            pong.fulfill()
+        })
+        let client = MCPClient(transport: wire, gmail: true)
+        try await Self.$inConnectingTurn.withValue(true) {
+            try await GmailApproval.$prompt.withValue({ _, _ in XCTFail("Unexpected approval"); return false }) {
+                try await client.connect(timeout: 2)
+                XCTAssertNotNil(GmailApproval.prompt)
+                XCTAssertTrue(Self.inConnectingTurn)
+            }
+        }
+        try wire.ping()
+        await fulfillment(of: [pong], timeout: 2)
+        await client.close()
     }
 
     func testStatelessApprovalResubmitsOnlyTheOriginalArgumentsWithOneTimeChoice() async throws {
@@ -179,7 +201,17 @@ final class GmailActionTests: XCTestCase {
         private(set) var version: String?
         var requests: [MCPValue] { lock.withLock { all } }
 
-        init(results: [MCPValue]) { responses = results }
+        private let onPong: (@Sendable () -> Void)?
+
+        init(results: [MCPValue], onPong: (@Sendable () -> Void)? = nil) {
+            responses = results
+            self.onPong = onPong
+        }
+        func ping() throws {
+            let deliver = lock.withLock { handler }
+            let ping = MCPValue.object(["jsonrpc": .string("2.0"), "method": .string("ping"), "id": .string("check")])
+            deliver?(.message(try ping.encoded()))
+        }
         func start(onEvent: @escaping @Sendable (MCPTransportEvent) -> Void) async throws {
             lock.withLock { handler = onEvent }
         }
@@ -189,6 +221,10 @@ final class GmailActionTests: XCTestCase {
         func send(_ data: Data, responseID: Int?, deadline: Date, authorize: @escaping @Sendable () -> Bool) async throws {
             let value = try MCPValue.decode(data)
             guard authorize(), let id = value["id"] else { throw MCPError.notAllowed }
+            if id == .string("check"), value["result"] == .object([:]) {
+                onPong?()
+                return
+            }
             let result: MCPValue = try lock.withLock {
                 all.append(value)
                 switch value["method"]?.string {

@@ -30,7 +30,7 @@ enum EdgeMeetingRibbon {
     private var width: CGFloat {
         switch self {
         case .detected: return 164
-        case .enable: return 196
+        case .enable: return 176
         case .reconnect: return 236
         }
     }
@@ -78,9 +78,35 @@ struct EdgeMeetingPrompt: View {
         let gap = ribbon.gapLabel
         let size = ribbon.size(fitting: maximumWidth)
         VStack(spacing: EdgeMeetingRibbon.spacing) {
-            heading
-                .background { glassTint(height: EdgeMeetingRibbon.headingHeight) }
-                .confirmationSurface(radius: EdgeMeetingRibbon.headingHeight / 2)
+            VStack(spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(ribbon.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .tracking(-0.14)
+                    if let gap {
+                        Text(gap)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.95)
+                .frame(height: 16)
+                if let deadline {
+                    EdgeMeetingCountdown(deadline: deadline, side: side, reduced: reduced)
+                } else {
+                    Text("Sample call")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(height: 13)
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity)
+            .frame(height: EdgeMeetingRibbon.headingHeight)
+            .confirmationSurface(radius: EdgeMeetingRibbon.headingHeight / 2)
 
             HStack(spacing: EdgeMeetingRibbon.spacing) {
                 if gap != nil {
@@ -119,80 +145,6 @@ struct EdgeMeetingPrompt: View {
         }
     }
 
-    @ViewBuilder
-    private var heading: some View {
-        let title = Text(ribbon.title)
-            .font(.system(size: 13, weight: .semibold))
-            .tracking(-0.14)
-        if let deadline {
-            let duration = MeetingsConfig.pillDecisionTimeoutSeconds
-            TimelineView(.periodic(from: deadline.addingTimeInterval(-duration), by: 1)) { context in
-                let seconds = IslandMeetingCountdown.remainingSeconds(now: context.date, deadline: deadline)
-                HStack(spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        title
-                        if let gap = ribbon.gapLabel {
-                            Text(gap)
-                                .font(.system(size: 11, weight: .medium))
-                                .monospacedDigit()
-                        }
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.95)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    countdown(seconds)
-                }
-                .padding(.leading, 12)
-                .padding(.trailing, 5)
-                .frame(height: EdgeMeetingRibbon.headingHeight)
-                .background {
-                    let progress = IslandMeetingCountdown.progress(now: context.date, deadline: deadline, duration: duration)
-                    let animateUntil = reduced ? nil : deadline
-                    EdgeMeetingFill(side: side, progress: progress, animateUntil: animateUntil)
-                        .id(animateUntil)
-                }
-            }
-        } else {
-            VStack(spacing: 3) {
-                title.frame(height: 16)
-                Text("Sample call")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .frame(height: 13)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: EdgeMeetingRibbon.headingHeight)
-        }
-    }
-
-    // Keep the labels readable over bright windows, including the part
-    // exposed as the fill drains. Leave the glass rim clear.
-    @ViewBuilder
-    private func glassTint(height: CGFloat) -> some View {
-        if deadline != nil {
-            RoundedRectangle(cornerRadius: height / 2, style: .continuous)
-                .inset(by: 0.6)
-                .fill(Color(red: 0.06, green: 0.08, blue: 0.14).opacity(0.49))
-                .allowsHitTesting(false)
-        }
-    }
-
-    private func countdown(_ seconds: Int) -> some View {
-        Text("\(seconds)s")
-            .font(.system(size: 11.25, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .frame(width: 30, height: 30)
-            .background {
-                Circle()
-                    .fill(LinearGradient(colors: [.black.opacity(0.32), .black.opacity(0.12)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.06), .white.opacity(0.26)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.5)
-            }
-            .accessibilityLabel(seconds == 1 ? "Meeting suggestion expires in 1 second"
-                                              : "Meeting suggestion expires in \(seconds) seconds")
-    }
-
     private func choice(_ action: MeetingNudgeAction, _ label: String, width: CGFloat? = nil) -> some View {
         Button { choose(action) } label: {
             Text(label)
@@ -200,7 +152,6 @@ struct EdgeMeetingPrompt: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .frame(width: width, height: EdgeMeetingRibbon.buttonHeight)
-                .background { glassTint(height: EdgeMeetingRibbon.buttonHeight) }
         }
         .buttonStyle(ConfirmationButtonStyle(radius: EdgeMeetingRibbon.buttonHeight / 2,
                                              pointerInside: deadline == nil ? nil : hovered == action))
@@ -217,30 +168,38 @@ struct EdgeMeetingPrompt: View {
     }
 }
 
-/// Slide a full-size tint under the label. Its moving end stays round even
-/// in the last second. Only the number needs a tick while the tint drains.
-private struct EdgeMeetingFill: View {
+private struct EdgeMeetingCountdown: View {
+    let deadline: Date
     let side: IslandPosition
-    let progress: Double
-    let animateUntil: Date?
-    @State private var draining = false
+    let reduced: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: EdgeMeetingRibbon.headingHeight / 2, style: .continuous)
-        GeometryReader { proxy in
-            shape
-                .fill(LinearGradient(colors: [Color(red: 0.095, green: 0.49, blue: 0.95).opacity(0.43),
-                                              Color(red: 0.46, green: 0.38, blue: 0.96).opacity(0.5)],
-                                     startPoint: .top, endPoint: .bottomTrailing))
-                .offset(x: proxy.size.width * ((draining ? 0 : progress) - 1))
-        }
-        .scaleEffect(x: side == .left ? 1 : -1, y: 1)
-        .clipShape(shape.inset(by: 0.6))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear {
-            guard let animateUntil else { return }
-            withAnimation(.linear(duration: max(0, animateUntil.timeIntervalSinceNow))) { draining = true }
+        let duration = MeetingsConfig.pillDecisionTimeoutSeconds
+        TimelineView(.periodic(from: deadline.addingTimeInterval(-duration), by: 1)) { context in
+            let remaining = IslandMeetingCountdown.remainingSeconds(now: context.date, deadline: deadline)
+            let progress = IslandMeetingCountdown.progress(now: context.date, deadline: deadline, duration: duration)
+            HStack(spacing: 6) {
+                Capsule()
+                    .fill(.white.opacity(0.14))
+                    .overlay {
+                        Capsule()
+                            .fill(LinearGradient(colors: [Color(red: 0.58, green: 0.85, blue: 1),
+                                                          Color(red: 0.77, green: 0.71, blue: 1)],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .scaleEffect(x: progress, y: 1, anchor: side == .left ? .leading : .trailing)
+                            .animation(reduced ? nil : .easeOut(duration: 0.26), value: progress)
+                    }
+                    .frame(height: 2.5)
+                Text("\(remaining)s")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.83))
+                    .lineLimit(1)
+                    .frame(width: 24, alignment: .trailing)
+            }
+            .frame(height: 13)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Meeting suggestion expires in \(remaining) seconds")
         }
     }
 }

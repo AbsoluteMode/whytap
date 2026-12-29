@@ -40,17 +40,18 @@ final class VoiceOrbThreadsTests: XCTestCase {
         }
     }
 
-    func testAgentTextDriftIsSlowBoundedAndSeamless() {
+    func testEdgeTextDriftFlowsContinuouslyAcrossTheLoop() {
         let samples = (0...720).map { VoiceOrbThreads.textDrift(at: Double($0) / 24) }
         XCTAssertEqual(samples[0], 0)
         XCTAssertEqual(samples[720], samples[0], accuracy: 0.00001)
-        XCTAssertGreaterThan(samples.max()!, 0.4)
-        XCTAssertLessThan(samples.min()!, -0.4)
-        XCTAssertTrue(samples.allSatisfy { abs($0) <= 0.46 })
-        XCTAssertTrue(zip(samples, samples.dropFirst()).allSatisfy { abs($0 - $1) < 0.012 })
+        // Measure the distance forward through the shader's 2π seam too.
+        for (before, after) in zip(samples, samples.dropFirst()) {
+            let step = after - before + (after < before ? 2 * .pi : 0)
+            XCTAssertTrue((0.006...0.011).contains(step))
+        }
     }
 
-    func testOnlyAgentTextDriftsAndVoiceAndProcessingResumeAtFullRate() {
+    func testAgentAndGoogleTextDriftAndVoiceAndProcessingResumeAtFullRate() {
         for google in [false, true] {
             let text: VoiceOrbMode = google ? .googleTextInputActive : .agentTextInputActive
             let voice: VoiceOrbMode = google ? .googleVoice : .agentVoice
@@ -60,9 +61,9 @@ final class VoiceOrbThreadsTests: XCTestCase {
                     let mode = IslandState.from(phase: .idle, agentPhase: phase)
                         .orbMode(phase: .idle, agentPhase: phase, activeSourceIsGoogle: google)
                     let result = VoiceOrbView.composition(for: mode, inEdge: true, library: library)
-                    let expected: TimeInterval? = phase == .textInputActive ? (google ? nil : 1.0 / 24) : 1.0 / 60
-                    XCTAssertEqual(result.frameInterval(for: mode, reduceMotion: false), expected)
-                    XCTAssertNil(result.frameInterval(for: mode, reduceMotion: true))
+                    let expected: TimeInterval = phase == .textInputActive ? 1.0 / 24 : 1.0 / 60
+                    XCTAssertEqual(result.frameInterval(reduceMotion: false), expected)
+                    XCTAssertNil(result.frameInterval(reduceMotion: true))
                     if phase == .textInputActive {
                         XCTAssertEqual(mode, text)
                         XCTAssertFalse(mode.isVoiceDriven)
@@ -86,7 +87,7 @@ final class VoiceOrbThreadsTests: XCTestCase {
                 return nil
             }())
             XCTAssertEqual(result, mode == .idle ? .ring : .gradientRing)
-            XCTAssertEqual(result.frameInterval(for: mode, reduceMotion: false), mode == .idle ? nil : 1.0 / 60)
+            XCTAssertEqual(result.frameInterval(reduceMotion: false), mode == .idle ? nil : 1.0 / 60)
         }
         for mode: VoiceOrbMode in [.agentVoice, .agentProcessing, .dropVoice, .dropProcessing] {
             XCTAssertEqual(VoiceOrbView.composition(for: mode, library: .default), .threads(.default))
@@ -159,11 +160,9 @@ final class VoiceOrbThreadsTests: XCTestCase {
                 return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             }
             XCTAssertEqual(try pixels(fixed), try pixels(initial))
-            if palette == .pinkViolet {
-                let drift = VoiceOrbThreads.textDrift(at: 2)
-                let moved = VoiceOrbThreads.textFrame(library: shader, palette: palette, drift: drift)
-                XCTAssertNotEqual(try pixels(moved), try pixels(fixed))
-            }
+            let drift = VoiceOrbThreads.textDrift(at: 2)
+            let moved = VoiceOrbThreads.textFrame(library: shader, palette: palette, drift: drift)
+            XCTAssertNotEqual(try pixels(moved), try pixels(fixed))
         }
 
         for palette: VoiceOrbView.PaletteFlavor in [.pinkViolet, .adaptiveWhite, .adaptiveBlack, .google] {

@@ -75,8 +75,8 @@ enum VoiceOrbMode: Equatable {
 /// - Edge uses woven light for all voice and processing modes, or the
 ///   gradient ring if Metal is unavailable. Other surfaces retain the
 ///   BlobShape stack for Google and for builds without the shader.
-/// - Agent text in Edge lets the folds drift slowly. Google text stays
-///   still. Other text surfaces keep their rotating gradient.
+/// - Agent and Google text in Edge let the folds drift slowly.
+///   Other text surfaces keep their rotating gradient.
 ///
 /// One TimelineView drives each surface and pauses when its image is static.
 struct VoiceOrbView: View {
@@ -118,11 +118,11 @@ struct VoiceOrbView: View {
         case threads(ShaderLibrary)
         case edgeText(ShaderLibrary?)
 
-        func frameInterval(for mode: VoiceOrbMode, reduceMotion: Bool) -> TimeInterval? {
+        func frameInterval(reduceMotion: Bool) -> TimeInterval? {
             guard !reduceMotion else { return nil }
             switch self {
             case .ring: return nil
-            case .edgeText: return mode == .agentTextInputActive ? 1.0 / 24 : nil
+            case .edgeText: return 1.0 / 24
             case .gradientRing, .activeOrb, .threads: return 1.0 / 60
             }
         }
@@ -261,7 +261,7 @@ struct VoiceOrbView: View {
     @State private var timeReference: TimeInterval? = nil
 
     var body: some View {
-        let interval = composition.frameInterval(for: mode, reduceMotion: reduceMotion)
+        let interval = composition.frameInterval(reduceMotion: reduceMotion)
         TimelineView(.animation(minimumInterval: interval, paused: interval == nil)) { context in
             // Reduced Motion: pin the timeline so the orb stops breathing
             // and rotating. The orb still appears, it just stops animating.
@@ -292,7 +292,7 @@ struct VoiceOrbView: View {
                         VoiceOrbThreads.textFrame(library: library, palette: palette, drift: drift)
                     } else {
                         VoiceOrbThreads.TextSnapshot(palette: palette)
-                            .hueRotation(.degrees(14 * drift))
+                            .hueRotation(.degrees(6 * sin(3 * drift)))
                     }
                 case .gradientRing:
                     gradientRing(time: time, palette: palette)

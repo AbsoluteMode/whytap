@@ -57,10 +57,11 @@ struct VoiceOrbThreads: View {
             }
     }
 
-    /// Two slow waves move the folds without a turn, a voice beat or a change in size.
+    /// Only the folds travel. Vary their speed gently without stopping at a
+    /// turning point. The shader repeats every 2π, so wrap before converting to Float.
     static func textDrift(at time: TimeInterval) -> Double {
-        let cycle = time * 2 * .pi / 30
-        return 0.34 * sin(3 * cycle) + 0.12 * sin(2 * cycle)
+        let cycle = time.truncatingRemainder(dividingBy: 30) * 2 * .pi / 30
+        return cycle + 0.10 * sin(2 * cycle)
     }
 
     static func textFrame(library: ShaderLibrary, palette: VoiceOrbView.PaletteFlavor,

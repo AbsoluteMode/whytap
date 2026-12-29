@@ -500,16 +500,9 @@ Russian keyboard layout:
 
 ## Canonical reference
 
-Press **⌥H** to open Whytap Help. Start typing or press **⌘F** to select
-the search field. Search covers all topics and understands action names,
-common English and Russian terms, and keys such as `⌥M` or `Option M`.
-**Esc** clears the query and restores the selected topic. With an empty
-field, **Esc** closes Help. Help handles ⌘F and Esc only in its own window.
-
-Add each binding once in `HelpWindowContent.hotkeyRows`. Check its topic in
-`HelpLibrary.swift` and verify the remapped keys in **All shortcuts**.
-Help uses `HotkeyHintView` with `.keycaps` for individual keys.
-The **Edit shortcuts** button opens the shortcut settings.
+`HelpWindowController.swift` shows every existing hotkey through
+`HotkeyHintView` — read it before adding a new row to see the
+established style.
 
 ## API examples
 

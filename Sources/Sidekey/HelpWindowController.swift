@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import SwiftUI
 
 struct HelpHotkeyRowSpec: Equatable, Identifiable {
@@ -10,12 +9,10 @@ struct HelpHotkeyRowSpec: Equatable, Identifiable {
     let iconName: String
     let prefix: String?
     let contents: [KeycapContent]
-    var arrowAction: ScreenshotEditorAction? = nil
 }
 
 enum HelpWindowContent {
-    static let windowSize = CGSize(width: 784, height: 596)
-    static let minimumSize = CGSize(width: 640, height: 400)
+    static let windowSize = CGSize(width: 520, height: 800)
     /// The Help Center, where a user can ask a question (whytap.ai/help/).
     static let helpCenterURL = BuildConfig.helpCenterURL
     static let learningCenterURL = BuildConfig.landingURL.appendingPathComponent("blob/main/README.md")
@@ -34,11 +31,9 @@ enum HelpWindowContent {
         let rows = [
             HelpHotkeyRowSpec(
                 title: "Drop — voice",
-                detail: configuration.normalizedDropGesture == .hold
-                    ? "In a text field, hold the shortcut to speak. Release to insert your text."
-                    : "Click in a text field. Press once to speak, then press again to insert the text.",
+                detail: "\(configuration.normalizedDropGesture.voiceTitle) to dictate. With Edit on, repeat within 10 seconds to revise or add text.",
                 iconName: "mic",
-                prefix: configuration.normalizedDropGesture.voiceTitle,
+                prefix: nil,
                 contents: configuration.dropVoiceShortcut.contents
             ),
             HelpHotkeyRowSpec(
@@ -71,7 +66,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Meeting record",
-                detail: "Press once to start recording, even mid-call. Press again to stop.",
+                detail: "Start a meeting recording anytime — even mid-call; press again to stop.",
                 iconName: "record.circle",
                 prefix: nil,
                 contents: configuration.meetingRecordShortcut.contents
@@ -80,10 +75,10 @@ enum HelpWindowContent {
             // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
             HelpHotkeyRowSpec(
                 title: "Meeting from a file",
-                detail: "Drag an audio or video file onto the Whytap panel. Choose Transcribe for a transcript or Note to include meeting notes.",
+                detail: "Drag an audio or video file to the island: Transcribe makes its transcript, Note also writes the notes.",
                 iconName: "waveform.badge.plus",
                 prefix: nil,
-                contents: [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio or video file on the Whytap panel")]
+                contents: [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio or video file on the island")]
             ),
             HelpHotkeyRowSpec(
                 title: "Agent close",
@@ -189,12 +184,6 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: [.text(HotkeyGlyph.option), .text("H")]
             ),
-            HelpHotkeyRowSpec(title: "Search Help", detail: "Find an action, a question or a key combination in this window.",
-                              iconName: "magnifyingglass", prefix: nil, contents: [.text(HotkeyGlyph.command), .text("F")]),
-            HelpHotkeyRowSpec(title: "Close Help", detail: "Clear the search first. With an empty search, close this window.",
-                              iconName: "escape", prefix: nil, contents: [.text("Esc")]),
-            HelpHotkeyRowSpec(title: "History — clear selection", detail: "Unmark all selected entries in History.",
-                              iconName: "checklist", prefix: nil, contents: [.text("Esc")]),
             HelpHotkeyRowSpec(
                 title: "Useful Links — insert",
                 detail: "Paste the selected link's URL into the previously focused app.",
@@ -225,7 +214,7 @@ enum HelpWindowContent {
             )
         ] + toolHotkeyRows(for: configuration) + screenshotEditorRows(for: configuration)
         guard !includeAgent else { return rows }
-        return rows.filter { $0.topic != .agent }
+        return rows.filter { !$0.title.hasPrefix("Agent") }
     }
 
     private static func toolHotkeyRows(for configuration: HotkeyConfiguration) -> [HelpHotkeyRowSpec] {
@@ -241,7 +230,7 @@ enum HelpWindowContent {
         ScreenshotArrow.allCases.map { arrow in
             let action = configuration.screenshotArrowBindings[arrow]
             return HelpHotkeyRowSpec(title: "Screenshot — \(arrow.glyph)", detail: "\(action.title). Screenshot takes priority over Agent. Arrows can switch tools from a new empty label.",
-                                     iconName: action.symbol, prefix: nil, contents: [.text(arrow.glyph)], arrowAction: action)
+                                     iconName: action.symbol, prefix: nil, contents: [.text(arrow.glyph)])
         } + ScreenshotEditorKeys.tools.map { entry in
             HelpHotkeyRowSpec(title: "Screenshot — \(entry.title)", detail: entry.tool == .text ? "Click inside the selection to type. Click a label to edit; drag its hover handle to move." : "While the screenshot editor is open.",
                               iconName: "viewfinder", prefix: nil, contents: [.text(entry.key.uppercased())])
@@ -264,39 +253,22 @@ enum HelpWindowContent {
 
 @MainActor
 final class HelpWindowController: NSWindowController, NSWindowDelegate {
-    private let navigation = HelpNavigation()
-
-    init(openSettings: @escaping (HelpDestination) -> Void = { _ in }) {
-        let window = HelpWindow(contentRect: NSRect(origin: .zero, size: HelpWindowContent.windowSize),
-                                styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                                backing: .buffered, defer: false)
-        super.init(window: window)
-        window.title = "Whytap Help"
-        window.delegate = self
+    init() {
+        let hosting = NSHostingController(rootView: HelpView())
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: HelpWindowContent.windowSize),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Whytap Hotkeys"
+        window.contentViewController = hosting
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
-        window.navigation = navigation
         SidekeyWindowChrome.configureHoverOverlayPolicy(window)
 
-        let hosting = NSHostingController(rootView: HelpView(
-            navigation: navigation,
-            openSettings: { [weak self] destination in
-                // Help floats above normal windows. Never cover the destination.
-                self?.close()
-                openSettings(destination)
-            },
-            openLink: { [weak self] url in
-                if NSWorkspace.shared.open(url) {
-                    self?.close()
-                } else {
-                    self?.navigation.unopenedURL = url
-                }
-            }
-        ))
-        hosting.sizingOptions = []
-        window.contentViewController = hosting
-        window.contentMinSize = HelpWindowContent.minimumSize
-        window.setContentSize(HelpWindowContent.windowSize)
+        super.init(window: window)
+        window.delegate = self
     }
 
     required init?(coder: NSCoder) {
@@ -304,104 +276,150 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func show() {
-        guard let window else { return }
-        if let frame = SidekeyWindowChrome.preferredVisibleFrame(for: window) {
-            // Include the title bar and respect a smaller display after moving.
-            let size = window.frame.size
-            let fitted = NSSize(width: min(size.width, frame.width), height: min(size.height, frame.height))
-            if fitted != size { window.setFrame(NSRect(origin: window.frame.origin, size: fitted), display: false) }
-        }
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        NSApp.activate(ignoringOtherApps: true)
-        SidekeyWindowChrome.centerOnMainScreen(window)
-        window.orderFrontRegardless()
-        window.makeKeyAndOrderFront(nil)
-        SidekeyWindowChrome.centerOnMainScreen(window)
-        navigation.focusSearch()
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        navigation.select(.quick)
-    }
-}
-
-@MainActor
-final class HelpNavigation: ObservableObject {
-    @Published var query = ""
-    @Published private(set) var topic = HelpTopic.quick
-    @Published var unopenedURL: URL?
-    weak var searchField: NSSearchField?
-
-    var isSearching: Bool { HelpSearch.hasQuery(query) }
-
-    func select(_ topic: HelpTopic) {
-        self.topic = topic
-        query = ""
-        unopenedURL = nil
-    }
-
-    func focusSearch() {
-        searchField?.selectText(nil)
-    }
-
-    func cancel() {
-        if query.isEmpty {
-            searchField?.window?.performClose(nil)
-        } else {
-            query = ""
-            focusSearch()
-        }
-    }
-}
-
-final class HelpWindow: NSWindow {
-    weak var navigation: HelpNavigation?
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, event.modifierFlags.intersection([.command, .shift, .control, .option]) == .command,
-           event.keyCode == kVK_ANSI_F || event.charactersIgnoringModifiers?.lowercased() == "f" {
-            navigation?.focusSearch()
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func cancelOperation(_ sender: Any?) { navigation?.cancel() }
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == kVK_Escape, event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty {
-            cancelOperation(nil)
-        } else {
-            super.keyDown(with: event)
+        if let window {
+            NSApp.activate(ignoringOtherApps: true)
+            SidekeyWindowChrome.centerOnMainScreen(window)
+            window.orderFrontRegardless()
+            window.makeKeyAndOrderFront(nil)
+            SidekeyWindowChrome.centerOnMainScreen(window)
         }
     }
 }
 
 private struct HelpView: View {
-    let navigation: HelpNavigation
-    let openSettings: (HelpDestination) -> Void
-    let openLink: (URL) -> Void
-    @ObservedObject private var hotkeys = HotkeyPreferences.shared
-    @ObservedObject private var agentProviders = AgentProviderStore.shared
-    // The last-word shortcut lives outside HotkeyPreferences.
-    @ObservedObject private var layoutSwitch = LayoutSwitchController.shared
+    @ObservedObject private var hotkeys: HotkeyPreferences
+    @ObservedObject private var agentProviders: AgentProviderStore
+
+    @MainActor
+    init(
+        hotkeys: HotkeyPreferences? = nil,
+        agentProviders: AgentProviderStore? = nil
+    ) {
+        self.hotkeys = hotkeys ?? .shared
+        self.agentProviders = agentProviders ?? .shared
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            HelpSidebar(navigation: navigation, openLink: openLink)
-            MacSettingsTheme.sep.frame(width: 1)
-            VStack(spacing: 0) {
-                HelpToolbar(navigation: navigation, openSettings: openSettings)
-                HelpReader(
-                    navigation: navigation,
-                    openSettings: openSettings,
-                    rows: HelpWindowContent.hotkeyRows(
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Help")
+                    .font(.system(size: 28, weight: .semibold))
+                Text("Shortcuts, guides, and answers for Whytap.")
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                NSWorkspace.shared.open(HelpWindowContent.learningCenterURL)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "book.pages")
+                    Text("Open Learning Center & FAQ")
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+
+            Button {
+                NSWorkspace.shared.open(HelpWindowContent.helpCenterURL)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "questionmark.bubble")
+                    Text("Ask a question")
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .help(HelpWindowContent.helpCenterURL.absoluteString)
+            .accessibilityHint("Opens the Whytap Help Center in your browser")
+
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(
+                        HelpWindowContent.hotkeyRows(
                         for: hotkeys.configuration,
                         includeAgent: agentProviders.activeProvider != nil
                     )
-                )
+                    ) { row in
+                        HotkeyRow(row: row)
+                    }
+                }
             }
-            .background(MacSettingsTheme.bgContent)
+
+            Spacer()
+
+            HStack {
+                Label("Press Esc or click the close button to dismiss.", systemImage: "info.circle")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+
+                Spacer()
+            }
         }
+        .padding(28)
+        .frame(width: HelpWindowContent.windowSize.width, height: HelpWindowContent.windowSize.height)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+private struct HotkeyRow: View {
+    let title: String
+    let detail: String
+    let iconName: String
+    /// Optional gesture verb that sits IN the hotkey hint cluster
+    /// ("Tap", "Hold"). The row's `title` already carries the
+    /// human-readable name on the left — `prefix` only shows when the
+    /// hotkey itself needs disambiguation between tap vs. hold of the
+    /// same modifier key.
+    let prefix: String?
+    /// Heterogeneous list of caps shown in the hint chip. Most rows pass
+    /// plain text caps (e.g. ⌥ + Q); the Useful Links rows mix a text
+    /// modifier cap with an SF Symbol chevron arrow cap to match the
+    /// macOS-native keycap aesthetic.
+    let contents: [KeycapContent]
+
+    init(row: HelpHotkeyRowSpec) {
+        self.title = row.title
+        self.detail = row.detail
+        self.iconName = row.iconName
+        self.prefix = row.prefix
+        self.contents = row.contents
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: iconName)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.secondary)
+                .frame(width: 28)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+            }
+
+            Spacer()
+
+            // Shared `HotkeyHintView` so every row in this window
+            // renders the keycaps with the same chip style, spacing,
+            // and VoiceOver pronunciation as the response panel close
+            // row and the floating Keybindings hint.
+            HotkeyHintView(label: prefix, contents: contents)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

@@ -45,20 +45,6 @@ window belongs to the app's ordinary surfaces, with the serif headline as
 the one thing shared with the first launch. See
 `.project-docs/decisions/2026-11-24-whats-new-window.md`.
 
-## Whytap Help — 2026-12-29
-
-The first screen answers “How do I start?” and “Where did my text go?”.
-The resizable 784 × 596 pt content area keeps the native search field and
-**Edit shortcuts** above the reading pane. At 640 × 400 pt the topics and
-the answers scroll independently. Answers wrap to show every step. The
-sidebar keeps the two external links separate from the local answers.
-
-Use the Settings palette in both appearances. A shortcut is reference text
-with the current keycaps. A question shows the answer in place and labels
-the Settings destination with a chevron. Its whole row responds to hover,
-press and keyboard focus. Opening that destination dismisses the floating
-Help window so the controls it points to are visible.
-
 ## Server window — 2026-11-22
 
 The person comes to connect their own server and say what runs on it. First

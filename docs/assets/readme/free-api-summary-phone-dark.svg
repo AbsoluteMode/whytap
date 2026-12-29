@@ -1,20 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="212" viewBox="0 0 300 212">
-  <rect x="0.5" y="0.5" width="299" height="211" rx="16" fill="#151b23" stroke="#2d333b"/>
-  <text x="66.0" y="28" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#f0f6fc">Own keys</text>
-  <text x="66.0" y="43" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9198a1">BYOK</text>
-  <text x="150.0" y="28" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#f0f6fc">Local STT</text>
-  <text x="150.0" y="43" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9198a1">on this Mac</text>
-  <text x="234.0" y="28" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#f0f6fc">Self-hosted</text>
-  <text x="234.0" y="43" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9198a1">OpenAI-compatible</text>
-  <line x1="24" y1="59" x2="276" y2="59" stroke="#2d333b"/>
-  <text x="150.0" y="83" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f0f6fc">Providers bill your own keys.</text>
-  <text x="150.0" y="99" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#9198a1">No card needed · Reviewed monthly</text>
-  <text x="150.0" y="115" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#9198a1">Last checked November 21, 2026</text>
-  <line x1="24" y1="131" x2="276" y2="131" stroke="#2d333b"/>
-  <text x="90.0" y="175" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#9198a1">$600</text>
-  <line x1="56.4" y1="165.8" x2="123.6" y2="165.8" stroke="#9198a1" stroke-width="2" stroke-linecap="round"/>
-  <text x="90.0" y="193.9" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#9198a1">≈ paid apps per year</text>
-  <path d="M137.0 165.8 H163.0 M154.7 157.4 L163.0 165.8 L154.7 174.1" fill="none" stroke="#9198a1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="210.0" y="175" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#3fb950">$0</text>
-  <text x="210.0" y="193.9" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#f0f6fc">Whytap</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="338" height="385" viewBox="0 0 338 385">
+  <rect x=".5" y=".5" width="337" height="384" rx="16" fill="#161720" stroke="#2b2d3e"/>
+<defs><radialGradient id="halo"><stop stop-color="#2b2945"/><stop offset="1" stop-color="#2b2945" stop-opacity="0"/></radialGradient></defs>
+<g transform="translate(18 14)" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="28" fill="url(#halo)"/><path d="M19 22a13 13 0 1 1 7 7l-4 4h-5v5h-5v5H4v-6Z M33 11a3.5 3.5 0 1 0 .1 0Z" stroke="#e5dffa" stroke-width="1.35"/><path d="M7 39 21 25M22 20a10 10 0 0 1 9-13" stroke="#b7a2fb" stroke-width="1.1"/></g>
+  <text x="79" y="33" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f4f8">Your own keys</text>
+  <text x="79" y="54" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="400" fill="#b5bfcd">BYOK, billed by the provider</text>
+<g transform="translate(18 75)" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="28" fill="url(#halo)"/><path d="M10 10h28v28H10Z M15 15h18v18H15ZM14 6v4M14 38v4M6 14h4M38 14h4M19 6v4M19 38v4M6 19h4M38 19h4M24 6v4M24 38v4M6 24h4M38 24h4M29 6v4M29 38v4M6 29h4M38 29h4M34 6v4M34 38v4M6 34h4M38 34h4" stroke="#e5dffa" stroke-width="1.35"/><path d="M17 19l2-2M17 24l7-7M17 29l12-12M20 31l11-11M25 31l6-6M30 31l1-1" stroke="#b7a2fb" stroke-width="1.1"/></g>
+  <text x="79" y="94" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f4f8">Local speech-to-text</text>
+  <text x="79" y="115" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="400" fill="#b5bfcd">on this Mac, Apple Silicon</text>
+<g transform="translate(18 136)" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="28" fill="url(#halo)"/><path d="M5 16 17 8h26v10l-12 8H5ZM5 16h26l12-8M31 16v10M13 26l-8 6v9h26l12-8V23l-12 9H5M31 32v9M37 22h6 M10 21h2m4 0h2M10 36h2m4 0h2" stroke="#e5dffa" stroke-width="1.35"/><path d="M34 18l6-4M34 21l6-4M34 34l6-4M34 37l6-4" stroke="#b7a2fb" stroke-width="1.1"/></g>
+  <text x="79" y="155" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f4f8">Self-hosted</text>
+  <text x="79" y="176" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="400" fill="#b5bfcd">OpenAI-compatible servers</text>
+<path d="M20 204H318" stroke="#2b2d3e"/>
+  <text x="169.0" y="234" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600" fill="#e5dffa">Whytap is free. Providers bill your keys.</text>
+  <text x="169.0" y="257" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="400" fill="#b5bfcd">No card needed · Reviewed monthly</text>
+  <text x="169.0" y="276" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="400" fill="#b5bfcd">Last checked November 21, 2026</text>
+<path d="M20 296H318" stroke="#2b2d3e"/>
+  <text x="94.64000000000001" y="339" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="30" font-weight="600" fill="#b5bfcd">$600</text>
+<path d="M57.140000000000015 330.0l75.0 -4" stroke="#e5dffa" stroke-width="2"/>
+  <text x="94.64000000000001" y="363" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" font-weight="400" fill="#b5bfcd">≈ paid apps per year</text>
+<path transform="translate(169.0 328.5)" d="M-18 0h36m-7-7 7 7-7 7" fill="none" stroke="#b7a2fb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="243.35999999999999" y="339" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="30" font-weight="600" fill="#b7a2fb">$0</text>
+  <text x="243.35999999999999" y="363" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600" fill="#f0f4f8">Whytap</text>
 </svg>

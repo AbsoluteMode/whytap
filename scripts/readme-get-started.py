@@ -3,6 +3,7 @@
 import argparse
 from html import escape
 from pathlib import Path
+from readme_panels import disclosure
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = Path("docs/assets/readme/edge")
@@ -247,6 +248,8 @@ WALKTHROUGH = (
 
 WALK_STYLE = """
 <style>
+  .pane {fill:#fff;stroke:#e0dce9}
+  .chrome {fill:#a393c3}
   .cap {fill:#282239;stroke:#403560}
   .captext {fill:#fff;font-weight:600}
   .cue {fill:#6443bc;font-weight:600}
@@ -254,6 +257,8 @@ WALK_STYLE = """
   .pointer {fill:#282239;stroke:#fff;stroke-width:1.3;stroke-linejoin:round}
   .number {fill:#6544bb;font:600 13px ui-monospace,Menlo,monospace}
   @media (prefers-color-scheme:dark) {
+    .pane {fill:#1d1d2a;stroke:#353448}
+    .chrome {fill:#b39fef}
     .cap {fill:#e8e1ff;stroke:#f2efff}
     .captext {fill:#26203d}
     .cue,.number {fill:#c7b6ff}
@@ -397,29 +402,45 @@ def tools_scene():
 def walkthrough(compact):
     # On phones the controls follow the instruction. On desktop they sit beside it.
     width = 315 if compact else 690
-    x, rail = (38, 20) if compact else (60, 32)
+    x, rail = (38, 19) if compact else (58, 30)
     scenes = [(language_scene, 88), (speech_scene, 188), (model_scene, 105),
               (access_scene, 115), (drop_scene, 94), (tools_scene, 92)]
     pieces = []
-    top = 9
+    top = 10
     last = None
     for i, ((title, lines, _), (scene, h)) in enumerate(zip(WALKTHROUGH, scenes), 1):
+        # The compact layout takes the full width below the caption, leaving
+        # room for key labels. The desktop timeline runs between the captions.
         scale = .81 if compact else 1
-        height = round(102 + h * scale) if compact else h + 38
-        origin = top + 26
+        left, span = (14, 287) if compact else (315, 357)
+        window_top = top + (74 if compact else 6)
+        window_h = round((h + 40) * scale)
+        origin = top + 18 if compact else window_top + window_h//2 - 21
         if last is not None:
-            pieces.append(f'<path class="thread" stroke-dasharray="2 4" opacity=".65" '
-                          f'd="M{rail} {last+15}V{origin-15}"/>')
-            pieces.append(f'<path class="thread" opacity=".21" d="M{x} {top}H{width-18}"/>')
+            if compact:
+                pieces.append(f'<path class="thread" opacity=".28" stroke-dasharray="2 3" '
+                              f'd="M{rail} {top+1}V{origin-12}"/>')
+            else:
+                pieces.append(f'<path class="thread" stroke-dasharray="2 4" opacity=".7" '
+                              f'd="M{rail} {last+15}V{origin-15}"/>')
         pieces.append(f'<circle cx="{rail}" cy="{origin}" r="{11 if compact else 14}" class="wash"/>')
         pieces.append(label(rail, origin+4.5, str(i), "number", 13, "middle"))
         pieces.append(label(x, origin+5.5, title, "title", 16 if compact else 18))
         for n, line in enumerate(lines):
-            pieces.append(label(x, origin+28+n*18, line, "body", 13 if compact else 14.2))
-        dx, dy = (x, top+86) if compact else (340, top+19)
-        pieces.append(f'<g transform="translate({dx} {dy}) scale({scale})">{scene()}</g>')
+            pieces.append(label(x, origin+27+n*18, line, "body", 13 if compact else 14))
+        # A softly lit inset for each part of the app. The window controls
+        # stay subdued so the actual action is the highest-contrast element.
+        dots = "".join(f'<circle cx="{cx}" cy="13" r="3" class="chrome" opacity="{o}"/>'
+                       for cx, o in [(16, .85), (26, .57), (36, .35)])
+        inset = (span - 325 * scale) / 2
+        pieces.append(f'''<g transform="translate({left} {window_top})">
+  <rect width="{span}" height="{window_h}" class="pane" rx="12"/>
+  <g transform="scale({scale})">{dots}</g>
+  <g transform="translate({inset:.1f} {25*scale}) scale({scale})">{scene()}</g>
+</g>''')
         last = origin
-        top += height
+        top = window_top + window_h + (7 if compact else 6)
+    top += 9
     if compact:
         footer = (label(157.5, top+24, "Settings  →  Features", "strong", 13.5, "middle") +
                   label(157.5, top+46, "Drop → Edit     ·     Agent     ·     Type Helper", "body", 12.4, "middle"))
@@ -460,8 +481,8 @@ def files():
     dmg = picture("download-dmg", "Download the DMG. Open it and drag Whytap to Applications.")
     button = f'<p align="center">\n<a href="{DMG_URL}">{dmg}</a>\n</p>'
     command = "```sh\nbrew install absolutemode/tap/whytap\n```"
-    details = ("<details>\n<summary>Step-by-step setup</summary>\n\n"
-               + picture("setup-steps", caption) + "\n\n</details>")
+    header = disclosure("setup", "Step-by-step setup", f"{len(WALKTHROUGH)} steps")
+    details = f'<details>\n{header}\n\n{picture("setup-steps", caption)}\n\n</details>'
     block = "\n\n".join((button, picture("homebrew-label", "Homebrew"), command, picture("start", alt), details))
     yield path, text[:start] + block + text[end:]
 

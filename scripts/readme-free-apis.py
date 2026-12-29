@@ -57,12 +57,14 @@ def display(iso):
 
 
 THEMES = {
-    "dark": dict(bg="#151b23", border="#2d333b", ink="#f0f6fc", sub="#9198a1", accent="#b8adff"),
-    "light": dict(bg="#f6f8fa", border="#d1d9e0", ink="#1f2328", sub="#59636e", accent="#5b4bd6"),
+    "dark": dict(bg="#161720", border="#2b2d3e", ink="#f0f4f8", sub="#b5bfcd",
+                 accent="#b7a2fb", line="#e5dffa", tint="#2b2945"),
+    "light": dict(bg="#faf9fc", border="#e0dfe8", ink="#1f2328", sub="#535e6d",
+                  accent="#7254b5", line="#413660", tint="#eee9fa"),
 }
-FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"
-W, H = 196, 124  # phone card
-WW, WH = 421, 92  # wide card: two per row, each 49% of the README column
+FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif"
+# The GitHub sidebar narrows the README again at tablet widths.
+COMPACT = ("(max-width: 639px)", "(min-width: 768px) and (max-width: 903px)")
 ICONS = REPO / "Resources/UsefulLinkIcons"
 OUT = REPO / "docs/assets/readme"
 
@@ -83,39 +85,34 @@ def short(cadence):
     return cadence[5:] if cadence.startswith("free ") else cadence
 
 
-def wide_card(o, theme):
-    c = THEMES[theme]
-    e = lambda t: html.escape(t, quote=False)
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{WW}" height="{WH}" viewBox="0 0 {WW} {WH}">
-  <rect x="0.5" y="0.5" width="{WW-1}" height="{WH-1}" rx="14" fill="{c['bg']}" stroke="{c['border']}"/>
-  {logo(o["assetName"], c["ink"], 18, 20, 20)}
-  <text x="47" y="36" font-family="{FONT}" font-size="15" font-weight="600" fill="{c['ink']}">{e(o['provider'])}</text>
-  <text x="18" y="70" font-family="{FONT}" font-size="12" font-weight="600" fill="{c['accent']}">{e(CATEGORY[o['category']])}</text>
-  <text x="{WW-18}" y="46" text-anchor="end" font-family="{FONT}" font-size="30" font-weight="700" fill="{c['ink']}">{e(o['allowance'])}</text>
-  <text x="{WW-18}" y="70" text-anchor="end" font-family="{FONT}" font-size="12" fill="{c['sub']}">{e(short(o['cadence']))}</text>
-</svg>
-'''
+def linked_box(w, h, c, body):
+    """Carry the Features grid's outward arrow onto every clickable offer."""
+    arrow = (f'<path transform="translate({w-24} 14)" d="M0 9 9 0M1 0h8v8" fill="none" '
+             f'stroke="{c["accent"]}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>')
+    return _box(w, h, c, "\n".join([arrow, *body]))
 
 
-def card(o, theme):
+def card(o, theme, wide=False):
     c = THEMES[theme]
-    e = lambda t: html.escape(t, quote=False)
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">
-  <rect x="0.5" y="0.5" width="{W-1}" height="{H-1}" rx="14" fill="{c['bg']}" stroke="{c['border']}"/>
-  {logo(o["assetName"], c["ink"], 16, 16, 18)}
-  <text x="42" y="30" font-family="{FONT}" font-size="14" font-weight="600" fill="{c['ink']}">{e(o['provider'])}</text>
-  <text x="16" y="70" font-family="{FONT}" font-size="28" font-weight="700" fill="{c['ink']}">{e(o['allowance'])}</text>
-  <text x="16" y="89" font-family="{FONT}" font-size="12" fill="{c['sub']}">{e(short(o['cadence']))}</text>
-  <text x="16" y="110" font-family="{FONT}" font-size="11.5" font-weight="600" fill="{c['accent']}">{e(CATEGORY[o['category']])}</text>
-</svg>
-'''
+    # On phones use a single row per provider so the allowance stays legible.
+    w, h = (221, 143) if wide else (300, 86)
+    left, size = 16, 18
+    name = _text(left+size+6, 32, 15, c["ink"], o["provider"], 600)
+    amount = _text(left if wide else w-16, 74 if wide else 47, 28 if wide else 23, c["accent"],
+                   o["allowance"], 600, "start" if wide else "end")
+    cadence = _text(left if wide else w-16, 95 if wide else 68, 13 if wide else 12, c["sub"],
+                    short(o["cadence"]), anchor="start" if wide else "end")
+    category = _text(left, 125 if wide else 68, 13 if wide else 12.5, c["line"], CATEGORY[o["category"]], 500)
+    return linked_box(w, h, c, [logo(o["assetName"], c["line"], left, 17, size),
+                                name, amount, cadence, category])
+
 
 # Typical yearly cost of the paid Mac apps Whytap stands in for: dictation ~$12,
 # meeting notes ~$15, AI launcher ~$16 and secrets vault ~$10 a month (the
 # README's earlier per-tool comparison), about $636 a year. An estimate, shown
 # as approximate; Maxim chose the figure on 2026-11-21.
 PAID_YEARLY = "$600"  # shown struck through; the caption and alt say it is approximate
-WIDTH = {"wide": 860, "phone": 300}  # shown 100% wide, like the code blocks
+WIDTH = {"wide": 796, "phone": 338}  # shown 100% wide, like the code blocks
 # The app is free; usage is not. Whytap is for people who already have
 # provider keys, API credits from a ChatGPT or Claude plan, or their own
 # servers: the free tiers below are for trying it, not a promise that
@@ -123,15 +120,14 @@ WIDTH = {"wide": 860, "phone": 300}  # shown 100% wide, like the code blocks
 # was removed on 2026-11-22).
 # WHY: .project-docs/decisions/2026-11-21-free-api-report.md
 QUOTAS = "Whytap is free. Your providers bill your own keys."
-QUOTAS_PHONE = "Providers bill your own keys."
-INTRO = "No Whytap account or telemetry. Your provider may charge for model usage."
+QUOTAS_PHONE = "Whytap is free. Providers bill your keys."
 # Ways to run Whytap without paying for a subscription (CLAUDE.md: BYOK, the
 # On this Mac speech model on Apple Silicon, OpenAI-compatible self-hosted
-# servers for text and realtime speech). The phone banner uses shorter words.
+# servers for text and realtime speech).
 WAYS = [
-    dict(title="Your own keys", sub="BYOK, billed by the provider", phone_title="Own keys", phone_sub="BYOK"),
-    dict(title="Local speech-to-text", sub="on this Mac, Apple Silicon", phone_title="Local STT", phone_sub="on this Mac"),
-    dict(title="Self-hosted", sub="OpenAI-compatible servers", phone_title="Self-hosted", phone_sub="OpenAI-compatible"),
+    dict(title="Your own keys", sub="BYOK, billed by the provider"),
+    dict(title="Local speech-to-text", sub="on this Mac, Apple Silicon"),
+    dict(title="Self-hosted", sub="OpenAI-compatible servers"),
 ]
 
 
@@ -140,92 +136,99 @@ def facts(checked):
     return ["No card needed", "Reviewed monthly", f"Last checked {display(checked)}"]
 
 
-def _text(x, y, size, fill, body, weight="400"):
-    return (f'  <text x="{x}" y="{y}" text-anchor="middle" font-family="{FONT}" font-size="{size}" '
+def _text(x, y, size, fill, body, weight=400, anchor="start"):
+    return (f'  <text x="{x}" y="{y}" text-anchor="{anchor}" font-family="{FONT}" font-size="{size}" '
             f'font-weight="{weight}" fill="{fill}">{html.escape(body, quote=False)}</text>')
 
 
 def _box(w, h, c, body):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
-  <rect x="0.5" y="0.5" width="{w-1}" height="{h-1}" rx="16" fill="{c['bg']}" stroke="{c['border']}"/>
+  <rect x=".5" y=".5" width="{w-1}" height="{h-1}" rx="16" fill="{c['bg']}" stroke="{c['border']}"/>
 {body}
 </svg>
 '''
 
 
-def arrow(x, y, length, color, width):
-    """A drawn arrow: a text "→" looked thin and uneven when the banner is scaled."""
-    head = length * 0.32
-    x0, x1 = x - length / 2, x + length / 2
-    return (f'  <path d="M{x0:.1f} {y:.1f} H{x1:.1f} M{x1 - head:.1f} {y - head:.1f} L{x1:.1f} {y:.1f} L{x1 - head:.1f} {y + head:.1f}" '
-            f'fill="none" stroke="{color}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>')
+# Engraved key, processor and server stack. Each drawing uses a 48pt square.
+MARKS = (
+    ('M19 22a13 13 0 1 1 7 7l-4 4h-5v5h-5v5H4v-6Z'
+     ' M33 11a3.5 3.5 0 1 0 .1 0Z',
+     'M7 39 21 25M22 20a10 10 0 0 1 9-13'),
+    ('M10 10h28v28H10Z M15 15h18v18H15Z'
+     + ''.join(f'M{n} 6v4M{n} 38v4M6 {n}h4M38 {n}h4' for n in range(14, 37, 5)),
+     'M17 19l2-2M17 24l7-7M17 29l12-12M20 31l11-11M25 31l6-6M30 31l1-1'),
+    ('M5 16 17 8h26v10l-12 8H5ZM5 16h26l12-8M31 16v10M13 26l-8 6v9h26l12-8V23l-12 9H5M31 32v9M37 22h6'
+     ' M10 21h2m4 0h2M10 36h2m4 0h2',
+     'M34 18l6-4M34 21l6-4M34 34l6-4M34 37l6-4'),
+)
+
+
+def engraving(i, c, x, y):
+    contour, hatch = MARKS[i]
+    return (f'<g transform="translate({x-24} {y-24})" fill="none" stroke-linecap="round" stroke-linejoin="round">'
+            f'<circle cx="24" cy="24" r="28" fill="url(#halo)"/>'
+            f'<path d="{contour}" stroke="{c["line"]}" stroke-width="1.35"/>'
+            f'<path d="{hatch}" stroke="{c["accent"]}" stroke-width="1.1"/></g>')
 
 
 def banner(theme, layout, checked):
-    # WHY: .project-docs/decisions/2026-11-21-free-api-report.md (2026-11-21
-    # follow-ups: the ways to run free, the quota lines and the $600 → $0
-    # comparison in one block, the comparison at its bottom).
+    # Keep the annual comparison at the bottom of the same block.
     c = THEMES[theme]
     w = WIDTH[layout]
     wide = layout == "wide"
     mid = w / 2
-    col = (w - 48) / 3
-    rule = lambda y: f'  <line x1="24" y1="{y}" x2="{w - 24}" y2="{y}" stroke="{c["border"]}"/>'
-    # Three ways to run free, in columns.
-    y_way = 38 if wide else 28
-    rows = []
+    rows = [f'<defs><radialGradient id="halo"><stop stop-color="{c["tint"]}"/>'
+            f'<stop offset="1" stop-color="{c["tint"]}" stop-opacity="0"/></radialGradient></defs>']
     for i, way in enumerate(WAYS):
-        x = 24 + col * (i + 0.5)
-        rows.append(_text(x, y_way, 15 if wide else 11, c["ink"], way["title"] if wide else way["phone_title"], "600"))
-        rows.append(_text(x, y_way + (21 if wide else 15), 13 if wide else 9.5, c["sub"], way["sub"] if wide else way["phone_sub"]))
-    y_rule = y_way + (42 if wide else 31)
-    rows.append(rule(y_rule))
-    # The quota line, then one footer line (two on phones).
+        x = (i + .5) * w / 3 if wide else 79
+        y = 86 if wide else 33 + i * 61
+        anchor = "middle" if wide else "start"
+        rows += [
+            engraving(i, c, x if wide else 42, 42 if wide else y + 5),
+            _text(x, y, 17 if wide else 15, c["ink"], way["title"], 600, anchor),
+            _text(x, y + 21, 14 if wide else 13, c["sub"], way["sub"], anchor=anchor),
+        ]
+    y = 132 if wide else 204
     items = facts(checked)
     lines = [" · ".join(items)] if wide else [" · ".join(items[:2]), items[2]]
-    y_quota = y_rule + (34 if wide else 24)
-    rows.append(_text(mid, y_quota, 16 if wide else 12, c["ink"], QUOTAS if wide else QUOTAS_PHONE, "600"))
-    step = 23 if wide else 16
-    rows += [_text(mid, y_quota + step * (i + 1), 13.5 if wide else 10.5, c["sub"], line) for i, line in enumerate(lines)]
-    y_rule2 = y_quota + step * len(lines) + (22 if wide else 16)
-    rows.append(rule(y_rule2))
-    # Similar paid apps a year, struck through, against $0 for Whytap.
-    big, cap = (46, 14) if wide else (28, 10.5)
-    left, right = w * 0.3, w * 0.7
-    y_num = y_rule2 + (64 if wide else 44)
-    y_cap = y_num + cap * 1.8
-    green = "#3fb950" if theme == "dark" else "#1a7f37"
+    rule = lambda y: f'<path d="M20 {y}H{w-20}" stroke="{c["border"]}"/>'
+    rows += [rule(y), _text(mid, y+30, 16 if wide else 14, c["line"], QUOTAS if wide else QUOTAS_PHONE, 600, "middle")]
+    rows += [_text(mid, y+53+i*19, 14 if wide else 13, c["sub"], line, anchor="middle")
+             for i, line in enumerate(lines)]
+    y += 76 if wide else 92
+    rows.append(rule(y))
+    large, small = (40, 15) if wide else (30, 12)
+    left, right = w * .28, w * .72
+    y += 54 if wide else 43
     rows += [
-        _text(left, y_num, big, c["sub"], PAID_YEARLY, "700"),
-        f'  <line x1="{left - big * 1.2:.1f}" y1="{y_num - big * 0.33:.1f}" x2="{left + big * 1.2:.1f}" y2="{y_num - big * 0.33:.1f}" '
-        f'stroke="{c["sub"]}" stroke-width="{2.5 if wide else 2}" stroke-linecap="round"/>',
-        _text(left, y_cap, cap, c["sub"], "≈ paid apps per year"),
-        arrow(mid, y_num - big * 0.33, 44 if wide else 26, c["sub"], 2.5 if wide else 2),
-        _text(right, y_num, big, green, "$0", "700"),
-        _text(right, y_cap, cap, c["ink"], "Whytap", "600"),
+        _text(left, y, large, c["sub"], PAID_YEARLY, 600, "middle"),
+        f'<path d="M{left-1.25*large} {y-large*.3}l{2.5*large} -4" stroke="{c["line"]}" stroke-width="2"/>',
+        _text(left, y + 24, small, c["sub"], "≈ paid apps per year", anchor="middle"),
+        f'<path transform="translate({mid} {y-.35*large})" d="M-18 0h36m-7-7 7 7-7 7" fill="none" '
+        f'stroke="{c["accent"]}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+        _text(right, y, large, c["accent"], "$0", 600, "middle"),
+        _text(right, y + 24, small, c["ink"], "Whytap", 600, "middle"),
     ]
-    h = round(y_cap + (26 if wide else 18))
-    return _box(w, h, c, "\n".join(rows))
+    return _box(w, y+46, c, "\n".join(rows))
 
 
-def responsive(kind, alt, width):
-    b = lambda lay, t: f"docs/assets/readme/free-api-{kind}-{lay}-{t}.svg"
+def responsive(kind, alt, width, compact_suffix="-phone"):
+    base = f"docs/assets/readme/free-api-{kind}"
+    small = ", ".join(COMPACT)
+    dark_small = ", ".join(f"{query} and (prefers-color-scheme: dark)" for query in COMPACT)
     return (
         "<picture>"
-        f'<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="{b("phone", "dark")}">'
-        f'<source media="(max-width: 640px)" srcset="{b("phone", "light")}">'
-        f'<source media="(prefers-color-scheme: dark)" srcset="{b("wide", "dark")}">'
-        f'<source media="(prefers-color-scheme: light)" srcset="{b("wide", "light")}">'
-        f'<img alt="{html.escape(alt)}" src="{b("wide", "dark")}" width="{width}">'
+        f'<source media="{dark_small}" srcset="{base}{compact_suffix}-dark.svg" width="100%">'
+        f'<source media="{small}" srcset="{base}{compact_suffix}-light.svg" width="100%">'
+        f'<source media="(prefers-color-scheme: dark)" srcset="{base}-wide-dark.svg">'
+        f'<source media="(prefers-color-scheme: light)" srcset="{base}-wide-light.svg">'
+        f'<img alt="{html.escape(alt)}" src="{base}-wide-dark.svg" width="{width}">'
         "</picture>"
     )
 
 
-# "My setup" shows the maintainer's own choices, with providers only in the
-# logo row and no plans or prices. Review monthly using the public model names
-# from Whytap's get_state routes and the subtitlesEngine choice in get_settings.
-# Agent voice has a speech route. Its text model follows the selected harness
-# (AIFeature.isActive excludes the old Agent text route).
+# Archive of the maintainer’s previous setup. Agent used the selected harness
+# at that time. Keep the original model names and review date together.
 SETUP_CHECKED = "2026-12-17"
 SPEECH = "Scribe v3 Live"
 MODEL = "GPT-6.2 Sol"
@@ -246,45 +249,41 @@ def setup_svg(theme, layout):
     c = THEMES[theme]
     wide = layout == "wide"
     w = WIDTH[layout]
-    e = lambda t: html.escape(t, quote=False)
-    rh = 30 if wide else 24                    # row height
-    fs, hs = (13.5, 15) if wide else (11, 12.5)
-    col = (18, 200, 430) if wide else (12, 86, 186)
-    top = 36 if wide else 30
-    ph = 46 if wide else 40                    # panel header: the keys
-    panel_h = ph + 26 + rh * len(SETUP_ROWS) + 10
-    out = [f'  <text x="0" y="{22 if wide else 18}" font-family="{FONT}" font-size="{19 if wide else 15}" font-weight="700" fill="{c["ink"]}">My setup</text>',
-           f'  <rect x="0.5" y="{top + 0.5}" width="{w - 1}" height="{panel_h - 1}" rx="14" fill="{c["bg"]}" stroke="{c["border"]}"/>']
-    x, size = col[0], (18 if wide else 14)
-    for asset, color, name in SETUP_KEYS:  # logo and key name, in a row
-        out.append("  " + logo(asset, color or c["ink"], x, top + (14 if wide else 13), size))
-        out.append(f'  <text x="{x + size + 6}" y="{top + (28 if wide else 24.5)}" font-family="{FONT}" font-size="{hs}" font-weight="600" fill="{c["ink"]}">{e(name)}</text>')
-        x += size + 6 + len(name) * hs * 0.6 + (22 if wide else 12)
-    hy = top + ph + 16
-    for cx, label in zip(col, SETUP_COLUMNS):
-        out.append(f'  <text x="{cx}" y="{hy}" font-family="{FONT}" font-size="{fs - 2.5}" font-weight="600" fill="{c["accent"]}">{e(label)}</text>')
-    out.append(f'  <line x1="{col[0]}" y1="{hy + 8}" x2="{w - col[0]}" y2="{hy + 8}" stroke="{c["border"]}"/>')
+    x0, x1, x2 = (26, 286, 544) if wide else (12, 100, 226)
+    out = []
+    for x, (asset, color, name) in zip((26, 192) if wide else (14, 152), SETUP_KEYS):
+        size = 20 if wide else 17
+        out += [logo(asset, color or c["line"], x, 19, size),
+                _text(x+size+7, 35 if wide else 33, 17 if wide else 15, c["ink"], name, 600)]
+    if wide:
+        out.append(_text(w-x0, 35, 14, c["sub"], display(SETUP_CHECKED), anchor="end"))
+
+    top = 60 if wide else 54
+    row_h = 39 if wide else 34
+    out.append(f'<rect x="1" y="{top}" width="{w-2}" height="34" fill="{c["tint"]}" opacity=".65"/>')
+    cols = (x0, x1, x2)
+    for x, label in zip(cols, SETUP_COLUMNS):
+        out.append(_text(x, top+22, 14 if wide else 12, c["accent"], label, 600))
+    top += 34
     for i, row in enumerate(SETUP_ROWS):
-        ry = hy + 8 + rh * (i + 1) - rh * 0.32
-        cells = [(row[0], c["ink"], "600")]
-        if len(row) == 2:  # one model hears and translates: it spans both columns
-            cells.append((row[1], c["ink"], "400"))
-        else:
-            cells += [(t or "—", c["ink"] if t else c["sub"], "400") for t in row[1:]]
-        for cx, (text, fill, weight) in zip(col, cells):
-            out.append(f'  <text x="{cx}" y="{ry:.1f}" font-family="{FONT}" font-size="{fs}" font-weight="{weight}" fill="{fill}">{e(text)}</text>')
-    y = top + panel_h + (24 if wide else 20)
-    out.append(f'  <text x="0" y="{y}" font-family="{FONT}" font-size="{12.5 if wide else 10.5}" fill="{c["sub"]}">Updated monthly · Last checked {e(display(SETUP_CHECKED))}</text>')
-    h = y + 8
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h:.0f}" viewBox="0 0 {w} {h:.0f}">\n' + "\n".join(out) + "\n</svg>\n"
+        if i:
+            out.append(f'<path d="M{x0} {top}H{w-x0}" stroke="{c["border"]}"/>')
+        for j, (x, value) in enumerate(zip(cols, row)):
+            out.append(_text(x, top+row_h/2+5, 16 if wide else 13, c["ink"] if not j else c["sub"],
+                             value or "—", 600 if not j else 400))
+        top += row_h
+    if not wide:
+        top += 26
+        out.append(_text(w/2, top-6, 12, c["sub"], display(SETUP_CHECKED), anchor="middle"))
+    return _box(w, top+10, c, "\n".join(out))
 
 
 def setup_alt():
     rows = "; ".join(f"{r[0]}: {r[1]} (speech and translation in one model)" if len(r) == 2
                      else f"{r[0]}: " + " + ".join(t for t in r[1:] if t) for r in SETUP_ROWS)
     keys = ", ".join(name for _, _, name in SETUP_KEYS)
-    return (f"My setup. Keys: {keys}. {rows}. "
-            f"Updated monthly, last checked {display(SETUP_CHECKED)}.")
+    return (f"Setup archive. Keys: {keys}. {rows}. "
+            f"Last checked {display(SETUP_CHECKED)}.")
 
 
 # "Already paying?": the paid-plan offers in APIHintsView.hints (Claude Max &
@@ -292,14 +291,13 @@ def setup_alt():
 # credit with the user's own key. Maxim asked for it on 2026-11-21 and then for
 # the plain form: one line and two linked cards (logo, plan, credit), each to
 # the provider's own page about the offer, no other text and no competing apps.
-# The cards carry a fixed width so they sit side by side on a wide column and
-# wrap one under the other on a narrow one.
+# The cards sit side by side on desktop and stack in narrow columns.
 # WHY: .project-docs/decisions/2026-11-21-free-api-report.md
-PLANS_TITLE = "Already paying for an OpenAI or Anthropic subscription?"
+PLANS_TITLE = "API credits with your plan"
 PLAN_ORDER = ["model-openai", "claude-code"]  # as the title names them
 PLAN_MARK = {"model-openai": "openai"}  # the app renamed this asset; the card keeps its published mark
 PLAN_LOGO = {"claude-code": "#d97757"}  # Anthropic's mark in its colour, as in My setup
-PLAN_SIZE = {"wide": (410, 76), "phone": (300, 64)}
+PLAN_SIZE = {"wide": (410, 100), "phone": (328, 96)}
 
 
 def paid_plans():
@@ -310,78 +308,67 @@ def paid_plans():
 
 def plan_card(o, theme, layout):
     c = THEMES[theme]
-    e = lambda t: html.escape(t, quote=False)
     w, h = PLAN_SIZE[layout]
     wide = layout == "wide"
-    pad, ls, ns, amt, cad = (18, 20, 15, 28, 12) if wide else (14, 17, 13, 21, 10.5)
-    color = PLAN_LOGO.get(o["assetName"], c["ink"])
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
-  <rect x="0.5" y="0.5" width="{w-1}" height="{h-1}" rx="14" fill="{c['bg']}" stroke="{c['border']}"/>
-  {logo(PLAN_MARK.get(o["assetName"], o["assetName"]), color, pad, h / 2 - ls / 2, ls)}
-  <text x="{pad + ls + 10}" y="{h / 2 + ns * 0.36:.1f}" font-family="{FONT}" font-size="{ns}" font-weight="600" fill="{c['ink']}">{e(o['provider'])}</text>
-  <text x="{w - pad}" y="{h / 2 + (4 if wide else 3)}" text-anchor="end" font-family="{FONT}" font-size="{amt}" font-weight="700" fill="{c['ink']}">{e(o['allowance'])}</text>
-  <text x="{w - pad}" y="{h / 2 + (22 if wide else 18)}" text-anchor="end" font-family="{FONT}" font-size="{cad}" fill="{c['sub']}">{e(o['cadence'])}</text>
-</svg>
-'''
+    color = PLAN_LOGO.get(o["assetName"], c["line"])
+    mark = PLAN_MARK.get(o["assetName"], o["assetName"])
+    pad = 20 if wide else 14
+    return linked_box(w, h, c, [
+        logo(mark, color, pad, 16, 20),
+        _text(pad+28, 32, 17 if wide else 16, c["ink"], o["provider"], 600),
+        _text(pad, 77, 27 if wide else 24, c["accent"], o["allowance"], 600),
+        _text(w-pad, 77, 15 if wide else 13, c["sub"], o["cadence"], anchor="end"),
+    ])
 
 
 def plan_html(o):
+    from readme_panels import emit
+
     slug = re.sub(r"[^a-z0-9]+", "-", o["provider"].lower()).strip("-")
     for lay in PLAN_SIZE:
         for t in THEMES:
-            (OUT / f"free-api-plan-{slug}-{lay}-{t}.svg").write_text(plan_card(o, t, lay))
-    b = lambda lay, t: f"docs/assets/readme/free-api-plan-{slug}-{lay}-{t}.svg"
-    alt = html.escape(f"{o['provider']}: {o['allowance']} {o['cadence']}")
-    return (f'<a href="{o["url"]}"><picture>'
-            f'<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="{b("phone", "dark")}">'
-            f'<source media="(max-width: 640px)" srcset="{b("phone", "light")}">'
-            f'<source media="(prefers-color-scheme: dark)" srcset="{b("wide", "dark")}">'
-            f'<source media="(prefers-color-scheme: light)" srcset="{b("wide", "light")}">'
-            f'<img alt="{alt}" src="{b("wide", "dark")}" width="{PLAN_SIZE["wide"][0]}"></picture></a>')
+            emit(f"free-api-plan-{slug}-{lay}-{t}", plan_card(o, t, lay), OUT)
+    alt = f"{o['provider']}: {o['allowance']} {o['cadence']}"
+    return f'<a href="{o["url"]}">' + responsive(f"plan-{slug}", alt, "49%") + "</a>"
+
 
 def section():
+    from readme_panels import disclosure, emit, usage
+
     rows = [o for o in offers() if o["access"] == "noCard"]
     order = list(CATEGORY)
     rows.sort(key=lambda o: order.index(o["category"]))  # stable: Swift order within a category
     newest = max(o["checked"] for o in rows)
-    for old in OUT.glob("free-api-*.svg"):  # cards and banner
-        old.unlink()
+    if "--check" not in sys.argv:
+        for old in OUT.glob("free-api-*.svg"):
+            old.unlink()
     cards = []
     for o in rows:
         slug = re.sub(r"[^a-z0-9]+", "-", o["provider"].lower()).strip("-")
         for t in THEMES:
-            (OUT / f"free-api-{slug}-{t}.svg").write_text(card(o, t))
-            (OUT / f"free-api-{slug}-wide-{t}.svg").write_text(wide_card(o, t))
-        src = lambda t: f"docs/assets/readme/free-api-{slug}-{t}.svg"
-        wsrc = lambda t: f"docs/assets/readme/free-api-{slug}-wide-{t}.svg"
-        alt = html.escape(f"{o['provider']}: {o['allowance']} {o['cadence']} ({CATEGORY[o['category']]})")
-        cards.append(
-            f'<a href="{o["url"]}"><picture>'
-            f'<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="{src("dark")}">'
-            f'<source media="(max-width: 640px)" srcset="{src("light")}">'
-            f'<source media="(prefers-color-scheme: dark)" srcset="{wsrc("dark")}">'
-            f'<source media="(prefers-color-scheme: light)" srcset="{wsrc("light")}">'
-            f'<img alt="{alt}" src="{wsrc("dark")}" width="49%"></picture></a>'
-        )
+            emit(f"free-api-{slug}-{t}", card(o, t), OUT)
+            emit(f"free-api-{slug}-wide-{t}", card(o, t, wide=True), OUT)
+        alt = f"{o['provider']}: {o['allowance']} {o['cadence']} ({CATEGORY[o['category']]})"
+        cards.append(f'<a href="{o["url"]}">' + responsive(slug, alt, "32.5%", compact_suffix="") + "</a>")
     plans = [plan_html(o) for o in paid_plans()]
     for lay in WIDTH:
         for t in THEMES:
-            (OUT / f"free-api-summary-{lay}-{t}.svg").write_text(banner(t, lay, newest))
-            (OUT / f"free-api-setup-{lay}-{t}.svg").write_text(setup_svg(t, lay))
+            emit(f"free-api-summary-{lay}-{t}", banner(t, lay, newest), OUT)
+            emit(f"free-api-setup-{lay}-{t}", setup_svg(t, lay), OUT)
     alt = ("; ".join(f"{way['title']} ({way['sub']})" for way in WAYS) + f". {QUOTAS} "
            + ", ".join(facts(newest)) + f". Similar paid apps cost about {PAID_YEARLY} a year; Whytap is $0.")
     return "\n".join([
         HEADING,
         "",
-        INTRO,
+        usage(),
         "",
         "<details>",
-        f"<summary><b>API credits</b> · Checked {display(newest)}</summary>",
+        disclosure("credits", "API credits", f"Checked {display(newest)}"),
         "",
         f"<p align=\"center\">{responsive('summary', alt, '100%')}</p>",
         "",
         "<p align=\"center\">",
-        "\n<br>\n".join("\n".join(cards[i:i + 2]) for i in range(0, len(cards), 2)),
+        "\n".join(cards),
         "</p>",
         "",
         f"<h3 align=\"center\">{PLANS_TITLE}</h3>",
@@ -393,10 +380,10 @@ def section():
         "</details>",
         "",
         "<details>",
-        f"<summary><b>Setup archive</b> · {display(SETUP_CHECKED)}</summary>",
+        disclosure("archive", "Setup archive", display(SETUP_CHECKED)),
         "",
-        "The [built-in Agent](docs/agent.md#connect) now uses a model you choose directly. "
-        "Codex connects separately through the [plugin](#plugins).",
+        "The [built-in Agent](docs/agent.md#connect) now uses your chosen model. "
+        "Connect Codex via the [plugin](#plugins).",
         "",
         f"<p align=\"center\">{responsive('setup', setup_alt(), '100%')}</p>",
         "",

@@ -16,7 +16,7 @@
   <sub><a href="#get-started">Homebrew</a> · <a href="https://whytap.ai/help/">Help</a> · <a href="docs/privacy.md">Privacy</a> · <a href="LICENSE">Apache&nbsp;2.0</a></sub>
 </p>
 
-<p align="center"><sub>⭐ <b>Star this repo</b> to help more people discover Whytap.</sub></p>
+<p align="center"><picture><img src="docs/assets/readme/edge/star.svg" alt="" width="29" align="absmiddle"></picture> <sub><b>Star this repo</b> to help others find Whytap.</sub></p>
 
 ## Get started
 
@@ -42,7 +42,17 @@ brew install absolutemode/tap/whytap
 </picture>
 
 <details>
-<summary>Step-by-step setup</summary>
+<summary><picture>
+  <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/panel-setup-phone.svg" width="92%">
+  <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/panel-setup-phone.svg" width="94%">
+  <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="96%">
+  <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/panel-setup-phone.svg" width="95%">
+  <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="96%">
+  <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="96.5%">
+  <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/panel-setup-wide.svg" width="97.5%">
+  <img src="docs/assets/readme/edge/panel-setup-wide.svg" width="92%" align="absmiddle" alt="Step-by-step setup · 6 steps">
+</picture></summary>
+<p></p>
 
 <picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/setup-steps-phone.svg">
@@ -74,76 +84,115 @@ brew install absolutemode/tap/whytap
 ## Plugins
 
 <details>
-<summary><b>Claude Code &amp; Codex</b> · MCP setup</summary>
+<summary><picture>
+  <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/panel-plugins-phone.svg" width="92%">
+  <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/panel-plugins-phone.svg" width="94%">
+  <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/panel-plugins-wide.svg" width="96%">
+  <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/panel-plugins-phone.svg" width="95%">
+  <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/panel-plugins-wide.svg" width="96%">
+  <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/panel-plugins-wide.svg" width="96.5%">
+  <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/panel-plugins-wide.svg" width="97.5%">
+  <img src="docs/assets/readme/edge/panel-plugins-wide.svg" width="92%" align="absmiddle" alt="Connect your agent · MCP setup">
+</picture></summary>
+<p></p>
 
-<p align="center"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/plugin-grid-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-grid-wide-light.svg"><img alt="Meetings: “Where did we discuss pricing?” (Asks you once); To Do: “Turn my last call into tasks” (Saved to To Do); Notify: “Tell me when CI fails” (A local script); Dash: “Build a dashboard for my server” (Shown in Dash); Models: “Switch Drop Smart to a faster model” (Checked like Settings); Case: “Deploy with my API key” (Key names, never values)" src="docs/assets/readme/plugin-grid-wide-dark.svg" width="100%"></picture></p>
+<p align="center"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-phone-dark.svg"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/plugin-grid-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-grid-wide-light.svg"><img alt="Meetings: “Where did we discuss pricing?” (One-time approval); To Do: “Turn my last call into tasks” (Saved to To Do); Notify: “Tell me when CI fails” (Local script); Dash: “Build a dashboard for my server” (Shown in Dash); Models: “Switch Drop Smart to a faster model” (Validated by Whytap); Case: “Deploy with my API key” (Key names only)" src="docs/assets/readme/plugin-grid-wide-dark.svg" width="100%"></picture></p>
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-harness-claude-code-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-harness-claude-code-light.svg"><img alt="Claude Code" src="docs/assets/readme/plugin-harness-claude-code-dark.svg" width="119" align="absmiddle"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-harness-claude-code-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-harness-claude-code-light.svg"><img alt="Claude Code" src="docs/assets/readme/plugin-harness-claude-code-dark.svg" width="126" align="absmiddle"></picture></p>
 
 ```bash
 claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-harness-codex-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-harness-codex-light.svg"><img alt="Codex" src="docs/assets/readme/plugin-harness-codex-dark.svg" width="71" align="absmiddle"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-harness-codex-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-harness-codex-light.svg"><img alt="Codex" src="docs/assets/readme/plugin-harness-codex-dark.svg" width="78" align="absmiddle"></picture></p>
 
 ```bash
 codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
 
-To use saved keys, [connect Codex in Case](docs/customization/app-control.md#connect-codex-to-saved-keys). [Case → Allow](docs/customization/app-control.md#case-projects-and-keys) lets selected agents use specific keys without asking each time.
+[Connect Codex to saved keys](docs/customization/app-control.md#connect-codex-to-saved-keys) · [Allow specific keys per agent](docs/customization/app-control.md#case-projects-and-keys)
 
 </details>
 
 ## Free to use
 
-No Whytap account or telemetry. Your provider may charge for model usage.
+<picture><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/usage-phone.svg"><img src="docs/assets/readme/edge/usage-wide.svg" width="100%" alt="No Whytap account. No telemetry. Provider fees may apply."></picture>
 
 <details>
-<summary><b>API credits</b> · Checked November 21, 2026</summary>
+<summary><picture>
+  <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/panel-credits-phone.svg" width="92%">
+  <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/panel-credits-phone.svg" width="94%">
+  <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/panel-credits-wide.svg" width="96%">
+  <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/panel-credits-phone.svg" width="95%">
+  <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/panel-credits-wide.svg" width="96%">
+  <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/panel-credits-wide.svg" width="96.5%">
+  <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/panel-credits-wide.svg" width="97.5%">
+  <img src="docs/assets/readme/edge/panel-credits-wide.svg" width="92%" align="absmiddle" alt="API credits · Checked November 21, 2026">
+</picture></summary>
+<p></p>
 
-<p align="center"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-summary-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-summary-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-summary-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-summary-wide-light.svg"><img alt="Your own keys (BYOK, billed by the provider); Local speech-to-text (on this Mac, Apple Silicon); Self-hosted (OpenAI-compatible servers). Whytap is free. Your providers bill your own keys. No card needed, Reviewed monthly, Last checked November 21, 2026. Similar paid apps cost about $600 a year; Whytap is $0." src="docs/assets/readme/free-api-summary-wide-dark.svg" width="100%"></picture></p>
+<p align="center"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-summary-phone-dark.svg" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/free-api-summary-phone-light.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-summary-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-summary-wide-light.svg"><img alt="Your own keys (BYOK, billed by the provider); Local speech-to-text (on this Mac, Apple Silicon); Self-hosted (OpenAI-compatible servers). Whytap is free. Your providers bill your own keys. No card needed, Reviewed monthly, Last checked November 21, 2026. Similar paid apps cost about $600 a year; Whytap is $0." src="docs/assets/readme/free-api-summary-wide-dark.svg" width="100%"></picture></p>
 
 <p align="center">
-<a href="https://deepgram.com/pricing"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-deepgram-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-deepgram-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-deepgram-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-deepgram-wide-light.svg"><img alt="Deepgram: $200 one-time starter credit (Speech to text)" src="docs/assets/readme/free-api-deepgram-wide-dark.svg" width="49%"></picture></a>
-<a href="https://elevenlabs.io/pricing"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-elevenlabs-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-elevenlabs-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-elevenlabs-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-elevenlabs-wide-light.svg"><img alt="ElevenLabs: 10,000 free credits each month (Speech to text)" src="docs/assets/readme/free-api-elevenlabs-wide-dark.svg" width="49%"></picture></a>
-<br>
-<a href="https://openrouter.ai/models?max_price=0"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-openrouter-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-openrouter-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-openrouter-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-openrouter-wide-light.svg"><img alt="OpenRouter: 50 / day free model requests (Language models)" src="docs/assets/readme/free-api-openrouter-wide-dark.svg" width="49%"></picture></a>
+<a href="https://deepgram.com/pricing"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-deepgram-dark.svg" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/free-api-deepgram-light.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-deepgram-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-deepgram-wide-light.svg"><img alt="Deepgram: $200 one-time starter credit (Speech to text)" src="docs/assets/readme/free-api-deepgram-wide-dark.svg" width="32.5%"></picture></a>
+<a href="https://elevenlabs.io/pricing"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-elevenlabs-dark.svg" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/free-api-elevenlabs-light.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-elevenlabs-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-elevenlabs-wide-light.svg"><img alt="ElevenLabs: 10,000 free credits each month (Speech to text)" src="docs/assets/readme/free-api-elevenlabs-wide-dark.svg" width="32.5%"></picture></a>
+<a href="https://openrouter.ai/models?max_price=0"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-openrouter-dark.svg" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/free-api-openrouter-light.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-openrouter-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-openrouter-wide-light.svg"><img alt="OpenRouter: 50 / day free model requests (Language models)" src="docs/assets/readme/free-api-openrouter-wide-dark.svg" width="32.5%"></picture></a>
 </p>
 
-<h3 align="center">Already paying for an OpenAI or Anthropic subscription?</h3>
+<h3 align="center">API credits with your plan</h3>
 
 <p align="center">
-<a href="https://developers.openai.com/api/docs/guides/chatgpt-api-credits"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-chatgpt-pro-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-plan-chatgpt-pro-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-chatgpt-pro-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-plan-chatgpt-pro-wide-light.svg"><img alt="ChatGPT Pro: $100–500 API credit each month" src="docs/assets/readme/free-api-plan-chatgpt-pro-wide-dark.svg" width="410"></picture></a>
-<a href="https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-wide-light.svg"><img alt="Claude Max &amp; Ultra: $100–200 API credit each month" src="docs/assets/readme/free-api-plan-claude-max-ultra-wide-dark.svg" width="410"></picture></a>
+<a href="https://developers.openai.com/api/docs/guides/chatgpt-api-credits"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-chatgpt-pro-phone-dark.svg" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/free-api-plan-chatgpt-pro-phone-light.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-chatgpt-pro-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-plan-chatgpt-pro-wide-light.svg"><img alt="ChatGPT Pro: $100–500 API credit each month" src="docs/assets/readme/free-api-plan-chatgpt-pro-wide-dark.svg" width="49%"></picture></a>
+<a href="https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-phone-dark.svg" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-phone-light.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-wide-light.svg"><img alt="Claude Max &amp; Ultra: $100–200 API credit each month" src="docs/assets/readme/free-api-plan-claude-max-ultra-wide-dark.svg" width="49%"></picture></a>
 </p>
 
 </details>
 
 <details>
-<summary><b>Setup archive</b> · December 17, 2026</summary>
+<summary><picture>
+  <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/panel-archive-phone.svg" width="92%">
+  <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/panel-archive-phone.svg" width="94%">
+  <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/panel-archive-wide.svg" width="96%">
+  <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/panel-archive-phone.svg" width="95%">
+  <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/panel-archive-wide.svg" width="96%">
+  <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/panel-archive-wide.svg" width="96.5%">
+  <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/panel-archive-wide.svg" width="97.5%">
+  <img src="docs/assets/readme/edge/panel-archive-wide.svg" width="92%" align="absmiddle" alt="Setup archive · December 17, 2026">
+</picture></summary>
+<p></p>
 
-The [built-in Agent](docs/agent.md#connect) now uses a model you choose directly. Codex connects separately through the [plugin](#plugins).
+The [built-in Agent](docs/agent.md#connect) now uses your chosen model. Connect Codex via the [plugin](#plugins).
 
-<p align="center"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-setup-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-setup-wide-light.svg"><img alt="My setup. Keys: ElevenLabs, OpenAI. Drop Fast: Scribe v3 Live; Drop Smart: Scribe v3 Live + GPT-6.2 Sol; Meetings: Scribe v3 + GPT-6.2 Sol; Agent: Scribe v3 Live + Codex; Google: Scribe v3 Live; Translation: GPT-6.2 Sol; Subtitles: gpt-realtime-translate (speech and translation in one model). Updated monthly, last checked December 17, 2026." src="docs/assets/readme/free-api-setup-wide-dark.svg" width="100%"></picture></p>
+<p align="center"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-phone-dark.svg" width="100%"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/free-api-setup-phone-light.svg" width="100%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-setup-wide-light.svg"><img alt="Setup archive. Keys: ElevenLabs, OpenAI. Drop Fast: Scribe v3 Live; Drop Smart: Scribe v3 Live + GPT-6.2 Sol; Meetings: Scribe v3 + GPT-6.2 Sol; Agent: Scribe v3 Live + Codex; Google: Scribe v3 Live; Translation: GPT-6.2 Sol; Subtitles: gpt-realtime-translate (speech and translation in one model). Last checked December 17, 2026." src="docs/assets/readme/free-api-setup-wide-dark.svg" width="100%"></picture></p>
 
 </details>
 
 ## License
 
-Whytap’s open-source core has used [Apache 2.0](LICENSE) since 2.3.1.
-
 <details>
-<summary>Earlier releases and redistribution</summary>
+<summary><picture>
+  <source media="(max-width: 400px)" srcset="docs/assets/readme/edge/panel-license-phone.svg" width="92%">
+  <source media="(max-width: 639px)" srcset="docs/assets/readme/edge/panel-license-phone.svg" width="94%">
+  <source media="(max-width: 767px)" srcset="docs/assets/readme/edge/panel-license-wide.svg" width="96%">
+  <source media="(max-width: 903px)" srcset="docs/assets/readme/edge/panel-license-phone.svg" width="95%">
+  <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/panel-license-wide.svg" width="96%">
+  <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/panel-license-wide.svg" width="96.5%">
+  <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/panel-license-wide.svg" width="97.5%">
+  <img src="docs/assets/readme/edge/panel-license-wide.svg" width="92%" align="absmiddle" alt="Apache 2.0 · Whytap core since 2.3.1">
+</picture></summary>
+<p></p>
 
-The core covers the source code in this repository. It excludes third-party material and separately distributed modules.
+**[Apache 2.0](LICENSE) · Since 2.3.1**<br>
+Whytap’s open-source core covers the code in this repository. It excludes third-party material and separately distributed modules.
 
-Releases through 2.3.0 keep their [original terms](docs/licenses/Whytap-through-2.3.0.txt). Material carried forward from those releases is also available under those terms.
+**[Original terms](docs/licenses/Whytap-through-2.3.0.txt) · Through 2.3.0**<br>
+Earlier releases keep their original terms. Material carried forward from those releases is also available under those terms.
 
-[NOTICE](NOTICE) · [Third-party licenses](THIRD_PARTY_LICENSES.md) · [Trademarks](TRADEMARK.md)
+<p align="center"><a href="NOTICE">NOTICE</a> &nbsp;·&nbsp; <a href="THIRD_PARTY_LICENSES.md">Third-party licenses</a> &nbsp;·&nbsp; <a href="TRADEMARK.md">Trademarks</a></p>
 
 </details>
 
----
+<p align="center"><picture><img src="docs/assets/readme/edge/horizon.svg" alt="" width="100%"></picture></p>
 
 <p align="center">
   <a href="docs/hotkey.md#default-shortcuts">Shortcuts</a> &nbsp;·&nbsp; <a href="docs/install.md#troubleshooting-and-removal">Support</a> &nbsp;·&nbsp; <a href="https://github.com/AbsoluteMode/whytap/issues">Issues</a> &nbsp;·&nbsp; <a href="https://maxbutorin.dev/">Contact</a><br>

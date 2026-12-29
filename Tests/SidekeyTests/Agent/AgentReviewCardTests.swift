@@ -9,12 +9,15 @@ final class AgentReviewCardTests: XCTestCase {
         inputJSON: #"{"chat":"42","connector":"Telegram","text":"Буду через пятнадцать минут.","reply_to":12}"#)
     private let computer = PermissionPrompt(
         id: "computer", toolName: "mcp__whytap__" + AgentWorkCommand.macAction.name, summary: "",
-        inputJSON: ##"{"Application":"Discord (com.hnc.Discord)","Window":"#команда","Confirmation":"Publish","action":"click","Control":"Publish","Draft":"Новая сборка уже доступна."}"##)
+        inputJSON: ##"{"Application":"Discord (com.hnc.Discord)","Window":"#команда","Confirmation":"Publish","action":"click","Control":"Publish","Draft":"Новая сборка уже доступна.","Question":"Открыл канал. Опубликовать?"}"##)
 
-    func testOnlyTheApplicationIsNamedUntilTheUserOpensDetails() {
+    func testSpokenQuestionKeepsTheActualDestinationAndDraftSeparateFromTheAgent() {
         let message = AgentReviewSummary(chat)
         XCTAssertEqual(chat.reviewIntent, .send)
-        XCTAssertEqual(message.spokenLabel(for: chat), "Send in Telegram?")
+        XCTAssertEqual(message.spokenLabel(for: chat), "Send · Telegram · Анна Волкова")
+        XCTAssertEqual(message.delivery?.preview, "Буду через пятнадцать минут.")
+        XCTAssertEqual(message.delivery?.fallback(russian: true), "Отправить?")
+        XCTAssertEqual(message.delivery?.fallback(russian: false), "Send this?")
         XCTAssertEqual(message.label, "Action in Telegram")
         XCTAssertTrue(message.details.contains("Анна Волкова"))
         XCTAssertTrue(message.details.contains("Буду через пятнадцать минут."))
@@ -23,7 +26,10 @@ final class AgentReviewCardTests: XCTestCase {
         XCTAssertTrue(message.details.contains("Connector: Telegram"))
         let publish = AgentReviewSummary(computer)
         XCTAssertEqual(computer.reviewIntent, .publish)
-        XCTAssertEqual(publish.spokenLabel(for: computer), "Publish in Discord?")
+        XCTAssertEqual(publish.spokenLabel(for: computer), "Publish · Discord · #команда")
+        XCTAssertEqual(publish.delivery?.preview, "Новая сборка уже доступна.")
+        XCTAssertEqual(publish.delivery?.question, "Открыл канал. Опубликовать?")
+        XCTAssertFalse(publish.details.contains("Question"))
         XCTAssertEqual(publish.label, "Action in Discord")
         XCTAssertEqual(publish.bundleID, "com.hnc.Discord")
         XCTAssertTrue(publish.details.hasPrefix("Publish · #команда"))
@@ -76,7 +82,10 @@ final class AgentReviewCardTests: XCTestCase {
     func testApprovalHitAreasAndDisclosureStayInsideTheCard() async throws {
         let long = PermissionPrompt(id: "long", toolName: chat.toolName, summary: chat.summary,
             inputJSON: chat.inputJSON.replacingOccurrences(of: "Буду", with: String(repeating: "Много текста. ", count: 90)))
-        for (prompt, width) in [(chat, CGFloat(291)), (computer, 260), (computer, 291), (computer, 336), (long, 291), (long, 260)] {
+        let wrap = PermissionPrompt(id: "wrap", toolName: computer.toolName, summary: "",
+            inputJSON: computer.inputJSON.replacingOccurrences(of: "Открыл канал. Опубликовать?", with:
+                "Нашёл канал команды. Опубликовать там сообщение о новой сборке?"))
+        for (prompt, width) in [(chat, CGFloat(291)), (computer, 260), (computer, 291), (computer, 336), (wrap, 260), (long, 291), (long, 260)] {
             let maxHeight: CGFloat = prompt == long && width == 260 ? 210 : 380
             let keys = AgentApprovalKeys()
             let bridge = IslandHoverHitBridge()
@@ -137,11 +146,13 @@ final class AgentReviewCardTests: XCTestCase {
             // including when the user releases the voice key to read it.
             keys.spokenRequestID = prompt.id
             keys.voiceRequestID = prompt.id
+            keys.reviewInRussian = true
             try await layout()
             XCTAssertNil(bridge.targetFrame(approve, in: window))
             XCTAssertNil(bridge.targetFrame(cancel, in: window))
             XCTAssertNotNil(bridge.targetFrame(details, in: window))
-            XCTAssertEqual(host.fittingSize, size)
+            if prompt == wrap { XCTAssertGreaterThan(host.fittingSize.height, size.height) }
+            else { XCTAssertEqual(host.fittingSize, size) }
             try capture("spoken")
             keys.voiceRequestID = nil
             try await layout()

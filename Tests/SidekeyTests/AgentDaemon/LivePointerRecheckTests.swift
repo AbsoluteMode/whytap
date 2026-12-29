@@ -32,6 +32,15 @@ final class LivePointerRecheckTests: XCTestCase {
     }
 
     func testOnlyTheSameNamedParentCanReplaceAChangedIconForNavigation() {
+        let row = control("Alex", role: "AXRow", id: "chat.42", draft: "")
+        XCTAssertTrue(row.canPressParent(row, sameElement: true, at: point))
+        XCTAssertFalse(row.canPressParent(row, sameElement: false, at: point))
+        XCTAssertFalse(row.canPressParent(control("Alex", role: "AXRow", id: "chat.43", draft: ""), sameElement: true, at: point))
+        for item in [control("Alex", role: "AXRow", id: "chat.sendButton"),
+                     control("Alex", role: "AXRow", id: "chat.42", draft: "not empty"),
+                     control("Send", role: "AXRow", id: "chat.42")] {
+            XCTAssertFalse(item.canPressParent(item, sameElement: true, at: point))
+        }
         let link = control("Settings", role: "AXLink")
         XCTAssertTrue(link.canPressParent(link, sameElement: true, at: point))
         XCTAssertFalse(link.canPressParent(link, sameElement: false, at: point))

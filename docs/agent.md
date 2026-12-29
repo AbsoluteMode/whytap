@@ -154,13 +154,16 @@ insert text or replace it. Entering text leaves the form open.
 **Confirm by voice.** Ordinary clicks, form entry and local edits proceed
 immediately. Whytap asks before sending, publishing, paying, deleting or
 making another irreversible change. Click the top row to check the details.
-Wait for the voice prompt, then say “Confirm” or “Cancel” as a separate phrase.
-“Подтверждаю” and “Отмена” also work. For a send you can say “Send it”
-or “Отправляй”. This also applies to requests sent through a connected service.
+For a message the Agent can ask “I opened the chat. Send this to Alex?”
+Check the destination and the draft. When the rim lights up, answer in a
+separate phrase like “Yes, send it”, “Да, подтверждаю” or “Отмена”.
+“Confirm” and “Cancel” work for other actions too. The same voice check
+applies to messages sent through a connected service.
 If you released the voice shortcut, use it again to answer the same request.
 The key alone and a casual “yes” cannot approve it. You can still cancel with **⌥N**.
-When typing and sending together, one confirmation covers the text and
-Return. If interrupted after typing, check the draft before continuing.
+When the Agent can see the empty message field, it can focus it and ask
+in one step. One confirmation covers the text and Return. A correction
+cancels the pending send. If interrupted after typing, check the draft before continuing.
 Buttons without a label can be misidentified.
 Stay at your Mac. Close private windows on the display where Whytap
 appears. A speech recognition error or misleading page can affect a step.

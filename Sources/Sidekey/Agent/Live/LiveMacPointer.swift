@@ -16,7 +16,7 @@ struct LiveMacView: Sendable {
     /// The editable field that had the caret in this view, for the approval.
     let caret: LiveMacIntent.Target?
     /// Focus only the empty editor under this point. Bind insert to that editor.
-    let focusField: (@Sendable (LiveMacPointer) async throws -> Void)?
+    let focusField: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)?
     /// With a second argument Return follows the text in the same field. It
     /// runs after the text is verified, to recheck the user's request.
     let insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)?
@@ -31,7 +31,7 @@ struct LiveMacView: Sendable {
     init(bounds: CGRect, id: String = UUID().uuidString,
          target: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
          caret: LiveMacIntent.Target? = nil,
-         focusField: (@Sendable (LiveMacPointer) async throws -> Void)? = nil,
+         focusField: (@Sendable (LiveMacPointer) async throws -> LiveMacIntent.Target)? = nil,
          insert: (@Sendable (String, (@Sendable () async throws -> Void)?) async throws -> Void)? = nil,
          controlsAfterMiss: (@Sendable () async throws -> AgentMacAccess.Window)? = nil,
          navigate: Navigate? = nil,
@@ -209,7 +209,7 @@ struct LiveMacPointer: Sendable {
         func canSettle(at point: CGPoint) -> Bool {
             ["AXButton", "AXRow", "AXLink", "AXTabButton", "AXRadioButton"].contains(target.role)
                 && !target.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && target.draft == nil && target.submission == nil
+                && (target.draft.map { LiveMacTyping.plain($0).isEmpty } ?? true) && target.submission == nil
                 && LiveMacIntent.label(target.label) == nil && LiveMacIntent.label(target.identifier) == nil
                 && rect?.contains(point) == true
         }
@@ -217,8 +217,13 @@ struct LiveMacPointer: Sendable {
         /// A redrawn icon can still belong to the exact original button.
         /// A replacement button with the same name is not that button.
         func canPressParent(_ current: Self, sameElement: Bool, at point: CGPoint) -> Bool {
-            sameElement && self == current && canSettle(at: point)
-                && ["AXLink", "AXTabButton", "AXButton", "AXRadioButton"].contains(target.role)
+            guard sameElement, self == current, canSettle(at: point) else { return false }
+            // A virtualized list may reuse the same row and title. Also
+            // require a stable native identifier before pressing the row.
+            if target.role == "AXRow" {
+                return !target.identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            return ["AXLink", "AXTabButton", "AXButton", "AXRadioButton"].contains(target.role)
         }
     }
 

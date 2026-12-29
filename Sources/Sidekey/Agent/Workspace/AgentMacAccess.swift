@@ -247,7 +247,7 @@ struct AgentMacAccess {
                 guard let live, let computer = live.computer, let view = window.view, view.id == id,
                       let insert = view.insert, let shown = computer.shown else { throw Self.changed }
                 if let reviewFailure {
-                    if case .issue("no_focus", _) = reviewFailure {
+                    if case .issue(let code, _) = reviewFailure, code == "no_focus" || code == "target_unavailable" {
                         try await controlsAfterMiss(turn, app: app, view: view, computer: computer)
                     }
                     throw reviewFailure
@@ -269,7 +269,7 @@ struct AgentMacAccess {
                         guard point.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds) else {
                             throw Self.changed
                         }
-                        try await focus(point)
+                        _ = try await focus(point)
                         // Focus can move the caret or show suggestions. The bound
                         // editor, not pixels in the focused view, guards the write.
                         try await checkEdit()
@@ -450,9 +450,12 @@ struct AgentMacAccess {
             }
             // This is a receipt for the UI action only. Network delivery can
             // only be established by a connector or another observation.
+            let next = reviewed
+                ? "Call whytap_mac_inspect now to check the result in this window before finishing. Never repeat the submission."
+                : "Check the new display or inspect the result before claiming success. Never repeat an uncertain send."
             return .init(data: ["application": .string(app.name), "control": .string(label),
                                 "performed": .string(name), "deliveryVerified": .bool(false),
-                                "next": .string("Check the new display or inspect the result before claiming success. Never repeat an uncertain send.")],
+                                "next": .string(next)],
                          performed: true)
         default: throw AgentWorkError.invalid
         }

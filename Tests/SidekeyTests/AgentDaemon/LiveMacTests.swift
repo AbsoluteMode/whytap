@@ -100,7 +100,7 @@ final class LiveMacPage {
         init(_ id: String) { self.id = id }
     }
 
-    private func focusEmpty(_ point: LiveMacPointer, in bound: BoundField) async throws {
+    private func focusEmpty(_ point: LiveMacPointer, in bound: BoundField) async throws -> LiveMacIntent.Target {
         guard destination, field.isEmpty, point.point == CGPoint(x: bounds.midX, y: bounds.midY) else {
             throw AgentWorkError.issue("no_focus", "No empty field.")
         }
@@ -109,6 +109,7 @@ final class LiveMacPage {
         bound.id = activeField
         try await prepareEdit?()
         guard field.isEmpty else { throw AgentMacAccess.changed }
+        return .init(role: "AXTextArea", label: fieldName, draft: field)
     }
 
     private func binding(_ app: AgentMacAccess.App, _ rect: CGRect) -> AgentMacAccess.Window {
@@ -792,7 +793,7 @@ final class LiveMacTests: XCTestCase {
         XCTAssertTrue(page.submissions.isEmpty)
     }
 
-    func testChatShortcutIsLimitedToStandaloneNavigationInTheFrontChatApp() {
+    func testChatShortcutRequiresExplicitNavigationInTheFrontChatApp() {
         let tg = AgentMacAccess.App(pid: 55, bundle: "ru.keepcoder.Telegram", name: "Telegram")
         let dc = AgentMacAccess.App(pid: 66, bundle: "com.hnc.Discord", name: "Discord")
         for words in ["Открой в Telegram чат R&D", "Можешь открыть чат RND в Телеграме?", "А открой мне в Telegram чат RND."] {
@@ -800,11 +801,38 @@ final class LiveMacTests: XCTestCase {
             XCTAssertFalse(LiveComputerUse.opensChat("User request:\n" + words, in: dc))
         }
         XCTAssertTrue(LiveComputerUse.opensChat("User request:\nДа, открой личный чат с ним.", in: dc))
+        for words in ["Открой в Discord чат с Алексом и напиши ему, что буду через час.",
+                      "Можешь открыть чат RND в Дискорде и написать привет?",
+                      "Открой чат с Алексом в Discord и отправь ему сообщение «Привет»."] {
+            XCTAssertTrue(LiveComputerUse.opensChat("User request:\n" + words, in: dc), words)
+            XCTAssertFalse(LiveComputerUse.opensChat("User request:\n" + words, in: tg), words)
+        }
         for words in ["Как открыть чат?", "Что у меня в Telegram?", "Не открывай в Telegram чат RND",
                       "Открой в Telegram чат RND и отправь файл", "Открой в Telegram чат RND.\nСтоп",
-                      "А что у меня в Telegram?", "Отправь в Telegram сообщение"] {
+                      "Открой в Telegram чат RND и напиши привет, нет, стоп", "Открой чат с ним и напиши привет",
+                      "Напиши в Telegram привет", "А что у меня в Telegram?", "Отправь в Telegram сообщение"] {
             XCTAssertFalse(LiveComputerUse.opensChat("User request:\n" + words, in: tg))
         }
+    }
+
+    func testMacReviewHandlesSpokenDecisionsWithoutExtractingCommandsFromSpeech() {
+        for phrase in ["Да, подтверждаю.", "Да. Подтверждаю!", "ДА  подтверждаю", "Yes, I confirm.",
+                       "Да, отправь.", "Да, давай отправляй!", "Конечно, отправляй", "Yes, send it."] {
+            XCTAssertEqual(LiveReviewVoice.choice(phrase, intent: .send), true, phrase)
+        }
+        for phrase in ["Да, отправляй, но сначала исправь текст", "Да? Подтверждаю.", "Да, не подтверждаю",
+                       "Да, «подтверждаю»", "Подтверждаю?", "А если я скажу подтверждаю?", "Да, подтверждаю, но позже.",
+                       "Yes, send it if it's ready", "Да, публикуй", "Да, удали", "Подтверждаю\nнет"] {
+            XCTAssertNil(LiveReviewVoice.choice(phrase, intent: .send), phrase)
+        }
+        for phrase in ["Нет, не отправляй.", "Не надо отправлять!", "Don't send it.", "No, cancel."] {
+            XCTAssertEqual(LiveReviewVoice.choice(phrase, intent: .send), false, phrase)
+        }
+        XCTAssertEqual(LiveReviewVoice.choice("Да, публикуй.", intent: .publish), true)
+        XCTAssertNil(LiveReviewVoice.choice("Да, отправляй.", intent: .pay))
+        XCTAssertNil(LiveReviewVoice.question("Уже отправил."))
+        XCTAssertNil(LiveReviewVoice.question("Разрешить?\nОтправить?"))
+        XCTAssertNil(LiveReviewVoice.question(String(repeating: "a", count: 140) + "?"))
     }
 
     func testMacReviewRecognizesLocalLabelsEvenIfModelSaysNavigation() {

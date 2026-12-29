@@ -306,7 +306,7 @@ final class LiveAnswerCardTests: XCTestCase {
         XCTAssertNil(store.chatTitle)
     }
 
-    func testHoverRevealsOnlyThatCardsCrossAndTheFirstClickClosesOnlyIt() async throws {
+    func testHoverAndFirstClickCloseOnlyTheTargetAnswer() async throws {
         let store = AskResponseStore()
         let top = try await answer("The first answer.", in: store, request: "Which files changed?")
         top.noteInteraction()
@@ -315,6 +315,7 @@ final class LiveAnswerCardTests: XCTestCase {
         let bridge = IslandHoverHitBridge()
         let view = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: 292)
             .environment(\.islandEdgeStyle, true)
+            .environment(\.colorScheme, .dark)
             .environment(\.islandAnswerHitBridge, bridge)
             .transaction { $0.disablesAnimations = true }
         let host = NSHostingView(rootView: view)
@@ -353,6 +354,12 @@ final class LiveAnswerCardTests: XCTestCase {
             XCTAssertTrue(area.contains(target))
             XCTAssertGreaterThanOrEqual(target.width, 22)
             XCTAssertNil(frame(card === top ? bottom : top))
+            if card === bottom, let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {
+                let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: image)
+                let file = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("answer-hover.png")
+                try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: file)
+            }
             let point = CGPoint(x: target.midX, y: target.midY)
             XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: false, allowsAnswer: true))
             XCTAssertEqual(bridge.pressedID, .init(agentControl: card.content.closeButtonID))

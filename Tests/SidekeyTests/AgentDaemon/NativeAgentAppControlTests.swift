@@ -1763,7 +1763,7 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     func testLiveReleaseKeepsTheFollowUpRunningBehindAnEarlierAnswer() async throws {
-        enum Event: CaseIterable { case release, discardedGesture, closeButton, closeShortcut, escape }
+        enum Event: CaseIterable { case release, discardedGesture, closeButton, closeShortcut, closeCardWhileHeld, escape }
         for event in Event.allCases {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -1792,15 +1792,22 @@ final class NativeAgentAppControlTests: XCTestCase {
                 mic.end()
                 await waitFor { StubURLProtocol.capturedBodies.count == (beforeTool ? 2 : 3) }
                 let job = try XCTUnwrap(live.job)
+                if event == .closeCardWhileHeld {
+                    let card = try XCTUnwrap(store.visibleLiveCards.first)
+                    store.dismissAnswer(card.content.closeButtonID)
+                    XCTAssertTrue(live.held)
+                    XCTAssertNotNil(mic.output)
+                    XCTAssertEqual(live.job, job)
+                }
                 gesture.up?()
                 await waitFor { !live.held && mic.output == nil && live.phase == .working }
                 flow.refreshFromResponseStore()
-                XCTAssertTrue(flow.answerPanelVisible)
+                XCTAssertEqual(flow.answerPanelVisible, event != .closeCardWhileHeld)
                 XCTAssertEqual(flow.wing, .acting, "\(event)")
                 XCTAssertTrue(flow.agentActing)
                 XCTAssertEqual(actions, beforeTool ? 0 : 1)
                 switch event {
-                case .release: break
+                case .release, .closeCardWhileHeld: break
                 case .discardedGesture:
                     // A modifier candidate that became a chord never opened the mic.
                     gesture.snapshot()
@@ -1816,7 +1823,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                     return
                 }
                 XCTAssertEqual(live.job, job, "\(event)")
-                let closed = event == .closeButton || event == .closeShortcut
+                let closed = event == .closeButton || event == .closeShortcut || event == .closeCardWhileHeld
                 XCTAssertEqual(flow.answerPanelVisible, !closed)
                 XCTAssertEqual(store.visibleLiveCards.isEmpty, closed)
                 XCTAssertEqual(flow.wing, .acting)
@@ -2436,19 +2443,21 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    private func withDefaultBrowser(activate: Bool = true, _ check: (LiveMacPage, AgentWorkspace) async throws -> Void) async throws {
+    private func withDefaultBrowser(activate: Bool = true, name: String = "Chosen Browser",
+                                    _ check: (LiveMacPage, AgentWorkspace) async throws -> Void) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let contents = root.appendingPathComponent("Chosen Browser.app/Contents")
+        let contents = root.appendingPathComponent("\(name).app/Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let browser = AgentMacAccess.App(pid: 313, bundle: "fixture.chosen.browser", name: "Chosen Browser")
+        let browser = AgentMacAccess.App(pid: 313, bundle: "fixture.chosen.browser", name: name)
         let plist = ["CFBundleIdentifier": browser.bundle, "CFBundlePackageType": "APPL"]
         try PropertyListEncoder().encode(plist).write(to: contents.appendingPathComponent("Info.plist"))
         let page = LiveMacPage()
         var mac = try XCTUnwrap(page.workspace().ports.mac)
-        mac.locations.roots = []
+        mac.locations.roots = [root]
         mac.locations.running = { [] }
         mac.locations.browser = { contents.deletingLastPathComponent() }
+        mac.locations.browsers = { [contents.deletingLastPathComponent()] }
         var launches = 0
         mac.launch = { candidate in
             XCTAssertEqual(candidate.identifier, browser.bundle)
@@ -2499,12 +2508,12 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     func testLiveComputerLaunchKeepsTheVerifiedWindowAfterReleaseAndClosingTheAnswer() async throws {
-        enum Close: CaseIterable { case island, shortcut, escape }
+        enum Close: CaseIterable { case card, island, shortcut, escape }
         for close in Close.allCases {
-            try await withDefaultBrowser { page, workspace in
+            try await withDefaultBrowser(name: "Dia") { page, workspace in
                 let gesture = LiveGestureFixture(), shortcut = LiveShortcut(), escape = LiveShortcut()
                 let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
-                let request = "Включи Computer Use и зайди в браузер."
+                let request = "Включи Computer Use и зайди в браузер Dia."
                 try await withLiveConversation("Какой был последний запрос?", objects: workspace,
                     script: [final("Предыдущий ответ."), final("Вижу вкладку.")],
                     screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture,
@@ -2528,11 +2537,14 @@ final class NativeAgentAppControlTests: XCTestCase {
                     let share = try XCTUnwrap(live.screen.computer)
                     XCTAssertNil(share.initialApp)
                     XCTAssertTrue(flow.computerStandby)
-                    XCTAssertEqual(store.taskSteps, [.init(title: "Computer Use · Chosen Browser", state: .done)])
+                    XCTAssertEqual(store.taskSteps, [.init(title: "Computer Use · Dia", state: .done)])
                     XCTAssertEqual(store.visibleLiveCards.map(\.content.chatTitle), [request])
                     XCTAssertEqual(try liveImageCounts(), [0])
                     XCTAssertTrue(flow.answerControlsActive)
                     switch close {
+                    case .card:
+                        store.dismissAnswer(try XCTUnwrap(store.currentLiveCard).content.closeButtonID)
+                        await waitFor { !flow.answerPanelVisible }
                     case .island: controller.cancelAgentFlowFromIsland()
                     case .shortcut: try shortcut.press()
                     case .escape: try escape.press()

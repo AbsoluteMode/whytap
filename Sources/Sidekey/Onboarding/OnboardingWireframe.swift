@@ -2112,7 +2112,7 @@ extension OnboardingStepOutcome {
 /// and ignores the pointer.
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 struct OnboardingFeedbackButtonStyle: ButtonStyle {
-    enum Shape { case text, capsule, circle }
+    enum Shape { case text, capsule, circle, primary }
     let shape: Shape
 
     func makeBody(configuration: Configuration) -> some View {
@@ -2142,6 +2142,16 @@ struct OnboardingFeedbackButtonStyle: ButtonStyle {
 
         @ViewBuilder private var styled: some View {
             switch shape {
+            case .primary:
+                let rect = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                configuration.label
+                    .font(OnboardingTheme.sans(14, weight: .semibold))
+                    .foregroundStyle(OnboardingTheme.bg)
+                    .frame(width: 132, height: 38)
+                    .background(rect.fill(Color.white.opacity(lit ? 1 : 0.91)))
+                    .overlay(rect.strokeBorder(focused && enabled ? OnboardingTheme.accent : .clear, lineWidth: 2))
+                    .contentShape(rect)
+                    .opacity(enabled ? 1 : 0.4)
             case .text:
                 configuration.label
                     .foregroundColor(lit ? OnboardingTheme.ink : OnboardingTheme.muted)

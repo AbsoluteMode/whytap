@@ -16,13 +16,19 @@ struct OnboardingTourPage<Demo: View, Secondary: View>: View {
         VStack(spacing: 0) {
             OnboardingWireTitle(title: title, lede: detail)
             demo.frame(maxWidth: .infinity, maxHeight: .infinity)
-            OnboardingWirePill(finish ? "Finish" : "Continue", disc: finish ? .finish : .arrow,
-                               isDefault: usesReturn && !busy, interactive: !busy,
-                               action: finish ? model.finish : model.next)
-                .opacity(busy ? 0.4 : 1)
-                .accessibilityIdentifier(finish ? "onboarding.finish" : "onboarding.continue")
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .trailing) { secondary }
+            Group {
+                if finish {
+                    OnboardingWirePill("Finish", disc: .finish, isDefault: usesReturn && !busy,
+                                       interactive: !busy, action: model.finish)
+                        .opacity(busy ? 0.4 : 1)
+                } else {
+                    OnboardingContinueButton(isDefault: usesReturn && !busy, action: model.next)
+                        .disabled(busy)
+                }
+            }
+            .accessibilityIdentifier(finish ? "onboarding.finish" : "onboarding.continue")
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .trailing) { secondary }
         }
         .padding(.horizontal, 38)
         .padding(.bottom, 32)

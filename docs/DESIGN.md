@@ -2340,9 +2340,10 @@ small outward arrow for HTML dashboards. Keep the remove target separate.
 ### Current flow — 2026-12-29
 
 Use one native 520 × 440 pt window with four pages. Keep the progress
-rail and Continue in place when the example changes. Back returns to
-the previous feature. Switching the example, finishing a take or waiting
-never changes the page.
+rail and Continue in place when the example changes. Continue is a light
+132 × 38 pt button with a centered label and 10 pt corners. Keep the 46 pt
+footer height. Back returns to the previous feature. Switching the example,
+finishing a take or waiting never changes the page.
 
 - **Type with your voice.** The key and waveform play one example on entry.
   Keep the field clear for dictation. Try again clears a real take.

@@ -323,6 +323,8 @@ extension OnboardingTaskTests {
 
         try await settle()
         XCTAssertEqual(m.step, .tryDrop)
+        try await click(335, 383) // Outside the button, where the old arrow disc was.
+        XCTAssertEqual(m.step, .tryDrop)
         try await click(260, 383)
         XCTAssertEqual(m.step, .meetingSample)
         func pressReturn() async throws {

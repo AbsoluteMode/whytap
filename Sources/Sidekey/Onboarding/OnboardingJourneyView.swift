@@ -143,7 +143,7 @@ struct OnboardingJourneyView: View {
                     .help(model.notes.joined(separator: "\n"))
             } else if model.progress.source == .onThisMac, model.step != .source {
                 // On the source step the laptop's caption says the same.
-                OnboardingModelProgressStrip(onDevice: model.onDevice)
+                OnboardingModelProgressStrip(onDevice: model.onDevice, dropAccessMissing: model.dropAccessMissing)
             }
             Spacer(minLength: 0)
             rightAction

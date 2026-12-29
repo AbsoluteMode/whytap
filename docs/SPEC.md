@@ -1022,7 +1022,8 @@ Preparing — Core ML загружает модель, первый раз на 
 при подготовке — по ожидаемой длительности для чипа/памяти или прошлой
 подготовке на этом Маке, без процентов; дольше ожидаемого — «Taking longer than
 usual, still working». В онбординге: «You can continue; Drop works as soon as
-it's ready.», затем «Speech model ready · Drop works now».
+it's ready.». После загрузки видно «Speech model ready». Если доступ уже выдан,
+появляется «Speech model ready · Drop works now».
 
 **Распознавание записи** используется при сбое потока, повторе после ошибки,
 работе запасного рекордера и обработке голосовой записи агента. Для On this Mac

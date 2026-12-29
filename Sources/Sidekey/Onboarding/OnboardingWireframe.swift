@@ -1093,7 +1093,7 @@ struct OnboardingSourceStage: View {
 
     private var laptopDetail: String {
         switch onDevice.status {
-        case .downloading, .preparing where chosen == .laptop:
+        case .downloading where chosen == .laptop, .preparing where chosen == .laptop:
             return OnboardingModelProgressStrip.line(onDevice.status, timeLeft: onDevice.timeLeft) ?? ""
         case .ready where chosen == .laptop:
             return "Speech model ready"
@@ -1527,7 +1527,7 @@ struct OnboardingKeyStage: View {
         .frame(height: 50)
         .background(Capsule().fill(Color(red: 0.086, green: 0.086, blue: 0.098))
             .matchedGeometryEffect(id: "field", in: morph))
-        .overlay(Capsule().strokeBorder(border, lineWidth: 1))
+        .overlay(Capsule(style: .circular).strokeBorder(border, lineWidth: 1))
         // A soft halo, not a neon band.
         .shadow(color: halo, radius: 14, x: 0, y: 0)
         .shadow(color: .black.opacity(0.30), radius: 16, x: 0, y: 10)

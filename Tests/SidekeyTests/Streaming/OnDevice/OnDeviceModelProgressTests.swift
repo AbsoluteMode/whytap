@@ -317,6 +317,7 @@ final class OnDeviceModelProgressTests: XCTestCase {
                        "Taking longer than usual, still working. You can leave this tab.")
         XCTAssertEqual(OnboardingModelProgressStrip.line(.preparing, timeLeft: preparing),
                        "Speech model · preparing · Taking longer than usual, still working")
+        XCTAssertEqual(OnboardingModelProgressStrip.line(.ready, timeLeft: nil, dropAccessMissing: true), "Speech model ready")
         XCTAssertEqual(OnboardingModelProgressStrip.line(.ready, timeLeft: nil), "Speech model ready · Drop works now")
         XCTAssertEqual(OnboardingModelStatusCard.hint(.seconds(30)),
                        "Less than a minute left. You can continue; Drop works as soon as it's ready.")

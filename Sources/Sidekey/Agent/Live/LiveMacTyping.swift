@@ -1,5 +1,36 @@
 import Foundation
 
+// WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
+/// Web editors sometimes return their wrapper or placeholder as the hit.
+/// Search only inside that wrapper and only under the requested point.
+/// No result from an incomplete search, an overlapping button or two fields.
+enum LiveMacFieldLookup {
+    enum Step<Node> {
+        case outside, blocked, editor, group([Node])
+    }
+
+    static func editor<Node: Hashable>(under root: Node, inspect: (Node) -> Step<Node>) -> Node? {
+        var stack = [root]
+        var seen = Set<Node>()
+        var match: Node?
+        while let node = stack.popLast() {
+            guard seen.insert(node).inserted else { continue }
+            guard seen.count <= 64 else { return nil }
+            switch inspect(node) {
+            case .outside: continue
+            case .blocked: return nil
+            case .editor:
+                guard match == nil else { return nil }
+                match = node
+            case .group(let children):
+                guard children.count <= 64 - stack.count else { return nil }
+                stack.append(contentsOf: children)
+            }
+        }
+        return match
+    }
+}
+
 /// Chromium (browsers and Electron) can acknowledge an Accessibility write to
 /// a rich editor without changing it. Type there as the keyboard would and
 /// read the field back, instead of trusting the acknowledgement.

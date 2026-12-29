@@ -21,6 +21,19 @@ final class LiveSpeedTests: XCTestCase {
 
     // MARK: Typing
 
+    func testReviewQuestionCannotBeMistakenForARequestForInformation() {
+        for message in ["Отправить «Привет» в новом чате?", "Написал. Отправляю?", "Открыл канал, опубликовать?",
+                        "Могу отправить?", "Всё готово.\n**Отправим?**", "Would you like me to send it?",
+                        "Send this?", "I wrote it. Shall I send it?", "Do you want me to publish this?"] {
+            XCTAssertTrue(LiveMacTask.unboundQuestion(message), message)
+        }
+        for message in ["Кому отправить?", "Куда отправить «Привет»?", "Написать «Отправить?»",
+                        "Отправить кому?", "Отправить в чат или на почту?", "Send to Alex or Sam?",
+                        "Who should I send this to?", "How do you publish this?", "What should I send?", "Send it."] {
+            XCTAssertFalse(LiveMacTask.unboundQuestion(message), message)
+        }
+    }
+
     /// A field that takes keys. `accepts` false is an editor that ignores
     /// them, as Discord ignores an Accessibility write.
     private final class Field {
@@ -158,6 +171,29 @@ final class LiveSpeedTests: XCTestCase {
         // Return after typing always submits, whatever the field looks like.
         XCTAssertEqual(LiveMacIntent.decision(action: "text_pc", intent: nil, target: nil), .send)
         XCTAssertEqual(LiveMacIntent.decision(action: "text_pc", intent: .publish, target: nil), .publish)
+    }
+
+    func testTerminalFillFlagOnlyAppliesToTheCheckedDraftTool() throws {
+        func fill(_ value: Any) -> NativeAgentToolCall {
+            LiveMacCommand.normalize(.init(id: "fill", name: "fill_field", arguments: [
+                "text": "Hello", "x": 500, "y": 500, "finish_when_verified": value
+            ]))
+        }
+        let draft = fill(true)
+        XCTAssertTrue(draft.finishAfterFill)
+        XCTAssertEqual(draft.name, NativeAgentAppControl.toolName)
+        let args = try XCTUnwrap(draft.arguments["arguments"] as? [String: Any])
+        XCTAssertEqual(Set(args.keys), ["action", "x", "y", "text"])
+        XCTAssertFalse(fill(false).finishAfterFill)
+        for bad: Any in [1, "true", NSNull()] {
+            XCTAssertFalse(fill(bad).finishAfterFill)
+            XCTAssertEqual(fill(bad).name, "fill_field")
+        }
+        let send = LiveMacCommand.normalize(.init(id: "send", name: "text_pc", arguments: [
+            "text": "Hello", "submit": "send", "finish_when_verified": true
+        ]))
+        XCTAssertFalse(send.finishAfterFill)
+        XCTAssertEqual(send.name, "text_pc")
     }
 
     func testMessageCoordinatesAndQuestionAreReviewMetadataOnly() throws {

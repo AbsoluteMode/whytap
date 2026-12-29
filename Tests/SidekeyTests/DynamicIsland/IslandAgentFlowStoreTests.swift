@@ -572,6 +572,21 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertNil(store.recordingProviderBrand)
     }
 
+    func testHeldLiveTranscriptDoesNotAddAProviderOrAnEmptyStrip() {
+        let (store, _) = makeStore(agentProviderBrand: { .agent(.codex) })
+        store.agentPhaseChanged(.voiceRecording)
+        store.liveHoldChanged(true)
+        XCTAssertTrue(store.liveTranscriptIsEmpty)
+        XCTAssertNil(store.recordingProviderBrand)
+        store.liveTranscriptUpdated("Another sentence")
+        XCTAssertFalse(store.liveTranscriptIsEmpty)
+        XCTAssertNil(store.recordingProviderBrand)
+        XCTAssertEqual(store.wing, .recording(transcript: "Another sentence"))
+        store.liveHoldChanged(false)
+        XCTAssertFalse(store.liveTranscriptIsEmpty)
+        XCTAssertEqual(store.recordingProviderBrand?.assetName, "codex")
+    }
+
     func testAgentVoiceRecordingExposesAgentProviderBrandCodex() {
         let (store, _) = makeStore(
             agentProviderBrand: { TranscriptionProviderBrand.agent(.codex) }

@@ -24,6 +24,9 @@ final class AgentReviewCardTests: XCTestCase {
         XCTAssertEqual(message.details.components(separatedBy: "42").count, 2)
         XCTAssertTrue(message.details.contains("12"))
         XCTAssertTrue(message.details.contains("Connector: Telegram"))
+        let composer = PermissionPrompt(id: "chat", toolName: computer.toolName, summary: "",
+            inputJSON: #"{"Application":"Chat (fixture.chat)","Window":"Chat","Confirmation":"Send","action":"click","Control":"Send","Editor":"Message @Alex","Draft":"Hello"}"#)
+        XCTAssertEqual(AgentReviewSummary(composer).spokenLabel(for: composer), "Send · Chat · Message @Alex")
         let publish = AgentReviewSummary(computer)
         XCTAssertEqual(computer.reviewIntent, .publish)
         XCTAssertEqual(publish.spokenLabel(for: computer), "Publish · Discord · #команда")
@@ -167,8 +170,9 @@ final class AgentReviewCardTests: XCTestCase {
             XCTAssertNil(bridge.targetFrame(cancel, in: window))
             XCTAssertNotNil(bridge.targetFrame(details, in: window))
             XCTAssertEqual(host.fittingSize.width, width, accuracy: 1)
-            if prompt == wrap { XCTAssertGreaterThan(host.fittingSize.height, 90) }
-            else { XCTAssertEqual(host.fittingSize.height, 90, accuracy: 1) }
+            if prompt == wrap || (prompt == computer && width == 260) {
+                XCTAssertGreaterThan(host.fittingSize.height, 80, "A wrapped question needs its full height")
+            } else { XCTAssertEqual(host.fittingSize.height, 80, accuracy: 1) }
             XCTAssertLessThanOrEqual(host.fittingSize.height, maxHeight)
             try capture("spoken")
             keys.voiceRequestID = nil

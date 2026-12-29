@@ -29,6 +29,7 @@ actor AgentMacWindow {
     private var controls: [String: Target] = [:]
     private var observedFocus: AXUIElement?
     private var focusedValue: String?
+    private var focusedEditor: LiveMacIntent.Editor?
     private var selection: NSRange?
     private var issued = false
     private let inspectedAt = ProcessInfo.processInfo.systemUptime
@@ -132,7 +133,7 @@ actor AgentMacWindow {
         let expected = LiveMacTyping.plain(text)
         guard issued, !expected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let window, let field = controls["caret"], let original = field.value,
-              LiveMacTyping.plain(original).isEmpty else { return nil }
+              LiveMacTyping.plain(original).isEmpty || LiveMacTyping.plain(original) == expected else { return nil }
         func clearedEditor() -> CGRect? {
             guard holds(field), windowChange(window) == nil, visible(field.node),
                   let now = read(field.node, kAXValueAttribute) as? String,
@@ -168,12 +169,14 @@ actor AgentMacWindow {
         title = string(window, kAXTitleAttribute, limit: 280)
         observedFocus = focusedElement()
         focusedValue = nil
+        focusedEditor = nil
         selection = nil
         if let observedFocus, protected(observedFocus) { throw AgentMacAccess.protected }
         if display != nil, let focus = observedFocus, owned(focus),
            [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(string(focus, kAXRoleAttribute)),
            let value = read(focus, kAXValueAttribute) as? String, value.utf8.count <= 8192 {
             focusedValue = value
+            focusedEditor = editorIdentity(focus)
             selection = selectedRange(focus)
         }
         if pointerOnly {
@@ -261,7 +264,7 @@ actor AgentMacWindow {
             if display != nil, actions.contains(.press) || actions.contains(.enter) {
                 let isSearch = role == kAXTextFieldRole && string(node, kAXSubroleAttribute) == "AXSearchField"
                 control.reviewTarget = .init(role: isSearch ? "AXSearchField" : role, label: label, identifier: controls[id]?.identifier ?? "",
-                                             draft: focusedValue)
+                                             draft: focusedValue, editor: focusedEditor)
                 if actions.contains(.press), let rect = controls[id]?.rect, windowFrame?.contains(rect) == true {
                     control.activationPoint = CGPoint(x: rect.midX, y: rect.midY)
                 }
@@ -301,12 +304,12 @@ actor AgentMacWindow {
               let current = focusedWindow(), CFEqual(original, current), unchanged(current)
         else { throw AgentMacAccess.changed }
         let document = documentAtInspection, frame = windowFrame, originalTitle = title
-        let focus = observedFocus, value = focusedValue, range = selection
+        let focus = observedFocus, value = focusedValue, range = selection, editor = focusedEditor
         controls.removeAll()
         let snapshot = try scan(match: nil, text: false, display: display, afterMiss: true)
         guard let window, CFEqual(original, window), documentAtInspection == document,
               frame == windowFrame, title == originalTitle, focus == observedFocus,
-              value == focusedValue, range == selection else { throw AgentMacAccess.changed }
+              value == focusedValue, range == selection, editor == focusedEditor else { throw AgentMacAccess.changed }
         // New handles get a separate opportunity for an explicit action.
         // The original pointer binding has already been consumed.
         return snapshot
@@ -445,7 +448,7 @@ actor AgentMacWindow {
             if label.isEmpty || LiveMacIntent.label(child) != nil { label = child }
         }
         return .init(role: container, label: label,
-                     identifier: string(node, kAXIdentifierAttribute), draft: focusedValue)
+                     identifier: string(node, kAXIdentifierAttribute), draft: focusedValue, editor: focusedEditor)
     }
 
     /// Read booleans from the original node only. Never put the label,
@@ -480,10 +483,23 @@ actor AgentMacWindow {
 
     private func readFeedback() -> LiveMacFeedback? {
         guard issued, !Task.isCancelled, let target = observedControl, let window,
-              let front = focusedWindow(), CFEqual(window, front), windowChange(front) == nil,
-              owned(target.node), !protected(target.node),
+              let front = focusedWindow(), CFEqual(window, front) else { return nil }
+        let focus = focusedElement()
+        // A navigation button in a fixed sidebar can stay pixel-identical
+        // while the content pane opens a new, focused composer. This is
+        // evidence of navigation only. Never return the field's contents.
+        if [kAXButtonRole, "AXLink", "AXRow", "AXTabButton"].contains(target.role),
+           let focus, focus != observedFocus, owned(focus), !protected(focus),
+           [kAXTextAreaRole, kAXTextFieldRole].contains(string(focus, kAXRoleAttribute)),
+           string(focus, kAXSubroleAttribute) != "AXSearchField", visible(focus),
+           let owner = element(focus, kAXWindowAttribute), CFEqual(owner, front),
+           hasFocus(focus), let value = read(focus, kAXValueAttribute) as? String,
+           LiveMacTyping.plain(value).isEmpty, frame(front) == windowFrame {
+            return .editorOpened
+        }
+        guard windowChange(front) == nil, owned(target.node), !protected(target.node),
               string(target.node, kAXRoleAttribute) == target.role else { return nil }
-        let after = controlState(target.node, role: target.role, focus: focusedElement())
+        let after = controlState(target.node, role: target.role, focus: focus)
         return after.result(since: target.before)
     }
 
@@ -653,9 +669,11 @@ actor AgentMacWindow {
         observedFocus = focusedElement()
         if let focus = observedFocus, protected(focus) { throw AgentMacAccess.protected }
         focusedValue = nil
+        focusedEditor = nil
         selection = nil
         if let focus = observedFocus, CFEqual(focus, target.node) {
             focusedValue = target.value
+            focusedEditor = editorIdentity(focus)
             selection = selectedRange(focus)
         }
     }
@@ -668,6 +686,7 @@ actor AgentMacWindow {
     /// Never walk past a button or pick a neighbouring field by proximity.
     private func editor(at point: CGPoint, hit: AXUIElement, window: AXUIElement) throws -> AXUIElement {
         var node = hit
+        var wrapper: AXUIElement?
         for _ in 0..<6 {
             guard owned(node), !protected(node), read(node, kAXEnabledAttribute) as? Bool != false else {
                 throw AgentMacAccess.protected
@@ -675,17 +694,62 @@ actor AgentMacWindow {
             let role = string(node, kAXRoleAttribute)
             if !Self.prefersPress(role: role), visible(node), frame(node)?.contains(point) == true,
                let parent = element(node, kAXWindowAttribute), CFEqual(parent, window) { return node }
+            if wrapper == nil, role == "AXGroup" || role == "AXWebArea" { wrapper = node }
             guard ["AXStaticText", "AXGroup"].contains(role), let parent = element(node, kAXParentAttribute),
                   !CFEqual(node, parent) else { break }
             node = parent
         }
+        if let wrapper, let editor = editorInside(wrapper, at: point, window: window) { return editor }
         throw AgentWorkError.issue("no_focus", "No editable field at that point. Nothing was typed.")
+    }
+
+    /// This second lookup is read-only. The single winner must still pass
+    /// the original empty-value, window, focus and write checks below.
+    private func editorInside(_ wrapper: AXUIElement, at point: CGPoint, window: AXUIElement) -> AXUIElement? {
+        let limit = ContinuousClock.now.advanced(by: .milliseconds(160))
+        return LiveMacFieldLookup.editor(under: wrapper) { node in
+            guard !Task.isCancelled, .now < limit, owned(node) else { return .blocked }
+            preload(node, [kAXPositionAttribute, kAXSizeAttribute, kAXRoleAttribute, kAXSubroleAttribute,
+                           kAXEnabledAttribute, "AXHidden", "AXProtectedContent", kAXVisibleChildrenAttribute])
+            defer { scanNode = nil; scanValues.removeAll(keepingCapacity: true) }
+            if read(node, "AXHidden") as? Bool == true { return .outside }
+            guard let rect = frame(node) else { return .blocked }
+            guard rect.contains(point) else { return .outside }
+            guard !protected(node), read(node, kAXEnabledAttribute) as? Bool != false,
+                  let owner = element(node, kAXWindowAttribute), CFEqual(owner, window) else { return .blocked }
+            switch string(node, kAXRoleAttribute) {
+            case kAXTextAreaRole, kAXTextFieldRole:
+                guard string(node, kAXSubroleAttribute) != "AXSearchField" else { return .blocked }
+                return .editor
+            case "AXStaticText": return .outside
+            case "AXGroup", "AXWebArea", "AXScrollArea":
+                guard !available(node, role: "AXGroup").contains(.press),
+                      let children = read(node, kAXVisibleChildrenAttribute) as? [AXUIElement]
+                          ?? read(node, kAXChildrenAttribute) as? [AXUIElement] else { return .blocked }
+                return .group(children)
+            default: return .blocked
+            }
+        }
+    }
+
+    private func editorIdentity(_ node: AXUIElement) -> LiveMacIntent.Editor {
+        // Keep these checks to one AX round trip for normal editors.
+        let batch = scanNode == nil
+        if batch {
+            preload(node, [kAXRoleAttribute, kAXIdentifierAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                           kAXPlaceholderValueAttribute, kAXTitleUIElementAttribute])
+        }
+        defer { if batch { scanNode = nil; scanValues.removeAll(keepingCapacity: true) } }
+        let placeholder = string(node, kAXTitleAttribute).isEmpty && string(node, kAXDescriptionAttribute).isEmpty
+            && !string(node, kAXPlaceholderValueAttribute).isEmpty
+        return .init(role: string(node, kAXRoleAttribute), label: name(node),
+                     identifier: string(node, kAXIdentifierAttribute), placeholder: placeholder)
     }
 
     private func reviewField(_ field: Target) -> LiveMacIntent.Target {
         let search = field.role == kAXTextFieldRole && string(field.node, kAXSubroleAttribute) == "AXSearchField"
         return .init(role: search ? "AXSearchField" : field.role, label: field.name,
-                     identifier: field.identifier, draft: field.value)
+                     identifier: field.identifier, draft: field.value, editor: focusedEditor)
     }
 
     // WHY: .project-docs/decisions/2026-12-29-live-computer-feedback.md
@@ -724,6 +788,7 @@ actor AgentMacWindow {
               read(field, kAXValueAttribute) as? String == old else { throw AgentMacAccess.changed }
         observedFocus = field
         focusedValue = old
+        focusedEditor = editorIdentity(field)
         selection = selectedRange(field)
         let bound = Target(node: field, role: role, name: name(field), identifier: target.identifier,
                            value: old, actions: available(field, role: role), rect: frame(field), typed: typed)
@@ -798,7 +863,9 @@ actor AgentMacWindow {
         let entered = read(target.node, kAXValueAttribute) as? String
         do { try await beforeReturn() }
         catch AgentWorkError.issue { throw LiveMacTyping.notSent }
-        guard entered != nil, holds(target), read(target.node, kAXValueAttribute) as? String == entered else {
+        guard entered != nil, let window, windowChange(window) == nil, holds(target),
+              let focusedEditor, focusedEditor.matchesAfterTyping(editorIdentity(target.node)),
+              read(target.node, kAXValueAttribute) as? String == entered else {
             throw LiveMacTyping.notSent
         }
         try Task.checkCancellation()
@@ -982,6 +1049,7 @@ actor AgentMacWindow {
             guard CFEqual(old, current), !protected(current) else { return .focus }
             guard let focusedValue else { return nil }
             guard read(current, kAXValueAttribute) as? String == focusedValue else { return .value }
+            guard let focusedEditor, editorIdentity(current) == focusedEditor else { return .focus }
             return selection == selectedRange(current) ? nil : .selection
         default: return .focus
         }

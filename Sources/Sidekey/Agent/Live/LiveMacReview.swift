@@ -52,11 +52,28 @@ enum LiveMacIntent: String, Sendable {
         return nil
     }
 
+    /// Apps can reuse the same AX node and Send button when switching
+    /// chats. Also bind the editor name and identifier while they exist.
+    struct Editor: Sendable, Equatable {
+        let role: String
+        let label: String
+        let identifier: String
+        var placeholder = false
+
+        func matchesAfterTyping(_ current: Self) -> Bool {
+            guard role == current.role, identifier == current.identifier else { return false }
+            // Some apps remove their placeholder as soon as the user
+            // types. A different label or a lost title still invalidates it.
+            return label == current.label || (placeholder && current.label.isEmpty && !identifier.isEmpty)
+        }
+    }
+
     struct Target: Sendable, Equatable {
         let role: String
         let label: String
         var identifier = ""
         var draft: String?
+        var editor: Editor?
         var submission: LiveMacIntent? {
             guard !["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role) else { return nil }
             if let action = LiveMacIntent.label(label) ?? LiveMacIntent.label(identifier) {
@@ -126,6 +143,7 @@ extension AgentWorkTurn {
         guard types || ["click", "press", "enter"].contains(action) else { return false }
         let bound: AgentMacAccess.Window?
         var target: LiveMacIntent.Target?
+        var pointer: LiveMacPointer?
         let id = args["id"]?.string
         // The executor awaits the same binding. Let its normal tool-error
         // path report unavailable windows instead of failing the whole turn.
@@ -150,18 +168,20 @@ extension AgentWorkTurn {
                 return false
             }
         } else if let bound, bound.app == app {
-            if action == "click", let view = bound.view, id == nil || id == view.id, let inspect = view.target {
+            if action == "click", let view = bound.view, id == nil || id == view.id {
                 do {
                     let point = try LiveMacPointer(kind: .click, args: args, bounds: view.bounds)
                     if let refusal = obstacle?.refusal(point, in: app, bounds: view.bounds) { throw refusal }
-                    target = try await inspect(point)
+                    pointer = point
+                    target = try await view.target?(point)
                 } catch let issue as AgentWorkError {
                     // Preserve the normal one-time control lookup after a
                     // miss. A failed inspection can never issue a click.
                     macClickFailure = issue
                     return false
                 }
-            } else if let element = bound.controls.first(where: { $0.id == id }) {
+            } else if let element = bound.controls.first(where: { $0.id == id }),
+                      let operation = AgentMacAccess.Operation(rawValue: action), element.actions.contains(operation) {
                 target = element.reviewTarget ?? .init(role: element.role, label: element.label,
                                                         draft: action == "enter" ? element.text : nil)
             }
@@ -182,12 +202,45 @@ extension AgentWorkTurn {
             macClickFailure = Self.needsObservation
             return false
         }
+        guard let bound, bound.app == app, bound.created.duration(to: .now) < .seconds(90),
+              !live.hasAddition, let mac = store.ports.mac, mac.available(),
+              pointer != nil || types || target != nil else {
+            macClickFailure = AgentMacAccess.changed
+            return false
+        }
+        // Accessibility can still find a button at the old coordinates
+        // after the page changes. Ask only for a current hit.
+        // AgentMacAccess repeats this check after the user answers.
+        if let pointer {
+            guard let view = bound.view, let computer = live.computer, let shown = computer.shown,
+                  view.bounds == mac.displayBounds(computer.display),
+                  pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds) else {
+                macClickFailure = AgentMacAccess.changed
+                return false
+            }
+        }
+        if decision == .send || decision == .publish {
+            let proposal = LiveMacSubmission(app: app, window: bound.title, editor: target?.editor,
+                                             draft: types ? args["text"]?.string : target?.draft)
+            if reviewedSubmissions.contains(where: { $0.repeats(proposal) }) {
+                macClickFailure = .issue("already_reviewed", "Already reviewed. No further input was issued. Do not resubmit. Finish using the result of the first action.")
+                return false
+            }
+            reviewedSubmissions.append(proposal)
+        }
         var details: [String: String] = ["Confirmation": decision.title]
         if !live.typed, intent == decision || intent == nil, decision == .send || decision == .publish,
            let question = LiveReviewVoice.question(call.macQuestion) {
             details["Question"] = question
         }
-        if let bound, bound.app == app, !bound.title.isEmpty { details["Window"] = bound.title }
+        if !bound.title.isEmpty { details["Window"] = bound.title }
+        // Some chats only expose the recipient on the active composer.
+        // A generic window title and a button called "Send" don't name it.
+        if !types, decision == .send || decision == .publish,
+           bound.title.isEmpty || bound.title == app.name,
+           let editor = target?.editor, !editor.label.isEmpty, !editor.placeholder {
+            details["Editor"] = editor.label
+        }
         if let target, !target.label.isEmpty { details["Control"] = target.label }
         if let draft = target?.draft, !LiveMacTyping.plain(draft).isEmpty { details[types ? "Already in the field" : "Draft"] = draft }
         macReview = details

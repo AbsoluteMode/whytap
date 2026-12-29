@@ -1308,6 +1308,8 @@ extension AgentRunOptions {
         Skip inspect, click and focus when the destination and field are clear. Use x,y = -1,-1 only for
         the current caret. submit none only types. Never type first and then send the same text again.
         For send or publish, include your own short question in that same action's question field.
+        For an existing draft, check it in the current destination and propose the final control
+        with that question. Never put a confirmation in finish_answer or text_user.
         Ask in the user's language. You can mention what you actually did, e.g. "I opened the chat.
         Send this to Alex?" The app shows the real draft with your question and waits for the user.
         Don't tell them which words to say, ask twice, claim it was sent or click Send afterwards.

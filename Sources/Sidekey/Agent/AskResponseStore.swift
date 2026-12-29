@@ -152,6 +152,7 @@ final class AskResponseStore: ObservableObject {
                 status = .thinking
                 if taskSteps != steps { taskSteps = steps }
             case .summaryDelta(let text):
+                if !text.isEmpty, approvalFeedback?.inline == true { clearApprovalFeedback() }
                 status = .thinking
                 summary += text
                 streamingText += text
@@ -238,6 +239,7 @@ final class AskResponseStore: ObservableObject {
                     let localFinal = !pendingFinalAnswer.isEmpty ? pendingFinalAnswer
                         : (!narrationBuffer.isEmpty ? narrationBuffer : nil)
                     if let localFinal {
+                        if approvalFeedback?.inline == true { clearApprovalFeedback() }
                         streamingText = localFinal
                         summary = localFinal
                     }
@@ -368,6 +370,9 @@ final class AskResponseStore: ObservableObject {
     /// Mirrors the queue head into the published `pendingPermission` so the
     /// pill always shows exactly one ask (or none).
     private func syncPendingPermissionHead() {
+        // An inline decision is transient. A different, independent
+        // question must be able to arm at once, using its own ticket.
+        if !permissionQueue.isEmpty, approvalFeedback?.inline == true { clearApprovalFeedback() }
         if pendingPermission != permissionQueue.first { approvalKeys.dismiss() }
         pendingPermission = permissionQueue.first
     }

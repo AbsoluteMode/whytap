@@ -3645,6 +3645,22 @@ messageVisible with the action. This leaves delivery unverified and keeps
 the guard against another submission. Otherwise the model must inspect.
 WHY: .project-docs/decisions/2026-12-29-live-conversational-review.md
 
+LiveMacLaunch can handle an explicit Computer Use launch locally. It
+verifies the foreground app and first window before keeping the share.
+During the share LiveMacTask remembers the last step for that app.
+An instruction arriving during completion can join the same provider
+job. A newly focused empty editor can confirm navigation. If a point hits
+a wrapper, LiveMacFieldLookup accepts one unambiguous editor under it.
+For a terminal fill_field the model can request finish_when_verified.
+Only a verified draft with no further work can take that exit.
+NativeAgentProvider withholds a misplaced send question and requests a
+bound proposal once. For a connector the proposal uses source_send with
+the same allowed tools and destination checks. An explicit reply resolves
+its single-use ticket.
+AgentWorkTurn retains reviewed submissions across inspections in that job.
+The next answer or question clears inline feedback immediately.
+WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
+
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
 one-use controls. Computer Use focuses a web input, checks the live
 request and the field again, then writes once. Only the readback can

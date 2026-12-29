@@ -197,9 +197,13 @@ final class AgentWorkTurn {
     var lastClick: LiveMacPointAction?
     var obstacle: LiveMacObstacle?
     var macNeedsObservation = false
+    /// A reversible navigation can be superseded by a verified edit in
+    /// that app. A submission or a switch that didn't change cannot.
+    var observingNavigationIn: AgentMacAccess.App?
     /// A different button, keyboard action or visual refresh must not
     /// submit again before the previous reviewed result has been read.
     var pendingEffect: AgentMacAccess.App?
+    var reviewedSubmissions = [LiveMacSubmission]()
     var macReminded = false
     var providedReferences = false
     var window: AgentMacAccess.Window?
@@ -227,7 +231,10 @@ final class AgentWorkTurn {
         followsDisplay = false
         lastClick = nil
         obstacle = nil
-        if macSubject != app { window = nil }
+        if macSubject != app {
+            window = nil
+            observingNavigationIn = nil
+        }
         macSubject = app
         spokenIn = app
     }
@@ -248,6 +255,9 @@ final class AgentWorkTurn {
         // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
         if offersMacCommands, let app = spokenIn, app.pid != getpid(), !AgentMacAccess.sensitive(app.bundle) {
             values["front_app_when_user_spoke"] = app.reference
+            if let step = liveTurn?.computer?.task.step(in: app) {
+                values["last_computer_step"] = .string(step.rawValue)
+            }
         }
         let summary = NativeAgentAppControl.encode(.success(.object(values)))
         return "\nLive object references (metadata only): \(summary)"
@@ -351,6 +361,11 @@ final class AgentWorkTurn {
                 if offersMacCommands { routeRecovery.missed(code) }
                 if command == .macAction {
                     NativeAgentDiagnostics.recordMac(.init(args), outcome: .init(rawValue: code) ?? .other)
+                    // Suppressing a duplicate does not change the outcome
+                    // of the reviewed operation, in either direction.
+                    if code == "already_reviewed" {
+                        return .init(text: NativeAgentAppControl.encode(failure.response), workspaceSucceeded: true)
+                    }
                 }
                 if command == .macAction, ["no_focus", "target_unavailable", "window_changed"].contains(code),
                    let fresh = window, liveTurn?.computer != nil {

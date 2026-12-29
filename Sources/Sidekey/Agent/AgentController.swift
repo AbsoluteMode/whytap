@@ -1703,6 +1703,9 @@ final class AgentController: ObservableObject {
     }
 
     private func handleCancel() {
+        // A Live permission may have opened a history row before the
+        // provider stream is cut off. No terminal event follows Escape.
+        if liveTurn != nil, pendingLiveQuery == nil { markActiveRowError(message: "Cancelled") }
         invalidateCurrentStream()
         finishCancellation(keepLiveInput: false)
     }

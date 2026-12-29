@@ -183,6 +183,9 @@ final class IslandAgentFlowStore: ObservableObject {
     // A nil value means key-up. An empty string means the mic is listening.
     // WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
     private var heldTranscript: String?
+    /// The Orb already shows listening, work and review. A second empty
+    /// "listening…" strip competes with a pending question.
+    var liveTranscriptIsEmpty: Bool { heldTranscript == "" }
 
     func liveHoldChanged(_ held: Bool) {
         guard held != (heldTranscript != nil) else { return }
@@ -531,7 +534,7 @@ final class IslandAgentFlowStore: ObservableObject {
         }
         if let heldTranscript {
             if agentActing { agentActing = false }
-            recordingProviderBrand = agentProviderBrand()
+            recordingProviderBrand = nil
             let input = Wing.recording(transcript: heldTranscript)
             if wing != input { wing = input }
             return

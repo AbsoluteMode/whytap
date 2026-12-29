@@ -980,6 +980,7 @@ final class NativeAgentAppControlTests: XCTestCase {
     private func withLiveConversation(_ first: String, objects: AgentWorkspace, script: [[String: Any]],
                                       screen: LiveScreen? = nil, usingMac: Bool = false,
                                       automatic: Bool = false, input: VoiceInput = .handsFree,
+                                      sources: AgentSourceCatalog? = nil,
                                       gesture: LiveGestureFixture = .init(), history: ChatStackStore? = nil,
                                       flow: IslandAgentFlowStore? = nil,
                                       links: UsefulLinksSelectionState? = nil,
@@ -1040,6 +1041,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
         let provider = NativeAgentProvider(keys: e.keys, http: e.http, workspace: { e.directory },
             appControl: { { request in await e.controller.handle(request) } },
+            sources: { sources },
             usageSink: { _ in }, diagnosticsSink: { _ in })
         let controller = AgentController(gestureMonitor: gesture, snapshotProvider: { XCTFail("Live cannot inject a selection"); return nil },
             resolveProvider: { provider }, resolveRunOptions: { _ in .init(model: "vendor/agent-model", imageSupport: imageSupport) },
@@ -2382,6 +2384,56 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertEqual(launches, 1)
     }
 
+    func testLiveComputerLaunchChecksTheWindowAndJoinsTheNextPhraseWithoutRouting() async throws {
+        let command = "Так, войди в компьютер use. Зайди в ChatGPT."
+        let launch = try XCTUnwrap(LiveMacLaunch("User request:\n" + command))
+        XCTAssertTrue(launch.startsComputer)
+        XCTAssertEqual(launch.name, "ChatGPT")
+        XCTAssertEqual(LiveMacLaunch("User request:\nOpen the browser.")?.startsComputer, false)
+        for words in ["Не входи в Computer Use. Зайди в Telegram.", "Computer Use, открой браузер и зайди в чат",
+                      "Enter Computer Use and open Mail, then send it.", "He said: Computer Use, open Mail.",
+                      "Включи Computer Use.\nОткрой браузер.", "Как войти в computer use и открыть приложение?"] {
+            XCTAssertNil(LiveMacLaunch("User request:\n" + words), words)
+        }
+        try await withDefaultBrowser { page, workspace in
+            try await withLiveConversation("Так, войди в компьютер use. Зайди в браузер.", objects: workspace,
+                script: [final("Есть поле ввода.")], screen: page.display.screen(), automatic: true, input: .hold) { mic, live, controller in
+                await waitFor { page.display.sink != nil || controller.responseStore.streamCompleted }
+                XCTAssertNotNil(page.display.sink)
+                XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+                await page.display.send(try page.display.frame(0.3))
+                await waitFor { live.job == nil && controller.responseStore.actionCompleted }
+                XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+                let share = try XCTUnwrap(live.screen.computer)
+                XCTAssertTrue(live.held)
+                XCTAssertNil(share.initialApp)
+                XCTAssertNil(controller.responseStore.errorMessage)
+                mic.next = "Что видишь?"
+                mic.begin()
+                mic.end()
+                await waitFor { live.job == nil && controller.responseStore.streamingText == "Есть поле ввода." }
+                XCTAssertTrue(live.screen.computer === share)
+                XCTAssertEqual(try liveImageCounts(), [1])
+                let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)
+                XCTAssertTrue(body.contains("Открыл Chosen Browser."))
+                XCTAssertEqual(mic.micOpens, 1)
+                XCTAssertEqual(page.display.starts, 1)
+            }
+        }
+    }
+
+    func testLiveComputerLaunchDoesNotShareABackgroundApp() async throws {
+        try await withDefaultBrowser(activate: false) { page, workspace in
+            try await withLiveConversation("Enter Computer Use and open the browser.", objects: workspace,
+                script: [final("Unexpected")], screen: page.display.screen(), automatic: true) { _, live, controller in
+                await waitFor { live.job == nil && !controller.responseStore.streamingText.isEmpty }
+                XCTAssertTrue(controller.responseStore.streamingText.contains("did not come to the front"))
+                XCTAssertNil(live.screen.computer)
+                XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+            }
+        }
+    }
+
     func testLiveMacDefaultBrowserOpensOnceLocallyAndKeepsTheConversation() async throws {
         try await withDefaultBrowser { page, workspace in
             try await withLiveConversation("А можешь открыть браузер теперь?", objects: workspace,
@@ -3131,6 +3183,92 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveMacNavigationWithNewlyFocusedEditorDoesNotWaitForASecondInspection() async throws {
+        let page = LiveMacPage()
+        page.feedback = { .editorOpened }
+        let plan = [
+            call("left_click", ["x":130, "y":220, "intent":"navigate"], id:"chat"),
+            call("finish_answer", ["status":"done", "answer":"", "actions":[], "sources":[]], id:"opened")
+        ]
+        try await withLiveConversation("Open a new chat.", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            let store = controller.responseStore
+            await waitFor { live.job == nil && store.streamCompleted }
+            XCTAssertTrue(store.actionCompleted)
+            XCTAssertTrue(store.streamingText.isEmpty)
+            XCTAssertNil(store.errorMessage)
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertEqual(page.pointers.count, 1)
+            XCTAssertEqual(page.reads, 0)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+            let next = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertTrue(next.contains("editor_opened"))
+        }
+    }
+
+    func testLiveMacNavigationAndADraftSpokenDuringCompletionUseOneJob() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let page = LiveMacPage()
+        page.activeField = ""
+        page.fieldName = "Message"
+        page.afterInput = { [weak page] in page?.destination = true }
+        let done = call("finish_answer", ["status":"done", "answer":"", "actions":[], "sources":[]], id:"opened")
+        let plan = [
+            call("left_click", ["x":130, "y":220, "intent":"navigate"], id:"chat"),
+            done,
+            call("fill_field", ["x":500, "y":500, "text":"Hello"], id:"fill"),
+            final("The draft is ready.")
+        ]
+        try await withLiveConversation("Open a new chat.", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, holdResponse: gate, at: 1, beforeSpeech: page.open) { mic, live, controller in
+            await waitFor { StubURLProtocol.capturedBodies.count == 2 }
+            let job = try XCTUnwrap(live.job)
+            mic.next = "Type Hello."
+            mic.begin()
+            mic.end()
+            await waitFor { AgentLiveTurn(live, job: job)?.hasAddition == true }
+            gate.signal()
+            await waitFor { live.job == nil }
+            let store = controller.responseStore
+            XCTAssertEqual(store.streamingText, "The draft is ready.")
+            XCTAssertTrue(store.chatTitle?.contains("Open a new chat.") == true)
+            XCTAssertTrue(store.chatTitle?.contains("Type Hello.") == true)
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertEqual(page.field, "Hello")
+            XCTAssertEqual(page.pointers.count, 1)
+            XCTAssertEqual(page.reads, 0)
+            XCTAssertEqual(mic.micOpens, 1)
+            let requests = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
+            XCTAssertEqual(requests.count, 4)
+            let request = try XCTUnwrap(requests.dropFirst(2).first)
+            XCTAssertTrue(request.contains("User continued while you were working"))
+            XCTAssertTrue(request.contains("\"tool_call_id\":\"chat\""))
+            XCTAssertFalse(request.contains("Inspect the visible result with"))
+        }
+    }
+
+    func testLiveMacCancelledReviewClosesHistoryWithoutAnErrorCard() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let history = ChatStackStore(store: try SQLiteHistoryStore(path: directory.appendingPathComponent("history.sqlite").path))
+        let page = LiveMacPage()
+        let script = [call("left_click", ["x":120, "y":280, "intent":"send"], id:"send")]
+        try await withLiveConversation("Send it.", objects: page.workspace(), script: script, screen: page.display.screen(),
+            usingMac: true, history: history, beforeSpeech: page.open) { _, live, controller in
+            let store = controller.responseStore
+            await waitFor { store.actionablePermission != nil }
+            XCTAssertEqual(history.rows.map(\.status), [.pending])
+            controller.cancelAgentFlowFromIsland()
+            await waitFor { live.job == nil }
+            XCTAssertEqual(history.rows.map(\.status), [.error])
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertNil(store.errorMessage)
+            XCTAssertTrue(page.pointers.isEmpty)
+        }
+    }
+
     func testLiveMacFillFieldTakesOneDecisionFromAnUnfocusedEditorToReadback() async throws {
         let page = LiveMacPage()
         page.destination = true
@@ -3219,6 +3357,151 @@ final class NativeAgentAppControlTests: XCTestCase {
                 sent.formUnion(images)
             }
             XCTAssertEqual(sent.count, 4, "Each step must observe the new display, without an accumulating image history")
+        }
+    }
+
+    // WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
+    func testLiveMacVerifiedDraftAndUnboundQuestionBecomeOneSpokenDecision() async throws {
+        try await withDefaultBrowser { page, workspace in
+            page.activeField = ""
+            page.fieldName = "Message"
+            page.pointerReview = { @MainActor [weak page] _ in
+                guard let page else { throw AgentMacAccess.changed }
+                if page.destination { return .init(role: "AXButton", label: "Send", draft: page.field) }
+                return .init(role: "AXButton", label: "New chat")
+            }
+            page.afterInput = { [weak page] in
+                guard let page else { return }
+                if page.pointers.count == 2 {
+                    page.submissions.append(page.field)
+                    page.field = ""
+                    await page.display.send(try page.display.frame(0.9))
+                } else {
+                    page.destination = true
+                }
+            }
+            page.submittedTextLocation = { @MainActor [weak page] text in
+                guard let page, page.submissions == [text] else { return nil }
+                return CGPoint(x: page.bounds.midX, y: page.bounds.midY - 150)
+            }
+            let done = ["status":"done", "answer":"", "actions":[], "sources":[]] as [String: Any]
+            let script = [
+                call("left_click", ["x":120, "y":160, "intent":"navigate"], id:"chat"),
+                call("finish_answer", done, id:"opened"),
+                call("fill_field", ["x":500, "y":500, "text":"Привет", "finish_when_verified":true], id:"draft"),
+                final("Отправить «Привет» в новом чате?"),
+                call("left_click", ["x":650, "y":800, "intent":"send", "question":"Отправить в новом чате?"], id:"send"),
+                call("finish_answer", done, id:"submitted")
+            ]
+            let gate = DispatchSemaphore(value: 0)
+            defer { gate.signal() }
+            try await withLiveConversation("Включи Computer Use. Открой браузер.", objects: workspace, script: script,
+                screen: page.display.screen(), automatic: true, input: .hold, holdResponse: gate, at: 1) { mic, live, controller in
+                await waitFor { page.display.sink != nil }
+                await page.display.send(try page.display.frame(0.2))
+                let store = controller.responseStore
+                await waitFor { live.job == nil && store.actionCompleted }
+                let share = try XCTUnwrap(live.screen.computer)
+                XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+                mic.next = "Открой новый чат."
+                mic.begin()
+                mic.end()
+                await waitFor { StubURLProtocol.capturedBodies.count == 2 }
+                let job = try XCTUnwrap(live.job)
+                mic.next = "Напиши «Привет»."
+                mic.begin()
+                mic.end()
+                await waitFor { AgentLiveTurn(live, job: job)?.hasAddition == true }
+                gate.signal()
+                await waitFor { live.job == nil || store.pendingPermission != nil }
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, 3, "No model round trip just to acknowledge a verified edit")
+                XCTAssertEqual(share.task.step(in: page.front), .edited)
+                XCTAssertTrue(store.actionCompleted)
+                XCTAssertTrue(store.streamingText.isEmpty)
+                XCTAssertEqual(page.field, "Привет")
+                XCTAssertTrue(page.submissions.isEmpty)
+                mic.next = "Как насчёт отправки?"
+                mic.begin()
+                mic.end()
+                await waitFor { store.actionablePermission != nil || !store.streamingText.isEmpty }
+                let card = try XCTUnwrap(store.actionablePermission)
+                let summary = AgentReviewSummary(card)
+                XCTAssertEqual(summary.delivery?.question, "Отправить в новом чате?")
+                XCTAssertEqual(summary.delivery?.preview, "Привет")
+                XCTAssertTrue(store.liveCards.isEmpty)
+                XCTAssertTrue(store.streamingText.isEmpty)
+                XCTAssertEqual(page.pointers.count, 1)
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, 5)
+                let next = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.dropFirst(3).first), as: UTF8.self)
+                XCTAssertTrue(next.contains("last_computer_step"))
+                XCTAssertTrue(next.contains("Напиши «Привет»."))
+                let keys = store.approvalKeys
+                var approvals = [Bool]()
+                keys.present(card, flags: { [] }) { allow in
+                    approvals.append(allow)
+                    store.respond(to: card, allow: allow)
+                }
+                await waitFor { keys.armed }
+                let ticket = keys.presentation
+                mic.next = "Отправляй."
+                mic.begin()
+                await waitFor { live.workingWhileListening }
+                mic.end()
+                await waitFor { !page.submissions.isEmpty }
+                keys.confirmSpoken(card, for: ticket)
+                await waitFor { live.job == nil }
+                XCTAssertTrue(live.held && live.screen.computer === share)
+                XCTAssertEqual(share.task.step(in: page.front), .attempted)
+                XCTAssertEqual(mic.micOpens, 1)
+                XCTAssertEqual(approvals, [true])
+                XCTAssertEqual(page.submissions, ["Привет"])
+                XCTAssertEqual(page.pointers.count, 2)
+                XCTAssertEqual(page.reads, 0)
+                XCTAssertTrue(store.actionCompleted, store.errorMessage ?? store.streamingText)
+                XCTAssertNil(store.pendingPermission)
+                let bodies = StubURLProtocol.capturedBodies
+                XCTAssertEqual(bodies.count, 6)
+                XCTAssertTrue(String(decoding: try XCTUnwrap(bodies.last), as: UTF8.self).contains("messageVisible"))
+                XCTAssertFalse(bodies.contains { String(decoding: $0, as: UTF8.self).contains("Отправляй.") })
+            }
+        }
+    }
+
+    func testLiveMacOnlyOneRepairOfATextQuestionAndNoAuthorizationFromProse() async throws {
+        let page = LiveMacPage()
+        let plan = [final("Вот текст. Отправить?"), call("text_user", ["text": "Отправляем?"], id:"again")]
+        try await withLiveConversation("Отправь", objects: page.workspace(), script: plan, screen: page.display.screen(),
+                                       usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            let store = controller.responseStore
+            await waitFor { live.job == nil && !store.streamingText.isEmpty }
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+            XCTAssertTrue(store.streamingText.contains("Ничего не отправлено"))
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertTrue(page.pointers.isEmpty)
+            XCTAssertTrue(page.submissions.isEmpty)
+        }
+    }
+
+    func testLiveMacSecondProposalAfterInspectionCannotAskAgainOrSendAgain() async throws {
+        let page = LiveMacPage()
+        page.destination = true
+        let plan = [
+            call("text_pc", ["text":"Hello", "submit":"send"], id:"first"),
+            app("whytap_mac_inspect", ["text":true], id:"check"),
+            call("left_click", ["x":310, "y":520, "intent":"send"], id:"replay"),
+            final("I checked the result.")
+        ]
+        try await withLiveConversation("Send hello", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            let store = controller.responseStore
+            await waitFor { store.actionablePermission != nil }
+            store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
+            await waitFor { live.job == nil || (page.reads > 0 && store.actionablePermission != nil) }
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertEqual(page.submissions, ["Hello"])
+            XCTAssertTrue(page.pointers.isEmpty)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 4)
+            XCTAssertTrue(String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self).contains("already_reviewed"))
         }
     }
 
@@ -3449,6 +3732,36 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveMacTerminalFillDoesNotDropWordsHeardDuringTheWrite() async throws {
+        let page = LiveMacPage()
+        page.destination = true
+        page.activeField = ""
+        let plan = [
+            call("fill_field", ["x":500, "y":500, "text":"Hello", "finish_when_verified":true], id:"draft"),
+            final("The word is Hello.")
+        ]
+        try await withLiveConversation("Type Hello.", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { mic, live, controller in
+            page.afterInput = {
+                let job = try XCTUnwrap(live.job)
+                mic.next = "Read it back to me."
+                mic.begin()
+                mic.end()
+                await self.waitFor { AgentLiveTurn(live, job: job)?.hasAddition == true }
+            }
+            defer { page.afterInput = nil }
+            let store = controller.responseStore
+            await waitFor { live.job == nil && store.streamCompleted }
+            XCTAssertEqual(store.streamingText, "The word is Hello.")
+            XCTAssertTrue(store.chatTitle?.contains("Read it back to me.") == true)
+            XCTAssertEqual(page.field, "Hello")
+            XCTAssertTrue(page.submissions.isEmpty)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+            let next = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertTrue(next.contains("Read it back to me."))
+        }
+    }
+
     func testLiveMacNewWordsWhileTypingKeepTheTextButDoNotSendIt() async throws {
         let page = LiveMacPage(), gesture = LiveGestureFixture()
         page.activeField = "message"
@@ -3565,6 +3878,51 @@ final class NativeAgentAppControlTests: XCTestCase {
             }
             XCTAssertTrue(page.pointers.isEmpty)
             XCTAssertEqual(page.reads,0)
+        }
+    }
+
+    func testLiveSpokenConnectorQuestionBindsBeforeTheUserAnswers() async throws {
+        let tool = AgentSourceCatalog.Tool(id: "chat__send_message", sourceID: "chat", sourceName: "Test Telegram",
+                                            tool: "send_message", signature: "send_message(chat*, text*)", description: "")
+        var sent = [MCPValue]()
+        var catalog = AgentSourceCatalog(tools: []) { _, _ in
+            XCTFail("No read needed for this address")
+            throw MCPError.notAllowed
+        }
+        catalog.sends = [.init(tool: tool, pin: "fixture", generation: 9)]
+        catalog.send = { target, args in
+            XCTAssertEqual(target.pin, "fixture")
+            sent.append(args)
+            return .init(text: "", isError: false, shortened: false)
+        }
+        let payload = #"{"chat":"42","text":"Hello"}"#
+        let script = [
+            final("Should I send it?"),
+            call("source_send", ["tool": tool.id, "arguments": payload], id: "bound")
+        ]
+        try await withLiveConversation("Send Hello to chat 42", objects: AgentWorkspace(ports: .init()),
+            script: script, input: .hold, sources: catalog) { mic, live, controller in
+            let store = controller.responseStore
+            await waitFor { store.actionablePermission != nil || store.streamCompleted }
+            let card = try XCTUnwrap(store.actionablePermission)
+            XCTAssertEqual(AgentReviewSummary(card).delivery?.preview, "Hello")
+            XCTAssertTrue(store.streamingText.isEmpty && store.liveCards.isEmpty)
+            XCTAssertFalse(live.usingMac)
+            XCTAssertTrue(sent.isEmpty)
+            let keys = store.approvalKeys
+            keys.present(card, flags: { [] }) { store.respond(to: card, allow: $0) }
+            let ticket = keys.presentation
+            await waitFor { keys.armed }
+            mic.next = "Send it."
+            mic.begin()
+            await waitFor { live.workingWhileListening }
+            mic.end()
+            await waitFor { live.job == nil }
+            keys.confirmSpoken(card, for: ticket)
+            XCTAssertEqual(sent, [try MCPValue.decode(Data(payload.utf8))])
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertTrue(store.actionCompleted)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
         }
     }
 

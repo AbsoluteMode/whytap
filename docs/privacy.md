@@ -13,12 +13,16 @@ even in Fast. It also receives the normal app name, mode and language hints.
 Each successful revision or addition starts a new ten-second window and
 the next request includes the updated chain of dictated words. Earlier
 text in the field stays out of the request. The Agent is independent.
+Clearing the field ends the Edit offer once Whytap verifies the clear.
+The next Drop starts a new draft without sharing the deleted words.
 Your usual Drop history setting applies. A pending Retry keeps its original
 target and transcript in memory until retried or discarded.
 
 With Edit enabled, the local macOS log records whether a take used Edit,
 the action the model proposed, whether Whytap accepted it and whether the
-editor confirmed the change. These entries contain a random turn ID,
+editor confirmed the change. For an unconfirmed write it also records
+which check failed, whether Whytap targeted one phrase and whether the
+original selection still matched. These entries contain a random turn ID,
 character counts and fixed status labels. They omit the draft, dictation
 and model response text.
 

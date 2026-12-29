@@ -1,7 +1,7 @@
 import Foundation
 
-/// Local UTF-16 ranges for the underline only. The editor still replaces the
-/// complete verified draft, including unchanged text and whitespace.
+/// Local UTF-16 ranges for the underline only. Selection and replacement
+/// use the verified draft and exact model patches independently of this diff.
 struct DropEditSilkDiff {
     let before: [NSRange]
     let after: [NSRange]

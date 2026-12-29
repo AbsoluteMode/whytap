@@ -48,12 +48,23 @@ final class DropEditSession {
         }
     }
 
-    private struct Offer {
+    @MainActor private struct Offer {
         let recipient: AutoPasteEngine.RememberedTarget
         let expires: ContinuousClock.Instant
         let confirmation: Task<Context?, Never>
+        var emptySince: ContinuousClock.Instant?
+
+        // Keep observations across the handoff from the hint to recording.
+        // A single transient AX blank only hides the hint.
+        // WHY: docs/decisions/2026-12-29-drop-cleared-composer.md
+        mutating func cleared(_ check: DropEditTarget.Check, at now: ContinuousClock.Instant) -> Bool {
+            guard check == .empty else { emptySince = nil; return false }
+            guard let emptySince else { self.emptySince = now; return false }
+            return emptySince.duration(to: now) >= DropEditSession.stabilityInterval
+        }
     }
 
+    private static let stabilityInterval: Duration = .milliseconds(150)
     let continuation = DropEditTarget.Continuation()
     private let glow = DropEditGlow()
     private let enabled: @MainActor () -> Bool
@@ -115,12 +126,11 @@ final class DropEditSession {
                     return
                 }
                 let check = context.target.check()
-                guard check != .focus else {
+                if check == .focus || self.offer?.cleared(check, at: self.now()) == true {
                     self.reset()
                     return
                 }
-                // Whitespace alone keeps Edit available. Eligibility is
-                // visual only. The first request will recheck from scratch.
+                // Whitespace appended to an intact Drop keeps Edit available.
                 let display = check == .ready ? context.target
                     : check == .length ? context.target.withVerifiedSeparator() : nil
                 if self.offersEdit != (display != nil) { self.offersEdit = display != nil }
@@ -135,13 +145,13 @@ final class DropEditSession {
     }
 
     func begin(recipient: AutoPasteEngine.RememberedTarget?, at start: ContinuousClock.Instant) {
-        guard let candidate = offer, start <= candidate.expires, enabled(),
+        guard var candidate = offer, start <= candidate.expires, enabled(),
               candidate.recipient.pid == recipient?.pid else { reset(); return }
         offer = nil
         reset()
         awaitingFirstCheck = true
         let token = revision
-        waiting = Task { [weak self] in
+        waiting = Task { [weak self, now] in
             guard let context = await candidate.confirmation.value, !Task.isCancelled,
                   context.target.field.focused() else { return nil }
             // Backspace for hold-Space has been posted, but some editors
@@ -150,7 +160,9 @@ final class DropEditSession {
                 if delay > 0 {
                     do { try await Task.sleep(for: .milliseconds(delay)) } catch { return nil }
                 }
-                if context.target.matches() {
+                let check = context.target.check()
+                if candidate.cleared(check, at: now()) { return nil }
+                if check == .ready {
                     // Start the full underline during speech. A very short
                     // take can finish before this asynchronous check does.
                     if let self, self.revision == token, self.enabled() {
@@ -214,7 +226,7 @@ final class DropEditSession {
                 continue
             }
             if let observed, observed.target.matches() {
-                guard observed.since.duration(to: .now) >= .milliseconds(150) else { continue }
+                guard observed.since.duration(to: .now) >= Self.stabilityInterval else { continue }
                 watcher?.cancel()
                 glow.hide()
                 context.target = observed.target
@@ -273,6 +285,7 @@ final class DropEditSession {
         }
         guard current(), let updated = await context.target.replace(
             with: replacement, using: engine, appendOnly: append, formatting: profile,
+            singlePatch: result.singlePatch, diagnostics: context.diagnostics,
             willPost: { context.mayHavePosted = true }, stillCurrent: current
         ), current() else { return false }
         if changed && !context.isNewDraft { glow.finishReplacement(updated) } else { glow.hide() }

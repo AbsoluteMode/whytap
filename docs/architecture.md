@@ -391,16 +391,26 @@ Edit after Drop:
   An incompatible answer takes the existing Retry path. Other repeats
   let the model distinguish a spoken reversal from a request to the
   recipient. WHY: docs/decisions/2026-12-19-drop-edit.md
-  Append pastes only the suffix. Edit and both use a single native paste
-  over the verified range. AutoPasteEngine checks the selection at
-  PID-targeted V-down and never restores focus for a repeat. Confirmation
+  Append pastes only the suffix. In Codex a single validated correction
+  that fits one Unicode event can replace just that phrase. Verify the
+  entire draft around the selection before and after posting. Restore the
+  end caret only from the expected position in the corrected draft.
+  Other edits and combined changes use one paste over the verified range.
+  AutoPasteEngine checks the selection at PID-targeted V-down and never
+  restores focus for a repeat. Allow the full clipboard read window for
+  confirmation. Only a pre-post refusal can undo the selection. Confirmation
   rebinds the updated draft for ten seconds. Agent shortcuts stay independent.
+  WHY: docs/decisions/2026-12-29-drop-codex-edit.md
   DropEditSession publishes eligibility while the verified draft matches.
   IslandAgentFlowStore combines it with the current Drop binding and
   gesture for the passive Edit hint in the idle island.
-  Recheck transient AX reads before inference. A stable blank in the same
-  composer that held only this Drop starts a new draft with the ordinary
-  Fast or Smart policy. Recheck that exact blank before writing.
+  Recheck transient AX reads before inference. A sustained clear retires
+  the idle offer. If the editor reports the clear after recording starts,
+  a stable blank in the same composer that held only this Drop starts a
+  new draft with the ordinary Fast or Smart policy. A single newline
+  verified before and after the original insertion can remain outside
+  the Drop. Recheck the exact blank before writing.
+  WHY: docs/decisions/2026-12-29-drop-cleared-composer.md
   A short addition at the verified end of this field can also settle
   before the first request. Spaces and line breaks stay local while the
   previous dictated text remains eligible for Edit. Other typing starts

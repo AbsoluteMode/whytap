@@ -49,4 +49,10 @@ struct DropEditDiagnostics: Sendable {
         os_log("ordinary turn_id=%{public}@ reason=%{public}@", log: Self.log, type: .default,
                turnID.uuidString, hadOffer ? "unverified" : "no_offer")
     }
+
+    func unconfirmed(_ check: DropEditTarget.Check, singlePatch: Bool, originalSelected: Bool) {
+        os_log("unconfirmed turn_id=%{public}@ check=%{public}@ single_patch=%{public}d original_selected=%{public}d",
+               log: Self.log, type: .default, turnID.uuidString, check.rawValue,
+               singlePatch ? 1 : 0, originalSelected ? 1 : 0)
+    }
 }

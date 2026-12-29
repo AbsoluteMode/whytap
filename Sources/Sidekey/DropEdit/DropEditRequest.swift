@@ -20,6 +20,11 @@ struct DropEditRequest {
 
     enum Action: String, Sendable { case edit, append, both }
 
+    struct Patch: Sendable {
+        let range: NSRange
+        let replacement: String
+    }
+
     struct Result: Sendable {
         let action: Action
         let text: String
@@ -27,6 +32,8 @@ struct DropEditRequest {
         let formatting: SmartFormattingProfile
         // Keep the edit separate until the local separator is known.
         var revised: String?
+        // Exact UTF-16 range in previous, only for a single validated edit.
+        var singlePatch: Patch?
     }
 
     let previous: String
@@ -169,10 +176,11 @@ struct DropEditRequest {
         }
 
         let revised: String
+        var singlePatch: Patch?
         if let changes = tuple[1] as? [[String]] {
             guard action != .append || changes.isEmpty,
                   action != .both || !changes.isEmpty else { throw Failure.invalid }
-            revised = try applying(changes)
+            (revised, singlePatch) = try applying(changes)
         } else if let rewrite = tuple[1] as? [String], rewrite.count == 2, rewrite[0] == "rewrite", action != .append {
             revised = rewrite[1]
         } else {
@@ -188,7 +196,7 @@ struct DropEditRequest {
                 if revised.localizedCaseInsensitiveContains(command),
                    !previous.localizedCaseInsensitiveContains(command) { throw Failure.invalid }
             }
-            return Result(action: action, text: revised, chunk: nil, formatting: .plain)
+            return Result(action: action, text: revised, chunk: nil, formatting: .plain, singlePatch: singlePatch)
         }
 
         let part: String
@@ -260,17 +268,17 @@ struct DropEditRequest {
 
     /// Resolve every patch against the same immutable text. First and last
     /// matches must agree, even for overlapping occurrences such as 'aa' in 'aaa'.
-    private func applying(_ changes: [[String]]) throws -> String {
+    private func applying(_ changes: [[String]]) throws -> (String, Patch?) {
         guard changes.count <= 128 else { throw Failure.invalid }
         let source = previous as NSString
-        var edits: [(range: NSRange, replacement: String)] = []
+        var edits: [Patch] = []
         for pair in changes {
             guard pair.count == 2, !pair[0].isEmpty else { throw Failure.invalid }
             let range = source.range(of: pair[0], options: .literal)
             guard range.location != NSNotFound,
                   range == source.range(of: pair[0], options: [.literal, .backwards]),
                   Range(range, in: previous) != nil else { throw Failure.invalid }
-            edits.append((range, pair[1]))
+            edits.append(Patch(range: range, replacement: pair[1]))
         }
         let result = NSMutableString(string: previous)
         var upper = source.length
@@ -279,6 +287,6 @@ struct DropEditRequest {
             result.replaceCharacters(in: edit.range, with: edit.replacement)
             upper = edit.range.location
         }
-        return result as String
+        return (result as String, edits.count == 1 ? edits.first : nil)
     }
 }

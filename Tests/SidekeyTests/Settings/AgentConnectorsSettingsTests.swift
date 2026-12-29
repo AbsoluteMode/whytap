@@ -121,6 +121,8 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         XCTAssertEqual(restored.record(id)?.access, .askBeforeSending)
         for dark in [false, true] {
             try render(AgentSourcesSection(controller: restored), name: "connected", width: 420, dark: dark)
+            try render(AgentSourcesSection(controller: restored, bypassMode: true), name: "bypass", width: 420, dark: dark)
+            XCTAssertEqual(restored.record(id)?.access, .askBeforeSending)
             try render(AgentSourcesSection(controller: restored, allowActions: false),
                        name: "disabled-actions", width: 420, dark: dark)
             try render(MacCard {

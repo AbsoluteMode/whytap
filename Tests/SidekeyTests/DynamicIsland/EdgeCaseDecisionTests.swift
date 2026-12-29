@@ -5,17 +5,18 @@ import XCTest
 
 @MainActor
 final class EdgeCaseDecisionTests: XCTestCase {
-    func testBothDecisionsUseOneSlotOnEitherEdgeAndYieldToRecording() async throws {
+    func testBothDecisionsUseOneSlotByTheLightOnEveryEdgeAndYieldToRecording() async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let frame = CGRect(x: 300, y: 0, width: 310, height: 38)
-        for side in [IslandPosition.left, .right] {
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            let edge = EdgeAnchor(side: side, fraction: 0.5)
             let state = AppState()
             let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
             var current: EdgePresentation?
             let view = IslandView(
-                compactHeight: 38, edge: EdgeAnchor(side: side, fraction: 0.5),
+                compactHeight: 38, edge: edge,
                 onEdgeChange: { current = $0 }, appState: state,
                 hoverHitBridge: IslandHoverHitBridge(), actions: .noOp, agentFlow: flow,
                 displayPreferences: DisplayPreferences(defaults: defaults),
@@ -39,8 +40,9 @@ final class EdgeCaseDecisionTests: XCTestCase {
                 state.caseDecision = decision
                 try await settle()
                 XCTAssertEqual(current?.showsRow, true)
+                XCTAssertEqual(current?.boundaryInset, EdgeFanLayout.passiveInset)
                 let row = try XCTUnwrap(current?.row(in: frame))
-                XCTAssertEqual(row, CGRect(x: side == .left ? 300 : 540, y: 0, width: 70, height: 38))
+                XCTAssertEqual(row, CGRect(x: edge.opensRight ? 300 : 540, y: 0, width: 70, height: 38))
                 let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: row))
                 host.cacheDisplay(in: row, to: image)
                 let scale = CGFloat(image.pixelsWide) / row.width

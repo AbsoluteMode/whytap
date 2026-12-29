@@ -164,7 +164,8 @@ struct AgentFeatureSettings: View {
             }
             // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
             if Self.showsSources {
-                AgentSourcesSection(controller: SourcesController.shared, allowActions: settings.allowActions)
+                AgentSourcesSection(controller: SourcesController.shared, allowActions: settings.allowActions,
+                                    bypassMode: settings.bypassMode)
                     .padding(.top, 18)
             }
         }

@@ -306,6 +306,104 @@ final class LiveAnswerCardTests: XCTestCase {
         XCTAssertNil(store.chatTitle)
     }
 
+    func testCopyOnlyTheSelectedAddressWhileAnotherAnswerIsVisible() async throws {
+        let store = AskResponseStore()
+        let first = try await answer("Адрес этого Mac: IPv4 `100.64.0.21`, IPv6 `2001:db8::21`.", in: store, request: "Какой у меня адрес?")
+        first.noteInteraction()
+        try await answer("Другой ответ", in: store, request: "Второй вопрос")
+        let bridge = IslandHoverHitBridge()
+        let view = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: 292)
+            .environment(\.islandEdgeStyle, true)
+            .environment(\.colorScheme, .dark)
+            .environment(\.islandAnswerHitBridge, bridge)
+            .transaction { $0.disablesAnimations = true }
+        let host = NSHostingView(rootView: view)
+        let window = NSPanel(contentRect: CGRect(x: -20000, y: -20000, width: 292, height: 440),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        for n in 0..<10 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(12))
+            if n == 5 { window.setContentSize(host.fittingSize) }
+        }
+        let region = try XCTUnwrap(bridge.regionFrame(.agentAnswer, in: window))
+        func fields(in view: NSView) -> [NSTextField] {
+            if let field = view as? NSTextField { return [field] }
+            return view.subviews.flatMap { fields(in: $0) }
+        }
+        func selection(for field: NSTextField) throws -> AgentAnswerSelection {
+            let rect = field.convert(field.bounds, to: nil)
+            let point = NSPoint(x: rect.midX, y: rect.midY)
+            XCTAssertNil(AgentAnswerSelection(at: point, in: window, region: nil))
+            let selection = try XCTUnwrap(AgentAnswerSelection(at: point, in: window, region: region))
+            field.selectText(nil)
+            return selection
+        }
+        func shortcut(_ code: UInt16, _ character: String) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                           windowNumber: window.windowNumber, context: nil, characters: character,
+                                           charactersIgnoringModifiers: character, isARepeat: false, keyCode: code))
+        }
+        let copy = try shortcut(8, "с")
+        let selectAll = try shortcut(0, "ф")
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let all = fields(in: host)
+        let field = try XCTUnwrap(all.first { $0.stringValue.contains("100.64.0.21") })
+        let other = try XCTUnwrap(all.first { $0.stringValue == "Другой ответ" })
+        let answer = try selection(for: field)
+        let editor = try XCTUnwrap(answer.editor(in: window))
+        let text = editor.string as NSString
+        XCTAssertFalse(text.contains("Какой у меня"))
+        let layout = try XCTUnwrap(editor.layoutManager)
+        let container = try XCTUnwrap(editor.textContainer)
+        let glyphs = layout.glyphRange(forCharacterRange: text.range(of: "db8"), actualCharacterRange: nil)
+        let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+        let point = editor.convert(NSPoint(x: rect.midX + editor.textContainerOrigin.x,
+                                           y: rect.midY + editor.textContainerOrigin.y), to: nil)
+        for address in ["100.64.0.21", "2001:db8::21"] {
+            let range = text.range(of: address)
+            XCTAssertNotEqual(range.location, NSNotFound)
+            editor.setSelectedRange(NSRange(location: range.location, length: 3))
+            answer.selectInlineValue(in: window)
+            XCTAssertEqual(editor.selectedRange(), range)
+            XCTAssertTrue(answer.handle(copy, in: window, pasteboard: board))
+            XCTAssertEqual(board.string(forType: .string), address)
+            XCTAssertNil(board.data(forType: .rtf))
+        }
+        editor.setSelectedRange(text.range(of: "этого Mac"))
+        XCTAssertTrue(answer.handle(copy, in: window, pasteboard: board))
+        XCTAssertEqual(board.string(forType: .string), "этого Mac")
+        let second = try selection(for: other)
+        XCTAssertFalse(answer.handle(copy, in: window, pasteboard: board))
+        XCTAssertEqual(board.string(forType: .string), "этого Mac")
+        let editor2 = try XCTUnwrap(second.editor(in: window))
+        editor2.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertFalse(second.handle(copy, in: window, pasteboard: board))
+        XCTAssertTrue(second.handle(selectAll, in: window, pasteboard: board))
+        XCTAssertTrue(second.handle(copy, in: window, pasteboard: board))
+        XCTAssertEqual(board.string(forType: .string), "Другой ответ")
+
+        // Exercise AppKit's double-click path inside this process. No event
+        // is posted to the system or to the user's current application.
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+        let realClick = try XCTUnwrap(AgentAnswerSelection(at: point, in: window, region: region))
+        func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 2, pressure: 1))
+        }
+        let down = try mouse(.leftMouseDown)
+        window.postEvent(try mouse(.leftMouseUp), atStart: true)
+        window.sendEvent(down)
+        realClick.selectInlineValue(in: window)
+        XCTAssertNotNil(AgentAnswerSelection(at: point, in: window, region: region))
+        XCTAssertTrue(realClick.handle(copy, in: window, pasteboard: board))
+        XCTAssertEqual(board.string(forType: .string), "2001:db8::21")
+    }
+
     func testHoverAndFirstClickCloseOnlyTheTargetAnswer() async throws {
         let store = AskResponseStore()
         let top = try await answer("The first answer.", in: store, request: "Which files changed?")

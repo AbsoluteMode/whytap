@@ -9,6 +9,7 @@ import SwiftUI
 struct AgentSourcesSection: View {
     @ObservedObject var controller: SourcesController
     var allowActions = true
+    var bypassMode = false
     @StateObject private var copier = PromptCopier(copy: FeaturesEnvironment.copyToClipboard)
     @State private var adding = false
     @State private var review: AgentConnectorProposal?
@@ -26,7 +27,7 @@ struct AgentSourcesSection: View {
 
     If the Whytap plugin is unavailable, pass the same JSON object on standard input to /Applications/Whytap.app/Contents/Helpers/whytap app propose-connector -
 
-    Tell me what you proposed and how to review it in Whytap → Settings → Features → Agent → Connectors. I’ll enter any credentials there. New connectors start with read-only access. If I asked to send messages or files, show me how to choose Ask before sending. Give me a question to test the connection.
+    Tell me what you proposed and how to review it in Whytap → Settings → Features → Agent → Connectors. I’ll enter any credentials there. New connectors start with read-only access. If I asked to send messages or files, show me how to choose Ask before sending (Read and send in Bypass mode). Give me a question to test the connection.
     """
 
     var body: some View {
@@ -48,7 +49,7 @@ struct AgentSourcesSection: View {
                 }
                 ForEach(controller.sources) { record in
                     SourceRow(controller: controller, record: record,
-                              status: controller.statuses[record.id] ?? .off)
+                              status: controller.statuses[record.id] ?? .off, bypassMode: allowActions && bypassMode)
                     MacRowSeparator()
                 }
                 MacRow(title: "Web", subtitle: "Public links. Search depends on your model.") {
@@ -68,7 +69,7 @@ struct AgentSourcesSection: View {
                 }
             }
             if controller.sources.contains(where: { $0.access == .askBeforeSending }) {
-                Text(allowActions ? SourceRow.sendingNote : "Read only while “Allow file edits and commands” is off.")
+                Text(allowActions ? SourceRow.sendingNote(bypassMode: bypassMode) : "Read only while “Allow file edits and commands” is off.")
                     .font(.system(size: 11.5))
                     .foregroundStyle(MacSettingsTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -182,6 +183,7 @@ struct SourceRow: View {
     @ObservedObject var controller: SourcesController
     let record: SourceRecord
     let status: SourceStatus
+    var bypassMode = false
     @State private var confirmRemove = false
     @State private var editCredentials = false
     @FocusState private var menuFocused: Bool
@@ -195,17 +197,19 @@ struct SourceRow: View {
         }
     }
 
-    static func accessOptions(supportsSending: Bool) -> [MacPopup<SourceAccess>.Item] {
+    static func accessOptions(supportsSending: Bool, bypassMode: Bool = false) -> [MacPopup<SourceAccess>.Item] {
         var options: [MacPopup<SourceAccess>.Item] = [
             .init(value: .off, label: "Off"), .init(value: .readOnly, label: "Read only")
         ]
         if supportsSending {
-            options.append(.init(value: .askBeforeSending, label: "Ask before sending"))
+            options.append(.init(value: .askBeforeSending, label: bypassMode ? "Read and send" : "Ask before sending"))
         }
         return options
     }
 
-    static let sendingNote = "You approve each outgoing action, even in Bypass mode."
+    static func sendingNote(bypassMode: Bool) -> String {
+        bypassMode ? "Bypass mode is on. Enabled actions run without confirmation." : "You approve each outgoing action."
+    }
 
     private var needsValue: Bool {
         if case .needsValue = status { return true }
@@ -227,7 +231,7 @@ struct SourceRow: View {
             } trailing: {
                 HStack(spacing: 6) {
                     if status == .connecting { ProgressView().controlSize(.small) }
-                    MacPopup(items: Self.accessOptions(supportsSending: record.supportsSending),
+                    MacPopup(items: Self.accessOptions(supportsSending: record.supportsSending, bypassMode: bypassMode),
                              selection: Binding(get: { record.access }, set: { access in
                                  guard access != record.access else { return }
                                  editCredentials = false

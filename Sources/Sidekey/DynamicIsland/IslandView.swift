@@ -588,7 +588,9 @@ struct IslandView: View {
             markOnly: !isHoverExpanded && (agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil)),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? appState.meetingMeter.elapsed : nil,
-                                   paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
+                                   paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang),
+            approvalOnLeft: edge.opensRight && !isCasePinned && visibleWing == .answerControls
+                && agentFlow.responseStoreForViews.displayedPermission != nil
         )
     }
 
@@ -1092,6 +1094,7 @@ struct IslandView: View {
                 }
 
                 .modifier(EdgeCompactReveal(side: edge.side, presentation: presentation, compactWidth: compactWidth))
+                .offset(x: presentation.approvalOffset)
                 .allowsHitTesting(presentation.showsRow)
                 .accessibilityHidden(!presentation.showsRow)
 

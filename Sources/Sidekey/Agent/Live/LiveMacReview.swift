@@ -277,7 +277,7 @@ enum LiveReviewVoice {
             if prefixes.contains(String(first)) { command = String(words[words.index(after: space)...]) }
         }
         switch command {
-        case "подтверждаю", "allow", "confirm", "i confirm": return true
+        case "подтверждаю", "я подтверждаю", "allow", "confirm", "i confirm": return true
         case "не публикуй", "не удаляй", "не оплачивай", "deny", "нет, не отправляй", "нет, отмена",
              "no, cancel", "no, don't send it": return false
         case "отправляй", "отправь", "отправляй сообщение", "можешь отправлять", "давай отправляй",

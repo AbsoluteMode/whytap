@@ -22,15 +22,15 @@ enum LiveMacCommand: String, CaseIterable {
         case .fillField:
             return "Fill a visible empty field in one step. Use its center x,y (0...999 from top left of the latest full display) and literal text. Whytap locates the editor, focuses it and verifies the text. No prior click or inspection. Never replaces a draft or submits."
         case .textPC:
-            return "Use once to send or publish in a verified conversation where Return submits. Point x,y at the empty message editor (0...999 from top left). No prior click, focus, inspection or typing. Whytap focuses it, shows your question and types and presses Return only on approval. Use -1,-1 for the current caret. For typing only use submit none and -1,-1. Never click Send afterwards."
+            return "Use once to send or publish in a verified conversation where Return submits. Point x,y at the empty message editor (0...999 from top left). No prior click, focus, inspection or typing. Whytap focuses it, types and presses Return. Use -1,-1 for the current caret. For typing only use submit none and -1,-1. Never click Send afterwards."
         case .textUser:
-            return "End this turn with a brief answer or ask for missing information in Whytap. Never ask for permission here. Put a send or publish question on the actual action. Does not type into any app. Use alone, after checking the result."
+            return "End this turn with a brief answer or ask for missing information in Whytap. Never ask for permission here. Does not type into any app. Use alone, after checking the result."
         }
     }
 
     var definition: [String: Any] {
         let properties: [String: Any]
-        let question = ["type": "string", "description": "For send or publish ask one short natural question in the user's language about this exact action. Name the destination if known. Leave empty otherwise."]
+        let question = ["type": "string", "description": "Short question in the user's language naming the destination when review is required for send or publish. Leave empty otherwise."]
         switch self {
         case .leftClick, .rightClick, .scroll, .fillField:
             // Anthropic answers 400 to numeric limits in a strict schema. The

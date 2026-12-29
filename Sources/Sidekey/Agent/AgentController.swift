@@ -1049,10 +1049,7 @@ final class AgentController: ObservableObject {
     // WHY: .project-docs/decisions/2026-12-26-agent-live.md
     var canUseLive: Bool { agentEnabled() && resolveProvider()?.id == .native }
 
-    var allowsLiveMac: Bool {
-        let options = resolveRunOptions(.native)
-        return options.allowActions && options.onlyTools == nil && options.codexReadOnly == nil
-    }
+    var allowsLiveMac: Bool { resolveRunOptions(.native).allowsInteractiveActions }
 
     // A held command uses the normal Agent ring and transcript. A follow-up
     // during execution must not replace the current task's progress or answer.

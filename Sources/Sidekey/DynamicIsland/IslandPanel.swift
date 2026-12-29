@@ -12,54 +12,31 @@ struct IslandAgentHitZones {
     let wingWidth: CGFloat
     let wingGap: CGFloat
     let answerSize: CGSize
+    var approvalOffset: CGFloat = 0
 
-    /// Wing zone: the part of the agent face that OVERFLOWS the right band
-    /// (its extension). The content begins inside the capsule's right band
-    /// and runs past the capsule's right edge; this rect covers only the
-    /// overflow, whose left edge sits exactly at the capsule's right edge
-    /// (`boundsSize.width - rightAgentZoneWidth`). `wingWidth` here is the
-    /// face's EXTENSION (`IslandPanel.syncAgentSurfaces` passes
-    /// `agentWingExtension`), not its full width — the in-band part is
-    /// already hit-tested by the compact island's own rect.
+    /// Only the extension beyond the compact row. A review moves its
+    /// controls and hit area together to the user's Edge.
     var wingRect: CGRect {
         CGRect(
-            x: boundsSize.width - rightAgentZoneWidth,
+            x: boundsSize.width - rightAgentZoneWidth + approvalOffset,
             y: boundsSize.height - compactSize.height,
             width: wingWidth,
             height: compactSize.height
         )
     }
 
-    /// Answer panel: below the capsule row, right edge aligned to the
-    /// RECORDING form's right edge (matches `agentAnswerLayer`'s trailing
-    /// pad in `IslandView` — the two must stay in lockstep or clicks miss).
-    /// The form grows only by the recording face's EXTENSION, so the right
-    /// edge is `wingRect.minX + agentWingRecordingExtension`.
+    /// The card keeps its trailing anchor when the review control moves.
     var answerRect: CGRect {
-        // Centred under the pill (hover-panel geometry): the card's right edge
-        // sits at the pill's right edge (`wingRect.minX` == window right minus
-        // the wing zone), so a pill-width card is centred under the notch — the
-        // same dorozhka the hover panel uses. Must stay in lockstep with
-        // `IslandView.agentAnswerLayer`'s trailing pad (`rightAgentZoneWidth`).
         return CGRect(
-            x: wingRect.minX - answerSize.width,
+            x: boundsSize.width - rightAgentZoneWidth - answerSize.width,
             y: boundsSize.height - compactSize.height - wingGap - answerSize.height,
             width: answerSize.width,
             height: answerSize.height
         )
     }
 
-    /// Window-level hotspot for the answer panel's ✕ close control. The ✕
-    /// is a SwiftUI Button, but in this non-activating, never-key panel the
-    /// AppKit→SwiftUI bridge drops the first-mouse click before any SwiftUI
-    /// gesture sees it (live trace: the window's sendEvent receives the
-    /// click, hitTest resolves to the hosting view, and nothing fires —
-    /// neither the Button action nor an `acceptsFirstMouse` NSView overlay).
-    /// So the WINDOW intercepts clicks geometrically in `sendEvent` and
-    /// dismisses directly. The rect mirrors the rendered cluster: a
-    /// control-sized box at the answer panel's top-right (the [Esc ✕] row
-    /// sits in the `agentWingGap` band right above the card), padded with a
-    /// few points of slop on every side so near-misses still close.
+    /// The non-activating window handles the first click on the ✕ above
+    /// the card. Measure from the rendered wing, including its review offset.
     var answerCloseHotspot: CGRect {
         // The close controls ([Esc] [✕]) now live in the WING (the
         // `.answerControls` face), not over the card — so the whole cluster is
@@ -170,6 +147,7 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
     /// wing/answer rects are hittable — when idle the reserved zone is empty
     /// and transparent.
     var agentWingWidth: CGFloat = 0
+    var approvalOffset: CGFloat = 0
     var agentAnswerSize: CGSize = .zero
     var edge: EdgeAnchor = .defaultPosition
     var commandInset: CGFloat {
@@ -209,7 +187,7 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
                 rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
                 wingWidth: agentWingWidth,
                 wingGap: IslandFrameLayout.agentWingGap,
-                answerSize: agentAnswerSize
+                answerSize: agentAnswerSize, approvalOffset: approvalOffset
             )
             if agentWingWidth > 0, zones.wingRect.contains(point) { return true }
             if agentAnswerSize != .zero, zones.answerRect.offsetBy(dx: answerOffset, dy: 0).contains(point) { return true }
@@ -611,11 +589,9 @@ final class IslandPanel: NSPanel {
 
     private var agentFlowCancellable: AnyCancellable?
 
-    /// Local Cmd+C / Cmd+A monitor active while the island answer panel is
-    /// visible. Replaces the legacy `AgentResponsePanel.performKeyEquivalent`
-    /// override — the island panel hosts the answer body now, so copy /
-    /// select-all on streamed text dispatch through the responder chain here.
+    /// Local editing shortcuts belong to the reply the user clicked.
     private var agentAnswerEditingMonitor: Any?
+    private var answerSelection: AgentAnswerSelection?
     private var agentAnswerVisibleCancellable: AnyCancellable?
 
     /// Measured height of the rendered answer card, reported by `IslandView`.
@@ -867,24 +843,20 @@ final class IslandPanel: NSPanel {
         return observation
     }
 
-    /// Install / remove the local Cmd+C / Cmd+A monitor in lockstep with the
-    /// flow store's `answerControlsActive`. The island panel hosts the answer
-    /// body now (the legacy `AgentResponsePanel.performKeyEquivalent`
-    /// override is gone from the live path), so copy / select-all on the
-    /// streamed answer text dispatch through the responder chain here while
-    /// the panel is on screen.
+    /// A held transcript can replace the controls while the answer remains visible.
     private func subscribeToAgentAnswerEditingMonitor() {
         permissionObservation = agentFlow.responseStoreForViews.$pendingPermission
             .combineLatest(agentFlow.responseStoreForViews.$approvalFeedback, agentFlow.$answerPanelVisible)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncApproval() }
-        agentAnswerVisibleCancellable = agentFlow.$answerControlsActive
+        agentAnswerVisibleCancellable = agentFlow.$answerPanelVisible
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] visible in
                 if visible {
                     self?.installAgentAnswerEditingMonitor()
                 } else {
+                    self?.endAnswerSelection()
                     self?.removeAgentAnswerEditingMonitor()
                 }
             }
@@ -896,6 +868,7 @@ final class IslandPanel: NSPanel {
         guard approvalKeys.prompt != prompt || (prompt == nil && approvalFocusObservation != nil) else { return }
         if approvalFocusObservation != nil { stopApproval() }
         guard let prompt else { return }
+        endAnswerSelection()
         AppState.shared.agentApprovalActive = true
         approvalKeys.present(prompt, flags: {
             AppState.shared.caseKeyApprovalActive ? [] : NSEvent.modifierFlags
@@ -949,20 +922,18 @@ final class IslandPanel: NSPanel {
         agentAnswerEditingMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown]
         ) { [weak self] event in
-            guard self?.agentFlow.responseStoreForViews.approvalFeedback == nil else { return event }
-            // Pure classifier (Cmd+C → copy, Cmd+A → selectAll;
-            // layout-independent on keyCode). Forward the matched action
-            // down the responder chain — `nil` target walks it from the
-            // first responder, exactly what the missing Edit menu would
-            // have done.
-            guard !HotkeyRecordingCapture.isActive, let action = AgentEditingAction.action(for: event) else {
-                return event
-            }
-            if NSApp.sendAction(action, to: nil, from: nil) {
-                return nil
-            }
-            return event
+            guard let self, self.isKeyWindow, !HotkeyRecordingCapture.isActive,
+                  self.agentFlow.responseStoreForViews.displayedPermission == nil,
+                  self.answerSelection?.handle(event, in: self) == true else { return event }
+            return nil
         }
+    }
+
+    private func endAnswerSelection() {
+        guard let selection = answerSelection else { return }
+        answerSelection = nil
+        if selection.editor(in: self) != nil { makeFirstResponder(nil) }
+        if isKeyWindow && !acceptsKeyboardFocus { resignKey() }
     }
 
     private func removeAgentAnswerEditingMonitor() {
@@ -1141,6 +1112,7 @@ final class IslandPanel: NSPanel {
         case .leftMouseDown:
             if hoverHitBridge.mouseDown(at: event.locationInWindow, in: self, allowed: allowsHoverPointerDispatch,
                                         allowsAnswer: allowsAnswerPointerDispatch, compact: compactPointerSurface) {
+                endAnswerSelection()
                 return
             }
         case .leftMouseDragged where hoverHitBridge.consumesPointerSequence:
@@ -1178,7 +1150,7 @@ final class IslandPanel: NSPanel {
                 rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
                 wingWidth: host.agentWingWidth,
                 wingGap: IslandFrameLayout.agentWingGap,
-                answerSize: host.agentAnswerSize
+                answerSize: host.agentAnswerSize, approvalOffset: host.approvalOffset
             )
             if agentFlow.answerControlsActive, zones.answerCloseHotspot.contains(event.locationInWindow) {
                 agentCancelFlow()
@@ -1186,7 +1158,23 @@ final class IslandPanel: NSPanel {
             }
         }
 
+        // Leave focus in the user's app until they click selectable reply text.
+        // Live can keep displaying that text while the microphone owns the row.
+        if event.type == .leftMouseDown {
+            if allowsAnswerPointerDispatch, agentFlow.answerPanelVisible,
+               agentFlow.responseStoreForViews.displayedPermission == nil,
+               let selection = AgentAnswerSelection(at: event.locationInWindow, in: self,
+                   region: hoverHitBridge.regionFrame(.agentAnswer, in: self)) {
+                answerSelection = selection
+                if !isKeyWindow { makeKey() }
+            } else {
+                endAnswerSelection()
+            }
+        }
         super.sendEvent(event)
+        if event.type == .leftMouseDown && event.clickCount == 2 {
+            answerSelection?.selectInlineValue(in: self)
+        }
     }
 
     /// The tool's context menu, popped up at the pointer. Like every other
@@ -1214,12 +1202,13 @@ final class IslandPanel: NSPanel {
     // Agent text entry uses the separate `IslandAgentComposerPanel`.
     override func resignKey() {
         HistoryHotkeyRouting.setKey(false)
+        answerSelection = nil
         if hoverHitBridge.hotkeyEditor != nil { acceptsKeyboardFocus = false }
         super.resignKey()
         hoverHitBridge.hotkeyEditor?.cancel()
     }
 
-    override var canBecomeKey: Bool { acceptsKeyboardFocus }
+    override var canBecomeKey: Bool { acceptsKeyboardFocus || answerSelection != nil }
     override var canBecomeMain: Bool { false }
 
     /// Toggled by the composing wing. The island panel stays a non-activating
@@ -1344,6 +1333,7 @@ final class IslandPanel: NSPanel {
     }
 
     func hide() {
+        endAnswerSelection()
         caseHistoryObservation = nil
         updateCaseAlert(nil)
         if let id = CaseVaultService.shared.historyCheck.notice?.id {
@@ -1518,8 +1508,10 @@ final class IslandPanel: NSPanel {
                     || self.edgePresentation?.fan?.command != presentation.fan?.command
                     || (self.edgePresentation?.fan?.voice != nil) != (presentation.fan?.voice != nil)
                     || self.edgePresentation?.leading != presentation.leading
+                    || self.edgePresentation?.approvalOffset != presentation.approvalOffset
                     || self.edgePresentation?.showsIsland != presentation.showsIsland
                 self.edgePresentation = presentation
+                self.host?.approvalOffset = presentation.approvalOffset
                 defer { self.agentPanelChanges.send() }
                 self.host?.updatePresentation = presentation.update == nil ? nil : presentation
                 if moved {
@@ -1947,7 +1939,7 @@ final class IslandPanel: NSPanel {
             rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
             wingWidth: host.agentWingWidth,
             wingGap: IslandFrameLayout.agentWingGap,
-            answerSize: host.agentAnswerSize
+            answerSize: host.agentAnswerSize, approvalOffset: host.approvalOffset
         )
         let origin = frame.origin
         var rects: [NSRect] = []

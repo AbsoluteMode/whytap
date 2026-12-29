@@ -548,6 +548,12 @@ struct EdgePresentation: Equatable {
     }
     var markOnly = false
     var feedback = EdgeFeedback()
+    // The approval row shares the trailing origin of the answer. Move the
+    // whole control over the left edge of that card when Edge opens right.
+    var approvalOnLeft = false
+    var approvalOffset: CGFloat {
+        approvalOnLeft ? IslandFrameLayout.rightSideWidth - EdgeAnchor.answerWidth : 0
+    }
     var showsRow: Bool { showsIsland && fan == nil }
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }
 
@@ -558,6 +564,7 @@ struct EdgePresentation: Equatable {
     }
 
     func row(in frame: CGRect) -> CGRect {
+        let frame = frame.offsetBy(dx: approvalOffset, dy: 0)
         let width = rowWidth(in: frame.width)
         return CGRect(x: leading ? frame.minX : frame.maxX - width,
                       y: update == nil ? frame.minY : frame.maxY - IslandUpdateGeometry.canvas.height,

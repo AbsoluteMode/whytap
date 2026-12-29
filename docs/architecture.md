@@ -895,8 +895,8 @@ Agent flow (native Whytap runtime):
   Personal connectors use ConnectorService.matchesAction and acceptsAction
   to gate a single message, email, page or issue by schema and payload.
   Chat lookup, search, message reads and download_media need no confirmation in this
-  mode. Each send_message or send_file needs one confirmation showing the
-  recipient and text or file. Bypass cannot grant it. Disabling Allow file
+  mode. By default send_message and send_file ask once about the pinned
+  recipient and payload. Bypass skips review for enabled sends. Disabling Allow file
   edits and commands limits enabled connectors to reads.
   SourcesController.callRead checks the active connector's access again on
   every call. The Agent can use source_call for one read or source_batch
@@ -906,7 +906,7 @@ Agent flow (native Whytap runtime):
   Once content arrives, file tools, commands, web search, page fetches,
   screen capture and plugin operations close for the rest of the question.
   With one source the Agent may continue reading it. If that source is a
-  connector with actions enabled, a confirmed action can use only that
+  connector with actions enabled, an action can use only that
   connector. With several sources, the Agent can only answer.
   Link cards must use addresses returned verbatim (taintedActions).
   The next question starts fresh so a later tool call cannot relay connector
@@ -977,9 +977,12 @@ Agent flow (native Whytap runtime):
   .project-docs/decisions/2026-11-20-agent-command-utf8-locale.md
   Commands run with the user's permissions. The action policy provides
   no filesystem sandbox.
-  Bypass mode (`agent.bypassMode`, off by default) skips ordinary action
-  cards when actions are allowed. Telegram sends always require one-time
-  confirmation. Case still applies its own policy.
+  Bypass mode (`agent.bypassMode`, off by default) skips Agent review for
+  interactive, action-enabled turns. NativeAgentProvider.reviewIfNeeded
+  applies it to Mac controls, connectors and Google's one-time continuation.
+  Tools still validate the destination, payload, access and current request.
+  Case applies its own policy. WHY:
+  .project-docs/decisions/2026-12-29-agent-bypass-review.md
   The loop has bounded steps/tool calls/context, explicit failures and no automatic
   retries that could repeat side effects. Files, selections, web/tool output and
   screenshots are untrusted evidence. Never treat them as user authorization.
@@ -3655,7 +3658,11 @@ AgentWorkTurn.spokenIn is the app in front when the user spoke. Before
 mac_open leaves a shared window, AgentMacWindow.page reads its visible
 static text. LiveMacContext keeps it until the share ends and
 NativeAgentProvider adds it as untrusted window text, outside saved history.
-LiveMacIntent requires a card for send, publish, pay and delete.
+LiveMacIntent classifies send, publish, pay, delete and other irreversible
+steps even when Bypass skips the card. EdgePresentation places the review
+close control and its hit area on the same side as Edge. AgentAnswerSelection
+gives a clicked reply's field editor access to ⌘A and ⌘C while the card is
+visible, independently of the recording row. Showing a reply never takes focus.
 WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
 
 For an explicit chat-opening request, LiveComputerUse can attach the first
@@ -3682,7 +3689,8 @@ Only a verified draft with no further work can take that exit.
 NativeAgentProvider withholds a misplaced send question and requests a
 bound proposal once. For a connector the proposal uses source_send with
 the same allowed tools and destination checks. An explicit reply resolves
-its single-use ticket.
+its single-use ticket when review is enabled. Bypass turns use the same
+bound action without a ticket.
 AgentWorkTurn retains reviewed submissions across inspections in that job.
 The next answer or question clears inline feedback immediately.
 WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
@@ -3692,12 +3700,12 @@ one-use controls. Computer Use focuses a web input, checks the live
 request and the field again, then writes once. Only the readback can
 repeat. LiveMacTyping types into Chromium and Electron pages with keys,
 since they can ignore an Accessibility write. text_pc with submit types and
-presses Return after one approval. AgentActionReceipt treats a step that was
+presses Return after one review unless Bypass is enabled. AgentActionReceipt treats a step that was
 cancelled before input as open until a later action succeeds. Before any input, a missing caret or a blocked point can return
 fresh control labels with the failure. The next action needs an explicit
 target and the same live authorization. The local agent.mac log records
-only action and outcome enums, including which part of a window changed. Outside Computer Use, acting on a control
-requires review.
+only action and outcome enums, including which part of a window changed.
+Outside Computer Use, control actions require review unless Bypass is enabled.
 System Settings uses the same window and field checks as other apps.
 A named use_computer call can switch apps inside the current share.
 LiveInitiative.Recovery can return an early completion to the model once
@@ -4553,8 +4561,8 @@ Details: `docs/hotkey.md` and
    .project-docs/decisions/2026-10-21-whytap-link-hotkeys.md
 8. **No model output alone authorizes a connector send.** `source_call`
    and `source_batch` use the same `SourcesController.callRead` checks.
-   Connector actions require Ask before sending, actions enabled and an
-   explicit decision on that destination and payload, even in Bypass mode.
+   Connector actions require sending enabled for the source, interactive
+   actions enabled for the turn, and either one specific approval or Bypass.
    After reading connector data the Agent cannot transfer it to a different
    connector or a web search. Mixed results allow only an answer. WHY:
    .project-docs/decisions/2026-11-26-agent-sources.md,

@@ -155,6 +155,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                       resume: String? = nil,
                       broker: CaseBroker? = nil,
                       approve: Bool = true,
+                      approveInspection: Bool = false,
                       options: AgentRunOptions = AgentRunOptions(model: "vendor/agent-model", allowActions: true)) async throws -> Turn {
         var index = 0
         StubURLProtocol.handler = { _ in
@@ -185,8 +186,9 @@ final class NativeAgentAppControlTests: XCTestCase {
         var events: [AgentSSEEvent] = []
         for await event in provider.run(prompt: prompt, resumeSessionID: resume, options: options) {
             events.append(event)
-            if case .permissionRequest(let id, _, _, let json) = event {
-                provider.respondToPermission(requestId: id, decision: approve ? .allow(inputJSON: json) : .deny(message: "No"))
+            if case .permissionRequest(let id, let tool, _, let json) = event {
+                let accepted = approve || (approveInspection && tool == "mcp__whytap__whytap_mac_inspect")
+                provider.respondToPermission(requestId: id, decision: accepted ? .allow(inputJSON: json) : .deny(message: "No"))
             }
         }
         let bodies = try StubURLProtocol.capturedBodies.map {
@@ -986,7 +988,7 @@ final class NativeAgentAppControlTests: XCTestCase {
     private func withLiveConversation(_ first: String, objects: AgentWorkspace, script: [[String: Any]],
                                       screen: LiveScreen? = nil, usingMac: Bool = false,
                                       automatic: Bool = false, input: VoiceInput = .handsFree,
-                                      sources: AgentSourceCatalog? = nil,
+                                      sources: AgentSourceCatalog? = nil, bypassMode: Bool = false,
                                       gesture: LiveGestureFixture = .init(), history: ChatStackStore? = nil,
                                       flow: IslandAgentFlowStore? = nil,
                                       links: UsefulLinksSelectionState? = nil,
@@ -1051,7 +1053,9 @@ final class NativeAgentAppControlTests: XCTestCase {
             sources: { sources },
             usageSink: { _ in }, diagnosticsSink: { _ in })
         let controller = AgentController(gestureMonitor: gesture, snapshotProvider: { XCTFail("Live cannot inject a selection"); return nil },
-            resolveProvider: { provider }, resolveRunOptions: { _ in .init(model: "vendor/agent-model", imageSupport: imageSupport) },
+            resolveProvider: { provider }, resolveRunOptions: { _ in
+                .init(model: "vendor/agent-model", bypassMode: bypassMode, imageSupport: imageSupport)
+            },
             agentSessionStore: AgentSessionStore(fileURL: e.directory.appendingPathComponent("sessions.json")),
             responseStore: flow?.responseStoreForViews, chatStackStore: history, agentEnabled: { true },
             islandAgentFlow: flow, agentLinksSelection: links,
@@ -3651,7 +3655,39 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveBypassSubmitsRequestedFormWithoutAQuestionOrCard() async throws {
+        let page = LiveMacPage()
+        let plan = [
+            final("Отправить анкету?"),
+            call("left_click", ["x": 520, "y": 620, "intent": "send", "question": ""], id: "submit"),
+            app("whytap_mac_inspect", ["text": true], id: "check"),
+            final("Проверил результат.")
+        ]
+        try await withLiveConversation("Отправь анкету", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, bypassMode: true, beforeSpeech: page.open) { _, live, controller in
+            let store = controller.responseStore
+            await waitFor { store.actionablePermission != nil || store.streamCompleted && live.job == nil }
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertNil(store.approvalFeedback)
+            XCTAssertFalse(store.streamingText.contains("Отправить анкету?"))
+            XCTAssertEqual(page.pointers.count, 1)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 4)
+            let initial = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)
+            XCTAssertTrue(initial.contains("Bypass mode is on"))
+            XCTAssertTrue(initial.contains("Leave question empty"))
+            XCTAssertFalse(initial.contains("waits for the user"))
+            let retry = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.dropFirst().first), as: UTF8.self)
+            XCTAssertTrue(retry.contains("Question not shown. Bypass mode is on"))
+        }
+    }
+
     func testLiveMacSecondProposalAfterInspectionCannotAskAgainOrSendAgain() async throws {
+        for bypass in [false, true] {
+            try await checkDuplicateSubmission(bypass: bypass)
+        }
+    }
+
+    private func checkDuplicateSubmission(bypass: Bool) async throws {
         let page = LiveMacPage()
         page.destination = true
         let plan = [
@@ -3661,11 +3697,13 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("I checked the result.")
         ]
         try await withLiveConversation("Send hello", objects: page.workspace(), script: plan,
-            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            screen: page.display.screen(), usingMac: true, bypassMode: bypass, beforeSpeech: page.open) { _, live, controller in
             let store = controller.responseStore
-            await waitFor { store.actionablePermission != nil }
-            store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
-            await waitFor { live.job == nil || (page.reads > 0 && store.actionablePermission != nil) }
+            await waitFor { store.actionablePermission != nil || !page.submissions.isEmpty || store.streamCompleted }
+            if !bypass {
+                store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
+            }
+            await waitFor { live.job == nil || store.actionablePermission != nil }
             XCTAssertNil(store.pendingPermission)
             XCTAssertEqual(page.submissions, ["Hello"])
             XCTAssertTrue(page.pointers.isEmpty)
@@ -3803,7 +3841,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(page.reads, 0)
             XCTAssertEqual(try liveImageCounts(), [1, 1], "One navigation and one proposal. No router, inspect or separate focus round trip.")
             let ticket = keys.presentation
-            mic.next = "Да, подтверждаю."
+            mic.next = "Да, я подтверждаю."
             mic.begin()
             await waitFor { live.workingWhileListening }
             XCTAssertTrue(page.submissions.isEmpty)
@@ -3827,7 +3865,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertTrue(live.held)
             XCTAssertEqual(mic.micOpens, 1)
             for data in StubURLProtocol.capturedBodies {
-                XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("Да, подтверждаю"))
+                XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("Да, я подтверждаю"))
             }
         }
     }
@@ -3932,6 +3970,12 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     func testLiveMacNewWordsWhileTypingKeepTheTextButDoNotSendIt() async throws {
+        for bypass in [false, true] {
+            try await checkCorrectionWhileTyping(bypass: bypass)
+        }
+    }
+
+    private func checkCorrectionWhileTyping(bypass: Bool) async throws {
         let page = LiveMacPage(), gesture = LiveGestureFixture()
         page.activeField = "message"
         var mic: LiveFixtures?
@@ -3947,14 +3991,17 @@ final class NativeAgentAppControlTests: XCTestCase {
         let plan = [call("text_pc", ["text": "Привет", "submit": "send"], id: "send"),
                     call("text_user", ["text": "Текст в поле, не отправлен."], id: "say")]
         try await withLiveConversation("Нажми в поле и отправь привет", objects: page.workspace(), script: plan,
-            screen: page.display.screen(), automatic: true, input: .hold, gesture: gesture) { fixture, live, controller in
+            screen: page.display.screen(), automatic: true, input: .hold, bypassMode: bypass, gesture: gesture) { fixture, live, controller in
             (mic, session) = (fixture, live)
             await waitFor { page.display.sink != nil }
             try await page.display.send(page.display.frame(0.2))
             let store = controller.responseStore
-            await waitFor { store.actionablePermission != nil }
-            store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
+            if !bypass {
+                await waitFor { store.actionablePermission != nil }
+                store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
+            }
             await waitFor { StubURLProtocol.capturedBodies.count == 2 && live.job == nil }
+            XCTAssertNil(store.pendingPermission)
             XCTAssertEqual(page.field, "Привет")
             XCTAssertTrue(page.submissions.isEmpty)
             let next = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
@@ -4047,6 +4094,43 @@ final class NativeAgentAppControlTests: XCTestCase {
             }
             XCTAssertTrue(page.pointers.isEmpty)
             XCTAssertEqual(page.reads,0)
+        }
+    }
+
+    func testLiveBypassAppliesACorrectionDuringConnectorLookupBeforeSending() async throws {
+        let lookup = AgentSourceCatalog.Tool(id: "chat__list_chats", sourceID: "chat", sourceName: "Test Telegram",
+                                             tool: "list_chats", signature: "", description: "")
+        let message = AgentSourceCatalog.Tool(id: "chat__send_message", sourceID: "chat", sourceName: "Test Telegram",
+                                              tool: "send_message", signature: "send_message(chat*, text*)", description: "")
+        var lookingUp = false
+        var finish = false
+        var catalog = AgentSourceCatalog(tools: [lookup]) { _, _ in
+            lookingUp = true
+            while !finish { try await Task.sleep(for: .milliseconds(5)) }
+            return .init(text: #"[{"id":42,"name":"Test Team"}]"#, isError: false, shortened: false)
+        }
+        catalog.sends = [.init(tool: message, pin: "fixture", generation: 9)]
+        catalog.send = { _, _ in XCTFail("A correction superseded the send"); throw MCPError.notAllowed }
+        let script = [
+            call("source_send", ["tool": message.id, "arguments": #"{"chat":"Test Team","text":"Hello"}"#], id: "proposal"),
+            final("Оставил как черновик.")
+        ]
+        try await withLiveConversation("Отправь Hello в Test Team", objects: AgentWorkspace(ports: .init()),
+            script: script, input: .hold, sources: catalog, bypassMode: true) { mic, live, controller in
+            defer { finish = true }
+            await waitFor { lookingUp }
+            mic.next = "Только черновик."
+            mic.begin()
+            await waitFor { live.workingWhileListening }
+            finish = true
+            try await Task.sleep(for: .milliseconds(30))
+            mic.end()
+            await waitFor { live.job == nil || controller.responseStore.pendingPermission != nil }
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+            let next = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertTrue(next.contains("Только черновик."))
+            XCTAssertTrue(next.contains("Not sent. Apply"))
         }
     }
 
@@ -4384,6 +4468,12 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     func testLiveMacUnobservedSubmitCannotSayDoneOrRepeatTheAction() async throws {
+        for bypass in [false, true] {
+            try await checkUnobservedSubmit(bypass: bypass)
+        }
+    }
+
+    private func checkUnobservedSubmit(bypass: Bool) async throws {
         let page = LiveMacPage()
         page.destination = true
         let script: [[String: Any]] = [
@@ -4392,13 +4482,17 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("Отправлено."), final("Отправлено.")
         ]
         try await withLiveConversation("Отправь форму", objects: page.workspace(), script: script,
-                                       screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+                                       screen: page.display.screen(), usingMac: true, bypassMode: bypass,
+                                       beforeSpeech: page.open) { _, live, controller in
             let store = controller.responseStore
-            await waitFor { store.pendingPermission != nil }
-            XCTAssertTrue(page.events.isEmpty)
-            store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
-            await waitFor { !page.events.isEmpty && live.job == nil }
+            await waitFor { store.pendingPermission != nil || !page.events.isEmpty || store.streamCompleted }
+            if !bypass {
+                XCTAssertTrue(page.events.isEmpty)
+                store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
+            }
+            await waitFor { store.actionablePermission != nil || live.job == nil }
             XCTAssertNil(controller.responseStore.pendingPermission)
+            if bypass { XCTAssertNil(store.approvalFeedback) }
             XCTAssertEqual(page.events, ["send"])
             XCTAssertTrue(controller.responseStore.streamingText.contains("не подтверждён"))
         }
@@ -4896,30 +4990,36 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertFalse(json(["history": second.bodies]).contains("other text"))
     }
 
-    func testNativeMacActionUsesRealTargetAndBypassStillRequiresApproval() async throws {
+    func testNativeMacActionUsesRealTargetAndRespectsBypass() async throws {
         let prior = AgentWorkspace.installed
         defer { AgentWorkspace.installed = prior }
-        let recorder = MacEffectRecorder()
-        var mac = AgentMacAccess()
-        mac.front = { MacEffectRecorder.notes }
-        mac.available = { true }
-        mac.inspect = { await recorder.inspect($0, $1, $2) }
-        AgentWorkspace.installed = AgentWorkspace(ports: .init(mac: mac))
-        for allow in [false, true] {
+        for (allow, bypass) in [(false, false), (true, false), (false, true)] {
+            let recorder = MacEffectRecorder()
+            var mac = AgentMacAccess()
+            mac.front = { MacEffectRecorder.notes }
+            mac.available = { true }
+            mac.inspect = { await recorder.inspect($0, $1, $2) }
+            AgentWorkspace.installed = AgentWorkspace(ports: .init(mac: mac))
             let result = try await turn(env(), "Измени заголовок заметки на План", [
                 app("whytap_mac_inspect", ["app": "Notes"], id: "a"),
                 app("whytap_mac_action", ["action": "set_text", "id": "fresh", "text": "План"], id: "b"),
-                final(allow ? "Готово" : "Отменено")
-            ], approve: allow, options: .init(model: "vendor/agent-model", allowActions: true, bypassMode: true))
+                final(allow || bypass ? "Готово" : "Отменено")
+            ], approve: allow, approveInspection: !bypass,
+               options: .init(model: "vendor/agent-model", allowActions: true, bypassMode: bypass))
+            if bypass {
+                XCTAssertFalse(result.events.contains { if case .permissionRequest = $0 { return true }; return false })
+            }
             let cards = result.events.compactMap { event -> String? in
                 if case .permissionRequest(_, "mcp__whytap__whytap_mac_action", _, let input) = event { return input }
                 return nil
             }
-            XCTAssertEqual(cards.count, 1)
-            let card = try XCTUnwrap(cards.first)
-            for value in ["Notes", "Roadmap", "Note title", "План"] { XCTAssertTrue(card.contains(value), card) }
+            XCTAssertEqual(cards.count, bypass ? 0 : 1)
+            if !bypass {
+                let card = try XCTUnwrap(cards.first)
+                for value in ["Notes", "Roadmap", "Note title", "План"] { XCTAssertTrue(card.contains(value), card) }
+            }
             let writes = await recorder.values
-            XCTAssertEqual(writes, allow ? ["set_text:План"] : [])
+            XCTAssertEqual(writes, allow || bypass ? ["set_text:План"] : [])
         }
     }
 

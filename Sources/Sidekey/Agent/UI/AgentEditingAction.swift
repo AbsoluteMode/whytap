@@ -45,3 +45,55 @@ enum AgentEditingAction {
         }
     }
 }
+
+/// A selectable SwiftUI Text uses a shared AppKit field editor. Follow the
+/// clicked field, never the newest answer or another window's responder.
+@MainActor
+final class AgentAnswerSelection {
+    private weak var field: NSTextField?
+
+    init?(at point: NSPoint, in window: NSWindow, region: CGRect?) {
+        guard region?.contains(point) == true, let host = window.contentView,
+              let hit = host.hitTest(host.superview?.convert(point, from: nil) ?? point) else { return nil }
+        let field = (hit as? NSTextField) ?? ((hit as? NSTextView)?.delegate as? NSTextField)
+        guard let field, field.window === window, field.isEnabled,
+              field.isSelectable, !field.isEditable else { return nil }
+        self.field = field
+    }
+
+    func editor(in window: NSWindow) -> NSTextView? {
+        guard let field, field.window === window, !field.isHiddenOrHasHiddenAncestor,
+              let editor = field.currentEditor() as? NSTextView,
+              window.firstResponder === editor, editor.isSelectable, !editor.isEditable else { return nil }
+        return editor
+    }
+
+    /// A double-click on an inline code value should select the address,
+    /// including its dots or colons. Keep normal word and drag selection.
+    func selectInlineValue(in window: NSWindow) {
+        guard let editor = editor(in: window), let text = editor.textStorage else { return }
+        let word = editor.selectedRange()
+        guard word.length > 0, word.location < text.length else { return }
+        var range = NSRange()
+        guard let font = text.attribute(.font, at: word.location, effectiveRange: &range) as? NSFont,
+              font.isFixedPitch || font.fontDescriptor.symbolicTraits.contains(.monoSpace),
+              NSMaxRange(word) <= NSMaxRange(range), range.length > word.length,
+              (text.string as NSString).rangeOfCharacter(from: .whitespacesAndNewlines, options: [], range: range).location == NSNotFound
+        else { return }
+        editor.setSelectedRange(range)
+    }
+
+    func handle(_ event: NSEvent, in window: NSWindow, pasteboard: NSPasteboard = .general) -> Bool {
+        guard event.window === window, let action = AgentEditingAction.action(for: event),
+              let editor = editor(in: window) else { return false }
+        if action == #selector(NSResponder.selectAll(_:)) {
+            editor.selectAll(nil)
+        } else {
+            let range = editor.selectedRange()
+            let text = editor.string as NSString
+            guard range.length > 0, NSMaxRange(range) <= text.length else { return false }
+            CodeBlockCopyAction.copy(text.substring(with: range), into: pasteboard)
+        }
+        return true
+    }
+}

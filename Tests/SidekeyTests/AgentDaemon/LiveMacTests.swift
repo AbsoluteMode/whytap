@@ -889,12 +889,13 @@ final class LiveMacTests: XCTestCase {
     }
 
     func testMacReviewHandlesSpokenDecisionsWithoutExtractingCommandsFromSpeech() {
-        for phrase in ["Да, подтверждаю.", "Да. Подтверждаю!", "ДА  подтверждаю", "Yes, I confirm.",
+        for phrase in ["Да, подтверждаю.", "Да, я подтверждаю.", "Я подтверждаю!", "Да. Подтверждаю!", "ДА  подтверждаю", "Yes, I confirm.",
                        "Да, отправь.", "Да, давай отправляй!", "Конечно, отправляй", "Yes, send it."] {
             XCTAssertEqual(LiveReviewVoice.choice(phrase, intent: .send), true, phrase)
         }
         for phrase in ["Да, отправляй, но сначала исправь текст", "Да? Подтверждаю.", "Да, не подтверждаю",
                        "Да, «подтверждаю»", "Подтверждаю?", "А если я скажу подтверждаю?", "Да, подтверждаю, но позже.",
+                       "Да, я подтверждаю?", "Я подтверждаю, если адрес верный", "Да, я не подтверждаю.",
                        "Yes, send it if it's ready", "Да, публикуй", "Да, удали", "Подтверждаю\nнет"] {
             XCTAssertNil(LiveReviewVoice.choice(phrase, intent: .send), phrase)
         }

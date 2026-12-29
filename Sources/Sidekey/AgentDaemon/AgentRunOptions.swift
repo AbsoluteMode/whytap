@@ -106,9 +106,11 @@ struct AgentRunOptions: Equatable {
     var allowActions: Bool
     /// "Bypass mode": actions run without a card in the island.
     var bypassMode: Bool
-    /// Whether this turn stops and asks before an action.
-    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
-    var asksBeforeActions: Bool { allowActions && !bypassMode && onlyTools == nil && codexReadOnly == nil }
+    /// Bypass changes review only. It never enables an action or an unattended tool.
+    // WHY: .project-docs/decisions/2026-12-29-agent-bypass-review.md
+    var allowsInteractiveActions: Bool { allowActions && onlyTools == nil && codexReadOnly == nil }
+    var bypassesActionReview: Bool { allowsInteractiveActions && bypassMode }
+    var asksBeforeActions: Bool { allowsInteractiveActions && !bypassMode }
     /// The running app's `whytap mcp` helper, added to a Claude Code or Codex
     /// turn so app controls work without the Coding tools switch.
     /// `nil` outside a packaged app.

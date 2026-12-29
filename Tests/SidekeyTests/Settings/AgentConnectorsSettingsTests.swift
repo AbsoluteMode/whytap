@@ -27,7 +27,12 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         let messaging = SourceRow.accessOptions(supportsSending: true)
         XCTAssertEqual(messaging.map(\.value), [.off, .readOnly, .askBeforeSending])
         XCTAssertEqual(messaging.map(\.label), ["Off", "Read only", "Ask before sending"])
-        XCTAssertTrue(SourceRow.sendingNote.contains("even in Bypass mode"))
+        XCTAssertTrue(SourceRow.sendingNote(bypassMode: false).contains("approve each"))
+        let direct = SourceRow.accessOptions(supportsSending: true, bypassMode: true)
+        XCTAssertEqual(direct.map(\.value), messaging.map(\.value))
+        XCTAssertEqual(direct.map(\.label), ["Off", "Read only", "Read and send"])
+        XCTAssertEqual(SourceRow.accessOptions(supportsSending: false, bypassMode: true).map(\.value), simple.map(\.value))
+        XCTAssertTrue(SourceRow.sendingNote(bypassMode: true).contains("without confirmation"))
     }
 
     func testReviewExplainsTheSpecificKindOfAccess() {

@@ -1862,6 +1862,9 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   Submission requires two blank readings at least 80 ms apart. The gesture
   expires after 1.5 s and can arrive up to 120 ms after the first blank.
   If Send takes focus, only the original editor's character count is checked.
+  After deletion of a one-word paste, the user can start retyping within
+  1.5 s in the same editor. Unchanged surrounding draft words must remain
+  in place. A send gesture ends eligibility for this continuation.
   Clearing alone, leaving the field, losing access, field removal, a new take
   or the 2-minute limit ends observation without learning. AdaptiveFieldGate
   excludes secure fields, terminals, password managers and Whytap's own
@@ -1870,13 +1873,13 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   AdaptiveEditDiff groups each change between unchanged words or paste
   boundaries. Only final comparisons require all optimal alignments to
   agree on those words. AdaptiveDictationRules skips moves and ambiguous
-  rewrites. Replace evidence is specific to a source and target. Vocab can
-  combine sound-alike variants, while distinctive technical terms without
-  a sound match need the same anchored correction in separate submissions.
-  An unfamiliar name with matching consonants or a missed initial sound
-  can include its adjacent uppercase abbreviation. Similar readings count
-  toward the same complete Vocab name even when speech recognition joined
-  the abbreviation to the preceding word.
+  rewrites. Each normalized pair of pasted and submitted words counts
+  once per submission, regardless of the raw transcript, spelling, sound
+  or unchanged neighbours. Multi-word corrections still require a sound
+  match. Two corrections offer the submitted term for Vocab. Once saved,
+  three new corrections of the same pair offer Replace. A full list offers
+  the Vocab editor. A route unable to use the term skips the Vocab prompt.
+  Only Filler uses counts of words left unchanged.
   AdaptiveDictationLedger counts them (salted hashes and day numbers in
   sidekey.adaptiveDictation.ledger.v1, 30 days, outside backup and sync).
   Counts that may include drafts are ignored. Declines and saved rules survive.

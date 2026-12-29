@@ -55,8 +55,8 @@ enum AdaptiveEditDiff {
     static let maxChangedShare = 0.5
     /// A take this short may be corrected as a whole ("вайтап" -> "Whytap",
     /// "Спроси клод код" -> "Спроси Claude Code"): the share says nothing
-    /// there. Such a result is `mostlyChanged` and only its sound-alike
-    /// substitutions may count.
+    /// there. Such a result is `mostlyChanged` and only a single unambiguous
+    /// substitution may count.
     static let shortTakeWords = 6
 
     /// The field's words (comparison keys) before and after the paste when

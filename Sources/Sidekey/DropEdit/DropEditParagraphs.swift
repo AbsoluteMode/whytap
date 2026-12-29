@@ -1,6 +1,16 @@
 import AppKit
 
 extension DropEditTarget.Field {
+    // Chromium gives both sides of a paragraph boundary the same caret
+    // offset. Only the selected marker in the empty final group proves
+    // that typing will land on the next line.
+    // WHY: docs/decisions/2026-12-29-drop-empty-line.md
+    static func paragraphCaret(_ raw: NSRange, count: Int, isInEmptyLastGroup: () -> Bool) -> NSRange {
+        guard raw.length == 0, count > 1, raw.location == count - 1,
+              isInEmptyLastGroup() else { return raw }
+        return NSRange(location: count, length: 0)
+    }
+
     struct Fragment {
         let range: NSRange
         let text: String
@@ -94,6 +104,14 @@ extension DropEditTarget.Field {
         }
 
         func string(_ range: NSRange, read: (NSRange) -> String?) -> String? {
+            // After an append across a manual break the next offer covers
+            // only that last paragraph. Its text is unambiguous to read.
+            // Keep native selection at a shared endpoint disallowed.
+            if let last = ends.last, range.location == last + ends.count,
+               range.length == length - range.location {
+                let tail = read(NSRange(location: last, length: range.length))
+                return tail?.utf16.count == range.length ? tail : nil
+            }
             guard let raw = native(range), let flat = read(raw), flat.utf16.count == raw.length else { return nil }
             let value = flat as NSString
             var text = ""

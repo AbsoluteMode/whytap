@@ -437,6 +437,10 @@ Edit after Drop:
   previous dictated text remains eligible for Edit. Other typing starts
   a fresh insertion at the verified caret. Check the original fragment,
   typed tail, focus, window when available, and caret again at delivery.
+  At a shared Chromium paragraph offset, the selected marker must
+  identify the empty last group before Edit can use the new line.
+  Keep a final placeholder break outside the replacement range.
+  WHY: docs/decisions/2026-12-29-drop-empty-line.md
   Never rebind a pending answer or Retry to text typed later.
   WHY: docs/decisions/2026-12-22-drop-manual-continuation.md
   Retry retains the transcript and any prepared result until the first

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="313" height="380" viewBox="0 0 313 380">
+<svg xmlns="http://www.w3.org/2000/svg" width="323" height="392" viewBox="0 0 323 392">
   <style>
     svg { font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; fill:#1f2328; letter-spacing:-.15px }
     .paper { fill:#faf9fc }
@@ -11,8 +11,8 @@
     </pattern>
   </defs>
   <g transform="translate(0 0)">
-    <rect x=".5" y=".5" width="152" height="121" rx="12" class="paper" stroke="#e0dfe8"/>
-    <g class="mark" transform="translate(112 9) scale(0.825)">
+    <rect x=".5" y=".5" width="157" height="125" rx="12" class="paper" stroke="#e0dfe8"/>
+    <g class="mark" transform="translate(117 9) scale(0.825)">
         <g transform="rotate(-7 20 20)">
           <path fill="url(#etch)" d="M7 4H25L33 12V36H7Z"/>
           <path d="M7 4H25L33 12V36H7Z M25 4V12H33"/>
@@ -21,14 +21,16 @@
     </g>
     <text x="11" y="25" font-weight="600" font-size="14">Meetings</text>
     <text font-size="12.8" fill="#535e6d">
-      <tspan x="11" y="57">“Where did we</tspan>
-      <tspan x="11" y="73.8">discuss pricing?”</tspan>
+      <tspan x="11" y="54">“What price did we</tspan>
+      <tspan x="11" y="70.8">quote Atlas?”</tspan>
     </text>
-    <text x="11" y="111" font-size="11.5" font-weight="500" fill="#7153a9">One-time approval</text>
+    <path d="M11 93H147" stroke="#e0dfe8"/>
+    <path class="mark foil" d="M1 6v4M4 3v10M7 5v6M10 1v14M13 5v6M16 7v2" transform="translate(11 103.32) scale(0.821)"/>
+    <text x="29.89" y="114" font-size="11.5" font-weight="500" fill="#7153a9">$24 per seat · 12:08</text>
   </g>
-  <g transform="translate(160 0)">
-    <rect x=".5" y=".5" width="152" height="121" rx="12" class="paper" stroke="#e0dfe8"/>
-    <g class="mark" transform="translate(112 9) scale(0.825)">
+  <g transform="translate(165 0)">
+    <rect x=".5" y=".5" width="157" height="125" rx="12" class="paper" stroke="#e0dfe8"/>
+    <g class="mark" transform="translate(117 9) scale(0.825)">
         <g transform="rotate(8 20 20)">
           <rect x="7" y="6" width="26" height="30" rx="3" fill="url(#etch)"/>
           <rect class="paper" x="14" y="3" width="12" height="6" rx="2"/>
@@ -38,14 +40,16 @@
     </g>
     <text x="11" y="25" font-weight="600" font-size="14">To Do</text>
     <text font-size="12.8" fill="#535e6d">
-      <tspan x="11" y="57">“Turn my last call</tspan>
-      <tspan x="11" y="73.8">into tasks”</tspan>
+      <tspan x="11" y="54">“Save my follow-ups</tspan>
+      <tspan x="11" y="70.8">from the Atlas call”</tspan>
     </text>
-    <text x="11" y="111" font-size="11.5" font-weight="500" fill="#7153a9">Saved to To Do</text>
+    <path d="M11 93H147" stroke="#e0dfe8"/>
+    <path class="mark foil" d="M4 1.5H12.5Q15 1.5 15 4V12Q15 14.5 12.5 14.5H4Q1.5 14.5 1.5 12V4Q1.5 1.5 4 1.5Z" transform="translate(11 103.32) scale(0.821)"/>
+    <text x="29.89" y="114" font-size="11.5" font-weight="500" fill="#7153a9">Send revised quote</text>
   </g>
-  <g transform="translate(0 129)">
-    <rect x=".5" y=".5" width="152" height="121" rx="12" class="paper" stroke="#e0dfe8"/>
-    <g class="mark" transform="translate(112 9) scale(0.825)">
+  <g transform="translate(0 133)">
+    <rect x=".5" y=".5" width="157" height="125" rx="12" class="paper" stroke="#e0dfe8"/>
+    <g class="mark" transform="translate(117 9) scale(0.825)">
         <g transform="rotate(16 20 20)">
           <path fill="url(#etch)" d="M6 28Q10 24 10 17C10 3 30 3 30 17Q30 24 34 28Q20 32 6 28Z"/>
           <path d="M17 32Q20 39 23 32 M18 7Q20 1 22 7"/>
@@ -54,28 +58,32 @@
     </g>
     <text x="11" y="25" font-weight="600" font-size="14">Notify</text>
     <text font-size="12.8" fill="#535e6d">
-      <tspan x="11" y="57">“Tell me when</tspan>
-      <tspan x="11" y="73.8">CI fails”</tspan>
+      <tspan x="11" y="54">“Ping me when a PR</tspan>
+      <tspan x="11" y="70.8">needs my review”</tspan>
     </text>
-    <text x="11" y="111" font-size="11.5" font-weight="500" fill="#7153a9">Local script</text>
+    <path d="M11 93H147" stroke="#e0dfe8"/>
+    <path class="mark foil" d="M3 5V15M3 1a2 2 0 1 0 .01 0M9 3h2q2 0 2 2v6M10 1 8 3l2 2M13 11a2 2 0 1 0 .01 0" transform="translate(11 103.32) scale(0.821)"/>
+    <text x="29.89" y="114" font-size="11.5" font-weight="500" fill="#7153a9">#42 · Fix checkout</text>
   </g>
-  <g transform="translate(160 129)">
-    <rect x=".5" y=".5" width="152" height="121" rx="12" class="paper" stroke="#e0dfe8"/>
-    <g class="mark" transform="translate(112 9) scale(0.825)">
+  <g transform="translate(165 133)">
+    <rect x=".5" y=".5" width="157" height="125" rx="12" class="paper" stroke="#e0dfe8"/>
+    <g class="mark" transform="translate(117 9) scale(0.825)">
         <path d="M5 7V34H36 M9 18L18 12L25 14L34 5"/>
         <path class="foil" d="M9 34V25H13V34 M16 34V20H20V34 M23 34V22H27V34 M30 34V15H34V34" fill="url(#etch)"/>
         <path d="M28 5H34V11"/>
     </g>
     <text x="11" y="25" font-weight="600" font-size="14">Dash</text>
     <text font-size="12.8" fill="#535e6d">
-      <tspan x="11" y="57">“Build a dashboard</tspan>
-      <tspan x="11" y="73.8">for my server”</tspan>
+      <tspan x="11" y="54">“Chart weekly sales</tspan>
+      <tspan x="11" y="70.8">from orders.csv”</tspan>
     </text>
-    <text x="11" y="111" font-size="11.5" font-weight="500" fill="#7153a9">Shown in Dash</text>
+    <path d="M11 93H147" stroke="#e0dfe8"/>
+    <path class="mark foil" d="M0 13 6 9 10 11 17 5 22 7 29 1" transform="translate(11 103.32) scale(0.821)"/>
+    <text x="41.39" y="114" font-size="11.5" font-weight="500" fill="#7153a9">$8,420 this week</text>
   </g>
-  <g transform="translate(0 258)">
-    <rect x=".5" y=".5" width="152" height="121" rx="12" class="paper" stroke="#e0dfe8"/>
-    <g class="mark" transform="translate(112 9) scale(0.825)">
+  <g transform="translate(0 266)">
+    <rect x=".5" y=".5" width="157" height="125" rx="12" class="paper" stroke="#e0dfe8"/>
+    <g class="mark" transform="translate(117 9) scale(0.825)">
         <g transform="rotate(-7 20 20)">
           <path d="M8 9H32 M8 20H32 M8 31H32"/>
           <g class="paper">
@@ -86,14 +94,16 @@
     </g>
     <text x="11" y="25" font-weight="600" font-size="14">Models</text>
     <text font-size="12.8" fill="#535e6d">
-      <tspan x="11" y="57">“Switch Drop Smart</tspan>
-      <tspan x="11" y="73.8">to a faster model”</tspan>
+      <tspan x="11" y="54">“Set up dictation</tspan>
+      <tspan x="11" y="70.8">for my flight”</tspan>
     </text>
-    <text x="11" y="111" font-size="11.5" font-weight="500" fill="#7153a9">Validated by Whytap</text>
+    <path d="M11 93H147" stroke="#e0dfe8"/>
+    <path class="mark foil" d="M1 8 6 13 15 3" transform="translate(11 103.32) scale(0.821)"/>
+    <text x="29.89" y="114" font-size="11.5" font-weight="500" fill="#7153a9">Drop Fast · Offline</text>
   </g>
-  <g transform="translate(160 258)">
-    <rect x=".5" y=".5" width="152" height="121" rx="12" class="paper" stroke="#e0dfe8"/>
-    <g class="mark" transform="translate(112 9) scale(0.825)">
+  <g transform="translate(165 266)">
+    <rect x=".5" y=".5" width="157" height="125" rx="12" class="paper" stroke="#e0dfe8"/>
+    <g class="mark" transform="translate(117 9) scale(0.825)">
         <g transform="rotate(7 20 20)">
           <rect x="4" y="11" width="32" height="23" rx="3" fill="url(#etch)"/>
           <path d="M13 11V8Q13 5 16 5H24Q27 5 27 8V11 M4 18H36"/>
@@ -103,9 +113,11 @@
     </g>
     <text x="11" y="25" font-weight="600" font-size="14">Case</text>
     <text font-size="12.8" fill="#535e6d">
-      <tspan x="11" y="57">“Deploy with</tspan>
-      <tspan x="11" y="73.8">my API key”</tspan>
+      <tspan x="11" y="54">“Check Case against</tspan>
+      <tspan x="11" y="70.8">.env.example”</tspan>
     </text>
-    <text x="11" y="111" font-size="11.5" font-weight="500" fill="#7153a9">Key names only</text>
+    <path d="M11 93H147" stroke="#e0dfe8"/>
+    <path class="mark foil" d="M8 2a6.5 6.5 0 1 0 .01 0M8 5v4M8 11.8v.1" transform="translate(11 103.32) scale(0.821)"/>
+    <text x="29.89" y="114" font-size="11.5" font-weight="500" fill="#7153a9">Missing STRIPE_KEY</text>
   </g>
 </svg>

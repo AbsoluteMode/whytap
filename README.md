@@ -96,7 +96,7 @@ brew install absolutemode/tap/whytap
 </picture></summary>
 <p></p>
 
-<p align="center"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-phone-dark.svg"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/plugin-grid-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-grid-wide-light.svg"><img alt="Meetings: “Where did we discuss pricing?” (One-time approval); To Do: “Turn my last call into tasks” (Saved to To Do); Notify: “Tell me when CI fails” (Local script); Dash: “Build a dashboard for my server” (Shown in Dash); Models: “Switch Drop Smart to a faster model” (Validated by Whytap); Case: “Deploy with my API key” (Key names only)" src="docs/assets/readme/plugin-grid-wide-dark.svg" width="100%"></picture></p>
+<p align="center"><picture><source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-phone-dark.svg"><source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/plugin-grid-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-grid-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-grid-wide-light.svg"><img alt="Example requests and results. Meetings — “What price did we quote Atlas?” → $24 per seat · 12:08. To Do — “Save my follow-ups from the Atlas call” → Send revised quote. Notify — “Ping me when a PR needs my review” → #42 · Fix checkout. Dash — “Chart weekly sales from orders.csv” → $8,420 this week. Models — “Set up dictation for my flight” → Drop Fast · Offline. Case — “Check Case against .env.example” → Missing STRIPE_KEY." src="docs/assets/readme/plugin-grid-wide-dark.svg" width="100%"></picture></p>
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugin-harness-claude-code-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugin-harness-claude-code-light.svg"><img alt="Claude Code" src="docs/assets/readme/plugin-harness-claude-code-dark.svg" width="126" align="absmiddle"></picture></p>
 
@@ -109,8 +109,6 @@ claude mcp add --scope user whytap -- /Applications/Whytap.app/Contents/Helpers/
 ```bash
 codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 ```
-
-[Connect Codex to saved keys](docs/customization/app-control.md#connect-codex-to-saved-keys) · [Allow specific keys per agent](docs/customization/app-control.md#case-projects-and-keys)
 
 </details>
 

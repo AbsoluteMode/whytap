@@ -24,15 +24,26 @@ A = "docs/assets/readme"
 HEADING = "## Plugins"
 HELPER = "/Applications/Whytap.app/Contents/Helpers/whytap"
 
-# Two-line requests and their scope. Notify and Dash use local integrations.
+# Fictional requests and results. Notify and Dash are set up by the coding
+# agent. Case compares variable names in a connected project, never values.
 CARDS = [
-    ("meetings", "Meetings", ("Where did we", "discuss pricing?"), "One-time approval"),
-    ("todo", "To Do", ("Turn my last call", "into tasks"), "Saved to To Do"),
-    ("notify", "Notify", ("Tell me when", "CI fails"), "Local script"),
-    ("monitor", "Dash", ("Build a dashboard", "for my server"), "Shown in Dash"),
-    ("models", "Models", ("Switch Drop Smart", "to a faster model"), "Validated by Whytap"),
-    ("case", "Case", ("Deploy with", "my API key"), "Key names only"),
+    ("meetings", "Meetings", ("What price did we", "quote Atlas?"), "$24 per seat · 12:08"),
+    ("todo", "To Do", ("Save my follow-ups", "from the Atlas call"), "Send revised quote"),
+    ("notify", "Notify", ("Ping me when a PR", "needs my review"), "#42 · Fix checkout"),
+    ("monitor", "Dash", ("Chart weekly sales", "from orders.csv"), "$8,420 this week"),
+    ("models", "Models", ("Set up dictation", "for my flight"), "Drop Fast · Offline"),
+    ("case", "Case", ("Check Case against", ".env.example"), "Missing STRIPE_KEY"),
 ]
+
+# Small visual samples of the output, aligned with the result's first line.
+RESULTS = {
+    "meetings": "M1 6v4M4 3v10M7 5v6M10 1v14M13 5v6M16 7v2",
+    "todo": "M4 1.5H12.5Q15 1.5 15 4V12Q15 14.5 12.5 14.5H4Q1.5 14.5 1.5 12V4Q1.5 1.5 4 1.5Z",
+    "notify": "M3 5V15M3 1a2 2 0 1 0 .01 0M9 3h2q2 0 2 2v6M10 1 8 3l2 2M13 11a2 2 0 1 0 .01 0",
+    "monitor": "M0 13 6 9 10 11 17 5 22 7 29 1",
+    "models": "M1 8 6 13 15 3",
+    "case": "M8 2a6.5 6.5 0 1 0 .01 0M8 5v4M8 11.8v.1",
+}
 
 # Miniatures in a 40-unit square. Diagonal hatching follows the setup drawings.
 MARKS = {
@@ -92,8 +103,8 @@ FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif"
 # The GitHub sidebar narrows the README again at 768px.
 COMPACT = ("(max-width: 639px)", "(min-width: 768px) and (max-width: 903px)")
 GRID = {
-    "wide": dict(cols=3, gap=10, w=228, h=129, pad=16, icon=41, title=17, body=15, note=12.5),
-    "phone": dict(cols=2, gap=7, w=153, h=122, pad=11, icon=33, title=14, body=12.8, note=11.5),
+    "wide": dict(cols=3, gap=10, w=228, h=138, pad=16, icon=41, title=17, body=15, note=13),
+    "phone": dict(cols=2, gap=7, w=158, h=126, pad=11, icon=33, title=14, body=12.8, note=11.5),
 }
 
 
@@ -115,18 +126,23 @@ def grid(theme, layout):
       <path class="foil" stroke-width=".8" opacity=".47" d="M.5 0V3"/>
     </pattern>
   </defs>"""]
-    for i, (slug, title, lines, tag) in enumerate(CARDS):
+    for i, (slug, title, lines, result) in enumerate(CARDS):
         x, y = i % cols * (w + gap), i // cols * (h + gap)
+        scale = g["note"] / 14
+        result_x = p + (37 if slug == "monitor" else 23) * scale
+        result_y = h - p - 1
         out.append(f"""  <g transform="translate({x} {y})">
     <rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="12" class="paper" stroke="{c['border']}"/>
     <g class="mark" transform="translate({w - size - p + 3} {p - 2}) scale({size / 40:g})">{MARKS[slug]}
     </g>
     <text x="{p}" y="{p + g['title']}" font-weight="600" font-size="{g['title']}">{html.escape(title)}</text>
     <text font-size="{g['body']}" fill="{c['sub']}">
-      <tspan x="{p}" y="{h - 65}">“{html.escape(lines[0])}</tspan>
-      <tspan x="{p}" y="{h - 61 + g['body']}">{html.escape(lines[1])}”</tspan>
+      <tspan x="{p}" y="{h - 72}">“{html.escape(lines[0])}</tspan>
+      <tspan x="{p}" y="{h - 68 + g['body']}">{html.escape(lines[1])}”</tspan>
     </text>
-    <text x="{p}" y="{h - p}" font-size="{g['note']}" font-weight="500" fill="{c['accent']}">{html.escape(tag)}</text>
+    <path d="M{p} {result_y-21}H{w-p}" stroke="{c['border']}"/>
+    <path class="mark foil" d="{RESULTS[slug]}" transform="translate({p} {result_y-13*scale:.2f}) scale({scale:.3f})"/>
+    <text x="{result_x:.2f}" y="{result_y}" font-size="{g['note']}" font-weight="500" fill="{c['accent']}">{html.escape(result)}</text>
   </g>""")
     return "\n".join(out) + "\n</svg>\n"
 
@@ -160,7 +176,8 @@ def section():
     for lay in GRID:
         for t in THEMES:
             emit(f"plugin-grid-{lay}-{t}", grid(t, lay), OUT)
-    alt = html.escape("; ".join(f"{title}: “{' '.join(lines)}” ({tag})" for _, title, lines, tag in CARDS))
+    alt = html.escape("Example requests and results. " + " ".join(
+        f"{title} — “{' '.join(lines)}” → {result}." for _, title, lines, result in CARDS))
     src = lambda lay, t: f"{A}/plugin-grid-{lay}-{t}.svg"
     compact = ", ".join(COMPACT)
     compact_dark = ", ".join(f"{query} and (prefers-color-scheme: dark)" for query in COMPACT)
@@ -187,9 +204,6 @@ def section():
         f'<p align="center">{cards}</p>',
         "",
         *install,
-        "[Connect Codex to saved keys](docs/customization/app-control.md#connect-codex-to-saved-keys) · "
-        "[Allow specific keys per agent](docs/customization/app-control.md#case-projects-and-keys)",
-        "",
         "</details>",
     ]).rstrip("\n") + "\n"
 

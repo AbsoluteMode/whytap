@@ -2142,7 +2142,13 @@ keys in both layouts. It compares the words using frequency lists and
 character 4-grams from `Resources/Switch/*.tsv.deflate`. The research tool
 `tools/layout-switcher` builds the tables and links the same Foundation-only
 code from `Sources/Sidekey/Switch/Core`. The first word after a manual
-layout change needs stronger evidence. With typo correction enabled, a
+layout change needs stronger evidence. An everyday Russian word of three
+letters has it, one or two letters wait for the next word. `GluedUnits`
+reads a unit typed after a number ("4pm", "10кг"). A token that is a unit
+in both layouts turns only with its neighbours. A short list of lowercase
+codes (`Config.codes`) has its own lower bar.
+WHY: docs/decisions/2026-12-29-switch-mixed-lines.md
+With typo correction enabled, a
 confident spelling repair in the other layout can supply that evidence
 for English and Russian. If a later word confirms a layout change, the
 entire run can change together. A system layout poll that agrees while
@@ -2162,7 +2168,7 @@ worker leave the existing rules in control.
 WHY: docs/decisions/2026-12-29-local-type-helper.md
 
 `SwitchSession` handles Backspace immediately after a replacement, before
-any other key and for up to ten seconds. `LayoutReplacement.corrections`
+any other key and for up to four seconds. `LayoutReplacement.corrections`
 records which actions actually contributed to a replacement. `SwitchKeyOutcome`
 distinguishes those actions from undo. `TypeHelperFeedback` passes only the
 action, optional destination language and undo state to the island. It

@@ -78,13 +78,13 @@ brew install absolutemode/tap/whytap
   <source media="(max-width: 1011px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="96%">
   <source media="(max-width: 1279px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="96.5%">
   <source media="(min-width: 1280px)" srcset="docs/assets/readme/edge/story-agent-wide.svg" width="97.5%">
-  <img src="docs/assets/readme/edge/story-agent-wide.svg" width="92%" align="absmiddle" alt="Agent — Ask by voice or text and get things done">
+  <img src="docs/assets/readme/edge/story-agent-wide.svg" width="92%" align="absmiddle" alt="Agent — Quick questions and everyday tasks">
 </picture></summary>
 <p></p>
 
-<p align="center"><a href="https://whytap.ai/#agent/custom"><picture>
+<p align="center"><a href="https://whytap.ai/#agent/team"><picture>
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/example-agent-phone.svg">
-  <img src="docs/assets/readme/edge/example-agent-wide.svg" width="100%" alt="Tap Right Command to type or hold it to talk. Connect Slack, Gmail or a database via MCP. Turn on Computer Use to let Agent click and type in your apps. Ask your connected data source how many people signed up today. Agent finds 38, up from 26 yesterday. See how connectors work">
+  <img src="docs/assets/readme/edge/example-agent-wide.svg" width="100%" alt="Connect your language model and apps. Tap Right Command to type or hold it to talk. Quick questions. “How do I reopen a closed tab in Safari?” Project code. “Where in our code do we retry payments?” Files on your Mac. “Find the signed contract in Downloads.” Computer Use. “Fill out this form using the email I have open.” Your database. “How many people signed up today?” Gmail connector. “Email Sasha that I’ll be ten minutes late.” Explore Agent">
 </picture></a></p>
 
 </details>

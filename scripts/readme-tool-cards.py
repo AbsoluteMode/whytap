@@ -25,23 +25,32 @@ class Story:
     subtitle: str
     headline: str
     lines: tuple[str, ...]
-    example: str
+    example: str | tuple[tuple[str, str, str], ...]
     chapter: str
     link: str
+
+    @property
+    def description(self):
+        if isinstance(self.example, str):
+            return self.example
+        return " ".join(f"{topic}. “{request}”" for _, topic, request in self.example)
 
 
 # One destination per open card. Chapter IDs follow the Edge landing page.
 # Line breaks are intentional for the wide and stacked illustrations.
 STORIES = (
     Story(
-        "agent", "Agent", "Ask by voice or text and get things done",
-        "Talk to your apps.",
-        ("Tap Right Command to type or hold it to talk.",
-         "Connect Slack, Gmail or a database via MCP.",
-         "Turn on Computer Use to let Agent click",
-         "and type in your apps."),
-        "Ask your connected data source how many people signed up today. Agent finds 38, up from 26 yesterday.",
-        "agent/custom", "See how connectors work",
+        "agent", "Agent", "Quick questions and everyday tasks",
+        "Your AI, one shortcut away.",
+        ("Connect your language model and apps.",
+         "Tap Right Command to type or hold it to talk."),
+        (("question", "Quick questions", "How do I reopen a closed tab in Safari?"),
+         ("code", "Project code", "Where in our code do we retry payments?"),
+         ("folder", "Files on your Mac", "Find the signed contract in Downloads."),
+         ("pointer", "Computer Use", "Fill out this form using the email I have open."),
+         ("database", "Your database", "How many people signed up today?"),
+         ("mail", "Gmail connector", "Email Sasha that I’ll be ten minutes late.")),
+        "agent/team", "Explore Agent",
     ),
     Story(
         "meetings", "Meeting Notes", "Get a transcript, decisions and tasks",
@@ -289,7 +298,7 @@ def generate():
         summary = picture_summary(name, f"{story.title} — {story.subtitle}")
         opened = " open" if story.key == "agent" else ""
         url = story.chapter if story.chapter.startswith("#") else f"https://whytap.ai/#{story.chapter}"
-        alt = " ".join((*story.lines, story.example, story.link))
+        alt = " ".join((*story.lines, story.description, story.link))
         # Start a block with <p>. Otherwise GitHub closes the inline link
         # before <source> and links the orphaned image to its own file.
         sections.append(

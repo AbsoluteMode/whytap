@@ -41,13 +41,47 @@ def wave(cx, cy, width, height):
     return ''.join(ribbons)
 
 
-def agent():
-    # A rosette in the same family as the Agent mark on the summary.
-    rings = ''.join(f'<ellipse rx="25" ry="32" transform="rotate({i*9} 0 0) translate(9 0)"/>'
-                    for i in range(20))
-    return (f'<g transform="translate(150 46)" fill="none" stroke="{LILAC}" stroke-width=".7">{rings}</g>'
-            + centered(116, "How many signups today?", 22)
-            + centered(145, "38 today, up from 26 yesterday.", 16, GOLD, "medium"))
+def agent_orbit(phone):
+    # Echo the engraved Agent mark in the corner, clear of the requests.
+    x, y, scale = (346, 23, .26) if phone else (652, 39, .71)
+    rings = ''.join(f'<ellipse rx="50" ry="18" transform="rotate({i*6}) translate(58 0) rotate(42)"/>'
+                    for i in range(60))
+    return f'''<g clip-path="url(#crop)">
+  <g transform="translate({x} {y}) scale({scale})">
+    <g fill="none" stroke="{LILAC}" stroke-width=".65" opacity=".52">{rings}</g>
+    <ellipse rx="151" ry="23" transform="rotate(-21)" fill="none" stroke="{GOLD}" opacity=".48" stroke-width=".7"/>
+    {light(-114, 28, GOLD, 2.2)}{light(0, 0, PAPER, 3.6)}
+  </g>
+</g>'''
+
+
+REQUEST_ICONS = {
+    "question": "M10 15H7Q3 15 3 11V7Q3 3 7 3H17Q21 3 21 7V12Q21 16 16 16H14L9 21L10 15 M10 8a2.2 2.2 0 1 1 3.5 1.7L12 11 M12 13h.1",
+    "code": "M7 6L1.8 12 7 18 M17 6l5.2 6-5.2 6 M14.5 3L9.5 21",
+    "folder": "M3 17V6Q3 4 5 4H10L12.5 7H20Q22 7 22 9V11 M3 17Q3 20 6 20H18Q20 20 20.5 18L23 11H6Z",
+    "pointer": "M4 2L20 12L13.7 13L18 20L15 22L10.5 15L6 20Z M12 2L11 4 M18 4L16 6 M3 11L1 12",
+    "database": "M3 6a9 3.5 0 1 0 18 0a9 3.5 0 1 0-18 0V18a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0",
+    "mail": "M2 6Q2 4 4 4H20Q22 4 22 6V18Q22 20 20 20H4Q2 20 2 18Z M2 6L12 14 22 6 M2 18L8 11 M22 18L16 11",
+}
+
+
+def agent_overview(story, phone):
+    w, x = (372, 20) if phone else (750, 31)
+    top, step = (118, 64) if phone else (126, 41)
+    height = top + len(story.example)*step + 64
+    copy = text(x, 41 if phone else 45, story.headline, 23 if phone else 30, PAPER, "serif")
+    for i, intro in enumerate(story.lines):
+        copy += text(x, (71 if phone else 75) + 22*i, intro, 15 if phone else 16, "#e1dbf6")
+    for i, (symbol, topic, prompt) in enumerate(story.example):
+        y = top + step*i
+        copy += line(f"M{x} {y}H{w-x}", LILAC, .8, .19)
+        icon = line(REQUEST_ICONS[symbol], GOLD, 1.65)
+        copy += f'<g transform="translate({x} {y+11}) scale(.82)">{icon}</g>'
+        copy += text(x+32, y+26, topic, 15 if phone else 16, LILAC, "medium")
+        copy += text(x if phone else 232, y+(49 if phone else 26), f"“{prompt}”", 15 if phone else 17)
+    copy += (line(f"M{x} {height-31}l10 -10m-9 0h9v9", GOLD, 1.7)
+             + text(x+20, height-31, story.link, 15, GOLD, "medium"))
+    return frame(story, w, height, copy, agent_orbit(phone))
 
 
 def meetings():
@@ -190,7 +224,7 @@ def plugins():
 
 
 ILLUSTRATIONS = {
-    "agent": agent, "meetings": meetings, "drop": drop, "edit": edit, "translate": translate,
+    "meetings": meetings, "drop": drop, "edit": edit, "translate": translate,
     "type-helper": type_helper, "subtitles": subtitles, "calendar": calendar, "notes": notes,
     "history": history, "shot": shot, "notify": notify, "dash": dash, "case": case, "plugins": plugins,
 }
@@ -231,6 +265,8 @@ def sky(width, height, seed):
 
 
 def example_card(story, phone):
+    if story.key == "agent":
+        return agent_overview(story, phone)
     compact = len(story.lines) == 3
     w, h = (372, 371 if compact else 392) if phone else (750, 232)
     x = 23 if phone else 30
@@ -245,10 +281,15 @@ def example_card(story, phone):
     arrow = "M5 0V11M0 6l5 5 5-5" if down else "M0 10L10 0M1 0h9v9"
     copy += (f'<g transform="translate({x} {y-10})">{line(arrow, GOLD, 1.7)}</g>'
              + text(x+20, y, story.link, 15, GOLD, "medium"))
+    art = f'<g id="art" transform="translate({art_x} {art_y})">{ILLUSTRATIONS[story.key]()}</g>'
+    return frame(story, w, h, copy, art)
+
+
+def frame(story, w, h, copy, art):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"
      stroke-linecap="round" stroke-linejoin="round">
 <title>{escape(story.title)} — {escape(story.headline)}</title>
-<desc>{escape(' '.join(story.lines))} {escape(story.example)}</desc>
+<desc>{escape(' '.join(story.lines))} {escape(story.description)}</desc>
 <style>
   text {{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}}
   .serif,.italic {{font-family:Georgia,"Times New Roman",serif}}
@@ -259,6 +300,6 @@ def example_card(story, phone):
 </style>
 {sky(w, h, story.key)}
 <g id="copy">{copy}</g>
-<g id="art" transform="translate({art_x} {art_y})">{ILLUSTRATIONS[story.key]()}</g>
+{art}
 </svg>
 '''

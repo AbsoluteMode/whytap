@@ -129,12 +129,13 @@ Open `whytap://show/onboarding` to revisit the tour.
 
 1. **Type with your voice.** Watch Drop type a sample. If you already use
    Drop, try your own shortcut in the field. **Set up Drop** connects it.
-2. **Take meeting notes.** Click **Take notes** in the sample call. Click
-   the red square to see the decision and who will follow up. **Skip** lets
-   you try starting manually instead. The sample uses no microphone.
-3. **Get help during a call.** Click the shortcut in the example. Whytap
-   types a question with the relevant detail from the call. Press **Return**
-   to see the sample answer. Nothing is sent to a provider.
+2. **Meeting Notes.** Whytap detects meetings and offers to record.
+   Choose **Take notes** to start. When you leave, recording stops
+   automatically. A language model (LLM) turns the transcript into notes
+   with decisions and next steps. You can also keep just the transcript.
+3. **Whytap Agent.** Connect an LLM that can use tools. With access to Jira
+   and Git, the agent can answer project questions during a call, such as
+   “Did we merge the fix for APP-142?” You choose which tools it can access.
 4. **Your tools live in Edge.** Hover over the indicated light. To save a
    task in your own To Do list, enter a title and click **Add**. **Overview**
    opens [whytap.ai](https://whytap.ai/). Click **Finish** to close the tour.

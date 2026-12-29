@@ -165,13 +165,12 @@ Modifier glyphs and their VoiceOver pronunciations live on
   descriptions never name a remappable key in plain text (it would go stale
   after a rebind); they point to Hotkeys instead.
 
-## Practicing during onboarding
+## During onboarding
 
-With the onboarding window focused, the Agent text shortcut opens the local
-question on the agent page. Return reveals the sample answer. On the Meeting
-Notes page, the record shortcut toggles the sample timer. A real recording
-keeps its Stop shortcut. The examples use the existing bindings and register
-no new hotkeys. Switching to another app restores the regular behavior.
+Return advances through Meeting Notes and Whytap Agent. Those pages leave
+the recording and agent shortcuts with their usual handlers. In the To Do
+field, Return submits the task. Drop still uses the configured dictation
+shortcut in its practice field.
 
 ## Agent input
 

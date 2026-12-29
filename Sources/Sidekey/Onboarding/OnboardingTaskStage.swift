@@ -166,7 +166,7 @@ struct OnboardingTaskStage: View {
     private var meetingReady: some View {
         let enabled = model.taskActions?.meetingsEnabled() == true
         let ready = model.meetingModelsReady(transcriptOnly: model.transcriptOnly)
-        let title = !ready ? "Review models" : enabled ? "Back to example" : "Enable Meeting Notes"
+        let title = !ready ? "Review models" : enabled ? "Back to tour" : "Enable Meeting Notes"
         return OnboardingTaskPage(title: "Ready for your next call.",
                                   detail: "When Whytap detects a call, choose Take notes to record or Skip to pass.") {
             OnboardingTaskCard {
@@ -179,7 +179,7 @@ struct OnboardingTaskStage: View {
             }
         } actions: {
             HStack(spacing: 10) {
-                OnboardingWirePill(title, isDefault: true, action: model.confirmMeetingSetup)
+                OnboardingNavigationButton(title: title, action: model.confirmMeetingSetup)
                 if !enabled { OnboardingTaskSecondary(title: "Not now", action: model.deferSetup) }
             }
         }
@@ -219,7 +219,7 @@ struct OnboardingTaskStage: View {
                 }
             }
         } actions: {
-            OnboardingWirePill("Back to example", isDefault: true, action: model.next)
+            OnboardingNavigationButton(title: "Back to tour", action: model.next)
         }
     }
 }

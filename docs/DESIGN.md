@@ -2340,22 +2340,20 @@ small outward arrow for HTML dashboards. Keep the remove target separate.
 ### Current flow — 2026-12-29
 
 Use one native 520 × 440 pt window with four pages. Keep the progress
-rail and Continue in place when the example changes. Back returns to
-the previous feature. Switching the example, finishing a take or waiting
-never changes the page.
+rail and the 46 pt footer in place. Continue and Finish use a single
+164 × 44 pt rose button with the glyph next to the label. Primary setup
+actions on the two call pages widen to fit longer labels. Highlight the
+whole button on hover. Darken on press and show a separate focus ring
+for the keyboard. Back returns to the previous feature.
 
 - **Type with your voice.** The key and waveform play one example on entry.
   Keep the field clear for dictation. Try again clears a real take.
-- **Take meeting notes.** Put the real Edge prompt under a two-person
-  sample call. Take notes starts the scene. The red Stop square reveals
-  the decision and owner. Skip shows how to start manually. A first-time
-  user can learn the controls before they have meetings of their own.
-- **Get help during a call.** Let the user click their current shortcut
-  to see how to ask. Include the context in the example question, since
-  a typed prompt alone gives the agent no access to the conversation.
-  Return shows the answer with Whytap’s own renderer inside the tour.
-  The keys shown on both call pages work in the focused example. Keep
-  the clickable versions available before a user has granted any access.
+- **Meeting Notes.** A sheet and a waveform accompany a short explanation
+  of detection, consent to record, automatic stop and the resulting notes.
+- **Whytap Agent.** Use one question about a Jira issue and a Git change to
+  explain how connected tools help during a call. The two information pages
+  offer LLM setup only when the corresponding model is missing. They require
+  no practice or connection to continue.
 - **Your tools live in Edge.** Mirror the saved position on a small Mac and
   light the real Edge while the window is key. The To Do field is blank
   until the user types. Confirm a save in place. Finish closes the window and

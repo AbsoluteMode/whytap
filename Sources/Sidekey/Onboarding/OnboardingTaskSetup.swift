@@ -51,7 +51,7 @@ struct OnboardingTaskSetup: View {
                 if let message { problem(message) }
             }
         } actions: {
-            actions(ready: ready, busy: busy, title: "Continue", proceed: model.next)
+            actions(ready: ready, busy: busy, proceed: model.next)
         }
     }
 
@@ -81,8 +81,7 @@ struct OnboardingTaskSetup: View {
                 }
             }
         } actions: {
-            actions(ready: ready, busy: busy, title: needsEnable ? "Enable Ask Whytap" : "Continue",
-                    proceed: model.confirmAgentSetup)
+            actions(ready: ready, busy: busy, enableAgent: needsEnable, proceed: model.confirmAgentSetup)
         }
     }
 
@@ -101,9 +100,9 @@ struct OnboardingTaskSetup: View {
         } actions: {
             HStack(spacing: 8) {
                 if slot.isActive {
-                    OnboardingWirePill("Continue", isDefault: true, action: model.next)
+                    OnboardingNavigationButton(action: model.next)
                 } else {
-                    OnboardingWirePill("Add API key", isDefault: true, action: openKeys)
+                    OnboardingNavigationButton(title: "Add API key", action: openKeys)
                 }
                 OnboardingTaskSecondary(title: "Type instead") { model.chooseCallContext(subtitles: false) }
             }
@@ -118,14 +117,17 @@ struct OnboardingTaskSetup: View {
             .help(text)
     }
 
-    private func actions(ready: Bool, busy: Bool, title: String, proceed: @escaping () -> Void) -> some View {
+    private func actions(ready: Bool, busy: Bool, enableAgent: Bool = false,
+                         proceed: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             if busy {
                 ProgressView("Checking model…").controlSize(.small)
+            } else if ready && enableAgent {
+                OnboardingNavigationButton(title: "Enable Ask Whytap", action: proceed)
             } else if ready {
-                OnboardingWirePill(title, isDefault: true, action: proceed)
+                OnboardingNavigationButton(action: proceed)
             } else {
-                OnboardingWirePill("API keys and servers", isDefault: true, action: openKeys)
+                OnboardingNavigationButton(title: "API keys and servers", action: openKeys)
             }
             if !ready && !busy {
                 OnboardingTaskSecondary(title: "Set up later", action: model.deferSetup)

@@ -68,7 +68,7 @@ struct OnboardingTryDropStage: View {
     @State private var attempt = 0
     @State private var sample = ""
     @ObservedObject private var onDevice: OnDeviceSpeechModelController
-    private static let example = OnboardingExample.message
+    private static let example = "Can we move the launch to Friday?"
     private var sampleShown: Bool { !sample.isEmpty && state == .waiting && !voice.working }
     private var demoOnly: Bool { shownState == nil && !model.canDictate }
     private var still: Bool { reduceMotion || OnboardingFinaleMotion.settlesAtOnce }
@@ -303,7 +303,7 @@ struct OnboardingFinishStage: View {
                 .lineSpacing(2)
                 .foregroundStyle(OnboardingTheme.ink2)
                 .padding(.top, 8)
-            OnboardingWirePill("Finish", disc: .finish, isDefault: true, action: model.finish)
+            OnboardingNavigationButton(title: "Finish", symbol: "checkmark", action: model.finish)
                 .padding(.top, 18)
             OnboardingWireLink(title: "Overview", arrow: "arrow.up.right") {
                 openURL(Self.site)

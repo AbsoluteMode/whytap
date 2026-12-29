@@ -120,6 +120,8 @@ the outline. The menu bar and a visible Dock keep their space. The center
 can approach to within 24 pt of each corner. The tools turn inward.
 After 110 ms of hover the stroke opens into the standard 48 pt Whytap ring.
 The ring sits flush against the display edge without a drop shadow.
+For Agent, Drop and Google, unfold each orb’s own strands directly
+from the strip as it moves inward. The white hover ring belongs to tools.
 The pointer target extends 17 pt into the display and stays active through
 the movement. The ring center stays clear until a command is active.
 Each glass button is 32 pt high and fits the title, icon and available

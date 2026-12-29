@@ -42,15 +42,10 @@ MODELS = (
     ("Agent Text", False, True),
     ("Agent Voice", True, True),
 )
-CONNECTIONS = (
-    ("Speech model",
-     ("Use a speech provider’s API key.",
-      "On Apple Silicon, select *On this Mac*",
-      "to download the offline speech model.")),
-    ("Language model (LLM)",
-     ("Connect with an API key or a self-hosted",
-      "OpenAI-compatible server. For Agent,",
-      "choose a model that supports tools.")),
+MODEL_SOURCES = (
+    ("Built-in models", True, False, "Download on Apple Silicon"),
+    ("BYOK", True, True, "Your provider’s API key"),
+    ("Self-hosted", True, True, "OpenAI-compatible server"),
 )
 
 DEFS = """
@@ -148,26 +143,33 @@ def requirements(compact):
     parts = ["""<style>
   .strong {fill:var(--ink);font-weight:600}
   .mode {fill:var(--ink);letter-spacing:-.15px;font-weight:500}
-</style>""", line(20, 34, "What you need", 17 if compact else 19, "title")]
-    for x, title in zip(columns, ("Speech", "LLM")):
-        parts.append(line(x, 33, title, 13 if compact else 14, "strong", "middle"))
-    y = 52
-    row_height = 34 if compact else 36
-    for feature, speech, llm in MODELS:
+</style>"""]
+
+    def section(y, title, rows):
+        parts.append(line(20, y+34, title, 17 if compact else 19, "title"))
+        for x, label in zip(columns, ("Speech", "LLM")):
+            parts.append(line(x, y+33, label, 13 if compact else 14, "strong", "middle"))
+        y += 52
+        for row in rows:
+            y = model_row(y, *row)
+        return y
+
+    def model_row(y, label, speech, llm, detail=None):
+        stacked = compact and detail is not None
+        row_height = (50 if stacked else 34) if compact else 36
         parts.append(rule(20, y, w-40))
         center = y + row_height//2
-        parts.append(line(20, center+5, feature, 13.5 if compact else 15, "mode"))
+        parts.append(line(20, center-4 if stacked else center+5, label, 13.5 if compact else 15, "mode"))
+        if detail:
+            parts.append(line(20 if stacked else 166, center+13 if stacked else center+5,
+                              detail, 12 if compact else 14, "note"))
         parts.append(requirement_mark(columns[0], center, speech))
         parts.append(requirement_mark(columns[1], center, llm))
-        y += row_height
+        return y + row_height
+
+    y = section(0, "What you need", MODELS)
     parts.append(rule(20, y, w-40))
-    for i, (label, copy) in enumerate(CONNECTIONS):
-        x = 20 if compact else 20+i*338
-        top = y + 30 + (i*106 if compact else 0)
-        parts.append(line(x, top, label, 15, "title"))
-        for j, text in enumerate(copy):
-            parts.append(line(x, top+23+j*19, text, 13.5 if compact else 14, "note"))
-    height = y + (221 if compact else 115)
+    height = section(y, "Model sources", MODEL_SOURCES) + 8
     return svg(w, height, "\n".join([frame(w, height), *parts]), header=True)
 
 
@@ -176,9 +178,12 @@ def requirements_alt():
     for feature, speech, llm in MODELS:
         models = [name for name, needed in (("a speech model", speech), ("an LLM", llm)) if needed]
         sentences.append(f"For {feature}, use {' and '.join(models)}.")
-    for title, copy in CONNECTIONS:
-        sentences.extend([title + ".", *copy])
-    return " ".join(sentences).replace("*", "")
+    sentences.append("Model sources.")
+    for label, speech, llm, detail in MODEL_SOURCES:
+        supported = [name for name, available in (("Speech", speech), ("LLM", llm)) if available]
+        coverage = " and ".join(supported) if len(supported) == 2 else supported[0] + " only"
+        sentences.append(f"{label} — {coverage}. {detail}.")
+    return " ".join(sentences)
 
 
 def install_row(dmg, compact):

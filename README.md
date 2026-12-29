@@ -54,7 +54,7 @@ brew install absolutemode/tap/whytap
   <source media="(max-width: 639px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 903px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/models-phone.svg?theme=dark#dark">
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/edge/models-wide.svg?theme=dark#dark">
   <source media="(max-width: 639px), (min-width: 768px) and (max-width: 903px)" srcset="docs/assets/readme/edge/models-phone.svg">
-  <img src="docs/assets/readme/edge/models-wide.svg" width="100%" alt="What you need. For Drop Fast, use a speech model. For Drop Smart, use a speech model and an LLM. For Meeting Transcribe, use a speech model. For Meeting Notes, use a speech model and an LLM. For Agent Text, use an LLM. For Agent Voice, use a speech model and an LLM. Speech model. Use a speech provider’s API key. On Apple Silicon, select On this Mac to download the offline speech model. Language model (LLM). Connect with an API key or a self-hosted OpenAI-compatible server. For Agent, choose a model that supports tools.">
+  <img src="docs/assets/readme/edge/models-wide.svg" width="100%" alt="What you need. For Drop Fast, use a speech model. For Drop Smart, use a speech model and an LLM. For Meeting Transcribe, use a speech model. For Meeting Notes, use a speech model and an LLM. For Agent Text, use an LLM. For Agent Voice, use a speech model and an LLM. Model sources. Built-in models — Speech only. Download on Apple Silicon. BYOK — Speech and LLM. Your provider’s API key. Self-hosted — Speech and LLM. OpenAI-compatible server.">
 </picture>
 
 <p align="center">

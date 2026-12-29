@@ -24,7 +24,12 @@ available only for a confirmed Russian «и» or «или».
   before inserting a comma. The Russian pass sees the same four scores as
   `CommaReview`. It can use a score of 0.77 after two words on the right,
   or 0.56 with a personal pronoun or finite verb, subject to the checks above.
-  For repeated «и», 0.62 can support a pair after another word arrives.
+  For repeated «и», a short list can end after one more word. Allow 0.90
+  at that point and 0.62 after a second word, preserving idiom checks.
+  A leading pronoun can govern both arms of «или … или» with a score of
+  at least 0.77. Exclude a second personal pronoun immediately after the
+  first «или» to avoid joining separate choices. A noun after «об» or «обо»
+  cannot justify an inverted subject in «упала и ударилась об пол».
 - In «Я только что нажал кнопку, и открылось меню», «только что» expresses
   time. Accept this reading between an explicit personal pronoun and a
   matching verb only when the right side has independent clause evidence.

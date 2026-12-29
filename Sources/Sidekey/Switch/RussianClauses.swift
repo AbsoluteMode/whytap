@@ -126,7 +126,7 @@ struct RussianClauses {
     ]
     private static let prepositions: Set<String> = [
         "к", "в", "на", "за", "без", "о", "от", "до", "у", "со", "с", "по", "для", "про", "из", "под", "во",
-        "после", "через", "при", "над", "перед", "из-за", "около", "среди",
+        "после", "через", "при", "над", "перед", "из-за", "около", "среди", "об", "обо",
     ]
 
     /// «И хлеб принёс» can still share the previous actor. Look for an
@@ -247,6 +247,11 @@ struct RussianClauses {
         if a == b && Self.prepositions.contains(a) && t.count > second + 2 { return true }
         if t[second] == "или" {
             if first == 0 { return t.count < 12 }
+            // The subject can govern both alternatives in «они или работают,
+            // или спят». In «он или она закажет сок или воду» it is itself
+            // part of a choice. Keep the two choices separate.
+            if first == 1, Self.pronouns.contains(t[0]) || t[0] == "это",
+               !Self.pronouns.contains(a), signal >= 0.77 { return true }
             // A verb governing both alternatives is outside the pair,
             // e.g. «возьми или чай, или кофе».
             if b == "же" && t.count > second + 2 { return true }
@@ -273,7 +278,9 @@ struct RussianClauses {
         if Self.prepositions.contains(a) && Self.prepositions.contains(b) { return false }
         if first > 0, t[..<first].contains(where: Self.subordinate.contains),
            !role(t[first - 1]).contains(.verb), b == "это" || Self.pronouns.contains(b) { return false }
-        return signal >= 0.62 && t.count > second + 2
+        // Short lists may end after the first word on the right. Require
+        // the usual second-gap threshold until another word arrives.
+        return signal >= 0.90 || (signal >= 0.62 && t.count > second + 2)
     }
 
     private func describesNoun(_ word: String) -> Bool {

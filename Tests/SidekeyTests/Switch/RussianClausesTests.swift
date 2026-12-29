@@ -14,6 +14,7 @@ final class RussianClausesTests: XCTestCase {
         "поспеши": 2048, "скачайте": 2048, "оплати": 2048, "подтверди": 2048,
         "уйду": 14, "удалится": 38, "закроется": 38, "доступ": 129, "выберите": 2048, "выберу": 10,
         "опоздаю": 14, "потеряет": 34,
+        "чашка": 1281, "упала": 262, "ударилась": 262, "дверь": 257, "пол": 385,
         "знаю": 10, "работал": 134, "спал": 134, "днём": 4096, "ночью": 4096,
     ])
 
@@ -53,6 +54,29 @@ final class RussianClausesTests: XCTestCase {
         XCTAssertEqual(gaps("Я куплю или хлеб или молоко"), [2])
         XCTAssertEqual(gaps("Мы купим или хлеб или молоко"), [2])
         XCTAssertTrue(gaps("Я купил хлеб или молоко").isEmpty)
+    }
+
+    func testSharedSubjectOfRepeatedAlternatives() {
+        XCTAssertEqual(gaps("Они или работают или спят", score: 0.77), [2])
+        XCTAssertEqual(gaps("Это или ошибка или совпадение", score: 0.85), [2])
+        XCTAssertTrue(gaps("Они или работают или спят", score: 0.76).isEmpty)
+        XCTAssertTrue(gaps("Он или она закажет сок или воду", score: 1).isEmpty)
+        XCTAssertTrue(gaps("Они работают или спят?", score: 1).isEmpty)
+        XCTAssertTrue(gaps("Они или работают, или спят", score: 1).isEmpty)
+    }
+
+    func testSingleWordAfterRepeatedAndNeedsStrongSupport() {
+        XCTAssertEqual(gaps("Я позвал и брата и сестру", score: 0.90), [2])
+        XCTAssertTrue(gaps("Я позвал и брата и сестру", score: 0.89).isEmpty)
+        XCTAssertEqual(gaps("Я позвал и брата и сестру домой", score: 0.62), [3])
+        XCTAssertTrue(gaps("Получился и смех и грех", score: 1).isEmpty)
+        XCTAssertTrue(gaps("Он работал и днём и ночью", score: 1).isEmpty)
+    }
+
+    func testPrepositionalObjectIsNotAnInvertedSubject() {
+        XCTAssertTrue(gaps("Чашка упала и ударилась об пол").isEmpty)
+        XCTAssertTrue(gaps("Чашка упала и ударилась об дверь").isEmpty)
+        XCTAssertEqual(gaps("Чашка упала и началась сильная гроза"), [4])
     }
 
     func testWaitForTheEndingOfAPoliteAlternative() {

@@ -1858,7 +1858,12 @@ Adaptive Dictation (Sources/Sidekey/AdaptiveDictation) suggests Vocab, Replace
   excludes secure fields, terminals, password managers and Whytap's own
   editors. Electron and web apps get their accessibility tree turned on for
   the take and off again.
-  AdaptiveDictationRules turns the last text before submission into candidates and
+  AdaptiveEditDiff groups each change between unchanged words or paste
+  boundaries. Only final comparisons require all optimal alignments to
+  agree on those words. AdaptiveDictationRules skips moves and ambiguous
+  rewrites. Replace evidence is specific to a source and target. Vocab can
+  combine sound-alike variants, while distinctive technical terms without
+  a sound match need the same anchored correction in separate submissions.
   AdaptiveDictationLedger counts them (salted hashes and day numbers in
   sidekey.adaptiveDictation.ledger.v1, 30 days, outside backup and sync).
   Counts that may include drafts are ignored. Declines and saved rules survive.

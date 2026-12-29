@@ -6,8 +6,17 @@ summary: Adaptive Dictation counts edits only when a send gesture and two blank 
 status: observed
 tags: [drop, vocab, filler, replace, privacy]
 canonical_for: [adaptive-dictation]
-verified_at: 2026-12-28
+verified_at: 2026-12-29
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-29 the user chose to learn recurring corrections bounded by unchanged words and skip ambiguous rewrites instead of interpreting sentence structure.
+    confirmed_at: 2026-12-29
+  - type: repository
+    reference: Sources/Sidekey/AdaptiveDictation/AdaptiveEditDiff.swift
+    confirmed_at: 2026-12-29
+  - type: repository
+    reference: Sources/Sidekey/AdaptiveDictation/AdaptiveDictationLedger.swift
+    confirmed_at: 2026-12-29
   - type: user-confirmed
     reference: On 2026-12-28 the user asked for the look of the chip on Edge because the notch is being abandoned, saw the pictures and asked to move the feature to Edge (translated).
     confirmed_at: 2026-12-28
@@ -107,13 +116,27 @@ takes became a Filler suggestion, including common pronouns and negations, and
   not have been read.
 - **Never offered:** Filler for a repeated word; anything from a changed number,
   a changed prefix ("enable", "disable"), a grammar ending or the user's own typo.
-- **Sound.** One script needs a close spelling. Another script heard for a
-  Latin name compares consonants, and as many short words as a Latin
-  abbreviation has letters match it (three spoken letters for LLM). Of several words removed
-  in one place, the ones that sound like the typed text are the error and the
-  rest are cuts.
-- **Short takes.** Up to six words may be corrected as a whole; only
-  sound-alike substitutions count there.
+- **Match corrections between unchanged words.** Compare only the verified
+  pasted span. Its two ends can also bound changes. An expansion at the end
+  stays together, so a single word can become a two-word name. Consider
+  separate edits independently only when the best alignments agree on all
+  unchanged words. Repeated anchors that admit different placements, words
+  moved elsewhere, and short rewrites with multiple changed spans are
+  ambiguous. Check ambiguity only on the final text, since an unfinished
+  edit can still become clear. A large cut (over six words) or a cut alongside
+  a separate insertion gives no Filler evidence.
+- **Count the pair.** Replace needs independent takes with the same normalized
+  source and target. Different source spellings can still support one Vocab
+  hint if they sound like the same term. An anchored single word repeatedly
+  changed to a distinctive technical spelling (a Latin name across scripts,
+  internal capitals, or a known Vocab term) can count even without a sound
+  match. This exception requires the original speech transcript to contain the
+  source and uses the exact pair. A route without Vocab support can still
+  provide evidence for a later route that supports it.
+- **Sound.** Compare spelling, consonants across scripts and spoken letters
+  of abbreviations. A multi-word span can contain a deletion beside a term.
+  Keep only the uniquely closest matching part and ignore the remainder.
+  Up to six words may be corrected as a whole if they sound alike.
 - **Storage:** salted hashes with day numbers and counts in local defaults,
   outside backup and sync. New against Drop learning: hashes of the phrases
   kept in edited takes, up to 10,000 per 15-day period. New key
@@ -165,7 +188,7 @@ long word, so only whole short takes can teach there.
 
 ## Open
 
-- A trial on real edits: no real deletion by the user has been measured yet,
-  because History does not keep them.
+- Measure repeat corrections across independent submissions. Ordinary History
+  entries alone cannot identify what the user edited after pasting.
 - Word segmentation for languages without spaces.
 - An add-by-hand editor for Replace rules; Settings only lists and removes them.

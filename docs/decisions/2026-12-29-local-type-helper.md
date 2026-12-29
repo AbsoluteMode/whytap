@@ -7,9 +7,9 @@ Only the existing Type Helper session can authorize a change.
 ## Data and execution
 
 The optional model runs on Apple Silicon. The app reads the 17 fixed files
-listed in `Sources/WhytapWriting/ModelAssets.swift` from
-`~/Library/Application Support/Sidekey/TypeHelperModels/v1/`. The model
-folder contains data only. Whytap neither downloads these files nor executes
+listed in `Sources/WhytapWriting/ModelAssets.swift` from the
+`Sidekey/TypeHelperModels/v1/` subfolder of the user's Application Support
+directory. The folder contains data only. Whytap neither downloads these files nor executes
 a helper. The weights and dictionaries are separate from the source and
 the app bundle. Keep the existing physical layout scorer and its bundled
 language tables for every keyboard.

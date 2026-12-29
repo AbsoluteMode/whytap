@@ -36,6 +36,97 @@ final class ScreenshotTextCopyTests: XCTestCase {
         XCTAssertNil(board.data(forType: .rtf))
     }
 
+    func testProcessFailureRecoversEditedRetinaCropWithRealWorker() async throws {
+        let board = try board(); defer { board.releaseGlobally() }
+        let (source, _) = try ScreenshotOCRFixture.mixed.screenshot()
+        // The first two fixture lines and our annotation are inside the crop.
+        let crop = CGRect(x: 0, y: 200, width: 620, height: 60)
+        let label = ScreenshotAnnotation(tool: .text, points: [CGPoint(x: 370, y: 219)],
+                                         color: .black, width: 5, text: "EXTRA 902")
+        let result = await ScreenshotTextCopy.perform(source: source, size: ScreenshotOCRFixture.displaySize,
+            annotations: [label], crop: crop, pasteboard: board, recognize: { image in
+                try await ScreenshotTextCopy.recognizeWithRecovery(image, primary: { _ in throw ReadError.unavailable })
+            }, isCurrent: { true })
+        XCTAssertEqual(result, .copied)
+        let text = try XCTUnwrap(board.string(forType: .string))
+        XCTAssertTrue(text.contains("Build 4310"))
+        XCTAssertTrue(text.contains("Сборка 4311"))
+        XCTAssertTrue(text.contains("EXTRA 902"))
+        XCTAssertFalse(text.contains("4312"))
+    }
+
+    func testRecoverySkipsSuccessNoTextAndCancellation() async throws {
+        let image = try fixture()
+        let unexpected: @Sendable (CGImage) async throws -> String = { _ in
+            XCTFail("Unexpected second recognition")
+            return "Unexpected"
+        }
+        for value in ["Ready 123", "", " \n"] {
+            let result = try await ScreenshotTextCopy.recognizeWithRecovery(image, primary: { _ in value },
+                                                                            isolated: unexpected)
+            XCTAssertEqual(result, value)
+        }
+        do {
+            _ = try await ScreenshotTextCopy.recognizeWithRecovery(image, primary: { _ in throw CancellationError() },
+                                                                    isolated: unexpected)
+            XCTFail("Cancellation must propagate")
+        } catch is CancellationError {}
+    }
+
+    func testEscapeDuringEitherAttemptDiscardsLateResult() async throws {
+        let board = try board(); defer { board.releaseGlobally() }
+        let previous = Pasteboard.snapshot(of: board), count = board.changeCount, image = try fixture()
+        for cancelDuringRecovery in [false, true] {
+            let entered = expectation(description: "Request running"), release = DispatchSemaphore(value: 0)
+            let copy = Task {
+                await ScreenshotTextCopy.perform(source: image, size: CGSize(width: 40, height: 20),
+                    annotations: [], crop: CGRect(x: 0, y: 0, width: 40, height: 20), pasteboard: board,
+                    recognize: { crop in
+                        try await ScreenshotTextCopy.recognizeWithRecovery(crop, primary: { _ in
+                            if !cancelDuringRecovery { entered.fulfill(); release.wait() }
+                            throw ReadError.unavailable
+                        }, isolated: { _ in
+                            guard cancelDuringRecovery else { XCTFail("Recovery after Escape"); return "" }
+                            entered.fulfill(); release.wait()
+                            return "Late recovery"
+                        })
+                    }, isCurrent: { true })
+            }
+            await fulfillment(of: [entered], timeout: 2)
+            copy.cancel(); release.signal()
+            let result = await copy.value
+            XCTAssertEqual(result, .discarded)
+            XCTAssertEqual(board.changeCount, count)
+            XCTAssertEqual(Pasteboard.snapshot(of: board), previous)
+        }
+    }
+
+    func testFailedOrEmptyRecoveryLeavesClipboardIntactAndNextCopyCanRecover() async throws {
+        let board = try board(); defer { board.releaseGlobally() }
+        let previous = Pasteboard.snapshot(of: board), count = board.changeCount, image = try fixture()
+        let attempts = OSAllocatedUnfairLock(initialState: 0)
+        for (index, expected) in [ScreenshotTextCopy.Outcome.failed, .empty, .copied].enumerated() {
+            let result = await ScreenshotTextCopy.perform(source: image, size: CGSize(width: 40, height: 20),
+                annotations: [], crop: CGRect(x: 0, y: 0, width: 40, height: 20), pasteboard: board,
+                recognize: { crop in
+                    try await ScreenshotTextCopy.recognizeWithRecovery(crop, primary: { _ in throw ReadError.unavailable },
+                        isolated: { retry in
+                            XCTAssertTrue(retry === crop)
+                            attempts.withLock { $0 += 1 }
+                            if index == 0 { throw ReadError.unavailable }
+                            return index == 1 ? "" : "Recovered"
+                        })
+                }, isCurrent: { true })
+            XCTAssertEqual(result, expected)
+            XCTAssertEqual(attempts.withLock { $0 }, index + 1)
+            if expected != .copied {
+                XCTAssertEqual(board.changeCount, count)
+                XCTAssertEqual(Pasteboard.snapshot(of: board), previous)
+            }
+        }
+        XCTAssertEqual(board.string(forType: .string), "Recovered")
+    }
+
     func testBackToBackCopiesReadDenseRetinaAndSmallMixedCrops() async throws {
         let board = try board(); defer { board.releaseGlobally() }
 

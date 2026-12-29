@@ -102,7 +102,10 @@ placed labels; text outside the crop is excluded. Accurate system recognition
 supports English and Russian and keeps language correction off for numbers and
 codes. Whytap prepares recognition in the background when it opens. If you
 copy text before preparation finishes, the first request can still take
-longer. Progress stays visible and Escape cancels without copying a late result. If no
+longer. If recognition fails, Shot automatically tries once more in a separate
+local process using the same edited selection. If macOS has to prepare the
+model again, the first retry can take tens of seconds.
+Progress stays visible and Escape cancels without copying a late result. If no
 readable text is found or recognition fails, the editor stays open for retry or
 image copy. A clipboard write failure restores the previous readable contents
 while the operation still owns the clipboard; it never restores over a newer

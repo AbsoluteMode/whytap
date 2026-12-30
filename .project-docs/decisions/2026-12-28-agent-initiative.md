@@ -9,6 +9,9 @@ canonical_for: [agent-initiative, agent-app-names, agent-left-window-text, agent
 verified_at: 2026-12-30
 sources:
   - type: user-confirmed
+    reference: On 2026-12-30 the user said that a request to write to someone “when he connects” meant asking that person when.
+    confirmed_at: 2026-12-30
+  - type: user-confirmed
     reference: On 2026-12-30 the user reported that the Agent behaves badly. In the recorded requests it asked for a list it had just read on their screen and answered a search on a named site with questions.
     confirmed_at: 2026-12-30
   - type: user-confirmed
@@ -163,6 +166,22 @@ When the web search does not show listings, prices or a route, the Agent opens
 the site in the user's browser and searches there. A missing preference gets a
 sensible default that the answer names.
 
+## Message someone
+
+The user asked the Agent to write to a person “when he connects”, meaning ask
+him when. The Agent took it as an event to wait for, said that it could not
+and asked what to write. The rules held only one example of a message, and
+that example told it to ask.
+
+“Write to”, “ask” and “tell” someone now mean a message to send. The words
+after the name are its content, and the Agent phrases it. Without other
+content, “when” or “whether” is the question for that person. When the
+content is given and the rest is an event, the Agent sends nothing, says that
+it cannot wait and offers to send now. This matters most with
+[Bypass](2026-12-29-agent-bypass-review.md), where no card stops a wrong
+reading. Asking which reading was meant every time was rejected. The user
+expects the message.
+
 ## Payment and deletion
 
 More initiative needs a firmer stop. `left_click` takes the intents `pay`
@@ -205,5 +224,6 @@ Tests repeat the recorded conversation with simulated windows and a scripted
 model: the front app, the text kept from the first window, an unknown name,
 the return by a spoken name and the absence of window text on disk. Others
 cover spellings, ambiguous names, password managers, payment and deletion
-cards, covered points and redrawn controls. Codex, Dia, a real microphone and
+cards, covered points and redrawn controls. One sends a “when” message once
+after the key is released, with a card and with Bypass. Codex, Dia, a real microphone and
 paid models were not driven. How much a model does on its own depends on it.

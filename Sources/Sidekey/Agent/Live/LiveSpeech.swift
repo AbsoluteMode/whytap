@@ -135,6 +135,7 @@ enum LiveSilence: String, CaseIterable {
     "как назвать выделенную фичу" → answered with a name. "Выделенный текст на экране" with
     that line → aside. "А для кнопки?" with that line → answer just that.
     "Ты здесь?" → reply now. "Напиши другу" → ask what to write if it's unclear.
+    "Напиши другу, когда он придёт" → the message is that question, so nothing is unclear.
     "я хочу взять данные вот из" while held → unfinished. "Я пока думаю вслух" → aside.
     "Открой браузер" → act now. "А сколько это в долларах?" → answer using the conversation.
     Never drop an outstanding task just because the user pauses or adds a filler. After using

@@ -4257,6 +4257,51 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    /// "Write to X when they will join" asks X that question. The words reach
+    /// the person after the key is up, once, with a card or with Bypass.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    func testLiveMessageThatAsksWhenIsSentOnceAfterTheKeyIsReleased() async throws {
+        let tool = AgentSourceCatalog.Tool(id: "chat__send_message", sourceID: "chat", sourceName: "Test Telegram",
+                                           tool: "send_message", signature: "send_message(chat*, text*)", description: "")
+        let payload = #"{"chat":"42","text":"Когда подключишься?"}"#
+        for bypass in [false, true] {
+            var sent = [MCPValue]()
+            var catalog = AgentSourceCatalog(tools: []) { _, _ in throw MCPError.notAllowed }
+            catalog.sends = [.init(tool: tool, pin: "fixture", generation: 9)]
+            catalog.send = { _, args in
+                sent.append(args)
+                return .init(text: "", isError: false, shortened: false)
+            }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let history = ChatStackStore(store: try SQLiteHistoryStore(path: directory.appendingPathComponent("history.sqlite").path))
+            let gesture = LiveGestureFixture()
+            try await withLiveConversation("Напиши Лене в Telegram, когда она подключится", objects: AgentWorkspace(ports: .init()),
+                script: [call("source_send", ["tool": tool.id, "arguments": payload], id: "ask")], input: .releaseAfterPhrase,
+                sources: catalog, bypassMode: bypass, gesture: gesture, history: history) { _, live, controller in
+                let store = controller.responseStore
+                if !bypass {
+                    await waitFor { store.actionablePermission != nil }
+                    let card = try XCTUnwrap(store.actionablePermission)
+                    XCTAssertEqual(AgentReviewSummary(card).delivery?.preview, "Когда подключишься?")
+                    XCTAssertTrue(sent.isEmpty)
+                    XCTAssertFalse(live.held)
+                    store.respond(to: card, allow: true)
+                }
+                await waitFor { live.job == nil && store.streamCompleted }
+                XCTAssertNil(store.pendingPermission)
+                XCTAssertEqual(sent, [try MCPValue.decode(Data(payload.utf8))], "bypass \(bypass)")
+                XCTAssertTrue(store.actionCompleted)
+                XCTAssertEqual(history.rows.map(\.status), [.done], "bypass \(bypass)")
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
+                let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)
+                XCTAssertTrue(body.contains("Когда подключишься?"), "The rule reaches the model with the request")
+                XCTAssertTrue(body.contains("When the content is given and the rest is an event to wait for, send nothing."))
+            }
+        }
+    }
+
     func testLiveSpokenConnectorDecisionBelongsToOneRequestEvenAfterKeyUp() async throws {
         let gesture = LiveGestureFixture()
         let pause = DispatchSemaphore(value: 0)

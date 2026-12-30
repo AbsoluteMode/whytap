@@ -300,6 +300,12 @@ insert text or replace it. Entering text leaves the form open.
 If a placeholder covers the editor, Whytap checks for a single empty
 field under that point. It stops if the target is unclear.
 
+**Message someone in one phrase.** “Ask Lena in Telegram when she will join”
+or “Write to Lena when she will join” sends Lena that question. You don't have
+to dictate the exact text. The Agent can't wait for an event. For “write hi to
+Lena as soon as she is online” it sends nothing and offers to send now. With
+[Bypass mode](#bypass-mode) on, the message goes without a card.
+
 **Confirm by voice.** Ordinary clicks, form entry and local edits proceed
 immediately. With Bypass off, Whytap asks before sending, publishing, paying,
 deleting or making another irreversible change. The **×** above the question

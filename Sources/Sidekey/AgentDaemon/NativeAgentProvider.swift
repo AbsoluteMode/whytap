@@ -543,6 +543,8 @@ final class NativeAgentProvider: CLIProvider {
         }
         var requestedView = false
         var toldReleased = false
+        /// An answer that was ready while the user went on speaking.
+        var heldAnswer: [String: Any]?
         var requestedProposal = false
         var plan = LiveTaskPlan()
         func showFinalPlan(verified: Bool) {
@@ -551,7 +553,7 @@ final class NativeAgentProvider: CLIProvider {
             continuation.yield(.taskSteps(plan.steps))
         }
         let stepLimit = options.liveTurn?.canOperate == true ? 32 : 12
-        for _ in 0..<stepLimit {
+        for step in 0..<stepLimit {
             try Task.checkCancellation()
             if !model.awaitingContinuation, !model.pendingSearch, let live = options.liveTurn {
                 if let words = live.takeAddition() {
@@ -621,6 +623,13 @@ final class NativeAgentProvider: CLIProvider {
                 append([])
                 continue
             }
+            // The new words change nothing, so the user gets the ready answer.
+            // Keep the id of the call that the provider waits for.
+            if var ready = heldAnswer, calls.count == 1, let silent = calls.first, silent.name == LiveSilence.name {
+                if let review = silent.arguments[LiveCardContext.field] { ready[LiveCardContext.field] = review }
+                calls = [.init(id: silent.id, name: NativeAgentFinalAnswer.toolName, arguments: ready)]
+            }
+            let proposed = calls.first?.arguments ?? ["status": "answered", "answer": text, "sources": [], "actions": []]
             let cardReview = options.liveTurn?.typed == false ? cards?.extract(from: &calls) ?? [:] : [:]
             // Opening the automatic view, either directly or through
             // use_computer, is preparation. A proposal cancelled by new
@@ -853,6 +862,10 @@ final class NativeAgentProvider: CLIProvider {
                 // A clarification is a real reply. Only explicit keep_listening
                 // leaves an unfinished thought to join with later speech.
                 let prompt = prompt + (options.liveTurn?.consumed ?? "")
+                // The next request may come without the display. Say where the
+                // facts in this reply came from, never what was on it.
+                let viewNote = work?.offersMacCommands == true && options.liveTurn?.automatic == true
+                    && options.liveTurn?.usingMac == true ? LiveComputerUse.seen : ""
                 // A click is never a delivery receipt. Allow one verification
                 // step even if the model tried to finish immediately.
                 if let work, work.macNeedsObservation {
@@ -887,7 +900,7 @@ final class NativeAgentProvider: CLIProvider {
                     }
                     showFinalPlan(verified: true)
                     options.liveTurn?.reviewCards(cardReview)
-                    try? conversation.append(user: prompt, assistant: "✓", directory: directory)
+                    try? conversation.append(user: prompt + viewNote, assistant: "✓", directory: directory)
                     lock.withLock { sessionID = conversation.id }
                     if work?.hasPreview == true {
                         continuation.yield(.finalAnswer(text: "Shot"))
@@ -899,6 +912,19 @@ final class NativeAgentProvider: CLIProvider {
                     }
                     continuation.yield(.done(sources: []))
                     return
+                }
+                // The user is still speaking. Answer the whole thought once
+                // instead of cutting in with a reply to its first half.
+                // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+                if step + 1 < stepLimit, calls.count < 2, let live = options.liveTurn, try await live.hearOut() {
+                    heldAnswer = proposed
+                    if calls.isEmpty {
+                        // An Anthropic text-only answer has no tool ID.
+                        model.messages.append(["role": "user", "content": "Whytap protocol: " + LiveSilence.notShown])
+                    } else {
+                        append(calls.map { ($0, .init(text: LiveSilence.notShown)) })
+                    }
+                    continue
                 }
                 showFinalPlan(verified: false)
                 // App-owned lines are literal text inside the Markdown answer.
@@ -937,7 +963,7 @@ final class NativeAgentProvider: CLIProvider {
                     // A fresh ID will not match any saved conversation.
                     lock.withLock { sessionID = UUID().uuidString }
                 } else {
-                    try? conversation.append(user: prompt, assistant: historyAnswer, directory: directory)
+                    try? conversation.append(user: prompt + viewNote, assistant: historyAnswer, directory: directory)
                     lock.withLock { sessionID = conversation.id }
                 }
                 continuation.yield(.finalAnswer(text: text))

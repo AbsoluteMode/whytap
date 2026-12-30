@@ -24,6 +24,13 @@ import Foundation
 /// HDMI devices) — then ducking is skipped entirely.
 @MainActor
 final class VolumeDuckController {
+    /// The microphone is taking the user's voice. `listening` stays true while
+    /// the Agent key is held, also when the Agent works or shows a reply.
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    nonisolated static func records(drop: AppPhase, agent: AgentPhase, listening: Bool) -> Bool {
+        drop == .recording || agent == .voiceRecording || listening
+    }
+
     /// Fraction of the original volume to duck down to (e.g. 0.35 = 35%).
     private let duckFactor: Float
     private let fadeDownDuration: TimeInterval

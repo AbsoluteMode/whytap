@@ -5,6 +5,10 @@ import Foundation
 /// new provider, or second copy of the conversation.
 enum LiveComputerUse {
     static let name = "use_computer"
+    /// Follows a saved request that was answered from the display. The words
+    /// tell the next turn to look again instead of asking the user.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static let seen = "\n\n[You saw the user's display for this reply. Without a display image in the current message, call use_computer to see it again.]"
     static let needsAccess = "Computer Use needs Accessibility. Check System Settings → Privacy & Security → Accessibility and exit secure input."
     static var definition: [String: Any] {
         ["name": name, "strict": true,

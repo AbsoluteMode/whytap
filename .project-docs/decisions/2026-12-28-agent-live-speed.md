@@ -35,7 +35,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveSpeedTests.swift
     confirmed_at: 2026-12-28
-related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-initiative.md, 2026-12-29-agent-bypass-review.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-29-no-computer-use-ring.md, 2026-12-30-release-ends-computer-use.md]
+related: [2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-initiative.md, 2026-12-29-agent-bypass-review.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-29-no-computer-use-ring.md, 2026-12-30-release-ends-computer-use.md, 2026-12-30-agent-hears-the-user-out.md]
 ---
 
 # Follow-ups without re-entering Computer Use
@@ -121,8 +121,10 @@ model answered again in other words.
 Mark a request whose words began before the last reply appeared:
 `[Said before your last reply appeared]`. If the reply already covers them,
 the model stays silent and the answer remains. A new question or a change
-is still answered. The mark never enters saved history. Waiting for silence
-before showing a ready answer would slow every reply.
+is still answered. The mark never enters saved history.
+
+Since 2026-12-30 a ready answer [waits for a phrase in progress](2026-12-30-agent-hears-the-user-out.md),
+for up to three seconds. The mark applies to words after that.
 
 ## Cards and the ticker
 

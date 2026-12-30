@@ -6,8 +6,11 @@ summary: The Agent knows the app in front, keeps the text of a window it leaves,
 status: observed
 tags: [agent, speech, computer-use, macos, approvals]
 canonical_for: [agent-initiative, agent-app-names, agent-left-window-text, agent-payment-deletion-review]
-verified_at: 2026-12-28
+verified_at: 2026-12-30
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-30 the user reported that the Agent behaves badly. In the recorded requests it asked for a list it had just read on their screen and answered a search on a named site with questions.
+    confirmed_at: 2026-12-30
   - type: user-confirmed
     reference: On 2026-12-28 the user requested Computer Use in System Settings and continuation through another available interface when the first route fails.
     confirmed_at: 2026-12-28
@@ -44,7 +47,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveInitiativeTests.swift
     confirmed_at: 2026-12-28
-related: [2026-12-28-agent-live-speed.md, 2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-mac-review.md, 2026-12-29-live-computer-feedback.md]
+related: [2026-12-28-agent-live-speed.md, 2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-mac-review.md, 2026-12-29-live-computer-feedback.md, 2026-12-30-release-ends-computer-use.md, 2026-12-30-agent-hears-the-user-out.md]
 ---
 
 # Let the Agent act on a short request
@@ -142,6 +145,23 @@ stays the model's decision. Whytap does not argue with it or retry.
 
 A sentence that asks the Agent to look at the user's screen starts Computer
 Use with the first request. Quoted and negated phrases do not.
+
+## Look again and use the named site
+
+Since [release ends Computer Use](2026-12-30-release-ends-computer-use.md), a
+follow-up in a new hold starts without the display. In the recorded requests
+the Agent then asked the user to send a list that it had just read on their
+screen. A saved request answered from the display now ends with a line that
+says so and names `use_computer`. The line holds nothing from the screen. The
+instructions rule out asking the user to resend what the display showed.
+Attaching the display to every new hold was rejected. It would send
+a picture with requests that do not need one and make them slower.
+
+A request to find something on a named site ended with a question about the
+budget, and a route request with a note that the search confirmed nothing.
+When the web search does not show listings, prices or a route, the Agent opens
+the site in the user's browser and searches there. A missing preference gets a
+sensible default that the answer names.
 
 ## Payment and deletion
 

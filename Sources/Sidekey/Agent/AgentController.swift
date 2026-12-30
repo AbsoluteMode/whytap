@@ -377,6 +377,9 @@ final class AgentController: ObservableObject {
         onGoogleTextSubmit = googleCallbacks.onTextSubmit
         bindHotkeyPreferencesIfSupported()
         if let configurableMonitor = gestureMonitor as? RightCmdGestureMonitor {
+            configurableMonitor.keepsHold = { [weak self] in
+                MainActor.assumeIsolated { self?.liveSession?.keepsHold == true }
+            }
             configurableMonitor.start(
                 onSnapshot: { [weak self] snapshot in
                     self?.snapshotStore.snapshot = snapshot
@@ -1094,7 +1097,8 @@ final class AgentController: ObservableObject {
 
     func displayLiveHold(_ held: Bool) {
         if !held, liveTurn != nil {
-            os_log("live_input_ended task_running=true", log: Self.log, type: .default)
+            os_log("live_input_ended task_running=true by=%{public}@", log: Self.log, type: .default,
+                   liveSession?.inputEnd.rawValue ?? "none")
         }
         islandAgentFlow?.liveHoldChanged(held)
     }

@@ -3590,6 +3590,16 @@ keeps the Orb in its working state beside saved answers and live plans
 until the voice task ends or a decision needs the controls.
 WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
 
+AgentLiveTurn.hearOut holds a ready text answer while a phrase is in
+progress, for at most Ports.hearOut (3 s) per request. NativeAgentProvider
+returns it to the model as not shown, adds the new words and keeps it as
+heldAnswer. A keep_listening reply then shows that answer unchanged.
+AgentLiveSession.keepsHold tells RightCmdGestureStateMachine that words were
+heard or a task runs, so clicks and chords do not cancel the hold.
+VolumeDuckController.records keeps the system volume lowered while the key
+is held. live_input_ended and agent_key_up log what closed the input.
+WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+
 LiveSpeech skips common hesitations and carries short unfinished phrases
 only within the same input, route, share and app. NativeAgentProvider can
 end spoken input with keep_listening before any tool or search. A silent

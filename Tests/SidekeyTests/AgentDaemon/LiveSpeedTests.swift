@@ -493,6 +493,38 @@ final class LiveSpeedTests: XCTestCase {
         XCTAssertEqual(AgentLiveTurn(live, job: try XCTUnwrap(live.job))?.keyLine, LiveSilence.held)
     }
 
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    func testAReadyAnswerWaitsForWordsButNotForNoiseOrALongTalk() async throws {
+        let mic = LiveFixtures()
+        mic.patience = .milliseconds(300)
+        let live = mic.session()
+        defer { live.stop() }
+        mic.next = "Найди велосипед"
+        live.beginHold()
+        await wait { live.phase == .listening }
+        XCTAssertFalse(live.keepsHold, "Nothing was said yet")
+        try await say(mic.next, mic, live)
+        XCTAssertTrue(live.keepsHold)
+        let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+        let silent = try await turn.hearOut()
+        XCTAssertFalse(silent, "A quiet user gets the answer at once")
+        mic.next = "горный"
+        mic.begin()
+        await wait { live.workingWhileListening }
+        let start = ContinuousClock.now
+        let long = try await turn.hearOut()
+        XCTAssertFalse(long, "The limit counts from the first ready answer")
+        XCTAssertLessThan(start.duration(to: .now), .seconds(1))
+        mic.end()
+        await wait { turn.hasAddition }
+        let late = try await turn.hearOut()
+        XCTAssertFalse(late, "One request waits once")
+        XCTAssertEqual(turn.takeAddition(), "горный")
+        live.endHold()
+        XCTAssertFalse(live.keepsHold)
+        XCTAssertEqual(live.inputEnd, .keyUp)
+    }
+
     // MARK: Results
 
     func testACancelledStepIsOpenUntilALaterActionSucceeds() {

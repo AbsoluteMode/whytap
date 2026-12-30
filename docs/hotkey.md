@@ -170,7 +170,9 @@ Modifier glyphs and their VoiceOver pronunciations live on
 Use the voice shortcut to talk to Whytap Agent. In Hold mode, press
 and hold to speak and release to stop listening. In Toggle mode, press
 once to start and again to stop. In both modes a short pause lets the
-Agent answer or act while you keep talking. Speak again to steer the
+Agent answer or act while you keep talking. A ready answer waits up to
+three seconds for you to finish a phrase. After your first words, a click
+or another shortcut does not end the hold. Speak again to steer the
 task. The Orb and transcript stay visible. A new answer replaces the
 previous text. Say “Hide the answer” to dismiss a card. An aside can pass
 without a reply. Stopping input closes the mic and sends any remaining

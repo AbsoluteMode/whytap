@@ -108,6 +108,9 @@ enum LiveSilence: String, CaseIterable {
     static let overlaps = "\n\n[Said before your last reply appeared]"
     static let finished = "The voice key is up. Finish only outstanding work, answer, or ask one short question. If there is nothing left to do, use aside. Never repeat a completed action or call keep_listening with unfinished again."
 
+    /// The result of an answer that arrived while the user was speaking.
+    static let notShown = "Not shown yet. The user went on speaking and their next words follow. Give one complete reply to everything they said. Never repeat a completed action. If this reply already covers the new words, call keep_listening with aside alone and Whytap shows it unchanged."
+
     static let instructions = """
     You are in a live conversation. Respond as soon as you understand the user, even while
     they keep talking. Reply briefly to greetings and presence checks. Answer questions,

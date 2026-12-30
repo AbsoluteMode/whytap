@@ -4984,7 +4984,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Drives `VolumeDuckController.update(recording:)` from recording state.
     /// Both the Drop flow (`$phase == .recording`) and the agent voice flow
-    /// (`$agentPhase == .voiceRecording`) lower the volume. A short trailing
+    /// lower the volume. The Agent listens for as long as its key is held, so
+    /// a reply in between must not bring the sound back. A short trailing
     /// debounce absorbs the rapid toggles a Drop hold-release produces.
     private func installVolumeDuckObserver() {
         let appState = AppState.shared
@@ -4995,15 +4996,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // so no `dropFirst()` is needed.
         let phaseChanges = appState.$phase.map { _ in () }
         let agentPhaseChanges = appState.$agentPhase.map { _ in () }
+        let listeningChanges = appState.$agentLiveListening.map { _ in () }
         phaseChanges
-            .merge(with: agentPhaseChanges)
+            .merge(with: agentPhaseChanges, listeningChanges)
             .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
             .sink { [weak self] in
                 guard let self else { return }
                 let state = AppState.shared
-                let recording = state.phase == .recording
-                    || state.agentPhase == .voiceRecording
-                self.volumeDuckController?.update(recording: recording)
+                self.volumeDuckController?.update(recording: VolumeDuckController.records(
+                    drop: state.phase, agent: state.agentPhase, listening: state.agentLiveListening))
             }
             .store(in: &volumeDuckCancellables)
     }

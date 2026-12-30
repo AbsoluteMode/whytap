@@ -209,8 +209,11 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   give another command, correct the current task or ask about the result.
   The Agent replies in text and keeps the conversation and working object.
 - While the microphone is open, the Orb moves with your voice and the transcript
-  keeps scrolling. Ask “Hello, are you there?” and keep talking. The reply
-  appears beside your words as soon as it arrives.
+  keeps scrolling, and other sound on your Mac stays quiet. The reply appears
+  beside your words. If you are in the middle of a phrase, the Agent lets you
+  finish it, for up to three seconds, and answers everything you said.
+- You can click, scroll or use a shortcut in another app while you talk. The
+  Agent keeps listening until you release the key. **Escape** cancels.
 - Release the key or press again in Toggle. Whytap closes the microphone and
   passes on any remaining words once. The Orb keeps moving while the Agent
   works, even beside an earlier reply or a checklist. You can close an
@@ -238,8 +241,7 @@ want, such as a route to compare, stays beside the new one. If two answers
 are too long to fit, rest the pointer on one to open it. Hover over a completed
 answer and click **×** beside its top corner to close just that card. The other card, microphone and current task
 keep their state. You can also say “Hide the first answer” or “Hide both cards”.
-If you finish a sentence while the answer is already on its way, the Agent
-answers again only if your last words change something. Whytap handles these explicit card
+Whytap handles these explicit card
 requests locally. A corrected answer can replace an earlier one. Closing
 a card leaves its saved answer in local Agent history.
 

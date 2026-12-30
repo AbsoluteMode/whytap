@@ -36,7 +36,13 @@ final class AgentLiveSession: ObservableObject {
         var listening: @MainActor (Bool) -> Void = { AppState.shared.agentLiveListening = $0 }
         /// Silence after which Computer Use ends by itself.
         var computerSilence: Duration = .seconds(60)
+        /// How long a ready answer lets the user finish the phrase they are saying.
+        var hearOut: Duration = .seconds(3)
     }
+
+    /// What closed the voice input. Only this word goes to the local log.
+    enum InputEnd: String { case keyUp = "key_up", muted, dictation, stopped }
+    private(set) var inputEnd = InputEnd.stopped
 
     @Published private(set) var phase: Phase = .off
     @Published private(set) var partial = ""
@@ -75,6 +81,13 @@ final class AgentLiveSession: ObservableObject {
         }
     }
     private var endingHold = false
+    /// Words were recognized since the voice input opened.
+    private var heardWords = false
+    /// A click or a shortcut in another app no longer means that the user
+    /// only wanted the modifier key. Escape still cancels.
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    var keepsHold: Bool { held && (job != nil || heardWords) }
+    private var answerReady: ContinuousClock.Instant?
     private var heldSelection: String?
     var micPaused: Bool { muted || (pushToTalk && !held) }
     var commandSelection: String? { isTypedTurn ? nil : heldSelection }
@@ -265,7 +278,7 @@ final class AgentLiveSession: ObservableObject {
         // Behave like a released key, also for a hands-free conversation.
         pushToTalk = true
         muted = false
-        closeMicrophone()
+        closeMicrophone(.dictation)
         rest()
     }
 
@@ -298,12 +311,14 @@ final class AgentLiveSession: ObservableObject {
         if reviewing && voiceReview == nil { interrupt() }
         pushToTalk = true
         muted = false
+        heardWords = false
         held = true
         if microphoneID == nil { listen() } else { rest() }
     }
 
-    func endHold() {
+    func endHold(_ end: InputEnd = .keyUp) {
         guard active, held else { return }
+        inputEnd = end
         held = false
         endingHold = true
         // Stop hardware now. Consume already queued packets before sealing.
@@ -456,6 +471,10 @@ final class AgentLiveSession: ObservableObject {
                 if !held { partial = "" }
                 take.run { [weak self, weak take] text in
                     guard let self, let take else { return }
+                    if !text.allSatisfy(\.isWhitespace) {
+                        take.hasWords = true
+                        if holds(take.input) { heardWords = true }
+                    }
                     if holds(take.input), current === take || draining.contains(where: { $0 === take }) {
                         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !words.isEmpty {
@@ -528,6 +547,7 @@ final class AgentLiveSession: ObservableObject {
             seal(take)
         }
         take.recognized = text
+        if !text.isEmpty, holds(take.input) { heardWords = true }
         if Self.isStop(text) { stop(reason: .voice); return }
         guard take.share == screen.identity else {
             draining.removeAll { $0 === take }
@@ -638,6 +658,20 @@ final class AgentLiveSession: ObservableObject {
             && !draining.contains { $0.input == input }
     }
 
+    /// The user is in the middle of a phrase or its transcript is on the way.
+    /// A noise opens a take too, but no words follow it.
+    fileprivate var midPhrase: Bool {
+        !draining.isEmpty || current.map { $0.hasWords || $0.began.duration(to: .now) < .seconds(1) } == true
+    }
+
+    /// One wait per request, counted from its first ready answer, so a long
+    /// talk cannot keep the reply away.
+    fileprivate var hearOutDeadline: ContinuousClock.Instant {
+        let ready = answerReady ?? .now
+        answerReady = ready
+        return ready.advanced(by: ports.hearOut)
+    }
+
     fileprivate var jobIsHeld: Bool { holds(jobInput) }
     fileprivate var jobIsReleased: Bool { addition == nil && jobInput.map(settled) == true }
 
@@ -677,6 +711,7 @@ final class AgentLiveSession: ObservableObject {
         requestedApp = snapshot.app
         previous = text
         consumed = ""
+        answerReady = nil
         // A second utterance may already be underway. Leave the first
         // recording phase before the controller checks whether it can run.
         phase = .working
@@ -914,7 +949,7 @@ final class AgentLiveSession: ObservableObject {
     func toggleMute() {
         guard active, !typing else { return }
         if pushToTalk {
-            if held { endHold(); return }
+            if held { endHold(.muted); return }
             pushToTalk = false
             retryRequiresHold = false
             muted = true
@@ -935,7 +970,8 @@ final class AgentLiveSession: ObservableObject {
     }
 
     /// Discard the phrase in progress. Finished ones stay in `draining`.
-    private func closeMicrophone() {
+    private func closeMicrophone(_ end: InputEnd = .stopped) {
+        inputEnd = end
         held = false
         endingHold = false
         screen.clearInput()
@@ -1009,6 +1045,8 @@ private final class LiveTake {
     var stopped = false
     /// The last reply appeared after this phrase had begun.
     var overlapsReply = false
+    let began = ContinuousClock.now
+    var hasWords = false
 
     init(input: UUID, build: @MainActor (LiveUtterance) throws -> AgentRealtimeVoiceSessioning) throws {
         self.input = input
@@ -1145,6 +1183,19 @@ struct AgentLiveTurn: Equatable {
         while current, speaking, !hasAddition {
             try await Task.sleep(for: .milliseconds(18))
         }
+    }
+
+    /// An answer is ready while the user is still saying the next phrase.
+    /// Showing it now would answer half of a request. True when their words
+    /// arrived in time and belong in the same answer.
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    @MainActor func hearOut() async throws -> Bool {
+        guard !typed, current, let deadline = owner?.hearOutDeadline else { return false }
+        while current, owner?.midPhrase == true, !hasAddition, .now < deadline {
+            try await Task.sleep(for: .milliseconds(18))
+        }
+        guard current else { throw CancellationError() }
+        return hasAddition && .now < deadline
     }
 
     @MainActor func beforeEffect(waitForSpeech: Bool) async throws {

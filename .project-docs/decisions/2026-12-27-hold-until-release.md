@@ -50,7 +50,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
     confirmed_at: 2026-12-27
-related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-28-agent-live-speed.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-29-no-computer-use-ring.md, 2026-12-30-release-ends-computer-use.md]
+related: [2026-12-26-agent-live.md, 2026-12-27-dictate-during-reply.md, 2026-12-27-live-computer-use-reliability.md, 2026-12-27-live-mac-review.md, 2026-12-28-agent-live-speed.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-29-no-computer-use-ring.md, 2026-12-30-release-ends-computer-use.md, 2026-12-30-agent-hears-the-user-out.md]
 ---
 
 # Voice input and text replies run together
@@ -70,6 +70,7 @@ even a direct presence check look unanswered.
   Toggle reads the microphone state even during a running action.
 - Give confirmed phrases to the Agent, including an opening greeting.
   Questions, replies, plans and errors can appear while the user speaks.
+  A ready answer first [lets a started phrase finish](2026-12-30-agent-hears-the-user-out.md).
   The model can wait for an incomplete thought or ignore an aside.
   Opening a display for the task counts as preparation. In a reproduced
   failure, new speech interrupted a proposed scroll before it ran. The
@@ -131,7 +132,7 @@ pause only moves the problem and slows every command.
 ## Checks
 
 Tests use a simulated microphone and a stubbed model. The first answer
-arrives during the next phrase. Both the answer and the partial transcript
+arrives during a next phrase that outlasts the wait. Both the answer and the partial transcript
 are visible, the microphone opens once and the answer shortcuts remain
 inactive. Other tests cover an unfinished phrase, an approval, a clarification,
 a correction and release during a model call. Delay a follow-up before

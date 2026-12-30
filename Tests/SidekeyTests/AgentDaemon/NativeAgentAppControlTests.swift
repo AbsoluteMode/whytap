@@ -999,7 +999,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                                       linkMonitor: UsefulLinksHotkeyController.MonitorFactory? = nil,
                                       close: LiveShortcut? = nil, escape: LiveShortcut? = nil,
                                       holdResponse: DispatchSemaphore? = nil, at responseIndex: Int = 0,
-                                      imageSupport: Bool? = nil,
+                                      imageSupport: Bool? = nil, patience: Duration = .seconds(3),
                                       beforeSpeech: (AgentLiveSession) async throws -> Void = { _ in },
                                       check: (LiveFixtures, AgentLiveSession, AgentController) async throws -> Void) async throws {
         struct FrontApp: FocusSnapshotApplicationProviding {
@@ -1068,6 +1068,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         let fixture = LiveFixtures()
         fixture.next = first
         fixture.automatic = automatic
+        fixture.patience = patience
         let live = fixture.session(screen: screen)
         live.install(controller)
         defer { live.stop() }
@@ -1241,14 +1242,87 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    func testLiveCardsDeliverReadyTextDuringTheNextPhraseAndDoNotSwallowAQueuedQuestion() async throws {
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    func testAReadyAnswerWaitsForThePhraseBeingSpokenAndCoversAllOfIt() async throws {
+        for queued in [false, true] {
+            let gate = DispatchSemaphore(value: 0)
+            defer { gate.signal() }
+            try await withLiveConversation("Стайлер.", objects: LiveMacPage().workspace(),
+                script: [final("До какой суммы смотреть?"), final("Вот три стайлера до сорока тысяч.")],
+                input: .hold, holdResponse: gate) { mic, live, controller in
+                let store = controller.responseStore
+                var shown = [String]()
+                let watch = store.$streamingText.sink { shown.append($0) }
+                defer { watch.cancel() }
+                await waitFor { StubURLProtocol.capturedBodies.count == 1 && live.job != nil }
+                let job = try XCTUnwrap(live.job)
+                mic.next = "До сорока тысяч."
+                mic.begin()
+                await waitFor { live.workingWhileListening && mic.turns.last?.onTranscriptUpdate != nil }
+                mic.turns.last?.onTranscriptUpdate?("До сорока")
+                if queued {
+                    mic.end()
+                    await waitFor { AgentLiveTurn(live, job: job)?.hasAddition == true }
+                }
+                gate.signal()
+                if !queued {
+                    try await Task.sleep(for: .milliseconds(250))
+                    XCTAssertEqual(live.job, job, "The answer is ready, but the user is still speaking")
+                    XCTAssertEqual(live.partial, "До сорока")
+                    XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
+                    mic.end()
+                }
+                await waitFor { live.job == nil && live.phase == .listening }
+                XCTAssertEqual(store.streamingText, "Вот три стайлера до сорока тысяч.")
+                XCTAssertFalse(shown.contains { $0.contains("До какой суммы") }, "Nothing cuts in")
+                XCTAssertEqual(store.liveCards.count, 1)
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+                let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+                XCTAssertTrue(body.contains("До какой суммы смотреть?"))
+                XCTAssertTrue(body.contains("Not shown yet."))
+                XCTAssertTrue(body.contains("До сорока тысяч.\\n\\n[Voice key: held]"))
+                XCTAssertTrue(live.held)
+                XCTAssertEqual(mic.micOpens, 1)
+            }
+        }
+    }
+
+    /// The words that arrived with key-up used to end as a silent decision,
+    /// with nothing on screen and nothing in history.
+    func testWordsSpokenOverAReadyAnswerAreNeverDroppedOnRelease() async throws {
+        let gate = DispatchSemaphore(value: 0), gesture = LiveGestureFixture()
+        defer { gate.signal() }
+        let looked = call("whytap", ["operation": "whytap_list_providers", "arguments": [String: Any]()], id: "look")
+        try await withLiveConversation("Стайлер.", objects: LiveMacPage().workspace(),
+            script: [looked, final("Смотрю стайлеры в городе."),
+                     call("keep_listening", ["reason": "aside", "visible_cards": []], id: "same")],
+            input: .hold, gesture: gesture, holdResponse: gate, at: 1) { mic, live, controller in
+            await waitFor { StubURLProtocol.capturedBodies.count == 2 && live.job != nil }
+            mic.next = "Самый обычный."
+            mic.begin()
+            await waitFor { live.workingWhileListening }
+            gate.signal()
+            gesture.up?()
+            await waitFor { !live.active }
+            XCTAssertEqual(controller.responseStore.streamingText, "Смотрю стайлеры в городе.")
+            XCTAssertNil(controller.responseStore.errorMessage, "Work done before is no reason to lose the answer")
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 3)
+            XCTAssertEqual(live.phase, .off)
+        }
+        let saved = try String(contentsOf: XCTUnwrap(conversationFile), encoding: .utf8)
+        XCTAssertTrue(saved.contains("Самый обычный."))
+        XCTAssertTrue(saved.contains("Смотрю стайлеры в городе."))
+        XCTAssertFalse(saved.contains("Not shown yet"))
+    }
+
+    func testLiveCardsDeliverReadyTextDuringALongPhraseAndDoNotSwallowAQueuedQuestion() async throws {
         for queued in [false, true] {
             let gate = DispatchSemaphore(value: 0)
             defer { gate.signal() }
             let page = LiveMacPage()
             try await withLiveConversation("Чему равна сумма?", objects: page.workspace(),
                 script: [final("Семьсот."), final("После комиссии шестьсот.")],
-                input: .hold, holdResponse: gate) { mic, live, controller in
+                input: .hold, holdResponse: gate, patience: .zero) { mic, live, controller in
                 let store = controller.responseStore
                 await waitFor { StubURLProtocol.capturedBodies.count == 1 && live.job != nil }
                 let job = try XCTUnwrap(live.job)
@@ -1302,17 +1376,17 @@ final class NativeAgentAppControlTests: XCTestCase {
             gate.signal()
             await waitFor { StubURLProtocol.capturedBodies.count == 2 && live.job == nil }
             XCTAssertEqual(store.streamingText, "Learn from Edits.")
-            XCTAssertEqual(store.liveCards.map(\.content.chatTitle), ["Как назвать выделенную фичу?"])
+            XCTAssertEqual(store.liveCards.count, 1)
             XCTAssertNil(store.errorMessage)
             mic.next = "А для кнопки?"
             mic.begin()
             mic.end()
             await waitFor { store.streamingText == "Suggestions." && live.job == nil }
             let bodies = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
-            let line = "на экране.\\n\\n[Said before your last reply appeared]\\n\\n[Voice key: held]"
-            XCTAssertTrue(bodies[1].contains(line))
+            XCTAssertTrue(bodies[1].contains("на экране.\\n\\n[Voice key: held]"))
+            XCTAssertTrue(bodies[1].contains("Not shown yet."))
             XCTAssertTrue(bodies[1].contains("Learn from Edits."))
-            XCTAssertFalse(bodies[2].contains("на экране.\\n\\n["), "The mark never enters saved history")
+            XCTAssertFalse(bodies[2].contains("на экране.\\n\\n["), "The key state never enters saved history")
             XCTAssertTrue(bodies[2].contains("А для кнопки?\\n\\n[Voice key: held]"))
         }
     }
@@ -1710,7 +1784,8 @@ final class NativeAgentAppControlTests: XCTestCase {
         defer { gate.signal(); watch.cancel() }
         try await withLiveConversation("Привет, ты тут?", objects: page.workspace(),
             script: [final("Да, я тут."), final("Пять.")], screen: page.display.screen(), automatic: true,
-            input: .hold, gesture: gesture, flow: flow, holdResponse: gate) { mic, live, controller in
+            input: .hold, gesture: gesture, flow: flow, holdResponse: gate,
+            patience: .milliseconds(60)) { mic, live, controller in
             await waitFor { StubURLProtocol.capturedBodies.count == 1 }
             let session = try XCTUnwrap(live.session)
             mic.next = "Сколько будет два плюс три?"
@@ -3125,6 +3200,11 @@ final class NativeAgentAppControlTests: XCTestCase {
             let bodies = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
             XCTAssertEqual(try liveImageCounts(), [1, 1, 0])
             XCTAssertTrue(bodies.last?.contains("Открыл форму.") == true)
+            // The screen closed with the key. The Agent has to know that it
+            // can look again, not ask the user to repeat what was there.
+            let seen = "[You saw the user's display for this reply."
+            XCTAssertEqual(bodies.map { $0.components(separatedBy: seen).count - 1 }, [0, 0, 1])
+            XCTAssertTrue(bodies.last?.contains("Never ask the user to resend") == true)
             gesture.snapshot()
             gesture.tap?()
             await waitFor { controller.isTextComposerOpen }
@@ -3141,6 +3221,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertNotNil(sessions.first.flatMap(UUID.init(uuidString:)))
             let typed = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
             XCTAssertTrue(typed.contains("Форма."))
+            XCTAssertEqual(typed.components(separatedBy: seen).count, 2, "A reply without the display is not marked")
             XCTAssertTrue(typed.contains("\"name\":\"use_computer\""))
             XCTAssertNil(mic.output)
             XCTAssertEqual(page.display.starts, 1)

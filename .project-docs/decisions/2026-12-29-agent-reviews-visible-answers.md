@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveAnswerCardTests.swift
     confirmed_at: 2026-12-29
-related: [2026-12-26-agent-live.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md]
+related: [2026-12-26-agent-live.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-30-edge-stays-beside-answer.md]
 ---
 
 # Which earlier answer stays beside the new one

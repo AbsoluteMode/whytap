@@ -17,7 +17,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/DynamicIsland/EdgeFanPanel.swift
     confirmed_at: 2026-12-29
-related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-30-release-ends-computer-use.md]
+related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-30-release-ends-computer-use.md, 2026-12-30-edge-light-priorities.md]
 ---
 
 # No blue ring for Computer Use

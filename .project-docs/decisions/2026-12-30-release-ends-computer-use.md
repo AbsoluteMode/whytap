@@ -17,7 +17,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveSpeedTests.swift
     confirmed_at: 2026-12-30
-related: [2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-29-no-computer-use-ring.md]
+related: [2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-29-no-computer-use-ring.md, 2026-12-28-agent-initiative.md, 2026-12-30-agent-hears-the-user-out.md, 2026-12-30-edge-light-priorities.md, 2026-12-30-edge-stays-beside-answer.md]
 ---
 
 # Release ends Computer Use

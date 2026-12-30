@@ -275,7 +275,8 @@ asks for access during a request, grant it and try the request again.
 
 **Say it briefly.** You can ask “Check my remaining storage in the drive app”
 using the app's name. The Agent can bring it forward and check its window in
-one step. Simply asking to open an app does not start screen sharing.
+one step. If the app was closed, the Agent waits for its window to open.
+Simply asking to open an app does not start screen sharing.
 If you say “Use Computer Use and open the browser”, Whytap can open
 and check its window locally. A completed checklist row shows the verified
 app, for example **Computer Use · Dia**. Keep holding to say what to do there.

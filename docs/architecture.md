@@ -3680,9 +3680,12 @@ spoken name. Without a match the model gets the names of the open apps.
 
 For a UI task, use_computer accepts an app name or an empty string for the
 current window. NativeAgentProvider routes a named request through mac_open
-and preserves the tool call ID. LiveMacContext awaits the first window
-binding before sending the view. An unavailable foreground target leaves
-the named route open within the same job.
+and preserves the tool call ID. AgentMacAccess.firstWindow waits until the
+opened app has a window on the target display, and only then does the share
+begin. LiveMacContext.awaitsWindow holds back every picture until the first
+request confirms that window again. If it can't, LiveScreenRequest sends the
+words without an image. None of these outcomes ends the job. An unavailable
+foreground target leaves the named route open too.
 
 LiveInitiative holds the instructions about acting on a short request.
 AgentWorkTurn.spokenIn is the app in front when the user spoke. Before

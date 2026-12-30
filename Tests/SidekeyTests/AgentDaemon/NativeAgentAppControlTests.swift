@@ -2531,7 +2531,8 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    private func withDefaultBrowser(activate: Bool = true, name: String = "Chosen Browser",
+    private func withDefaultBrowser(activate: Bool = true, name: String = "Chosen Browser", launched: Int = 1,
+                                    patience: Duration? = nil,
                                     _ check: (LiveMacPage, AgentWorkspace) async throws -> Void) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let contents = root.appendingPathComponent("\(name).app/Contents")
@@ -2546,6 +2547,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         mac.locations.running = { [] }
         mac.locations.browser = { contents.deletingLastPathComponent() }
         mac.locations.browsers = { [contents.deletingLastPathComponent()] }
+        if let patience { mac.windowPatience = patience }
         var launches = 0
         mac.launch = { candidate in
             XCTAssertEqual(candidate.identifier, browser.bundle)
@@ -2554,7 +2556,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             return browser
         }
         try await check(page, AgentWorkspace(ports: .init(mac: mac)))
-        XCTAssertEqual(launches, 1)
+        XCTAssertEqual(launches, launched)
     }
 
     func testLiveComputerLaunchChecksTheWindowAndJoinsTheNextPhraseWithoutRouting() async throws {
@@ -2579,7 +2581,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
                 let share = try XCTUnwrap(live.screen.computer)
                 XCTAssertTrue(live.held)
-                XCTAssertNil(share.initialApp)
+                XCTAssertFalse(share.awaitsWindow)
                 XCTAssertNil(controller.responseStore.errorMessage)
                 mic.next = "Что видишь?"
                 mic.begin()
@@ -4767,24 +4769,131 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     func testLiveNamedAppCannotExposeAnotherWindowDuringActivation() async throws {
+        // On another display nothing is shared. After a switch the share is
+        // open, but its picture stays here. Neither ends the task.
         for switched in [false, true] {
-            try await withDefaultBrowser { page, workspace in
+            try await withDefaultBrowser(patience: .milliseconds(60)) { page, workspace in
                 var mac = try XCTUnwrap(workspace.ports.mac)
                 if !switched {
                     mac.bindPointer = { _, _ in throw AgentWorkError.issue("wrong_display", "Another display") }
                 }
                 try await withLiveConversation("Check the page in my browser", objects: AgentWorkspace(ports: .init(mac: mac)),
-                    script: [call("use_computer", ["app": "browser"], id: "view"), final("Unexpected.")],
+                    script: [call("use_computer", ["app": "browser"], id: "view"), final("Bring the browser back.")],
                     screen: page.display.screen(), automatic: true) { _, live, controller in
-                    await waitFor { page.display.sink != nil }
-                    if switched { page.front = MacEffectRecorder.notes }
-                    try await page.display.send(page.display.frame(0.4))
-                    await waitFor { live.job == nil && controller.responseStore.status == .failed }
-                    XCTAssertEqual(try liveImageCounts(), [0])
+                    if switched {
+                        await waitFor { page.display.sink != nil }
+                        page.front = MacEffectRecorder.notes
+                        try await page.display.send(page.display.frame(0.4))
+                    }
+                    await waitFor { live.job == nil && controller.responseStore.streamingText == "Bring the browser back." }
+                    XCTAssertEqual(page.display.starts, switched ? 1 : 0)
+                    XCTAssertEqual(try liveImageCounts(), [0, 0])
+                    let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+                    XCTAssertTrue(body.contains(switched ? "No picture is attached" : "on another display"))
+                    XCTAssertNil(controller.responseStore.errorMessage)
                     XCTAssertFalse(controller.responseStore.actionCompleted)
                     XCTAssertNil(live.screen.identity)
                     XCTAssertTrue(page.pointers.isEmpty)
                 }
+            }
+        }
+    }
+
+    func testLiveNamedAppComesBackAfterTheUserSwitchedAway() async throws {
+        try await withDefaultBrowser(launched: 2) { page, workspace in
+            let view = { (id: String) in self.call("use_computer", ["app": "browser"], id: id) }
+            try await withLiveConversation("Check the page in my browser", objects: workspace,
+                script: [view("first"), call("capture_screen", [:], id: "around"), view("again"), final("Found it.")],
+                screen: page.display.screen(), automatic: true) { _, live, controller in
+                await waitFor { page.display.sink != nil }
+                page.front = MacEffectRecorder.notes
+                try await page.display.send(page.display.frame(0.4))
+                await waitFor { live.job == nil && controller.responseStore.streamingText == "Found it." }
+                XCTAssertEqual(try liveImageCounts(), [0, 0, 0, 1], "A capture is no way around the check")
+                XCTAssertEqual(page.display.starts, 1)
+                XCTAssertNil(controller.responseStore.errorMessage)
+            }
+        }
+    }
+
+    /// Mail was closed. macOS put it in front half a second before its
+    /// window, and one look at that moment ended the whole request.
+    func testLiveNamedAppIsSeenOnceItsFirstWindowOpens() async throws {
+        try await withDefaultBrowser { page, workspace in
+            page.emptyLooks = 3
+            try await withLiveConversation("Find the letter in my browser", objects: workspace,
+                script: [call("use_computer", ["app": "browser"], id: "view"), final("Found the letter.")],
+                screen: page.display.screen(), automatic: true) { _, live, controller in
+                await waitFor { page.looks == 1 }
+                XCTAssertNil(page.display.sink, "The display stays private until the window exists")
+                await waitFor { page.display.sink != nil }
+                XCTAssertEqual(page.looks, 4)
+                // A busy app can also miss the last check before the request.
+                page.emptyLooks = 2
+                try await page.display.send(page.display.frame(0.4))
+                await waitFor { live.job == nil && controller.responseStore.streamingText == "Found the letter." }
+                XCTAssertEqual(page.emptyLooks, 0)
+                XCTAssertEqual(try liveImageCounts(), [0, 1])
+                XCTAssertNil(controller.responseStore.errorMessage)
+            }
+        }
+    }
+
+    func testLiveNamedAppWithoutAWindowLeavesTheTaskOpen() async throws {
+        try await withDefaultBrowser(patience: .milliseconds(120)) { page, workspace in
+            page.emptyLooks = .max
+            try await withLiveConversation("Find the letter in my browser", objects: workspace,
+                script: [call("use_computer", ["app": "browser"], id: "view"), final("It is still starting.")],
+                screen: page.display.screen(), automatic: true) { _, live, controller in
+                await waitFor { live.job == nil && controller.responseStore.streamingText == "It is still starting." }
+                XCTAssertGreaterThan(page.looks, 1)
+                XCTAssertNil(page.display.sink)
+                XCTAssertEqual(try liveImageCounts(), [0, 0])
+                let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+                XCTAssertTrue(body.contains("has not shown a window yet"))
+                XCTAssertNil(controller.responseStore.errorMessage)
+                XCTAssertFalse(controller.responseStore.actionCompleted)
+            }
+        }
+    }
+
+    func testLiveComputerLaunchWaitsForTheFirstWindow() async throws {
+        for opens in [true, false] {
+            try await withDefaultBrowser(patience: opens ? nil : .milliseconds(120)) { page, workspace in
+                page.emptyLooks = opens ? 3 : .max
+                try await withLiveConversation("Включи Computer Use и открой браузер", objects: workspace,
+                    script: [final("Unexpected")], screen: page.display.screen(), automatic: true) { _, live, controller in
+                    let store = controller.responseStore
+                    if opens {
+                        await waitFor { page.display.sink != nil }
+                        XCTAssertEqual(page.emptyLooks, 0)
+                        try await page.display.send(page.display.frame(0.4))
+                        await waitFor { live.job == nil && store.actionCompleted }
+                    } else {
+                        await waitFor { live.job == nil && !store.streamingText.isEmpty }
+                        XCTAssertTrue(store.streamingText.contains("окна ещё нет"))
+                        XCTAssertNil(page.display.sink)
+                    }
+                    XCTAssertNil(store.errorMessage)
+                    XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+                }
+            }
+        }
+    }
+
+    func testLiveSwitchToAStartingAppWaitsBeforeTheNextPicture() async throws {
+        try await withDefaultBrowser { page, workspace in
+            try await withLiveConversation("Find the letter in my browser", objects: workspace,
+                script: [app("whytap_mac_open", ["name": "browser"], id: "open"), final("Found the letter.")],
+                screen: page.display.screen(), usingMac: true, beforeSpeech: { live in
+                    try await page.open(live)
+                    page.emptyLooks = 4
+                }) { _, live, controller in
+                await waitFor { live.job == nil && controller.responseStore.streamingText == "Found the letter." }
+                // The first request spends one look on the app already in front.
+                XCTAssertEqual(page.emptyLooks, 0)
+                XCTAssertGreaterThan(page.looks, 4)
+                XCTAssertNil(controller.responseStore.errorMessage)
             }
         }
     }

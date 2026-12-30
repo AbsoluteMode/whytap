@@ -32,6 +32,9 @@ final class LiveMacPage {
     var permission = true
     var legacyReads = 0
     var loadingReads = Set<Int>()
+    /// A starting app is in front, but has no window for this many looks.
+    var emptyLooks = 0
+    var looks = 0
 
     init() {
         display.route = .init(model: "vendor/agent-model")
@@ -54,7 +57,7 @@ final class LiveMacPage {
             XCTAssertEqual(id, self.display.display)
             return self.bounds
         }
-        access.bindPointer = { [self] app, bounds in await binding(app, bounds) }
+        access.bindPointer = { [self] app, bounds in try await binding(app, bounds) }
         access.inspect = { [self] app, _, _ in await legacy(app) }
         access.inspectLive = { [self] app, _, text, bounds in try await read(app, text, bounds) }
         return AgentWorkspace(ports: .init(mac: access))
@@ -113,7 +116,12 @@ final class LiveMacPage {
         return .init(role: "AXTextArea", label: fieldName, draft: field)
     }
 
-    private func binding(_ app: AgentMacAccess.App, _ rect: CGRect) -> AgentMacAccess.Window {
+    private func binding(_ app: AgentMacAccess.App, _ rect: CGRect) throws -> AgentMacAccess.Window {
+        looks += 1
+        if emptyLooks > 0 {
+            emptyLooks -= 1
+            throw AgentWorkError.issue("no_window", "No focused window.")
+        }
         let focus = BoundField(activeField)
         let caret = activeField.isEmpty ? nil : LiveMacIntent.Target(role: "AXTextField", label: fieldName, draft: field)
         let view = LiveMacView(bounds: rect, id: "first", target: pointerReview, caret: caret, focusField: { [self] point in

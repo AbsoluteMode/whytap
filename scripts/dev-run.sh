@@ -214,6 +214,9 @@ if [ -d "${USEFUL_LINK_ICONS_DIR}" ]; then
     cp -R "${USEFUL_LINK_ICONS_DIR}" "${APP_BUNDLE}/Contents/Resources/UsefulLinkIcons"
 fi
 
+# Settings loads the original vector artwork for each appearance.
+cp -R "${PROJECT_DIR}/Resources/SettingsIcons" "${APP_BUNDLE}/Contents/Resources/"
+
 # Language picker flag PNGs. Loaded by the Dynamic Island language picker
 # from Bundle.main/LanguageFlags so custom matte flags replace emoji glyphs
 # in dev the same way they do in production builds.

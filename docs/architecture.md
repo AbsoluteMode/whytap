@@ -2801,8 +2801,13 @@ leaving the panel or resigning key releases capture. Help, the Edge
 labels and application controls read the same named tool map.
 
 Settings follows macOS light/dark appearance while open. MacSettingsTheme owns
-dynamic SwiftUI/AppKit colors; the shell uses inset groups and text-only sidebar
-rows with a 140 ms background hover fade (immediate with Reduce Motion).
+dynamic SwiftUI/AppKit colors. Sidebar rows have a 140 ms background hover
+fade (immediate with Reduce Motion). SettingsPage.settingsIcon distinguishes
+the sixteen Overview actions and keeps the same artwork in search results,
+Shortcuts and feature headers. SettingsIconView selects a PDF from
+SettingsIcons/Light or SettingsIcons/Dark using the SwiftUI color scheme.
+SettingsIcon caches each image by file URL. Sidebar and footer icons follow
+their label tint. See docs/decisions/2026-12-29-settings-icons.md.
 MacSwitch adapts the supplied glass switch in SwiftUI with click/drag,
 keyboard and native Toggle accessibility, respecting Reduce Motion/Transparency.
 The island keeps its compact blue switch.

@@ -33,6 +33,8 @@ enum MacSettingsTheme {
     static let bgContent = adaptive("content", light: 0xFCFCFD, dark: 0x202124)
     static let bgCard = adaptive("card", light: 0xF5F6F8, dark: 0x282A2F)
     static let bgSidebar = adaptive("sidebar", light: 0xEFF0F3, dark: 0x23262B)
+    static let sidebarSelection = adaptive("sidebarSelection", light: 0xD8DFEC, dark: 0x2D3B50)
+    static let sidebarSelectionText = adaptive("sidebarSelectionText", light: 0x0051AD, dark: 0x7FBFFF)
     static let bgTitlebar = adaptive("titlebar", light: 0xF2F2F7, dark: 0x242426)
 
     // text

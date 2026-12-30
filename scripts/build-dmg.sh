@@ -871,6 +871,9 @@ if [ -d "${USEFUL_LINK_ICONS_DIR}" ]; then
     cp -R "${USEFUL_LINK_ICONS_DIR}" "${APP_BUNDLE}/Contents/Resources/UsefulLinkIcons"
 fi
 
+# Keep both appearances of the Settings artwork in the signed app.
+cp -R "${PROJECT_DIR}/Resources/SettingsIcons" "${APP_BUNDLE}/Contents/Resources/"
+
 # Language picker flag PNGs. Mirror dev-run.sh so production DMGs carry
 # the same matte flag assets used by the Dynamic Island language picker.
 LANGUAGE_FLAGS_DIR="${PROJECT_DIR}/Resources/LanguageFlags"

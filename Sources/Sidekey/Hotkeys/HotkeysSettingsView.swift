@@ -110,7 +110,7 @@ struct HotkeysSettingsView: View {
     private var everyday: some View {
         MacCard {
             HotkeySettingRow(
-                iconName: "mic",
+                icon: .feature(.drop),
                 title: "Dictate",
                 detail: Self.dropDetail(for: displayedDropGesture, shortcut: draft.dropVoiceShortcut),
                 gesture: displayedDropGesture,
@@ -127,7 +127,7 @@ struct HotkeysSettingsView: View {
             )
             MacRowSeparator()
             HotkeySettingRow(
-                iconName: "record.circle",
+                icon: .feature(.meetings),
                 title: "Start or stop notes",
                 detail: Self.rowDetail(
                     base: "Press again to stop recording.",
@@ -157,7 +157,7 @@ struct HotkeysSettingsView: View {
                 let target = RecordingTarget.confirmation(action)
                 if action != .accept { MacRowSeparator() }
                 HotkeySettingRow(
-                    iconName: action.icon, title: action.title,
+                    icon: .symbol(action.icon), title: action.title,
                     detail: recordingTarget == target ? "Use ⌘, ⌥ or ⌃ with another key. Escape cancels." : action.detail,
                     gesture: .tap, allowsGestureSwitch: false,
                     shortcutContents: shortcutContents(for: target, fallback: draft.confirmations[action].contents),
@@ -171,7 +171,7 @@ struct HotkeysSettingsView: View {
     private var voice: some View {
         MacCard {
             HotkeySettingRow(
-                iconName: "sparkles",
+                icon: .feature(.agent),
                 title: "Type a question",
                 detail: Self.rowDetail(
                     base: "Tap opens the text input panel.",
@@ -190,7 +190,7 @@ struct HotkeysSettingsView: View {
             )
             MacRowSeparator()
             HotkeySettingRow(
-                iconName: "waveform",
+                icon: .feature(.agent),
                 title: "Speak to Whytap",
                 detail: Self.rowDetail(
                     base: voiceDetail(for: draft.agentVoiceGesture),
@@ -210,7 +210,7 @@ struct HotkeysSettingsView: View {
             )
             MacRowSeparator()
             HotkeySettingRow(
-                iconName: "magnifyingglass",
+                icon: .feature(.googleSearch),
                 title: "Type a search",
                 detail: Self.rowDetail(
                     base: "Tap opens a Google search box.",
@@ -229,7 +229,7 @@ struct HotkeysSettingsView: View {
             )
             MacRowSeparator()
             HotkeySettingRow(
-                iconName: "magnifyingglass",
+                icon: .feature(.googleSearch),
                 title: "Say a search",
                 detail: Self.rowDetail(
                     base: voiceDetail(for: draft.googleSearchVoiceGesture),
@@ -253,7 +253,7 @@ struct HotkeysSettingsView: View {
     private var answers: some View {
         MacCard {
             HotkeySettingRow(
-                iconName: "xmark.circle",
+                icon: .symbol("xmark.circle"),
                 title: "Close answer",
                 detail: Self.rowDetail(
                     base: "Close the Agent response window.",
@@ -272,7 +272,7 @@ struct HotkeysSettingsView: View {
             )
             MacRowSeparator()
             HotkeySettingRow(
-                iconName: "link",
+                icon: .symbol("link"),
                 title: "Paste selected link",
                 detail: Self.rowDetail(
                     base: "Paste the selected link URL into the focused app.",
@@ -291,7 +291,7 @@ struct HotkeysSettingsView: View {
             )
             MacRowSeparator()
             HotkeySettingRow(
-                iconName: "arrow.up.right.square",
+                icon: .symbol("arrow.up.right.square"),
                 title: "Open selected link",
                 detail: Self.rowDetail(
                     base: "Open the selected link in the default browser.",
@@ -310,7 +310,7 @@ struct HotkeysSettingsView: View {
             )
             MacRowSeparator()
             HotkeySettingRow(
-                iconName: "arrow.down",
+                icon: .symbol("arrow.down"),
                 title: "Next link",
                 detail: Self.rowDetail(
                     base: "Move the Agent useful-links selection to the next link.",
@@ -329,7 +329,7 @@ struct HotkeysSettingsView: View {
             )
             MacRowSeparator()
             HotkeySettingRow(
-                iconName: "arrow.up",
+                icon: .symbol("arrow.up"),
                 title: "Previous link",
                 detail: Self.rowDetail(
                     base: "Move the Agent useful-links selection to the previous link.",
@@ -385,7 +385,7 @@ struct HotkeysSettingsView: View {
         let shortcut = draft.openEdgeShortcut
         let detail = "Search your tools. Press again to close Edge."
         return HotkeySettingRow(
-            iconName: "sidebar.right",
+            icon: .feature(.hover),
             title: "Open Edge",
             detail: shortcut.map { Self.rowDetail(base: detail, for: $0) } ?? detail,
             gesture: .tap,
@@ -422,7 +422,7 @@ struct HotkeysSettingsView: View {
         let info = HoverToolRegistry.info(for: tool)
         let shortcut = draft.toolShortcuts[tool]
         return HotkeySettingRow(
-            iconName: info.sfSymbol,
+            icon: .tool(tool),
             title: tool == .meetingRecord ? "Record (additional shortcut)" : info.title,
             detail: tool.isComingSoon
                 ? "\(CalendarAvailability.badge): \(CalendarAvailability.message) A shortcut saved here stays inactive."
@@ -742,7 +742,13 @@ struct HotkeysSettingsView: View {
 
 @MainActor
 struct HotkeySettingRow: View {
-    let iconName: String
+    enum Icon {
+        case feature(AppFeature)
+        case tool(HoverTool)
+        case symbol(String)
+    }
+
+    let icon: Icon
     let title: String
     let detail: String
     let gesture: HotkeyGesture
@@ -763,10 +769,20 @@ struct HotkeySettingRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: iconName)
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(MacSettingsTheme.text2)
-                .frame(width: 24)
+            Group {
+                switch icon {
+                case .feature(let feature):
+                    FeatureIcon(feature: feature, size: .row)
+                case .tool(let tool):
+                    SettingsIconView.tool(tool)
+                        .foregroundStyle(MacSettingsTheme.text2)
+                case .symbol(let iconName):
+                    Image(systemName: iconName)
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(MacSettingsTheme.text2)
+                }
+            }
+            .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)

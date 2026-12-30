@@ -859,10 +859,16 @@ feature expenses without a permanent model-level grid or scattered period contro
 
 - One existing bgCard surface, 14 pt corners, shared underlined tabs and quiet
   separators. No extra metric cards, chart, entrance or number animation.
-- Period choices are Today, Last 7 days, This month and inclusive Custom dates.
-  Each entry into Costs starts at This month. Local-calendar date labels stay
-  beside the table header. Invalid dates, loading,
-  empty history and a recoverable storage error have explicit states.
+- Period choices are Today, Yesterday, Last 7 days, This month, Last month and
+  inclusive Custom dates. Each visit starts at This month with all providers.
+  When several providers appear, a second menu filters the table locally.
+  It stays available across periods while a filter is active. A period with
+  calls only from other providers offers Show all providers. On narrow panes
+  the menus stack. The date label shows a single date for a one-day period.
+  Total shows the number of tracked calls. Feature rows show call and
+  model counts. Each model lists its own call count.
+  Invalid dates, loading, empty history and a recoverable storage error
+  have explicit states.
 - System typography: 15 pt heading, 13 pt feature/value rows, 11.5 pt secondary
   labels. Aligned numeric columns use monospaced digits; colors reuse adaptive
   MacSettingsTheme tokens. Estimates and incomplete totals use visible secondary
@@ -902,9 +908,9 @@ feature expenses without a permanent model-level grid or scattered period contro
   with dollars or inferred from a plan.
 
 Update 2026-10-21: one feature table remains the cost surface. Soniox exact
-request prices replace estimates when available; API delay/failure retains ≈
-values. ElevenLabs uses recorded minutes and cached model credit/minute rates;
-the separate workspace usage block is removed to follow the user's chosen
+request prices replace estimates when available. API delays and failures
+retain estimates. ElevenLabs uses recorded minutes and cached model credit/minute rates.
+The separate workspace usage block is removed to follow the user's chosen
 calculation policy. Rates are learned from credit/minute statistics, retained
 across outages and never converted from USD. A new model without a rate stays
 unavailable. Price checking leaves history visible, shows a small header spinner

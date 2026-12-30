@@ -2299,12 +2299,21 @@ read-only `shared`; set_model stays per feature. WHY:
 Costs: the local ai-usage.sqlite journal records only feature/provider/model,
 request ID, time, duration, currency and expense metadata from actual runtime
 calls. Historical routes are captured before sending; switching models does not
-rewrite past usage. The total leads the table. Only used feature groups appear for the
-selected local-date period; hover anywhere on a row, a click or keyboard focus
-reveals its models. One Price column
-retains explicit USD and ElevenLabs credit units, both when mixed. Each visit
-starts at This month; matching neutral From/To controls open a dismissing native
-calendar. No permanent bottom explanation or sticky text-segment highlight.
+rewrite past usage. Each visit starts at This month with all providers.
+Today, Yesterday, Last 7 days, This month, Last month and Custom dates use
+local calendar boundaries, including the entire last day. A change of day
+or time zone refreshes the interval. From/To open a dismissing calendar.
+The provider filter operates on the loaded journal by AIProviderKind and
+persists across period changes. Its selection, including an empty result,
+applies to the total, feature rows, model details and call counts together.
+OpenAI-compatible servers share a filter but keep separate model groups per account.
+Historical Drop Smart decision calls belong to Drop Smart and both retired
+meeting routes belong to Meetings. Agent includes voice and model calls.
+Hovering a row, clicking or focusing it reveals its models. One Price column
+retains explicit USD and ElevenLabs credit units, both when mixed.
+Refreshing the same period keeps the table visible. A new interval cancels
+the previous task. The journal only receives changed prices and a failed
+price update leaves the local history visible with a retry message.
 For LLM Chat Completions, group confirmed Standard and Priority responses
 separately under each feature. OpenRouter reports the inclusive cost. OpenAI
 text estimates use the returned tier, model, input and output usage and cache
@@ -2312,19 +2321,22 @@ details. The same rate table supplies the supported Priority model IDs.
 WHY: docs/decisions/2026-12-24-llm-tier-costs.md
 Direct Anthropic text/Agent calls
 estimate USD from response usage tokens with published per-model rates
-(AnthropicUsagePrices, marked ≈); unknown models, fast mode or missing usage stay
+(AnthropicUsagePrices, marked Estimated). Unknown models, fast mode or missing usage stay
 unavailable. WHY: .project-docs/decisions/2026-10-27-anthropic-token-costs.md
 Soniox reads exact request cost_usd from
-usage logs by random client reference and historical model; missing/delayed API
-prices retain public hourly estimates marked ≈. New meeting checkpoints retain
+usage logs by random client reference and historical model. Legacy jobs can
+match by provider UUID and model without a client reference. Missing or delayed
+API prices retain public hourly estimates marked Estimated. New meeting checkpoints retain
 the same reference across retries. Exact prices upgrade estimated journal rows
 once, never duplicate or downgrade reported costs. ElevenLabs feature estimates
-use recorded audio minutes times a cached STT model credit/minute rate, marked ≈.
+use recorded audio minutes times a cached STT model credit/minute rate, marked Estimated.
 Only model rates/update time are cached; rate refresh failures retain usable
 rates. First-use models without a rate stay unavailable. Recording never makes
 a billing read. No workspace Reported usage block, balance deltas, account-total
-allocation or USD-to-credit conversion. Missing prices are never zero; partial
-totals show +. OpenCode's computed step prices remain estimates.
+allocation or USD-to-credit conversion. Missing prices are excluded with a
+count of unpriced calls per unit. This includes historical zero estimates
+for Soniox or OpenAI speech without a measured duration. A reported zero
+remains valid. OpenCode's computed step prices remain estimates.
 Tracking starts with this update; synthetic model checks are excluded. WHY:
 .project-docs/decisions/2026-10-20-feature-costs.md
 

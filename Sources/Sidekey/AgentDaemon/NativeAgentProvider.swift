@@ -725,6 +725,7 @@ final class NativeAgentProvider: CLIProvider {
                     case .error(_, let message, _), .finalAnswer(let message):
                         saveReply(request, message)
                     case .actionCompleted:
+                        showFinalPlan(verified: true)
                         saveReply(request, "Connector action completed. Do not repeat it.")
                     default: break
                     }
@@ -876,12 +877,14 @@ final class NativeAgentProvider: CLIProvider {
                 // Only a verified operation can end silently. Keep all actual
                 // results (including sources and app change descriptions).
                 let acknowledgement = final.status == .answered && receipt.confirmed
-                    && calls.count == 1 && final.actions.items.isEmpty && final.insert == nil
+                    && calls.count <= 1 && final.actions.items.isEmpty && final.insert == nil
                     && changes.isEmpty && model.searchSources.isEmpty
                     && ["готово", "готово.", "готово!", "done", "done.", "done!", "✓", "✔", "✅"].contains(final.answer.lowercased())
                 if final.status == .done || acknowledgement {
-                    memo.unconfirmed = calls.count != 1 || !receipt.confirmed
-                    guard calls.count == 1, receipt.confirmed else {
+                    // Direct Anthropic can finish with plain end_turn text and no
+                    // tool call. A structured done still requires one final call.
+                    guard receipt.confirmed, calls.count == 1 || acknowledgement else {
+                        memo.unconfirmed = true
                         continuation.yield(receipt.issue.event)
                         return
                     }

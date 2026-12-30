@@ -10,6 +10,7 @@ struct EdgeFanStatus: Equatable {
     var drawerActivity: VoiceOrbMode? = nil
     /// The Agent has a task and the voice key is up. It needs no ring.
     var agentWorking = false
+    var computerUse = false
     var composing = false
     var closesAnswer = false
     var showsAnswerEscape = false
@@ -32,7 +33,9 @@ struct EdgeFanStatus: Equatable {
     // WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
     // A question needs the user before the Agent's work can go on.
     private var task: EdgeLightState? {
-        hasRequest ? .waiting : agentWorking && voice == nil ? .working : nil
+        if hasRequest { return .waiting }
+        guard agentWorking, voice == nil else { return nil }
+        return computerUse ? .computerUse : .working
     }
 
     /// A meeting never leaves the light. Whatever else is going on takes
@@ -58,7 +61,7 @@ struct EdgeFanStatus: Equatable {
     var unfoldsOrb: Bool { voice?.isActive ?? agentWorking }
 
     var restingLabel: String {
-        ["Open Settings", recording ? "meeting recording" : nil, agentWorking ? "Agent working" : nil]
+        ["Open Settings", recording ? "meeting recording" : nil, agentWorking ? (computerUse ? "Computer Use" : "Agent working") : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -71,7 +74,11 @@ struct EdgeFanStatus: Equatable {
     }
 }
 
-enum EdgeLightState: Equatable { case idle, waiting, working, recording, paused }
+enum EdgeLightState: Equatable {
+    case idle, waiting, working, computerUse, recording, paused
+
+    var travels: Bool { self == .working || self == .computerUse }
+}
 
 @MainActor
 final class EdgeFanModel: ObservableObject {
@@ -1354,7 +1361,7 @@ private struct EdgeLightStroke: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if state == .working && !reduceMotion {
+        if state.travels && !reduceMotion {
             TimelineView(.animation(minimumInterval: 1 / 30)) { context in
                 let time = context.date.timeIntervalSinceReferenceDate
                 stroke(shift: time.truncatingRemainder(dividingBy: Self.period) / Self.period)
@@ -1369,19 +1376,23 @@ private struct EdgeLightStroke: View {
         case .idle: [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
         case .waiting: [Color(red: 0.45, green: 0.86, blue: 1), .white, Color(red: 0.69, green: 0.55, blue: 1)]
         case .working:
-            // Two rounds of the Agent orb's palette, so a full shift is seamless.
-            [Color(red: 0.55, green: 0.36, blue: 1), Color(red: 0.97, green: 0.60, blue: 0.85),
-             Color(red: 0.55, green: 0.36, blue: 1), Color(red: 0.97, green: 0.60, blue: 0.85),
-             Color(red: 0.55, green: 0.36, blue: 1)]
+            travelingColors(Color(red: 0.55, green: 0.36, blue: 1), Color(red: 0.97, green: 0.60, blue: 0.85))
+        case .computerUse:
+            travelingColors(Color(red: 0.08, green: 0.36, blue: 1), Color(red: 0.29, green: 0.81, blue: 1))
         case .recording: [Color(red: 1, green: 0.39, blue: 0.32), .red, Color(red: 1, green: 0.25, blue: 0.36)]
         case .paused: [.orange, .yellow, .orange]
         }
     }
 
+    private func travelingColors(_ first: Color, _ second: Color) -> [Color] {
+        // Two rounds keep a full shift seamless.
+        [first, second, first, second, first]
+    }
+
     private func stroke(shift: Double) -> some View {
         // Each light runs its whole gradient inside its own part.
-        let from = start + (end - start) * (state == .working ? shift - 1 : 0)
-        let to = start + (end - start) * (state == .working ? shift + 1 : 1)
+        let from = start + (end - start) * (state.travels ? shift - 1 : 0)
+        let to = start + (end - start) * (state.travels ? shift + 1 : 1)
         return Capsule(style: .circular)
             .strokeBorder(LinearGradient(
                 colors: colors,

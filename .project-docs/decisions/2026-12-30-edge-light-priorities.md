@@ -9,6 +9,9 @@ canonical_for: [edge-light-priorities, released-task-indicator]
 verified_at: 2026-12-30
 sources:
   - type: user-confirmed
+    reference: On 2026-12-30 the user asked for blue on the Edge strip while the Agent uses Computer Use.
+    confirmed_at: 2026-12-30
+  - type: user-confirmed
     reference: On 2026-12-30 the user asked for the orb to keep spinning while the key is held and the Agent thinks, and for the light alone to move once the key is released. They asked how several lights should live in one Edge and suggested a priority or halves. The screenshot showed a meeting recording.
     confirmed_at: 2026-12-30
   - type: repository
@@ -36,8 +39,10 @@ on it.
 
 Key down means the user is talking to the Agent. The ring stays, also while
 the Agent works. Key up means the task is handed over. The ring folds into
-the light, and violet and pink travel along it until the answer, an error or
-a stop. A typed task looks the same from the moment it is sent.
+the light. Blue travels along it while Computer Use is active. Other work
+keeps violet and pink. The preference alone never changes the color.
+The light returns to rest on answer, error or stop. A typed task looks
+the same from the moment it is sent.
 
 What the light shows depends on how long each thing lasts:
 

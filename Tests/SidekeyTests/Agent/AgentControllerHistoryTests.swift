@@ -241,7 +241,8 @@ final class AgentControllerHistoryTests: XCTestCase {
         await waitUntil { chat.rows.first?.status == .done }
         XCTAssertEqual(chat.rows.first?.responseMarkdown, "✓")
         XCTAssertTrue(response.streamingText.isEmpty)
-        XCTAssertEqual(flow.wing, .hidden)
+        XCTAssertEqual(flow.wing, .actionCompleted)
+        XCTAssertTrue(flow.showsPassiveResult)
         XCTAssertFalse(flow.answerPanelVisible)
     }
 

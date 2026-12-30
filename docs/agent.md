@@ -219,9 +219,9 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
 - You can click, scroll or use a shortcut in another app while you talk. The
   Agent keeps listening until you release the key. **Escape** cancels.
 - Release the key or press again in Toggle. Whytap closes the microphone and
-  passes on any remaining words once. The Orb folds into the Edge light, and
-  violet and pink run along it while the Agent works. During a meeting the
-  light is split: one half stays red, the other belongs to the Agent. You can
+  passes on any remaining words once. The Orb folds into the Edge light.
+  Blue means the Agent is using Computer Use. Violet and pink show other
+  work. During a meeting, one half stays red and the other shows the Agent. You can
   dictate, open tools or carry on in another app, and the result appears when
   it is ready.
   Edge then rests at the side of the screen, next to the **×** of the answer. You can close an
@@ -237,8 +237,9 @@ If you pause while the Agent opens the screen for a task, you can finish
 the sentence in the same app. The Agent considers both parts together.
 It can answer, show a plan or ask for details while you speak. Review an action
 while speaking. Answer shortcuts become available when voice input ends. Verified
-actions with no further result finish quietly. You still see questions,
-details and warnings. Ask for a link to your latest meeting. Once you release
+actions with no further result get a green check when voice input ends.
+If a checklist is visible, the check appears on the completed step.
+You still see questions, details and warnings. Ask for a link to your latest meeting. Once you release
 the voice key, **Open** (default **→**) shows the note in Whytap. **Insert**
 (default **←**) pastes the same link into the previous field.
 Each text reply shows the words you spoke or typed above it. A long

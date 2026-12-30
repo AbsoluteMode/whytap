@@ -609,10 +609,12 @@ struct EdgeFeedback: Equatable {
     var elapsed: String?
     var paused = false
     var smartOnly = false
+    var actionCompleted = false
 
     var size: CGSize? {
-        guard mode != nil || keyboard != nil || elapsed != nil || smartOnly else { return nil }
+        guard mode != nil || keyboard != nil || elapsed != nil || smartOnly || actionCompleted else { return nil }
         var width: CGFloat = (keyboard != nil ? 46 : 0) + (elapsed != nil ? 76 : 0) + (smartOnly ? 215 : 0)
+        if actionCompleted { width += 24 + (width == 0 && mode == nil ? 0 : 8) }
         let margin: CGFloat = width == 0 ? 8 : 14
         if mode != nil { width += Self.modeWidth }
         return CGSize(width: width + margin, height: mode == nil ? 32 : 36)

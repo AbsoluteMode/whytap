@@ -128,6 +128,8 @@ final class AgentController: ObservableObject {
     private var cancelGoogleVoice: (() -> Void)?
     private var consumeTask: Task<Void, Never>?
     private var consumeGeneration = UUID()
+    // A verified action can finish before the user releases the microphone.
+    private var completionAfterHold = false
     private var liveTurn: UUID?
     private var pendingLiveQuery: String?
     weak var liveSession: AgentLiveSession?
@@ -1090,8 +1092,12 @@ final class AgentController: ObservableObject {
             setAgentPhase(.idle)
             state = .idle
         }
-        if responseStore.streamCompleted, phase == .off {
-            islandAgentFlow?.refreshFromResponseStore()
+        if phase == .off {
+            if responseStore.streamCompleted { islandAgentFlow?.refreshFromResponseStore() }
+            if completionAfterHold {
+                completionAfterHold = false
+                islandAgentFlow?.showActionCompletion()
+            }
         }
     }
 
@@ -1847,6 +1853,13 @@ final class AgentController: ObservableObject {
                     }
                     self.finalizeActiveRow()
                     self.completeLive()
+                    // completeLive can start the next queued request synchronously.
+                    guard self.consumeGeneration == generation, self.responseStore.actionCompleted else { return }
+                    if self.liveSession?.held == true {
+                        self.completionAfterHold = true
+                    } else {
+                        self.islandAgentFlow?.showActionCompletion()
+                    }
                 },
                 onToolEvent: { tool in
                     self.recordActiveRowTool(tool)
@@ -1871,6 +1884,7 @@ final class AgentController: ObservableObject {
     }
 
     private func invalidateCurrentStream() {
+        completionAfterHold = false
         consumeGeneration = UUID()
         consumeTask?.cancel()
         consumeTask = nil

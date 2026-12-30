@@ -34,6 +34,7 @@ final class AgentLiveSession: ObservableObject {
         var cancel: @MainActor (UUID) -> Void = { _ in }
         var activity: @MainActor (Bool) -> Void = { AppState.shared.agentLiveActive = $0 }
         var listening: @MainActor (Bool) -> Void = { AppState.shared.agentLiveListening = $0 }
+        var computerUse: @MainActor (Bool) -> Void = { AppState.shared.agentUsingMac = $0 }
         /// Silence after which Computer Use ends by itself.
         var computerSilence: Duration = .seconds(60)
         /// How long a ready answer lets the user finish the phrase they are saying.
@@ -112,7 +113,10 @@ final class AgentLiveSession: ObservableObject {
     fileprivate var addition: Addition?
     fileprivate var consumed = ""
     @Published private(set) var usingMac = false {
-        didSet { if usingMac, active { owner?.displayLiveWork() } }
+        didSet {
+            if usingMac != oldValue { ports.computerUse(usingMac) }
+            if usingMac, active { owner?.displayLiveWork() }
+        }
     }
     private var retryMac = false
     private(set) var retryRequiresHold = false

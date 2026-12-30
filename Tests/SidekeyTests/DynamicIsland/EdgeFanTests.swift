@@ -366,13 +366,16 @@ final class EdgeFanTests: XCTestCase {
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
         for side in sides {
             for paused in [false, true] {
-                for (working, asking) in [(true, false), (true, true), (false, true)] {
+                for (working, asking, computer) in [(true, false, false), (true, false, true),
+                                                    (true, true, true), (false, true, false)] {
                     let model = EdgeFanModel()
                     model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5), slots: [],
                                                  recording: true, in: area)
                     model.status = EdgeFanStatus(permitsHover: true, recording: true, dimmed: false,
-                                                 agentWorking: working, hasRequest: asking, recordingPaused: paused)
-                    let name = "light-half-\(side.rawValue)\(paused ? "-paused" : "")-\(asking ? "waiting" : "working").png"
+                                                 agentWorking: working, computerUse: computer,
+                                                 hasRequest: asking, recordingPaused: paused)
+                    let lightName = asking ? "waiting" : computer ? "computer" : "working"
+                    let name = "light-half-\(side.rawValue)\(paused ? "-paused" : "")-\(lightName).png"
                     let image = try FeaturesFixture.render(
                         EdgeFanView(model: model, flow: flow, meeting: AppState()).background(.black),
                         size: area.size, dark: true,
@@ -391,6 +394,9 @@ final class EdgeFanTests: XCTestCase {
                         XCTAssertGreaterThan(meeting.redComponent, 0.85, name)
                         XCTAssertGreaterThan(meeting.redComponent - meeting.blueComponent, 0.4, name)
                         XCTAssertGreaterThan(other.blueComponent, 0.75, name)
+                        if computer && !asking {
+                            XCTAssertGreaterThan(other.blueComponent - other.redComponent, 0.54, name)
+                        }
                     }
                     let gap = try sample(0)
                     XCTAssertLessThan(max(gap.redComponent, gap.greenComponent, gap.blueComponent), 0.5, name)

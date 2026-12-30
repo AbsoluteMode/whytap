@@ -338,6 +338,39 @@ final class NativeAgentTests: XCTestCase {
         }
     }
 
+    func testAnthropicPlainAcknowledgementNeedsAVerifiedActionAndNoDetails() async throws {
+        for (perform, text, check) in [(true, "Готово.", true), (true, "Done!", true),
+                                       (true, "Done! Room 42.", false), (false, "Готово.", false)] {
+            let (directory, keys, http) = try fixture()
+            try keys.save("fixture", account: ProviderAccount.anthropicKeychainAccount)
+            var requests = 0
+            StubURLProtocol.handler = { _ in
+                requests += 1
+                if perform && requests == 1 {
+                    return self.serve(["stop_reason": "tool_use", "content": [
+                        ["type": "tool_use", "id": "open", "name": "whytap",
+                         "input": ["operation": "whytap_meeting_open", "arguments": #"{"id":"fixture"}"#]]]])
+                }
+                return self.serve(["stop_reason": "end_turn", "content": [["type": "text", "text": text]]])
+            }
+            var opened = 0
+            let handler: NativeAgentAppControl.Handler = { request in
+                XCTAssertEqual(request.operation, "meeting_open")
+                opened += 1
+                return .success(.object([:]))
+            }
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory },
+                                               appControl: { handler }, usageSink: { _ in })
+            let store = AskResponseStore()
+            await store.consume(provider.run(prompt: "Fixture", resumeSessionID: nil, options:
+                .init(model: "exact", allowActions: true, bypassMode: true, openCodeProvider: .anthropic)))
+            XCTAssertNil(store.errorMessage)
+            XCTAssertEqual(opened, perform ? 1 : 0)
+            XCTAssertEqual(store.actionCompleted, check)
+            XCTAssertEqual(store.streamingText, check ? "" : text)
+        }
+    }
+
     func testNativeFileEvidenceRequiresANewEmptyRegularFile() async throws {
         let (directory, _, _) = try fixture()
         let environment = ["HOME": directory.path]

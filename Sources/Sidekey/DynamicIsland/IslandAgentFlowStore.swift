@@ -398,6 +398,9 @@ final class IslandAgentFlowStore: ObservableObject {
     /// The wing closes when insertion starts. Wired in production from
     /// `AppState.$phase`; exposed for direct driving in tests.
     func dropPhaseChanged(_ newPhase: AppPhase, failureMessage: String? = nil) {
+        // Starting a new take dismisses an old mark. An action finishing
+        // during the take can still report success beside the dictation.
+        if dropPhase == .idle, newPhase != .idle { dismissActionCompletion() }
         dropPhase = newPhase
         dropDeliveryFailureMessage = failureMessage
         dropModelPreparing = false
@@ -506,13 +509,26 @@ final class IslandAgentFlowStore: ObservableObject {
         recompute()
     }
 
-    private var completionTask: Task<Void, Never>?
+    @Published private var completionTask: Task<Void, Never>?
 
-    // An explicit request to show a mark is independent of an internal
-    // completion receipt. AgentController does not request one.
+    var showsActionCompletion: Bool { completionTask != nil }
+
+    private var canShowActionCompletion: Bool {
+        phase == .idle && heldTranscript == nil && responseStore.actionCompleted
+            && !responseStore.hasAnswerContent && responseStore.displayedPermission == nil
+    }
+
+    private func dismissActionCompletion() {
+        guard let completionTask else { return }
+        completionTask.cancel()
+        self.completionTask = nil
+    }
+
+    // Only a completed turn (or release of its held input) starts the timer.
+    // Re-reading the response store must never replay an old check.
+    // WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
     func showActionCompletion(autoDismissDelay: Duration = .milliseconds(1600)) {
-        guard phase == .idle, dropPhase == .idle, responseStore.actionCompleted,
-              !hasAnswerContent, responseStore.displayedPermission == nil else { return }
+        guard canShowActionCompletion else { return }
         completionTask?.cancel()
         completionTask = Task { [weak self] in
             do { try await Task.sleep(for: autoDismissDelay) } catch { return }
@@ -525,10 +541,7 @@ final class IslandAgentFlowStore: ObservableObject {
     private func recompute() {
         let controls = answerPanelVisible && heldTranscript == nil
         if answerControlsActive != controls { answerControlsActive = controls }
-        if completionTask != nil, phase != .idle || dropPhase != .idle || answerPanelVisible || !responseStore.actionCompleted {
-            completionTask?.cancel()
-            completionTask = nil
-        }
+        if showsActionCompletion && !canShowActionCompletion { dismissActionCompletion() }
         if let heldTranscript {
             recordingProviderBrand = nil
             let input = Wing.recording(transcript: heldTranscript)

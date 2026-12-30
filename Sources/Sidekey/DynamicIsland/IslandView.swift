@@ -576,16 +576,21 @@ struct IslandView: View {
             return IslandUpdateGeometry(stage: stage, mirrored: stage == .readyToInstall ? edge.side == .left : edge.opensRight)
         }
         let timer = appState.meetingRecordingActive
+        let computerUse = appState.agentPhase == .executing && appState.agentUsingMac
+        // Keep a previous answer's controls, Drop and pinned tools in place.
+        // Only use the separate readout when the compact wing cannot draw the check.
+        let checkInWing = visibleWing == .actionCompleted && !isCasePinned && !canOpen && !tools
         let indicator = canOpen || tools ? nil : EdgeFanStatus(
             permitsHover: false, recording: timer, dimmed: false,
             voice: orbMode.isActive && !(agentWorks && orbMode == .agentProcessing) ? orbMode : nil,
-            agentWorking: agentWorks, hasRequest: request, indicatorOnly: true,
+            agentWorking: agentWorks, computerUse: computerUse, hasRequest: request, indicatorOnly: true,
             recordingPaused: appState.meetingRecordingPaused)
         return EdgePresentation(
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: tools ? nil : inputMode, drawerActivity: tools ? inputMode : nil,
-                                         agentWorking: agentWorks, composing: composing, closesAnswer: standaloneAnswer,
+                                         agentWorking: agentWorks, computerUse: computerUse, composing: composing,
+                                         closesAnswer: standaloneAnswer,
                                          showsAnswerEscape: standaloneAnswer && inputMode == nil && !escapeStopsTask
                                             && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
@@ -600,7 +605,8 @@ struct IslandView: View {
             markOnly: !isHoverExpanded && (agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil)),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? appState.meetingMeter.elapsed : nil,
-                                   paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang),
+                                   paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang,
+                                   actionCompleted: agentFlow.showsActionCompletion && !checkInWing),
             approvalOnLeft: edge.opensRight && !isCasePinned && visibleWing == .answerControls
                 && agentFlow.responseStoreForViews.displayedPermission != nil
         )

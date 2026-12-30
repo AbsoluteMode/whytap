@@ -344,7 +344,7 @@ final class NativeAgentProvider: CLIProvider {
             }
             try Task.checkCancellation()
             lock.withLock { sessionID = nil }
-            continuation.yield(.finalAnswer(text: request.reply(result)))
+            continuation.yield(request.reply(result))
             continuation.yield(.done(sources: []))
             return
         }

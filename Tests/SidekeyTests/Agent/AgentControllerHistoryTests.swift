@@ -73,11 +73,12 @@ final class AgentControllerHistoryTests: XCTestCase {
             XCTAssertEqual(provider.calls.first?.prompt, "")
             XCTAssertNil(provider.calls.first?.resumeSessionID)
             XCTAssertEqual(provider.lastPanel?.destination, .history)
-            provider.continuations.first?.yield(.finalAnswer(text: "Opened History."))
+            provider.continuations.first?.yield(.actionCompleted)
             provider.continuations.first?.yield(.done(sources: []))
             provider.continuations.first?.finish()
             await waitUntil { chat.rows.first?.status == .done }
             XCTAssertEqual(chat.rows.first?.queryText, "Open History")
+            XCTAssertEqual(chat.rows.first?.responseMarkdown, "✓")
         }
     }
 

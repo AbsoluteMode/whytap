@@ -192,6 +192,7 @@ With **Allow file edits and commands** enabled, ask “Open Edge”, “Open Cas
 “Open History”, “Open Tasks”, “Open Display” or “Open Settings”. You can also
 name a section such as “Open Agent settings” or “Open Keys & models”.
 Whytap handles these standalone commands locally after any voice transcription.
+A green check confirms that the requested panel opened.
 Opening a panel keeps its contents private from the Agent. Case may ask you to
 unlock it. Repeating “Open Edge” keeps the search open.
 
@@ -220,7 +221,7 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   Agent keeps listening until you release the key. **Escape** cancels.
 - Release the key or press again in Toggle. Whytap closes the microphone and
   passes on any remaining words once. The Orb folds into the Edge light.
-  Blue means the Agent is using Computer Use. Violet and pink show other
+  Blue indicates active Computer Use. Violet and pink show other
   work. During a meeting, one half stays red and the other shows the Agent. You can
   dictate, open tools or carry on in another app, and the result appears when
   it is ready.

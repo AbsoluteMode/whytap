@@ -1891,7 +1891,8 @@ final class NativeAgentAppControlTests: XCTestCase {
                 flow.refreshFromResponseStore()
                 XCTAssertEqual(flow.answerPanelVisible, event != .closeCardWhileHeld)
                 XCTAssertEqual(flow.wing, .acting, "\(event)")
-                XCTAssertTrue(flow.agentActing)
+                XCTAssertEqual(AppState.shared.agentPhase, .executing)
+                XCTAssertFalse(AppState.shared.agentLiveListening, "The light takes over from the ring")
                 XCTAssertEqual(actions, beforeTool ? 0 : 1)
                 switch event {
                 case .release, .closeCardWhileHeld: break

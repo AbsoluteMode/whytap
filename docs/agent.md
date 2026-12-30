@@ -215,9 +215,11 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
 - You can click, scroll or use a shortcut in another app while you talk. The
   Agent keeps listening until you release the key. **Escape** cancels.
 - Release the key or press again in Toggle. Whytap closes the microphone and
-  passes on any remaining words once. The Orb keeps moving while the Agent
-  works, even beside an earlier reply or a checklist. You can dictate, open
-  tools or carry on in another app, and the result appears when it is ready.
+  passes on any remaining words once. The Orb folds into the Edge light, and
+  violet and pink run along it while the Agent works. During a meeting the
+  light is split: one half stays red, the other belongs to the Agent. You can
+  dictate, open tools or carry on in another app, and the result appears when
+  it is ready.
   Edge then rests at the side of the screen, next to the **×** of the answer. You can close an
   earlier reply with **⌥Q** by default and let the next task finish.
   When the task finishes, the Agent is done and no longer sees the screen.

@@ -17,8 +17,12 @@ final class EdgeSurfaceTests: XCTestCase {
         XCTAssertEqual(asking.light, .waiting)
         let recording = EdgeFanStatus(permitsHover: true, recording: true, dimmed: false, hasRequest: true)
         XCTAssertEqual(recording.light, .recording)
-        var task = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false, activeAnswer: true, closesAnswer: true)
+        XCTAssertEqual(recording.secondLight, .waiting, "A question takes half of the light")
+        var task = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false, agentWorking: true, closesAnswer: true)
         XCTAssertEqual(task.light, .working)
+        XCTAssertNil(task.secondLight)
+        XCTAssertTrue(task.working)
+        XCTAssertFalse(task.showsFullRing)
         task.voice = .agentVoice
         XCTAssertEqual(task.light, .idle, "The ring carries the voice")
         task.voice = nil
@@ -27,6 +31,34 @@ final class EdgeSurfaceTests: XCTestCase {
         var paused = recording
         paused.recordingPaused = true
         XCTAssertEqual(paused.light, .paused)
+        XCTAssertEqual(paused.secondLight, .waiting)
+    }
+
+    func testAMeetingAndOneMoreStateShareTheLightInAConstantOrder() {
+        for paused in [false, true] {
+            let meeting: EdgeLightState = paused ? .paused : .recording
+            for working in [false, true] {
+                for asking in [false, true] {
+                    var status = EdgeFanStatus(permitsHover: true, recording: true, dimmed: false,
+                                               agentWorking: working, hasRequest: asking, recordingPaused: paused)
+                    let second: EdgeLightState? = asking ? .waiting : working ? .working : nil
+                    XCTAssertEqual(status.light, meeting, "A meeting never leaves the light")
+                    XCTAssertEqual(status.secondLight, second)
+                    XCTAssertEqual(status.restingLabel, "Open Settings, meeting recording" + (working ? ", Agent working" : ""))
+                    status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false,
+                                           agentWorking: working, hasRequest: asking)
+                    XCTAssertEqual(status.light, second ?? .idle, "One state has the whole light")
+                    XCTAssertNil(status.secondLight)
+                }
+            }
+        }
+        // Speech and an open tool have the ring for as long as they last.
+        var status = EdgeFanStatus(permitsHover: true, recording: true, dimmed: false, agentWorking: true)
+        XCTAssertEqual(status.activity, .agentProcessing)
+        XCTAssertTrue(status.unfoldsOrb)
+        status.voice = .dropVoice
+        XCTAssertEqual(status.activity, .dropVoice)
+        XCTAssertNil(status.secondLight)
     }
 
     func testNativeArrivalStaysInsideItsWindowWithNoMovementAtTheChosenEdge() {

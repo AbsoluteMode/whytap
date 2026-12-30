@@ -523,11 +523,18 @@ struct IslandView: View {
         islandState == .listening || islandState == .thinking
     }
 
-    // A saved reply can share the screen with the microphone or ongoing work.
+    // A saved reply can share the screen with the microphone.
     static func answerOwnsWing(visible: Bool, wing: IslandAgentFlowStore.Wing, mode: VoiceOrbMode) -> Bool {
         if mode == .agentVoice, case .recording = wing { return false }
-        if mode == .agentProcessing, wing == .acting { return false }
         return visible
+    }
+
+    // WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
+    /// The user handed over a task and let the key go. The ring folds into
+    /// the light, which keeps the Agent's colors until the result.
+    private var agentWorks: Bool {
+        !appState.agentLiveListening && !agentFlow.activeSourceIsGoogle
+            && (appState.agentPhase == .transcribing || appState.agentPhase == .executing)
     }
 
     private var answerOwnsWing: Bool {
@@ -544,10 +551,11 @@ struct IslandView: View {
     }
 
     private var edgePresentation: EdgePresentation {
+        let decision = answerOwnsWing && !canShareAnswer
         let request = appState.meetingSuggestionActive || appState.caseCardAttached
             || appState.caseApprovalActive || appState.layoutSwitchCardAttached
             || agentFlow.responseStoreForViews.actionablePermission != nil
-            || (answerOwnsWing && !canShareAnswer)
+            || decision
         let busy = agentSurfaceActive || islandState != .idle || appState.phase == .deliveryFailed
             || appState.meetingImportStatus != nil || appState.updateAvailable != nil
             || appState.justUpdatedVersion != nil
@@ -555,32 +563,36 @@ struct IslandView: View {
         let standaloneAnswer = canShareAnswer && !isHoverExpanded
         let dictating = orbMode == .dropVoice || orbMode == .dropProcessing
         let agentVoice = !answerOwnsWing && (islandState == .listening
-            || appState.agentPhase == .transcribing || agentFlow.agentActing)
+            || (agentFlow.activeSourceIsGoogle && appState.agentPhase == .transcribing))
         let composing = visibleWing == .composing && !isCasePinned
         let inputMode = dictating || agentVoice || composing ? orbMode : nil
         let tools = isHoverExpanded && !isCasePinned && (visibleWing == .hidden || canShareAnswer || canShareProgress)
             && appState.meetingImportStatus == nil && appState.updateAvailable == nil && visibleCaseDecision == nil
-        let canOpen = !isHoverExpanded && (!active || standaloneAnswer || inputMode != nil)
+        let onEdge = inputMode != nil || (agentWorks && !decision)
+        let canOpen = !isHoverExpanded && (!active || standaloneAnswer || onEdge)
         let update = appState.updateAvailable.flatMap { pending -> IslandUpdateGeometry? in
             guard !agentSurfaceActive, !isCasePinned, appState.meetingImportStatus == nil else { return nil }
             return IslandUpdateGeometry(stage: .init(pending.stage), mirrored: edge.side == .left)
         }
         let timer = appState.meetingRecordingActive
         let indicator = canOpen || tools ? nil : EdgeFanStatus(
-            permitsHover: false, recording: timer, dimmed: false, voice: orbMode.isActive ? orbMode : nil,
-            hasRequest: request, indicatorOnly: true, recordingPaused: appState.meetingRecordingPaused)
+            permitsHover: false, recording: timer, dimmed: false,
+            voice: orbMode.isActive && !(agentWorks && orbMode == .agentProcessing) ? orbMode : nil,
+            agentWorking: agentWorks, hasRequest: request, indicatorOnly: true,
+            recordingPaused: appState.meetingRecordingPaused)
         return EdgePresentation(
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: tools ? nil : inputMode, drawerActivity: tools ? inputMode : nil,
-                                         activeAnswer: working && canShareAnswer, closesAnswer: standaloneAnswer,
-                                         showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
+                                         agentWorking: agentWorks, closesAnswer: standaloneAnswer,
+                                         showsAnswerEscape: standaloneAnswer && inputMode == nil && !escapeStopsTask
+                                            && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
                                          recordingPaused: appState.meetingRecordingPaused,
                                          drawerOpen: tools, command: tools ? hoverPanelMode.edgeTool
                                             : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch ?? translationRing.command),
                                          dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
-            showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && inputMode == nil),
+            showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && !onEdge),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
             indicator: indicator, update: update,
@@ -594,9 +606,15 @@ struct IslandView: View {
     }
 
     private var canShareAnswer: Bool {
-        agentFlow.answerPanelVisible && visibleWing == .answerControls
+        agentFlow.answerPanelVisible && (visibleWing == .answerControls || visibleWing == .acting)
             && agentFlow.responseStoreForViews.actionablePermission == nil
             && agentFlow.responseStoreForViews.approvalFeedback == nil
+    }
+
+    /// The × closes the earlier replies and leaves the released task alone.
+    /// Escape stops that task, so it cannot be offered as the key for the ×.
+    private var escapeStopsTask: Bool {
+        visibleWing == .acting && agentFlow.responseStoreForViews.showsOnlySavedLiveAnswers
     }
 
     /// A launch glyph acknowledges intent, never the result of an external action.

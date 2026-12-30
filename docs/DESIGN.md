@@ -119,6 +119,14 @@ inside the work area. A thin dark outline keeps it visible on light
 backgrounds. The strip brightens on hover without casting a glow beyond
 the outline. The menu bar and a visible Dock keep their space. The center
 can approach to within 24 pt of each corner. The tools turn inward.
+While the voice key is held, the Agent’s orb stays, also during its work.
+On release fold it into the light and let violet and pink travel along the
+strip until the answer. During a meeting split the light into two 14 pt
+halves with a 2 pt gap. The recording keeps the top or left half. A question,
+or else the Agent’s work, has the other. Never show three parts. Speech, the
+text field and open tools take the whole place as a ring while they last.
+Reduce Motion keeps the colors still. See the
+[light priorities](../.project-docs/decisions/2026-12-30-edge-light-priorities.md).
 After 110 ms of hover the stroke opens into the standard 48 pt Whytap ring.
 The ring sits flush against the display edge without a drop shadow.
 For Agent, Drop and Google, unfold each orb’s own strands directly
@@ -225,7 +233,9 @@ travel and expansion. Keep labels and the remaining time readable.
 | Voice and meeting recording | Voice animates in place. The transcript grows inward. Stop and the timer stay together, clear of the transcript. |
 | Fast or Smart and a keyboard layout change | The panel and highlight move together on entry. Only the highlight changes position on repeat presses. Mode and keyboard layout feedback expire independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
-| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Once it is finished, the light rests at the edge and stays Edge. A plain × stands in its own 38 × 44 pt chip between the light and the card, with the Esc key below it only while Escape can close the answer. The chip gives way to the voice ring, open tools and a drag. If a typed task runs beside an open answer, the Agent’s violet and pink travel along the light. |
+| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Once it is finished, the light rests at the edge and stays Edge. A plain × stands in its own 38 × 44 pt chip between the light and the card, with the Esc key below it only while Escape can close the answer. The chip gives way to the voice ring, open tools and a drag. |
+| Agent task after release and an earlier answer | The light carries the Agent’s violet and pink. The × beside it closes only the earlier answer, so it has no Esc key. Escape stops the task. |
+| Meeting and an Agent task or a question | The light is split in halves. Red or amber stays above or on the left. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
 | Meeting, Case or Type Helper question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
 | Adaptive Dictation offer during any of these | A take, an Agent run or a waiting request takes the place at once. The offer returns when Edge is quiet, for up to 2 minutes, and starts its countdown again. |

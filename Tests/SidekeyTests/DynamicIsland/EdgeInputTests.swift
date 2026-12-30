@@ -16,7 +16,7 @@ final class EdgeInputTests: XCTestCase {
         XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .answerControls, mode: .agentVoice))
         XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .answerControls, mode: .idle))
         XCTAssertFalse(IslandView.answerOwnsWing(visible: false, wing: .acting, mode: .agentProcessing))
-        XCTAssertFalse(IslandView.answerOwnsWing(visible: true, wing: .acting, mode: .agentProcessing))
+        XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .acting, mode: .agentProcessing))
         XCTAssertTrue(IslandView.answerOwnsWing(visible: true, wing: .acting, mode: .dropProcessing))
 
         let area = CGRect(x: 0, y: 0, width: 1280, height: 800)

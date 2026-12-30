@@ -1805,7 +1805,6 @@ extension DropEditTests {
         XCTAssertEqual(flow.visibleWingWidth, 0)
         XCTAssertFalse(flow.showsAgentSurface)
         XCTAssertEqual(flow.wingFaceWidth, DropEditHint(shortcut: .combo(.optionQ), gesture: .tap).width)
-        XCTAssertFalse(flow.agentActing)
         XCTAssertFalse(flow.blocksHoverDrawer(dropTargetsDrawer: false))
         flow.setEditHintSuppressed(true)
         XCTAssertEqual(flow.wing, .hidden)

@@ -448,15 +448,15 @@ final class EdgePopupTests: XCTestCase {
         XCTAssertGreaterThan(replySize.height, 40)
         for (index, side) in [IslandPosition.right, .right, .right, .top, .bottom, .left,
                               .left, .top, .bottom, .left, .left].enumerated() {
-            // The last five show an answer beside the light: at rest, in a
-            // meeting and while a typed task is running.
+            // The last five show an answer beside the light: at rest, during
+            // a task in a meeting and while a task is running.
             let speaking = (1...5).contains(index)
             let busy = (2...5).contains(index) || index == 9
             let area = CGRect(x: 0, y: 0, width: side.horizontal ? 850 : 580, height: side.horizontal ? 490 : 580)
             let edge = EdgeAnchor(side: side, fraction: 0.5)
             let model = EdgeFanModel()
             model.status = EdgeFanStatus(permitsHover: true, recording: busy, dimmed: false,
-                                          voice: speaking ? .dropVoice : nil, activeAnswer: index == 10,
+                                          voice: speaking ? .dropVoice : nil, agentWorking: index >= 9,
                                           closesAnswer: true, showsAnswerEscape: !speaking)
             model.layout = EdgeFanLayout(anchor: edge, slots: [], in: area)
             if speaking {

@@ -204,6 +204,8 @@ struct EdgeFanLayout: Equatable {
     static let lightWidth: CGFloat = 4
     static let lightInset = lightWidth / 2 + 2
     static let lightLength: CGFloat = 30
+    /// Between the halves when a meeting shares the light.
+    static let lightGap: CGFloat = 2
     static let triggerRadius: CGFloat = 17
     static let passiveInset = triggerRadius + 1
     static let toolRadius: CGFloat = 10

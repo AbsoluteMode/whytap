@@ -358,6 +358,53 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
+    /// The halves keep the size and the place of the single light, so its
+    /// hover, click and drag stay the same.
+    // WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
+    func testAMeetingAndTheAgentEachPaintHalfOfTheLight() throws {
+        let area = CGRect(x: 0, y: 0, width: 220, height: 126)
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+        for side in sides {
+            for paused in [false, true] {
+                for (working, asking) in [(true, false), (true, true), (false, true)] {
+                    let model = EdgeFanModel()
+                    model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5), slots: [],
+                                                 recording: true, in: area)
+                    model.status = EdgeFanStatus(permitsHover: true, recording: true, dimmed: false,
+                                                 agentWorking: working, hasRequest: asking, recordingPaused: paused)
+                    let name = "light-half-\(side.rawValue)\(paused ? "-paused" : "")-\(asking ? "waiting" : "working").png"
+                    let image = try FeaturesFixture.render(
+                        EdgeFanView(model: model, flow: flow, meeting: AppState()).background(.black),
+                        size: area.size, dark: true,
+                        to: FeaturesFixture.renderDirectory?.appendingPathComponent(name), settle: 0.6)
+                    let light = model.layout.rect(.orb, open: false)
+                    let scale = CGFloat(image.pixelsWide) / area.width
+                    // From the leading or top end of the strip.
+                    func sample(_ along: CGFloat, across: CGFloat = 0) throws -> NSColor {
+                        let x = light.midX + (side.horizontal ? along : across)
+                        let y = area.maxY - light.midY + (side.horizontal ? across : along)
+                        return try XCTUnwrap(image.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB))
+                    }
+                    let ends: [CGFloat] = [-11, -8, -5]
+                    for point in ends {
+                        let meeting = try sample(point), other = try sample(-point)
+                        XCTAssertGreaterThan(meeting.redComponent, 0.85, name)
+                        XCTAssertGreaterThan(meeting.redComponent - meeting.blueComponent, 0.4, name)
+                        XCTAssertGreaterThan(other.blueComponent, 0.75, name)
+                    }
+                    let gap = try sample(0)
+                    XCTAssertLessThan(max(gap.redComponent, gap.greenComponent, gap.blueComponent), 0.5, name)
+                    // The meeting's mark would lie across both halves.
+                    let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
+                    for point in [-6, -2, 2, 6] as [CGFloat] {
+                        let beside = try sample(point, across: inward * (side.horizontal ? -6 : 6))
+                        XCTAssertLessThan(beside.redComponent, 0.1, name)
+                    }
+                }
+            }
+        }
+    }
+
     func testExpandedRingLeavesTheDesktopClearOnHover() throws {
         let area = CGRect(x: 0, y: 0, width: 260, height: 180)
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })

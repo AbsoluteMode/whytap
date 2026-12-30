@@ -137,10 +137,11 @@ final class ActiveToolAccessTests: XCTestCase {
         }
     }
 
-    /// Give the Agent a task, let the key go and carry on. The chip keeps the
-    /// Agent's colors until the result, also after a dictation and a tool.
-    // WHY: .project-docs/decisions/2026-12-30-edge-stays-beside-answer.md
-    func testAReleasedTaskKeepsTheAgentColorsUntilItsAnswer() async throws {
+    /// Give the Agent a task, let the key go and carry on. The ring folds into
+    /// the chip, which keeps the Agent's colors until the result, also after a
+    /// dictation and a tool. While the key is held the ring stays.
+    // WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
+    func testAReleasedTaskFoldsIntoTheLightUntilItsAnswer() async throws {
         let state = AppState()
         let response = AskResponseStore()
         let flow = IslandAgentFlowStore(responseStore: response, dropProviderBrand: { nil },
@@ -176,7 +177,7 @@ final class ActiveToolAccessTests: XCTestCase {
             state.agentPhase = .executing
             flow.agentPhaseChanged(.executing, liveVoice: true)
         }
-        // A typed task keeps the × as its Stop. The light beside it glows instead of the ring.
+        // A typed task keeps the × as its Stop.
         try await answer("The earlier result")
         state.agentPhase = .executing
         flow.agentPhaseChanged(.executing)
@@ -192,25 +193,63 @@ final class ActiveToolAccessTests: XCTestCase {
         flow.refreshFromResponseStore()
         for earlierAnswer in [false, true] {
             if earlierAnswer { try await answer("The earlier result") }
+            func glows(_ moment: String) {
+                let fan = presentation?.fan
+                XCTAssertNil(fan?.voice, moment)
+                XCTAssertEqual(fan?.showsFullRing, false, moment)
+                XCTAssertEqual(fan?.light, .working, moment)
+                XCTAssertNil(fan?.secondLight, moment)
+                XCTAssertEqual(fan?.acceptsTools, true, moment)
+                XCTAssertEqual(presentation?.showsRow, false, moment)
+                XCTAssertEqual(flow.answerPanelVisible, earlierAnswer, moment)
+                // Only the earlier answer has something to close. Escape
+                // would stop the task, so it is not shown under that ×.
+                XCTAssertEqual(presentation?.showsIsland, earlierAnswer, moment)
+                XCTAssertEqual(fan?.closesAnswer, earlierAnswer, moment)
+                XCTAssertEqual(fan?.showsAnswerEscape, false, moment)
+            }
             work()
+            state.agentLiveListening = true
+            flow.liveHoldChanged(true)
             try await settle()
-            XCTAssertEqual(presentation?.fan?.voice, .agentProcessing)
-            XCTAssertEqual(flow.answerPanelVisible, earlierAnswer)
+            XCTAssertEqual(presentation?.fan?.voice, .agentVoice, "The ring stays while the key is held")
+            state.agentLiveListening = false
+            flow.liveHoldChanged(false)
+            try await settle()
+            glows("released")
+            state.agentPhase = .transcribing
+            flow.agentPhaseChanged(.transcribing, liveVoice: true)
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.light, .working, "The last words are still on their way")
+            work()
+            // A meeting keeps its half of the light, also when it is paused.
+            state.updateMeetingRecordingState(audioLevel: 0.4, duration: 12, paused: false)
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.light, .recording)
+            XCTAssertEqual(presentation?.fan?.secondLight, .working)
+            state.updateMeetingRecordingState(audioLevel: 0, duration: 12, paused: true)
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.light, .paused)
+            XCTAssertEqual(presentation?.fan?.secondLight, .working)
+            state.clearMeetingRecordingState()
+            try await settle()
+            glows("after the meeting")
             state.phase = .recording
             flow.dropPhaseChanged(.recording)
             try await settle()
             XCTAssertEqual(presentation?.fan?.voice, .dropVoice, "A dictation shows itself while it lasts")
+            XCTAssertEqual(presentation?.fan?.hasRequest, false)
             state.phase = .idle
             flow.dropPhaseChanged(.idle)
             try await settle()
-            XCTAssertEqual(presentation?.fan?.voice, .agentProcessing, "The task is still running")
+            glows("after a dictation")
             bridge.edgeActions.send(.tool(.clipboard))
             try await settle()
-            XCTAssertEqual(presentation?.fan?.drawerActivity, .agentProcessing)
+            XCTAssertEqual(presentation?.fan?.drawerOpen, true)
+            XCTAssertEqual(presentation?.fan?.activity, .agentProcessing, "The open ring carries the work")
             bridge.dismissals.send()
             try await settle()
-            XCTAssertEqual(presentation?.fan?.voice, .agentProcessing)
-            XCTAssertEqual(flow.answerPanelVisible, earlierAnswer)
+            glows("after a tool")
             try await answer("Found it")
             state.agentPhase = .idle
             flow.agentPhaseChanged(.idle)
@@ -219,6 +258,7 @@ final class ActiveToolAccessTests: XCTestCase {
             XCTAssertNil(presentation?.fan?.voice)
             XCTAssertEqual(presentation?.fan?.closesAnswer, true)
             XCTAssertEqual(presentation?.fan?.showsFullRing, false, "Edge rests beside the answer and its ×")
+            XCTAssertEqual(presentation?.fan?.light, .idle)
             response.reset()
             flow.refreshFromResponseStore()
             try await settle()
@@ -287,7 +327,7 @@ final class ActiveToolAccessTests: XCTestCase {
             XCTAssertEqual(presentation?.showsIsland, true)
             XCTAssertEqual(presentation?.showsRow, false)
             if state.phase.dropInFlight || state.agentPhase != .idle {
-                XCTAssertNotNil(presentation?.fan?.drawerActivity)
+                XCTAssertNotNil(presentation?.fan?.activity)
             }
         }
         try await settle()

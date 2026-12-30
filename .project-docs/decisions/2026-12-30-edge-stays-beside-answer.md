@@ -2,10 +2,10 @@
 id: edge-stays-beside-answer
 type: decision
 title: Edge stays visible beside a finished answer
-summary: The × and Esc key of a finished answer have their own chip between the Edge light and the card. The light keeps its look, click and drag, and shows the Agent's colors until a released task is done.
+summary: The × and Esc key of a finished answer have their own chip between the Edge light and the card. The light keeps its look, click and drag.
 status: confirmed
 tags: [agent, edge, ux]
-canonical_for: [answer-close-placement, edge-visible-during-answer, released-task-indicator]
+canonical_for: [answer-close-placement, edge-visible-during-answer]
 verified_at: 2026-12-30
 sources:
   - type: user-confirmed
@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/DynamicIsland/ActiveToolAccessTests.swift
     confirmed_at: 2026-12-30
-related: [2026-12-27-hold-until-release.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-30-release-ends-computer-use.md]
+related: [2026-12-30-edge-light-priorities.md, 2026-12-27-hold-until-release.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-30-release-ends-computer-use.md]
 ---
 
 # Edge stays visible beside a finished answer
@@ -47,11 +47,9 @@ and after the answer.
 - The card keeps one distance from the edge, 68 pt, with the ring and with
   the ×. Finishing a task does not move it sideways.
 - A question from Whytap makes the light passive. The answer can still close.
-- A released task keeps the Agent's colors on the ring until its answer. A
-  dictation or an open tool shows its own state and the colors come back.
+- The light shows the Agent's colors while a task runs. See
+  [what the light shows](2026-12-30-edge-light-priorities.md).
 - A typed task keeps the × beside an open answer, because it stops that task.
-  The same colors travel along the light until it ends. Reduce Motion leaves
-  them still.
 
 ## Limits
 

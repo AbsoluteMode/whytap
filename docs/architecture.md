@@ -1967,6 +1967,13 @@ Edge placement:
   .answerClose keeps the card and its companions clear of both. The Esc hint
   uses the same AppState.canCloseAnswerWithEscape decision as the keyboard
   handler. WHY: .project-docs/decisions/2026-12-30-edge-stays-beside-answer.md
+  EdgeFanStatus.agentWorking marks a task whose voice key is up. IslandView
+  derives it from AppState.agentPhase and agentLiveListening, and leaves
+  EdgeFanStatus.voice empty so the ring folds into the light. light and
+  secondLight choose what the strip shows: a meeting always has the first
+  place and shares it in halves with a question or the Agent's work.
+  EdgeFanStatus.activity gives the open ring the same work.
+  WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
   Voice activity owns the ring during dictation.
   EdgeCloseLabel draws the close glyph and optional Esc key for the Edge
   fan, Case, Agent and failed Drop. Each controller keeps its own action.

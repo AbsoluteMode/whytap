@@ -8,7 +8,8 @@ struct EdgeFanStatus: Equatable {
     let dimmed: Bool
     var voice: VoiceOrbMode? = nil
     var drawerActivity: VoiceOrbMode? = nil
-    var activeAnswer = false
+    /// The Agent has a task and the voice key is up. It needs no ring.
+    var agentWorking = false
     var closesAnswer = false
     var showsAnswerEscape = false
     var hasRequest = false
@@ -22,18 +23,33 @@ struct EdgeFanStatus: Equatable {
     // The text composer owns the ring and its keyboard. A live readout
     // can yield the same space to tools without changing the underlying turn.
     var acceptsTools: Bool { voice != .agentTextInputActive && voice != .googleTextInputActive }
-    var working: Bool { activeAnswer || drawerActivity != nil || (voice != nil && acceptsTools) }
+    var working: Bool { agentWorking || drawerActivity != nil || (voice != nil && acceptsTools) }
 
-    var light: EdgeLightState {
-        if recording { return recordingPaused ? .paused : .recording }
-        // A task beside an answer has no ring to show its colors.
-        return hasRequest ? .waiting : activeAnswer && voice == nil ? .working : .idle
+    // WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
+    // A question needs the user before the Agent's work can go on.
+    private var task: EdgeLightState? {
+        hasRequest ? .waiting : agentWorking && voice == nil ? .working : nil
     }
+
+    /// A meeting never leaves the light. Whatever else is going on takes
+    /// the second half beside it, and the whole light without a meeting.
+    var light: EdgeLightState {
+        recording ? (recordingPaused ? .paused : .recording) : task ?? .idle
+    }
+    var secondLight: EdgeLightState? { recording ? task : nil }
+
+    /// What the open ring shows. The resting light has its own colors.
+    var activity: VoiceOrbMode? { voice ?? drawerActivity ?? (agentWorking ? .agentProcessing : nil) }
 
     var showsFullRing: Bool { drawerOpen || command != nil || voice != nil }
     var showsDropStrip: Bool { !indicatorOnly && (voice == .dropVoice || voice == .dropProcessing) }
 
-    var unfoldsOrb: Bool { voice?.isActive == true }
+    var unfoldsOrb: Bool { voice?.isActive ?? agentWorking }
+
+    var restingLabel: String {
+        ["Open Settings", recording ? "meeting recording" : nil, agentWorking ? "Agent working" : nil]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
 
     var closesTranslation: Bool { command == .translate || command == .subtitles }
 
@@ -898,7 +914,7 @@ struct EdgeFanView: View {
                     .transition(EdgeEditLegend.transition(from: side, reduced: reduceMotion))
             }
             if !model.expanded && !model.dragging && !model.status.showsFullRing && !model.status.closesAnswer
-                && model.editLegend == nil {
+                && !model.status.agentWorking && model.editLegend == nil {
                 OnboardingEdgeHint(placement: placement, layout: model.layout)
             }
             control(.orb)
@@ -1005,7 +1021,9 @@ private struct EdgeFanControl: View {
             rect = voiceControl && !expanded ? layout.input.ring
                 : displayed.rect(target, open: expanded || status.showsFullRing, magnified: large)
         }
-        let showLight = center && !expanded && !status.showsFullRing
+        let resting = center && !expanded && !status.showsFullRing
+        // The meeting's own mark needs the whole light.
+        let showLight = resting && status.secondLight == nil
         let unfoldsOrb = center && status.unfoldsOrb
         let size = center ? CGSize(width: EdgeInputLayout.diameter, height: EdgeInputLayout.diameter) : rect.size
         let radius = center ? size.height / 2 : EdgeFanLayout.toolRadius + (large ? 1 : 0)
@@ -1015,13 +1033,13 @@ private struct EdgeFanControl: View {
         } label: {
             ZStack {
                 if center {
-                    EdgeRing(requestedMode: status.voice ?? status.drawerActivity ?? .idle, diameter: size.width, meter: meeting.dictationMeter)
+                    EdgeRing(requestedMode: resting ? .idle : status.activity ?? .idle, diameter: size.width, meter: meeting.dictationMeter)
                         .allowsHitTesting(false)
                         .modifier(EdgeContentVisibility(hidden: closeOnly))
                     if showsClose {
                         EdgeCloseLabel(showsEscape: false, stacked: true, hovered: highlighted, pressed: down)
                         .accessibilityHidden(true)
-                    } else if status.drawerActivity == nil || highlighted,
+                    } else if status.activity == nil || highlighted,
                               let glyph = status.symbol(highlighted: highlighted) {
                         Image(systemName: glyph)
                             .font(.system(size: 14, weight: .semibold))
@@ -1082,15 +1100,15 @@ private struct EdgeFanControl: View {
         .disabled(disabled)
         // The waiting light is a passive indicator. Keep it independent
         // of the disabled button's automatic tint and interaction state.
-        .modifier(EdgeLightReveal(horizontal: side.horizontal, state: status.light,
+        .modifier(EdgeLightReveal(horizontal: side.horizontal, state: status.light, second: status.secondLight,
                                   highlighted: highlighted, pressed: down, opaque: reduceTransparency,
-                                  progress: showLight ? 0 : 1, orb: unfoldsOrb ? 1 : 0, returning: showLight))
+                                  progress: resting ? 0 : 1, orb: unfoldsOrb ? 1 : 0, returning: resting))
         .allowsHitTesting(!status.indicatorOnly && !passive && !disabled)
         .accessibilityHidden(status.indicatorOnly || passive || (center && status.hasRequest))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel(closesSearch ? "Close search" : target == .add ? "Edit Edge shortcuts"
             : (status.drawerOpen || status.closesTranslation) && center ? "Close " + (active?.edgeTitle(mode: status.dropMode) ?? "tools")
-            : title ?? (status.recording ? "Open Settings, meeting recording" : "Open Settings"))
+            : title ?? status.restingLabel)
         .accessibilityHint(closesSearch ? "Escape"
             : shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
         .overlay {
@@ -1122,7 +1140,7 @@ private struct EdgeFanControl: View {
                 if layout.window.offset < layout.window.maxOffset { Button("Next commands") { model.scroll(1) } }
             }
         }
-        .opacity(indicator ? 1 : disabled && !showLight ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
+        .opacity(indicator ? 1 : disabled && !resting ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(reduceMotion ? 1 : lifted ? 1.035 : center && down ? 0.96 : 1)
         .shadow(color: .black.opacity(center && !closeOnly ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
@@ -1206,6 +1224,7 @@ private extension EnvironmentValues {
 struct EdgeLightReveal: ViewModifier, Animatable {
     let horizontal: Bool
     let state: EdgeLightState
+    var second: EdgeLightState? = nil
     let highlighted: Bool
     let pressed: Bool
     let opaque: Bool
@@ -1261,14 +1280,24 @@ struct EdgeLightReveal: ViewModifier, Animatable {
             Capsule(style: .circular)
                 .fill(Color(white: 0.095).opacity(opaque ? 1 : 0.52 + 0.44 * t))
                 .frame(width: width + rim, height: height + rim)
-            EdgeLightStroke(state: state, horizontal: horizontal, lineWidth: 2 + 1.25 * t)
+            // Two lights share the strip in halves and close up into one ring.
+            let half = 0.5 - EdgeFanLayout.lightGap / 2 * (1 - t) / length
+            let round = depth / 2 * (1 - t)
+            EdgeLightStroke(state: state, horizontal: horizontal, lineWidth: 2 + 1.25 * t,
+                            end: second == nil ? 1 : half, radius: second == nil ? 0 : round)
                 .frame(width: width, height: height)
+            if let second {
+                EdgeLightStroke(state: second, horizontal: horizontal, lineWidth: 2 + 1.25 * t,
+                                start: 1 - half, radius: round)
+                    .frame(width: width, height: height)
+                    .transition(.opacity)
+            }
         }
         .opacity(pressed ? 0.72 : 1)
         .brightness(highlighted && !pressed ? 0.15 * (1 - t) : 0)
         .scaleEffect(highlighted && !pressed && !reduceMotion ? 1 + 0.09 * (1 - t) : 1)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state)
-        .keyframeAnimator(initialValue: CGFloat.zero, trigger: state) { light, pulse in
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: [state, second])
+        .keyframeAnimator(initialValue: CGFloat.zero, trigger: [state, second]) { light, pulse in
             // A single breath along the edge announces the change without
             // changing the trigger radius or looping through the meeting.
             let amount = reduceMotion || state == .idle ? 0 : pulse * (1 - t)
@@ -1288,6 +1317,10 @@ private struct EdgeLightStroke: View {
     let state: EdgeLightState
     let horizontal: Bool
     let lineWidth: CGFloat
+    /// The part of the strip that belongs to this light.
+    var start: CGFloat = 0
+    var end: CGFloat = 1
+    var radius: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1316,14 +1349,36 @@ private struct EdgeLightStroke: View {
     }
 
     private func stroke(shift: Double) -> some View {
-        let start = state == .working ? shift - 1 : 0
-        let end = state == .working ? shift + 1 : 1
+        // Each light runs its whole gradient inside its own part.
+        let from = start + (end - start) * (state == .working ? shift - 1 : 0)
+        let to = start + (end - start) * (state == .working ? shift + 1 : 1)
         return Capsule(style: .circular)
             .strokeBorder(LinearGradient(
                 colors: colors,
-                startPoint: horizontal ? UnitPoint(x: start, y: 0.5) : UnitPoint(x: 0.5, y: start),
-                endPoint: horizontal ? UnitPoint(x: end, y: 0.5) : UnitPoint(x: 0.5, y: end)),
+                startPoint: horizontal ? UnitPoint(x: from, y: 0.5) : UnitPoint(x: 0.5, y: from),
+                endPoint: horizontal ? UnitPoint(x: to, y: 0.5) : UnitPoint(x: 0.5, y: to)),
                 lineWidth: lineWidth)
+            .clipShape(EdgeLightPart(horizontal: horizontal, start: start, end: end, radius: radius))
+    }
+}
+
+/// The inner end of a half is as round as the outer one.
+private struct EdgeLightPart: Shape {
+    let horizontal: Bool
+    var start: CGFloat
+    var end: CGFloat
+    var radius: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { .init(.init(start, end), radius) }
+        set { start = newValue.first.first; end = newValue.first.second; radius = newValue.second }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let part = horizontal
+            ? CGRect(x: rect.minX + rect.width * start, y: rect.minY, width: rect.width * (end - start), height: rect.height)
+            : CGRect(x: rect.minX, y: rect.minY + rect.height * start, width: rect.width, height: rect.height * (end - start))
+        return Path(roundedRect: part, cornerRadius: max(0, min(radius, part.width / 2, part.height / 2)), style: .circular)
     }
 }
 

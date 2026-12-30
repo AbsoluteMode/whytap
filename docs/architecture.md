@@ -1537,7 +1537,9 @@ Case secrets manager:
   IslandHoverHitBridge for the first click, scoped to the current pin and
   key. AppKit handles text entry and native Buttons retain keyboard and
   accessibility actions. Cancel discards the draft and keeps the project
-  open for another key. Escape or the wing close button closes the pin.
+  open for another key. Escape or the close button closes the pin. The
+  button sits above the end of the panel nearest Edge. AppKit uses the
+  same EdgePresentation row for the first click.
   Once a pinned project has keys, Connect and the registered clients stay
   below its scrolling list while no form is active. The access editor takes
   the full panel height and returns to the same pin. Only a new registration

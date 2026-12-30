@@ -4,27 +4,45 @@ import Foundation
 /// apps, text already read) and still asks before a final effect.
 // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
 enum LiveInitiative {
-    /// One opportunity to find a different route when the UI tool can prove
-    /// that nothing was issued. Never retry a tool, replay input or interpret
-    /// a refusal, an unknown outcome or user intervention as a failed route.
+    /// One opportunity to change routes. A failed navigation and a page
+    /// which can't establish a fact are different from an uncertain write.
     struct Recovery {
         private var misses = 0
-        private var reminded = false
+        private var closed = false
+        private var triedSource = false
 
         mutating func reset() { misses = 0 }
+
+        mutating func consultedSource() {
+            reset()
+            triedSource = true
+        }
+
+        /// Once an effect or denial has intervened, a later screen read
+        /// must not turn it into a reason to retry.
+        mutating func endLookup() {
+            reset()
+            closed = true
+        }
 
         mutating func missed(_ code: String) {
             switch code {
             case "app_match", "no_window", "target_unavailable", "route_stalled": misses = 2
             case "window_changed", "no_focus": misses += 1
-            default: reset()
+            default: endLookup()
             }
         }
 
-        mutating func nextRoute() -> String? {
-            guard misses >= 2, !reminded else { return nil }
-            reminded = true
-            return "The last route did not reach its target. Before finishing, try a different normal UI for the same user request if available. Switch apps with use_computer without substituting a different destination. Never repeat a completed or uncertain action, bypass a refusal or change access. If no safe route exists, report the specific blocker."
+        mutating func nextRoute(unverifiedView: Bool = false, searches: String = "") -> String? {
+            guard !closed else { return nil }
+            let hint: String
+            if misses >= 2 {
+                hint = "The last route did not reach its target. Before finishing, try a different normal UI for the same user request if available. Switch apps with use_computer without substituting a different destination."
+            } else if unverifiedView && !triedSource {
+                hint = "Before giving the user manual steps, check a different relevant source for the missing fact yourself. Read only. A page or sign-in error says nothing about account status. Use another accessible view of the same account or a matching confirmation if permitted. Do not repeat a check already made."
+            } else { return nil }
+            closed = true
+            return hint + (triedSource ? "" : searches) + " Never repeat a completed or uncertain action, bypass a refusal or change access. If no safe route exists, report the specific blocker."
         }
     }
 
@@ -33,7 +51,13 @@ enum LiveInitiative {
     Take the initiative. "Can you help me do this?" means do it now. A goal lasts across phrases
     until it is done or the user changes it. When a missing detail arrives, go on with the task.
     "Both" or "all" means finish every requested item. While one loads, do independent items.
-    When a route is unavailable before an action, try another normal UI for the same goal now.
+    Use the shortest route to evidence. Prefer a relevant enabled read tool over navigating menus.
+    If a lookup is empty, shorten or translate the query, check the displayed result or switch
+    sources. When a route is unavailable before an action, try another normal UI for the same goal now.
+    For a private status check, use the signed-in view or a relevant confirmation in connected
+    mail if allowed. Check the account and date. A receipt alone cannot establish current status.
+    Never use public search for private facts. Never sign up, pay or cancel to check.
+    If no safe route resolves the fact, use finish_answer with status unverified.
     For example, if System Settings cannot change the default browser, open the requested browser
     and look for its Make Default control. Verify the setting. Leave system permission prompts,
     authentication and secure input to the user. Never retry a refusal or an uncertain effect.

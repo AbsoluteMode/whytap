@@ -514,6 +514,7 @@ final class NativeAgentProvider: CLIProvider {
                 return
             }
         }
+        let toolLimit = 48
         var toolCount = 0, searchCount = 0, screenCount = 0
         // Reading the page again after a click takes a step too.
         if let work, work.offersMacCommands, work.liveTurn?.automatic == true,
@@ -678,6 +679,20 @@ final class NativeAgentProvider: CLIProvider {
                     continue
                 }
             }
+            // A single read of the current window can open the share and
+            // use its first frame. Keep the call for normal authorization,
+            // argument validation and display-bound inspection below.
+            if allowAutomaticScreen, let work, work.offersMacCommands, let live = work.liveTurn,
+               live.automatic, !live.usingMac, calls.count == 1, let first = calls.first,
+               NativeAgentAppControl.operation(of: first)?.name == AgentWorkCommand.macInspect.name {
+                requestedView = true
+                let message = try await work.enterComputer(options: options)
+                guard live.usingMac, let computer = live.computer, !computer.closed, !computer.awaitsWindow,
+                      !live.hasAddition, let app = work.macSubject, work.store.ports.mac?.front() == app else {
+                    append([(first, .init(text: live.hasAddition ? "Apply the user's updated request first." : message))])
+                    continue
+                }
+            }
             // A request for a display is a separate step. A model that
             // guessed a point without a frame must see the actual target
             // before it can act. Never execute siblings of that request.
@@ -712,7 +727,7 @@ final class NativeAgentProvider: CLIProvider {
             // The provider paused after its search: continue the same turn.
             if calls.isEmpty, model.awaitingContinuation { continue }
             toolCount += calls.reduce(0) { $0 + NativeAgentSources.cost($1) }
-            guard toolCount <= 48 else { throw NativeAgentError.message("The agent reached its tool limit. Try a smaller task.") }
+            guard toolCount <= toolLimit else { throw NativeAgentError.message("The agent reached its tool limit. Try a smaller task.") }
             // Check before dispatching *any* sibling, including a shell
             // command, a download, or a duplicate send in the same response.
             if calls.contains(where: { $0.name == NativeAgentSources.sendName }) {
@@ -841,11 +856,23 @@ final class NativeAgentProvider: CLIProvider {
                     append([(calls[0], .init(text: "The user continued. Keep the work already performed, check the current view and follow the new instruction. Do not repeat any input."))])
                     continue
                 }
-                if let work, work.offersMacCommands, work.computerStartFailure == nil, work.liveTurn?.hasAddition == false,
-                   !work.macNeedsObservation, calls.count == 1, final.status != .needs_clarification,
-                   let next = work.routeRecovery.nextRoute() {
-                    append([(calls[0], .init(text: next))])
-                    continue
+                // Leave room for both a lookup and its answer.
+                if let work, work.offersMacCommands, work.computerStartFailure == nil,
+                   let live = work.liveTurn, !live.hasAddition, !work.macNeedsObservation,
+                   work.pendingEffect == nil, work.reviewedSubmissions.isEmpty,
+                   final.status != .needs_clarification, step + 2 < stepLimit, toolCount + 2 <= toolLimit {
+                    let unverifiedView = final.status == .unverified && live.computer?.shown != nil
+                        && live.computer?.awaitsWindow == false && work.macSubject != nil
+                        && work.macSubject == work.store.ports.mac?.front() && work.store.ports.mac?.available() == true
+                    if let next = work.routeRecovery.nextRoute(unverifiedView: unverifiedView,
+                                                               searches: NativeAgentSources.searchHint(catalog)) {
+                        if calls.isEmpty {
+                            model.messages.append(["role": "user", "content": "Whytap protocol: " + next])
+                        } else {
+                            append(calls.map { ($0, .init(text: next)) })
+                        }
+                        continue
+                    }
                 }
                 // A clarification is a real reply. Only explicit keep_listening
                 // leaves an unfinished thought to join with later speech.
@@ -955,6 +982,7 @@ final class NativeAgentProvider: CLIProvider {
             while let call = remaining.first {
                 try Task.checkCancellation()
                 if NativeAgentSources.isRead(call) {
+                    work?.routeRecovery.consultedSource()
                     let plan = remaining.prefix(while: NativeAgentSources.isRead)
                     remaining = remaining.dropFirst(plan.count)
                     guard let catalog else {
@@ -998,9 +1026,13 @@ final class NativeAgentProvider: CLIProvider {
                 }
                 let label = appOperation.map { NativeAgentAppControl.label($0.name) } ?? Self.label(call.name)
                 continuation.yield(.toolExecuting(tool: call.name, label: label))
-                if appOperation?.name != AgentWorkCommand.macAction.name &&
-                   appOperation?.name != AgentWorkCommand.macInspect.name {
-                    work?.routeRecovery.reset()
+                let command = appOperation.flatMap { AgentWorkCommand.named($0.name) }
+                if command != .macAction && command != .macInspect && command != .macOpen {
+                    if appOperation?.writes == true || call.name == "write_file" || call.name == "run_command" {
+                        work?.routeRecovery.endLookup()
+                    } else {
+                        work?.routeRecovery.reset()
+                    }
                 }
                 try options.checkLiveTurn()
                 let appWrite = appOperation?.writes == true
@@ -1011,7 +1043,7 @@ final class NativeAgentProvider: CLIProvider {
                 if appWrite || call.name == "write_file" || call.name == "run_command" {
                     guard try await authorize(call, operation: appOperation, tools: tools, options: options,
                                               events: continuation) else {
-                        work?.routeRecovery.reset()
+                        work?.routeRecovery.endLookup()
                         if work?.macReview != nil {
                             // Refusal is terminal for this submission. Never
                             // let a sibling, retry or connector work around it.

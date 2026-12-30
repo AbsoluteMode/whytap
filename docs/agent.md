@@ -296,6 +296,11 @@ the same task. For example, it can try the browser's own **Make Default**
 control when the setting is unavailable in System Settings. Handle system
 permission and authentication requests yourself.
 
+If the page doesn't confirm a fact, the Agent can check another relevant
+source. For example, it can look for a confirmation in connected mail
+when checking whether a trial started. A receipt alone may not tell you
+whether the plan is still active.
+
 A violet ring and pointer briefly mark the Agent's click. Your mouse stays
 where you left it. The Agent sees the mark on its next image. It checks
 the control and the area around the click. If a point is unavailable, it can

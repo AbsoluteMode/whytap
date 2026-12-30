@@ -9,6 +9,15 @@ canonical_for: [agent-initiative, agent-app-names, agent-left-window-text, agent
 verified_at: 2026-12-30
 sources:
   - type: user-confirmed
+    reference: On 2026-12-30 the user asked for faster Computer Use that looks for another source when the obvious path fails.
+    confirmed_at: 2026-12-30
+  - type: repository
+    reference: Sources/Sidekey/AgentDaemon/NativeAgentProvider.swift
+    confirmed_at: 2026-12-30
+  - type: repository
+    reference: Tests/SidekeyTests/AgentDaemon/NativeAgentAppControlTests.swift
+    confirmed_at: 2026-12-30
+  - type: user-confirmed
     reference: On 2026-12-30 the user said that a request to write to someone “when he connects” meant asking that person when.
     confirmed_at: 2026-12-30
   - type: user-confirmed
@@ -65,6 +74,27 @@ a different route to the same goal. It can switch apps in the current
 share. A refusal, uncertain result or change of instruction clears the
 pending suggestion. Do not infer a missing macOS permission from a
 missing window.
+
+## Checking a fact after navigation
+
+The Agent could open a page successfully, see an error and hand the
+remaining lookup to the user. A successful click only tells us that the
+control received input. When the model reports an unverified fact after
+viewing the current window, give it one opportunity to check a different
+source. Include search IDs from the enabled read catalog. The model
+chooses the relevant evidence. Whytap never searches a mailbox on the
+strength of a page error alone.
+
+This shares the existing allowance for a missed step. A connector lookup
+uses up the extra evidence check. An effect, access refusal or uncertain
+input closes recovery. Preserve a real clarification and leave enough
+steps for a lookup and an answer.
+
+A first inspection of the current window used to return just a screen
+grant. Run the requested read against that grant immediately. This saves
+a model round trip without dispatching a guessed click. The first image
+after a click also carries any outstanding requirement to inspect the
+result, so the model can check it before attempting to finish.
 
 ## Context
 

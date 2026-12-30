@@ -80,6 +80,14 @@ enum LiveScreenRequest {
             }
             return plain
         }
+        // present() checks this frame against the original click. Tell
+        // the model now if a result check is still mandatory, instead of
+        // waiting for an unusable completion and another round trip.
+        if update != nil, await token.computer?.work?.macNeedsObservation == true,
+           let last = result.indices.last {
+            append([text("Whytap requires a result check. Call whytap_mac_inspect before finishing. Do not repeat the action.")],
+                   to: &result, at: last)
+        }
         return result
     }
 }

@@ -329,6 +329,8 @@ final class AgentWorkTurn {
                 guard let mac = store.ports.mac else { throw AgentWorkError.unavailable }
                 if command != .macOpen { liveTurn?.stayInComputer() }
                 let reviewed = command == .macAction && macReview != nil && liveTurn?.usingMac == true
+                let navigation = macNavigation || args["action"]?.string == "scroll"
+                    || (args["action"]?.string == "press" && args["intent"]?.string == "navigate")
                 do {
                     result = try await mac.perform(self, command, args)
                 } catch AgentWorkError.issue("unconfirmed", let message) where reviewed {
@@ -336,7 +338,11 @@ final class AgentWorkTurn {
                     macNeedsObservation = true
                     throw AgentWorkError.issue("unconfirmed", message)
                 }
-                routeRecovery.reset()
+                if command == .macAction && (reviewed || !navigation) {
+                    routeRecovery.endLookup()
+                } else {
+                    routeRecovery.reset()
+                }
                 if command == .macAction {
                     NativeAgentDiagnostics.recordMac(.init(args), outcome: result.performed ? .performed : .unchanged)
                 }

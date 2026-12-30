@@ -234,10 +234,7 @@ actor AgentMacWindow {
                 preload(node, fields)
             }
             let label = name(node)
-            let actions = available(node, role: role).filter {
-                !afterMiss || $0 == .focus || $0 == .setText || $0 == .press && !editable
-            }
-            if afterMiss && (label.isEmpty || actions.isEmpty) { continue }
+            if afterMiss && label.isEmpty { continue }
             var value: String?
             var truncated = false
             if includeValue {
@@ -249,8 +246,14 @@ actor AgentMacWindow {
                 value = String(whole.prefix(min(display == nil ? 1000 : 8192, budget)))
                 truncated = value != whole
             }
-            guard !actions.isEmpty || !(value ?? "").isEmpty || role == "AXHeading" else { continue }
+            // Avoid cross-process action and writability queries for every
+            // unrelated node in a filtered inspection.
             if let match, !(label + " " + (value ?? "")).localizedCaseInsensitiveContains(match) { continue }
+            let actions = available(node, role: role).filter {
+                !afterMiss || $0 == .focus || $0 == .setText || $0 == .press && !editable
+            }
+            if afterMiss && actions.isEmpty { continue }
+            guard !actions.isEmpty || !(value ?? "").isEmpty || role == "AXHeading" else { continue }
             let id = String(UUID().uuidString.prefix(12))
             // Only retain the pre-edit value to reject a stale replacement.
             let oldText = actions.contains(where: { [.setText, .insert, .enter].contains($0) }) ? read(node, kAXValueAttribute) as? String : nil

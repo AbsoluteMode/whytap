@@ -145,19 +145,21 @@ final class EdgeInputTests: XCTestCase {
             let state = AppState()
             let model = EdgeFanModel()
             let anchor = EdgeAnchor(side: side, fraction: [0.5, 0.5, 0.96, 0.02][i])
-            let frame = anchor.fanFrame(in: area)
-            model.layout = EdgeFanLayout(anchor: anchor, slots: [], in: area)
             let input = anchor.inputLayout(in: area)
             let field = input.composer
             let editor = IslandAgentComposerPanel()
             editor.layoutForTesting(width: field.width, height: field.height)
             defer { editor.close() }
             let cases = side == .right ? ["agent", "typed", "voice", "plain"] : ["agent", "voice"]
-            for name in cases {
-                let composing = name == "agent" || name == "typed"
-                if composing {
+            for name in cases + ["agent-drop"] {
+                let dictating = name == "agent-drop"
+                let composing = name == "agent" || name == "typed" || dictating
+                model.layout = EdgeFanLayout(anchor: anchor, slots: [], in: area,
+                                             dropAvoiding: dictating ? [field] : [])
+                let frame = model.layout.frame
+                flow.agentPhaseChanged(composing ? .textInputActive : .idle)
+                if composing && !dictating {
                     model.status.voice = .agentTextInputActive
-                    flow.agentPhaseChanged(.textInputActive)
                     if name == "typed" {
                         let text = editor.composerTextViewForTesting
                         text.string = "Какие встречи запланированы на следующую неделю?"
@@ -169,7 +171,6 @@ final class EdgeInputTests: XCTestCase {
                     }
                 } else {
                     model.status.voice = .dropVoice
-                    flow.agentPhaseChanged(.idle)
                     flow.dropPhaseChanged(.recording)
                     let prefix = name == "plain" ? "Mixed scripts · مرحبا · " : ""
                     flow.dropTranscriptUpdated(prefix + "Проверяю, что при долгой диктовке хорошо видна последняя буква Щ")
@@ -188,8 +189,10 @@ final class EdgeInputTests: XCTestCase {
                 }
                 let url = directory.appendingPathComponent(name + "-" + side.rawValue + ".png")
                 try FeaturesFixture.render(view, size: area.size, dark: true, to: url, settle: 0.45)
-                if !composing {
-                    try checkTail(in: url, strip: input.strip(width: input.maximumWidth), area: area)
+                if model.status.showsDropStrip {
+                    let strip = model.layout.dropSlot ?? input.strip(width: input.maximumWidth)
+                    if dictating { XCTAssertFalse(strip.intersects(field)) }
+                    try checkTail(in: url, strip: strip, area: area)
                 }
                 XCTAssertFalse(editor.isVisible || editor.isKeyWindow)
             }

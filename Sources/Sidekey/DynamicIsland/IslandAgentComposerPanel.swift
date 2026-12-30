@@ -29,10 +29,10 @@ final class IslandAgentComposerPanel: NSPanel {
     private var picker: NSOpenPanel?
     private var outsidePress: Timer?
     private var submitFiles: ((String, [AgentAttachment]) -> Void)?
-    var onAttachmentLayout: (() -> Void)?
-    var attachmentFrames: [CGRect] {
-        guard !attachments.items.isEmpty, isVisible else { return [] }
-        return [frame, strip.frame]
+    var onLayoutChange: (() -> Void)?
+    var occupiedFrames: [CGRect] {
+        guard isVisible else { return [] }
+        return attachments.items.isEmpty ? [frame] : [frame, strip.frame]
     }
     var acceptsAttachments: Bool { submitFiles != nil }
 
@@ -121,6 +121,7 @@ final class IslandAgentComposerPanel: NSPanel {
         // instead of pulling Whytap into a different Space.
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
+        onLayoutChange?()
         installOutsideClickMonitors()
         focusTextView()
     }
@@ -146,10 +147,12 @@ final class IslandAgentComposerPanel: NSPanel {
         if isKeyWindow {
             resignKey()
         }
+        let wasVisible = isVisible
         orderOut(nil)
         textView.string = ""
         textChangedHandler("")
         placeholderLabel.isHidden = false
+        if wasVisible { onLayoutChange?() }
     }
 
     override func close() {
@@ -363,7 +366,7 @@ final class IslandAgentComposerPanel: NSPanel {
             strip.collectionBehavior = collectionBehavior
             addChildWindow(strip, ordered: .above)
         }
-        onAttachmentLayout?()
+        onLayoutChange?()
     }
 
     private func chooseAttachments() {

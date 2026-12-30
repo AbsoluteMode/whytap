@@ -902,17 +902,14 @@ Agent flow (native Whytap runtime):
   every call. The Agent can use source_call for one read or source_batch
   for 2–8 independent reads across connectors. Queries to different servers
   can run concurrently. Reads sharing an MCP session are serialized.
-  The Agent plans the entire batch before any connector returns content.
-  Once content arrives, file tools, commands, web search, page fetches,
-  screen capture and plugin operations close for the rest of the question.
-  With one source the Agent may continue reading it. If that source is a
-  connector with actions enabled, an action can use only that
-  connector. With several sources, the Agent can only answer.
-  Link cards must use addresses returned verbatim (taintedActions).
-  The next question starts fresh so a later tool call cannot relay connector
-  data from conversation history. Nothing in this path logs.
-  WHY: .project-docs/decisions/2026-11-26-agent-sources.md,
-  .project-docs/decisions/2026-12-23-agent-connectors.md
+  NativeAgentProvider keeps the permitted tool set available after a read,
+  including web search, Whytap operations and other connectors. A result
+  can inform the next tool call. The model treats retrieved text as data.
+  NativeAgentConversation retains the usual bounded exchanges, including
+  clarification questions and a brief app-generated receipt for a successful
+  send. Raw tool results and Slack real-time search answers stay out of
+  saved context. Connector content stays out of logs.
+  WHY: .project-docs/decisions/2026-12-30-agent-connector-continuity.md
   Web search (NativeAgentWebSearch) is resolved per turn: the route provider's
   server-side tool when the model has it (Anthropic web_search_20250305 with
   max_uses 2, OpenAI Responses web_search with max_tool_calls 2 and
@@ -4585,7 +4582,7 @@ Details: `docs/hotkey.md` and
    and `source_batch` use the same `SourcesController.callRead` checks.
    Connector actions require sending enabled for the source, interactive
    actions enabled for the turn, and either one specific approval or Bypass.
-   After reading connector data the Agent cannot transfer it to a different
-   connector or a web search. Mixed results allow only an answer. WHY:
-   .project-docs/decisions/2026-11-26-agent-sources.md,
-   .project-docs/decisions/2026-12-23-agent-connectors.md
+   Using several services in one conversation leaves each connector’s
+   access checks in force. WHY:
+   .project-docs/decisions/2026-12-29-agent-bypass-review.md,
+   .project-docs/decisions/2026-12-30-agent-connector-continuity.md

@@ -88,8 +88,7 @@ final class AgentWorkspace: ObservableObject {
     }
 
     func begin(conversation: NativeAgentConversation, directory: URL, options: AgentRunOptions) -> AgentWorkTurn? {
-        guard options.onlyTools == nil, options.codexReadOnly == nil,
-              conversation.sourceReads?.isEmpty != false else { return nil }
+        guard options.onlyTools == nil, options.codexReadOnly == nil else { return nil }
         if let live = options.liveTurn, !live.current { return nil }
         let scope = Scope(conversation: conversation.id, directory: directory.standardizedFileURL, route: conversation.route)
         // A new conversation isn't written to disk until a successful

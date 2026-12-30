@@ -29,7 +29,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/NativeAgentProvider.swift
     confirmed_at: 2026-12-23
-related: [2026-11-26-agent-sources.md, 2026-11-27-agent-sources-gated.md, 2026-12-23-native-only-agent.md, 2026-12-27-personal-connectors.md, 2026-12-29-agent-bypass-review.md]
+related: [2026-11-26-agent-sources.md, 2026-11-27-agent-sources-gated.md, 2026-12-23-native-only-agent.md, 2026-12-27-personal-connectors.md, 2026-12-29-agent-bypass-review.md, 2026-12-30-agent-connector-continuity.md]
 ---
 
 # Let coding clients prepare connectors for Whytap Agent
@@ -68,6 +68,8 @@ ID to the reviewed send. Keep previews out of the model context. Missing,
 ambiguous or truncated results stop before delivery. Explicit IDs and
 handles already identify the destination. A connector without chat lookup
 keeps its ordinary send contract.
+
+The [connector continuity decision](2026-12-30-agent-connector-continuity.md) supersedes the following limits on tools and follow-ups.
 
 Whytap Agent uses its selected provider directly. It plans independent reads
 before receiving any connector content. After one connector returns content,

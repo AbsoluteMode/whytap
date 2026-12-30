@@ -45,9 +45,7 @@ final class AgentFeatureTests: XCTestCase {
         var options = AgentRunOptions()
         options.onlyTools = []
         XCTAssertNil(work.begin(conversation: conversation, directory: root, options: options))
-        var privateSession = conversation
-        privateSession.sourceReads = ["provider"]
-        XCTAssertNil(work.begin(conversation: privateSession, directory: root, options: AgentRunOptions()))
+        XCTAssertNotNil(work.begin(conversation: conversation, directory: root, options: AgentRunOptions()))
     }
 
     func testHistoryLatestImageSkipsNewerTextAndCannotWriteHistory() async throws {

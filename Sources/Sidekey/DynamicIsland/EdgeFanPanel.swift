@@ -10,6 +10,7 @@ struct EdgeFanStatus: Equatable {
     var drawerActivity: VoiceOrbMode? = nil
     /// The Agent has a task and the voice key is up. It needs no ring.
     var agentWorking = false
+    var composing = false
     var closesAnswer = false
     var showsAnswerEscape = false
     var hasRequest = false
@@ -22,7 +23,10 @@ struct EdgeFanStatus: Equatable {
 
     // The text composer owns the ring and its keyboard. A live readout
     // can yield the same space to tools without changing the underlying turn.
-    var acceptsTools: Bool { voice != .agentTextInputActive && voice != .googleTextInputActive }
+    var acceptsTools: Bool {
+        // Drop may own the ring while the text editor still owns focus.
+        !composing && voice != .agentTextInputActive && voice != .googleTextInputActive
+    }
     var working: Bool { agentWorking || drawerActivity != nil || (voice != nil && acceptsTools) }
 
     // WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
@@ -43,6 +47,13 @@ struct EdgeFanStatus: Equatable {
 
     var showsFullRing: Bool { drawerOpen || command != nil || voice != nil }
     var showsDropStrip: Bool { !indicatorOnly && (voice == .dropVoice || voice == .dropProcessing) }
+
+    /// The answer host can move before the fan receives this presentation.
+    /// Resolve the same displaced strip from the incoming status on that pass.
+    func dropSlot(at edge: EdgeAnchor, in area: CGRect, avoiding obstacles: [CGRect]) -> CGRect? {
+        guard showsDropStrip else { return nil }
+        return edge.inputLayout(in: area).displacedDropSlot(avoiding: obstacles)
+    }
 
     var unfoldsOrb: Bool { voice?.isActive ?? agentWorking }
 
@@ -117,6 +128,11 @@ final class EdgeFanModel: ObservableObject {
         status.closesAnswer && !expanded && !dragging && !status.showsFullRing && !status.indicatorOnly
     }
 
+    var allowsOnboardingHint: Bool {
+        !expanded && !dragging && !status.showsFullRing && !status.closesAnswer &&
+            !status.agentWorking && !status.indicatorOnly && editLegend == nil
+    }
+
     var editLegend: (hint: EdgeEditHint, frame: CGRect)? {
         guard !expanded, !status.showsFullRing, !status.closesAnswer, !status.hasRequest, !status.recording,
               let hint = status.editHint else { return nil }
@@ -131,6 +147,7 @@ final class EdgeFanPanel: NSPanel {
     private let model = EdgeFanModel()
     private var slots: AnyCancellable?
     private var shotObservation: AnyCancellable?
+    private var hintObservation: AnyCancellable?
     private var preparingShot = false
     private var deferredPresentation: (anchor: EdgeAnchor, visible: CGRect, status: EdgeFanStatus)?
     private let store: HoverLayoutStore
@@ -176,6 +193,10 @@ final class EdgeFanPanel: NSPanel {
     var currentSearch: EdgeFanSearch? { model.search }
     var menuBounds: CGRect { convertToScreen(model.layout.menuBounds) }
     var editHintBounds: CGRect? { model.editLegend.map { convertToScreen($0.frame) } }
+    var onboardingHintBounds: CGRect? {
+        guard placement.showsOnboardingHint, model.allowsOnboardingHint else { return nil }
+        return convertToScreen(OnboardingEdgeHint.frame(in: model.layout))
+    }
     var dragAnchor: EdgeAnchor? { dragging ? currentAnchor : nil }
 
     init(flow: IslandAgentFlowStore, store: HoverLayoutStore? = nil, appState: AppState? = nil,
@@ -236,6 +257,9 @@ final class EdgeFanPanel: NSPanel {
                 self.present(anchor: pending.anchor, visible: pending.visible, status: pending.status)
             }
         }
+        hintObservation = self.placement.$showsOnboardingHint.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.onLayoutChange() }
         slots = self.store.objectWillChange
             .merge(with: HotkeyPreferences.shared.objectWillChange)
             .receive(on: DispatchQueue.main)
@@ -301,7 +325,8 @@ final class EdgeFanPanel: NSPanel {
            model.status.closesTranslation || status.closesTranslation {
             cancelToolPress()
         }
-        if status.voice != model.status.voice || status.closesAnswer != model.status.closesAnswer
+        if status.voice != model.status.voice || status.composing != model.status.composing
+            || status.closesAnswer != model.status.closesAnswer
             || status.drawerOpen != model.status.drawerOpen || status.hasRequest != model.status.hasRequest
             || (!status.permitsHover && model.expanded && !openedByShortcut) {
             // Keep a query and selection across listening → processing →
@@ -576,7 +601,13 @@ final class EdgeFanPanel: NSPanel {
         lastSearchPointer = point
         // Hover alone must not take keyboard focus from a Drop target
         // or consume Escape. A deliberate shortcut or loupe still searches.
-        if !model.status.working || fromShortcut { beginSearch(keepOpen: fromShortcut) }
+        if !model.status.working || fromShortcut {
+            beginSearch(keepOpen: fromShortcut)
+        } else {
+            // Without a search field the frame stays put, but the buttons
+            // now occupy space previously available to answers and Notify.
+            onLayoutChange()
+        }
         orderFrontRegardless()
         _ = route(point)
     }
@@ -913,8 +944,7 @@ struct EdgeFanView: View {
                     .position(x: legend.frame.midX, y: model.layout.size.height - legend.frame.midY)
                     .transition(EdgeEditLegend.transition(from: side, reduced: reduceMotion))
             }
-            if !model.expanded && !model.dragging && !model.status.showsFullRing && !model.status.closesAnswer
-                && !model.status.agentWorking && model.editLegend == nil {
+            if model.allowsOnboardingHint {
                 OnboardingEdgeHint(placement: placement, layout: model.layout)
             }
             control(.orb)

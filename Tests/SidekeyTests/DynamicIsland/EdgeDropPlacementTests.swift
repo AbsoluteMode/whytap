@@ -37,7 +37,11 @@ final class EdgeDropPlacementTests: XCTestCase {
             let mode = IslandState.from(phase: phase, agentPhase: .textInputActive)
                 .orbMode(phase: phase, agentPhase: .textInputActive)
             fan.present(anchor: edge, visible: area, status: EdgeFanStatus(
-                permitsHover: false, recording: false, dimmed: false, voice: mode))
+                permitsHover: true, recording: false, dimmed: false, voice: mode, composing: true))
+            for shortcut in [false, true] {
+                fan.openFan(at: edge.orbCenter(in: area), fromShortcut: shortcut)
+                XCTAssertFalse(fan.isExpanded)
+            }
             let placed = try XCTUnwrap(fan.currentLayout.dropSlot)
             if let slot { XCTAssertEqual(placed, slot) }
             slot = placed

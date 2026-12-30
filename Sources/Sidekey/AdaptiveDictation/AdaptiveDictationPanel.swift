@@ -272,7 +272,7 @@ final class AdaptiveDictationPanel: NSPanel {
     let pointer = AdaptiveChipPress()
     private var pressed: Button?
     private var keyGeneration = 0
-    private var leaving = 0
+    private var leaving: UUID?
     private var cancellables = Set<AnyCancellable>()
 
     init(feature: AdaptiveDictation, popups: EdgePopupCoordinator? = nil, keys: Keys? = nil) {
@@ -303,7 +303,7 @@ final class AdaptiveDictationPanel: NSPanel {
         HotkeyPreferences.shared.$confirmations.removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self, self.isVisible, self.leaving == 0, let question = self.feature.question else { return }
+                guard let self, self.isVisible, self.leaving == nil, let question = self.feature.question else { return }
                 _ = self.fill(question: question, saved: nil)
             }.store(in: &cancellables)
         // An Agent request registers the same two keys right after this value
@@ -318,7 +318,7 @@ final class AdaptiveDictationPanel: NSPanel {
             NotificationCenter.default.publisher(for: change)
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
-                    guard let self, self.isVisible, self.leaving == 0 else { return }
+                    guard let self, self.isVisible, self.leaving == nil else { return }
                     self.popups.position(self, for: .adaptive, size: self.frame.size)
                 }
                 .store(in: &cancellables)
@@ -343,17 +343,18 @@ final class AdaptiveDictationPanel: NSPanel {
             keys.stop()
         }
         guard fill(question: question, saved: saved) else { return leave() }
-        leaving = 0
+        leaving = nil
         alphaValue = 1
         orderFrontRegardless()
     }
 
     private func leave() {
-        popups.remove(self, for: .adaptive)
-        guard isVisible else { return }
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return orderOut(nil) }
-        leaving += 1
-        let token = leaving
+        guard isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            finishLeaving()
+            return
+        }
+        let token = UUID()
+        leaving = token
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.13
             animator().alphaValue = 0
@@ -361,11 +362,17 @@ final class AdaptiveDictationPanel: NSPanel {
             MainActor.assumeIsolated {
                 // A new chip may have come meanwhile.
                 guard let self, self.leaving == token else { return }
-                self.leaving = 0
-                self.orderOut(nil)
-                self.host.rootView = AnyView(EmptyView())
+                self.finishLeaving()
             }
         }
+    }
+
+    private func finishLeaving() {
+        leaving = nil
+        if isVisible { orderOut(nil) }
+        // The next popup can take this slot only after the chip has faded.
+        popups.remove(self, for: .adaptive)
+        host.rootView = AnyView(EmptyView())
     }
 
     /// Content and place without showing the panel; false when there is

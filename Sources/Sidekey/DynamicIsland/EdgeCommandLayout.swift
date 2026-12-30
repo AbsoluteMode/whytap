@@ -42,7 +42,7 @@ struct EdgeCommandLayout {
             y: compact.minY - IslandFrameLayout.agentWingGap - answerSize.height,
             width: answerSize.width, height: answerSize.height)
         let footprint = row.isNull ? row : presentation.update?.footprint(in: row) ?? row
-        let group = drawer.union(footprint).union(answer)
+        let group = drawer.union(footprint).union(anchor.answerFootprint(answer))
         let primary = !drawer.isNull ? drawer : (!row.isNull ? row : answer)
         var offset: CGPoint
         if group.isNull {

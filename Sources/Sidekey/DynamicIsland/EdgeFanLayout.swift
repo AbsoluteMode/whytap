@@ -181,6 +181,15 @@ struct EdgeAnchor: Equatable {
 
     func wingOffset(_ width: CGFloat) -> CGFloat { opensRight ? 0 : -width }
 
+    /// The close target sits outside the card on the side away from Edge.
+    /// Reserve its reach before moving the host, even while the pointer is away.
+    func answerFootprint(_ card: CGRect) -> CGRect {
+        guard !card.isNull else { return card }
+        let reach = IslandFrameLayout.answerCloseReach
+        return CGRect(x: opensRight ? card.minX : card.minX - reach, y: card.minY,
+                      width: card.width + reach, height: card.height)
+    }
+
     func answerFrame(_ size: CGSize, in area: CGRect, expanded: Bool, voice: Bool,
                      expandedBounds: CGRect? = nil, occupied: [CGRect] = [], dropSlot: CGRect? = nil) -> CGRect {
         EdgePopupLayout(anchor: self, expanded: expanded, voice: voice, answerClose: true,
@@ -629,6 +638,34 @@ struct EdgePopupLayout: Equatable {
         return input.strip(width: input.maximumWidth)
     }
 
+    /// The actual controls are also obstacles for clients placing their
+    /// own windows (translations, readouts, detached tools and row previews).
+    func obstacles(in area: CGRect, hitZone: Bool = true) -> [CGRect] {
+        var result = occupied
+        if expanded {
+            result.append(expandedBounds ?? anchor.fanFrame(in: area))
+        } else {
+            result.append(boundary(in: area, hitZone: hitZone))
+            if voice { result.append(voiceFrame(in: area)) }
+        }
+        return result
+    }
+
+    func boundary(in area: CGRect, hitZone: Bool = true) -> CGRect {
+        if voice { return anchor.inputLayout(in: area).ring }
+        let origin = anchor.orbCenter(in: area)
+        let light = hitZone ? EdgeFanLayout.passiveInset : EdgeFanLayout.lightInset + EdgeFanLayout.lightWidth / 2
+        let depth = answerClose ? EdgeInputLayout.diameter + EdgeInputLayout.margin
+            : (answerRing ? EdgeInputLayout.diameter : light)
+        let span = answerClose || answerRing ? EdgeInputLayout.diameter : EdgeFanLayout.lightLength
+        switch anchor.side {
+        case .left: return CGRect(x: origin.x, y: origin.y - span / 2, width: depth, height: span)
+        case .right: return CGRect(x: origin.x - depth, y: origin.y - span / 2, width: depth, height: span)
+        case .bottom: return CGRect(x: origin.x - span / 2, y: origin.y, width: span, height: depth)
+        case .top: return CGRect(x: origin.x - span / 2, y: origin.y - depth, width: span, height: depth)
+        }
+    }
+
     enum Kind { case answer, request, notification, status }
 
     func place(_ size: CGSize, in area: CGRect, avoiding notification: CGRect? = nil,
@@ -668,39 +705,69 @@ struct EdgePopupLayout: Equatable {
             blocked.append(CGRect(x: side == .left ? origin.x : origin.x - distance,
                                   y: origin.y - span / 2, width: distance, height: span))
         }
-        return Self.nearest(to: base, in: bounds, avoiding: blocked)
+        if kind == .answer {
+            let footprint = anchor.answerFootprint(base)
+            var host = self
+            host.occupied = []
+            let placed = Self.freeFrame(near: footprint, in: bounds, avoiding: blocked)
+                ?? Self.freeFrame(near: footprint, in: bounds, avoiding: host.obstacles(in: area))
+                ?? Self.nearest(to: footprint, in: area, avoiding: host.obstacles(in: area),
+                                ring: host.boundary(in: area))
+            return base.offsetBy(dx: placed.minX - footprint.minX, dy: placed.minY - footprint.minY)
+        }
+        // Let a compact control use the rest of the edge if a full-width
+        // gutter is the only thing keeping it from fitting.
+        if let free = Self.freeFrame(near: base, in: bounds, avoiding: blocked) { return free }
+        var visible = obstacles(in: area)
+        if let notification { visible.append(notification) }
+        return Self.nearest(to: base, in: area, avoiding: visible, ring: boundary(in: area))
+    }
+
+    /// If the normal gutters do not fit, try the painted rectangles themselves.
+    /// A nil result is a signal to reflow a lower-priority surface, never a
+    /// recommendation to place it on top of another control.
+    static func freeFrame(near base: CGRect, in bounds: CGRect, avoiding blocked: [CGRect],
+                          ring: CGRect? = nil) -> CGRect? {
+        guard !base.isEmpty, base.width <= bounds.width, base.height <= bounds.height else { return nil }
+        let visible = blocked.filter { !$0.isEmpty && bounds.intersects($0.insetBy(dx: -12, dy: -9)) }
+        for padded in [true, false] {
+            var obstacles = padded ? visible.map { $0.insetBy(dx: -12, dy: -9) } : visible
+            if let ring { obstacles.append(ring) }
+            if let free = candidate(near: base, in: bounds, obstacles: obstacles) { return free }
+        }
+        return nil
     }
 
     /// The nearest free rectangle touches a barrier or stays on the ideal
     /// axis. Test both on each axis, including combinations at corners.
-    static func nearest(to base: CGRect, in bounds: CGRect, avoiding blocked: [CGRect],
-                        ring: CGRect? = nil) -> CGRect {
+    private static func candidate(near base: CGRect, in bounds: CGRect, obstacles: [CGRect]) -> CGRect? {
         let size = base.size
-        var obstacles = blocked.map { $0.insetBy(dx: -12, dy: -9) }
-        if let ring { obstacles.append(ring) }
         if bounds.contains(base), !obstacles.contains(where: base.intersects) { return base }
         let xs = [base.minX] + obstacles.flatMap { [$0.minX - size.width, $0.maxX] }
         let ys = [base.minY] + obstacles.flatMap { [$0.maxY, $0.minY - size.height] }
-        var best = base
-        var leastOverlap = CGFloat.infinity
+        var best: CGRect?
         var leastTravel = CGFloat.infinity
         for px in xs {
             for py in ys {
                 let rect = CGRect(x: max(bounds.minX, min(bounds.maxX - size.width, px)),
                                   y: max(bounds.minY, min(bounds.maxY - size.height, py)),
                                   width: size.width, height: size.height)
-                let overlap = obstacles.reduce(CGFloat.zero) { total, obstacle in
-                    let hit = obstacle.intersection(rect)
-                    return total + (hit.isNull ? 0 : hit.width * hit.height)
-                }
                 let travel = hypot(rect.minX - base.minX, rect.minY - base.minY)
-                if overlap < leastOverlap || (overlap == leastOverlap && travel < leastTravel) {
+                if travel < leastTravel, !obstacles.contains(where: rect.intersects) {
                     best = rect
-                    leastOverlap = overlap
                     leastTravel = travel
                 }
             }
         }
         return best
+    }
+
+    static func nearest(to base: CGRect, in bounds: CGRect, avoiding blocked: [CGRect],
+                        ring: CGRect? = nil) -> CGRect {
+        if let free = freeFrame(near: base, in: bounds, avoiding: blocked, ring: ring) { return free }
+        // The host owns this space. The coordinator moves resizable windows
+        // around its final footprint if none of the original gaps can hold it.
+        return candidate(near: base, in: bounds, obstacles: ring.map { [$0] } ?? [])
+            ?? CGRect(x: bounds.minX, y: bounds.minY, width: base.width, height: base.height)
     }
 }

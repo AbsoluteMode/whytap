@@ -2063,22 +2063,27 @@ Edge placement:
   stronger pulse. Edge keeps the passive indicator at the input ring's
   center and excludes it from button dispatch. Reduce Motion keeps
   the static render path.
-  EdgePopupLayout centers measured cards on the light or ring and chooses
-  the nearest free position around the fan, active answer and drawer. Only
-  active input reserves the transcript strip. EdgeCommandLayout and replies
-  avoid detached translation panels. EdgePopupCoordinator first reserves
-  the host's occupied frames and visible translation windows. In order,
-  it places Case approval, meeting prompt, Type Helper, file import, Case
-  history, Secure Input and Copied. It finds room using each measured
-  size, allowing for expansion where requested. Only the visible frame
-  joins the occupied set. Window padding stays outside that frame.
-  Each controller retains its own deadline, focus, input and lifetime.
-  follow(nil) detaches the host and clears its feedback. Open panels
-  still occupy space for Notify. Before the first host frame or after a
-  display change, the coordinator uses the current anchor and ignores
-  stale host geometry. It publishes an empty layout only once the host,
-  registered panels and translation frames are all absent. A translation
-  resize arranges companions only if the host did not already call follow.
+  EdgePopupCoordinator shares screen-space reservations across the host,
+  translation windows, requests, readouts, detached tasks and row previews.
+  The host uses a stable snapshot of the original translation frames. A
+  temporary displacement cannot feed back into pointer routing. The fan
+  publishes its full menu on hover even during a recording. The answer
+  uses the incoming Drop slot on the first pass and reserves its outer ×.
+  The host also reports attachments, the Edit legend and onboarding hint.
+  The coordinator fits each request beside the existing windows when
+  possible. The order is Case approval, meeting prompt, Type Helper,
+  Adaptive Dictation, file import, Case history, Secure Input and Copied.
+  EdgePopupLayout.freeFrame tries normal spacing, then tighter clearances.
+  When a request or the host cannot fit beside a translation, the translation
+  windows move or resize around the confirmed frames. Saved user positions
+  stay separate. The meeting Stop control gets room before the readouts.
+  Actual Notify, timer and mode frames feed the detached list, the subtitles
+  return button and finally the previews in History, Tasks and Calendar.
+  A preview can switch sides or clip to the available height. If a secondary
+  surface cannot fit even at minimum size, it waits for space without closing
+  its underlying session. Each controller still owns its input and lifetime.
+  follow(nil) releases the host and its feedback. Registered panels still
+  occupy space for Notify. Display changes discard stale host geometry.
   IslandScreenCache rebuilds its descriptors before announcing a change.
   On hardware or placement changes the host publishes fresh hit zones
   synchronously before companion observers reposition their windows.

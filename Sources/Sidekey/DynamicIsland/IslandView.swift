@@ -124,7 +124,7 @@ struct IslandView: View {
 
     let edge: EdgeAnchor
     let onEdgeChange: (EdgePresentation) -> Void
-    let previewRange: () -> ClosedRange<CGFloat>?
+    let previewContext: () -> EdgePreviewContext?
 
     /// Production action closures fired when the trigger orbs are
     /// clicked. Defaults to `.noOp` so previews and tests render
@@ -181,7 +181,7 @@ struct IslandView: View {
             + IslandFrameLayout.rightSideWidth,
         edge: EdgeAnchor = .defaultPosition,
         onEdgeChange: @escaping (EdgePresentation) -> Void = { _ in },
-        previewRange: @escaping () -> ClosedRange<CGFloat>? = { nil },
+        previewContext: @escaping () -> EdgePreviewContext? = { nil },
         appState: AppState? = nil,
         onHoverChange: @escaping (Bool) -> Void = { _ in },
         onKeyboardFocusRequest: @escaping (Bool) -> Void = { _ in },
@@ -204,7 +204,7 @@ struct IslandView: View {
         self.compactWidth = compactWidth
         self.edge = edge
         self.onEdgeChange = onEdgeChange
-        self.previewRange = previewRange
+        self.previewContext = previewContext
         self.actions = resolvedActions
         self.onHoverChange = onHoverChange
         self.onKeyboardFocusRequest = onKeyboardFocusRequest
@@ -585,7 +585,7 @@ struct IslandView: View {
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: tools ? nil : inputMode, drawerActivity: tools ? inputMode : nil,
-                                         agentWorking: agentWorks, closesAnswer: standaloneAnswer,
+                                         agentWorking: agentWorks, composing: composing, closesAnswer: standaloneAnswer,
                                          showsAnswerEscape: standaloneAnswer && inputMode == nil && !escapeStopsTask
                                             && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
@@ -1252,11 +1252,8 @@ struct IslandView: View {
             alignment: .top
         )
         .coordinateSpace(name: Self.hoverZoneSpace)
-        // Preview bubble for the hovered History row. Lives OUTSIDE the
-        // clipped drawer (which would cut anything beyond its bounds) and
-        // renders leftward into the window's permanently reserved left
-        // notification zone (300pt ≥ bubble 280 + 8 gap). Purely visual:
-        // hit-testing stays off so the window's mouse routing is untouched.
+        // All three previews share the transparent margins outside the
+        // clipped drawer. Only the drawer receives pointer events.
         .overlay(alignment: .topLeading) {
             if let anchor = historyPreviewAnchor, !agentFlow.answerPanelVisible,
                isHoverExpanded, hoverPanelMode == .history {
@@ -1264,22 +1261,17 @@ struct IslandView: View {
                     card: anchor.card,
                     assetsDirectory: actions.historyAssetsDirectory()
                 )
-                .modifier(EdgePreviewPlacement(rowTop: anchor.rowFrame.minY, range: previewRange()))
-                .offset(x: edge.opensRight ? compactWidth + 8 : -(HistoryHoverPreviewPolicy.bubbleWidth + 8
-                    + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
+                .modifier(previewPlacement(rowTop: anchor.rowFrame.minY))
                 .allowsHitTesting(false)
                 .transition(previewTransition)
             }
         }
-        // To-do's full-text preview uses the same left zone and placement.
         .overlay(alignment: .topLeading) {
             if let anchor = todoPreview.anchor, !agentFlow.answerPanelVisible,
                isHoverExpanded, hoverPanelMode == .tasks,
                let task = PlannerStore.shared.archive.tasks.first(where: { $0.id == anchor.taskID }) {
                 TodoHoverPreviewBubble(task: task)
-                .modifier(EdgePreviewPlacement(rowTop: anchor.rowFrame.minY, range: previewRange()))
-                .offset(x: edge.opensRight ? compactWidth + 8 : -(TodoHoverPreviewPolicy.bubbleWidth + 8
-                    + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
+                .modifier(previewPlacement(rowTop: anchor.rowFrame.minY))
                 .allowsHitTesting(false)
                 .transition(previewTransition)
             }
@@ -1290,15 +1282,13 @@ struct IslandView: View {
                isHoverExpanded, hoverPanelMode == .calendar,
                CalendarAvailability.isOpen {
                 let area = compactHeight + activeHoverPanelHeight
-                let range = previewRange()
+                let edgePreview = previewContext() != nil
                 CalendarEventPreviewBubble(content: anchor.content)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { calendarPreviewHeight = $0 }
-                    .frame(width: CalendarEventPreviewPolicy.bubbleWidth, height: range == nil ? area : nil, alignment: .top)
-                    .modifier(EdgePreviewPlacement(rowTop: range != nil ? anchor.rowFrame.minY
+                    .frame(width: CalendarEventPreviewPolicy.bubbleWidth, height: edgePreview ? nil : area, alignment: .top)
+                    .modifier(previewPlacement(rowTop: edgePreview ? anchor.rowFrame.minY
                         : CalendarEventPreviewPolicy.bubbleTop(eventTop: anchor.rowFrame.minY,
-                            bubbleHeight: calendarPreviewHeight, areaHeight: area), range: range))
-                    .offset(x: edge.opensRight ? compactWidth + 8 : -(CalendarEventPreviewPolicy.bubbleWidth + 8
-                        + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
+                            bubbleHeight: calendarPreviewHeight, areaHeight: area)))
                     .allowsHitTesting(false)
                     .transition(previewTransition)
             }
@@ -1309,6 +1299,11 @@ struct IslandView: View {
         .animation(isHoverExpanded || reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12),
                    value: isHoverExpanded)
         .animation(nil, value: hoverPanelMode)
+    }
+
+    private func previewPlacement(rowTop: CGFloat) -> EdgePreviewPlacement {
+        EdgePreviewPlacement(rowTop: rowTop, opensRight: edge.opensRight, compactWidth: compactWidth,
+                             context: previewContext)
     }
 
     private var previewAnimation: Animation? {

@@ -136,6 +136,7 @@ struct EdgeFeedbackView: View {
 private final class EdgeFeedbackState: ObservableObject {
     @Published var value = EdgeFeedback()
     @Published var side: IslandPosition = .right
+    @Published var slides = true
     @Published var reveal: CGFloat = 1
     @Published var position: CGFloat = 0
     @Published var accent: TranscriptionMode?
@@ -147,7 +148,8 @@ private struct EdgeFeedbackSurface: View {
     var body: some View {
         EdgeFeedbackView(feedback: state.value, position: state.position, accent: state.accent)
             .frame(width: state.value.size?.width, height: state.value.size?.height)
-            .modifier(EdgeStatusSlide(side: state.side, progress: state.reveal))
+            .modifier(EdgeStatusSlide(side: state.side, progress: state.slides ? state.reveal : 1))
+            .opacity(state.slides ? 1 : state.reveal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -159,6 +161,22 @@ final class EdgeFeedbackPanel: NSPanel {
     private var dismissal: Task<Void, Never>?
     private(set) var hiding = false
     var current: EdgeFeedback { state.value }
+    var onDismiss: (() -> Void)?
+
+    /// The panel has transparent padding on both sides. Only the side
+    /// toward the light is used by the slide, including during dismissal.
+    static func travelFrame(for target: CGRect, from side: IslandPosition) -> CGRect {
+        let bounds = EdgeStatusSlide.panelFrame(for: target, from: side)
+        let delta = side.surfaceOffset(max(target.minX - bounds.minX, target.minY - bounds.minY))
+        return target.union(target.offsetBy(dx: delta.width, dy: -delta.height))
+    }
+
+    var occupiedFrame: CGRect? {
+        guard isVisible, let size = state.value.size else { return nil }
+        let target = CGRect(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2,
+                            width: size.width, height: size.height)
+        return state.slides ? Self.travelFrame(for: target, from: state.side) : target
+    }
 
     init(protected: Bool) {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -197,6 +215,7 @@ final class EdgeFeedbackPanel: NSPanel {
     }
 
     func present(_ feedback: EdgeFeedback, at target: CGRect, from side: IslandPosition,
+                 slides: Bool = true,
                  reduced: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
         let first = !isVisible
         let switching = first || state.value.mode != feedback.mode || hiding
@@ -208,6 +227,7 @@ final class EdgeFeedbackPanel: NSPanel {
             hiding = false
         }
         if state.side != side { state.side = side }
+        if state.slides != slides { state.slides = slides }
         if state.value != feedback { state.value = feedback }
         if first { state.reveal = animate ? 0 : 1 }
         if newReadout && feedback.mode != nil {
@@ -247,6 +267,7 @@ final class EdgeFeedbackPanel: NSPanel {
             guard let self, self.hiding else { return }
             self.hiding = false
             self.orderOut(nil)
+            self.onDismiss?()
         }
     }
 }
@@ -266,6 +287,21 @@ final class IslandNotificationPanel: NSPanel {
     private var feedback = EdgeFeedback()
     private var feedbackPanel: EdgeFeedbackPanel?
     private var meetingPanel: EdgeMeetingControlPanel?
+    private(set) var occupiedFrames: [CGRect] = []
+    var onOccupiedFramesChange: (([CGRect]) -> Void)?
+
+    /// Notify can arrive without an Edge update, or still be fading after
+    /// its event is gone. Keep its full hover area until orderOut.
+    private var notificationFrame: CGRect? {
+        isEnabled && alphaValue > 0 && (isVisible || LocalNotificationHub.shared.current != nil) ? frame : nil
+    }
+
+    private func publishOccupiedFrames() {
+        let next = [meetingFrame, notificationFrame, feedbackPanel?.occupiedFrame].compactMap { $0 }
+        guard next != occupiedFrames else { return }
+        occupiedFrames = next
+        onOccupiedFramesChange?(next)
+    }
 
     var meetingFrame: CGRect? {
         guard let meetingPanel, meetingPanel.isVisible else { return nil }
@@ -273,7 +309,7 @@ final class IslandNotificationPanel: NSPanel {
     }
     private var exitTask: Task<Void, Never>?
 
-    var adjacentFrame: CGRect? { isVisible ? frame : nil }
+    var adjacentFrame: CGRect? { isVisible && alphaValue > 0 ? frame : nil }
 
     func follow(_ layout: EdgePopupLayout?, feedback: EdgeFeedback = EdgeFeedback()) {
         guard layout != companions || self.feedback != feedback else { return }
@@ -337,6 +373,7 @@ final class IslandNotificationPanel: NSPanel {
         feedbackPanel?.dismiss(animated: false)
         meetingPanel?.dismiss()
         orderOut(nil)
+        publishOccupiedFrames()
     }
 
     private func dismissNotification() {
@@ -360,21 +397,38 @@ final class IslandNotificationPanel: NSPanel {
         let wasEnabled = storage.isEnabled
         let companions = storage.companions
         let feedback = storage.feedback
+        let observeFrames = storage.onOccupiedFramesChange
         storage.hide(); storage.close(); storage = IslandNotificationPanel(protected: enabled)
+        storage.onOccupiedFramesChange = observeFrames
         storage.follow(companions, feedback: feedback)
         if wasEnabled { storage.show() }
     }
     @objc private func reposition() {
+        defer { publishOccupiedFrames() }
         let screen = IslandScreenResolver.currentDescriptor()
         if host.rootView.edgeSide != screen.edge.side { host.rootView.edgeSide = screen.edge.side }
         let placement = companions.map { EdgeReadoutPlacement(feedback, layout: $0, area: screen.visibleFrame) }
-        let target = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: pillWidth, companions: placement?.reserved)
-        if target != frame {
-            setFrame(target, display: true)
-            host.frame = NSRect(origin: .zero, size: target.size)
+        let proposed = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: pillWidth, companions: placement?.reserved)
+        let target = placement.flatMap { $0.fitting(proposed, in: screen.visibleFrame, avoiding: nil) }
+        let deferred = placement != nil && target == nil
+        if deferred != (alphaValue == 0) {
+            alphaValue = deferred ? 0 : 1
+            if deferred {
+                // A card hidden while hovered cannot receive the pointer exit.
+                Task { @MainActor [weak self] in
+                    if self?.alphaValue == 0 { LocalNotificationHub.shared.setHovered(false) }
+                }
+            }
+        }
+        ignoresMouseEvents = deferred || LocalNotificationHub.shared.current == nil
+        let targetFrame = target ?? proposed
+        if targetFrame != frame {
+            setFrame(targetFrame, display: true)
+            host.frame = NSRect(origin: .zero, size: targetFrame.size)
         }
         if isEnabled, feedbackPanel == nil {
             let panel = EdgeFeedbackPanel(protected: protected)
+            panel.onDismiss = { [weak self] in self?.publishOccupiedFrames() }
             if feedback.mode == nil { panel.prepareModeReadout(from: screen.edge.side) }
             feedbackPanel = panel
         }
@@ -383,7 +437,7 @@ final class IslandNotificationPanel: NSPanel {
             meetingPanel?.dismiss()
             return
         }
-        let notification = LocalNotificationHub.shared.current != nil || isVisible ? target : nil
+        let notification = notificationFrame
         if let frame = placement.meeting, let elapsed = feedback.elapsed {
             if meetingPanel == nil {
                 meetingPanel = EdgeMeetingControlPanel(protected: protected) {
@@ -395,10 +449,37 @@ final class IslandNotificationPanel: NSPanel {
         } else if meetingPanel?.isVisible == true {
             meetingPanel?.dismiss()
         }
-        if let frame = placement.status(in: screen.visibleFrame, avoiding: notification) {
-            feedbackPanel?.present(placement.transient, at: frame, from: placement.reserved.anchor.side)
-        } else {
-            feedbackPanel?.dismiss(animated: true)
+        let side = placement.reserved.anchor.side
+        if let status = placement.status(in: screen.visibleFrame, avoiding: notification),
+           let frame = placement.fitting(status, in: screen.visibleFrame, avoiding: notification) {
+            let path = EdgeFeedbackPanel.travelFrame(for: frame, from: side)
+            feedbackPanel?.present(placement.transient, at: frame, from: side,
+                                   slides: placement.isClear(path, in: screen.visibleFrame, avoiding: notification))
+        } else if let path = feedbackPanel?.occupiedFrame {
+            // A new Stop button, prompt or notification owns the slot immediately.
+            // Finish an interrupted exit before it can paint over the newcomer.
+            feedbackPanel?.dismiss(animated: placement.isClear(path, in: screen.visibleFrame, avoiding: notification))
         }
+    }
+}
+
+extension EdgeReadoutPlacement {
+    private func obstacles(in area: CGRect, avoiding notification: CGRect?, hitZone: Bool = true) -> [CGRect] {
+        var blocked = reserved.obstacles(in: area, hitZone: hitZone)
+        if let notification { blocked.append(notification) }
+        return blocked
+    }
+
+    func isClear(_ path: CGRect, in area: CGRect, avoiding notification: CGRect?) -> Bool {
+        // The noninteractive slide may cross the light's transparent hit area.
+        !obstacles(in: area, avoiding: notification, hitZone: false).contains(where: path.intersects)
+    }
+
+    /// Include Notify's hover extent even when only a tight gap is left.
+    /// If no slot fits, the next layout pass tries again while the event lives.
+    func fitting(_ target: CGRect, in area: CGRect, avoiding notification: CGRect?) -> CGRect? {
+        let blocked = obstacles(in: area, avoiding: notification)
+        if area.contains(target), !blocked.contains(where: target.intersects) { return target }
+        return EdgePopupLayout.freeFrame(near: target, in: area, avoiding: blocked)
     }
 }

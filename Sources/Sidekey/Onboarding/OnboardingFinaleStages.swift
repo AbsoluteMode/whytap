@@ -451,6 +451,7 @@ private struct OnboardingEdgeDisplay: View {
 struct OnboardingEdgeHint: View {
     @ObservedObject var placement: EdgeFanPreferences
     let layout: EdgeFanLayout
+    private static let size = CGSize(width: 76, height: 30)
 
     static func center(in layout: EdgeFanLayout) -> CGPoint {
         let light = layout.rect(.orb, open: false)
@@ -465,6 +466,13 @@ struct OnboardingEdgeHint: View {
         }
     }
 
+    /// The fan converts this AppKit-local frame to screen coordinates.
+    static func frame(in layout: EdgeFanLayout) -> CGRect {
+        let point = center(in: layout)
+        return CGRect(x: point.x - size.width / 2, y: layout.size.height - point.y - size.height / 2,
+                      width: size.width, height: size.height)
+    }
+
     var body: some View {
         if placement.showsOnboardingHint {
             let side = layout.anchor.side
@@ -475,7 +483,7 @@ struct OnboardingEdgeHint: View {
             }
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(.white)
-            .frame(width: 76, height: 30)
+            .frame(width: Self.size.width, height: Self.size.height)
             .background(.black.opacity(0.8), in: Capsule())
             .overlay(Capsule().strokeBorder(.white.opacity(0.2)))
             .position(Self.center(in: layout))

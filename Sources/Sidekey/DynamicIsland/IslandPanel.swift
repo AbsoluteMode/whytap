@@ -473,8 +473,12 @@ final class IslandPanel: NSPanel {
 
     // The composer can keep keyboard focus while Drop owns the ring.
     // Reserve its actual windows before placing the transcript and popups.
+    private var dropObstacles: [CGRect] {
+        agentComposerPanel.occupiedFrames + EdgePopupCoordinator.shared.hostObstacles
+    }
+
     private func syncDropObstacles() {
-        edgeFan?.dropObstacles = agentComposerPanel.occupiedFrames + EdgePopupCoordinator.shared.translationFrames
+        edgeFan?.dropObstacles = dropObstacles
     }
 
     private func syncEdgeFan() {
@@ -529,9 +533,7 @@ final class IslandPanel: NSPanel {
             cluster.occupied = agentSurfaceScreenFrames()
             if let card = agentAnswerScreenFrame() {
                 // Keep Notify and requests off the × beside the card.
-                let reach = IslandFrameLayout.answerCloseReach
-                cluster.occupied.append(CGRect(x: cluster.anchor.opensRight ? card.maxX : card.minX - reach,
-                                               y: card.minY, width: reach, height: card.height))
+                cluster.occupied.append(cluster.anchor.answerFootprint(card))
             }
             if presentation.showsRow {
                 cluster.occupied.append(presentation.update?.footprint(in: row) ?? row)
@@ -541,6 +543,7 @@ final class IslandPanel: NSPanel {
             }
         }
         cluster.occupied += agentComposerPanel.occupiedFrames
+        if let hint = fan?.onboardingHintBounds { cluster.occupied.append(hint) }
         if let hint = fan?.editHintBounds { cluster.occupied.append(hint) }
         EdgePopupCoordinator.shared.follow(cluster, feedback: presentation.feedback)
     }
@@ -1278,7 +1281,7 @@ final class IslandPanel: NSPanel {
             agentComposerPanel.onLayoutChange = { [weak self] in
                 guard let self, self.edgeFan?.isVisible == true else { return }
                 self.syncDropObstacles()
-                self.syncCompanions()
+                self.edgeFan?.onLayoutChange()
             }
             let submitFiles: (String, [AgentAttachment]) -> Void = { [weak self] text, files in
                 self?.agentSubmitText(text, files)
@@ -1547,6 +1550,7 @@ final class IslandPanel: NSPanel {
                     || (presentation.update?.isIcon == true
                         && self.edgePresentation?.displayedFan?.showsFullRing != presentation.displayedFan?.showsFullRing)
                     || self.edgePresentation?.fan?.command != presentation.fan?.command
+                    || self.edgePresentation?.displayedFan?.showsDropStrip != presentation.displayedFan?.showsDropStrip
                     || (self.edgePresentation?.fan?.voice != nil) != (presentation.fan?.voice != nil)
                     || self.edgePresentation?.leading != presentation.leading
                     || self.edgePresentation?.approvalOffset != presentation.approvalOffset
@@ -1562,10 +1566,10 @@ final class IslandPanel: NSPanel {
                 self.syncEdgeFan()
                 self.refreshMouseEventRouting()
             },
-            previewRange: { [weak self] in
+            previewContext: { [weak self] in
                 guard let self else { return nil }
-                return EdgeCommandLayout.previewRange(compact: self.currentLayout().compactFrame,
-                                                      in: IslandScreenResolver.currentVisibleFrame())
+                let zone = self.hoverPanelHitZone(layout: self.appliedLayout ?? self.currentLayout())
+                return EdgePreviewContext(compact: zone.compactFrame, area: IslandScreenResolver.currentVisibleFrame())
             },
             onHoverChange: { [weak self] isHovering in
                 self?.setHoverExpanded(isHovering)
@@ -1797,11 +1801,15 @@ final class IslandPanel: NSPanel {
             // Move the existing host so text selection, links, event routing
             // and the measured card all use one window-to-screen transform.
             let screen = IslandScreenResolver.currentDescriptor()
+            // apply() can precede fan.present(). Resolve the slot for this
+            // presentation so the reply never sees the preceding take's strip.
+            let slot = edgePresentation?.displayedFan?.dropSlot(at: layout.edge, in: screen.visibleFrame,
+                                                                avoiding: dropObstacles)
             let answer = layout.edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true,
                                           voice: edgePresentation?.fan?.voice != nil,
                                           expandedBounds: edgeFan?.menuBounds,
-                                          occupied: EdgePopupCoordinator.shared.translationFrames,
-                                          dropSlot: edgeFan?.currentLayout.dropSlot)
+                                          occupied: EdgePopupCoordinator.shared.hostObstacles,
+                                          dropSlot: slot)
             targetFrame.origin.x = answer.maxX + IslandFrameLayout.rightAgentZoneWidth - targetFrame.width
             targetFrame.origin.y = answer.maxY + layout.compactHeight + IslandFrameLayout.agentWingGap - targetFrame.height
         }
@@ -1883,7 +1891,7 @@ final class IslandPanel: NSPanel {
             compact: base.compactFrame, presentation: presentation,
             bandHeight: host?.acceptsExpandedHitTesting == true ? hoverBandHeight : 0,
             wingWidth: host?.agentWingWidth ?? 0, answerSize: host?.agentAnswerSize ?? .zero,
-            occupied: EdgePopupCoordinator.shared.translationFrames)
+            occupied: EdgePopupCoordinator.shared.hostObstacles)
         let dx = placement.compact.minX - base.compactFrame.minX
         let dy = placement.compact.minY - base.compactFrame.minY
         return Layout(edge: base.edge, compactFrame: placement.compact,

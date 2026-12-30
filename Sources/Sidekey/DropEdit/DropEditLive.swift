@@ -334,9 +334,13 @@ final class DropEditLive {
                 context.diagnostics.fieldBlocked(failure.check, cached: command.answer != nil)
                 return
             } catch {
-                // A wait or failure consumes no speech. Preserve any
-                // outstanding words if the final review cannot finish.
-                if self.isActive(command) { command.unanswered = true }
+                // Only a deliberate final wait invites another clarification.
+                // A timeout or invalid reply must never revive a failed edit.
+                guard self.isActive(command) else { return }
+                command.unanswered = true
+                if command.finalReview, case DropEditRequest.Failure.waiting = error {
+                    context.finalAttempt = (snapshot, true)
+                }
                 return
             }
             guard let answer = command.answer, self.isActive(command), command.matchesSpeech, !context.closed else { return }
@@ -347,6 +351,7 @@ final class DropEditLive {
                 command.answer = nil
                 context.liveMode = selected
                 context.liveSpeech = snapshot
+                if command.finalReview { context.finalAttempt = (snapshot, false) }
                 context.continuationOnly = false
                 return
             }
@@ -364,6 +369,7 @@ final class DropEditLive {
                 if !input.rebased && answer.action != .append { context.continuationOnly = false }
                 context.liveMode = selected
                 context.liveSpeech = snapshot
+                if command.finalReview { context.finalAttempt = (snapshot, false) }
             } else if context.mayHavePosted {
                 self.unconfirmedSpeech = snapshot
                 context.liveUnconfirmed = answer

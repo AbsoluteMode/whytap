@@ -471,6 +471,11 @@ Edit after Drop:
   prefix matches, including after an acknowledgement. Link the notice to
   the exact remaining row. A revised prefix leaves only the verified draft
   available for review. A History failure keeps the text for a save-only Retry.
+  DropEditSession carries up to three short final transcripts into the
+  next verified offer as priorAttempts. A final wait or unchanged verdict
+  can renew the offer without a paste. DropEditRequest encodes earlier
+  attempts separately from the current recording's precedingCommand.
+  WHY: docs/decisions/2026-12-30-edit-clarifications.md
   DropEditRecovery resolves retained audio on the original speech route
   before closing the draft. Only a proven continuation qualifies for a
   further edit. Manual audio Retry on a closed Edit only recovers speech

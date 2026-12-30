@@ -18,6 +18,14 @@ text in the field stays out of the request. The Agent is independent.
 Your usual Drop history setting applies. A pending Retry keeps its original
 target and transcript in memory until retried or discarded.
 
+A follow-up Edit can also send the three most recent short Edit
+transcripts for the same verified draft to the same Edit model. These
+can include words the model left out of the draft. A final wait or
+unchanged answer gives you another ten seconds to clarify. Whytap keeps
+these hints in memory. A new draft, a change to the editable fragment or
+the end of the offer clears them. Edit never looks up earlier attempts
+in History. [How clarification works](decisions/2026-12-30-edit-clarifications.md).
+
 An Edit recording can send several requests while you speak, including
 in Fast. When words stabilize, Whytap can send a partial transcript,
 the verified draft and earlier phrases from the same recording, including

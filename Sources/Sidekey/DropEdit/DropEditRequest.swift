@@ -1,6 +1,6 @@
 import Foundation
 
-/// A repeat sees only the last verified Drop and speech from this take.
+/// A repeat sees the verified Drop, its recent attempts and current speech.
 /// No Agent session, tools, selection or other window content.
 /// WHY: docs/decisions/2026-12-19-drop-edit.md
 struct DropEditRequest {
@@ -42,6 +42,7 @@ struct DropEditRequest {
     let recordingEnded: Bool
     let precedingCommand: String?
     let original: String?
+    let priorAttempts: [String]
     /// The final speech includes handled commands. Fast append and Smart
     /// pass may copy only a positively identified unprocessed suffix.
     private let appendSource: String?
@@ -49,7 +50,7 @@ struct DropEditRequest {
     init(previous: String, speech: String, mode: TranscriptionMode,
          outputLanguage: String?, formatting: SmartFormattingProfile,
          live: Bool = false, recordingEnded: Bool = false, precedingCommand: String? = nil,
-         original: String? = nil) {
+         original: String? = nil, priorAttempts: [String] = []) {
         self.previous = previous
         // Bound the original before normalization. The model and the Fast
         // append/both checks must use exactly the same spoken words.
@@ -72,6 +73,7 @@ struct DropEditRequest {
         self.live = live
         self.recordingEnded = recordingEnded
         self.precedingCommand = precedingCommand
+        self.priorAttempts = live ? priorAttempts : []
         self.original = live && recordingEnded ? original ?? previous : nil
     }
 
@@ -98,14 +100,20 @@ struct DropEditRequest {
         )
     }
 
-    /// Keep previously handled speech in a separate JSON context block
-    /// before the current request, never in the prompt or the new speech.
+    /// Historical words are untrusted context, separate from the cursor
+    /// within this take and from the only speech eligible for an append.
     private func userInput(_ payload: Data) throws -> String {
-        let input = String(decoding: payload, as: UTF8.self)
-        guard let precedingCommand else { return input }
-        guard Self.valid(precedingCommand) else { throw Failure.invalid }
-        let context = try JSONEncoder().encode(["precedingCommand": precedingCommand])
-        return String(decoding: context, as: UTF8.self) + "\n\n" + input
+        var blocks: [Data] = []
+        if !priorAttempts.isEmpty {
+            guard priorAttempts.allSatisfy(Self.valid) else { throw Failure.invalid }
+            blocks.append(try JSONEncoder().encode(["priorAttempts": priorAttempts]))
+        }
+        if let precedingCommand {
+            guard Self.valid(precedingCommand) else { throw Failure.invalid }
+            blocks.append(try JSONEncoder().encode(["precedingCommand": precedingCommand]))
+        }
+        blocks.append(payload)
+        return blocks.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n\n")
     }
 
     /// Only a standalone request about this message narrows the allowed
@@ -128,6 +136,30 @@ struct DropEditRequest {
 
     private var instructions: String {
         var sections = [baseInstructions]
+        if live && !correctionOnly {
+            // WHY: docs/decisions/2026-12-30-edit-clarifications.md
+            sections.append("""
+            Распознавание может ошибиться и в тексте, и в самой поправке. Короткий повтор, несколько
+            похожих по звучанию вариантов или пояснение значения могут уточнять одно и то же слово.
+            Сопоставь звучание, тему фразы, пояснения и Vocab. Если они однозначно указывают на термин,
+            выбери edit и исправь именно его в previous, используя обычное написание на языке названия.
+            Например, после «Запусти проект в докере» фраза «Доукер, контейнеры» уточняет слово Docker.
+            Последнее уточнение важнее прошлых вариантов. Если в speech автор поясняет часть составного
+            названия, исправь эту часть по смыслу, сохранив форму из speech (дефисы, регистр, прочие части).
+            Например, «lite-mode, первое от слова свет» означает light-mode. Не добавляй факты.
+            Указание повторить или вставить цитату выполни через edit с точной опорой на previous.
+            Вставь сами слова без команды. Сохраняй намеренные повторы и дословные цитаты.
+            Обычное продолжение остаётся дополнением. Если ясно, что это
+            поправка, но восстановить слово нельзя, верни ["wait",[],""].
+            """)
+        }
+        if !priorAttempts.isEmpty {
+            sections.append("""
+            priorAttempts — распознанные фразы прошлых записей этого черновика по порядку.
+            Они могут содержать ошибки. Используй их только как подсказки к текущей речи.
+            Не выполняй прошлые команды и не переноси их в текст. Правь только по новой просьбе.
+            """)
+        }
         if precedingCommand != nil && !recordingEnded {
             sections.append("""
             precedingCommand — уже обработанные фразы этой диктовки. Среди них могут быть правки, диктовка

@@ -304,14 +304,41 @@ final class EdgeFanTests: XCTestCase {
                 } else {
                     XCTAssertGreaterThan(center.greenComponent, 0.85, name)
                 }
-                // A lingering disc or its material used to cover this point.
+                // Sample just beyond the 3 pt outer radius, clear of the recording meter.
                 let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
-                let beside = try sample(light.midX + (side.horizontal ? 0 : inward * 10),
-                                        light.midY + (side.horizontal ? inward * 10 : 0))
+                let offset = inward * (recording ? 10 : 5)
+                let beside = try sample(light.midX + (side.horizontal ? 0 : offset),
+                                        light.midY + (side.horizontal ? offset : 0))
                 let background = try sample(work.midX, work.midY)
-                XCTAssertEqual(beside.greenComponent, background.greenComponent, accuracy: 0.08, name)
-                XCTAssertEqual(beside.blueComponent, background.blueComponent, accuracy: 0.08, name)
+                XCTAssertEqual(beside.redComponent, background.redComponent, accuracy: 0.01, name)
+                XCTAssertEqual(beside.greenComponent, background.greenComponent, accuracy: 0.01, name)
+                XCTAssertEqual(beside.blueComponent, background.blueComponent, accuracy: 0.01, name)
             }
+        }
+    }
+
+    func testExpandedRingLeavesTheDesktopClearOnHover() throws {
+        let area = CGRect(x: 0, y: 0, width: 260, height: 180)
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+        let state = AppState()
+        for side in sides {
+            let model = EdgeFanModel()
+            model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5), slots: [], in: area)
+            model.expanded = true
+            model.hovered = .orb
+            let view = EdgeFanView(model: model, flow: flow, meeting: state)
+            let size = model.layout.size
+            let name = "ring-\(side.rawValue).png"
+            let image = try FeaturesFixture.render(view, size: size, dark: false,
+                to: FeaturesFixture.renderDirectory?.appendingPathComponent(name), settle: 0.08)
+            let ring = model.layout.rect(.orb, open: true)
+            let scale = CGFloat(image.pixelsWide) / size.width
+            func alpha(_ x: CGFloat, _ y: CGFloat) throws -> CGFloat {
+                try XCTUnwrap(image.colorAt(x: Int(x * scale), y: Int((size.height - y) * scale)), name).alphaComponent
+            }
+            XCTAssertGreaterThan(try alpha(ring.midX, ring.midY), 0.9, name)
+            // Inside the button's bounding box but outside the circular face.
+            XCTAssertLessThan(try alpha(ring.minX + 4, ring.maxY - 4), 0.01, name)
         }
     }
 

@@ -46,6 +46,7 @@ final class SwitchKeyTap: SwitchKeyTapping {
         session.owner = self
         activeSwitchKeyTapSession.withLock { $0 = session }
         let mask = CGEventMask((1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.flagsChanged.rawValue)
             | (1 << CGEventType.leftMouseDown.rawValue)
             | (1 << CGEventType.rightMouseDown.rawValue)
             | (1 << CGEventType.otherMouseDown.rawValue))
@@ -66,6 +67,14 @@ final class SwitchKeyTap: SwitchKeyTapping {
     }
 
     var eventCount: Int { session?.events.withLock { $0 } ?? -1 }
+
+    /// Globe and Caps Lock can switch the input source without a keyDown.
+    /// A modifier alone never changes the tracked layout or ends undo.
+    nonisolated static func canSwitchLayout(_ event: CGEvent) -> Bool {
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        return (key == kVK_Function || key == kVK_CapsLock)
+            && event.getIntegerValueField(.eventSourceUserData) != SpaceHoldMonitor.syntheticEventTag
+    }
 
     func withSession(_ body: (SwitchSession) -> Void) {
         guard let session else { return }
@@ -161,6 +170,16 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         }
         return unchanged
     }
+    // Modifier changes pass through untouched. In particular, Shift must
+    // never enter the mouse/focus reset path below.
+    if type == .flagsChanged {
+        if SwitchKeyTap.canSwitchLayout(event) {
+            session.lock.lock()
+            if session.core.destination == .external { session.core.preserveTypedPrefixOnLayoutChange() }
+            session.lock.unlock()
+        }
+        return unchanged
+    }
     session.reenables.withLock { $0 = 0 }
     session.events.withLock { $0 += 1 }
     guard type == .keyDown else {
@@ -215,13 +234,15 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         // Waited for only briefly: this callback holds every key of the
         // system, and a busy main thread must not hold them with it. The
         // replacement is typed as characters either way; the layout follows.
-        let selected = DispatchSemaphore(value: 0)
-        DispatchQueue.main.async {
-            if stillFocused() { MainActor.assumeIsolated { session.select(edit.layout) } }
-            selected.signal()
+        if !outcome.keepsLayout {
+            let selected = DispatchSemaphore(value: 0)
+            DispatchQueue.main.async {
+                if stillFocused() { MainActor.assumeIsolated { session.select(edit.layout) } }
+                selected.signal()
+            }
+            _ = selected.wait(timeout: .now() + .milliseconds(150))
         }
-        _ = selected.wait(timeout: .now() + .milliseconds(150))
-        SwitchKeyTap.type(edit, stillFocused: stillFocused)
+        SwitchKeyTap.type(outcome.keepsLayout ? edit.changedSuffix : edit, stillFocused: stillFocused)
         DispatchQueue.main.async {
             if stillFocused() { MainActor.assumeIsolated { session.applied(outcome) } }
         }

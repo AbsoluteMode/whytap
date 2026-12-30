@@ -6,8 +6,11 @@ summary: Replace OpenCode dispatch with a bounded direct model/tool loop, preser
 status: confirmed
 tags: [agent, native, tavily, search, workspace, context, actions, privacy]
 canonical_for: [agent-runtime, agent-workspace]
-verified_at: 2026-10-28
+verified_at: 2026-12-24
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-24 the user requested removing the automatic heading from unverified answers.
+    confirmed_at: 2026-12-24
   - type: user-confirmed
     reference: On 2026-10-28 the user approved structured Agent completion with a required answer, separate source cards, explicit uncertainty and application validation after a source-only response.
     confirmed_at: 2026-10-28
@@ -116,8 +119,9 @@ closed objects and basic types; lengths and URLs are checked locally.
 Whytap validates every field, including unknown keys, nonempty answer text,
 status, URL credentials/scheme/host, absolute paths and the combined 20-card
 limit. A bounded format check rejects URL-only lists and common English/Russian
-source headings. Unverified and clarification statuses get visible app-owned
-labels. Invalid output never becomes successful UI/history or conversation
+source headings. The unverified status stays internal. The Agent explains
+uncertainty in the answer itself. Clarification requests retain their heading.
+Invalid output never becomes successful UI/history or conversation
 memory; an explicit error replaces it. There are no automatic paid repairs or
 repeated actions. If edits/commands were attempted before an invalid completion,
 the error warns that those operations may have completed before manual retry,

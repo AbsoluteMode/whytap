@@ -90,15 +90,31 @@ struct IslandHoverGlassSurfaceModifier: ViewModifier {
     /// The hover drawer: its glass reports its own frame (`.drawer`), the
     /// frame a dragged tile must leave to be removed.
     var drawerBridge: IslandHoverHitBridge?
+    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @ViewBuilder
     private func backdropView(_ backdrop: IslandHoverBackdrop) -> some View {
         if let drawerBridge {
             IslandHoverBackdropView(backdrop: backdrop, cornerRadius: cornerRadius)
+                .overlay { edgeTint }
                 .islandHoverHitRegion(bridge: drawerBridge, surface: .drawer)
         } else {
             IslandHoverBackdropView(backdrop: backdrop, cornerRadius: cornerRadius)
+                .overlay { edgeTint }
+        }
+    }
+
+    @ViewBuilder private var edgeTint: some View {
+        if edge {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(EdgeControlSurface.tint(opaque: reduceTransparency))
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(.white.opacity(0.16), lineWidth: 0.75)
+                }
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                .allowsHitTesting(false)
         }
     }
 
@@ -112,8 +128,10 @@ struct IslandHoverGlassSurfaceModifier: ViewModifier {
             content
                 .background { backdropView(backdrop) }
                 .overlay {
-                    IslandHoverGlassRim(shape: shape)
-                        .allowsHitTesting(false)
+                    if !edge {
+                        IslandHoverGlassRim(shape: shape)
+                            .allowsHitTesting(false)
+                    }
                 }
         } else {
             content
@@ -189,9 +207,6 @@ extension View {
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
                     .allowsHitTesting(false)
-                }
-                .overlay {
-                    IslandHoverGlassRim(shape: shape).allowsHitTesting(false)
                 }
         } else {
             self

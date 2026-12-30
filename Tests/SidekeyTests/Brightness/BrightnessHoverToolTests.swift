@@ -49,10 +49,9 @@ final class BrightnessHoverToolTests: XCTestCase {
 
     // MARK: Island
 
-    func testStripBandIsShortWithAndWithoutMusic() {
+    func testStripBandIsShortForAllToolCounts() {
         for count in [1, 6, 13] {
-            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, musicActive: false, toolCount: count), 76)
-            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, musicActive: true, toolCount: count), 126)
+            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, toolCount: count), 76)
         }
         XCTAssertEqual(IslandDropModeControl.detachedPanelGap + IslandBrightnessStrip.contentHeight, 76)
     }
@@ -145,6 +144,18 @@ final class BrightnessHoverToolTests: XCTestCase {
         }
     }
 
+    func testKeyOpenedStripUsesTheBackButtonSpaceForTheSlider() throws {
+        for state in [StripState.extraOn, .notice] {
+            let fixture = StripFixture(state: state, width: 310, openedByKey: true)
+            defer { fixture.close() }
+            fixture.settle()
+            // The white slider fill extends through the former gap after Back.
+            let gap = CGRect(x: 42, y: 17, width: 8, height: 8)
+            XCTAssertGreaterThan(try fixture.pixelCount(in: gap, near: .white), 30)
+            try saveProofImage(of: fixture.host, named: "brightness-key-\(state)-310")
+        }
+    }
+
     /// The island never becomes the active app's key window, and there the native switch drew
     /// Extra's on state gray (user screenshot, 2026-10-19). The unordered fixture window is not key.
     func testExtraSwitchShowsTheAccentColorOnlyWhenOnInAnInactiveWindow() throws {
@@ -200,10 +211,31 @@ final class BrightnessHoverToolTests: XCTestCase {
                 host.layoutSubtreeIfNeeded()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             }
-            let point = host.convert(CGPoint(x: 20, y: 20), to: nil)
-            XCTAssertEqual(bridge.mouseDown(at: point, in: window, allowed: true), local && inherited)
-            bridge.mouseUp(at: point, in: window, allowed: true)
-            XCTAssertEqual(activations, local && inherited ? 1 : 0)
+            // The 24 pt target starts at x = 8. Its transparent edge is still clickable.
+            for x: CGFloat in [20, 9] {
+                let point = host.convert(CGPoint(x: x, y: 20), to: nil)
+                XCTAssertEqual(bridge.mouseDown(at: point, in: window, allowed: true), local && inherited)
+                bridge.mouseUp(at: point, in: window, allowed: true)
+            }
+            XCTAssertEqual(activations, local && inherited ? 2 : 0)
+        }
+    }
+
+    func testHoldButtonLeavesBackgroundVisibleAroundEitherLock() throws {
+        for isOn in [false, true] {
+            let host = NSHostingView(rootView:
+                BrightnessHoldButton(isOn: isOn, isEnabled: true, action: {})
+                    .padding(8).background(Color(white: 0.11)))
+            host.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+            let y = bitmap.pixelsHigh / 2
+            let outside = try XCTUnwrap(bitmap.colorAt(x: Int(4 * scale), y: y))
+            for x: CGFloat in [8, 10, 29, 31] {
+                XCTAssertEqual(bitmap.colorAt(x: Int(x * scale), y: y), outside)
+            }
         }
     }
 
@@ -213,11 +245,9 @@ final class BrightnessHoverToolTests: XCTestCase {
                 let host = NSHostingView(rootView:
                     Image(systemName: isOn ? "lock.fill" : "lock.open")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.96))
                         .frame(width: 24, height: 24)
-                        .background(BrightnessHoldSurface(isOn: isOn, hovered: state == "hover" || state == "disabled",
+                        .modifier(BrightnessHoldAppearance(isOn: isOn, hovered: state == "hover" || state == "disabled",
                             pressed: state == "pressed", focused: state == "focus", enabled: state != "disabled"))
-                        .opacity(state == "disabled" ? 0.42 : 1)
                         .padding(8).background(Color(white: 0.11)))
                 host.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
                 host.layoutSubtreeIfNeeded()
@@ -331,7 +361,7 @@ private final class StripFixture {
     let window: NSWindow
     let host: NSHostingView<AnyView>
 
-    init(state: StripState, width: CGFloat) {
+    init(state: StripState, width: CGFloat, openedByKey: Bool = false) {
         let controller = state.makeController()
         self.controller = controller
         state.prepare(controller)
@@ -343,6 +373,7 @@ private final class StripFixture {
         window.appearance = NSAppearance(named: .darkAqua)
         host = NSHostingView(rootView: AnyView(
             IslandBrightnessStrip(controller: controller, onBack: {})
+                .environment(\.brightnessOpenedByKey, openedByKey)
                 .frame(width: width)
                 .background(Color(white: 0.11))
                 .environment(\.colorScheme, .dark)))

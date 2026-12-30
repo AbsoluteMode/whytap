@@ -3,8 +3,8 @@ import Combine
 import SwiftUI
 import WhytapCaseKit
 
-/// Key use shares the Agent review surface. Connecting a harness keeps
-/// its attached card and confirmation.
+/// Key-use requests have a compact command disclosure. Other approval
+/// types retain their own displays, actions, and attachment rules.
 struct CaseApprovalView: View {
     let request: CaseApprovalRequest
     let width: CGFloat
@@ -12,17 +12,15 @@ struct CaseApprovalView: View {
     let isArmed: Bool
     let onChoose: (CaseApprovalOutcome) -> Void
     var reviewLimit: CGFloat = 270
+    var deadline: Date? = nil
     var optionHeld = false
     var timedMinutes: Int? = nil
     var onTimedMinutesChange: (Int) -> Void = { _ in }
     var onMinutesEditingChange: (Bool) -> Void = { _ in }
     /// Whytap's own icon on the harness card; the running app's by default.
     var appIcon: NSImage? = nil
-
-    @State private var validTimedInput = true
-    @State private var editingMinutes = false
-    @State private var hoveringMinutes = false
-    @FocusState private var timedFocused: Bool
+    var selectedAgentIDs: Set<UUID>? = nil
+    var onToggleAgent: (UUID) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -50,7 +48,7 @@ struct CaseApprovalView: View {
     }
 
     /// Not shown on the card (the user asked for one line); read by VoiceOver.
-    static let harnessDetail = "It can read your meetings and change settings for you. Case keys keep their own approval."
+    static let harnessDetail = "It can read your meetings, see connector names and status, and change settings for you. Case keys keep their own approval."
     static func liveDictationDetail(_ name: String) -> String {
         "While you dictate into \(name), it shows your words in its own field as you speak, and Whytap's island does not. It gets nothing you dictate into other apps, and no meetings, settings or Case keys."
     }
@@ -87,19 +85,18 @@ struct CaseApprovalView: View {
                 .padding(.top, 8 + Self.islandSeam)
                 .padding(.bottom, 12)
                 .frame(width: width, alignment: .leading)
-                .background(alignment: .top) {
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 0,
-                        bottomLeadingRadius: Self.bottomCornerRadius,
-                        bottomTrailingRadius: Self.bottomCornerRadius,
-                        topTrailingRadius: 0,
-                        style: .continuous
-                    )
-                    .fill(Color.black)
-                }
+                .background(alignment: .top) { IslandQuestionBackground() }
                 .environment(\.colorScheme, .dark)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(Self.harnessTitle(harness)) \(Self.harnessDetail(for: harness))")
+        } else if let review = request.allowlist {
+            CaseAllowlistView(review: review, selectedIDs: selectedAgentIDs ?? [review.requesterID],
+                              onToggle: onToggleAgent, onChoose: onChoose, isArmed: isArmed,
+                              optionHeld: optionHeld, pendingCount: pendingCount, reviewLimit: reviewLimit)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("case.allowlist")
         } else if let projects = request.projectsToDelete {
             deletionContent(projects)
                 .frame(width: width)
@@ -140,69 +137,12 @@ struct CaseApprovalView: View {
     }
 
     private var secretsContent: some View {
-        let keys = request.keyNames.joined(separator: ", ")
-        let action = request.keyNames.count == 1 ? "Use key" : "Use keys"
-        // Keep an unusually long caller name in the scrollable review.
-        let longName = request.appName.count > 24 || request.appName.contains(where: \.isNewline)
-        let title = longName ? "\(request.appName)\n\(keys)" : keys
-        let choices = ApprovalChoices(
-            accept: CaseApprovalKey.yes.contents, decline: CaseApprovalKey.no.contents,
-            allowTitle: "Allow once", denyTitle: "Deny", enabled: isArmed, optionHeld: optionHeld && isArmed
-        ) { allow in onChoose(allow ? .allow : .deny) }
-        return ApprovalCard(heading: "\(longName ? "Case" : request.appName) · \(action)",
-                            title: title.isEmpty ? request.projectName : title,
-                            subtitle: title.isEmpty ? "" : request.projectName,
-                            detail: request.command, monospaced: true, inlineSubtitle: true,
-                            pendingCount: pendingCount, reviewLimit: reviewLimit,
-                            detailLabel: "Command: \(request.command)", choices: choices) {
-            Image(systemName: "key.horizontal.fill")
-                .foregroundStyle(Color(red: 0.42, green: 0.82, blue: 1))
-        } footer: {
-            if CaseViewModel.timedApprovalRange.contains(request.timedMinutes) { timedAccess }
-        }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isArmed)
-    }
-
-    private var timedAccess: some View {
-        let enabled = isArmed && validTimedInput && CaseViewModel.timedApprovalRange.contains(selectedMinutes)
-        let field = RoundedRectangle(cornerRadius: 8, style: .continuous).inset(by: 3)
-        let border: Color = !validTimedInput ? .orange : editingMinutes ? .accentColor
-            : .white.opacity(hoveringMinutes ? 0.52 : 0.26)
-        return HStack(spacing: 5) {
-            Text("Allow for")
-            CaseApprovalMinutesField(value: selectedMinutes, onChange: onTimedMinutesChange,
-                                     onEditingChange: {
-                                         editingMinutes = $0
-                                         onMinutesEditingChange($0)
-                                     }, onValidityChange: { validTimedInput = $0 })
-                .frame(width: 44, height: 30)
-                .background(.white.opacity(editingMinutes ? 0.17 : hoveringMinutes ? 0.15 : 0.09), in: field)
-                .overlay {
-                    field.strokeBorder(border, lineWidth: editingMinutes ? 1.5 : 1)
-                        .allowsHitTesting(false)
-                }
-                .onHover { hoveringMinutes = $0 }
-            Text("min")
-            Button {
-                guard enabled else { return }
-                onChoose(.allowTimed(minutes: selectedMinutes))
-            } label: {
-                HotkeyHintView.approval(CaseApprovalKey.timed.contents, optionHeld: optionHeld && enabled)
-                    .frame(width: 46, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(DecisionStyle(tint: .white, chosen: false, focused: timedFocused))
-            .focused($timedFocused)
-            .disabled(!enabled)
-            .accessibilityLabel(Self.timedTitle(minutes: selectedMinutes))
-            .accessibilityHint("Option A. Allow this app to use this project without asking for the displayed minutes.")
-            .help("No prompts for this agent and project for \(selectedMinutes) min")
-            .accessibilityIdentifier("case.approval.timed")
-        }
-        .fixedSize()
-        .foregroundStyle(Color(white: 0.8))
-        .font(.system(size: 12, weight: .medium))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.06), value: optionHeld)
+        CaseKeyAccessCapsule(
+            request: request, pendingCount: pendingCount, isArmed: isArmed, optionHeld: optionHeld,
+            width: width, reviewLimit: reviewLimit, deadline: deadline, minutes: timedMinutes ?? request.timedMinutes,
+            onChoose: onChoose, onMinutesChange: onTimedMinutesChange,
+            onEditingChange: onMinutesEditingChange
+        )
     }
 
     /// Who asks, in one glance: the harness's mark joined to Whytap's icon,
@@ -241,8 +181,6 @@ struct CaseApprovalView: View {
             .background(Capsule().fill(Color.white.opacity(0.14)))
             .accessibilityLabel("\(pendingCount) more in queue")
     }
-
-    private var selectedMinutes: Int { timedMinutes ?? request.timedMinutes }
 }
 
 /// Native text editing in the nonactivating panel. Intermediate invalid input
@@ -318,6 +256,10 @@ struct CaseApprovalMinutesField: NSViewRepresentable {
         field.removeWindowObserver()
         field.delegate = nil
         field.onEditingChange = { _ in }
+        if let window = field.window, field.currentEditor() != nil {
+            field.abortEditing()
+            if window.isKeyWindow { window.resignKey() }
+        }
     }
 
     @MainActor
@@ -461,7 +403,6 @@ private struct CaseApprovalButton: View {
     let action: () -> Void
 
     @FocusState private var focused: Bool
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -477,23 +418,28 @@ private struct CaseApprovalButton: View {
             .frame(height: 28)
             .contentShape(Capsule())
         }
-        .buttonStyle(CaseApprovalButtonStyle(prominent: prominent))
+        .buttonStyle(CaseApprovalButtonStyle(prominent: prominent, focused: focused))
         .focused($focused)
-        .overlay(Capsule().strokeBorder(focused && isEnabled ? .white.opacity(0.9) : .clear, lineWidth: 1))
         .accessibilityLabel(title)
         .accessibilityHint("Press \(key)")
     }
 
 }
 
-private struct CaseApprovalButtonStyle: ButtonStyle {
+struct CaseApprovalButtonStyle: ButtonStyle {
     let prominent: Bool
+    let focused: Bool
+    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Capsule().fill(fill(pressed: configuration.isPressed)))
+            .background {
+                RoundedRectangle(cornerRadius: edge ? 9 : 14, style: edge ? .continuous : .circular)
+                    .fill(fill(pressed: configuration.isPressed))
+                    .brightness(isEnabled && focused && prominent ? 0.12 : 0)
+            }
             .onHover { hovering = $0 }
     }
 
@@ -502,7 +448,9 @@ private struct CaseApprovalButtonStyle: ButtonStyle {
         if prominent {
             return CaseApprovalView.accent.opacity(isEnabled && pressed ? 0.72 : (active ? 1 : 0.9))
         }
-        return .white.opacity(isEnabled && pressed ? 0.25 : (active ? 0.18 : 0.11))
+        if isEnabled && pressed { return .white.opacity(0.25) }
+        if active { return .white.opacity(0.18) }
+        return .white.opacity(isEnabled && focused ? 0.22 : 0.11)
     }
 }
 
@@ -602,13 +550,7 @@ struct CaseApprovalConnectedView: View {
         .padding(.top, 8 + CaseApprovalView.islandSeam)
         .padding(.bottom, 14)
         .frame(width: width)
-        .background(alignment: .top) {
-            UnevenRoundedRectangle(
-                topLeadingRadius: 0, bottomLeadingRadius: CaseApprovalView.bottomCornerRadius,
-                bottomTrailingRadius: CaseApprovalView.bottomCornerRadius, topTrailingRadius: 0, style: .continuous
-            )
-            .fill(Color.black)
-        }
+        .background(alignment: .top) { IslandQuestionBackground() }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
         .task {
@@ -629,6 +571,7 @@ struct CaseApprovalHostView: View {
     @ObservedObject var controller: CaseApprovalController
     let width: CGFloat
     let reviewLimit: CGFloat
+    var edgeSide: IslandPosition?
     let onResize: (Int, CGFloat) -> Void
     @State private var heldFor: Int?
 
@@ -645,12 +588,16 @@ struct CaseApprovalHostView: View {
                     controller.choose(outcome)
                 },
                 reviewLimit: reviewLimit,
+                deadline: controller.deadline,
                 optionHeld: heldFor == serial && !controller.isEditingMinutes,
                 timedMinutes: controller.selectedTimedMinutes,
                 onTimedMinutesChange: { if controller.promptSerial == serial { controller.setTimedMinutes($0) } },
-                onMinutesEditingChange: { if controller.promptSerial == serial { controller.setEditingMinutes($0) } }
+                onMinutesEditingChange: { if controller.promptSerial == serial { controller.setEditingMinutes($0) } },
+                selectedAgentIDs: controller.selectedAgentIDs,
+                onToggleAgent: { controller.toggleAllowlistAgent($0, serial: serial) }
             )
             // A new prompt is a new card (resets hover and the countdown).
+            .modifier(EdgeSurfaceEntrance(side: edgeSide))
             .id(serial)
             .task(id: serial) {
                 guard request.harness == nil, controller.keysAvailable else { return }
@@ -665,6 +612,7 @@ struct CaseApprovalHostView: View {
             }
         } else if let connected = controller.connected {
             CaseApprovalConnectedView(client: connected, width: width)
+                .modifier(EdgeSurfaceEntrance(side: edgeSide))
         }
     }
 }
@@ -788,6 +736,7 @@ final class CaseApprovalPanel: NSPanel {
             present(self)
         } else {
             finishMinutesEditing()
+            EdgePopupCoordinator.shared.remove(self, for: .approval)
             orderOut(nil)
         }
     }
@@ -809,9 +758,10 @@ final class CaseApprovalPanel: NSPanel {
         let top = targetFrame(islandFrame: islandFrame, height: 0).maxY
         // Leave room for the header, duration row, scroll hint and margins
         // even when an Agent answer already occupies most of a small screen.
-        let limit = min(270, max(64, top - screen.visibleFrame.minY - 160))
+        let available = screen.edge == nil ? top - screen.visibleFrame.minY : screen.visibleFrame.height
+        let limit = min(270, max(64, available - 160))
         host.rootView = AnyView(CaseApprovalHostView(controller: controller, width: islandFrame.width,
-                                                    reviewLimit: limit) {
+                                                    reviewLimit: limit, edgeSide: screen.edge?.side) {
             [weak self] serial, height in
             // Scroll content is measured by SwiftUI after the first layout.
             // Update only the window frame, preserving focus and scroll state.
@@ -822,7 +772,7 @@ final class CaseApprovalPanel: NSPanel {
                 else { return }
                 self.position(islandFrame: islandFrame, height: ceil(height))
             }
-        })
+        }.environment(\.islandEdgeStyle, screen.edge != nil))
         position(islandFrame: islandFrame, height: ceil(host.fittingSize.height))
     }
 
@@ -836,7 +786,7 @@ final class CaseApprovalPanel: NSPanel {
 
     private func position(islandFrame: NSRect, height: CGFloat) {
         let target = targetFrame(islandFrame: islandFrame, height: max(height, 1))
-        setFrame(target, display: true, animate: false)
+        EdgePopupCoordinator.shared.position(self, for: .approval, fallback: target)
         host.frame = NSRect(origin: .zero, size: target.size)
     }
 }

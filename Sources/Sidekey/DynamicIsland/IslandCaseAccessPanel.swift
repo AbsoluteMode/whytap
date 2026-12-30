@@ -79,7 +79,7 @@ struct IslandCaseAccessPanel: View {
                       draft.externalClient != nil || !viewModel.clientSetupProblems.isEmpty,
                       let saved = viewModel.registrations.first(where: { $0.id == id }) {
                 let unchanged = draft.mode == saved.defaultMode && draft.scope == saved.allowedProjectIDs
-                    && draft.projectModes == saved.projectModes
+                    && draft.projectModes == saved.projectModes && draft.removingKeys.isEmpty
                 Button {
                     perform {
                         let report = try await viewModel.retryClientSetup(for: id)
@@ -87,13 +87,14 @@ struct IslandCaseAccessPanel: View {
                     }
                 } label: {
                     Text(viewModel.clientSetupProblems.isEmpty ? "Set up plugin" : "Retry agent setup")
+                        .caseActionInk()
                         .font(.system(size: 10.5, weight: .medium))
                         .padding(.horizontal, 7)
                         .frame(height: 24)
                         .background(.white.opacity(0.09), in: Capsule())
                         .contentShape(Capsule())
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 12))
+                .buttonStyle(CaseAccessButtonStyle())
                 .disabled(!unchanged)
                 .help(unchanged ? "Set up Whytap again with the saved permissions" : "Save your permissions first")
                 .accessibilityIdentifier("case.connect.retry")
@@ -148,7 +149,7 @@ struct IslandCaseAccessPanel: View {
                     .background(Capsule().fill(Color(red: 0.18, green: 0.43, blue: 0.96)))
                     .contentShape(Capsule())
             }
-            .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+            .buttonStyle(CaseAccessButtonStyle(primary: true))
             .accessibilityIdentifier("case.connect.done")
         }
         .multilineTextAlignment(.center)
@@ -181,6 +182,7 @@ struct IslandCaseAccessPanel: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    if let id = draft?.appID { allowedKeys(for: id) }
                     CaseAccessSection(title: "Projects", showsDivider: true) {
                         HStack(spacing: 5) {
                             scopeButton("All projects", all: true)
@@ -222,14 +224,16 @@ struct IslandCaseAccessPanel: View {
             .disabled(isBusy)
             HStack(spacing: 8) {
                 if let appID = draft?.appID {
-                    Button("Disconnect") {
+                    Button {
                         perform {
                             _ = try await viewModel.unregisterApp(appID)
                             onBack()
                         }
+                    } label: {
+                        Text("Disconnect").caseActionInk()
                     }
                     .buttonStyle(CaseAccessButtonStyle())
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(IslandInk.color)
                     .accessibilityIdentifier("case.access.unregister")
                 }
                 Spacer(minLength: 0)
@@ -244,7 +248,7 @@ struct IslandCaseAccessPanel: View {
                     .background(Capsule().fill(Color(red: 0.18, green: 0.43, blue: 0.96)))
                     .contentShape(Capsule())
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+                .buttonStyle(CaseAccessButtonStyle(primary: true))
                 .help("Connecting, wider access and Bypass need Touch ID")
                 .accessibilityHint("Connecting, wider access and Bypass need Touch ID")
                 .accessibilityIdentifier("case.access.save")
@@ -252,6 +256,43 @@ struct IslandCaseAccessPanel: View {
             .font(.system(size: 11, weight: .medium))
             .disabled(isBusy || (draft?.appID == nil && draft?.allProjects == false && draft?.projectIDs.isEmpty == true))
         }
+    }
+
+    @ViewBuilder private func allowedKeys(for appID: UUID) -> some View {
+        let groups = viewModel.accessKeyGroups(for: appID)
+        if !groups.isEmpty {
+            CaseAccessSection(title: "Allowed keys", showsDivider: true) {
+                ForEach(groups, id: \.project.id) { group in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(group.project.name)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(group.project.name)
+                        ForEach(group.keys) { key in
+                            allowedKey(key, project: group.project.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func allowedKey(_ key: CaseSecret, project: String) -> some View {
+        let grant = CaseKeyGrant(projectID: key.projectID, secretID: key.id)
+        let removed = draft?.removingKeys.contains(grant) == true
+        let action = removed ? "Undo removal of \(key.name) in \(project)" : "Remove \(key.name) in \(project) from allowed keys"
+        return Button {
+            if removed { draft?.removingKeys.remove(grant) }
+            else { draft?.removingKeys.insert(grant) }
+        } label: {
+            CaseAllowedKeyLabel(name: key.name, removed: removed)
+        }
+        .buttonStyle(CaseAccessButtonStyle())
+        .help(action)
+        .accessibilityLabel(action)
+        .accessibilityHint("Changes take effect when you save")
+        .accessibilityIdentifier("case.access.allowedKey.\(key.id)")
     }
 
     private func modeButton(_ title: String, detail: String, mode: CaseAccessMode) -> some View {
@@ -262,7 +303,8 @@ struct IslandCaseAccessPanel: View {
                 Text(title).font(.system(size: 11, weight: .semibold))
                 Text(detail).font(.system(size: 10))
             }
-            .foregroundStyle(selected ? tint : .white.opacity(0.80))
+            .foregroundStyle(selected ? tint : .white)
+            .caseActionInk(rest: selected ? 0.9 : 0.75)
             .frame(maxWidth: .infinity)
             .frame(height: 42)
             .background(RoundedRectangle(cornerRadius: 7).fill(selected ? tint.opacity(0.14) : .white.opacity(0.04)))
@@ -280,7 +322,8 @@ struct IslandCaseAccessPanel: View {
         return Button { draft?.allProjects = all } label: {
             Text(title)
                 .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
-                .foregroundStyle(.white.opacity(selected ? 1 : 0.75))
+                .foregroundStyle(.white)
+                .caseActionInk(rest: selected ? 0.9 : 0.75)
                 .frame(maxWidth: .infinity)
                 .frame(height: 27)
                 .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(selected ? 0.17 : 0.06)))
@@ -310,7 +353,8 @@ struct IslandCaseAccessPanel: View {
         guard let draft else { return }
         perform {
             if let id = draft.appID {
-                try await viewModel.setAccess(for: id, mode: draft.mode, projects: draft.scope, projectModes: draft.projectModes)
+                try await viewModel.setAccess(for: id, mode: draft.mode, projects: draft.scope,
+                                              projectModes: draft.projectModes, removingKeys: draft.removingKeys)
                 onBack()
             } else {
                 let result = try await viewModel.registerApp(draft.identity, name: draft.name, mode: draft.mode, projects: draft.scope)
@@ -353,6 +397,30 @@ struct IslandCaseAccessPanel: View {
     }
 }
 
+struct CaseAllowedKeyLabel: View {
+    let name: String
+    let removed: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(name)
+                .foregroundStyle(IslandInk.color.opacity(0.92))
+                .lineLimit(1).truncationMode(.middle)
+                .strikethrough(removed)
+                .opacity(removed ? 0.6 : 1)
+            Spacer(minLength: 0)
+            Text(removed ? "Undo" : "Remove")
+                .fixedSize()
+                .foregroundStyle(IslandInk.color)
+                .caseActionInk(rest: 0.68)
+        }
+        .font(.system(size: 10.5, weight: .medium))
+        .padding(.horizontal, 4)
+        .frame(height: 26)
+        .contentShape(Rectangle())
+    }
+}
+
 /// Sections contain their own explanations; no loose footnotes between controls.
 private struct CaseAccessSection<Content: View>: View {
     let title: String
@@ -382,7 +450,6 @@ struct CaseAccessProjectPicker: View {
     @Binding var query: String
     @Binding var selection: Set<UUID>
     @FocusState private var searchFocused: Bool
-    @State private var searchHovered = false
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
@@ -418,7 +485,8 @@ struct CaseAccessProjectPicker: View {
                 searchFocused = true
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.white.opacity(0.78))
+                    .foregroundStyle(.white)
+                    .caseActionInk(rest: 0.75)
                     .frame(width: 20, height: 24)
                     .contentShape(Rectangle())
             }
@@ -432,12 +500,9 @@ struct CaseAccessProjectPicker: View {
         .padding(.leading, 8)
         .padding(.trailing, 3)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(isEnabled && searchHovered ? 0.14 : 0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 7)
-            .strokeBorder(.white.opacity(isEnabled && searchFocused ? 0.8 : 0.4), lineWidth: 1))
+        .modifier(IslandFieldSurface(radius: 7, opacity: 0.08))
         .contentShape(Rectangle())
         .onTapGesture { if isEnabled { searchFocused = true } }
-        .onHover { searchHovered = $0 }
         .opacity(isEnabled ? 1 : 0.4)
     }
 
@@ -449,7 +514,8 @@ struct CaseAccessProjectPicker: View {
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: selected ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(selected ? Color.blue : .white.opacity(0.7))
+                    .foregroundStyle(selected ? Color.blue : .white)
+                    .caseActionInk(rest: selected ? 0.84 : 0.7)
                 Text(project.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
             }
@@ -524,8 +590,6 @@ struct IslandCaseClientPicker: View {
 private struct CaseClientChoice: View {
     let client: CaseKnownClient
     let onChoose: () -> Void
-    @FocusState private var focused: Bool
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: onChoose) {
@@ -535,16 +599,15 @@ private struct CaseClientChoice: View {
                 Text(client.displayName).lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                    .caseActionInk(rest: 0.64)
             }
             .font(.system(size: 12, weight: .medium))
             .padding(.horizontal, 11)
             .frame(height: 44)
             .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.07)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(focused && isEnabled ? .white.opacity(0.8) : .clear, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(CaseAccessButtonStyle())
-        .focused($focused)
         .help("Choose projects and access mode for \(client.displayName)")
         .accessibilityLabel("\(client.displayName), set up key access")
         .accessibilityIdentifier("case.connect.\(client.rawValue)")
@@ -559,6 +622,7 @@ private struct CaseAccessDraft {
     var allProjects = true
     var projectIDs: Set<UUID> = []
     var projectModes: [UUID: CaseAccessMode] = [:]
+    var removingKeys: Set<CaseKeyGrant> = []
 
     var externalClient: CaseKnownClient? {
         guard let client = CaseKnownClient(identity: identity), client != .builtInOpenCode else { return nil }
@@ -591,42 +655,81 @@ private struct CaseAccessDraft {
     }
 }
 
-/// All custom/plain Case controls share feedback over their entire hit target.
+/// Track the entire native hit target, but animate only its action text or glyph.
 struct CaseAccessButtonStyle: ButtonStyle {
-    var cornerRadius: CGFloat = 7
+    var primary = false
+    var externalPress = false
+    var tracksInactiveWindow = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
     @Environment(\.islandHoverNativePressed) private var nativePressed
     @Environment(\.islandCasePinID) private var pinID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
+        let nativeTracking = pinID != nil || tracksInactiveWindow
+        let feedback = CaseButtonFeedback(hovering: hovering, pressed: configuration.isPressed || nativePressed || externalPress,
+                                          focused: isFocused, enabled: isEnabled)
+        // Preserve the full white-on-blue contrast of primary labels.
         configuration.label
-            .overlay {
-                CaseAccessInteractionOverlay(hovering: hovering, pressed: configuration.isPressed || nativePressed,
-                                             focused: isFocused, enabled: isEnabled, cornerRadius: cornerRadius)
-                    .allowsHitTesting(false)
-            }
+            .environment(\.caseButtonFeedback, feedback)
+            .underline(primary && (feedback == .hover || feedback == .focus), color: .white)
+            .scaleEffect(primary && feedback == .pressed ? 0.96 : 1)
+            .animation(primary && !reduceMotion ? .easeOut(duration: 0.12) : nil, value: feedback)
             .opacity(isEnabled ? 1 : 0.4)
             .background {
-                if pinID != nil { CaseHoverRegion(active: $hovering) }
+                if nativeTracking { CaseHoverRegion(active: $hovering) }
             }
-            .onHover { if pinID == nil { hovering = $0 } }
+            .onHover { if !nativeTracking { hovering = $0 } }
     }
 }
 
-/// Explicit states also support deterministic offscreen fixtures.
-struct CaseAccessInteractionOverlay: View {
-    let hovering: Bool
-    let pressed: Bool
-    let focused: Bool
-    let enabled: Bool
-    var cornerRadius: CGFloat = 7
+enum CaseButtonFeedback {
+    case idle, hover, pressed, focus, disabled
 
-    var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(.white.opacity(enabled ? (pressed ? 0.16 : (hovering ? 0.09 : 0)) : 0))
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(enabled && focused ? .white.opacity(0.9) : .clear, lineWidth: 1))
+    init(hovering: Bool, pressed: Bool, focused: Bool, enabled: Bool) {
+        if !enabled { self = .disabled }
+        else if pressed { self = .pressed }
+        else if focused { self = .focus }
+        else if hovering { self = .hover }
+        else { self = .idle }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var caseButtonFeedback: CaseButtonFeedback = .idle
+}
+
+extension View {
+    /// Apply inside the button's label, before padding and persistent backgrounds.
+    func caseActionInk(rest: Double = 0.82) -> some View {
+        modifier(CaseActionInk(rest: rest))
+    }
+}
+
+private struct CaseActionInk: ViewModifier {
+    let rest: Double
+    @Environment(\.caseButtonFeedback) private var state
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var opacity: Double {
+        switch state {
+        case .idle, .disabled: rest
+        case .hover, .focus: 1
+        case .pressed: rest * 0.7
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(opacity)
+            .overlay(alignment: .bottom) {
+                if state == .focus {
+                    Capsule().fill(.primary).frame(height: 1).offset(y: 1)
+                        .accessibilityHidden(true).allowsHitTesting(false)
+                }
+            }
+            .animation(reduceMotion || state == .disabled ? nil : .easeOut(duration: 0.14), value: state)
     }
 }

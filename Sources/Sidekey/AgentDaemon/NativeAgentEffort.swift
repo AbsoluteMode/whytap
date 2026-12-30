@@ -15,25 +15,20 @@ enum NativeAgentEffort {
     /// OpenAI's Models API lists IDs only. Match documented models and their
     /// dated snapshots exactly, so a different variant never inherits a paid tier.
     private static func base(_ id: String) -> String {
-        id.lowercased().replacingOccurrences(of: #"-[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, with: "", options: .regularExpression)
+        OpenAITextPrices.baseModel(id)
     }
 
     static func openAIPriority(_ model: String) -> Bool {
-        // https://developers.openai.com/api/docs/pricing.md (Fast)
-        let supported: Set<String> = [
-            "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.2-sol", "gpt-6.1-sol",
-            "gpt-6-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra",
-            "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.2", "gpt-5.1",
-            "gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-4o-mini"
-        ]
-        return supported.contains(base(model))
+        OpenAITextPrices.supportsPriority(model)
     }
 
-    static func choices(provider: OpenCodeModelProvider, model: String, entry: CatalogModel?) -> [String] {
+    static func choices(provider: OpenCodeModelProvider, model: String, entry: CatalogModel?,
+                        forText: Bool = false) -> [String] {
         let common = ["low", "medium", "high"]
         let extra = common + ["xhigh"]
         let all = extra + ["max"]
         switch provider {
+        case .server: return []
         case .openAI:
             switch base(model) {
             case "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra": return all
@@ -43,7 +38,7 @@ enum NativeAgentEffort {
             case "gpt-5.1": return ["none"] + common
             case "gpt-5", "gpt-5-mini", "gpt-5-nano":
                 // Minimal cannot accompany the Agent's web search tool.
-                return entry?.supportsWebSearch == false ? ["minimal"] + common : common
+                return forText || entry?.supportsWebSearch == false ? ["minimal"] + common : common
             case "o1", "o3", "o3-mini", "o4-mini", "gpt-5-codex", "gpt-5.1-codex": return common
             case "gpt-5.1-codex-max", "gpt-5.2-codex", "gpt-5.3-codex": return extra
             default: return []
@@ -61,7 +56,7 @@ enum NativeAgentEffort {
             let supported = caps.supportedEfforts ?? []
             return order.filter { level in
                 if level == "none" { return caps.mandatory == false || (caps.mandatory == nil && supported.contains(level)) }
-                if level == "minimal", supported.contains("low"), entry?.supportsWebSearch != false { return false }
+                if !forText, level == "minimal", supported.contains("low"), entry?.supportsWebSearch != false { return false }
                 return supported.contains(level)
             }
         }
@@ -113,6 +108,7 @@ enum NativeAgentEffort {
     static func explicit(_ level: String, provider: OpenCodeModelProvider) -> Request? {
         guard order.contains(level), let effort = NativeAgentDiagnostics.Effort(rawValue: level) else { return nil }
         switch provider {
+        case .server: return nil
         case .anthropic:
             return Request(fields: ["output_config": ["effort": level]], effort: effort, thinking: nil)
         case .openRouter where level == "none":
@@ -127,6 +123,7 @@ enum NativeAgentEffort {
                               openRouter: OpenRouterReasoningCapabilities?, providerSearch: Bool) -> Request? {
         typealias Effort = NativeAgentDiagnostics.Effort
         switch provider {
+        case .server: return nil
         case .anthropic:
             // The Models API saying the model takes no effort setting: nothing
             // is sent, the thinking field included.
@@ -183,7 +180,7 @@ enum NativeAgentEffort {
         switch provider {
         case .anthropic: return .anthropic
         case .openAI: return .openAI
-        case .openRouter: return .chatCompletions
+        case .openRouter, .server: return .chatCompletions
         }
     }
 

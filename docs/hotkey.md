@@ -19,6 +19,8 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 |---|---|
 | Dictate into the focused field | hold <kbd>Space</kbd> |
 | Revise or extend a verified dictation with Edit enabled | start another Drop within 10 seconds using the same shortcut. The island shows the Drop keys beside Edit, with Hold for hold bindings |
+| Apply multiple voice edits during the same repeat | pause briefly after each request. Release Hold or press Toggle again to end recording. Whytap waits for the last edit |
+| Cancel Edit while recording or waiting for the last answer | <kbd>Esc</kbd> restores the original when Whytap can still verify the field, draft and caret |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
 | Allow the Agent action on the card, once | <kbd>⌥</kbd> <kbd>Y</kbd> |
 | Refuse the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
@@ -29,15 +31,20 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Open Whytap Hotkeys and Help | <kbd>⌥</kbd> <kbd>H</kbd> |
 | Google the selection / your voice | tap / hold <kbd>Right ⌥</kbd> |
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
+| Open Edge and focus search | Unassigned |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
-| Switch (when on): take the last retyped word back, right after | <kbd>⌫</kbd> |
-| Switch (when on): turn the last word to the other layout (Backspace right after a change takes it back) | <kbd>⌥</kbd> <kbd>Z</kbd> (change it on Settings → Features → Switch) |
-| Switch question under the island: stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
+| Undo the last Type Helper correction while the island shows the Backspace icon. Undoing a removed space keeps the punctuation you typed. | <kbd>⌫</kbd> |
+| Turn the last word to the other layout while Type Helper is on, even with automatic switching off | <kbd>⌥</kbd> <kbd>Z</kbd> (change it in Settings → Features → Type Helper) |
+| Answer the Type Helper question under the island. Stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 
 Keep this table in step with the defaults: the Ask assistant on whytap.ai
 reads it to confirm the keys it shows in answers. WHY:
 .project-docs/decisions/2026-11-21-hotkey-defaults-table.md
+
+The Drop Mode shortcut switches between Fast and Smart. While recording,
+the last selection before Stop applies to the whole dictation. Switching
+after Stop affects the next dictation, including when Retry is available.
 
 ## Component
 
@@ -118,7 +125,7 @@ Modifier glyphs and their VoiceOver pronunciations live on
   (`.hold` = release-to-stop, `.tap`/Toggle = second-tap-to-stop). The gesture
   switch is live for non-Space bindings and locked on Hold for Space. All Drop
   hint surfaces (Help, onboarding, idle chip, Dynamic Island
-  passive hints, Toolbox caption) source the caps from
+  passive hints) source the caps from
   `configuration.dropVoiceShortcut` and the gesture word from
   `configuration.normalizedDropGesture.voiceTitle`, so a rebind propagates
   everywhere from one source of truth. The Dynamic Island's Agent Voice and
@@ -169,6 +176,11 @@ stored separately and can be changed in Settings independently of the key.
 After Drop accepts a Space or hold combination, releasing the key finishes
 the take and Escape discards it, including while the microphone session is
 starting. Changing the shortcut while holding it finishes the current take.
+
+The assigned History shortcut also works while dictating into another app.
+History takes the arrow keys while focused. Escape clears marked items or
+closes History first. Releasing the Drop key still finishes the take and
+returns the keyboard to the original field before delivery.
 
 With **Stop Drop automatically** on (Settings -> Features -> Drop), a Toggle
 Drop shortcut needs one press: recording ends when the speaker has finished,
@@ -323,10 +335,31 @@ Settings → Hotkeys → Tools lists the complete `HoverTool` catalog. Record a
 shortcut beside a named function and Save; remove it with the clear button and
 Save. Escape cancels recording, Revert discards the draft, and Reset to defaults
 clears optional tool bindings. New installs do not reserve Option 1–5.
-Settings → Toolbox also sets the selected tool's shortcut in the Hotkey block
-at the top of its pane: Set, Change or remove, saved at once through the same
+In Settings → Features → Hover, expand a tool’s row to set, change or remove
+its shortcut. The change is saved immediately through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
+
+Assign **Open Edge** in **Settings → Hotkeys** and click **Save**.
+The shortcut works in Edge even with **Show tools on hover** off.
+Whytap releases the shortcut in Notch and keeps the assignment for Edge.
+
+Hover over the edge light or press the shortcut to start typing immediately.
+Up and Down select saved commands when the field is empty. A query searches
+all tools and selects the first available result. Return runs the selection.
+Escape clears a query and restores the previous page. With an empty field,
+Escape releases focus. The shortcut opens the fan independently of the
+pointer, so Escape also closes the fan in that case.
+
+In Edge, secondary-click or Control-click a command and choose **Set Hotkey**.
+You can also open **+** and click the keyboard icon or the shortcut on a row.
+Both use the same recorder. Release all keys
+and confirm with the checkmark. The recorder checks conflicts and waits for
+a different combination when necessary. Escape cancels the draft. **Done**
+closes the picker. Clicking a tool name changes fan membership only.
+The Record row shows the meeting shortcut when no extra tool shortcut is
+available. Editing this row sets the extra binding. Use Settings → Hotkeys
+to change the primary meeting shortcut or remove a tool shortcut.
 
 In Hover, right-click or Control-click a pinned tool and choose **Set Hotkey**.
 For an unpinned tool, expand **More tools**, open its context menu and
@@ -344,12 +377,23 @@ a tool need not be pinned to run from the keyboard. `ToolHotkeyBinding.resolve`
 produces registrations with independent Carbon IDs, and `AppDelegate` captures
 the tool directly. Tile clicks, search and hotkeys share `HoverSlotRouter`.
 Inline panels request the existing policy-gated hover expansion; actions and
-navigation run directly. With "Hide Hover and Music" (the island's eye) on, an
+navigation run directly. With "Hide Hover" (the island's eye) on, an
 inline panel's hotkey still opens its panel: the eye hides only the drawer
 appearing under the mouse. WHY:
 `.project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md`. Output Language retains its Smart Mode requirement.
-Translate and Subtitles hotkeys toggle: a second press closes the window if that
-mode is visible; the other mode's hotkey switches it instead.
+
+Press an island tool's shortcut again to close its panel. A different tool's
+shortcut switches panels. Pinned Case, detached To-do and system dialogs keep
+their existing behavior. A temporary display level indicator becomes interactive
+on the first press. Links and Settings buttons still open the requested panel.
+
+⌥H closes the Help window when it has focus. Settings, Hotkeys and Notes
+shortcuts close the active window on their respective home screens. A window
+in the background comes forward. A second Notes shortcut leaves the active
+note editor alone.
+
+Translate and Subtitles have independent shortcuts. Pressing one again closes
+only its own window. Opening Subtitles leaves capture off until you press Start.
 The existing Meeting record row remains the primary record toggle; Record in
 the Tools section provides an optional additional shortcut for the same action.
 
@@ -397,7 +441,7 @@ and change nothing. Guide: [application control](customization/app-control.md).
 WHY: [Island tools and hotkeys](../.project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md).
 
 Every hotkey is reachable the same way: `whytap_hotkeys_get` lists Drop
-(dictation), the Agent, Google search, meeting recording, the answer's link
+(dictation), the Agent, Google search, meeting recording, Open Edge, the answer's link
 keys, Agent close and each tool with keys, Hold/Toggle mode, allowed modes
 and default; `whytap_hotkey_set` with a `hotkey` id changes keys and/or mode
 or resets it. It accepts exactly what the recorder accepts for that row —
@@ -407,8 +451,20 @@ alone is Drop's and hold-only) and saves through `HotkeyPreferences.apply`,
 so the conflict model above and the live re-registration are the Settings
 ones. The reply carries `previous`, a one-call `undo` and, for keys taken from
 other apps, a `takenEverywhere` line; a hold Drop on a bare key still types on
-a quick press. Only tool hotkeys can be cleared. WHY:
+a quick press. Tool hotkeys and Open Edge can be cleared. WHY:
 [Every hotkey from the Agent](../.project-docs/decisions/2026-11-28-agent-all-hotkeys.md).
+
+## History
+
+History selects the latest entry in the current tab as soon as it loads.
+Use ↑ and ↓ to preview entries. ← and → switch between Agent, Drop and
+Clipboard, stopping at each end. Each tab opens on its first available
+entry. Click a tab name or a visible arrow beside the current tab to switch.
+
+With a paste target, Return or keypad Enter pastes the current entry.
+⌘-click several entries to paste them together in the order you marked
+them. Marks survive a change of tab. Escape clears marks. Click to copy
+the current entry or all marked entries.
 
 ## Meeting-record hotkey
 
@@ -416,7 +472,7 @@ Manual Meeting Notes recording has a configurable global hotkey (default
 ⌥M, tap = toggle): press starts a recording immediately — mid-call too,
 bypassing the detector nudge (empty pre-record lead-in, detector cooldown
 engaged); press again stops it through the regular finalize path. The same
-toggle backs the Hover `Record` tile (Toolbox catalog, not in the default
+toggle backs the Hover `Record` tile (Hover catalog, not in the default
 slots); both converge on `MeetingsCoordinator.toggleManualRecording()`.
 
 - Binding: `HotkeyConfiguration.meetingRecordShortcut`, row in
@@ -454,7 +510,7 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
   Whytap's own first decrease (above), its switch, heat, a display change or
   another app adjusting the display end it.
 - ⌘, ⌃, ⌥ or ⇧ (other than ⌥⇧) and an unadjustable display leave the keys
-  with macOS. The island's eye does not: with "Hide Hover and Music" on, a
+  with macOS. The island's eye does not: with "Hide Hover" on, a
   press still opens the strip as a glance (WHY:
   `.project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md`); ⌥ still opens Displays settings. Fn and
   Caps Lock do not matter. A press belongs wholly to whoever got its first
@@ -469,11 +525,12 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
 In Case **Accept** mode, a prompt appears below the island when an app asks
 to run a command with project keys. Its
 answers are fixed, not rebindable, and matched by **physical key**
-(`kVK_ANSI_Y` / `kVK_ANSI_N` / `kVK_ANSI_A` / `kVK_Escape`), including on a
+(`kVK_ANSI_Y` / `kVK_ANSI_N` / `kVK_ANSI_A`), including on a
 Russian keyboard layout:
 
-- **⌥Y** allows once. **⌥N** or bare **Escape** denies. When offered, **⌥A**
-  allows this app and project for the displayed 1–240 minutes (default 15).
+- **⌥Y** allows once. **⌥N** denies. **Escape** never answers a key request.
+  When offered, **⌥A** allows all project keys for this app for the displayed
+  1–240 minutes (default 15).
   Holding Option highlights the available modifier caps. While both cards
   are visible, Case owns the shared shortcuts and Agent remains clickable.
   Recording a shortcut suspends key-use shortcuts. Connecting a harness or
@@ -483,8 +540,8 @@ Russian keyboard layout:
   answer chords are swallowed with their repeats and key-up. Bare letters,
   ⌘A and mixed modifiers pass through. Caps Lock does not change the match.
 - Only the duration field is digits-only: letters and mixed pastes are rejected
-  before insertion. Clicking/focusing it suspends ⌥Y/⌥N/⌥A/Escape until editing
-  ends; Return finishes editing and Escape restores its previous value. Opening
+  before insertion. Clicking or focusing it suspends ⌥Y/⌥N/⌥A until editing
+  ends. Return finishes editing and Escape restores its previous value. Opening
   a prompt keeps focus on the neutral card, without selecting the minutes.
 - Nothing is swallowed or answered (keys and clicks) until the keyboard has
   been quiet for 300 ms: every key press while the prompt is unarmed starts
@@ -540,11 +597,17 @@ This keeps a rebound shortcut in sync across every surface.
 ## Screenshot editor
 
 Screenshot uses the existing optional named tool shortcut in Settings →
-Hotkeys → Tools; no new default global key is reserved. Local editor keys
+Hotkeys → Tools. A single press starts area selection immediately. The
+on-screen hint shows the configured keys until you start selecting. Release
+and press again while the hint is visible to select the display under the
+pointer and open the toolbar. A quick second press also works before the
+hint appears. Enter copies the selection. A held key or
+double mouse click leaves the selection unchanged. Choose Scroll before
+annotating to capture a long page or wide table, then Done to edit. Local editor keys
 come from `ScreenshotEditorKeys.tools` and are included in Help.
-A/R/O/P/T/B/N choose Arrow/Rectangle/Oval/Pen/Text/Blur/Numbered steps.
+A/R/O/P/T/B/N choose Arrow/Rectangle/Oval/Pen/Text/Redact/Numbered steps.
 The removed Select/crop and Highlighter tools have no local shortcuts. ⌘C copies, ⌘S downloads PNG directly into Downloads, ⌘Z undoes and ⇧⌘Z redoes using the physical Z key in either English or Russian input. The screenshot toolbar contains four shortcut buttons, each grouping its tool icon and arrow keycap inside one border:
-↑ Blur, ← Shape, → Pen, ↓ Text by default. Drag any toolbar tool/action or
+↑ Redact, ← Shape, → Pen, ↓ Text by default. Drag any toolbar tool/action or
 an existing arrow assignment onto another pair to replace only the destination;
 the source stays available. Click anywhere in a pair to choose any tool/command from its
 native menu or reset that direction. Changes save immediately and preserve the
@@ -559,7 +622,7 @@ latest visible actions. Delete removes a selected
 annotation. Tab and Shift-Tab move between enabled toolbar/settings controls and
 the visible text move handle. With that handle focused, arrows move its label
 one point (Shift: ten), and Return reopens text editing instead of exporting.
-Return requires an explicitly selected area, then copies it and closes, waiting for active Blur or Download to finish. Escape cancels
+Return requires an explicitly selected area, then copies it and closes, waiting for active text redaction or Download to finish. Escape cancels
 the current text edit or stroke, then the capture. Native inline text entry keeps
 ordinary cursor, selection, clipboard and undo commands; Return commits the
 label and copies/closes the editor. Shift-Return adds a line. Marked input keeps
@@ -593,8 +656,8 @@ it reaches the frontmost application. Its held repeats and release belong to
 that same press. After the answer closes, the next separate press passes
 through normally. Recording, composing, acting without answer content and idle without an answer
 never arm this answer interceptor; modified Escape chords and other keys keep
-their existing behavior. Drop recording, Screenshot, Case approval and shortcut recording
-temporarily keep Escape while an answer remains visible; afterwards only a
+their existing behavior. Drop recording, Screenshot, Case approval, shortcut recording
+and Edge search temporarily keep Escape while an answer remains visible. Only a
 still-visible answer rearms. The answer tap follows capture taps in the session
 chain, preserving cancellation even before an activity flag updates. It does
 not activate Whytap or steal keyboard focus.

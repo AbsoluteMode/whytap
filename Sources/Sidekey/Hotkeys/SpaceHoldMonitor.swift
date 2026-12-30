@@ -228,6 +228,8 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
     /// re-enables with no real keystrokes between them indicates a pathological
     /// loop that would lag all keyboard input — teardown at the limit instead.
     private var consecutiveReenables = 0
+    // Tap thread only. Repeats can outlive the Shot panel they dismissed.
+    private var shotOwnsEscapePress = false
     private static let maxConsecutiveReenables = 3
 
     /// Whether the active tap is currently installed. Read by tests to assert
@@ -451,13 +453,31 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
             return .passThrough
         }
 
+        if event == .escapeKeyDown {
+            if !isRepeat { shotOwnsEscapePress = ShotHotkeyRouting.isActive }
+            if shotOwnsEscapePress {
+                // Abandon any pending hold as for ordinary typing, keeping
+                // an already armed recording alive until its own release.
+                let (beforeState, _) = feed(.otherKeyDown)
+                return isRepeat && beforeState == .armed ? .swallow : .passThrough
+            }
+        }
+
         // A real keystroke is flowing through the FSM: the tap is healthy and
         // the OS is not in a pathological re-enable loop. Reset the backoff
         // counter so a transient throttle that recovers doesn't accumulate
         // toward the limit across unrelated re-enable events.
         consecutiveReenables = 0
 
-        let (beforeState, actions) = feed(event)
+        // Preserve the trigger, key-up and pending-gesture behaviour. History
+        // uses the original Carbon event and local AppKit monitor exactly once.
+        let historyPress = (event == .otherKeyDown || event == .escapeKeyDown)
+            && HistoryHotkeyRouting.ownsPress(keyCode, flags: flags, isRepeat: isRepeat)
+        // Escape in the drawer clears marks or dismisses it. Holding that
+        // same key after dismissal must not discard the recording.
+        let handledEscape = event == .escapeKeyDown && (historyPress || isRepeat)
+        let (beforeState, actions) = feed(handledEscape ? .otherKeyDown : event)
+        if beforeState == .armed && historyPress { return .passThrough }
         return Self.tapDecision(
             for: event,
             beforeState: beforeState,

@@ -838,8 +838,8 @@ final class APIAndModelsViewModelTests: XCTestCase {
         XCTAssertNil(env.makeViewModel().unsetBanner)
 
         env.addKey(.soniox)
-        // Eight routes (the Agent's text runs on its harness); Subtitles run on the Soniox key itself.
-        XCTAssertEqual(env.makeViewModel().unsetBanner, "8 features have no model")
+        // Nine routes (the Agent's text runs on its harness); Subtitles run on the Soniox key itself.
+        XCTAssertEqual(env.makeViewModel().unsetBanner, "9 features have no model")
 
         for feature in AIFeature.allCases where feature != .dropFast {
             env.routing.setRoute(FeatureRoute(account: .soniox, model: "stt-rt-v6"), for: feature)
@@ -925,8 +925,9 @@ final class APIAndModelsProviderTests: XCTestCase {
         let (vm, _, _, _) = try make()
         let features = vm.groups.flatMap { $0.rows.map(\.feature) }
         XCTAssertEqual(features.sorted { $0.rawValue < $1.rawValue }, AIFeature.activeCases.sorted { $0.rawValue < $1.rawValue })
-        XCTAssertEqual(vm.groups.map(\.title), ["Drop Fast", "Drop Smart", "Meetings", "Agent voice", "Voice search", "Translation", "Subtitles"])
+        XCTAssertEqual(vm.groups.map(\.title), ["Drop Fast", "Drop Smart", "Edit", "Meetings", "Agent voice", "Voice search", "Translation", "Subtitles"])
         XCTAssertEqual(vm.groups.first { $0.title == "Drop Smart" }?.rows.map(\.feature), [.dropSmart, .dropSmartCleanup])
+        XCTAssertEqual(vm.groups.first { $0.title == "Edit" }?.rows.map(\.feature), [.dropEdit])
         XCTAssertEqual(vm.groups.first { $0.title == "Meetings" }?.rows.map(\.feature), [.meetings, .meetingNotes])
         XCTAssertEqual(vm.groups.first { $0.title == "Agent voice" }?.rows.map(\.feature), [.agentVoice])
         XCTAssertEqual(vm.groups.first { $0.title == "Translation" }?.rows.map(\.feature), [.translation])
@@ -964,6 +965,31 @@ final class APIAndModelsProviderTests: XCTestCase {
         vm.selectProvider("slow/fp8", for: .meetingNotes)
         XCTAssertEqual(routing.route(for: .meetingNotes)?.provider, "slow/fp8")
         XCTAssertEqual(vm.rows.first { $0.feature == .meetingNotes }?.provider?.label, "Slow")
+    }
+
+    func test_text_speed_follows_advertised_openrouter_availability_and_pins() async throws {
+        let (vm, routing, fake, keys) = try make()
+        try keys.save("or-key", account: OpenRouterLLMKeyStore.account)
+        let route = FeatureRoute(account: .openRouter, model: "x/m")
+        for feature in SharedModelKind.llm.features { routing.setRoute(route, for: feature) }
+        var fast = endpoint("vendor/fast", "Vendor", tps: 200)
+        fast.serviceTier = "priority"
+        fake.result = .success([fast])
+        XCTAssertFalse(vm.llmSettings.isAvailable(for: route))
+        await vm.loadProviders(for: .meetingNotes)
+        XCTAssertEqual(vm.llmRows.map(\.feature), SharedModelKind.llm.features)
+        XCTAssertTrue(vm.llmSettings.isAvailable(for: route))
+        XCTAssertFalse(vm.llmSettings.isEnabled(for: .translation, route: route))
+        vm.llmSettings.setEnabled(true, for: .translation, route: route)
+        for feature in SharedModelKind.llm.features { vm.selectProvider("vendor", for: feature) }
+        XCTAssertTrue(vm.llmRows.allSatisfy { $0.provider?.pinned == "vendor" })
+        XCTAssertFalse(vm.llmSettings.isAvailable(for: try XCTUnwrap(routing.route(for: .translation))))
+        vm.selectProvider(nil, for: .translation)
+        XCTAssertNil(vm.llmRows.first { $0.feature == .translation }?.provider?.pinned)
+        XCTAssertTrue(vm.llmSettings.isEnabled(for: .translation, route: route))
+        fake.result = .success([])
+        await vm.loadProviders(for: .translation, force: true)
+        XCTAssertFalse(vm.llmSettings.isEnabled(for: .translation, route: route))
     }
 
     func test_failed_load_is_retried_on_force() async throws {

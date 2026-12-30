@@ -99,6 +99,13 @@ enum CaseAppIdentity: Codable, Equatable, Hashable {
     case builtInOpenCode
 }
 
+/// A grant follows a rotation of this key, but never a same-name replacement
+/// or a move to another project. It is local to the containing registration.
+struct CaseKeyGrant: Codable, Hashable {
+    let projectID: UUID
+    let secretID: UUID
+}
+
 struct CaseAppRegistration: Identifiable, Codable, Equatable {
     var id: UUID
     var displayName: String
@@ -109,6 +116,9 @@ struct CaseAppRegistration: Identifiable, Codable, Equatable {
     /// nil = all current and future projects; an empty set grants no projects.
     /// Missing in schema 2, whose registrations retain their previous access.
     var allowedProjectIDs: Set<UUID>? = nil
+    /// Additive exceptions only. An older reader ignores them and a missing
+    /// field grants nothing. They never broaden the project-level scope.
+    var allowlistedKeys: Set<CaseKeyGrant>? = nil
 
     func allows(projectID: UUID) -> Bool {
         allowedProjectIDs?.contains(projectID) ?? true

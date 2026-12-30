@@ -19,16 +19,15 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
 
     func testEdgesAndCornersResizeAndTheInsideMoves() {
         let size = NSSize(width: 760, height: 190)
-        typealias Handle = SubtitleOverlayFrame.Handle
         XCTAssertNil(SubtitleOverlayFrame.handle(at: NSPoint(x: 380, y: 95), in: size), "inside the box moves it")
         XCTAssertNil(SubtitleOverlayFrame.handle(at: NSPoint(x: 800, y: 95), in: size), "outside the panel is not ours")
-        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 2, y: 95), in: size), Handle(horizontal: -1, vertical: 0))
-        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 755, y: 95), in: size), Handle(horizontal: 1, vertical: 0),
+        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 2, y: 95), in: size), .left)
+        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 755, y: 95), in: size), .right,
                        "the margin and a few points inside the box's edge")
-        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 380, y: 187), in: size), Handle(horizontal: 0, vertical: 1))
-        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 380, y: 4), in: size), Handle(horizontal: 0, vertical: -1))
-        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 3, y: 186), in: size), Handle(horizontal: -1, vertical: 1))
-        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 756, y: 20), in: size), Handle(horizontal: 1, vertical: -1),
+        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 380, y: 187), in: size), .top)
+        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 380, y: 4), in: size), .bottom)
+        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 3, y: 186), in: size), [.left, .top])
+        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 756, y: 20), in: size), [.right, .bottom],
                        "along an edge near a corner: both ways")
         XCTAssertNil(SubtitleOverlayFrame.handle(at: NSPoint(x: 30, y: 95), in: size), "past the grip the box moves")
     }
@@ -36,18 +35,18 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
     func testResizingKeepsTheOppositeEdgesAndStopsAtTheMinimumAndTheScreen() {
         let screen = NSRect(x: 0, y: 0, width: 1_440, height: 900)
         let frame = NSRect(x: 340, y: 72, width: 760, height: 190)
-        let right = SubtitleOverlayFrame.resized(frame, handle: .init(horizontal: 1, vertical: 0),
+        let right = SubtitleOverlayFrame.resized(frame, handle: .right,
                                                  by: CGVector(dx: 120, dy: 40), within: screen)
         XCTAssertEqual(right, NSRect(x: 340, y: 72, width: 880, height: 190), "an edge resizes one way only")
-        let topLeft = SubtitleOverlayFrame.resized(frame, handle: .init(horizontal: -1, vertical: 1),
+        let topLeft = SubtitleOverlayFrame.resized(frame, handle: [.left, .top],
                                                    by: CGVector(dx: -100, dy: 300), within: screen)
         XCTAssertEqual(topLeft, NSRect(x: 240, y: 72, width: 860, height: 490))
-        let tiny = SubtitleOverlayFrame.resized(frame, handle: .init(horizontal: -1, vertical: -1),
+        let tiny = SubtitleOverlayFrame.resized(frame, handle: [.left, .bottom],
                                                 by: CGVector(dx: 2_000, dy: 2_000), within: screen)
         XCTAssertEqual(tiny.size, SubtitleOverlayFrame.minimumSize)
         XCTAssertEqual(tiny.maxX, frame.maxX, "the right edge stays")
         XCTAssertEqual(tiny.maxY, frame.maxY, "the top edge stays")
-        let past = SubtitleOverlayFrame.resized(frame, handle: .init(horizontal: 1, vertical: 1),
+        let past = SubtitleOverlayFrame.resized(frame, handle: [.right, .top],
                                                 by: CGVector(dx: 5_000, dy: 5_000), within: screen)
         XCTAssertEqual(past.maxX, screen.maxX)
         XCTAssertEqual(past.maxY, screen.maxY)
@@ -92,26 +91,26 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
     /// along at least one axis, also on the grip's exact boundaries.
     func testEveryGripPointResizesSomething() {
         for size in [NSSize(width: 760, height: 190), NSSize(width: 480, height: 150), NSSize(width: 1_001, height: 421)] {
-            XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: size.width - 16, y: size.height / 2), in: size),
-                           .init(horizontal: 1, vertical: 0), "the right grip's inner boundary")
-            XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: size.width / 2, y: size.height - 16), in: size),
-                           .init(horizontal: 0, vertical: 1), "the top grip's inner boundary")
+            XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: size.width - 21, y: size.height / 2), in: size),
+                           .right, "the right grip's inner boundary")
+            XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: size.width / 2, y: size.height - 21), in: size),
+                           .top, "the top grip's inner boundary")
             var x: CGFloat = 0
             while x < size.width {
                 var y: CGFloat = 0
                 while y < size.height {
                     if let handle = SubtitleOverlayFrame.handle(at: NSPoint(x: x, y: y), in: size) {
-                        XCTAssertNotEqual(handle, .init(horizontal: 0, vertical: 0), "(\(x), \(y)) in \(size)")
+                        XCTAssertNotEqual(handle, [], "(\(x), \(y)) in \(size)")
                     }
                     y += y < 30 || y > size.height - 30 ? 1 : 7
                 }
                 x += x < 30 || x > size.width - 30 ? 1 : 7
             }
         }
-        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 744, y: 95), in: NSSize(width: 760, height: 190)),
-                       .init(horizontal: 1, vertical: 0))
-        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 380, y: 174), in: NSSize(width: 760, height: 190)),
-                       .init(horizontal: 0, vertical: 1))
+        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 739, y: 95), in: NSSize(width: 760, height: 190)),
+                       .right)
+        XCTAssertEqual(SubtitleOverlayFrame.handle(at: NSPoint(x: 380, y: 169), in: NSSize(width: 760, height: 190)),
+                       .top)
     }
 
     /// Queue #563, finding 2: a display is known by its identity, not by
@@ -149,11 +148,11 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
 
     // MARK: The panel with real events
 
-    private func overlay(defaults suite: String = "subtitle-frame-\(UUID())", pairs: Int = 3)
+    private func overlay(defaults suite: String = "subtitle-frame-\(UUID())", pairs: Int = 3,
+                         speech: FakeSpeechTranslation = FakeSpeechTranslation())
         async throws -> (TranslationWindowController, LiveSubtitleModel, UserDefaults) {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        let speech = FakeSpeechTranslation()
         let model = LiveSubtitleModel(flushInterval: .milliseconds(5), makeAudio: { FixtureSubtitleAudio() },
                                       openTranslator: { _, _ in speech })
         model.sourceCode = "en"
@@ -161,9 +160,11 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         let controller = TranslationWindowController(
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
         let display = display
         controller.displays = { [.init(id: "test-display", frame: display)] }
         controller.islandScreen = { display }
+        controller.frameTracker.setCursor = { _ in }
         if pairs > 0 {
             model.start()
             for _ in 0..<200 where model.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
@@ -172,17 +173,16 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
             model.stop()
             for _ in 0..<400 where model.phase != .idle { try await Task.sleep(for: .milliseconds(10)) }
         }
-        controller.presentation.mode = .subtitles
         controller.resize(for: .subtitles)
-        controller.window.setFrame(start, display: false)
-        controller.window.orderFrontRegardless()
+        controller.subtitleWindow.setFrame(start, display: false)
+        controller.subtitleWindow.orderFrontRegardless()
         settle(0.4)
-        addTeardownBlock { controller.window.orderOut(nil) }
+        addTeardownBlock { controller.subtitleWindow.orderOut(nil) }
         return (controller, model, defaults)
     }
 
     private func settle(_ seconds: TimeInterval = 0.1) {
-        controller?.window.contentView?.layoutSubtreeIfNeeded()
+        controller?.subtitleWindow.contentView?.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
     private weak var controller: TranslationWindowController?
@@ -193,6 +193,102 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         NSEvent.mouseEvent(with: type, location: NSPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY),
                            modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
                            eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+
+    func testVisibleGripsFollowAllEightDirectionsWithoutTakingFocus() async throws {
+        let (controller, _, defaults) = try await overlay(pairs: 0)
+        let tracker = controller.frameTracker
+        let hint = try XCTUnwrap(tracker.resizeHint)
+        let panel = try XCTUnwrap(hint.window)
+        let host = try XCTUnwrap(panel.contentView)
+        XCTAssertTrue(panel.acceptsMouseMovedEvents)
+        XCTAssertTrue(host.trackingAreas.contains {
+            $0.owner === tracker && $0.options.contains([.activeAlways, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited])
+        })
+        XCTAssertEqual(hint.convert(hint.bounds, to: host), host.bounds.insetBy(dx: 10, dy: 10))
+        XCTAssertNotNil(hint.layer?.superlayer, "SwiftUI retained the grip above the caption")
+        XCTAssertNil(hint.hitTest(.zero))
+        var cursor: NSCursor?
+        tracker.setCursor = { cursor = $0 }
+        let cases: [(PanelResizeHandle, CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (.left, 20, 95, -1, 0), (.right, 740, 95, 1, 0),
+            (.bottom, 380, 20, 0, -1), (.top, 380, 177, 0, 1),
+            ([.left, .bottom], 20, 20, -1, -1), ([.right, .bottom], 746, 28, 1, -1),
+            ([.left, .top], 13, 175, -1, 1), ([.right, .top], 746, 176, 1, 1)
+        ]
+        for (handle, x, y, dx, dy) in cases {
+            panel.setFrame(start, display: false)
+            let from = panel.convertPoint(toScreen: CGPoint(x: x, y: y))
+            let to = CGPoint(x: from.x + 80 * dx, y: from.y + 80 * dy)
+            tracker.mouseEntered(with: mouse(.mouseMoved, panel, screen: from))
+            XCTAssertEqual(hint.handle, handle)
+            if #available(macOS 15, *) { XCTAssertEqual(cursor, handle.cursor) }
+            panel.sendEvent(mouse(.leftMouseDown, panel, screen: from))
+            XCTAssertTrue(hint.pressed)
+            tracker.mouseExited(with: mouse(.mouseMoved, panel, screen: from))
+            XCTAssertEqual(hint.handle, handle)
+            panel.sendEvent(mouse(.leftMouseDragged, panel, screen: to))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(hint.convert(hint.bounds, to: host), host.bounds.insetBy(dx: 10, dy: 10))
+            let end = CGPoint(x: to.x + 10 * dx, y: to.y + 10 * dy)
+            panel.sendEvent(mouse(.leftMouseUp, panel, screen: end))
+            XCTAssertFalse(hint.pressed)
+            XCTAssertEqual(panel.frame, NSRect(x: start.minX + min(0, dx * 90), y: start.minY + min(0, dy * 90),
+                                               width: start.width + abs(dx * 90), height: start.height + abs(dy * 90)))
+            XCTAssertEqual(remembered(defaults), panel.frame)
+            XCTAssertFalse(panel.isKeyWindow)
+            tracker.mouseExited(with: mouse(.mouseMoved, panel, screen: end))
+            XCTAssertNil(hint.handle)
+        }
+        let controls = try XCTUnwrap(tracker.hitTargets?.frame(of: .controls, in: panel))
+        let top = panel.convertPoint(toScreen: CGPoint(x: controls.midX, y: controls.maxY - 0.5))
+        tracker.mouseMoved(with: mouse(.mouseMoved, panel, screen: top))
+        XCTAssertNil(hint.handle)
+        XCTAssertFalse(tracker.handle(mouse(.leftMouseDown, panel, screen: top), in: panel))
+        let edge = NSPoint(x: panel.frame.minX + 15, y: panel.frame.midY)
+        panel.sendEvent(mouse(.mouseMoved, panel, screen: edge))
+        XCTAssertEqual(hint.handle, .left)
+        tracker.isEnabled = false
+        XCTAssertNil(hint.handle)
+        XCTAssertFalse(tracker.handle(mouse(.leftMouseDown, panel, screen: edge), in: panel))
+    }
+
+    func testLivePairsReflowInsideTheUsersFrameWithoutResizingIt() async throws {
+        let speech = FakeSpeechTranslation()
+        let (controller, model, _) = try await overlay(pairs: 0, speech: speech)
+        let panel = try XCTUnwrap(controller.frameTracker.resizeHint?.window)
+        model.start()
+        defer { model.cancel() }
+        for _ in 0..<200 where model.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
+        speech.pair.continuation.yield(.update([
+            .source("We will meet in the conference room a little later than usual.", elapsedMs: 2_000),
+            .translation("Сегодня мы встретимся в переговорной чуть позже обычного.", elapsedMs: 2_600)
+        ]))
+        for _ in 0..<200 where model.lines.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        settle(0.4)
+        let wide = try XCTUnwrap(controller.scroll.geometry.current)
+        let first = try XCTUnwrap(wide.rows.last)
+        drag(panel, from: CGPoint(x: panel.frame.maxX - 18, y: panel.frame.maxY - 18),
+             by: CGVector(dx: -280, dy: 100))
+        settle(0.4)
+        let manual = panel.frame
+        XCTAssertEqual(manual.size, NSSize(width: 480, height: 290))
+        let narrow = try XCTUnwrap(controller.scroll.geometry.current)
+        let wrapped = try XCTUnwrap(narrow.rows.last)
+        XCTAssertEqual(wrapped.id, first.id)
+        XCTAssertEqual(narrow.width, wide.width - 280, accuracy: 1)
+        XCTAssertEqual(narrow.height, wide.height + 100, accuracy: 1)
+        XCTAssertGreaterThan(wrapped.bottom - wrapped.top, first.bottom - first.top)
+        speech.pair.continuation.yield(.update([
+            .source("Can you bring the updated slides?", elapsedMs: 4_000),
+            .translation("Захватишь обновлённые слайды?", elapsedMs: 4_600)
+        ]))
+        for _ in 0..<200 where model.lines.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        settle(0.4)
+        XCTAssertEqual(model.lines.count, 2)
+        XCTAssertEqual(panel.frame, manual)
+        XCTAssertEqual(controller.scroll.geometry.current?.rows.last?.id, model.lines.last?.id)
+        XCTAssertFalse(panel.isKeyWindow)
     }
 
     private func drag(_ panel: NSWindow, from: NSPoint, by delta: CGVector) {
@@ -209,11 +305,11 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
     func testDraggingTheBoxMovesItAndTheEdgeResizesItAndBothAreRemembered() async throws {
         let (controller, _, defaults) = try await overlay()
         self.controller = controller
-        let panel = controller.window
+        let panel = controller.subtitleWindow
         XCTAssertFalse(panel.isKeyWindow)
         // A press on the caption, away from every control, moves the overlay.
         let caption = NSPoint(x: start.minX + 300, y: start.minY + 50)
-        XCTAssertFalse(controller.hitTargets.isControl(at: NSPoint(x: 300, y: 50), in: panel))
+        XCTAssertFalse(controller.subtitleHitTargets.isControl(at: NSPoint(x: 300, y: 50), in: panel))
         drag(panel, from: caption, by: CGVector(dx: 140, dy: 260))
         XCTAssertEqual(panel.frame, start.offsetBy(dx: 140, dy: 260))
         XCTAssertEqual(remembered(defaults), panel.frame, "the new place is remembered")
@@ -240,14 +336,14 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
     func testControlsKeepTheirPressesAndTheTextPaletteIsNotMovedThisWay() async throws {
         let (controller, model, defaults) = try await overlay()
         self.controller = controller
-        let panel = controller.window
+        let panel = controller.subtitleWindow
         // The language menus are controls: their press is theirs.
-        let languages = try XCTUnwrap(controller.hitTargets.frame(of: .controls, in: panel))
+        let languages = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .controls, in: panel))
         let down = mouse(.leftMouseDown, panel, screen: NSPoint(x: start.minX + languages.midX, y: start.minY + languages.midY))
         XCTAssertFalse(controller.frameTracker.handle(down, in: panel))
         XCTAssertFalse(controller.frameTracker.isTracking)
         // Start still takes its click through the window.
-        let session = try XCTUnwrap(controller.hitTargets.frame(of: .session, in: panel))
+        let session = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .session, in: panel))
         let point = NSPoint(x: start.minX + session.midX, y: start.minY + session.midY)
         panel.sendEvent(mouse(.leftMouseDown, panel, screen: point))
         panel.sendEvent(mouse(.leftMouseUp, panel, screen: point))
@@ -257,12 +353,16 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         // A control-click is the context menu's.
         let control = mouse(.leftMouseDown, panel, screen: NSPoint(x: start.minX + 300, y: start.minY + 50), flags: .control)
         XCTAssertFalse(controller.frameTracker.handle(control, in: panel))
-        // The text palette keeps AppKit's own behaviour.
-        controller.resize(for: .text)
-        XCTAssertFalse(controller.frameTracker.isEnabled)
-        let plain = mouse(.leftMouseDown, panel, screen: NSPoint(x: panel.frame.midX, y: panel.frame.midY))
-        XCTAssertFalse(controller.frameTracker.handle(plain, in: panel))
         XCTAssertNil(SubtitleOverlayFrame.load(from: defaults), "nothing was moved, nothing saved")
+        // The overlay keeps its own drag handling beside the text palette.
+        controller.resize(for: .text)
+        let textFrame = controller.window.frame
+        XCTAssertTrue(controller.frameTracker.isEnabled)
+        let caption = NSPoint(x: start.minX + 300, y: start.minY + 50)
+        drag(panel, from: caption, by: CGVector(dx: 80, dy: 90))
+        XCTAssertEqual(panel.frame, start.offsetBy(dx: 80, dy: 90))
+        XCTAssertEqual(controller.window.frame, textFrame)
+        XCTAssertTrue(controller.window.isMovableByWindowBackground)
     }
 
     func testTheOverlayReturnsWhereItWasAfterARelaunchAndAtTheUsualPlaceWhenItsDisplayIsGone() async throws {
@@ -273,11 +373,11 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
                          forKey: TranslationWindowController.textWidthKey)
         let (controller, _, defaults) = try await overlay(defaults: suite, pairs: 0)
         self.controller = controller
-        let panel = controller.window
+        let panel = controller.subtitleWindow
         drag(panel, from: NSPoint(x: start.minX + 300, y: start.minY + 60), by: CGVector(dx: 500, dy: 400))
         drag(panel, from: NSPoint(x: panel.frame.maxX - 2, y: panel.frame.maxY - 2), by: CGVector(dx: 150, dy: 120))
         let left = panel.frame
-        controller.dismiss()
+        controller.dismiss(.subtitles)
 
         func relaunch(screens: [NSRect], island: NSRect) -> TranslationWindowController {
             let next = TranslationWindowController(
@@ -285,15 +385,16 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
                 subtitleModel: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() },
                                                  openTranslator: { _, _ in FixtureSubtitleUpstream() }),
                 defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
+            next.edgePanels.anchorOverride = { nil }
             next.displays = { screens.map { .init(id: $0 == self.display ? "test-display" : "other", frame: $0) } }
             next.islandScreen = { island }
             next.resize(for: .subtitles)
             return next
         }
-        XCTAssertEqual(relaunch(screens: [display], island: display).window.frame, left, "same place and size")
+        XCTAssertEqual(relaunch(screens: [display], island: display).subtitleWindow.frame, left, "same place and size")
         // Its display is gone: the remembered size at the bottom of the island's display.
         let other = NSRect(x: 30_000, y: 30_000, width: 1_512, height: 945)
-        let moved = relaunch(screens: [other], island: other).window.frame
+        let moved = relaunch(screens: [other], island: other).subtitleWindow.frame
         XCTAssertEqual(moved.size, left.size)
         XCTAssertEqual(moved.midX, other.midX, accuracy: 0.5)
         XCTAssertEqual(moved.minY, other.minY + SubtitleOverlayFrame.bottomInset)
@@ -317,14 +418,14 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         let controller = TranslationWindowController(
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
         self.controller = controller
         let display = display
         controller.displays = { [.init(id: "test-display", frame: display)] }
-        controller.presentation.mode = .subtitles
         controller.resize(for: .subtitles)
-        controller.window.setFrame(start, display: false)
-        controller.window.orderFrontRegardless()
-        addTeardownBlock { controller.window.orderOut(nil); model.cancel() }
+        controller.subtitleWindow.setFrame(start, display: false)
+        controller.subtitleWindow.orderFrontRegardless()
+        addTeardownBlock { controller.subtitleWindow.orderOut(nil); model.cancel() }
         model.start()
         for _ in 0..<200 where model.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
         speech.yieldRecorded(until: 25_000)
@@ -339,13 +440,13 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         // A trackpad scroll toward older pairs, through the window.
         let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
                                           wheel1: 60, wheel2: 0, wheel3: 0))
-        controller.window.sendEvent(try XCTUnwrap(NSEvent(cgEvent: wheel)))
+        controller.subtitleWindow.sendEvent(try XCTUnwrap(NSEvent(cgEvent: wheel)))
         settle(0.4)
         let anchor = try XCTUnwrap(scroll.anchor, "scrolled back")
         func anchoredTop() -> CGFloat? { scroll.geometry.placed?.rows.first { $0.id == anchor.id }?.top }
         let before = try XCTUnwrap(anchoredTop())
         XCTAssertEqual(before, anchor.top, accuracy: 0.5)
-        XCTAssertNotNil(controller.hitTargets.frame(of: .latest, in: controller.window), "Latest shows")
+        XCTAssertNotNil(controller.subtitleHitTargets.frame(of: .latest, in: controller.subtitleWindow), "Latest shows")
 
         // New pairs arrive: what is being read does not move.
         let count = model.lines.count
@@ -358,19 +459,19 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
 
         // Queue #563, finding 4: a Control-click on Latest is the context
         // menu's, not Latest's.
-        let latest = try XCTUnwrap(controller.hitTargets.frame(of: .latest, in: controller.window))
+        let latest = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .latest, in: controller.subtitleWindow))
         let point = NSPoint(x: start.minX + latest.midX, y: start.minY + latest.midY)
-        let menuClick = mouse(.leftMouseDown, controller.window, screen: point, flags: .control)
-        XCTAssertFalse(controller.hitTargets.handle(menuClick, in: controller.window))
-        XCTAssertFalse(controller.frameTracker.handle(menuClick, in: controller.window))
+        let menuClick = mouse(.leftMouseDown, controller.subtitleWindow, screen: point, flags: .control)
+        XCTAssertFalse(controller.subtitleHitTargets.handle(menuClick, in: controller.subtitleWindow))
+        XCTAssertFalse(controller.frameTracker.handle(menuClick, in: controller.subtitleWindow))
         XCTAssertEqual(scroll.anchor?.id, anchor.id, "still reading the older pairs")
 
         // Latest returns to the newest pair.
-        controller.window.sendEvent(mouse(.leftMouseDown, controller.window, screen: point))
-        controller.window.sendEvent(mouse(.leftMouseUp, controller.window, screen: point))
+        controller.subtitleWindow.sendEvent(mouse(.leftMouseDown, controller.subtitleWindow, screen: point))
+        controller.subtitleWindow.sendEvent(mouse(.leftMouseUp, controller.subtitleWindow, screen: point))
         settle(0.4)
         XCTAssertTrue(scroll.isFollowing)
-        XCTAssertEqual(controller.window.frame, start, "a click on Latest does not move the overlay")
+        XCTAssertEqual(controller.subtitleWindow.frame, start, "a click on Latest does not move the overlay")
         let following = try XCTUnwrap(scroll.geometry.placed)
         XCTAssertEqual(following.rows.last?.bottom ?? 0, following.height, accuracy: 0.5)
 
@@ -484,6 +585,7 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         let controller = TranslationWindowController(
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: defaults, openSettings: { opened.append($0) }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
         self.controller = controller
         let display = display
         controller.displays = { [.init(id: "test-display", frame: display)] }
@@ -491,18 +593,17 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         model.start()
         for _ in 0..<200 where model.issue == nil { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(model.issue?.feature, .subtitlesAudio)
-        controller.presentation.mode = .subtitles
         controller.resize(for: .subtitles)
-        controller.window.setFrame(start, display: false)
-        controller.window.orderFrontRegardless()
-        addTeardownBlock { controller.window.orderOut(nil) }
+        controller.subtitleWindow.setFrame(start, display: false)
+        controller.subtitleWindow.orderFrontRegardless()
+        addTeardownBlock { controller.subtitleWindow.orderOut(nil) }
         settle(0.4)
-        let panel = controller.window
+        let panel = controller.subtitleWindow
         XCTAssertFalse(panel.isKeyWindow)
-        let fix = try XCTUnwrap(controller.hitTargets.frame(of: .fix, in: panel))
+        let fix = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .fix, in: panel))
         let point = NSPoint(x: start.minX + fix.midX, y: start.minY + fix.midY)
         let menu = mouse(.leftMouseDown, panel, screen: point, flags: .control)
-        XCTAssertFalse(controller.hitTargets.handle(menu, in: panel), "a Control-click is the menu's")
+        XCTAssertFalse(controller.subtitleHitTargets.handle(menu, in: panel), "a Control-click is the menu's")
         panel.sendEvent(mouse(.leftMouseDown, panel, screen: point))
         panel.sendEvent(mouse(.leftMouseUp, panel, screen: point))
         XCTAssertEqual(opened, [.subtitlesAudio])

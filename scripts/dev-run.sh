@@ -102,6 +102,7 @@ echo "▶ Building dev debug binary (swift build)..."
 cd "${PROJECT_DIR}"
 swift build "${SWIFT_BUILD_ARGS[@]}"
 swift build "${HELPER_BUILD_ARGS[@]}"
+swift build --product whytap-shot-ocr -Xswiftc -DBETA
 
 if [ ! -f "${BUILD_DIR}/${APP_NAME}" ]; then
     echo "✗ Expected binary not found at ${BUILD_DIR}/${APP_NAME}" >&2
@@ -124,18 +125,13 @@ while IFS= read -r pid; do
     esac
 done < <(pgrep -x "${EXECUTABLE_NAME}" 2>/dev/null || true)
 
-# Note: pre-#NN the dev build also compiled `Sources/Sidekey/OrbShader.metal`
-# via `xcrun metal` + `metallib` into the SPM resource bundle, then dittoed
-# that bundle into Contents/Resources/. The orb is now drawn with SwiftUI
-# `Shape`s — no shader, no SwiftPM resource bundle, no metallib. Runtime
-# assets below are copied as normal app resources.
-
 echo "▶ Assembling app bundle at build/${APP_BUNDLE_NAME}..."
 # The selected destination is not in use; legacy and other worktree bundles
 # are left untouched. No app is stopped merely to assemble a candidate.
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
+bash "${PROJECT_DIR}/scripts/build-orb-shader.sh" "${APP_BUNDLE}/Contents/Resources"
 
 cp "${BUILD_DIR}/${APP_NAME}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}"
 
@@ -147,6 +143,8 @@ fi
 mkdir -p "${APP_BUNDLE}/Contents/Helpers"
 cp "${BUILD_DIR}/whytap" "${APP_BUNDLE}/Contents/Helpers/whytap"
 chmod 755 "${APP_BUNDLE}/Contents/Helpers/whytap"
+cp "${BUILD_DIR}/whytap-shot-ocr" "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
+chmod 755 "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
 
 # Mirror build-dmg.sh: SwiftPM does NOT embed @executable_path/../Frameworks
 # in the binary's rpath search list, so without this step dyld can't resolve
@@ -301,26 +299,6 @@ fi
 # Stage the notices before signing so the app signature seals them.
 /usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" install "${APP_BUNDLE}"
 
-# --- Bundle the MediaRemote adapter (prompt-free Now Playing source) --------
-# Mirror build-dmg.sh: copy run.pl into Contents/Resources/MediaRemoteAdapter/
-# and the framework into Contents/Frameworks/. Guarded so a dev tree without
-# the vendored assets still runs (it just falls back to AppleScript). The
-# framework is signed below before the app sign; dev entitlements already
-# inject disable-library-validation so the dlopen'd framework loads.
-MRA_PL_SRC="${PROJECT_DIR}/Resources/MediaRemoteAdapter/run.pl"
-MRA_FW_SRC="${PROJECT_DIR}/Resources/MediaRemoteAdapter/MediaRemoteAdapter.framework"
-if [ -f "${MRA_PL_SRC}" ] && [ -d "${MRA_FW_SRC}" ]; then
-    echo "▶ Bundling MediaRemoteAdapter (run.pl + framework)..."
-    mkdir -p "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter"
-    cp "${MRA_PL_SRC}" "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
-    chmod 0644 "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
-    mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
-    rm -rf "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-    ditto "${MRA_FW_SRC}" "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-else
-    echo "⚠ MediaRemoteAdapter assets missing — Now Playing will use AppleScript fallback." >&2
-fi
-
 # --- Embed Sparkle.framework -----------------------------------------------
 #
 # Stage 5 (#23) wired Sparkle into AppDelegate, so the linked binary now
@@ -366,18 +344,11 @@ if [ -d "${SPARKLE_BUNDLE}/Updater.app" ]; then
 fi
 codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${SPARKLE_BUNDLE}"
 
-# Sign the MediaRemote adapter framework before the app sign (deepest-first,
-# no --deep) so the dlopen'd framework satisfies the hardened runtime. Guarded
-# on presence so a dev tree without the vendored framework still signs.
-MRA_FW_DST="${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-if [ -d "${MRA_FW_DST}" ]; then
-    echo "▶ Signing MediaRemoteAdapter.framework (${SIGN_LABEL})..."
-    codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${MRA_FW_DST}"
-fi
-
 echo "▶ Signing whytap helper (${SIGN_LABEL})..."
 codesign --force --sign "${SIGN_IDENTITY}" --options runtime \
     "${APP_BUNDLE}/Contents/Helpers/whytap"
+codesign --force --sign "${SIGN_IDENTITY}" --options runtime \
+    "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
 
 # --- Dev entitlements (no team-id-prefixed keychain group) -----------------
 #

@@ -3,9 +3,54 @@ import Combine
 import SwiftUI
 import CoreGraphics
 import XCTest
+import WhytapCaseKit
 @testable import Sidekey
 
 // Requests carry obviously fake names; no real secrets or commands.
+
+private func allowlistRequest(long: Bool = false) -> CaseApprovalRequest {
+    let agents = CaseKnownClient.connectableClients.map {
+        CaseAppRegistration(id: UUID(), displayName: $0.displayName, identity: $0.identity,
+                            defaultMode: .approve, projectModes: [:], createdAt: .distantPast,
+                            allowedProjectIDs: [])
+    }
+    let requester = agents.first { $0.identity == CaseKnownClient.codex.identity }!
+    var keys = [CaseAllowlistKey(project: "Reports", name: "DEMO_URL"),
+                CaseAllowlistKey(project: "Studio / dev", name: "DEMO_KEY"),
+                CaseAllowlistKey(project: "Reports", name: "DEMO_TOKEN")]
+    if long {
+        keys += (1...(CaseAllowlistKey.maxKeys - keys.count)).map { CaseAllowlistKey(project: "Длинное название проекта",
+                                               name: "DEMO_REPORT_SERVICE_ACCESS_KEY_\($0)") }
+    }
+    var request = CaseApprovalRequest(appName: requester.displayName, projectName: "",
+                                      keyNames: [], command: "", timedMinutes: 0)
+    request.allowlist = CaseAllowlistReview(keys: keys, agents: agents, requesterID: requester.id)
+    return request
+}
+
+/// AppKit dispatches SwiftUI mouse events only to ordered windows. Order
+/// the isolated non-key panel for the event alone, before its layout changes.
+@MainActor
+private func casePress(_ window: NSWindow, at point: NSPoint) throws {
+    let origin = window.frame.origin
+    guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
+    defer {
+        window.orderOut(nil)
+        window.setFrameOrigin(origin)
+    }
+    try caseClick(window, at: point)
+}
+
+/// Mouse input stays in the test window. No system events are posted.
+@MainActor
+private func caseClick(_ window: NSWindow, at location: NSPoint) throws {
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+    }
+}
 
 @MainActor
 private final class FakeApprovalKeyTap: CaseApprovalKeyIntercepting {
@@ -51,7 +96,9 @@ private final class FakeApprovalKeyTap: CaseApprovalKeyIntercepting {
 
 /// Manual clock: scheduled work fires only when the test advances time.
 @MainActor
-private final class FakeApprovalClock {
+final class FakeApprovalClock {
+    private let origin = ContinuousClock.now
+    var instant: ContinuousClock.Instant { origin.advanced(by: .seconds(now.timeIntervalSinceReferenceDate)) }
     private(set) var now = Date(timeIntervalSinceReferenceDate: 1_000)
     private var nextID = 0
     private var items: [(id: Int, at: Date, work: @MainActor () -> Void)] = []
@@ -63,11 +110,16 @@ private final class FakeApprovalClock {
         return { [weak self] in self?.items.removeAll { $0.id == id } }
     }
 
+    /// Simulate a sleeping Mac or a suspended main queue, without delivering callbacks.
+    func elapseWithoutDelivery(_ seconds: TimeInterval) {
+        now = now.addingTimeInterval(seconds)
+    }
+
     func advance(by seconds: TimeInterval) {
         let target = now.addingTimeInterval(seconds)
         while let next = items.filter({ $0.at <= target }).min(by: { $0.at < $1.at }) {
             items.removeAll { $0.id == next.id }
-            now = next.at
+            now = max(now, next.at)
             next.work()
         }
         now = target
@@ -87,6 +139,7 @@ final class CaseApprovalControllerTests: XCTestCase {
         controller = CaseApprovalController(
             keyTap: tap,
             now: { clock.now },
+            instant: { clock.instant },
             schedule: { delay, work in clock.schedule(after: delay, work) })
     }
 
@@ -215,6 +268,141 @@ final class CaseApprovalControllerTests: XCTestCase {
         XCTAssertEqual(tap.startCount, 0)
     }
 
+    func test_queue_expiry_repeated_requests_end_at_five_minutes_without_clicks() async {
+        var tasks: [Task<CaseApprovalOutcome, Never>] = []
+        for _ in 0..<8 { tasks.append(await ask(request("Codex"))) }
+        clock.advance(by: 299)
+        XCTAssertEqual(controller.pendingCount, 3)
+        XCTAssertEqual(controller.promptSerial, 5)
+        clock.advance(by: 1)
+        XCTAssertEqual(controller.queuedCount, 0)
+        XCTAssertEqual(controller.promptSerial, 5, "Expired entries must not flash on screen")
+        XCTAssertFalse(tap.isRunning)
+        XCTAssertNil(controller.keyDecision)
+        controller.cancelAll()
+        for task in tasks {
+            let result = await task.value
+            XCTAssertEqual(result, .timedOut)
+        }
+    }
+
+    func test_queue_expiry_caps_the_last_card_and_preserves_a_new_request() async {
+        let start = clock.now
+        var waiting: [Task<CaseApprovalOutcome, Never>] = []
+        for _ in 0..<6 { waiting.append(await ask(request("Codex"))) }
+        for task in waiting.prefix(5) {
+            clock.advance(by: 59)
+            tap.press(.no)
+            let result = await task.value
+            XCTAssertEqual(result, .deny)
+        }
+        clock.advance(by: 4)
+        XCTAssertTrue(tap.isArmed)
+        XCTAssertEqual(controller.deadline, start.addingTimeInterval(300))
+        let fresh = await ask(request("Codex", keys: ["NEW_KEY"]))
+        clock.advance(by: 1)
+        XCTAssertEqual(controller.current?.keyNames, ["NEW_KEY"])
+        XCTAssertEqual(controller.deadline, start.addingTimeInterval(360))
+        XCTAssertFalse(tap.isArmed)
+        tap.press(.yes)
+        clock.advance(by: 0.3)
+        tap.press(.yes)
+        controller.cancelAll()
+        let oldResult = await waiting[5].value
+        let freshResult = await fresh.value
+        XCTAssertEqual(oldResult, .timedOut)
+        XCTAssertEqual(freshResult, .allow)
+    }
+
+    func test_queue_expiry_beats_late_bypass_after_sleep_before_timer_delivery() async {
+        var use = request("Codex")
+        use.appID = UUID()
+        use.projectID = UUID()
+        let first = await ask(use)
+        let same = await ask(use)
+        let other = await ask(request("Other", project: "Other"))
+        clock.advance(by: 1)
+        clock.elapseWithoutDelivery(299)
+        tap.press(.timed)
+        XCTAssertNil(controller.current)
+        XCTAssertNil(controller.keyDecision)
+        XCTAssertFalse(tap.isRunning)
+        controller.cancelAll()
+        for task in [first, same, other] {
+            let result = await task.value
+            XCTAssertEqual(result, .timedOut)
+        }
+    }
+
+    func test_queue_expiry_late_click_at_sixty_seconds_does_not_answer_the_next_card() async {
+        let visible = await ask(request())
+        let pending = await ask(request("Next"))
+        clock.advance(by: 1)
+        clock.elapseWithoutDelivery(59)
+        controller.choose(.allow)
+        XCTAssertEqual(controller.current?.appName, "Next")
+        XCTAssertFalse(controller.isArmed)
+        let timedOut = await visible.value
+        XCTAssertEqual(timedOut, .timedOut)
+        controller.cancelAll()
+        _ = await pending.value
+    }
+
+    func test_queue_expiry_permits_an_answer_at_four_minutes_fifty_nine() async {
+        var use = request("Codex")
+        use.appID = UUID()
+        use.projectID = UUID()
+        let first = await ask(use)
+        let waiting = await ask(use)
+        clock.elapseWithoutDelivery(298)
+        clock.advance(by: 1)
+        XCTAssertEqual(controller.promptSerial, 2)
+        XCTAssertTrue(tap.isArmed)
+        tap.press(.yes)
+        controller.cancelAll()
+        let results = await [first.value, waiting.value]
+        XCTAssertEqual(results, [.timedOut, .allow])
+    }
+
+    func test_queue_expiry_cleans_waiters_during_an_unrelated_long_review() async {
+        var tasks: [Task<CaseApprovalOutcome, Never>] = []
+        for _ in 0..<4 { tasks.append(await ask(request())) }
+        let review = await ask(allowlistRequest())
+        let old = await ask(request())
+        clock.advance(by: 299)
+        XCTAssertNotNil(controller.current?.allowlist)
+        XCTAssertEqual(controller.pendingCount, 1)
+        clock.advance(by: 1)
+        XCTAssertEqual(controller.pendingCount, 0)
+        XCTAssertNotNil(controller.current?.allowlist)
+        XCTAssertTrue(tap.isArmed)
+        controller.cancelAll()
+        let oldResult = await old.value
+        let reviewResult = await review.value
+        XCTAssertEqual(oldResult, .timedOut)
+        XCTAssertEqual(reviewResult, .deny)
+        for task in tasks { _ = await task.value }
+    }
+
+    func test_queue_expiry_new_arrival_after_wake_removes_stale_prompts_before_showing() async {
+        let active = await ask(request())
+        let waiting = await ask(request())
+        clock.elapseWithoutDelivery(301)
+        let fresh = Task { await self.controller.requestApproval(self.request("New")) }
+        await settle()
+        XCTAssertEqual(controller.current?.appName, "New")
+        XCTAssertEqual(controller.promptSerial, 2)
+        XCTAssertEqual(controller.pendingCount, 0)
+        clock.advance(by: 0)
+        XCTAssertEqual(controller.current?.appName, "New")
+        XCTAssertFalse(tap.isArmed)
+        controller.cancelAll()
+        let result = await active.value
+        let next = await waiting.value
+        let new = await fresh.value
+        XCTAssertEqual([result, next, new], [.timedOut, .timedOut, .deny])
+    }
+
     func test_timed_answer_allows_waiting_prompts_of_same_app_and_project() async {
         let appID = UUID(), otherAppID = UUID(), alpha = UUID(), beta = UUID()
         func r(_ app: String, _ appID: UUID, _ projectID: UUID, _ project: String) -> CaseApprovalRequest {
@@ -270,6 +458,78 @@ final class CaseApprovalControllerTests: XCTestCase {
         XCTAssertNil(controller.current)
     }
 
+    func test_allowlist_requires_requester_and_resets_recipients_even_for_identical_prompts() async throws {
+        let prompt = allowlistRequest()
+        let review = try XCTUnwrap(prompt.allowlist)
+        let other = try XCTUnwrap(review.agents.first { $0.id != review.requesterID }).id
+        let first = await ask(prompt)
+        let serial = controller.promptSerial
+        let second = await ask(prompt)
+        controller.toggleAllowlistAgent(other, serial: serial)
+        XCTAssertEqual(controller.selectedAgentIDs, [review.requesterID], "The card is not armed yet")
+        clock.advance(by: 0.3)
+        controller.toggleAllowlistAgent(review.requesterID, serial: serial)
+        controller.toggleAllowlistAgent(UUID(), serial: serial)
+        XCTAssertEqual(controller.selectedAgentIDs, [review.requesterID])
+        controller.toggleAllowlistAgent(other, serial: serial)
+        let both: Set<UUID> = [review.requesterID, other]
+        XCTAssertEqual(controller.selectedAgentIDs, both)
+        controller.toggleAllowlistAgent(other, serial: serial)
+        XCTAssertEqual(controller.selectedAgentIDs, [review.requesterID])
+        controller.toggleAllowlistAgent(other, serial: serial)
+        controller.choose(.allowlist([other]))
+        controller.choose(.allowlist([review.requesterID]))
+        controller.choose(.allow)
+        XCTAssertEqual(controller.queuedCount, 2)
+        tap.press(.yes)
+        let accepted = await first.value
+        XCTAssertEqual(accepted, .allowlist(both))
+        clock.advance(by: 0.3)
+        controller.toggleAllowlistAgent(other, serial: serial)
+        XCTAssertEqual(controller.selectedAgentIDs, [review.requesterID])
+        controller.choose(.allowlist([review.requesterID]))
+        let result = await second.value
+        XCTAssertEqual(result, .allowlist([review.requesterID]))
+        XCTAssertTrue(controller.selectedAgentIDs.isEmpty)
+    }
+
+    func test_allowlist_rejects_timed_access_and_clears_selection_on_cancel_and_timeout() async throws {
+        var use = request()
+        use.appID = UUID()
+        use.projectID = UUID()
+        var prompt = use
+        prompt.allowlist = allowlistRequest().allowlist
+        let first = await ask(use)
+        let second = await ask(prompt)
+        clock.advance(by: 0.3)
+        controller.choose(.allowlist([UUID()]))
+        XCTAssertEqual(controller.current, use)
+        tap.press(.timed)
+        let once = await first.value
+        XCTAssertEqual(once, .allowTimed(minutes: 15))
+        XCTAssertEqual(controller.current, prompt)
+        clock.advance(by: 0.3)
+        XCTAssertEqual(tap.mode, .confirmation)
+        XCTAssertFalse(controller.offersTimed)
+        tap.press(.timed)
+        controller.resolve(.allowTimed(minutes: 15))
+        XCTAssertEqual(controller.current, prompt)
+        tap.press(.escape)
+        let cancelled = await second.value
+        XCTAssertEqual(cancelled, .deny)
+        XCTAssertTrue(controller.selectedAgentIDs.isEmpty)
+        let withdrawn = await ask(prompt)
+        withdrawn.cancel()
+        let disconnected = await withdrawn.value
+        XCTAssertEqual(disconnected, .deny)
+        XCTAssertTrue(controller.selectedAgentIDs.isEmpty)
+        let timed = await ask(prompt)
+        clock.advance(by: 100)
+        let expired = await timed.value
+        XCTAssertEqual(expired, .timedOut)
+        XCTAssertTrue(controller.selectedAgentIDs.isEmpty)
+    }
+
     func test_plain_allow_does_not_cover_waiting_prompts() async {
         let appID = UUID(), alpha = UUID()
         let r = CaseApprovalRequest(appName: "Claude Code", projectName: "alpha", keyNames: ["K"],
@@ -284,9 +544,26 @@ final class CaseApprovalControllerTests: XCTestCase {
         _ = await second.value
     }
 
+    func test_escape_does_not_decline_or_advance_an_ordinary_request() async {
+        let first = await ask(request())
+        let second = await ask(request("Demo"))
+        clock.advance(by: 0.3)
+        let serial = controller.promptSerial
+        tap.press(.escape)
+        XCTAssertEqual(controller.promptSerial, serial)
+        XCTAssertEqual(controller.queuedCount, 2)
+        XCTAssertNil(controller.keyDecision)
+        tap.press(.no)
+        let firstAnswer = await first.value
+        XCTAssertEqual(firstAnswer, .deny)
+        XCTAssertEqual(controller.current?.appName, "Demo")
+        controller.cancelAll()
+        _ = await second.value
+    }
+
     func test_answer_keys_allow_deny_and_grant_timed_access() async {
         let cases: [(CaseApprovalKey, CaseApprovalOutcome)] = [
-            (.yes, .allow), (.no, .deny), (.timed, .allowTimed(minutes: 15)), (.escape, .deny),
+            (.yes, .allow), (.no, .deny), (.timed, .allowTimed(minutes: 15)),
         ]
         for (key, expected) in cases {
             let task = await ask(request())
@@ -297,6 +574,20 @@ final class CaseApprovalControllerTests: XCTestCase {
             XCTAssertEqual(controller.keyDecision?.allow, key == .yes || key == .timed)
             XCTAssertFalse(tap.isRunning)
             XCTAssertNil(controller.current)
+        }
+    }
+
+    func test_allowlist_only_reports_success_after_the_vault_save() async throws {
+        let prompt = allowlistRequest()
+        for saved in [true, false] {
+            let pending = await ask(prompt)
+            clock.advance(by: 0.3)
+            tap.press(.yes)
+            let result = await pending.value
+            XCTAssertEqual(result, .allowlist([try XCTUnwrap(prompt.allowlist?.requesterID)]))
+            XCTAssertNil(controller.keyDecision)
+            controller.allowlistFinished(saved: saved)
+            XCTAssertEqual(controller.keyDecision?.allow, saved)
         }
     }
 
@@ -357,7 +648,7 @@ final class CaseApprovalControllerTests: XCTestCase {
         let next = await ask(request("Viewer"))
         XCTAssertNil(controller.keyDecision)
         clock.advance(by: 0.3)
-        tap.press(.escape)
+        tap.press(.no)
         _ = await next.value
         let red = try XCTUnwrap(controller.keyDecision)
         XCTAssertNotEqual(green.id, red.id)
@@ -579,6 +870,8 @@ final class CaseApprovalControllerTests: XCTestCase {
         func fields(_ view: NSView) -> [CaseApprovalMinutesTextField] {
             (view as? CaseApprovalMinutesTextField).map { [$0] } ?? view.subviews.flatMap(fields)
         }
+        XCTAssertEqual(fields(try XCTUnwrap(panel.contentView)).count, 1)
+        XCTAssertFalse(controller.isEditingMinutes, "The visible duration field never auto-focuses")
         let field = try XCTUnwrap(panel.contentView.flatMap { fields($0).first })
         XCTAssertTrue(panel.makeFirstResponder(field))
         XCTAssertTrue(controller.isEditingMinutes)
@@ -622,7 +915,10 @@ final class CaseApprovalControllerTests: XCTestCase {
         controller.choose(.deny)
         _ = await first.value
         try await settle()
-        XCTAssertGreaterThan(panel.frame.height, short.height + 160)
+        XCTAssertEqual(panel.frame.height, short.height, accuracy: 1, "The script starts collapsed")
+        try casePress(panel, at: NSPoint(x: panel.frame.width - 32, y: panel.frame.height - 30))
+        try await settle()
+        XCTAssertGreaterThan(panel.frame.height, short.height + 100)
         XCTAssertEqual(panel.frame.maxY, short.maxY, accuracy: 1)
         XCTAssertNil(controller.keyDecision)
         clock.advance(by: 0.3)
@@ -704,6 +1000,8 @@ final class CaseApprovalControllerTests: XCTestCase {
         XCTAssertFalse(controller.offersTimed)
         XCTAssertNotNil(controller.current)
         tap.press(.escape)
+        XCTAssertNotNil(controller.current, "Even a key request without a timer ignores Escape")
+        tap.press(.no)
         let a = await first.value, b = await second.value
         XCTAssertEqual(a, .allow)
         XCTAssertEqual(b, .deny)
@@ -796,8 +1094,8 @@ final class CaseApprovalControllerTests: XCTestCase {
     func test_filter_swallows_only_answer_presses_and_their_releases_when_armed() {
         var filter = CaseApprovalKeyFilter()
         for (code, answer) in [(kVK_ANSI_N, CaseApprovalKey.no), (kVK_ANSI_Y, .yes),
-                               (kVK_ANSI_A, .timed), (kVK_Escape, .escape)] {
-            XCTAssertEqual(down(code, flags: answer == .escape ? [] : .maskAlternate, &filter), .init(swallow: true, key: answer))
+                               (kVK_ANSI_A, .timed)] {
+            XCTAssertEqual(down(code, flags: .maskAlternate, &filter), .init(swallow: true, key: answer))
             XCTAssertEqual(up(code, &filter), .init(swallow: true, key: nil), "its key-up goes with it")
         }
     }
@@ -811,19 +1109,25 @@ final class CaseApprovalControllerTests: XCTestCase {
         XCTAssertEqual(up(kVK_ANSI_Y, armed: true, &filter), .init(swallow: false, key: nil))
     }
 
-    func test_keys_require_only_option_except_bare_escape_and_leave_other_input_alone() {
+    func test_keys_require_only_option_and_never_consume_escape() {
         var filter = CaseApprovalKeyFilter()
         let modifiers: [CGEventFlags] = [.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn]
         for code in [kVK_ANSI_N, kVK_ANSI_Y, kVK_ANSI_A, kVK_Escape] {
             for bits in 0..<32 {
                 var flags: CGEventFlags = []
                 for i in modifiers.indices where bits & (1 << i) != 0 { flags.insert(modifiers[i]) }
-                let shouldAnswer = flags == (code == kVK_Escape ? [] : .maskAlternate)
+                let shouldAnswer = code != kVK_Escape && flags == .maskAlternate
                 XCTAssertEqual(down(code, armed: false, flags: flags, &filter).swallow, false)
                 XCTAssertEqual(down(code, flags: flags, &filter).swallow, shouldAnswer)
                 XCTAssertEqual(up(code, &filter).swallow, shouldAnswer)
             }
         }
+        XCTAssertFalse(down(kVK_Escape, mode: .keys(timed: false), &filter).swallow)
+        XCTAssertEqual(down(kVK_Escape, mode: .confirmation, &filter), .init(swallow: true, key: .escape))
+        XCTAssertTrue(up(kVK_Escape, &filter).swallow)
+        XCTAssertFalse(down(kVK_ANSI_A, flags: .maskAlternate, mode: .confirmation, &filter).swallow)
+        XCTAssertEqual(down(kVK_ANSI_N, flags: .maskAlternate, mode: .confirmation, &filter).key, .no)
+        XCTAssertTrue(up(kVK_ANSI_N, &filter).swallow)
         XCTAssertFalse(down(kVK_ANSI_A, flags: .maskAlternate, mode: .keys(timed: false), &filter).swallow)
         XCTAssertFalse(filter.decide(type: .keyDown, keyCode: Int64(kVK_ANSI_A), flags: .maskAlternate,
                                      isRepeat: false, armed: true, mode: .keys(timed: true),
@@ -928,10 +1232,21 @@ final class CaseApprovalControllerTests: XCTestCase {
                 try await Task.sleep(until: start + .seconds(Double(i) / 30), clock: .suspending)
                 if i == 36 {
                     XCTAssertTrue(state.caseDecision?.holding == true)
+                    let bitmap = try capture()
+                    let scale = CGFloat(bitmap.pixelsWide) / size.width
+                    let leftEnd = Int((size.width - notch) / 2 * scale)
+                    let hasIdleOrb = (0..<Int(height * scale)).contains { y in
+                        (0..<leftEnd).contains { x in
+                            guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+                            return c.alphaComponent > 0.6 && min(c.redComponent, c.blueComponent, c.greenComponent) > 0.7
+                        }
+                    }
+                    XCTAssertFalse(hasIdleOrb)
                     let bounds = try markBounds()
                     XCTAssertEqual(bounds.midX, size.width / 2 + width / 2 - IslandFrameLayout.rightSideWidth / 2, accuracy: 1)
                     XCTAssertEqual(bounds.midY, height / 2, accuracy: 1)
-                    XCTAssertEqual(bounds.width, height * (height < 30 ? 0.665 : 0.61) * 0.928, accuracy: 1)
+                    let expectedWidth = height * (height < 30 ? 0.665 : 0.61) * (allow ? 0.57 : 0.928)
+                    XCTAssertEqual(bounds.width, expectedWidth, accuracy: 1)
                 }
                 if let output {
                     let name = (allow ? "allow" : "deny") + String(format: "-%03d.png", i)
@@ -959,7 +1274,7 @@ final class CaseApprovalControllerTests: XCTestCase {
         let clear = IslandIdleBlockers(
             dropFlowActive: false, agentPhaseActive: false, agentPanelVisible: false,
             meetingSuggestionActive: false, meetingRecordingActive: false, updateAvailable: false,
-            justUpdatedVisible: false, nowPlayingActive: false, rightModifierHeld: false,
+            justUpdatedVisible: false, rightModifierHeld: false,
             programmaticHoverExpansion: false)
         XCTAssertFalse(clear.isBusy)
         var asking = clear
@@ -1071,20 +1386,127 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         XCTAssertEqual(DecisionStyle.fillOpacity(enabled: true, chosen: false, pressed: false, hovered: false), 0)
     }
 
+    func test_allowlist_groups_preserve_project_and_key_order() throws {
+        let review = try XCTUnwrap(allowlistRequest().allowlist)
+        XCTAssertEqual(CaseAllowlistView.groups(review.keys), [
+            .init(project: "Reports", names: ["DEMO_URL", "DEMO_TOKEN"]),
+            .init(project: "Studio / dev", names: ["DEMO_KEY"]),
+        ])
+    }
+
+    func test_allowlist_review_layout_offscreen() throws {
+        try withBrandAssets { try renderAllowlistReviews() }
+    }
+
+    private func renderAllowlistReviews() throws {
+        _ = NSApplication.shared
+        for (name, width) in [("allowlist", 312), ("allowlist-narrow", 260),
+                              ("allowlist-many", 312), ("allowlist-multi", 312), ("allowlist-unarmed", 312)] {
+            let narrow = width == 260
+            let size = CGSize(width: width + 24, height: 456)
+            let prompt = allowlistRequest(long: narrow || name == "allowlist-many")
+            let review = try XCTUnwrap(prompt.allowlist)
+            var selected: Set<UUID> = [review.requesterID]
+            if name == "allowlist-multi" {
+                selected.insert(try XCTUnwrap(review.agents.first { $0.identity == CaseKnownClient.claudeCode.identity }).id)
+            }
+            var cardSize = CGSize.zero
+            let card = CaseApprovalView(request: prompt, width: CGFloat(width),
+                                        pendingCount: narrow ? 2 : 0, isArmed: name != "allowlist-unarmed",
+                                        onChoose: { _ in XCTFail() }, reviewLimit: narrow ? 168 : 270,
+                                        optionHeld: narrow, selectedAgentIDs: selected)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
+                .padding(.top, 12)
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .background(Color(white: 0.8))
+            let host = NSHostingView(rootView: card)
+            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
+                                  styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            host.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+            XCTAssertEqual(cardSize.width, CGFloat(width))
+            XCTAssertGreaterThan(cardSize.height, 220)
+            XCTAssertLessThanOrEqual(cardSize.height, narrow ? 328 : 430)
+            func containsMinutes(_ view: NSView) -> Bool {
+                view is CaseApprovalMinutesTextField || view.subviews.contains(where: containsMinutes)
+            }
+            XCTAssertFalse(containsMinutes(host))
+            if let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] {
+                let directory = URL(fileURLWithPath: output, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let height = ceil(cardSize.height) + 24
+                let rect = NSRect(x: 0, y: host.isFlipped ? 0 : host.bounds.height - height,
+                                  width: size.width, height: height)
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: rect))
+                host.cacheDisplay(in: rect, to: bitmap)
+                let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                try png.write(to: directory.appendingPathComponent(name + ".png"))
+            }
+        }
+    }
+
+    func test_case_action_rows_show_feedback_only_when_enabled() {
+        func appearance(enabled: Bool = true, focused: Bool = false,
+                        hovered: Bool = false, pressed: Bool = false) -> CapsuleControlStyle.Appearance {
+            CapsuleControlStyle.Appearance(kind: .row, enabled: enabled, focused: focused,
+                                           hovered: hovered, pressed: pressed)
+        }
+        let rest = appearance()
+        XCTAssertGreaterThan(appearance(hovered: true).labelOpacity, rest.labelOpacity)
+        XCTAssertGreaterThan(appearance(focused: true).labelOpacity, rest.labelOpacity)
+        XCTAssertLessThan(appearance(pressed: true).labelOpacity, rest.labelOpacity)
+        let disabled = appearance(enabled: false)
+        let attempted = appearance(enabled: false, focused: true, hovered: true, pressed: true)
+        XCTAssertLessThan(disabled.labelOpacity, rest.labelOpacity)
+        XCTAssertEqual(disabled.labelOpacity, attempted.labelOpacity)
+    }
+
+    func test_key_branches_grow_with_wrapped_names_and_scroll_without_moving_decisions() throws {
+        func size(project: String, keys: [String], width: CGFloat = 260) -> CGSize {
+            let request = CaseApprovalRequest(appName: "Demo", projectName: project, keyNames: keys,
+                                              command: "true", timedMinutes: 15)
+            let view = CaseApprovalView(request: request, width: width, pendingCount: 0, isArmed: true,
+                                        onChoose: { _ in XCTFail() })
+            return NSHostingView(rootView: view).fittingSize
+        }
+        let compact = size(project: "demo", keys: ["LABEL"])
+        let four = size(project: "demo", keys: ["LABEL", "LOGGING", "DEMO_URL", "DEMO_ID"])
+        XCTAssertEqual(four.height - compact.height, 51, accuracy: 1)
+        let project = String(repeating: "W", count: CaseProjectInfo.maxNameCharacters)
+        let key = String(repeating: "M", count: CaseNameNormalizer.maxNormalizedLength)
+        XCTAssertEqual(CaseProjectInfo.normalizedName(project), project)
+        XCTAssertEqual(try CaseNameNormalizer.normalizedName(key), key)
+        let extreme = size(project: project, keys: [key])
+        XCTAssertEqual(extreme.width, 260)
+        XCTAssertGreaterThan(extreme.height, compact.height + 52)
+        XCTAssertLessThan(extreme.height, 320)
+        let many = size(project: "demo", keys: (0..<50).map { "DEMO_KEY_\($0)" })
+        XCTAssertLessThan(many.height, 360)
+        XCTAssertEqual(many.height, size(project: "demo", keys: (0..<90).map { "DEMO_KEY_\($0)" }).height)
+    }
+
     private struct EditableCard: View {
         @State private var minutes = 15
         let choose: (CaseApprovalOutcome) -> Void
+        let editing: (Bool) -> Void
         var body: some View {
             let request = CaseApprovalRequest(appName: "Demo", projectName: "Sample", keyNames: ["LOGGING"],
                                               command: "true", timedMinutes: 15)
             CaseApprovalView(request: request, width: 312, pendingCount: 0, isArmed: true,
-                             onChoose: choose, timedMinutes: minutes, onTimedMinutesChange: { minutes = $0 })
+                             onChoose: choose, timedMinutes: minutes, onTimedMinutesChange: { minutes = $0 },
+                             onMinutesEditingChange: editing)
         }
     }
 
     func test_case_clicks_in_isolated_card() throws {
         var outcomes: [CaseApprovalOutcome] = []
-        let host = NSHostingView(rootView: EditableCard { outcomes.append($0) })
+        var editing = false
+        let host = NSHostingView(rootView: EditableCard(choose: { outcomes.append($0) }, editing: { editing = $0 }))
         let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 312, height: 300),
                               styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -1095,38 +1517,47 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
         XCTAssertFalse(window.isKeyWindow)
         XCTAssertEqual(window.alphaValue, 0)
-        // Route only to this synthetic window. No system events are posted.
-        let top = host.bounds.midY + host.fittingSize.height / 2
-        let bottom = top - host.fittingSize.height
+        var top: CGFloat { host.bounds.midY + host.fittingSize.height / 2 }
+        func click(_ x: CGFloat, _ y: CGFloat) throws {
+            try caseClick(window, at: NSPoint(x: x, y: y))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            host.layoutSubtreeIfNeeded()
+        }
+        let closed = host.fittingSize.height
+        try click(275, top - 26)
+        XCTAssertGreaterThan(host.fittingSize.height, closed)
+        try click(32, top - 26)
+        XCTAssertEqual(host.fittingSize.height, closed, accuracy: 1)
+        XCTAssertFalse(window.canBecomeKey)
+        XCTAssertTrue(outcomes.isEmpty, "Reviewing the command must never decide")
+        func findEditor(in view: NSView) -> CaseApprovalMinutesField.Editor? {
+            if let editor = view as? CaseApprovalMinutesField.Editor { return editor }
+            return view.subviews.compactMap(findEditor).first
+        }
+        let native = try XCTUnwrap(findEditor(in: host))
+        let rect = native.convert(native.bounds, to: nil)
+        let row = rect.midY
         for offset in [-14, -11, 0, 11, 14] {
-            let editPoint = NSPoint(x: 85, y: bottom + 30 + CGFloat(offset))
+            let editPoint = NSPoint(x: rect.midX, y: row + CGFloat(offset))
             let hit = host.hitTest(editPoint)
             XCTAssertTrue(hit is CaseApprovalMinutesTextField || hit is CaseApprovalMinutesField.Editor,
                           "Editor must own the number and border at \(offset), got \(String(describing: hit?.frame))")
         }
-        func click(_ x: CGFloat, _ y: CGFloat) throws {
-            let location = NSPoint(x: x, y: y)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
-                    with: type, location: location, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-                RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-            }
-        }
-        XCTAssertFalse(window.canBecomeKey)
-        let row = bottom + 30
-        for x: CGFloat in [20, 54, 68, 117, 130, 143, 196, 274, 294] {
+        XCTAssertEqual(native.field.stringValue, "15")
+        XCTAssertFalse(editing)
+        for x: CGFloat in [rect.minX - 4, rect.maxX + 8, 300] {
             try click(x, row)
             XCTAssertTrue(outcomes.isEmpty, "A label, gap or empty space approved at x = \(x)")
         }
-        for (x, y): (CGFloat, CGFloat) in [(73, -11), (111, 11), (92, 0)] {
+        for (x, y): (CGFloat, CGFloat) in [(rect.minX + 3, -11), (rect.maxX - 3, 11), (rect.midX, 0)] {
             let point = NSPoint(x: x, y: row + y)
             guard host.hitTest(point) is CaseApprovalMinutesField.Editor else {
                 return XCTFail("First click at \(point) must enter the whole-value editor")
             }
             try click(x, row + y)
             let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            XCTAssertTrue(editing)
+            XCTAssertEqual(host.fittingSize.height, closed, accuracy: 1, "The field edits in place")
             XCTAssertEqual(editor.selectedRange(), NSRange(location: 0, length: 2))
             if y == 0 {
                 editor.insertText("37", replacementRange: editor.selectedRange())
@@ -1138,21 +1569,33 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         }
         // An invalid draft must disable the button, even if the click
         // changes focus and AppKit restores the last valid value.
-        try click(73, row - 11)
+        try click(rect.midX, row - 11)
         let draft = try XCTUnwrap(window.firstResponder as? NSTextView)
         draft.insertText("241", replacementRange: draft.selectedRange())
         XCTAssertEqual(draft.string, "241")
         RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-        try click(168, row)
+        try click(50, row)
         XCTAssertTrue(outcomes.isEmpty)
         if window.firstResponder === draft {
             draft.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-        try click(168, row)
+        XCTAssertEqual(native.field.stringValue, "37")
+        try click(rect.midX, row)
+        let current = try XCTUnwrap(window.firstResponder as? NSTextView)
+        current.insertText("240", replacementRange: current.selectedRange())
+        XCTAssertTrue(editing)
+        current.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.06))
+        XCTAssertFalse(editing)
+        XCTAssertEqual(native.field.stringValue, "37", "Escape restores the value from before editing")
+        try click(275, top - 26)
+        try click(275, top - 26)
+        XCTAssertTrue(outcomes.isEmpty, "Neither field editing nor disclosure can decide")
+        try click(50, row)
         XCTAssertEqual(outcomes, [.allowTimed(minutes: 37)])
-        try click(226, top - 30)
-        try click(274, top - 30)
+        try click(70, row + 29)
+        try click(240, row - 29)
         XCTAssertFalse(window.isKeyWindow)
         XCTAssertEqual(outcomes, [.allowTimed(minutes: 37), .allow, .deny])
     }
@@ -1222,6 +1665,13 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(agent ? 700 : 250))
             host.layoutSubtreeIfNeeded()
+            if ["long", "limited"].contains(name) {
+                let top = size.height - h - gap
+                try casePress(window, at: NSPoint(x: size.width / 2 + w / 2 - 35,
+                                                  y: top - 30))
+                try await Task.sleep(for: .milliseconds(150))
+                host.layoutSubtreeIfNeeded()
+            }
             if name == "focus" {
                 func minutes(in view: NSView) -> CaseApprovalMinutesTextField? {
                     if let field = view as? CaseApprovalMinutesTextField { return field }
@@ -1237,11 +1687,11 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             XCTAssertFalse(window.isVisible || window.isKeyWindow)
             if !agent {
                 XCTAssertEqual(cardSize.width, w)
-                XCTAssertGreaterThan(cardSize.height, 100)
+                XCTAssertGreaterThan(cardSize.height, name == "untimed" ? 90 : 100)
                 XCTAssertLessThan(cardSize.height, size.height - h - gap)
                 if name == "long" { XCTAssertGreaterThan(cardSize.height, 350) }
-                if name == "case" { XCTAssertLessThan(cardSize.height, 164) }
-                if name == "limited" { XCTAssertLessThan(cardSize.height, 248) }
+                if name == "case" { XCTAssertLessThan(cardSize.height, 195) }
+                if name == "limited" { XCTAssertLessThan(cardSize.height, 251) }
             }
             if let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] {
                 let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))

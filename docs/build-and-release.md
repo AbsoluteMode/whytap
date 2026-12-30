@@ -40,6 +40,12 @@ bundle identity. It uses an existing local `Sidekey Dev` signing identity or
 falls back to ad-hoc signing. Do not launch the main app with `swift run`.
 Ad-hoc rebuilds may require granting macOS permissions again.
 
+Both packaging scripts call `scripts/build-orb-shader.sh`. With Xcode's
+Metal Toolchain installed, it compiles `Resources/VoiceOrb.metal` for macOS
+14.2 into `Contents/Resources/VoiceOrb.metallib` before signing. If the
+component is absent, source builds use the SwiftUI rings. A shader compile
+error with the component present fails packaging.
+
 Building leaves other running apps alone and does not register build-only
 bundles in LaunchServices. If the usual development bundle is running, the
 script assembles a separate candidate. New builds coordinate one running copy
@@ -54,6 +60,16 @@ Development version `0.0.0-dev` / build `9999` keeps published binary updates
 from replacing the custom app. Update the checkout with your coding agent,
 preserve local changes, validate and rerun the script. Production users receive
 ready-made updates without rebuilding source.
+
+## Local text recognition helper
+
+Both app build scripts package the sibling executable
+`Contents/Helpers/whytap-shot-ocr` with the app's architecture and signing
+identity. It uses the same Vision recognition code as the built-in Agent.
+It handles one bounded PNG on standard input and writes text and geometry
+on standard output. Validate the nested signature as well as the app.
+Run recognition twice on a generated image in the same app session to
+exercise recovery when a later in-process Vision request fails.
 
 ## Validate locally
 
@@ -129,7 +145,7 @@ version that is lower by Semantic Versioning precedence (a prerelease is lower
 than its release), than the installed app's (`EXODIA_INSTALLED_APP`, default
 `/Applications/Whytap.app`; `scripts/local-install-floor.py`); a version it
 cannot compare is refused. It compiles the `arm64` slice only (the
-vendored Sparkle and MediaRemote frameworks keep their prebuilt slices), signs
+vendored Sparkle framework keeps its prebuilt slices), signs
 with the same identity, runs the same signature, designated-requirement and
 native `--installation-check` checks, adds `ExodiaLocalBuild` to `Info.plist`
 and writes `build/Whytap-<version>-build<n>-local-arm64.json` (source commit,

@@ -49,6 +49,60 @@ final class OnDeviceDictationTests: XCTestCase {
 
     // MARK: - Route
 
+    func test_ultra_keeps_existing_local_routes_and_never_renames_a_server_model() throws {
+        let env = makeEnv()
+        let old = FeatureRoute(account: .thisMac, model: "parakeet-tdt-v3")
+        let ultra = FeatureRoute(account: .thisMac, model: "parakeet-ultra")
+        XCTAssertEqual(ultra.localSpeechRoute(using: .parakeetTdtV3), old)
+        XCTAssertEqual(old.localSpeechRoute(using: .parakeetUltra), ultra)
+        XCTAssertNil(FeatureRoute(account: .thisMac, model: "unknown").localSpeechRoute(using: .parakeetUltra))
+        let remote = FeatureRoute(account: .server(UUID()), model: old.model)
+        env.routing.setRoute(old, for: .dropFast)
+        env.routing.setRoute(remote, for: .dropSmart)
+        let resolver = FeatureRouteResolver(routing: env.routing, keys: env.keys, onDevice: .ready)
+        let resolved = try resolver.resolve(.dropFast)
+        XCTAssertEqual(resolved.account, .thisMac)
+        XCTAssertEqual(resolved.model, "parakeet-ultra")
+        XCTAssertEqual(try resolver.resolve(old, for: .dropFast).model, resolved.model)
+        XCTAssertEqual(env.routing.state.routes[AIFeature.dropFast.rawValue], old)
+        XCTAssertEqual(env.routing.route(for: .dropSmart), remote)
+    }
+
+    func test_new_downloads_use_ultra_and_incomplete_weights_never_replace_v3() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ultra = OnDeviceSpeechModel.parakeetUltra
+        let v3 = OnDeviceSpeechModel.parakeetTdtV3
+        XCTAssertEqual(ultra.repo.remotePath, "FluidInference/parakeet-ultra-coreml")
+        XCTAssertEqual(ultra.directoryName, "parakeet-ultra")
+        XCTAssertEqual(ultra.version, .ultra)
+        XCTAssertEqual(v3.directoryName, "parakeet-tdt-0.6b-v3")
+        XCTAssertEqual(OnDeviceSpeechModel.preferred(in: root), ultra)
+        func makeFixture(_ model: OnDeviceSpeechModel) throws {
+            let folder = OnDeviceSpeechModelStore.modelDirectory(model, root: root)
+            for name in ["Preprocessor", "Encoder", "Decoder", "JointDecisionv3"] {
+                let part = folder.appendingPathComponent(name + ".mlmodelc")
+                try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
+                for file in ["coremldata.bin", "model.mil"] {
+                    try Data("{}".utf8).write(to: part.appendingPathComponent(file))
+                }
+            }
+            try Data("{}".utf8).write(to: folder.appendingPathComponent("parakeet_vocab.json"))
+        }
+        try makeFixture(v3)
+        XCTAssertEqual(OnDeviceSpeechModel.preferred(in: root), v3)
+        try makeFixture(ultra)
+        XCTAssertEqual(OnDeviceSpeechModel.preferred(in: root), ultra)
+        let incomplete = OnDeviceSpeechModelStore.modelDirectory(ultra, root: root)
+            .appendingPathComponent("Encoder.mlmodelc/model.mil")
+        try FileManager.default.removeItem(at: incomplete)
+        XCTAssertEqual(OnDeviceSpeechModel.preferred(in: root), v3)
+        let store = OnDeviceSpeechModelStore(model: v3, rootDirectory: root)
+        try await store.delete()
+        XCTAssertEqual(store.snapshot.model, ultra)
+        XCTAssertFalse(OnDeviceSpeechModelStore.modelFilesExist(ultra, root: root))
+    }
+
     func test_route_runs_without_any_key_once_the_model_is_downloaded() throws {
         let env = makeEnv()
         env.routing.setRoute(FeatureRoute(account: .thisMac, model: model), for: .dropFast)
@@ -243,14 +297,20 @@ final class OnDeviceDictationTests: XCTestCase {
         env.routing.setRoute(FeatureRoute(account: .thisMac, model: model), for: .dropFast)
         var adapters = 0
         var languages: [String?] = []
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vocab = VocabularyCache(defaults: defaults)
+        var snapshots = [[String]]()
         let factory = TranscriptionSessionFactory(
             resolver: FeatureRouteResolver(routing: env.routing, keys: env.keys, onDevice: .ready),
-            vocab: VocabularyCache(defaults: UserDefaults(suiteName: "vocab.\(UUID().uuidString)")!),
+            vocab: vocab,
             makeAdapter: { route in
                 adapters += 1
                 return try RealtimeAdapterFactory.make(route)
             },
-            makeOnDeviceSession: { language in
+            makeOnDeviceSession: { language, terms in
+                snapshots.append(terms)
                 languages.append(language)
                 return OnDeviceTranscriptionSession(
                     audioEngine: CapturingStubAudioSource(captured: Data()), decoder: FakeDecoder(), language: language
@@ -258,11 +318,15 @@ final class OnDeviceDictationTests: XCTestCase {
             }
         )
 
+        vocab.setTerms(["SQLite"])
         let session = try factory.make(feature: .dropFast, language: "ru", resilient: true)
 
         XCTAssertTrue(session is OnDeviceTranscriptionSession)
         XCTAssertEqual(adapters, 0, "nothing may be built toward a provider")
         XCTAssertEqual(languages, ["ru"])
+        vocab.setTerms(["Whytap"])
+        _ = try factory.make(feature: .dropFast, language: nil)
+        XCTAssertEqual(snapshots, [["SQLite"], ["Whytap"]])
     }
 
     func test_factory_without_the_model_opens_nothing() {
@@ -273,7 +337,7 @@ final class OnDeviceDictationTests: XCTestCase {
             resolver: FeatureRouteResolver(routing: env.routing, keys: env.keys, onDevice: .unavailable),
             vocab: VocabularyCache(defaults: UserDefaults(suiteName: "vocab.\(UUID().uuidString)")!),
             makeAdapter: { built += 1; return try RealtimeAdapterFactory.make($0) },
-            makeOnDeviceSession: { _ in built += 1; return OnDeviceTranscriptionSession(decoder: FakeDecoder(), language: nil) }
+            makeOnDeviceSession: { _, _ in built += 1; return OnDeviceTranscriptionSession(decoder: FakeDecoder(), language: nil) }
         )
 
         XCTAssertThrowsError(try factory.make(feature: .dropFast, language: nil)) {
@@ -380,7 +444,7 @@ final class OnDeviceDictationTests: XCTestCase {
 
         async let result = session.run()
         await Task.yield()
-        audio.emit(Data(count: 25_600))
+        audio.emit(Data(repeating: 1, count: 20 * 32_000))
         await fulfillment(of: [partial], timeout: 5)
         await session.stop()
         audio.stop()
@@ -405,7 +469,7 @@ final class OnDeviceDictationTests: XCTestCase {
             }
             async let result = session.run()
             await Task.yield()
-            audio.emit(Data(count: 25_600))
+            audio.emit(Data(repeating: 1, count: Int(seconds * 32_000)))
             await fulfillment(of: [partial], timeout: 5)
             await session.stop()
             audio.stop()
@@ -466,7 +530,7 @@ final class OnDeviceDictationTests: XCTestCase {
         async let result = session.run()
         await Task.yield()
         for tick in 1...3 {
-            audio.emit(Data(count: 25_600))
+            audio.emit(Data(repeating: 1, count: 25_600))
             await waitForDecodes(tick, decoder)
         }
         await Task.yield()
@@ -488,8 +552,8 @@ final class OnDeviceDictationTests: XCTestCase {
         await Task.yield()
         await session.stop()
         // The word tail still arrives after the key is released.
-        audio.emit(Data(count: 25_600))
-        audio.emit(Data(count: 25_600))
+        audio.emit(Data(repeating: 1, count: 25_600))
+        audio.emit(Data(repeating: 1, count: 25_600))
         audio.stop()
         let outcome = await result
 

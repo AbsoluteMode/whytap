@@ -6,10 +6,48 @@ final class MonitorDashboardTests: XCTestCase {
         let data = Data(#"{"id":"ops","title":"Operations","updatedAt":"2026-10-17T00:00:00Z","widgets":[{"id":"cpu","kind":"metric","title":"CPU","value":"12","unit":"%"}]}"#.utf8)
         let dashboard = try MonitorDashboard.decode(data)
         let timestamp = try XCTUnwrap(dashboard.updatedAt)
+        XCTAssertNil(dashboard.standaloneValue)
         XCTAssertEqual(dashboard.staleAfterSeconds, 60)
         XCTAssertEqual(dashboard.freshness(at: timestamp.addingTimeInterval(20)), .live)
         XCTAssertEqual(dashboard.freshness(at: timestamp.addingTimeInterval(61)), .stale)
         XCTAssertEqual(dashboard.freshness(at: timestamp.addingTimeInterval(-60)), .unknown)
+    }
+
+    func testValueOnlyShowsTheFormattedMetricAndPreservesFreshness() throws {
+        let data = Data(#"""
+        {"id":"ops","title":"Operations","presentation":"valueOnly","updatedAt":"2026-10-17T00:00:00Z",
+         "widgets":[{"id":"cpu","kind":"metric","title":"CPU","value":"42%","detail":"Average"}]}
+        """#.utf8)
+        let dashboard = try MonitorDashboard.decode(data)
+        XCTAssertEqual(dashboard.standaloneValue, "42%")
+        let timestamp = try XCTUnwrap(dashboard.updatedAt)
+        XCTAssertEqual(dashboard.freshness(at: timestamp.addingTimeInterval(61)), .stale)
+    }
+
+    func testValueOnlyRequiresExactlyOneMetric() throws {
+        var dashboard = try MonitorDashboard.decode(Data(#"""
+        {"id":"ops","title":"Operations","presentation":"valueOnly",
+         "widgets":[{"id":"cpu","kind":"metric","title":"CPU","value":"Unavailable"}]}
+        """#.utf8))
+        XCTAssertEqual(dashboard.standaloneValue, "Unavailable")
+        XCTAssertEqual(dashboard.freshness(at: Date()), .unknown)
+        dashboard.widgets[0].value = nil
+        XCTAssertEqual(dashboard.standaloneValue, "—")
+        dashboard.widgets[0].kind = .status
+        XCTAssertNil(dashboard.standaloneValue)
+        dashboard.widgets[0].kind = .metric
+        dashboard.widgets.append(MonitorWidget(id: "ram", kind: .metric, title: "RAM"))
+        XCTAssertNil(dashboard.standaloneValue)
+    }
+
+    func testUnsupportedPresentationHintsKeepTheStandardDashboard() throws {
+        for hint in [#""other""#, "null", "{}"] {
+            let data = Data(#"""
+            {"id":"ops","title":"Operations","presentation":\#(hint),
+             "widgets":[{"id":"cpu","kind":"metric","title":"CPU","value":"42%"}]}
+            """#.utf8)
+            XCTAssertNil(try MonitorDashboard.decode(data).standaloneValue)
+        }
     }
 
     func testCustomizationKitFixtureHasNoFakeLiveClaim() throws {

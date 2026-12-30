@@ -3,19 +3,17 @@ import SwiftUI
 /// The Agent's switch and its words, shared by the Agent's screen in
 /// Features and onboarding. It was a group in Settings -> Other until every
 /// feature got its own screen; the name is kept for the callers.
-/// The harness and its model are chosen in Keys &
-/// models → Models → Harness; the workspace path is in the Whytap plugin's
-/// `whytap_get_state`.
+/// Choose the Agent model in Features → Agent.
 // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
-// WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+// WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
 enum AgentOtherSection {
     enum Problem: Equatable {
-        case noHarness
+        case noAgentModel
 
         var message: String {
             switch self {
-            case .noHarness: return "Choose Whytap Agent, Claude Code or Codex under Harness in Keys & models → Models."
+            case .noAgentModel: return "Choose a model in Features → Agent."
             }
         }
     }
@@ -24,13 +22,13 @@ enum AgentOtherSection {
     static let subtitle = "Ask by text or voice. Shortcuts in Hotkeys."
     static let actionsTitle = "Allow file edits and commands"
     static let actionsSubtitle = "Review messages, file edits and commands in the island. Turn off to limit the Agent to reading and answering."
-    static let actionsBypassedSubtitle = "Bypass mode skips Agent confirmations. Turn off file edits and commands to limit the Agent to reading and answering."
+    static let actionsBypassedSubtitle = "Turn off file edits and commands to limit the Agent to reading and answering."
     static let bypassTitle = "Bypass mode"
-    static let bypassSubtitle = "The Agent can send messages, edit files and run commands without asking. Case still requires confirmation to delete projects."
+    static let bypassSubtitle = "The Agent can edit files and run commands without asking. Sending through connectors and deleting Case projects still require confirmation."
 
-    /// On only when the shortcuts are enabled AND a harness is chosen.
+    /// The shortcuts are on only after the user has set up Whytap Agent.
     static func isOn(enabled: Bool, activeProvider: CLIProviderID?) -> Bool {
-        enabled && activeProvider.map(AgentProviderStore.harnesses.contains) == true
+        enabled && activeProvider == .native
     }
 
     static func videoShortcuts(_ configuration: HotkeyConfiguration) -> [FeatureVideoShortcut] {
@@ -38,14 +36,13 @@ enum AgentOtherSection {
          FeatureVideoShortcut(label: "Voice", contents: configuration.agentVoiceShortcut.contents)]
     }
 
-    /// Turns the Agent on (needs a chosen harness) or off. Turning it off keeps
-    /// the harness: that is a Keys & models choice. Returns why it did not turn on.
+    /// Turning the Agent off keeps the chosen model and key.
     static func turn(_ on: Bool, store: AgentProviderStore, onAgentToggle: (Bool) -> Void) -> Problem? {
         guard on else {
             onAgentToggle(false)
             return nil
         }
-        guard isOn(enabled: true, activeProvider: store.activeProvider) else { return .noHarness }
+        guard isOn(enabled: true, activeProvider: store.activeProvider) else { return .noAgentModel }
         onAgentToggle(true)
         return nil
     }

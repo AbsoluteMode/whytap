@@ -383,6 +383,7 @@ struct MeetingDetailContentView: View {
     @StateObject private var menu = MeetingDownloadMenu()
     @FocusState private var focused: Action?
     private enum Action { case instructions, edit, share, download }
+    private static let toolbarInset: CGFloat = 12
 
     var body: some View {
         Group {
@@ -452,6 +453,8 @@ struct MeetingDetailContentView: View {
                 transcriptToolbar
             }
             noteBody
+                // Keep the gap outside the scroll view but inside the preview's hover area.
+                .padding(.top, Self.toolbarInset)
                 .opacity(menu.download == nil ? 1 : 0.32)
                 .accessibilityHidden(menu.presentation == .pinned)
                 .overlay(alignment: .topTrailing) {
@@ -461,7 +464,7 @@ struct MeetingDetailContentView: View {
                         }
                         MeetingDownloadPreview(menu: menu, download: download)
                             .frame(maxWidth: 384, maxHeight: 432)
-                            .padding(.top, 6)
+                            .padding(.top, Self.toolbarInset)
                             .padding(.bottom, 18)
                             .contentShape(Rectangle())
                             .onHover { menu.hover(button: false, inside: $0, source: model.noteMarkdown) }
@@ -476,6 +479,7 @@ struct MeetingDetailContentView: View {
                     }
                 }
         }
+        .padding(.top, Self.toolbarInset)
         .onChange(of: model.currentMeetingId) { menu.dismiss() }
         .onChange(of: model.noteMarkdown) { menu.dismiss() }
         .onChange(of: model.activeTab) { menu.dismiss() }
@@ -500,9 +504,7 @@ struct MeetingDetailContentView: View {
             .disabled(model.transcriptCopyText.isEmpty)
             .help("Copy the full transcript with speakers and timestamps")
         }
-        .padding(.top, 10)
         .padding(.trailing, 16)
-        .padding(.bottom, 4)
     }
 
     private var noteToolbar: some View {
@@ -547,7 +549,6 @@ struct MeetingDetailContentView: View {
         .frame(maxWidth: MeetingProtocolView.columnWidth)
         .padding(.horizontal, MeetingProtocolView.inset)
         .frame(maxWidth: .infinity)
-        .padding(.top, 12)
     }
 
     private func action<Content: View>(_ key: Action, enabled: Bool = true, perform: @escaping () -> Void,

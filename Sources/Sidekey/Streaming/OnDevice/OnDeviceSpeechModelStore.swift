@@ -2,22 +2,27 @@ import FluidAudio
 import Foundation
 import os.log
 
-/// The speech model the "On this Mac" provider runs. One model for now; the
-/// raw value is the model ID stored in a feature's route, so it must not change.
-// WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md
+/// One local speech route. A v3 installation stays usable until its
+/// background replacement has actually loaded and the last session ends.
+/// WHY: .project-docs/decisions/2026-12-24-parakeet-ultra.md
 enum OnDeviceSpeechModel: String, CaseIterable, Sendable {
     case parakeetTdtV3 = "parakeet-tdt-v3"
+    case parakeetUltra = "parakeet-ultra"
 
-    var displayName: String { "Parakeet v3" }
-
-    /// Shown before the download; the Core ML bundle measured on disk.
-    var approximateSize: String { "about 470 MB" }
-
-    var directoryName: String { "parakeet-tdt-0.6b-v3" }
-    var version: AsrModelVersion { .v3 }
+    var displayName: String { self == .parakeetUltra ? "Parakeet Ultra" : "Parakeet v3" }
+    var approximateSize: String { self == .parakeetUltra ? "about 630 MB" : "about 470 MB" }
+    var directoryName: String { repo.folderName }
+    var version: AsrModelVersion { self == .parakeetUltra ? .ultra : .v3 }
     var encoderPrecision: ParakeetEncoderPrecision { .int8 }
-    /// The Hugging Face repository FluidAudio downloads `version` from.
-    var repo: Repo { .parakeetV3 }
+    var repo: Repo { self == .parakeetUltra ? .parakeetUltra : .parakeetV3 }
+
+    static var current: Self { OnDeviceSpeechModelStore.shared.snapshot.model }
+
+    static func preferred(in root: URL) -> Self {
+        if OnDeviceSpeechModelStore.modelFilesExist(.parakeetUltra, root: root) { return .parakeetUltra }
+        if OnDeviceSpeechModelStore.modelFilesExist(.parakeetTdtV3, root: root) { return .parakeetTdtV3 }
+        return .parakeetUltra
+    }
 }
 
 enum OnDeviceSpeechModelStatus: Equatable, Sendable {
@@ -61,9 +66,9 @@ struct OnDeviceSpeechReadiness: Sendable {
     static let live = OnDeviceSpeechReadiness {
         !isTestRun && OnDeviceSpeechModelStore.isSupportedHost
             && !OnDeviceSpeechModelStore.shared.snapshot.isDownloading
-            && OnDeviceSpeechModelStore.modelFilesExist()
+            && OnDeviceSpeechModelStore.modelFilesExist(.current)
     }
-    private static let isTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    fileprivate static let isTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         || NSClassFromString("XCTestCase") != nil
     static let ready = OnDeviceSpeechReadiness { true }
     static let unavailable = OnDeviceSpeechReadiness { false }
@@ -84,6 +89,7 @@ protocol OnDeviceSpeechModelManaging: Sendable {
     /// (`nil`: no limit) and then throws `OnDeviceSpeechError.modelPreparing`;
     /// the preparation itself goes on.
     func acquire(within limit: Duration?) async throws -> AsrManager
+    func acquire(within limit: Duration?, vocabulary: [CustomVocabularyTerm]) async throws -> AsrManager
     func release() async
     /// Starts the model's preparation, or joins the one in progress, and
     /// returns whether the model is loaded afterwards.
@@ -91,6 +97,8 @@ protocol OnDeviceSpeechModelManaging: Sendable {
     func prepare() async -> Bool
     /// Whether a decode can start without loading the model first.
     func isLoaded() async -> Bool
+    /// Keep a live stream on one model even between two preview decodes.
+    func pinModel() async -> OnDeviceSpeechPin?
     /// Time left for the running preparation; nil when none runs.
     func preparationTimeLeft() async -> OnDeviceSpeechTimeLeft?
 }
@@ -98,14 +106,32 @@ protocol OnDeviceSpeechModelManaging: Sendable {
 extension OnDeviceSpeechModelManaging {
     func preparationTimeLeft() async -> OnDeviceSpeechTimeLeft? { nil }
     func acquire(within limit: Duration?) async throws -> AsrManager { try await acquire() }
+    func acquire(within limit: Duration?, vocabulary: [CustomVocabularyTerm]) async throws -> AsrManager {
+        try await acquire(within: limit)
+    }
     @discardableResult
     func prepare() async -> Bool { await status() == .ready }
     func isLoaded() async -> Bool { await status() == .ready }
+    func pinModel() async -> OnDeviceSpeechPin? { nil }
+}
+
+/// A stream can end with Stop, Escape, failure, or its caller going away.
+final class OnDeviceSpeechPin: Sendable {
+    private let release: @Sendable () -> Void
+    init(release: @escaping @Sendable () -> Void) { self.release = release }
+    deinit { release() }
 }
 
 /// The store's state for synchronous readers (`OnDeviceSpeechReadiness`).
 final class OnDeviceSpeechStoreSnapshot: @unchecked Sendable {
     private let lock = NSLock()
+    private var selected: OnDeviceSpeechModel
+    init(model: OnDeviceSpeechModel) { selected = model }
+    var model: OnDeviceSpeechModel {
+        get { lock.withLock { selected } }
+        set { lock.withLock { selected = newValue } }
+    }
+
     private var downloading = false
     private var preparation: (startedAt: TimeInterval, kind: OnDeviceSpeechPreparationKind)?
 
@@ -145,9 +171,13 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         URL, OnDeviceSpeechModel, @escaping @Sendable (Double) -> Void
     ) async throws -> Void
     typealias LoadModel = @Sendable (URL, OnDeviceSpeechModel) async throws -> AsrManager
+    typealias DiscardModel = @Sendable (AsrManager) async -> Void
+    static let defaultDiscard: DiscardModel = { manager in await manager.cleanup() }
     typealias Sleep = @Sendable (Duration) async throws -> Void
 
-    static let shared = OnDeviceSpeechModelStore()
+    static let shared = OnDeviceSpeechModelStore(
+        model: OnDeviceSpeechReadiness.isTestRun ? .parakeetUltra : .preferred(in: defaultRootDirectory())
+    )
     static let folderName = "OnDeviceSpeechModels"
 
     /// Parakeet's Core ML build targets the Neural Engine; Intel is not offered.
@@ -155,23 +185,45 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
 
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "on-device-speech")
 
-    nonisolated let snapshot = OnDeviceSpeechStoreSnapshot()
+    nonisolated let snapshot: OnDeviceSpeechStoreSnapshot
 
-    private let model: OnDeviceSpeechModel
+    private var model: OnDeviceSpeechModel { snapshot.model }
     private let rootDirectory: URL
     private let downloadFiles: DownloadFiles
-    private let loadModel: LoadModel
+    private let loadModel: @Sendable (URL, OnDeviceSpeechModel) async throws -> LoadedModel
+    private let discardModel: DiscardModel
     private let sleep: Sleep
     private let filesPresent: (@Sendable () -> Bool)?
     private let uptime: @Sendable () -> TimeInterval
     nonisolated let estimator: OnDeviceSpeechPreparationEstimator
     private let idleEviction: Duration
-    private var cachedManager: AsrManager?
+    private var cachedModel: LoadedModel?
+
+    // A worker owns its mutable vocabulary. It shares the Core ML objects
+    // with the unmodified manager used for previews and other sessions.
+    // WHY: .project-docs/decisions/2026-12-28-ultra-dictation.md
+    private struct LoadedModel: Sendable {
+        let manager: AsrManager
+        let models: AsrModels?
+
+        func recognizer(for vocabulary: [CustomVocabularyTerm]) async -> AsrManager {
+            guard !vocabulary.isEmpty, let models else { return manager }
+            let worker = AsrManager(config: .default, models: models)
+            await worker.setCustomVocabulary(vocabulary)
+            return worker
+        }
+    }
+
     private var downloadTask: Task<Void, Error>?
     private var downloadProgress: Double = 0
     private var failed = false
     private var evictionTask: Task<Void, Never>?
     private var inUse = 0
+    private var legacySessions = 0
+    private var upgrade: Task<Bool, Never>?
+    private var upgradeWaiter: CheckedContinuation<Void, Never>?
+    private static let pendingName = ".pending-upgrade"
+    private var upgradeRoot: URL { rootDirectory.appendingPathComponent(".ultra-update", isDirectory: true) }
 
     private var preparationTask: Task<Void, Never>?
     /// Bumped by `delete()`, so a preparation of removed files keeps nothing.
@@ -183,26 +235,37 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     private var lastLoadFailed = false
 
     init(
-        model: OnDeviceSpeechModel = .parakeetTdtV3,
+        model: OnDeviceSpeechModel = .parakeetUltra,
         rootDirectory: URL = OnDeviceSpeechModelStore.defaultRootDirectory(),
         idleEviction: Duration = .seconds(300),
         filesPresent: (@Sendable () -> Bool)? = nil,
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         machine: OnDeviceSpeechMachine = .current,
-        history: any OnDeviceSpeechPreparationHistory = UserDefaultsPreparationHistory(),
+        history: (any OnDeviceSpeechPreparationHistory)? = nil,
         downloadFiles: @escaping DownloadFiles = OnDeviceSpeechModelStore.defaultDownloadFiles,
-        loadModel: @escaping LoadModel = OnDeviceSpeechModelStore.defaultLoad
+        discardModel: @escaping DiscardModel = OnDeviceSpeechModelStore.defaultDiscard,
+        loadModel: LoadModel? = nil
     ) {
-        self.model = model
+        let snapshot = OnDeviceSpeechStoreSnapshot(model: model)
+        self.snapshot = snapshot
         self.rootDirectory = rootDirectory
         self.idleEviction = idleEviction
         self.filesPresent = filesPresent
         self.sleep = sleep
         self.uptime = uptime
-        self.estimator = OnDeviceSpeechPreparationEstimator(machine: machine, history: history)
+        self.estimator = OnDeviceSpeechPreparationEstimator(
+            machine: machine, history: history ?? UserDefaultsPreparationHistory { snapshot.model }
+        )
         self.downloadFiles = downloadFiles
-        self.loadModel = loadModel
+        if let loadModel {
+            self.loadModel = { url, model in
+                LoadedModel(manager: try await loadModel(url, model), models: nil)
+            }
+        } else {
+            self.loadModel = { try await Self.defaultLoad(directory: $0, model: $1) }
+        }
+        self.discardModel = discardModel
     }
 
     nonisolated static func defaultRootDirectory() -> URL {
@@ -215,17 +278,19 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     nonisolated static func modelDirectory(
-        _ model: OnDeviceSpeechModel = .parakeetTdtV3, root: URL = defaultRootDirectory()
+        _ model: OnDeviceSpeechModel = .parakeetUltra, root: URL = defaultRootDirectory()
     ) -> URL {
         root.appendingPathComponent(model.directoryName, isDirectory: true)
     }
 
     nonisolated static func modelFilesExist(
-        _ model: OnDeviceSpeechModel = .parakeetTdtV3, root: URL = defaultRootDirectory()
+        _ model: OnDeviceSpeechModel = .parakeetUltra, root: URL = defaultRootDirectory()
     ) -> Bool {
-        AsrModels.modelsExist(
-            at: modelDirectory(model, root: root), version: model.version, encoderPrecision: model.encoderPrecision
-        )
+        let directory = modelDirectory(model, root: root)
+        guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(pendingName).path) else {
+            return false
+        }
+        return AsrModels.modelsExist(at: directory, version: model.version, encoderPrecision: model.encoderPrecision)
     }
 
     private var directory: URL { Self.modelDirectory(model, root: rootDirectory) }
@@ -234,12 +299,12 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     func status() -> OnDeviceSpeechModelStatus {
         if downloadTask != nil { return .downloading(downloadProgress) }
         guard filesExist else { return failed ? .failed : .notDownloaded }
-        if cachedManager != nil || preparedOnce { return .ready }
+        if cachedModel != nil || preparedOnce { return .ready }
         if lastLoadFailed, preparationTask == nil { return .loadFailed }
         return .preparing
     }
 
-    func isLoaded() async -> Bool { cachedManager != nil }
+    func isLoaded() async -> Bool { cachedModel != nil }
 
     func preparationTimeLeft() async -> OnDeviceSpeechTimeLeft? { currentPreparationTimeLeft() }
 
@@ -309,7 +374,121 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         startPreparationIfNeeded(reason: "download")
     }
 
+    // MARK: - In-place upgrade for Macs with an installed v3 package
+
+    func pinModel() async -> OnDeviceSpeechPin? {
+        guard model == .parakeetTdtV3 else { return nil }
+        legacySessions += 1
+        return OnDeviceSpeechPin { [weak self] in
+            Task { await self?.unpinModel() }
+        }
+    }
+
+    private func unpinModel() {
+        legacySessions -= 1
+        resumeUpgradeIfIdle()
+    }
+
+    private func resumeUpgradeIfIdle() {
+        guard legacySessions == 0, inUse == 0, preparationTask == nil else { return }
+        upgradeWaiter?.resume()
+        upgradeWaiter = nil
+    }
+
+    /// Called once at launch after the normal speech and OCR warmups.
+    /// This separate task never sets the foreground download flag: the
+    /// current model remains ready for local routes, including offline use.
+    // WHY: .project-docs/decisions/2026-12-24-parakeet-ultra.md
+    @discardableResult
+    func upgradeLegacyModelIfNeeded() async -> Bool {
+        if let upgrade { return await upgrade.value }
+        guard model == .parakeetTdtV3, downloadTask == nil, filesExist else { return false }
+        let task = Task(priority: .utility) { await self.prepareUpgrade() }
+        upgrade = task
+        let changed = await task.value
+        if upgrade == task { upgrade = nil }
+        return changed
+    }
+
+    private func prepareUpgrade() async -> Bool {
+        let fm = FileManager.default
+        let next = OnDeviceSpeechModel.parakeetUltra
+        let target = Self.modelDirectory(next, root: rootDirectory)
+        let staging = Self.modelDirectory(next, root: upgradeRoot)
+        let pending = target.appendingPathComponent(Self.pendingName)
+        var candidate: AsrManager?
+        do {
+            try Task.checkCancellation()
+            // Interrupted during compilation: retry from disk even if the
+            // network is down. Incomplete downloads live outside both slots.
+            if !fm.fileExists(atPath: pending.path) {
+                let stagedMarker = staging.appendingPathComponent(Self.pendingName)
+                // Interrupted just before the rename. The staging folder is
+                // never a selectable package, so it can be checked again.
+                if fm.fileExists(atPath: stagedMarker.path) { try fm.removeItem(at: stagedMarker) }
+                if !Self.modelFilesExist(next, root: upgradeRoot) {
+                    try await downloadFiles(staging, next) { _ in }
+                }
+                try Task.checkCancellation()
+                guard Self.modelFilesExist(next, root: upgradeRoot) else {
+                    throw OnDeviceSpeechError.modelNotDownloaded
+                }
+                // Put the marker in place before the rename. A relaunch
+                // between rename and Core ML success must still choose v3.
+                try Data().write(to: stagedMarker)
+                if fm.fileExists(atPath: target.path) {
+                    guard !Self.modelFilesExist(next, root: rootDirectory) else { return false }
+                    try fm.removeItem(at: target)
+                }
+                try fm.moveItem(at: staging, to: target)
+                try? fm.removeItem(at: upgradeRoot)
+            }
+            let started = ContinuousClock.now
+            let prepared = try await loadModel(target, next)
+            candidate = prepared.manager
+            let elapsed = Self.milliseconds(since: started)
+            // Serialised with pinModel/acquire. A preview finishing does not
+            // end its take, and a recording can span many meeting phrases.
+            while legacySessions > 0 || inUse > 0 || preparationTask != nil {
+                try Task.checkCancellation()
+                await withCheckedContinuation { upgradeWaiter = $0 }
+            }
+            try Task.checkCancellation()
+            guard model == .parakeetTdtV3 else { throw CancellationError() }
+            try fm.removeItem(at: pending)
+            let previous = cachedModel?.manager
+            cachedModel = prepared
+            snapshot.model = next
+            preparedOnce = true
+            lastLoadFailed = false
+            estimator.history.record(.firstCompile, seconds: Double(elapsed) / 1000)
+            estimator.history.setCompiled(true)
+            scheduleEviction()
+            os_log("on-device model: upgraded ms=%{public}d", log: Self.log, type: .info, elapsed)
+            await previous?.cleanup()
+            return true
+        } catch {
+            // The download delegate may have finished writing after Remove.
+            // It can only write the private staging folder. Never touch the
+            // live destination once cancellation hands it back to the user.
+            try? fm.removeItem(at: upgradeRoot)
+            if !Task.isCancelled, model == .parakeetTdtV3 {
+                if fm.fileExists(atPath: pending.path) { try? fm.removeItem(at: target) }
+                os_log("on-device upgrade deferred error=%{public}@", log: Self.log,
+                       type: .error, Self.describe(error))
+            }
+            // Core ML can finish after Remove, or while the last v3
+            // decoder is still pinned. Only the unadopted manager is ours.
+            if let candidate { await discardModel(candidate) }
+            return false
+        }
+    }
+
     func delete() async throws {
+        upgrade?.cancel()
+        upgrade = nil
+        upgradeWaiter?.resume()
+        upgradeWaiter = nil
         downloadTask?.cancel()
         downloadTask = nil
         snapshot.setDownloading(false)
@@ -326,14 +505,18 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         finishWaiters(loaded: false)
         preparedOnce = false
         lastLoadFailed = false
-        // A decode in flight keeps its own reference and finishes on the
-        // loaded model; only an idle one is cleaned up here.
-        let manager = cachedManager
-        cachedManager = nil
-        if inUse == 0 { await manager?.cleanup() }
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
+        // An active decode keeps its reference to the loaded model.
+        let manager = cachedModel?.manager
+        cachedModel = nil
+        // Remove covers the single local speech slot. Leaving either package
+        // behind would make it reappear at the next launch.
+        let cleanManager = inUse == 0
+        let folders = [upgradeRoot] + OnDeviceSpeechModel.allCases.map { Self.modelDirectory($0, root: rootDirectory) }
+        for folder in folders where FileManager.default.fileExists(atPath: folder.path) {
+            try FileManager.default.removeItem(at: folder)
         }
+        snapshot.model = .parakeetUltra
+        if cleanManager { await manager?.cleanup() }
     }
 
     func acquire() async throws -> AsrManager {
@@ -341,12 +524,19 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     func acquire(within limit: Duration?) async throws -> AsrManager {
+        try await acquire(within: limit, vocabulary: [])
+    }
+
+    func acquire(within limit: Duration?, vocabulary: [CustomVocabularyTerm]) async throws -> AsrManager {
         inUse += 1
         evictionTask?.cancel()
         do {
-            return try await loadedManager(within: limit)
+            let loaded = try await loadedModel(within: limit)
+            try Task.checkCancellation()
+            return await loaded.recognizer(for: vocabulary)
         } catch {
             inUse -= 1
+            resumeUpgradeIfIdle()
             if inUse == 0 { scheduleEviction() }
             throw error
         }
@@ -354,12 +544,13 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
 
     func release() {
         inUse = max(0, inUse - 1)
+        resumeUpgradeIfIdle()
         if inUse == 0 { scheduleEviction() }
     }
 
     @discardableResult
     func prepare() async -> Bool {
-        if cachedManager != nil { return true }
+        if cachedModel != nil { return true }
         guard downloadTask == nil, filesExist else { return false }
         startPreparationIfNeeded(reason: "request")
         do {
@@ -367,21 +558,21 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         } catch {
             return false
         }
-        if cachedManager != nil, inUse == 0 { scheduleEviction() }
-        return cachedManager != nil
+        if cachedModel != nil, inUse == 0 { scheduleEviction() }
+        return cachedModel != nil
     }
 
-    private func loadedManager(within limit: Duration?) async throws -> AsrManager {
-        if let cachedManager { return cachedManager }
+    private func loadedModel(within limit: Duration?) async throws -> LoadedModel {
+        if let cachedModel { return cachedModel }
         guard downloadTask == nil, filesExist else { throw OnDeviceSpeechError.modelNotDownloaded }
         startPreparationIfNeeded(reason: "decode")
         try await waitForPreparation(within: limit)
-        if let cachedManager { return cachedManager }
+        if let cachedModel { return cachedModel }
         throw filesExist ? OnDeviceSpeechError.modelLoadFailed : OnDeviceSpeechError.modelNotDownloaded
     }
 
     private func startPreparationIfNeeded(reason: String) {
-        guard preparationTask == nil, cachedManager == nil, downloadTask == nil else { return }
+        guard preparationTask == nil, cachedModel == nil, downloadTask == nil else { return }
         lastLoadFailed = false
         let generation = preparationGeneration
         let directory = self.directory
@@ -394,7 +585,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
                log: Self.log, type: .info, reason, preparedOnce ? "false" : "true", kind.rawValue,
                Int(estimator.expectedSeconds(kind)))
         preparationTask = Task(priority: .userInitiated) { [weak self] in
-            let result: Result<AsrManager, Error>
+            let result: Result<LoadedModel, Error>
             do {
                 result = .success(try await loadModel(directory, model))
             } catch {
@@ -405,32 +596,34 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     private func finishPreparation(
-        _ result: Result<AsrManager, Error>, generation: Int, started: ContinuousClock.Instant,
+        _ result: Result<LoadedModel, Error>, generation: Int, started: ContinuousClock.Instant,
         kind: OnDeviceSpeechPreparationKind
     ) async {
         let elapsed = Self.milliseconds(since: started)
         guard generation == preparationGeneration else {
             // The files were removed meanwhile.
-            if case .success(let manager) = result { await manager.cleanup() }
+            if case .success(let loaded) = result { await discardModel(loaded.manager) }
             return
         }
         preparationTask = nil
         snapshot.setPreparation(nil)
         switch result {
-        case .success(let manager):
-            cachedManager = manager
+        case .success(let loaded):
+            cachedModel = loaded
             estimator.history.record(kind, seconds: Double(elapsed) / 1000)
             estimator.history.setCompiled(true)
             preparedOnce = true
             lastLoadFailed = false
-            os_log("on-device model: ready ms=%{public}d", log: Self.log, type: .info, elapsed)
+            os_log("on-device model: ready ms=%{public}d model=%{public}@",
+                   log: Self.log, type: .info, elapsed, model.rawValue)
         case .failure(let error):
             preparedOnce = false
             lastLoadFailed = true
             os_log("on-device model: preparation failed ms=%{public}d files_present=%{public}@ error=%{public}@",
                    log: Self.log, type: .error, elapsed, filesExist ? "true" : "false", Self.describe(error))
         }
-        finishWaiters(loaded: cachedManager != nil)
+        finishWaiters(loaded: cachedModel != nil)
+        resumeUpgradeIfIdle()
         if inUse == 0 { scheduleEviction() }
     }
 
@@ -491,8 +684,8 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     private func evictIfIdle() async {
-        guard inUse == 0, let manager = cachedManager else { return }
-        cachedManager = nil
+        guard inUse == 0, let manager = cachedModel?.manager else { return }
+        cachedModel = nil
         os_log("on-device model: unloaded after idle", log: Self.log, type: .info)
         await manager.cleanup()
     }
@@ -534,13 +727,19 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         }
     }
 
-    // FluidAudio answers a failed model load by deleting the files and
-    // downloading them again (`DownloadUtils.loadModels`). The readiness check
-    // keeps a take from loading while files are still arriving.
-    private nonisolated static func defaultLoad(directory: URL, model: OnDeviceSpeechModel) async throws -> AsrManager {
-        let models = try await AsrModels.load(
-            from: directory, version: model.version, encoderPrecision: model.encoderPrecision
-        )
-        return AsrManager(config: .default, models: models)
+    // A take must never repair its model over the network.
+    // Keep the synchronous Core ML compile
+    // off the store actor so a cancelled caller or deadline can still return.
+    private nonisolated static func defaultLoad(directory: URL, model: OnDeviceSpeechModel) async throws -> LoadedModel {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result {
+                    let models = try AsrModels.loadLocal(
+                        from: directory, version: model.version, encoderPrecision: model.encoderPrecision
+                    )
+                    return LoadedModel(manager: AsrManager(config: .default, models: models), models: models)
+                })
+            }
+        }
     }
 }

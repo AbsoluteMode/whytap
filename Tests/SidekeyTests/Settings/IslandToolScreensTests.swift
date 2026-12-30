@@ -3,10 +3,22 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// Translate & Subtitles, Screenshots, To-do and Case: screens of island
+/// Translate & Subtitles, Screenshots, Tasks and Case: screens of island
 /// tools, built from the same template, with the buttons that open them.
 @MainActor
 final class IslandToolScreensTests: XCTestCase {
+    func testTasksKeepsTheSameShortcutsAndSearchAliases() {
+        XCTAssertEqual(AppFeature.todo.rawValue, "todo")
+        XCTAssertEqual(AppFeature.todo.islandTool?.rawValue, "tasks")
+        XCTAssertEqual(FeatureCatalog.info(for: .todo).name, "Tasks")
+        XCTAssertEqual(FeatureVideo.todo.featureTitle, "Tasks")
+        XCTAssertEqual(PlannerSection.tasks.rawValue, "Tasks")
+        for query in ["Tasks", "To-do", "todo", "задачи"] {
+            XCTAssertEqual(IslandHoverToolSearch.results(for: query).first, .tasks, query)
+            XCTAssertEqual(IslandHoverToolSearch.resultLabel(for: .tasks, query: query).title, "Tasks", query)
+        }
+    }
+
     func testIslandToolsSayHowToShowThemAndNeedNoSwitch() {
         for feature in [AppFeature.translateSubtitles, .screenshots, .todo, .caseVault] {
             let info = FeatureCatalog.info(for: feature)
@@ -15,10 +27,10 @@ final class IslandToolScreensTests: XCTestCase {
             XCTAssertEqual(info.hotkeys.count, feature == .translateSubtitles ? 2 : 1)
         }
         XCTAssertEqual(FeatureSwitchCard.subtitle(FeatureCatalog.info(for: .caseVault), isOn: true),
-                       "Show or hide it in Toolbox; its shortcut works either way.")
+                       "Show or hide it in Hover. Its shortcut works either way.")
         XCTAssertTrue(FeatureSwitchCard.subtitle(FeatureCatalog.info(for: .translateSubtitles), isOn: true)
             .hasPrefix("Show or hide them"))
-        XCTAssertEqual(FeatureHotkey.tool(.tasks).label, "Open To-do")
+        XCTAssertEqual(FeatureHotkey.tool(.tasks).label, "Open Tasks")
         XCTAssertEqual(FeatureHotkey.tool(.caseVault).label, "Open Case")
     }
 
@@ -40,6 +52,7 @@ final class IslandToolScreensTests: XCTestCase {
         var opened: [String] = []
         var environment = fixture.environment
         environment.openScreenshot = { opened.append("shot") }
+        environment.openTranslation = { opened.append($0.rawValue) }
         environment.openHoverPanel = { opened.append("\($0)") }
         let selection = SettingsWindowSelection(selectedTab: .features)
         let context = FeatureScreenContext(snapshot: fixture.snapshot, selection: selection, models: fixture.models,
@@ -47,7 +60,11 @@ final class IslandToolScreensTests: XCTestCase {
         context.environment.openScreenshot()
         context.environment.openHoverPanel(.tasks)
         context.environment.openHoverPanel(.caseVault)
-        XCTAssertEqual(opened, ["shot", "tasks", "caseVault"])
+        let actions = IslandToolActions.translation(open: context.environment.openTranslation)
+        XCTAssertEqual(actions.rows.map(\.button), ["Try Translate", "Try Subtitles"])
+        for row in actions.rows { row.action() }
+        XCTAssertEqual(opened, ["shot", "tasks", "caseVault", "Text", "Subtitles"])
+        XCTAssertEqual(selection.selectedTab, .features)
     }
 
     func testRenderIslandToolScreens() async throws {

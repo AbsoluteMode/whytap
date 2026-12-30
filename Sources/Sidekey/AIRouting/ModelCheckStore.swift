@@ -15,6 +15,8 @@ struct ModelCheckKey: Hashable, Codable, Sendable {
     let account: String
     let model: String
     let use: ModelUse
+    /// An Agent probe applies only to the server address that answered it.
+    var serverSource: String? = nil
 }
 
 /// The result of a probe, and which adapter code produced it: a newer adapter

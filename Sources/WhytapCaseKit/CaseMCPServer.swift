@@ -1,6 +1,6 @@
 import Foundation
 
-/// Local MCP server for Case metadata, empty projects and key drafts. It never requests or returns secret values.
+/// Local MCP server for Case metadata, empty projects, key drafts and access requests. It never requests or returns secret values.
 /// Stdout carries JSON-RPC only; nothing here logs.
 public final class CaseMCPServer {
     private let client: CaseBrokerCalling?
@@ -21,6 +21,10 @@ public final class CaseMCPServer {
     Only when the user explicitly asks to create a Case project, call case_create_project with its name directly, without listing projects or keys first. It creates an empty project. Report project_already_exists as "Project already exists". Never overwrite or invent a different name.
     When the user asks to add a Case key, call case_open_key_form directly with the exact project and any known variable name and short public description. For a new project, do this only after the project is confirmed. If unclear, use case_list_projects or ask which project. Never guess.
     Never ask for a secret in chat or send it in any argument. The user enters it in Case's secure field and saves it. Form acceptance confirms a draft only. For several keys, wait for the user to finish or cancel each form before opening another.
+    """
+
+    static let allowlistInstructions = """
+    Only on an explicit request for persistent Bypass, call case_request_allowlist once with keys [{"project":"Example","name":"API_KEY"}]. Use exact project and key names, combining projects in one request. Never pass an agent, recipient, value, wildcard or command. The user chooses recipients and confirms in Whytap. Bypass lets those recipients use only the selected keys with case run --only without further prompts until revoked. This request runs no command. Report success only after saved status. Never retry automatically.
     """
 
     public var instructions: String {
@@ -291,6 +295,82 @@ public final class CaseMCPServer {
         }
     }
 
+    static let allowlistTool: AppControlValue = AppControlMCPServer.value(jsonObject: [
+        "name": "case_request_allowlist",
+        "description": "Ask the user to grant persistent Bypass for specific Case keys. Include exact project and key names from one or more projects in a single request. The user chooses recipients and confirms in Whytap. Returns status only. Never send values, recipients or commands.",
+        "inputSchema": [
+            "type": "object", "additionalProperties": false, "required": ["keys"],
+            "properties": [
+                "keys": [
+                    "type": "array", "minItems": 1, "maxItems": CaseAllowlistKey.maxKeys, "uniqueItems": true,
+                    "items": [
+                        "type": "object", "additionalProperties": false, "required": ["project", "name"],
+                        "properties": [
+                            "project": ["type": "string", "minLength": 1, "maxLength": CaseProjectInfo.maxNameCharacters,
+                                        "description": "Exact Case project name. No patterns."],
+                            "name": ["type": "string", "minLength": 1, "maxLength": 64,
+                                     "pattern": CaseKeyDraft.namePattern, "description": "Exact key name only."]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        "annotations": [
+            "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false
+        ]
+    ])
+
+    /// Waiting for an authorization decision requires an interruptible transport.
+    /// The sequential Case-only server must not dispatch this operation.
+    func requestAllowlist(arguments: [String: AppControlValue], cancellation: AppControlCancellation?) -> [String: Any] {
+        guard let keys = Self.allowlistSelection(arguments) else { return Self.invalidAllowlist() }
+        guard let client = client as? CancellableCaseBrokerCalling, cancellation?.isCancelled != true else {
+            return Self.allowlistResult(nil)
+        }
+        let response = try? client.send(.requestAllowlist(keys), cancellation: cancellation)
+        return Self.allowlistResult(response)
+    }
+
+    private static func allowlistSelection(_ arguments: [String: AppControlValue]) -> [CaseAllowlistKey]? {
+        guard arguments.count == 1, let rows = arguments["keys"]?.array,
+              (1...CaseAllowlistKey.maxKeys).contains(rows.count)
+        else { return nil }
+        var keys: [CaseAllowlistKey] = []
+        for row in rows {
+            guard let item = row.object, item.count == 2,
+                  let project = item["project"]?.string, let name = item["name"]?.string
+            else { return nil }
+            keys.append(CaseAllowlistKey(project: project, name: name))
+        }
+        return CaseAllowlistKey.isValid(keys) ? keys : nil
+    }
+
+    private static func invalidAllowlist() -> [String: Any] {
+        projectError("invalid_selection", "Provide distinct exact project and key names in keys. Omit recipients, values and patterns.")
+    }
+
+    private static func allowlistResult(_ response: CaseBrokerResponse?) -> [String: Any] {
+        switch response {
+        case .allowlistSaved:
+            var result = textResult("Whytap saved the Case allowlist.", isError: false)
+            result["structuredContent"] = ["status": "saved"]
+            return result
+        case .denied(let reason):
+            let code: String
+            switch reason {
+            case .userDeclined: code = "declined"
+            case .timedOut: code = "timed_out"
+            case .projectSaveFailed: code = "save_failed"
+            case .vaultUnavailable: code = "vault_unavailable"
+            case .unknownProject, .unknownKey, .projectSelectionChanged: code = "selection_unavailable"
+            default: code = "access_denied"
+            }
+            return projectError(code, "Whytap did not approve the Case allowlist. Do not retry automatically.")
+        default:
+            return projectError("allowlist_unconfirmed", "Could not confirm the Case allowlist. Do not retry automatically.")
+        }
+    }
+
     static let deletionInstructions = """
     Only on explicit user request, use case_delete_projects with exact project names and key counts from case_list_projects. Whytap asks the user to confirm the entire selection and its keys. Never confirm for them, retry automatically, or send secret values.
     """
@@ -373,7 +453,13 @@ public final class CaseMCPServer {
     public static func callFromAgent(_ input: AppControlRequest,
                                      send: @MainActor (CaseBrokerRequest) async -> CaseBrokerResponse) async -> AppControlResponse {
         let result: [String: Any]
-        if input.operation == "case_delete_projects" {
+        if input.operation == "case_request_allowlist" {
+            if let keys = allowlistSelection(input.arguments) {
+                result = allowlistResult(await send(.requestAllowlist(keys)))
+            } else {
+                result = invalidAllowlist()
+            }
+        } else if input.operation == "case_delete_projects" {
             if let projects = selection(input.arguments) {
                 result = deletionResult(await send(.deleteProjects(projects)), projects: projects)
             } else {

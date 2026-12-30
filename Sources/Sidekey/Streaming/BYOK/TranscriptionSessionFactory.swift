@@ -9,7 +9,7 @@ struct TranscriptionSessionFactory {
     private let resolver: FeatureRouteResolver
     private let vocab: VocabularyCache
     private let makeAdapter: (ResolvedRoute) throws -> BYOKTranscriptionAdapter
-    private let makeOnDeviceSession: @MainActor (String?) -> StreamingSessionRunning
+    private let makeOnDeviceSession: @MainActor (String?, [String]) -> StreamingSessionRunning
 
     /// `vocab` defaults to the shared cache, looked up when the session is
     /// built: a literal `.shared` default does not compile for a main-actor
@@ -18,8 +18,8 @@ struct TranscriptionSessionFactory {
         resolver: FeatureRouteResolver = FeatureRouteResolver(),
         vocab: VocabularyCache? = nil,
         makeAdapter: @escaping (ResolvedRoute) throws -> BYOKTranscriptionAdapter = RealtimeAdapterFactory.makeMetered,
-        makeOnDeviceSession: @escaping @MainActor (String?) -> StreamingSessionRunning = {
-            OnDeviceTranscriptionSession(language: $0)
+        makeOnDeviceSession: @escaping @MainActor (String?, [String]) -> StreamingSessionRunning = {
+            OnDeviceTranscriptionSession(language: $0, vocabulary: $1)
         }
     ) {
         self.resolver = resolver
@@ -39,6 +39,22 @@ struct TranscriptionSessionFactory {
         resilient: Bool = false,
         endsOnlyByStop: Bool = false
     ) throws -> StreamingSessionRunning {
+        let resolved = try resolveSpeech(feature: feature, language: language)
+        return try build(resolved, feature: feature, language: language, resilient: resilient, endsOnlyByStop: endsOnlyByStop)
+    }
+
+    // Live segments a single voice-processed microphone into ordinary Agent
+    // utterances. It must not open a second input tap or change providers.
+    func makeLive(audio: any StreamingAudioSourcing, language: String?) throws -> StreamingSessionRunning {
+        let route = try resolveSpeech(feature: .agentVoice, language: language)
+        if route.account == .thisMac {
+            return OnDeviceTranscriptionSession(audioEngine: audio, language: language, vocabulary: vocab.terms)
+        }
+        return DirectProviderStreamingSession(audioEngine: audio, adapter: try makeAdapter(route),
+            language: language, terms: vocab.terms, resilient: false, requiresConfirmedInput: true)
+    }
+
+    private func resolveSpeech(feature: AIFeature, language: String?) throws -> ResolvedRoute {
         guard let route = resolver.route(for: feature) else {
             throw FeatureRouteError.notSet(feature)
         }
@@ -48,7 +64,11 @@ struct TranscriptionSessionFactory {
            let error = DeepgramLanguagePolicy.configurationError(model: route.model, language: language) {
             throw FeatureRouteError.invalidLanguageConfiguration(feature, error)
         }
-        let resolved = try resolver.resolve(route, for: feature)
+        return try resolver.resolve(route, for: feature)
+    }
+
+    private func build(_ resolved: ResolvedRoute, feature: AIFeature, language: String?,
+                       resilient: Bool, endsOnlyByStop: Bool) throws -> StreamingSessionRunning {
         // On this Mac: no adapter and no socket. The session keeps the take's
         // audio itself, so it never resolves `.degraded`.
         if resolved.account == .thisMac, resolved.model == TinyASRSupport.modelID {
@@ -63,11 +83,11 @@ struct TranscriptionSessionFactory {
         }
         // WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md
         if resolved.account == .thisMac {
-            return makeOnDeviceSession(language)
+            return makeOnDeviceSession(language, vocab.terms)
         }
         let adapter = try makeAdapter(resolved)
         return DirectProviderStreamingSession(
-            audioEngine: StreamingAudioEngine(),
+            audioEngine: StreamingAudioEngine(realtimeDrop: feature == .dropFast || feature == .dropSmart),
             adapter: adapter,
             language: language,
             terms: vocab.terms,

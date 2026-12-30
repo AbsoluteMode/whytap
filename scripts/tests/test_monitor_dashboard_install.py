@@ -50,6 +50,19 @@ class MonitorDashboardInstallTests(unittest.TestCase):
     def removed_ids(self):
         return json.loads(self.removed.read_text())["removed"]
 
+    def test_install_html_board_and_reject_ambiguous_edits(self):
+        board = {"id": "insight", "title": "Insight", "preferredWidth": 240,
+                 "html": "<style>summary{color:navy}</style><details><summary>Sales</summary>42</details>"}
+        self.source.write_text(json.dumps(board))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(customize.main(["validate-dashboard", str(self.source)]), 0)
+        self.assertEqual(self.install(), (0, ""))
+        for invalid in [{"html": "  "}, {"html": 1}, {"preferredWidth": 159}, {"preferredHeight": 10001},
+                        {"widgets": None}, {"widgets": [{"id": "one", "kind": "metric", "title": "Sales"}]}]:
+            self.source.write_text(json.dumps({**board, **invalid}))
+            self.assertEqual(self.install("--replace")[0], 2, invalid)
+            self.assertEqual(json.loads((self.dashboards / "insight.json").read_text()), board)
+
     def test_broken_list_keeps_the_previous_snapshot_on_replace(self):
         previous = self.dashboards / "fixture-a.json"
         previous.write_text(snapshot("fixture-a", "Previous"))

@@ -431,15 +431,22 @@ final class SQLiteHistoryStore: HistoryStore, @unchecked Sendable {
     }
 
     func latestDropEntries(limit: Int) throws -> [DropHistoryEntry] {
+        try dropEntries(limit: limit, startingWith: nil)
+    }
+
+    /// Keep a notice's exact row first, even if it is outside the usual page.
+    /// The caller checks that the referenced row still exists.
+    func dropEntries(limit: Int, startingWith id: Int64?) throws -> [DropHistoryEntry] {
         try queue.sync {
             let stmt = try prepare("""
                 SELECT id, created_at, raw_transcript, formatted_text, target_app
                 FROM drop_entries
-                ORDER BY created_at DESC, id DESC
-                LIMIT ?;
+                ORDER BY \(id == nil ? "" : "(id = ?2) DESC,") created_at DESC, id DESC
+                LIMIT ?1;
             """)
             defer { sqlite3_finalize(stmt) }
             sqlite3_bind_int(stmt, 1, Int32(limit))
+            if let id { sqlite3_bind_int64(stmt, 2, id) }
 
             var rows: [DropHistoryEntry] = []
             while true {

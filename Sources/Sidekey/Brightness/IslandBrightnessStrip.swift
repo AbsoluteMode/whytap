@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var brightnessOpenedByKey = false
+}
+
 /// The Brightness hover tool: one row with the backlight slider and the Extra
 /// switch, with a status line only when brightness needs attention.
 // WHY: .project-docs/decisions/2026-10-18-brightness-tool.md
@@ -9,6 +13,7 @@ struct IslandBrightnessStrip: View {
     static let contentHeight: CGFloat = 68
     static let unavailableText = "Brightness isn't adjustable on this display."
 
+    @Environment(\.brightnessOpenedByKey) private var openedByKey
     @ObservedObject private var controller: ScreenBrightnessController
     private let onBack: () -> Void
 
@@ -22,7 +27,9 @@ struct IslandBrightnessStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                IslandHoverBackButton(destination: "brightness", action: onBack)
+                if !openedByKey {
+                    IslandHoverBackButton(destination: "brightness", action: onBack)
+                }
 
                 BrightnessCapsuleSlider(level: controller.level, isEnabled: controller.isAvailable,
                                         onChange: controller.setLevel,
@@ -66,12 +73,13 @@ struct IslandBrightnessStrip: View {
                 }
                 .foregroundStyle(line.isNotice ? AnyShapeStyle(.orange) : AnyShapeStyle(.white.opacity(0.55)))
                 .frame(height: 16)
-                // Under the slider, not the back button.
-                .padding(.leading, 40)
+                // Align the notice with the slider in both layouts.
+                .padding(.leading, openedByKey ? 0 : 40)
                 .accessibilityElement(children: .combine)
             }
         }
         .padding(10)
+        .edgeContentHeight(.brightness)
         // Without a status line the control row stays centered in the strip.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
@@ -135,29 +143,31 @@ private struct BrightnessHoldButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(.white.opacity(0.96))
-            .background(BrightnessHoldSurface(isOn: isOn, hovered: hovered,
+            .modifier(BrightnessHoldAppearance(isOn: isOn, hovered: hovered,
                 pressed: configuration.isPressed || nativePressed, focused: focused, enabled: enabled))
-            .opacity(enabled ? 1 : 0.42)
             .onHover { hovered = enabled && $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: enabled && hovered)
     }
 }
 
-struct BrightnessHoldSurface: View {
-    var isOn = false
-    var hovered = false
-    var pressed = false
-    var focused = false
-    var enabled = true
+struct BrightnessHoldAppearance: ViewModifier {
+    let isOn: Bool
+    let hovered: Bool
+    let pressed: Bool
+    let focused: Bool
+    let enabled: Bool
 
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 7)
-                .fill(isOn ? Color(red: 0, green: 100.0 / 255, blue: 210.0 / 255) : .clear)
-            IslandHoverBackSurface(hovered: hovered, pressed: pressed, focused: focused, enabled: enabled)
-        }
-        .allowsHitTesting(false)
+    private var iconOpacity: Double {
+        if !enabled { return 0.42 }
+        if pressed { return 0.6 }
+        return hovered ? 1 : focused ? 0.96 : 0.82
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(isOn ? Color(red: 0.35, green: 0.65, blue: 1) : .white)
+            .opacity(iconOpacity)
+            .focusEffectDisabled()
     }
 }
 

@@ -219,6 +219,42 @@ final class ModelProbeTests: XCTestCase {
         XCTAssertEqual(body["max_tokens"] as? Int, 16)
     }
 
+    func test_agent_server_probe_matches_the_required_function_call_contract() async throws {
+        let answer = Data(#"{"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"call","type":"function","function":{"name":"whytap_probe","arguments":"{}"}}]}}]}"#.utf8)
+        let probe = httpProbe { _ in (200, [:], answer) }
+        let endpoint = server("https://llm.example.com")
+        let resolved = route(.server(endpoint.id), model: "vendor/chat:8b", key: nil, feature: .agent, server: endpoint)
+        let outcome = await probe.probe(resolved, use: .chatWithTools, catalog: nil)
+        XCTAssertEqual(outcome, .passed)
+        let request = try XCTUnwrap(StubURLProtocol.capturedRequests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://llm.example.com/v1/chat/completions")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        let body = try jsonBody(at: 0)
+        XCTAssertEqual(body["model"] as? String, "vendor/chat:8b")
+        XCTAssertNil(body["provider"])
+        XCTAssertNil(body["reasoning"])
+        XCTAssertEqual(body["tool_choice"] as? String, "required")
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(body["max_tokens"] as? Int), 512)
+        let tools = try XCTUnwrap(body["tools"] as? [[String: Any]])
+        XCTAssertEqual(tools.count, 1)
+        XCTAssertEqual((tools.first?["function"] as? [String: Any])?["name"] as? String, "whytap_probe")
+    }
+
+    func test_agent_server_probe_rejects_plain_text_and_invalid_calls() async throws {
+        let endpoint = server("https://llm.example.com/api/v1/")
+        let resolved = route(.server(endpoint.id), key: "server-key", feature: .agent, server: endpoint)
+        let invalid = Data(#"{"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"id","function":{"name":"whytap_probe","arguments":"invalid"}}]}}]}"#.utf8)
+        for answer in [Self.okBody, invalid] {
+            let probe = httpProbe { _ in (200, [:], answer) }
+            let outcome = await probe.probe(resolved, use: .chatWithTools, catalog: nil)
+            guard case .inconclusive(let reason) = outcome else { return XCTFail("Unexpected result \(outcome)") }
+            XCTAssertTrue(reason.contains("tool calls"))
+            let request = try XCTUnwrap(StubURLProtocol.capturedRequests.first)
+            XCTAssertEqual(request.url?.absoluteString, "https://llm.example.com/api/v1/chat/completions")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer server-key")
+        }
+    }
+
     func test_agent_probe_offers_one_fake_tool() async throws {
         let probe = httpProbe { _ in (200, [:], Self.okBody) }
         let outcome = await probe.probe(route(.openRouter, feature: .agent), use: .chatWithTools, catalog: nil)

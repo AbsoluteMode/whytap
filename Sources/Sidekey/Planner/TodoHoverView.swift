@@ -18,8 +18,95 @@ final class TodoHoverModel: ObservableObject {
             publishActivity()
         }
     }
+    enum ProjectFilter: Hashable {
+        case all, unassigned, named(String)
+
+        var name: String? { if case .named(let name) = self { name } else { nil } }
+        var label: String {
+            switch self {
+            case .all: "All projects"
+            case .unassigned: "No project"
+            case .named(let name): name
+            }
+        }
+    }
+
+    enum ProjectPicker: Hashable { case filter, move(UUID) }
+    @Published private(set) var filter: ProjectFilter = .all
+    @Published private(set) var statusFilter: TodoCompactStatus?
+    var filtersActive: Bool { filter != .all || (!showingHistory && statusFilter != nil) }
+    var filterDescription: String {
+        if showingHistory { return filter.label }
+        return filter.label + " · " + (statusFilter?.title ?? "All statuses")
+    }
+
+    /// Menu actions never assign projects, even if a different picker took over.
+    func applyFilters(project: ProjectFilter, status: TodoCompactStatus?) {
+        guard picker == nil else { return }
+        resetCompletion()
+        TodoHoverPreviewState.shared.anchor = nil
+        preferredGroup = nil
+        scrollID = nil
+        if project != filter { opened = nil }
+        filter = project
+        statusFilter = status
+    }
+
+    @Published private(set) var picker: ProjectPicker?
+    @Published var projectDraft = "" {
+        didSet {
+            guard projectDraft != oldValue else { return }
+            validationMessage = nil
+            publishActivity()
+        }
+    }
+
+    func showProjects(_ mode: ProjectPicker?) {
+        resetCompletion()
+        TodoHoverPreviewState.shared.anchor = nil
+        validationMessage = nil
+        projectDraft = ""
+        picker = mode
+    }
+
+    func chooseProject(_ selection: ProjectFilter) {
+        do {
+            if case .move(let taskID) = picker {
+                try store.editTasks { nodes in
+                    let name = try selection.name.map { try TodoTree.projectName($0, in: store.projects) }
+                    try TodoTree.update(taskID, project: .set(name), in: &nodes, now: Date())
+                }
+                if filter != .all && selection != filter { opened = nil }
+                showProjects(nil)
+            } else {
+                showProjects(nil)
+                applyFilters(project: selection, status: statusFilter)
+            }
+        } catch let error as PlannerTodoFile.Failure {
+            validationMessage = error.message
+        } catch {
+            validationMessage = "Couldn’t move the task."
+        }
+    }
+
+    func createProject() {
+        if case .move = picker {
+            chooseProject(.named(projectDraft))
+            return
+        }
+        do {
+            let name = try store.createProject(projectDraft)
+            showingHistory = false
+            chooseProject(.named(name))
+        } catch let error as PlannerTodoFile.Failure {
+            validationMessage = error.message
+        } catch {
+            validationMessage = "Couldn’t create the project."
+        }
+    }
+
     @Published var showingHistory = false {
-        didSet { if showingHistory { resetCompletion() } }
+        didSet { if showingHistory { preferredGroup = nil; resetCompletion() } }
     }
     @Published private(set) var completedThisOpening: Set<UUID> = []
     @Published private(set) var striking: Set<UUID> = []
@@ -39,6 +126,17 @@ final class TodoHoverModel: ObservableObject {
     @Published private(set) var detached = false
     private var resumeOpening = false
     var scrollID: UUID?
+    @Published private(set) var preferredGroup: TodoCompactStatus?
+
+    /// Scope the ordering to this presentation. Persisted task order and
+    /// status never change, and children travel with their original parent.
+    func prioritize(_ group: TodoCompactStatus?) {
+        // A counter requests the whole project with one group first. The
+        // chevron simply restores the previous filtered list.
+        if group != nil { statusFilter = nil }
+        preferredGroup = group
+        scrollID = rows.first?.id
+    }
 
     func detach() {
         guard visible else { return }
@@ -49,6 +147,7 @@ final class TodoHoverModel: ObservableObject {
     func returnToIsland() {
         guard detached else { return }
         resetCompletion()
+        preferredGroup = nil
         detached = false
         resumeOpening = true
         visible = false
@@ -72,6 +171,8 @@ final class TodoHoverModel: ObservableObject {
             publishActivity()
             return
         }
+        if let name = filter.name, !store.projects.contains(name) { filter = .all }
+        if projectDraft.isEmpty { picker = nil }
         scrollID = nil
         completedThisOpening = []
         showingHistory = false
@@ -100,8 +201,14 @@ final class TodoHoverModel: ObservableObject {
         rows(holding: striking.union(exiting))
     }
 
-    private func rows(holding: Set<UUID>) -> [TodoHoverRowModel] {
-        let tasks = store.archive.tasks
+    /// Status filtering belongs to the expanded list. Keep the widget and
+    /// its notifications scoped to the project, even as a task changes group.
+    var compactSnapshot: TodoCompactSnapshot {
+        TodoCompactSnapshot(rows: rows(holding: [], allStatuses: true))
+    }
+
+    private func rows(holding: Set<UUID>, allStatuses: Bool = false) -> [TodoHoverRowModel] {
+        let tasks = filter == .all ? store.archive.tasks : store.archive.tasks.filter { $0.project == filter.name }
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if showingHistory {
             return tasks.filter(\.completed).sorted {
@@ -109,7 +216,13 @@ final class TodoHoverModel: ObservableObject {
                 ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
             }.map { TodoHoverRowModel(task: $0, depth: 0, childCount: 0, parentTitle: $0.parentID.flatMap { byID[$0]?.title }) }
         }
-        let shown: (TodoNode) -> Bool = { !$0.completed || self.completedThisOpening.contains($0.id) }
+        let group = allStatuses ? nil : statusFilter
+        let shown: (TodoNode) -> Bool = { node in
+            guard !node.completed || self.completedThisOpening.contains(node.id) else { return false }
+            // Match the root, retaining its whole subtree in the original order.
+            guard let group, node.parentID == nil else { return true }
+            return TodoCompactStatus.classify(node.status) == group
+        }
         let nodes = tasks.map(\.node)
         let unfolded = opened.map { Set(TodoTree.descendants(of: $0, in: nodes) + [$0]) } ?? []
         var counts: [UUID: Int] = [:]
@@ -117,8 +230,14 @@ final class TodoHoverModel: ObservableObject {
             if let parent = node.parentID { counts[parent, default: 0] += 1 }
         }
         let sortedAsDone: (TodoNode) -> Bool = { $0.completed && !holding.contains($0.id) }
-        return TodoTree.ordered(nodes, include: shown, descend: { unfolded.contains($0.id) },
-                                before: { sortedAsDone($0) != sortedAsDone($1) ? !sortedAsDone($0) : nil }).compactMap { entry in
+        let first = preferredGroup.map { group in
+            Set(nodes.lazy.filter { $0.parentID == nil && TodoCompactStatus.classify($0.status) == group }.map(\.id))
+        } ?? []
+        return TodoTree.ordered(nodes, include: shown, descend: { unfolded.contains($0.id) }, before: { lhs, rhs in
+            if sortedAsDone(lhs) != sortedAsDone(rhs) { return !sortedAsDone(lhs) }
+            if !sortedAsDone(lhs), first.contains(lhs.id) != first.contains(rhs.id) { return first.contains(lhs.id) }
+            return nil
+        }).compactMap { entry in
             byID[entry.node.id].map {
                 TodoHoverRowModel(task: $0, depth: entry.depth,
                                   childCount: counts[entry.node.id, default: 0], parentTitle: nil)
@@ -192,7 +311,7 @@ final class TodoHoverModel: ObservableObject {
     func submit() -> Bool {
         let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return false }
-        let task = PlannerTask(title: title)
+        let task = PlannerTask(title: title, project: filter.name)
         validationMessage = PlannerStore.validationMessage(for: task)
         guard validationMessage == nil, store.saveTask(task) else { return false }
         draft = ""
@@ -265,6 +384,7 @@ final class TodoHoverModel: ObservableObject {
 
     private func publishActivity() {
         let typing = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !projectDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !(editor?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         activityChanged(visible || typing)
     }
@@ -291,6 +411,7 @@ struct TodoHoverRowModel: Identifiable, Equatable {
 
 struct TodoHoverView: View {
     static let contentHeight: CGFloat = 290
+    @Environment(\.islandEdgeStyle) private var edge
     @ObservedObject var model: TodoHoverModel
     @ObservedObject private var store: PlannerStore
     let onBack: () -> Void
@@ -303,10 +424,11 @@ struct TodoHoverView: View {
     @Environment(\.islandHoverNavigation) private var navigation
     @State private var panelWidth: CGFloat = 310
     @State private var listHeight: CGFloat = 0
-    @State private var titleHovered = false
     @State private var titlePressed = false
     @FocusState private var titleFocused: Bool
     @FocusState private var closeFocused: Bool
+    @FocusState private var collapseFocused: Bool
+    @State private var showsTaskInput = true
 
     init(model: TodoHoverModel, controller: TodoFloatingController? = nil, floating: TodoFloatingController? = nil, onBack: @escaping () -> Void) {
         self.model = model
@@ -317,6 +439,23 @@ struct TodoHoverView: View {
     }
 
     @FocusState private var historyFocused: Bool
+    @FocusState private var projectsFocused: Bool
+
+    @ViewBuilder private var projectsButton: some View {
+        if model.picker != nil {
+            Button { model.showProjects(nil) } label: {
+                Text("Cancel")
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 6).frame(height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(TodoHeaderButtonStyle(focused: projectsFocused))
+            .focused($projectsFocused)
+            .accessibilityLabel("Cancel project selection")
+        } else {
+            TodoFilterButton(model: model)
+        }
+    }
 
     private func lift(from frame: CGRect, moving: Bool) -> TodoFloatingController? {
         if let floating { return floating }
@@ -326,34 +465,34 @@ struct TodoHoverView: View {
     }
 
     @ViewBuilder private var dragTitle: some View {
-        let title = model.showingHistory ? "History" : "To-do"
+        let title = model.showingHistory ? "History" : HoverToolRegistry.info(for: .tasks).title
         let label = Text(title).font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, 8)
+            .padding(.horizontal, edge ? 4 : 8)
             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
         if let drag = floating?.panel?.drag ?? (controller == nil ? nil : navigation?.bridge.todoDrag) {
             let detach = {
                 if let frame = drag.marker?.sourceFrame { _ = lift(from: frame, moving: false) }
             }
             label
-                .background(RoundedRectangle(cornerRadius: 6)
-                    .fill(.white.opacity(titlePressed ? 0.19 : titleHovered ? 0.11 : 0)))
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(.white.opacity(titleFocused ? 0.9 : 0), lineWidth: 1.5))
+                .opacity(titlePressed ? 0.72 : 1)
+                .overlay(alignment: .bottomLeading) {
+                    if titleFocused { Capsule().fill(.white.opacity(0.9)).frame(height: 1.5) }
+                }
                 .background(TodoTitleRegion(drag: drag, width: panelWidth, lift: {
                     guard let frame = drag.marker?.sourceFrame else { return nil }
                     return lift(from: frame, moving: true)
                 }, press: { titlePressed = $0 }))
                 .contentShape(Rectangle())
-                .onHover { titleHovered = $0 }
                 .focusable(floating == nil)
+                .focusEffectDisabled()
                 .focused($titleFocused)
                 .onKeyPress(keys: [.return, .space]) { _ in detach(); return .handled }
                 .accessibilityLabel(title)
                 .accessibilityHint(floating == nil ? "Drag to keep above windows" : "Drag to move")
-                .accessibilityAction(named: Text(floating == nil ? "Detach To-do" : "Return To-do to the island")) {
+                .accessibilityAction(named: Text(floating == nil ? "Detach Tasks" : "Return Tasks to the island")) {
                     if floating == nil { detach() } else { onBack() }
                 }
-                .help(floating == nil ? "Drag to keep To-do above windows" : "Drag to move To-do")
+                .help(floating == nil ? "Drag to keep Tasks above windows" : "Drag to move Tasks")
         } else {
             label
         }
@@ -361,62 +500,94 @@ struct TodoHoverView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
+            HStack(spacing: floating == nil ? 8 : 4) {
                 if floating != nil {
                     Button(action: onBack) {
                         Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
-                            .frame(width: 32, height: 24).contentShape(Rectangle())
+                            .frame(width: 24, height: 24).contentShape(Rectangle())
                     }
-                    .buttonStyle(TodoHeaderButtonStyle(focused: closeFocused))
+                    .buttonStyle(TodoHeaderButtonStyle(focused: closeFocused, windowControl: true))
                     .focused($closeFocused)
-                    .accessibilityLabel("Return To-do to the island")
+                    .accessibilityLabel("Return Tasks to the island")
                     .accessibilityIdentifier("todo.return")
-                    .help("Return To-do to the island")
+                    .help("Return Tasks to the island")
                 } else {
                     IslandHoverBackButton(destination: "todo", action: onBack)
+                        .todoDragPart(.button)
+                }
+                if let floating, showsTaskInput, !model.showingHistory {
+                    Button(action: floating.collapse) {
+                        Image(systemName: "minus").font(.system(size: 11, weight: .semibold))
+                            .frame(width: 24, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(TodoHeaderButtonStyle(focused: collapseFocused, windowControl: true))
+                    .focused($collapseFocused)
+                    .onKeyPress(.return) { floating.collapse(); return .handled }
+                    .accessibilityLabel("Collapse Tasks")
+                    .accessibilityIdentifier("tasks.collapse")
+                    .help("Collapse Tasks")
                 }
                 dragTitle
+                projectsButton
                 Button {
+                    if model.picker != nil { model.showProjects(nil) }
                     model.showingHistory.toggle()
-                    inputFocused = !model.showingHistory && model.editor == nil
-                    editorFocused = !model.showingHistory && model.editor != nil
+                    inputFocused = floating == nil && !model.showingHistory && model.editor == nil
+                    editorFocused = floating == nil && !model.showingHistory && model.editor != nil
                 } label: {
-                    Label(model.showingHistory ? "To-do" : "History",
+                    Label(model.showingHistory ? HoverToolRegistry.info(for: .tasks).title : "History",
                           systemImage: model.showingHistory ? "checklist" : "clock.arrow.circlepath")
                         .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 8).frame(height: 26)
+                        .padding(.horizontal, floating == nil ? 8 : 4).frame(height: 26)
                         .contentShape(Rectangle())
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(TodoHeaderButtonStyle(focused: historyFocused))
                 .focused($historyFocused)
                 .accessibilityLabel(model.showingHistory ? "Show active tasks" : "Show completed task history")
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white.opacity(0.96))
+            .todoDragPart(.header)
 
+            if model.picker != nil && !model.showingHistory {
+                TodoNewProjectField(model: model).disabled(!store.canWrite)
+            } else
             if !model.showingHistory {
-                TextField("Add a task, press Enter", text: $model.draft)
+                TextField(edge ? "Type a task and press Return" : "Add a task, press Enter", text: $model.draft)
                     .switchLayoutOnTyping()
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10).frame(height: 32)
-                    .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(.white.opacity(inputFocused ? 0.7 : 0.18), lineWidth: 1))
+                    .modifier(IslandFieldSurface(radius: 10))
                     .focused($inputFocused)
-                    .onSubmit { if model.submit() { inputFocused = true } }
+                    .onSubmit {
+                        guard model.submit() else { return }
+                        inputFocused = floating == nil
+                        floating?.panel?.endTextEntry()
+                    }
+                    .onKeyPress(.escape) {
+                        guard let floating else { return .ignored }
+                        inputFocused = false
+                        floating.panel?.endTextEntry()
+                        return .handled
+                    }
                     .disabled(!store.canWrite)
                     .accessibilityLabel("New task. Press Return to add")
+                    .onAppear { showsTaskInput = true }
+                    .onDisappear { showsTaskInput = false }
             }
 
-            if let message = (model.showingHistory ? nil : model.validationMessage) ?? store.errorMessage {
+            if let message = (model.showingHistory && model.picker == nil ? nil : model.validationMessage) ?? store.errorMessage {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(message).font(.system(size: 11)).foregroundStyle(.white)
                     if !store.canWrite { Button("Retry") { store.reload() } }
                 }
+                .fixedSize(horizontal: false, vertical: floating != nil)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.red.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+                .todoDragPart(.message)
                 .accessibilityElement(children: .contain)
             }
 
@@ -424,22 +595,46 @@ struct TodoHoverView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         let rows = model.rows
-                        if rows.isEmpty {
-                            Text(model.showingHistory ? "No completed tasks" : "No tasks yet")
+                        if let picker = model.picker {
+                            if model.showingHistory {
+                                TodoNewProjectField(model: model).disabled(!store.canWrite).padding(.bottom, 8)
+                            }
+                            TodoProjectChoices(model: model, picker: picker, projects: store.projects)
+                        } else if rows.isEmpty {
+                            Text(model.filtersActive ? "No matching tasks" : (model.showingHistory ? "No completed tasks" : "No tasks yet"))
                                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.76))
-                                .frame(maxWidth: .infinity).padding(.vertical, 28)
+                                .frame(maxWidth: .infinity).padding(.vertical, edge ? 13 : 28)
+                                .todoDragPart(.empty)
                         } else {
+                            // A single open root owns the visible steps. Keep their row IDs for
+                            // completion, scrolling and inline editing, then show its actions once.
+                            let opened = model.showingHistory ? nil : rows.first { $0.id == model.opened }?.task
+                            let actionsAfter = opened.map { root in rows.last { $0.depth > 0 }?.id ?? root.id }
                             ForEach(rows) { row in
-                                VStack(spacing: 3) {
+                                let separated = row.depth == 0 && row.id != rows.first?.id
+                                VStack(spacing: 0) {
                                     TodoHoverRow(row: row, showingHistory: model.showingHistory, model: model,
                                                  editorFocused: $editorFocused)
                                         .disabled(!store.canWrite)
                                     if !model.showingHistory, model.editor?.kind == .subtask(parent: row.id) {
-                                        TodoInlineField(placeholder: "Subtask, press Enter", depth: row.depth + 1,
+                                        TodoInlineField(placeholder: edge ? "Subtask, then Return" : "Subtask, press Enter", depth: row.depth + 1,
                                                         model: model, focused: $editorFocused)
                                     }
+                                    if let opened, row.id == actionsAfter {
+                                        TodoTaskActions(task: opened, model: model, editorFocused: $editorFocused)
+                                            .disabled(!store.canWrite)
+                                    }
                                 }
-                                .padding(.bottom, row.id == rows.last?.id ? 0 : 3)
+                                .todoDragPart(.row)
+                                // Keep the gap draggable without covering task controls.
+                                .padding(.top, separated ? 3 : 0)
+                                .overlay(alignment: .top) {
+                                    if separated {
+                                        Rectangle().fill(.white.opacity(0.135)).frame(height: 0.5)
+                                            .padding(.top, 1).padding(.leading, 27)
+                                            .allowsHitTesting(false).accessibilityHidden(true)
+                                    }
+                                }
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(height: model.exiting.contains(row.id) ? 0 : nil, alignment: .top)
                                 .offset(y: model.exiting.contains(row.id) ? listHeight + 40 : 0)
@@ -449,50 +644,121 @@ struct TodoHoverView: View {
                             }
                         }
                     }
+                    .background {
+                        if floating != nil {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: TodoPanelMeasurement.self,
+                                                       value: .init(rows: proxy.size.height))
+                            }
+                            .allowsHitTesting(false)
+                        }
+                    }
                     .scrollTargetLayout()
+                    .todoDragPart(.contents)
+                    .edgeContentHeight(.tasks, adding: model.showingHistory ? 58 : 98)
                 }
                 .scrollPosition(id: Binding(get: { model.scrollID }, set: {
                     if model.detached == (floating != nil) { model.scrollID = $0 }
                 }), anchor: .top)
                 .scrollIndicators(.visible)
+                .background {
+                    if floating != nil {
+                        GeometryReader { proxy in
+                            let top = proxy.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)).minY
+                            Color.clear.preference(key: TodoPanelMeasurement.self,
+                                                   value: .init(controls: top + 12))
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .todoDragPart(.viewport)
                 .id(model.showingHistory)
+                .id(model.filter)
+                .id(model.statusFilter)
+                .id(model.picker)
                 .onChange(of: model.lastAddedID) { _, id in
                     if let id, !model.showingHistory { scroll.scrollTo(id, anchor: .bottom) }
                 }
             }
         }
         .padding(12)
-        .frame(height: floating == nil ? Self.contentHeight : nil)
+        .frame(height: floating == nil && !edge ? Self.contentHeight : nil)
+        .transformPreference(EdgeContentHeight.self) { size in
+            if model.validationMessage != nil || store.errorMessage != nil { size = nil }
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { panelWidth = $0 }
         .task {
             guard floating == nil else { return }
             await Task.yield()
-            guard !Task.isCancelled, !model.detached, !model.showingHistory else { return }
+            guard !Task.isCancelled, !model.detached, !model.showingHistory, model.picker == nil else { return }
             if model.editor != nil { editorFocused = true } else { inputFocused = true }
         }
+        .onChange(of: model.picker) { _, picker in
+            if let floating {
+                if picker == .filter { floating.panel?.beginTextEntry() }
+                else if picker == nil { floating.panel?.endTextEntry() }
+            } else if picker == nil && !model.showingHistory {
+                if model.editor != nil { editorFocused = true } else { inputFocused = true }
+            }
+        }
         .onChange(of: model.editor?.kind) { _, kind in
-            if kind != nil { editorFocused = true }
+            if kind != nil {
+                floating?.panel?.beginTextEntry()
+                editorFocused = true
+            } else {
+                floating?.panel?.endTextEntry()
+            }
         }
         .onChange(of: reduceMotion) { _, reduced in
             if reduced { model.resetCompletion() }
         }
         .transaction { if reduceMotion { $0.disablesAnimations = true } }
+        .todoDragBackground(floating?.panel?.drag ?? (controller == nil ? nil : navigation?.bridge.todoDrag))
     }
 }
 
-private struct TodoHeaderButtonStyle: ButtonStyle {
+struct TodoHeaderButtonStyle: ButtonStyle {
     let focused: Bool
+    var windowControl = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
+        let active = enabled && hovered
+        let pressed = enabled && configuration.isPressed
+        let opacity = pressed ? 0.54 : (active || focused ? 1.0 : 0.82)
         configuration.label
-            .background(IslandHoverBackSurface(hovered: hovered, pressed: configuration.isPressed,
+            .scaleEffect(!windowControl || reduceMotion ? 1 : pressed ? 0.86 : active ? 1.16 : 1)
+            .opacity(windowControl ? opacity : 1)
+            .shadow(color: .white.opacity(windowControl && active && !pressed ? 0.48 : 0), radius: 3)
+            .animation(reduceMotion || !windowControl ? nil : .easeOut(duration: 0.14), value: active)
+            .animation(reduceMotion || !windowControl ? nil : .easeOut(duration: 0.07), value: pressed)
+            .contentShape(Rectangle())
+            .background(TodoHeaderButtonChrome(windowControl: windowControl,
+                                              hovered: active, pressed: pressed,
                                               focused: focused, enabled: enabled))
+            .todoDragPart(.button)
             .opacity(enabled ? 1 : 0.42)
             .onHover { hovered = enabled && $0 }
+    }
+}
+
+private struct TodoHeaderButtonChrome: View {
+    let windowControl: Bool
+    let hovered: Bool
+    let pressed: Bool
+    let focused: Bool
+    let enabled: Bool
+
+    var body: some View {
+        if windowControl {
+            RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(focused ? 0.84 : 0))
+        } else {
+            IslandHoverBackSurface(hovered: hovered, pressed: pressed, focused: focused, enabled: enabled)
+        }
     }
 }
 
@@ -500,6 +766,13 @@ private struct TodoHeaderButtonStyle: ButtonStyle {
 private let todoIndent: CGFloat = 14
 
 private struct TodoHoverRow: View {
+    @Environment(\.islandEdgeStyle) private var edge
+    @FocusState private var addFocused: Bool
+    @FocusState private var titleFocused: Bool
+    @State private var hoveringTitle = false
+    @State private var hoveringCheck = false
+    @FocusState private var checkFocused: Bool
+    @Environment(\.isEnabled) private var enabled
     let row: TodoHoverRowModel
     let showingHistory: Bool
     @ObservedObject var model: TodoHoverModel
@@ -520,83 +793,85 @@ private struct TodoHoverRow: View {
         guard row.childCount > 0, row.depth == 0, !isOpen, !showingHistory else { return nil }
         return row.childCount == 1 ? "1 step" : "\(row.childCount) steps"
     }
-    /// What the task waits for, then its steps.
-    private var statusLine: String? {
-        let parts = [task.status, stepsLabel].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    private var preview: TodoTaskPreview {
+        TodoTaskPreview(task: task, status: task.status ?? stepsLabel, parent: row.parentTitle)
+    }
+
+    private var tooltip: Text {
+        let show = model.detached && !isOpen && model.editor == nil && preview.isUseful(textWidth: textWidth)
+        return Text(verbatim: show ? preview.text : "")
     }
 
     private func reportPreview() {
         let show = !model.detached && hovering && model.editor == nil && !isOpen
-            && TodoHoverPreviewPolicy.needsPreview(title: task.title, status: task.status, textWidth: textWidth)
-        TodoHoverPreviewState.shared.set(task.id, show ? rowFrame : nil)
+            && preview.isUseful(textWidth: textWidth)
+        TodoHoverPreviewState.shared.schedule(task.id, show ? rowFrame : nil)
     }
+    private func activateTitle() {
+        // A top-level task opens its details. Its circle completes it.
+        if row.depth == 0, !showingHistory { model.toggleOpened(task.id) } else { toggle() }
+    }
+
     private var editingStatus: Bool { model.editor?.kind == .status(task.id) }
     private var editingTitle: Bool { model.editor?.kind == .title(task.id) }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 4) {
+        let root = row.depth == 0
+        let status = task.status.map(TodoCompactStatus.rowText)
+        let review = preview.reviewCaption
+        let awaitsReview = review != nil && !task.completed
+        let caption = review ?? (root && !showingHistory ? status?.label ?? stepsLabel : task.status)
+        let inset: CGFloat = root ? (caption == nil ? 6 : 8) : 2
+        HStack(alignment: .top, spacing: root ? 9 : 6) {
             Button(action: toggle) {
                 Image(systemName: task.completed ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.white.opacity(task.completed ? 0.76 : 0.9))
-                    .frame(height: 18)
+                    .font(.system(size: root ? 14 : 11.5))
+                    .frame(width: root ? 16 : 13, height: root ? 18 : 16)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(task.completed ? "Reopen \(task.title)" : "Complete \(task.title)")
+            .buttonStyle(TodoCheckStyle(completed: task.completed, hovered: hoveringCheck, focused: checkFocused))
+            .focused($checkFocused)
+            .focusEffectDisabled()
+            .onHover { hoveringCheck = enabled && $0 }
+            .onDisappear { hoveringCheck = false }
+            .accessibilityLabel(awaitsReview ? "Подтвердить готовность задачи «\(task.title)»"
+                                : task.completed ? "Reopen \(task.title)" : "Complete \(task.title)")
             .accessibilityHint(row.childCount > 0 && !task.completed ? "Also completes its subtasks" : "")
 
-            VStack(alignment: .leading, spacing: 3) {
-                // Where it came from and who from, above the task itself.
-                if let source = task.details?.source {
-                    HStack(spacing: 5) {
-                        TodoSourceIcon.taskMark(for: source)
-                        Text(task.details?.from ?? source)
-                            .font(.system(size: 10.5, weight: .medium)).lineLimit(1)
-                    }
-                    .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.74))
-                    .frame(height: 18)
-                    .help(source)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(task.details?.from.map { "From \($0), \(source)" } ?? "From \(source)")
-                }
+            VStack(alignment: .leading, spacing: 2) {
                 if editingTitle {
                     TodoInlineField(placeholder: "Task title", depth: 0, model: model, focused: editorFocused)
                 } else {
-                    HStack(spacing: 5) {
+                    Button(action: activateTitle) {
                         TodoCompletionTitle(title: task.title, completed: task.completed)
-                            .font(.system(size: 12, weight: row.childCount > 0 ? .medium : .regular))
-                            .lineLimit(isOpen ? nil : 2).truncationMode(.tail)
+                            .font(.system(size: root ? 13 : 11.5, weight: root ? .medium : .regular))
+                            .lineLimit(isOpen ? nil : caption == nil ? 2 : 1).truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
-                            .foregroundStyle(.white.opacity(task.completed ? 0.76 : 0.96))
+                            .frame(maxWidth: edge ? .infinity : nil, minHeight: root ? 18 : 16, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
-                    .frame(minHeight: 18)
-                    .contentShape(Rectangle())
-                    // A top-level task opens its details; its circle completes it.
-                    .onTapGesture {
-                        if row.depth == 0, !showingHistory { model.toggleOpened(task.id) } else { toggle() }
-                    }
-                    .help(task.title)
-                    .accessibilityAddTraits(.isButton)
+                    .buttonStyle(TodoTaskTitleStyle(completed: task.completed, hovered: hoveringTitle, focused: titleFocused))
+                    .focused($titleFocused)
+                    .focusEffectDisabled()
+                    .onHover { hoveringTitle = enabled && $0 }
+                    .onDisappear { hoveringTitle = false }
                     .accessibilityHint(row.depth == 0 && !showingHistory ? (isOpen ? "Hides details" : "Shows details") : "")
                 }
                 if editingStatus {
-                    TodoInlineField(placeholder: "Status, press Enter (empty clears)", depth: 0, model: model, focused: editorFocused)
-                } else if let status = statusLine {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        if task.status != nil {
-                            Image(systemName: "arrow.turn.down.right").font(.system(size: 8, weight: .semibold))
-                        }
-                        Text(status).font(.system(size: 10.5)).lineLimit(isOpen ? nil : 2).truncationMode(.tail)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.68))
-                    .help(status)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(task.status == nil ? status : "Status: \(status)")
+                    TodoInlineField(placeholder: edge ? "Status (leave blank to clear)" : "Status, press Enter (empty clears)", depth: 0, model: model, focused: editorFocused)
+                } else if let caption {
+                    Text(caption).font(.system(size: 11.5))
+                        .lineLimit(isOpen ? nil : awaitsReview ? 3 : 1).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(.white.opacity(task.completed ? 0.55 : awaitsReview ? 0.78 : 0.68))
+                        .accessibilityLabel(task.status == nil ? caption : "Status: \(caption)")
+                }
+                if task.dashID != nil {
+                    TodoDashControl(task: task, store: model.store)
                 }
                 if isOpen {
-                    TodoDetailsBlock(task: task, model: model, editorFocused: editorFocused)
+                    TodoDetailsBlock(task: task, instruction: editingStatus ? nil : status?.instruction,
+                                     instructionInCaption: awaitsReview)
                 }
                 if showingHistory {
                     Text([task.completedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Completion time unknown",
@@ -607,6 +882,7 @@ private struct TodoHoverRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            .help(tooltip)
 
             if !showingHistory, row.depth == 0 {
                 EmptyView()
@@ -618,25 +894,30 @@ private struct TodoHoverRow: View {
                         .frame(width: TodoHoverModel.actionSlotWidth, height: 18)
                         .background(.white.opacity(0.12), in: Circle())
                 }
-                .buttonStyle(.plain)
-                .disabled(eligibility != .allowed)
-                .opacity(hovering && model.editor == nil && eligibility != .completed ? (eligibility == .allowed ? 1 : 0.35) : 0)
-                .allowsHitTesting(hovering && eligibility == .allowed)
-                .help(eligibility == .tooDeep ? "To-do allows \(TodoTree.maxDepth) levels" : "Add subtask")
+                .modifier(EdgeButton(radius: 9, focus: $addFocused))
+                .disabled(eligibility != .allowed || (edge && model.editor != nil))
+                .opacity((hovering || (edge && addFocused)) && model.editor == nil && eligibility != .completed ? (eligibility == .allowed ? 1 : 0.35) : 0)
+                .allowsHitTesting(hovering && eligibility == .allowed && (!edge || model.editor == nil))
+                .help(eligibility == .tooDeep ? "Tasks supports \(TodoTree.maxDepth) levels" : "Add subtask")
                 .accessibilityHidden(eligibility == .completed)
                 .accessibilityLabel("Add subtask to \(task.title)")
             }
         }
-        .padding(.leading, CGFloat(row.depth) * todoIndent + 8)
-        .padding(.trailing, 8).padding(.vertical, 7)
-        .frame(minHeight: showingHistory ? 46 : 32)
-        .background(.white.opacity(isOpen ? 0.08 : (hovering ? 0.14 : 0.035)), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.leading, root ? 2 : 27 + CGFloat(row.depth - 1) * todoIndent)
+        .padding(.trailing, 2)
+        .padding(.top, inset)
+        .padding(.bottom, isOpen ? 4 : inset)
+        .frame(minHeight: root ? 32 : 0)
         .background {
             TodoMovingRowBackground(progress: task.completed && !model.striking.contains(task.id) ? 1 : 0)
         }
         .contentShape(Rectangle())
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)) } action: { rowFrame = $0 }
-        .onHover { hovering = $0; reportPreview() }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)) } action: {
+            rowFrame = $0
+            if hovering { reportPreview() }
+        }
+        .onHover { hovering = (!edge || enabled) && $0; reportPreview() }
+        .onChange(of: isOpen) { TodoHoverPreviewState.shared.set(task.id, nil) }
         .onChange(of: model.editor) { reportPreview() }
         .onDisappear { TodoHoverPreviewState.shared.set(task.id, nil) }
         .contextMenu {
@@ -650,14 +931,66 @@ private struct TodoHoverRow: View {
                 }
                 Button("Rename") { model.beginEditing(.title(task.id)); editorFocused.wrappedValue = true }
             }
+            Button(task.dashID == nil ? "Attach Dash…" : "Change Dash…") {
+                TodoDashControl.fromContextMenu(task: task, store: model.store)
+            }
+            if task.parentID == nil {
+                Button("Move to Project…") { model.showProjects(.move(task.id)) }
+            }
             Button(task.completed ? "Reopen" : "Complete", action: toggle)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)
-        .accessibilityValue(task.completed ? "Completed" : "Active")
+        .accessibilityValue(awaitsReview ? "Ожидает подтверждения" : task.completed ? "Completed" : "Active")
+        .accessibilityCustomContent(AccessibilityCustomContentKey("Task details"),
+                                    preview.attribution.map { Text(verbatim: $0) })
         .accessibilityCustomContent("Completed at", task.completedAt.map {
             $0.formatted(date: .complete, time: .shortened)
         } ?? (task.completed ? "Unknown" : "Not completed"))
+    }
+}
+
+/// Keep the hit target fixed. Only the circle responds to the pointer.
+struct TodoCheckStyle: ButtonStyle {
+    let completed: Bool
+    let hovered: Bool
+    let focused: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.islandHoverNativePressed) private var pressed
+
+    func makeBody(configuration: Configuration) -> some View {
+        let active = enabled && (hovered || focused)
+        let down = enabled && (configuration.isPressed || pressed)
+        configuration.label
+            .foregroundStyle(.white.opacity(active ? 1 : completed ? 0.65 : 0.82))
+            .background {
+                if active { Circle().fill(.white.opacity(down ? 0.34 : 0.15)).padding(2) }
+            }
+            .scaleEffect(down ? 0.9 : active ? 1.1 : 1)
+            .overlay {
+                if enabled && focused && !hovered {
+                    Circle().stroke(.white.opacity(0.9), lineWidth: 1).padding(-2)
+                }
+            }
+            .opacity(enabled ? 1 : 0.42)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Keep feedback on the glyphs so the title never looks like a text selection.
+struct TodoTaskTitleStyle: ButtonStyle {
+    let completed: Bool
+    let hovered: Bool
+    let focused: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.islandHoverNativePressed) private var pressed
+
+    func makeBody(configuration: Configuration) -> some View {
+        let active = enabled && (hovered || focused)
+        configuration.label
+            .foregroundStyle(.white.opacity(active ? 1 : completed ? 0.76 : 0.88))
+            .underline(enabled && focused && !hovered)
+            .opacity(!enabled ? 0.48 : (configuration.isPressed || pressed) ? 0.65 : 1)
     }
 }
 
@@ -676,8 +1009,7 @@ private struct TodoInlineField: View {
             .font(.system(size: 11.5))
             .foregroundStyle(.white)
             .padding(.horizontal, 8).frame(height: 26)
-            .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.55), lineWidth: 1))
+            .modifier(IslandFieldSurface(radius: 7))
             .focused(focused)
             .onSubmit { if model.commitEditor() { focused.wrappedValue = false } }
             .onExitCommand { model.editor = nil }
@@ -686,19 +1018,19 @@ private struct TodoInlineField: View {
     }
 }
 
-/// What opens under a top-level task: the gist, the short history, the way to
-/// the original and a way to add a step. Its subtasks follow as rows.
+/// Keep the acceptance instruction directly below its status, ahead of attribution.
 private struct TodoDetailsBlock: View {
     let task: PlannerTask
-    @ObservedObject var model: TodoHoverModel
-    var editorFocused: FocusState<Bool>.Binding
+    let instruction: String?
+    let instructionInCaption: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            if let summary = task.details?.summary {
-                Text(summary)
-                    .font(.system(size: 11.5)).lineSpacing(2)
-                    .foregroundStyle(.white.opacity(0.82))
+        VStack(alignment: .leading, spacing: 6) {
+            if !instructionInCaption, let instruction { paragraph(instruction) }
+            if let summary = task.details?.summary, summary != instruction { paragraph(summary) }
+            if let attribution = TodoTaskPreview.attribution(for: task) {
+                Text(attribution).font(.system(size: 10.5))
+                    .foregroundStyle(.white.opacity(0.68))
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let log = task.details?.log, !log.isEmpty {
@@ -710,40 +1042,71 @@ private struct TodoDetailsBlock: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("History")
             }
-            HStack(spacing: 6) {
-                if let link = PlannerTodoFile.safeMeetingURL(task.details?.link) {
-                    Button { NSWorkspace.shared.open(link) } label: {
-                        Label(task.details?.source.map { "Open in \($0)" } ?? "Open", systemImage: "arrow.up.right")
-                    }
-                    .help(link.absoluteString)
-                }
-                if !task.completed || model.striking.contains(task.id) {
-                    Button {
-                        model.beginEditing(.subtask(parent: task.id)); editorFocused.wrappedValue = true
-                    } label: { Label("Add a step", systemImage: "plus") }
-                    .disabled(task.completed)
-                    .opacity(task.completed ? 0 : 1)
-                }
-            }
-            .buttonStyle(TodoDetailsButtonStyle())
         }
-        .padding(.top, 5).padding(.bottom, 2)
+        .padding(.top, 3)
+    }
+
+    private func paragraph(_ text: String) -> some View {
+        Text(text).font(.system(size: 12)).lineSpacing(1.7)
+            .foregroundStyle(.white.opacity(0.8))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct TodoTaskActions: View {
+    let task: PlannerTask
+    @ObservedObject var model: TodoHoverModel
+    var editorFocused: FocusState<Bool>.Binding
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { actions }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 3) { actions }
+        }
+        .buttonStyle(TodoDetailsButtonStyle())
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 27).padding(.top, 4).padding(.bottom, 7)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if (!task.completed || model.striking.contains(task.id)) && model.editor?.kind != .subtask(parent: task.id) {
+            Button("Add a step") {
+                model.beginEditing(.subtask(parent: task.id))
+                editorFocused.wrappedValue = true
+            }
+            .disabled(task.completed)
+            .opacity(task.completed ? 0 : 1)
+        }
+        Button("Move to project") { model.showProjects(.move(task.id)) }
+        if task.dashID == nil {
+            TodoDashControl(task: task, store: model.store)
+        }
+        if let link = PlannerTodoFile.safeMeetingURL(task.details?.link) {
+            Button(task.details?.source.map { "Open in \($0)" } ?? "Open") { NSWorkspace.shared.open(link) }
+                .help(link.absoluteString)
+        }
     }
 }
 
 private struct TodoDetailsButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @State private var hovering = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.system(size: 11.5, weight: .medium))
             .lineLimit(1)
-            .padding(.horizontal, 8).frame(height: 22)
-            .foregroundStyle(.white.opacity(0.92))
-            .background(.white.opacity(configuration.isPressed ? 0.2 : 0.09), in: Capsule())
-            .contentShape(Capsule())
+            .frame(height: 22)
+            .foregroundStyle(.white.opacity(0.88))
+            .underline(enabled && (focused || hovering))
+            .opacity(!enabled ? 0.42 : configuration.isPressed ? 0.65 : 1)
+            .contentShape(Rectangle())
+            .onHover { hovering = enabled && $0 }
     }
 }
 
-/// One line of a task's history on a thin vertical line.
+/// One entry in the history of the open task.
 private struct TodoLogRow: View {
     let entry: TodoLogEntry
     let last: Bool
@@ -752,32 +1115,18 @@ private struct TodoLogRow: View {
         let time = Calendar.current.isDateInToday(entry.at)
             ? entry.at.formatted(date: .omitted, time: .shortened)
             : entry.at.formatted(date: .abbreviated, time: .shortened)
-        return [entry.from ?? entry.source, time].compactMap { $0 }.joined(separator: " · ")
+        return [TodoTaskPreview.source(entry.source, from: entry.from), time].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 7) {
-            VStack(spacing: 2) {
-                Group {
-                    if let source = entry.source {
-                        TodoSourceIcon(source: source, size: 12)
-                    } else {
-                        Circle().fill(.white.opacity(0.4)).frame(width: 5, height: 5)
-                    }
-                }
-                .frame(width: 12, height: 14)
-                if !last { Rectangle().fill(.white.opacity(0.14)).frame(width: 1).frame(maxHeight: .infinity) }
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(entry.text).font(.system(size: 11)).lineSpacing(1.5)
-                    .foregroundStyle(.white.opacity(0.86))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(caption).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.52))
-            }
-            .padding(.bottom, last ? 0 : 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(entry.text).font(.system(size: 11)).lineSpacing(1.5)
+                .foregroundStyle(.white.opacity(0.86))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(caption).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.64))
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, last ? 0 : 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -787,26 +1136,6 @@ private struct TodoLogRow: View {
 struct TodoSourceIcon: View {
     let source: String
     var size: CGFloat = 12
-
-    @ViewBuilder
-    static func taskMark(for source: String) -> some View {
-        let size: CGFloat = 13
-        if source == MeetingTaskTodo.source {
-            Group {
-                if let logo = CalendarSourceLogo.image(for: .whytap) {
-                    Image(nsImage: logo).resizable().interpolation(.high)
-                        .clipShape(RoundedRectangle(cornerRadius: size * 0.30, style: .continuous))
-                } else {
-                    Circle().strokeBorder(lineWidth: 1)
-                        .frame(width: 9, height: 9)
-                }
-            }
-            .frame(width: size, height: size, alignment: .trailing)
-            .accessibilityHidden(true)
-        } else {
-            Self(source: source, size: size)
-        }
-    }
 
     var body: some View {
         NotificationSourceIcon(glyph: NotifyLogoStore.resolve(logo: Self.logoName(source), source: source),

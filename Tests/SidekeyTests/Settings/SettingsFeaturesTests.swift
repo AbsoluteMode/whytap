@@ -36,7 +36,7 @@ final class SettingsFeaturesTests: XCTestCase {
         let snapshot = try await fixture(.usual).snapshot
         XCTAssertEqual(FeatureCatalog.status(for: .drop, snapshot: snapshot), .ready(note: nil))
         XCTAssertEqual(FeatureCatalog.status(for: .agent, snapshot: snapshot).word, "Needs setup")
-        XCTAssertEqual(FeatureCatalog.status(for: .agent, snapshot: snapshot).reason, "No harness chosen")
+        XCTAssertEqual(FeatureCatalog.status(for: .agent, snapshot: snapshot).reason, "No Agent model selected")
         XCTAssertEqual(FeatureCatalog.status(for: .meetings, snapshot: snapshot), .off)
         XCTAssertEqual(FeatureCatalog.status(for: .googleSearch, snapshot: snapshot), .ready(note: nil))
         XCTAssertEqual(FeatureCatalog.status(for: .screenshots, snapshot: snapshot).word, "Not set up")
@@ -71,11 +71,11 @@ final class SettingsFeaturesTests: XCTestCase {
         XCTAssertEqual(SettingsWindowTab.features.title, "Features")
     }
 
-    func testOlderTabsKeepTheirIdentifiersAndStayInTheSidebar() {
+    func testOlderTabsKeepTheirIdentifiersWithoutExtraDestinations() {
         XCTAssertEqual(SettingsWindowTab.allCases.map(\.rawValue),
                        ["features", "apiAndModels", "hotkeys", "permissions", "notes", "agentMode", "toolbox",
                         "notifications", "integrations", "backup", "other"])
-        XCTAssertEqual(SettingsWindowTab.availableCases.count, 9)
+        XCTAssertEqual(SettingsWindowTab.availableCases.count, 8)
     }
 
     func testFeaturesLinkOpensTheFeaturesTab() throws {
@@ -91,10 +91,9 @@ final class SettingsFeaturesTests: XCTestCase {
             XCTAssertEqual(selection.selectedTab, .features)
             XCTAssertEqual(selection.shownFeature, feature)
         }
-        // "Try Translate" on its screen opens the tool in Toolbox.
-        selection.focus(.translate)
-        XCTAssertEqual(selection.selectedTab, .toolbox)
-        XCTAssertEqual(selection.focusedTool, .translate)
+        selection.open(.hover)
+        XCTAssertEqual(selection.shownFeature, .hover)
+        XCTAssertNil(selection.backLink)
     }
 
     func testSidebarFeaturesRowReturnsToTheList() {

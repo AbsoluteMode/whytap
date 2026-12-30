@@ -18,12 +18,12 @@ sessions share one installed app is a separate team runbook,
 
 Native macOS client (Swift + SwiftUI + AppKit, SwiftPM). BYOK: the
 user's provider keys or their own OpenAI-compatible endpoints, plus optional
-dictation on this Mac (one downloaded speech model, no on-device LLM).
+dictation on this Mac (one active speech model, no on-device LLM).
 The open-source core is free under [Apache-2.0](../LICENSE) from 2.3.1.
 Earlier material retains its [original terms](licenses/Whytap-through-2.3.0.txt). See [NOTICE](../NOTICE).
 Two hotkeys: hold Space in an editable
-field -> voice -> paste; Right Command tap (text) / hold (voice) -> local
-Whytap Agent (direct API), Claude Code or Codex -> answer in the island. No account, no Whytap servers,
+field -> voice -> paste. Right Command tap (text) / hold (voice) ->
+Whytap Agent -> selected provider API -> answer in the island. No account, no Whytap servers,
 no telemetry. The project and product name is **Whytap**, reaffirmed by the user
 on 2026-10-21; use it in replies, current documentation and new features.
 The module and most internal
@@ -36,6 +36,14 @@ contracts. WHY: .project-docs/decisions/2026-10-19-whytap-name.md
 
 ## Architecture
 
+The Drop and Agent orb uses the existing 30 Hz audio meter. `VoiceOrbThreads`
+converts the gated dB scale back to relative amplitude. `VoiceOrbMotion`
+integrates the phase from recent level rises with a bounded step after a
+stall. Each view keeps its own history. Processing uses elapsed time alone.
+`Resources/VoiceOrb.metal` draws a SwiftUI shape on the existing transparent
+canvas. Google and builds without the shader keep the SwiftUI stroke stack.
+The live dictation feed retains its original energy scale.
+
 ```
 Voice flow (Drop / dictation):
   User -> hold Space in an editable field + speech -> CGEventTap
@@ -43,12 +51,22 @@ Voice flow (Drop / dictation):
         swallow + Backspace the leaked spaces; release = graceful finish:
         post-release tail until ~140ms of silence / max 450ms
         (StreamingFinishGate in StreamingAudioEngine) -> drain -> commit;
+        realtime Drop switches from 120 ms to 40 ms packet boundaries at
+        Stop. The sender can receive buffered speech during the silence
+        hold. Each callback supplies at most one tail packet. The gate
+        buffer goes out before hardware teardown, then the ordinary
+        final drain covers any later callback before endInput.
         Escape cancels capture, including during session setup. Start, release
-        and cancel run on the main queue in detector order.)
+        and cancel run on the main queue in detector order. During a hold,
+        SpaceHoldMonitor lets the registered History shortcut reach Carbon.
+        HistoryHotkeyRouting enables navigation only while History is key.
+        The panel yields the keyboard before Drop processes the take.)
        -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
-       -> DropTake.begin latches the mode and the feature route (dropFast or
-            dropSmart) when the take starts; Retry and recovery read the
-            latch, never the current preference
+       -> DropTake.begin fixes the speech feature (dropFast or dropSmart)
+            and route for the take, including recovery and Retry. It also
+            initializes outputMode. A manual switch before Stop updates
+            outputMode for the entire transcript without restarting speech.
+            WHY: docs/decisions/2026-12-23-drop-mode-during-recording.md
        -> StreamingAudioEngine reads the hardware input format for each tap
             and binds a 16 kHz mono converter to it. On a device change the
             same stream survives up to four restart attempts. Stopping or
@@ -117,27 +135,59 @@ Voice flow (Drop / dictation):
             button is in the card, with an animated progress bar and symbol
             that respect Reduce Motion; before the first whole percent it
             says Starting… instead of 0%) that downloads or removes
-            Parakeet TDT v3 (about 470 MB from Hugging Face, kept in
-            Application Support/Sidekey/OnDeviceSpeechModels, outside backups
-            and LegacyLocalModelCleanup). The downloaded model is the
-            account's credential (OnDeviceSpeechReadiness): without it the
-            route throws .missingKey, the row is Not set and nothing goes to a
-            provider. A finished download only offers the model for features
-            without a route; removing it un-sets its features. The factory
-            builds OnDeviceTranscriptionSession (no adapter, no socket): live
-            text re-decodes the last 14 s about every 0.8 s, the pasted text
-            is one pass over the whole take (the session's own copy of the
-            stream, not the engine's capped turn buffer); a take under 0.3 s
-            is silence. Live text counts only a changed ending as new, so a
-            scrolled window does not hold Drop auto-stop. Decodes hold the
-            model (acquire/release), so idle eviction and Remove never unload
-            it mid-decode.
+            Moondream's Parakeet Ultra (about 630 MB from Hugging Face).
+            OnDeviceSpeechModelStore keeps Ultra and NVIDIA Parakeet TDT v3
+            in separate directories under
+            Application Support/Sidekey/OnDeviceSpeechModels, outside
+            backups and LegacyLocalModelCleanup.
+            With v3 installed, Whytap starts the Ultra update in the
+            background at launch. All local speech paths can still use v3
+            during download and preparation. Ultra becomes active only after
+            a successful local Core ML load. If the Mac is offline or the
+            update fails, v3 stays available and Whytap retries at next launch.
+            If Remove interrupts preparation, the store discards a late
+            Ultra manager and calls cleanup before the upgrade task ends.
+            AIRoutingStore resolves either saved thisMac model ID to the active
+            package without rewriting the synced choice or changing providers.
+            A first install requires the user to choose On this Mac during
+            setup or click Download in Settings.
+            OnDeviceSpeechReadiness treats the active package as the account's
+            credential. Without it the route throws .missingKey and the row
+            shows Not set. The Settings download offers local speech for
+            unconfigured features. Remove deletes both versions and clears
+            their feature assignments. Neither operation picks a provider.
+            The factory builds OnDeviceTranscriptionSession without a socket.
+            It keeps every audio chunk while one preview at a time decodes
+            the latest 14 s. The first preview needs 480 ms of audio, then
+            each needs 800 ms of new audio, or 1.6 s after a pass over 400 ms.
+            Two unchanged or empty previews with steady frame power also
+            raise the threshold to 1.6 s. Changed text or a twofold change
+            in frame power restores the normal cadence. These thresholds
+            round up to the next audio packet. Digital silence alone triggers
+            no preview. Slow inference skips
+            stale windows. Only a changed ending counts as new live text for
+            Drop auto-stop.
+            On release the session cancels previews and drains the tail while
+            any running Core ML call finishes. It discards late previews.
+            Escape can cancel the take during that wait. Once both finish, a
+            fresh decode covers the whole take, including the tail. It uses
+            the longer of the session's stream and the engine's capped PCM
+            buffer. The island previews never feed this decode. Parakeet
+            skips audio shorter than 0.3 s. Each decode holds the model
+            (acquire/release) through idle eviction or Remove.
             Batch recovery, Retry and agent batch voice use
-            OnDeviceBatchTranscriber and stay on this Mac. FluidAudio's
+            OnDeviceBatchTranscriber and stay on this Mac. Final dictation
+            uses the Vocab snapshot from the start of the take. Each batch
+            request uses its own current snapshot. A biased pass gets a
+            private AsrManager sharing the loaded Core ML models. Previews
+            and local meetings keep using the plain manager.
+            WHY: .project-docs/decisions/2026-12-28-ultra-dictation.md
+            FluidAudio's
             language is a script filter: kept for Latin-script languages,
             none for Cyrillic ones. The loaded model is released after five
             idle minutes. No Costs rows. WHY:
             .project-docs/decisions/2026-11-19-on-device-dictation.md
+            .project-docs/decisions/2026-12-24-parakeet-ultra.md
             Preparation (the Core ML load; the first after a download
             compiles for the Neural Engine, minutes on an older Mac) is one
             shared task in OnDeviceSpeechModelStore, started when the files
@@ -146,7 +196,8 @@ Voice flow (Drop / dictation):
             begins. A caller's wait ends on its deadline or cancellation; the
             load goes on and its model is kept. Settings: Downloading →
             Preparing → Ready (loaded in this launch) or "didn't load" with
-            Try Again. Readiness = files in place and no download running.
+            Try Again. Readiness checks the active package's files and
+            download state. A background Ultra update keeps v3 ready.
             Partials skip an unloaded model; on release the island shows
             "preparing local model…" for at most 45 s
             (ParakeetSpeechDecoder.takePreparationWait), then the whole kept
@@ -181,13 +232,18 @@ Voice flow (Drop / dictation):
        -> cleanup (PostProcessor, route of dropSmartCleanup):
             OpenRouter, OpenAI or Anthropic with the user's key / a custom OpenAI-compatible
             server (Ollama, LM Studio, vLLM) through DirectLLMRouteResolver.
-            The mode is captured at take start:
+            Processing and Retry use the last mode selected before Stop.
             Outside an Edit repeat, Fast bypasses AI text processing.
             Ordinary Smart makes one request to the
             selected cleanup model: a reserved whole-response pass marker keeps
             the transcript verbatim with plain delivery; otherwise use the edited
             message. Only text with nothing to remove, repair or structure
             should pass; fillers, repeats, errors and wrong names still edit.
+            For ordinary Smart dictation on a custom server with model ID
+            `Qwen4-35B-A3B` (case-insensitive), PostProcessor adds guidance on
+            exact model names, literal quotes and self-corrections. It selects
+            the prompt using the resolved request route. Output-language
+            translation and Edit repeats keep their existing instructions.
             Translation cannot pass. Failed, empty, malformed or cancelled
             responses retain strict Retry behavior. The separate Jev/OpenAI
             Decision stage and settings row are removed; migration4 retires only
@@ -208,7 +264,8 @@ Voice flow (Drop / dictation):
             discarded.
             A new take discards the old retry. The island observes persisted
             mode changes from every control. The cleanup provider mark appears
-            only while processing; paste shows “pasting…” without a provider. WHY:
+            only during Smart processing. Insertion hides the Drop wing in the
+            notch and Edge. The take keeps hover priority until delivery ends. WHY:
             .project-docs/decisions/2026-10-19-strict-drop-modes.md
        Smart's editor returns a ready text: it removes fillers, stumbles and
        repeats, keeps the final version of a self-correction, rewrites heavy
@@ -222,6 +279,11 @@ Voice flow (Drop / dictation):
        name, the language and mode hints and the transcript; no text of the
        target window is read or sent, with no setting to add it. WHY:
        .project-docs/decisions/2026-11-22-smart-no-window-context.md
+       PostProcessor includes the user's Vocab list as spelling hints in
+       Smart cleanup and both DropEditRequest prompts (general and
+       correction-only), including Edit in Fast. It omits empty lists.
+       The selected text model receives these hints independently of the
+       speech provider's vocabulary limits.
        SmartFormattingProfile selects destination syntax from app identity and
        the focused element's AX role and document URL, read on this Mac by
        SmartFormattingMetadataReader (1.5s deadline) and never sent.
@@ -276,11 +338,18 @@ Voice flow (Drop / dictation):
             (promised data + org.nspasteboard.TransientType marker,
             PromisedPasteboardPayload) -> Post Event preflight -> wait for
             modifiers released -> restore target focus -> settle ->
-            CGEvent Cmd+V (4-event sequence) -> return. Drop owns only the
+            CGEvent Cmd+V (4-event sequence) -> return. For ordinary Drop,
+            two consecutive checks that the live target is already frontmost
+            let AutoPasteEngine skip the 80 ms activation delay. The separate
+            80 ms wait for the pasteboard remains. Drop owns only the
             generation its write produced (a clipboard claim): newer content
             before Cmd+V stops the paste (false) and is never restored over;
             a remembered target (fixed when the paste starts) that loses
-            focus during the 80 ms non-blocking settle stops it too, and
+            focus during the non-blocking settle stops it too. Realtime
+            Drop can shorten the 80 ms publication wait to 40 ms for
+            plain text advertised on the owned generation, with the live
+            target already in front and no modifier wait. Edit and rich
+            text retain 80 ms. In both paths,
             ownership plus the frontmost recipient are rechecked between
             Command-down and V-down in a fixed order, recipient last (V is
             never sent otherwise; the remaining microsecond window is an
@@ -314,6 +383,10 @@ Voice flow (Drop / dictation):
             .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
        If opening the provider connection fails after the microphone starts,
             Drop keeps capturing through release and the last audio chunk.
+            If the connection breaks during speech, DirectProviderStreamingSession
+            stops forwarding audio and waits for StreamingAudioEngine.captureEnd.
+            The engine flushes the release tail and final partial chunk once
+            before closing that stream, even if a WebSocket send is stuck.
             After a stream failure, Drop tries batch recovery over the retained
             PCM through `BatchTranscribing` (BatchRecoveryDeadline, 30s).
             The fallback recorder's WAV uses the same batch recovery path.
@@ -341,7 +414,8 @@ Voice flow (Drop / dictation):
             recorded model from the built-in registry (Soniox file API, Deepgram
             pre-recorded, ElevenLabs speech-to-text, self-hosted
             /v1/audio/transcriptions over https), with the realtime
-            request's language choices. No route for the feature, no key for its
+            request's language choices and the Vocab list as it is at the
+            call. No route for the feature, no key for its
             provider, no recorded model for it, or a server URL without a
             host = unavailable, never another provider. Soniox polling stops after
             30s; its file, then its job, are deleted after every outcome.
@@ -380,10 +454,38 @@ Edit after Drop:
   DropEditPreferences is opt-in. AppDelegate captures a DropEditTarget
   before paste. DropEditSession verifies the focused external field, UTF-16
   range, length and caret. A second Drop starting within ten seconds claims
-  that insertion for the duration of recording and any processing Retry.
+  that insertion for the duration of recording.
+  DropEditLive can use a partial after 350 ms of stable words and quiet
+  audio, or a sentence that has stayed complete for 350 ms while its
+  successor changes. With sustained noise, unchanged words qualify after
+  700 ms. Case, spacing and trailing punctuation do not restart the timer.
+  Recording continues during inference. A temporary retraction blocks the
+  write but retains the request if those words return. A stable correction
+  supersedes it. Only a confirmed change advances the draft. A failed
+  first command with a nonempty transcript produces a local notice.
+  The model can edit, append, do both or leave the draft alone. A completed
+  acknowledgement advances the speech cursor. A wait retains the unfinished
+  phrase. DropEditSpeechProgress checks overlaps in rolling local previews.
+  Stop waits for the matching request. Unprocessed words in the final
+  transcript can start one last decision. When a local field check blocks
+  the request or its answer, keep the unsent words or the received answer
+  until the same field, draft and caret verify during recording or at Stop.
+  If a later phrase is still blocked at Stop, report a partial edit and
+  retain the last verified draft with its original transcript in History.
+  When the final transcript extends the applied words, save its remaining
+  words separately and link the existing notice to that row. A revised
+  prefix leaves only the verified draft available for review.
+  Only a separate new insertion can use the ordinary
+  delivery and Retry paths. Escape cancels the pending answer and restores
+  the verified original.
+  WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
   The same Drop speech route handles both takes. PostProcessor.processRepeat
-  sends the verified draft and new speech once to dropSmartCleanup, including
-  in Fast. DropEditRequest validates edit, append or both. It applies unique,
+  sends the verified draft and new speech once to dropEdit, including
+  in Fast. Choose Edit under Keys & models → Models → Advanced. Migration
+  version 5 copies the former Smart destination once, including any pinned
+  provider. After that, changing Smart or clearing Edit cannot redirect
+  a repeat. Usage, errors and model refusals belong to Edit.
+  DropEditRequest validates edit, append or both. It applies unique,
   non-overlapping replacements locally and filters only new speech.
   DropEditSpeech repairs repeated Cyrillic starts and comma-delimited
   hesitation sounds in the new speech before the request. Fast append,
@@ -392,8 +494,15 @@ Edit after Drop:
   Russian request to correct the message limits the reply to edit patches.
   Politeness and comma placement do not change this policy. The local
   drop-edit log joins model decisions and delivery outcomes by turn UUID.
+  The following Retry behavior applies to the earlier final-only workflow.
+  Live recording supersedes it and never retries a closed edit.
   It records the action even if validation rejects it. A new draft or a
   cached result can go straight to delivery without another decision.
+  Edit asks for a single JSON array after the destination formatting rules.
+  It accepts one enclosing JSON or unlabelled Markdown fence and escapes
+  literal line breaks and tabs inside JSON strings locally. The complete
+  array still has to pass every action and patch check. A JSON parse error
+  counts as an unclear reply and leaves the draft unchanged.
   An incompatible answer takes the existing Retry path. Other repeats
   let the model distinguish a spoken reversal from a request to the
   recipient. WHY: docs/decisions/2026-12-19-drop-edit.md
@@ -401,9 +510,14 @@ Edit after Drop:
   over the verified range. AutoPasteEngine checks the selection at
   PID-targeted V-down and never restores focus for a repeat. Confirmation
   rebinds the updated draft for ten seconds. Agent shortcuts stay independent.
-  DropEditSession publishes eligibility while the verified draft matches.
+  DropEditTarget rechecks an ambiguous trailing blank paragraph on the
+  next AX poll before pinning the length for Edit. DropEditSession
+  publishes eligibility while the verified draft matches.
   IslandAgentFlowStore combines it with the current Drop binding and
   gesture for the passive Edit hint in the idle island.
+  A pending append may wait briefly for the original AX length at Stop
+  and just before posting, while the original field and caret stay in
+  place. The entire draft must still match before any write.
   Recheck transient AX reads before inference. A stable blank in the same
   composer that held only this Drop starts a new draft with the ordinary
   Fast or Smart policy. Recheck that exact blank before writing.
@@ -421,7 +535,10 @@ Edit after Drop:
   For the first Drop, log the Edit verification result separately from
   posting the input. A confirmed insertion can offer Edit. A missing target,
   unavailable route or unconfirmed insertion cannot.
-  A destructive replacement must fit one event or wait for normal paste.
+  A destructive Unicode replacement must fit one event. If the entire
+  draft is too long, DropEditTarget can select the verified changed span
+  and send just that correction. It verifies the whole result before
+  moving a mid-draft caret back to the end of the dictated range.
   DropEditLayout measures grapheme positions through Accessibility, using
   adjacent insertion positions when needed. If the editor reports empty
   bounds, DropEditTarget can map geometry to verified static text inside
@@ -431,18 +548,35 @@ Edit after Drop:
   handles selection and replacement. Long or slow ranges use a bounded
   line layout. A short-lived measurement of the previous Drop's last
   row lets the next Drop start partway across a wrapped paragraph.
-  Account for hanging spaces at soft wraps, relative letter spacing and
-  browser zoom. Keep leading separators in layout and start the stroke at
-  the first visible character. An empty paragraph can supply the line
+  An Edit append remeasures the full draft. Prefer the earlier font
+  and spacing when they still fit the new frames. Chromium can round
+  ascent and descent separately, so check both possible font sizes
+  against the line advance and measured width. Account for hanging
+  spaces at soft wraps, relative letter spacing and browser zoom.
+  Keep leading separators in layout and start the stroke at the first
+  visible character. An empty paragraph can supply the line
   advance before the very first paste scrolls. A short typed gap between
   verified end positions can advance the measured tail locally without
   extending the edit. Text marker lengths can confirm the end of a new
   paragraph even when the editor counts an extra separator.
   WHY: docs/decisions/2026-12-22-drop-edit-lines.md
+  A missed AX focus response can hide the hint without revoking its
+  original deadline. Recheck the same field, caret and exact text before
+  starting the repeat. A different field ends the offer. Reconcile block
+  separators only when the editor and every paragraph prove their lengths.
+  Measure adjacent text nodes in order. Reuse row positions while scrolling,
+  clipping to the field. When Chromium clips both edges, DropEditScroll
+  tracks wheel movement over that field and realigns to visible edges.
+  WHY: docs/decisions/2026-12-26-drop-edit-scroll.md
   DropEditGlow tracks the editor and preserves the sweep during reflow.
+  During a continuous Edit, the highlight follows confirmation without
+  delaying delivery. The final-only path can also animate before the paste.
   DropEditSilkDiff compares old and new words after the reply. DropEditSilk
   contracts the old strokes, then opens and fades changed strokes after
   remeasuring the confirmed insertion. The native editor owns all letters.
+  Keep the measured line spacing when it fits both paragraph height and
+  text width. Recheck the position after the last Accessibility reads
+  before drawing or contracting a stroke.
   WHY: docs/decisions/2026-12-19-drop-edit.md
 
 Live text in the recording wing (Drop and agent voice):
@@ -506,7 +640,7 @@ Drop auto-stop (opt-in, Settings -> Features -> Drop, off by default):
   .project-docs/decisions/2026-11-12-drop-auto-stop-local-rule-only.md,
   .project-docs/decisions/2026-11-13-drop-auto-stop-voice-guard.md
 
-Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
+Agent flow (native Whytap runtime):
   The Agent voice ticker shows the selected model author's bundled mark instead
   of the generic star; OpenRouter's hosting-provider pin does not change authorship.
   OpenAI, Anthropic, Gemini, DeepSeek, Qwen, Mistral, Cohere and Perplexity have
@@ -523,7 +657,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
        -> voice: the same STT factory as Drop, route of agentVoice
        -> NativeAgentProvider -> direct model HTTP -> local tool -> model loop
        -> validated finish_answer object -> text and typed cards in the island
-  Native and CLI final text use compact Markdown. Comparisons adapt to the
+  Final answers use compact Markdown. Comparisons adapt to the
   available width, and completed answers open with the conclusion at the top.
   An ordered list keeps its first marker's number (CommonMark start), so a list
   resumed after a non-marker line such as "3–4." continues at 5, not 1.
@@ -533,10 +667,20 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Whytap key window skips it; text/voice submission continues without selection.
   No CLI installation, binary/version probe, MCP bootstrap, provider discovery,
   model catalog fetch or paid connection probe is needed to start a request.
-  Settings -> Keys & models chooses the exact Agent route/key. OpenRouter uses
+  Settings -> Features -> Agent and Keys & models -> Models -> Advanced ->
+  Agent LLM select the same model and provider. Keys & models supplies its
+  saved key. OpenRouter uses
   Chat Completions (including an explicit endpoint pin without fallback),
   OpenAI uses Responses with store:false and encrypted reasoning replay, and
-  Anthropic uses Messages. AgentSettingsStore reads the local Reasoning and
+  Anthropic uses Messages. Custom servers use OpenAI-compatible Chat
+  Completions with tools at the selected server's address, with its exact
+  saved LLM name and optional key. A server route omits provider routing,
+  built-in search, reasoning and service tier parameters.
+  For custom servers the finish_answer schema also requires empty answer and
+  insert_text strings and empty sources and actions arrays when status is done.
+  Whytap checks these fields and the action receipt locally even if the server
+  ignores the condition.
+  AgentSettingsStore reads the local Reasoning and
   Speed choices for the exact provider and model. Explicit effort stays fixed
   across tool calls and bypasses Auto's refusal cache and retry. A Priority
   opt-in sets service_tier on supported OpenAI models and on OpenRouter with
@@ -544,7 +688,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   The provider menu refreshes endpoint availability. Direct Anthropic keeps
   automatic service tiers. WHY:
   .project-docs/decisions/2026-12-19-agent-reasoning-priority.md
-  In Auto every route asks for the least reasoning the model
+  In Auto the three provider routes ask for the least reasoning the model
   accepts (NativeAgentEffort, from the tables Drop Smart uses: OpenAI
   reasoning.effort none, minimal or low; Anthropic output_config.effort low
   plus thinking disabled on Claude Haiku 5.5 and Claude Sonnet 5 and
@@ -590,11 +734,25 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   tool/reasoning shape, requested effort, token usage (input, output, thinking,
   cache), status and fixed error hints only. No content, route
   strings, external IDs, keys or raw errors; search HTTP is not model traffic.
-  The OS manages retention. Hints are mentions, not a proven cause. No provider fallback or model substitution. Connect checks only
-  local key availability, model selection and writable workspace; it does not
-  prove the provider accepts the key. Selecting Whytap Agent writes the current
-  harness key after these checks. Ignore the legacy OpenCode connection for
-  dispatch and preserve it for rollback.
+  The OS manages retention. Hints are mentions, not a proven cause.
+  AppDelegate dispatches interactive requests only to NativeAgentProvider.
+  AgentProviderStore accepts only .native in agent.harness.active for
+  interactive requests, including on sync and restore. An existing Whytap
+  Agent setup keeps its model and settings. A saved Claude Code or Codex
+  choice stays inactive until the user confirms a saved model with Use
+  model or selects another model. There is no provider fallback or automatic
+  model substitution.
+  Both setup screens use AgentModelControls for the dedicated .agent route,
+  OpenRouter provider pin, Reasoning and optional Priority. The Advanced
+  switch and the Speed menu in Features edit the same nativePriority value.
+  The route uses supportsModelRoute validation and stays separate from
+  shared LLM and speech defaults. Local setup checks the model, tool
+  support, required credentials and workspace. A model selection can also
+  run a provider probe.
+  Interactive requests do not start a coding CLI or load its integrations.
+  To-do connectors, Case registrations and external clients of the Whytap
+  plugin remain independent.
+  WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
   Keys stay in Keychain, only in requests to their own service. No model key is
   put in child environments, argv, files or logs. The old OpenCode implementation
   and its local files remain unused for compatibility; do not delete user data.
@@ -612,13 +770,16 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   screenshots are not written into this new history. The system prompt is one
   app-owned source, supplied once per request; this is not an empty context on
   every question. Old project catalogs/indexes/workspaces remain unused on disk.
-  Sources (iteration 1 of docs/plans/2026-11-26-assistant.md) are built and
-  tested but gated off: AgentSourcesGate.isEnabled is false until the owner
-  decides whether the feature stays, so nothing below runs in shipped builds
-  (no Settings section, no source_call, no server processes, no config
-  scanning, no manifest or Keychain access). Tests enable it per instance.
-  WHY: .project-docs/decisions/2026-11-27-agent-sources-gated.md. Settings ->
-  Features -> Agent -> Sources (AgentSourcesSection, AddSourceSheet) adds MCP
+  Settings -> Features -> Agent -> Connectors (AgentSourcesSection) lists
+  connection status, access per connector and pending setup requests.
+  The external plugin accepts
+  whytap_connector_propose, also available via `whytap app propose-connector -`.
+  AgentConnectorProposal stores the transport and credential names in memory.
+  The user reviews the requested data and transport before Connect starts
+  the command, contacts the server or grants folder access. HarnessAccessGate restricts
+  whytap_connectors_list to approved Claude Code and Codex clients.
+  WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
+  AddSourceSheet adds MCP
   servers imported from Claude Code, Claude Desktop, Cursor, Codex and VS Code
   (MCPConfigImporter, MiniTOML; read only on opening the sheet, nothing written
   back), GitHub (GitHub's remote MCP server, pasted fine-grained token or the gh
@@ -646,35 +807,41 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   exit reason) or MCPHTTPTransport (Streamable HTTP, JSON or SSE, session and
   protocol headers, same-origin redirects only, HTTPS except loopback; static
   headers, no OAuth yet). Limits: 16 MB per message, results clipped to 24,000
-  characters, Agent calls 10 s, proof 15 s, connect 20 s HTTP / 90 s stdio, idle
-  stop 10 min, stop on sleep, at most three restarts in five minutes. Each tool
-  gets a class in app code (SourceToolClassifier: user > strictest of server
-  hints, write/delete name rule and one Agent-model suggestion for tools nothing
-  else settles; unknown tools are never Read) and a pin hash. Imported and
-  custom servers start with every tool waiting for Approve tools (no hint or
-  model suggestion approves; nothing, not even the proof, is called before);
-  GitHub, Jira and folders are trusted on connect. Approval is bound to the exact
-  list: MCPClient.listTools returns its epoch, list_changed, an ended client or
-  another HTTP session moves it, and callTool checks the SourceLease, epoch and
-  pin in the same actor step that sends. Generations and leases are replaced by
-  stop, disable, remove, new values, class changes and approvals; late answers
-  are discarded. Operation-wide deadlines (MCPDeadline) and cancellation stop
-  the actual stdin write, HTTP task or folder read. Connecting a trusted or approved source runs one harmless read call
-  as proof. The Agent gets one strict function,
-  source_call(tool, arguments), whose tool enum lists only approved Read tools
-  of enabled sources (signatures in the system prompt, 10,000 characters);
-  SourcesController.callRead rechecks class, approval and enablement at every
-  call. NativeAgentSources.installed is set by AppDelegate only when the gate
-  is on, and NativeAgentSources.offered() ignores it while the gate is off.
-  Taint: after a request receives text from a source, write_file, run_command,
-  fetch_url, Tavily and the provider's search, read_file/list_directory/
-  search_files, capture_screen, show_actions and all plugin operations
-  leave the catalog and are refused for the rest of the request, and
-  source_call is narrowed to the sources already read. Source failures reach the
-  model only as fixed MCPError.agentMessage text. Both completion paths keep only
-  link cards to addresses a source returned verbatim (taintedActions), and the
-  conversation's sourceReads keep its later requests restricted. Nothing in this path
-  logs. WHY: .project-docs/decisions/2026-11-26-agent-sources.md
+  characters, reads 10 s, sends 60 s, proof 15 s, connect 20 s HTTP / 90 s stdio, idle
+  stop 10 min, stop on sleep, at most three restarts in five minutes.
+  The user sets access on each connector. New and previously enabled
+  connectors start in Read only. Disabled connectors stay Off. Whytap
+  classifies methods automatically and reapplies the active mode on
+  catalog changes. MCPClient.listTools returns an epoch. A list_changed
+  notice, a closed client or a new HTTP session invalidates that epoch.
+  callTool checks the SourceLease, epoch and tool pin at dispatch.
+  Stopping a client, changing access or credentials, or removing a
+  connector revokes outstanding calls. Late answers are discarded.
+  Operation-wide deadlines (MCPDeadline) and cancellation stop the actual
+  stdin write, HTTP task or folder read. Whytap attempts a test read when
+  a suitable tool is available.
+  SourceRecord offers Ask before sending when ConnectorAction matches
+  the name and input schema of a send tool on a custom or imported server.
+  Chat lookup,
+  search, message reads and download_media need no confirmation in this
+  mode. Each send_message or send_file needs one confirmation showing the
+  recipient and text or file. Bypass cannot grant it. Disabling Allow file
+  edits and commands limits enabled connectors to reads.
+  SourcesController.callRead checks the active connector's access again on
+  every call. The Agent can use source_call for one read or source_batch
+  for 2–8 independent reads across connectors. Queries to different servers
+  can run concurrently. Reads sharing an MCP session are serialized.
+  The Agent plans the entire batch before any connector returns content.
+  Once content arrives, file tools, commands, web search, page fetches,
+  screen capture and plugin operations close for the rest of the question.
+  With one source the Agent may continue reading it. If that source is a
+  Telegram connector with sending enabled, a confirmed send may use the
+  same connector. With several sources, the Agent can only answer.
+  Link cards must use addresses returned verbatim (taintedActions).
+  The next question starts fresh so a later tool call cannot relay connector
+  data from conversation history. Nothing in this path logs.
+  WHY: .project-docs/decisions/2026-11-26-agent-sources.md,
+  .project-docs/decisions/2026-12-23-agent-connectors.md
   Web search (NativeAgentWebSearch) is resolved per turn: the route provider's
   server-side tool when the model has it (Anthropic web_search_20250305 with
   max_uses 2, OpenAI Responses web_search with max_tool_calls 2 and
@@ -736,127 +903,61 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   always carry a UTF-8 `LANG` (the app's own when it is an installed
   `.UTF-8` locale, else en_US.UTF-8): an app opened from Finder has none, and pbcopy then broke
   non-ASCII text. WHY:
-  .project-docs/decisions/2026-11-20-agent-command-utf8-locale.md. This is
-  an action policy, not a filesystem
-  sandbox. Approve and bypass modes are a later phase, not implemented here.
+  .project-docs/decisions/2026-11-20-agent-command-utf8-locale.md
+  Commands run with the user's permissions. The action policy provides
+  no filesystem sandbox.
+  Bypass mode (`agent.bypassMode`, off by default) skips ordinary action
+  cards when actions are allowed. Telegram sends always require one-time
+  confirmation. Case still applies its own policy.
   The loop has bounded steps/tool calls/context, explicit failures and no automatic
   retries that could repeat side effects. Files, selections, web/tool output and
   screenshots are untrusted evidence. Never treat them as user authorization.
   WhytapCustomizationContext.promptInstructions retains Monitor/source-kit contracts.
   WHY: .project-docs/decisions/2026-10-22-native-agent.md
-  For CLI choices Right Command uses InteractiveHarness around ClaudeCodeProvider and
-  CodexProvider. A gesture starts the selected CLI, with no user message.
-  Compatible follow-ups reuse Claude stream-json or a Codex app-server
-  thread over stdio. Proposals and To-do checks stay isolated. AgentShortcuts
-  handles local counts and arithmetic, and routes screen questions to the screen tool.
-  WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
-  AppDelegate dispatches only to the harness in AgentProviderStore
-  (`agent.harness.active`), chosen in Keys & models -> Models -> Harness
-  (HarnessModelsCard, HarnessSettingsModel). The row is closed like the other
-  Models rows (harness · model · reasoning · speed) and expands in place to the
-  harness menu, model and reasoning pickers, a Codex Speed menu with every tier
-  the selected model lists (Fast, Ultrafast), a status line (not installed, signed out,
-  plan problem, ready with the Claude Code version) and Check again. A pick
-  becomes active only after its setup check passes. The first opening checks
-  the active harness and reloads its model list. The earlier
-  `agent.activeProvider` key is only read, never written or removed: a Mac
-  that had the Agent connected sees a one-time "choose a harness" contour
-  (`agent.harness.chosen` ends it); nothing connects by itself and a rollback
-  build finds its native connection as it was. Without a harness the island
-  shows "Choose a harness" and Settings opens Models with the row expanded.
-  Whytap Agent uses NativeAgentProvider directly. The Harness summary,
-  picker and Case share a hollow monochrome ring via ProviderBrandIcon.
-  Its stroke is one ninth of the slot diameter, 2 pt in the 18 pt Case row.
-  Settings supplies adaptive text colours. Case uses white.
-  During voice input the ticker still identifies the model author.
-  HarnessControls exposes
-  the dedicated `.agent` route and optional OpenRouter provider pin. This
-  route participates in model and key validation via supportsModelRoute
-  while staying out of shared defaults and speech configuration. A failed
-  pick stays editable while dispatch continues via the prior harness.
-  WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
-  Features -> Agent shows the same controls. For CLI choices it lists the
-  harness's own MCP servers (HarnessIntegrationsModel). Claude Code is asked
-  with `mcp_status` control requests and no user message
-  (ClaudeIntegrationsReader), Codex with `codex mcp list --json`
-  (CodexIntegrationsReader). Direct launch metadata stays in memory for
-  To-do. Everything is on; a switch stores the name
-  in `agent.claude.disabledIntegrations` / `agent.codex.disabledIntegrations`
-  and a turn adds `--disallowedTools mcp__<server>` or
-  `-c mcp_servers.<name>.enabled=false` (only for a server in the user's
-  Codex config.toml; a plugin's server takes no override). Whytap never adds,
-  removes or signs in to a server; "Write your own integration" is a prompt
-  for a coding agent. WHY:
-  .project-docs/decisions/2026-11-29-agent-harness-integrations.md
-  With Allow file edits and commands on, a turn asks before it acts unless
-  Bypass mode (`agent.bypassMode`, off by default) is on. Claude Code runs with
-  --permission-mode manual --permission-prompt-tool stdio; ClaudeActionGate
-  answers the questions about reading (one `mcp_status` request tells which tools
-  a server marks as read-only). Codex is asked by CodexApprovals inside
-  CodexConversation (`codex app-server`); `codex exec` cannot ask, so
-  CodexProvider refuses such a turn instead of running it without a card. Its sandbox writes only in
-  the Agent's folder, without network. AgentActionPolicy holds the rules: a
-  read is allowed, anything unknown becomes a PermissionPrompt card in the
-  answer slot. AgentHarnessFlags limits Claude Code settings to user scope
-  and marks the working directory untrusted for the Codex process. Whytap
-  asks about harness files and links even inside the draft directory.
-  AgentNameIndex scopes Telegram lookups to chat records for the current
-  connection and falls back to the literal destination on conflict. InteractiveHarness keeps one process for the
-  conversation, holds ProcessIdleWatchdog while a card waits and starts another
-  process when Bypass mode changes.
+  AgentShortcuts handles local counts and arithmetic. The /screen command
+  asks for the native capture_screen tool.
+  AgentActionPolicy permits ordinary drafts and memory in the Agent
+  workspace. Other file writes, commands and Whytap settings changes can
+  require a PermissionPrompt card in the answer slot.
   AgentApprovalHotkeys registers ⌥Y and ⌥N only while a card is shown.
   AgentApprovalKeys samples the modifier during presentation and shares one
   immediate, single-use decision across Carbon, key-window fallback and clicks.
   AskResponseStore keeps ApprovalFeedback separate from its pending queue.
   PermissionPromptView fades out and IslandAgentWingView draws the decision
   in place of its close controls. The answer remains logically open for Escape.
+  ActionResultMark in Agent/ApprovalFeedback.swift defines the glyph for Case
+  and Agent decisions and completed Agent actions across Edge and the notch.
+  Each caller owns its timing and placement. VoiceOver distinguishes a user's
+  permission from an action the Agent has completed.
   Only a visible, unanswered request enables decision keys. New requests and
   results wait for the mark to fade. Reset cancels the timer.
-  ApprovalTool maps declared server and tool names to local marks and action
-  symbols. ApprovalFields groups arguments, retaining unfamiliar fields.
-  GmailApprovalPreview reads MIME parts using the system libxml2 HTML parser
-  offline. Only presentation changes. The CLI receives the original input
-  or a single decision for the waiting Codex request.
-  AppControlMCPServer supplies the default plugin guide and command index.
-  `/screen` expands to a request for the screen tool in the same conversation.
   WHY: .project-docs/decisions/2026-12-13-agent-accept.md
-  Bypass and Off map Allow file
-  edits and commands to the CLI's own flags (AgentHarnessFlags), never a blanket
-  bypass. Claude On: --permission-mode auto; Off: dontAsk, Bash/PowerShell/
-  Monitor/Edit/Write/NotebookEdit removed, Read/Grep/Glob/WebSearch/WebFetch and
-  mcp__whytap allowed; both with --permission-prompts none, so nothing waits for
-  an approval. Codex On: workspace-write sandbox, approval_policy on-request,
-  approvals_reviewer auto_review; Off: read-only, approval_policy never; all as
-  -c overrides that exec resume also takes. Each turn adds the running app's
-  `whytap mcp` helper as the `whytap` server (--mcp-config / -c mcp_servers),
-  replacing the Coding tools entry for that turn. The CLI loads the user's
-  usual terminal configuration. Normal requests, including resumed
-  sessions with edits off, also get `whytap app screen-mcp` as `whytap_screen`.
-  It exposes only `whytap_capture_screen`. Claude Code with edits off allows
-  that exact tool. Accept proposals and To-do checks omit the server.
-  Codex reads the prompt from stdin (RPC or exec with `-`),
-  never argv. The Claude model list is Claude Code's own `initialize` answer
-  (ClaudeModelCatalogReader: no model request, no user message, account fields
-  not decoded); a saved model is sent verbatim, none means the CLI default, and
-  --effort follows the model's own levels (Low by default, none for a model
-  without levels or a saved model the loaded list lacks). Turns and model
-  discovery run in Application Support/whytap/agent and neither starts the CLI
-  if it cannot be created. Sign-in checks (ProcessOneShot) have one deadline
-  for the whole call; a timed-out check or output without EOF is a failure. Logs carry exit codes and byte counts only. Codex
-  item-level error events are notices; top-level error and turn.failed end the
-  turn. WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
 
 Translation tools:
-  Translate and Subtitles are optional catalog action tools opening one native
-  floating window (TranslationWindowController). Text mode is a compact two-row
-  palette: plain input submits on Return/Command-Return; output includes loading
-  and errors. A full-width lighter input band meets the darker result with no
-  gap or inset field container. TranslationInputEditor measures its wrapped
+  TranslationWindowController owns two floating TranslationPanel instances.
+  Translate uses TextTranslationModel and Subtitles uses LiveSubtitleModel.
+  Each panel has its own presentation and hit targets. dismiss(_:) cancels
+  only the selected tool. Context menus can open the other panel alongside it.
+  EdgeTranslationPanels places new panels near the ring in Edge and respects
+  saved subtitle positions. In Notch the defaults are centre for text and
+  bottom centre for subtitles. Both layouts try to fit the second panel beside
+  the first. EdgeTranslationRing shows Translate before Subtitles when both
+  are visible. A click dismisses the tool shown. Other Edge commands take priority.
+  In Edge, the idle language chips sit under the input on transparent space
+  in the same window. EdgeTranslationLayout centers the full panel on the
+  ring axis. Moving Edge leaves a manually placed editor where it is.
+  An explicit Edge resize uses sidekey.translation.edgePaletteWidth, leaving
+  the Notch palette width intact. The subtitle setup expands on Start once,
+  then live phrases leave its frame unchanged.
+  The two-row text palette submits on Return/Command-Return and shows loading
+  and errors. In Edge each row clips its own glass. The transparent 8 pt gap
+  and rounded corners are outside the copy target. Notch keeps
+  the two bands flush. TranslationInputEditor measures its wrapped
   TextKit lines. TranslationPaletteLayout shares the visible height between
   the two independent scrollers. The floating panel follows both measurements
   within the display's visible frame, leaving live resizing to AppKit.
-  Each floating Text show requests input focus,
-  guarded against late focus after dismissal/mode changes. The empty input
+  Before ordering the text panel front, the controller lays out the native
+  editor and makes it first responder synchronously. The empty input
   shows the hint "Type your text here"; it has no border and text mode has no
   window title bar. The idle result row holds the target chips instead of a
   placeholder: the user's languages (the chosen one white, a cross removes
@@ -864,9 +965,15 @@ Translation tools:
   saved as sidekey.translation.textLanguages; first launch: English and the
   Mac's language). There is no automatic direction: the last chosen target is
   restored (textTarget). The source language is never asked for: the model
-  translates whatever was typed into the chosen target. Text already in the
-  chosen target goes to the previous choice (textPreviousTarget), whose chip
-  is lit as the text is pasted or typed (TextTranslationModel.activeTarget;
+  translates whatever was typed into the chosen target. For English and
+  Russian targets, TranslationService sends two fixed examples before the
+  actual input in the same request. Each example and the actual input start
+  with “Translate into English” or “Translate into Russian” so a question
+  reads as text to translate. Replies contain only the example translations.
+  Other targets keep the system instruction and input alone.
+  Text already in the chosen target goes to the previous choice
+  (textPreviousTarget), whose chip is lit as the text is pasted or typed
+  (TextTranslationModel.activeTarget;
   no click can leave a text going into its own language). The swap is
   computed from the text on every change and never saved: the saved choice
   changes only by the user's click, and a wrong guess on half-typed text
@@ -881,18 +988,17 @@ Translation tools:
   the clipboard (see Voice flow); a palette closed before the text arrives
   receives nothing. WHY:
   .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
-  Escape or a click outside the floating text palette closes/cancels it; pointer
-  observers are scoped to visible text mode, pass the click through and suspend
-  during native menu/modal interaction. Subtitles retain floating persistence.
-  Subtitles are the original translator's compact overlay: a borderless
-  transparent panel at the bottom of the screen with one dark caption box and,
-  when idle or hovered, one row of source/target language, Start/Stop and ×.
-  It never takes keyboard focus when shown; Toolbox uses the same box. WHY:
+  Escape in the input or an outside click dismisses Translate. While the
+  palette is visible, pointer observers pass clicks through, ignore the subtitle
+  panel and EdgeFanPanel, and pause during menus or modal interaction.
+  The borderless Subtitles overlay stays visible across app changes. It has
+  one dark caption box and, when idle or hovered, a row of source/target
+  language, Start/Stop and ×. Capture requires Start.
+  It never takes keyboard focus when shown. WHY:
   .project-docs/decisions/2026-11-21-compact-subtitle-overlay.md
   The box shows phrase pairs: original (left, a fixed 38 %) and its
   translation (SteadyPairsLayout), the phrase still being heard last as a dim
-  live pair; Toolbox stacks original over translation (whole pairs,
-  NewestRowsLayout). Every other pair sits on a faint band that follows the
+  live pair. Every other pair sits on a faint band that follows the
   pair's position in the session. WHY:
   .project-docs/decisions/2026-11-21-subtitle-phrase-pairs.md
   The box fills the panel (less a 10 pt transparent margin for its shadow),
@@ -900,11 +1006,14 @@ Translation tools:
   controls row above the caption when stopped, the caption alone while
   running (controls on hover), a hint before the first session. The audio
   permissions link sits inside the caption. The user drags the box anywhere
-  and resizes it by its edges and corners (margin plus 6 pt inside the edge,
-  18 pt corners; minimum 480 x 150 pt, SubtitleOverlayFrame); the panel's
-  sendEvent runs both (SubtitleOverlayFrameTracker) except on controls
-  (language menus, session button, ×, fix buttons), and a tracking area shows
-  the resize cursor. The frame is saved after each move or resize
+  and resizes it by any edge or corner. The overlay shares PanelResizeHandle,
+  PanelResize and PanelResizeHint with the detached task list. The grip covers
+  the shadow margin plus 11 pt inside the box and extends 26 pt along each
+  adjoining edge at corners. The panel dispatches moves and drags through
+  SubtitleOverlayFrameTracker, giving controls priority. Its active-always
+  tracking area selects the system cursor and draws a short stroke inside the
+  hovered edge even when a different application has focus. The stroke brightens
+  during a resize and ignores clicks. The frame is saved after each move or resize
   (sidekey.translation.subtitleFrame: the display's UUID and the frame
   relative to its visible frame) and restored at the same place on that
   display, clamped to it; when that display is gone, the saved size returns
@@ -986,12 +1095,10 @@ Translation tools:
   dropped socket end the session with a named message; Costs estimates
   $3.06 per audio hour. WHY:
   .project-docs/decisions/2026-11-21-subtitle-speech-translation.md
-  Pressing the same Translate or Subtitles tool hotkey again closes its visible
-  mode through the ordinary dismissal path. The other hotkey switches modes.
+  Each tool hotkey toggles only its own panel through show(_:) and dismiss(_:).
   Saved targets and secondary actions stay in the context menu. Long output
   scrolls. The panel watches clicks on the visible result and hands mouse
-  events to the selectable text. The Toolbox pane watches the same target
-  through a window-scoped local event monitor. Clicking or focusing the result
+  events to the selectable text. Clicking or focusing the result
   and pressing Return copies it and shows Copied for one second.
   WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
   TextTranslationModel cancels
@@ -1005,13 +1112,19 @@ Translation tools:
   Stop uses opt-in CoreAudio terminal EOF after capture
   quiescence and an IO queue barrier, then naturally drains the relay before
   provider endInput. Ordinary meeting/VAD stop keeps streams reusable; hardware
-  start/stop/route restart are serialized. Cancel, window close and sleep
-  tear down capture and requests. No audio/history is saved. Visible translation work
+  start/stop/route restart are serialized. Closing Subtitles or pressing Cancel
+  ends capture. Sleep cancels both tools. No audio/history is saved. Visible translation work
   (including unsent input) or an active session blocks app-initiated update restart. Guide: docs/translation.md. WHY:
   .project-docs/decisions/2026-10-20-translation-tools.md
 
 Meeting Notes:
-  Meetings opens an overview of the five newest notes with a History button.
+  The Recent meetings screen groups the five newest recordings by local day.
+  MeetingListModel applies the limit before grouping. Its sidebar source asks
+  MeetingsStore to check only those five for an untouched no-speech result
+  (ready status, original title and placeholder, empty transcript). The
+  committed snapshot takes precedence while files are pending. Edited notes
+  and unreadable content retain the ordinary appearance. Other list callers
+  read metadata only.
   History keeps the full date-grouped list. Back from a note preserves its list
   origin; the Settings Meetings entry and direct note links return to overview.
   Both use MeetingListModel and retain refresh, status and confirmed deletion.
@@ -1041,7 +1154,7 @@ Meeting Notes:
   A failure then expires in the same pass. WHY:
   .project-docs/decisions/2026-12-21-interrupted-meetings.md
   Always-on detector (mic activity + CoreAudio system audio + FluidAudio
-  Silero VAD, the only remaining Core ML model, downloaded from Hugging Face
+  Silero VAD, a separate Core ML model downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
   the mic)
        -> island nudge: Take notes / Skip (20s) -> MeetingRecorder (mic +
@@ -1222,12 +1335,12 @@ Meeting Notes:
 
 Case secrets manager:
   The Case drawer has a 320 pt content viewport (the outer hit band includes
-  its gap/music strip) and retains the notch-derived width. Connected clients
+  its gap) and retains the notch-derived width. Connected clients
   appear as app icons; clicking one opens that client's policy. An always-visible
   Connect button offers Whytap Agent plus installed Claude Code, Codex and Cursor,
   then grouped project scope and Accept/Bypass before registration. Outside
-  clients show bundled monochrome logos. Whytap Agent shows the same thin
-  ring as the Harness picker. There is no arbitrary program picker. Legacy
+  clients show bundled monochrome logos. Whytap Agent shows a thin
+  white ring. There is no arbitrary program picker. Legacy
   registrations stay editable. WHY:
   .project-docs/decisions/2026-11-23-case-connect-codex.md. Mode
   and project headings have thin horizontal dividers above their controls.
@@ -1248,7 +1361,7 @@ Case secrets manager:
   The key just saved is listed first in its project, under + Key, until Case
   locks; then it takes its place by name. Navigation is white and explanations are
   short. Case has no Doppler integration or import screen.
-  CaseVaultService owns one CaseHistoryCheck for the drawer and Toolbox.
+  CaseVaultService owns the drawer’s CaseHistoryCheck.
   CaseProtectSettings shares one local, default-on preference between
   Settings → Features → Case and the service. Switching it off cancels the
   worker and banner immediately, preserving delivered Notify rows. While
@@ -1304,6 +1417,16 @@ Case secrets manager:
   A visible duplicate returns `project_already_exists`. Clients limited to
   selected projects receive identical denials for hidden and unknown names.
   This operation never updates registrations, grants or key values.
+  [Per-key Bypass](customization/app-control.md#allow-agents-to-use-specific-keys)
+  starts in `IslandCaseAllowPanel` or with `case_request_allowlist` in the
+  unified plugin. The broker binds exact names to visible key and project
+  IDs. Only the local card can select additional recipients. Both paths
+  save the reviewed sets through `CaseVaultService.grantKeyBypass` in one
+  mutation at the reviewed revision. Each registration carries optional
+  exceptions. Listing and command resolution include individual keys
+  without expanding project operations. A command across projects needs
+  unambiguous names and explicit grants for all of them.
+  WHY: docs/decisions/2026-12-22-case-key-bypass.md.
   The unified plugin's `case_delete_projects` accepts exact names with
   expected counts. Only this transport can withdraw a pending review on
   cancellation or EOF. The broker always asks for one explicit decision,
@@ -1336,15 +1459,27 @@ Case secrets manager:
   caller, registration and project. Revoking or rebinding a registration
   invalidates its pending requests, including queued approvals.
   Case Accept uses a non-activating island panel with physical ⌥Y (allow once),
-  ⌥N/Escape (deny) and ⌥A (temporary access). A key request takes precedence
+  ⌥N (deny) and ⌥A (temporary access). Escape can cancel a duration edit but
+  never denies an ordinary key request. A key request takes precedence
   over Agent approval shortcuts. Harness connection keeps plain Y/N.
   The minutes field accepts digits only and rejects mixed pastes before
   insertion. The neutral card takes initial focus so opening a prompt
   leaves the duration unselected. WHY: docs/decisions/2026-10-21-case-approval-minutes-input.md. It keeps
-  300 ms of keyboard quiet before arming, a 60 s timeout and memory-only timed
-  grants. The temporary action includes an independent native editor
-  for 1–240 minutes (default 15). The header holds Allow/Deny and the
-  full command wraps in a scrollable review. Editing minutes suspends approval
+  300 ms of keyboard quiet before arming and memory-only timed grants.
+  A `case run` key request expires after 60 seconds on screen or five minutes
+  from joining the queue, whichever comes first. Sleep and screen lock count.
+  Expired prompts time out before display or any decision, including a
+  temporary grant covering waiting requests. Disconnecting withdraws the
+  request immediately. Only the default `resolveRun` socket read waits 305
+  seconds to allow delivery of the timeout reply. Other reads and writes
+  retain their defaults and explicit timeouts still take precedence.
+  The temporary action includes an independent native editor
+  for 1–240 minutes (default 15). The Case key capsule keeps Allow once
+  above Allow all project keys and Deny. Each identifier wraps on its own
+  branch above the actions. The project header opens an inert
+  TextKit review of the received command. UTF-16 ranges for matching key
+  names are indexed once per disclosure and shared with the line gutter.
+  Timer and modifier updates preserve scroll position. Editing minutes suspends approval
   shortcuts. Return commits the edit and Escape restores its starting value.
   Invalid drafts disable timed
   approval and revert to the last valid value on blur. Explicit field focus is
@@ -1389,33 +1524,19 @@ Hover capsules and materials:
   Default six tools occupy two rows and a 243 pt host band. At most four rows
   are visible (312 pt grid viewport); 13 tools retain 388 pt of scroll content.
   Settings stays last; persistence remains. Feature hotkeys use stable tool IDs.
-  Settings Toolbox keeps a fixed header outside the catalog and tool pane.
-  Saved tools scroll horizontally; Add and locked Settings remain visible.
-  Add accepts drops and offers a click chooser. Catalog tiles remain selectable
-  and draggable when pinned; their header/context menu supports Add/Remove.
-  A selected tool pins its title and a Hotkey block (Set, or keys with Change
-  and remove) above its scrolling panel; it saves at once through
-  HotkeyPreferences.assignToolShortcut (the Hotkeys apply path, conflicts save
-  nothing) with the HotkeyRecordingSession shared with Settings -> Hotkeys.
-  The selected tile is an accent wash with a bold caption; tiles take focus
-  only through keyboard navigation, with a circular focus ring. WHY:
-  .project-docs/decisions/2026-11-22-toolbox-tool-hotkey.md
-  Translate/Subtitles embed the shared translation models in compact views;
-  History disables the island keyboard-paste monitor; Monitor and Record expose
-  working panels. Other tools have explicit actions instead of blank panes.
-  Embedded translation has token-based ownership, cancels on departure/Settings
-  close unless its floating window is visible, and blocks update relaunch while
-  visible. WHY: .project-docs/decisions/2026-10-20-toolbox-mini-apps.md.
-  Drop targeting highlights without moving targets or saving. Native hosted
-  destinations set animatesToDestination=false in prepare, before AppKit removes
-  its preview and perform commits the current target identity. Settings has no
-  registered drop types; cancel/invalid/stale sessions do not save. No timers or
-  manual preview replacement. The 2.2.8/1460 candidate was not published after
-  the user reported a duplicate cursor/inserted image. Grid changes
-  ease over 0.18 s and highlights over 0.1 s; Reduce Motion disables both.
-  The editor can be hosted independently of Case/Vocab/provider stores. WHY:
-  `.project-docs/decisions/2026-10-18-toolbox-drag-feedback.md`.
-  Drawer, compact pill, music, detached inline panels and native hit zones all
+  Only the assigned shortcut sets HoverPanelRequest.togglesIfOpen. IslandView
+  dismisses the matching interactive panel through dismissHoverMenu, keeping
+  its pin and system interaction guards. A brightness glance still opens the
+  full panel. Help and Settings navigation shortcuts use performClose only for
+  the matching foreground destination. Sheets and an active Notes editor keep
+  their current state on repeat.
+  Settings -> Features -> Hover manages the tool order and shortcuts.
+  The former toolbox tab id resolves to that screen. Navigation never
+  rewrites the layout or shortcuts. The per-tool Hotkey block uses
+  HotkeyPreferences.assignToolShortcut and the same recording session
+  as Settings -> Hotkeys.
+  WHY: .project-docs/decisions/2026-11-22-toolbox-tool-hotkey.md
+  Drawer, compact pill, detached inline panels and native hit zones all
   use the actual compactWidth. Hints overlay stable targets without moving them.
   History needs no drawer overhang: its 300 pt left reservation still fits a
   280 pt preview and 8 pt gap without moving the island's right/top anchors.
@@ -1433,26 +1554,38 @@ Hover capsules and materials:
   0 failures; 21 renders) covers the earlier 139x64/457 pt layout. WHY:
   .project-docs/decisions/2026-10-17-native-hover-glass.md
 
-Monitor inside hover:
-  Monitor registry kind is inlinePanel and HoverSlotRouter resolves
+Dash (stored tool identifier monitor):
+  DashPresenter resolves a task's optional dashID against MonitorStore. Both
+  Tasks and the picker use MonitorWindowController for one resizable document.
+  DashWebView renders self-contained HTML, CSS and SVG using nonpersistent
+  WebKit with page scripts off. Its isolated height observer sizes the window
+  until a manual resize. Task data contains the ID only. The saved JSON is
+  reread while open, without starting SSH for a custom report. Existing widgets
+  and Server status keep inline access and gain the window action.
+  WHY: docs/decisions/2026-12-26-dash-handoff.md
+
+  Dash registry kind is inlinePanel and HoverSlotRouter resolves
   .openPanel(.monitor). Capsule, catalog search and feature hotkeys all open
   MonitorHoverPanel in the same compact-width drawer: dashboard picker -> Server
   status or custom dashboard -> Back to picker -> Tools. The 2026-10-18 user
-  clarification keeps the Monitor heading and centers it precisely, using equal
+  clarification keeps the Dash heading and centers it precisely, using equal
   88 pt navigation/refresh slots. Do not remove the heading or grow the drawer
   with dashboard count. IslandView .controls/.monitor share
   controlsHoverPanelHeight(toolCount:): six tools give a 243 pt host band/235 pt
-  content; three tools give 167/159 pt. Music adds 50 pt to the host band for its
-  strip and gap. The picker scrolls vertically in a bounded LazyVStack; long
-  dashboard lists stay within the normal controls height. Keep user-facing
+  content. Three tools give 167/159 pt. The picker scrolls vertically in a
+  bounded LazyVStack. Long dashboard lists stay within the normal controls
+  height. Keep user-facing
   dashboard choices here; setup instructions and local paths belong in the guide.
   Its compactPresentation uses vertical CPU/RAM/load/GPU metrics and one flexible
   column of custom widgets; the legacy window keeps its existing presentation.
+  In both layouts, a custom snapshot with presentation "valueOnly" and one
+  metric shows just its value. MonitorCustomDashboardView leaves the parent
+  navigation in place. Settings still uses the snapshot's freshness.
   The view starts MonitorStore when shown and stops it on disappearance;
   Refresh calls requestRefresh and reuses existing collectors/snapshot rendering.
   Hover launch and the legacy openMonitor callback both request inline .monitor
-  with programmatic expansion; neither opens a window. The legacy window class
-  is retained for compatibility only. Every picker row, Server status included,
+  with programmatic expansion. Selecting a document opens its own window.
+  Every picker row, Server status included,
   has an ×. The picker rows have no context menu or chevron. The scroller sits
   in the right margin beside the cards. The row and × show hover, press and focus
   only while enabled. The × asks first
@@ -1488,15 +1621,18 @@ Monitor inside hover:
   acceptance remain separate. Guide: docs/customization/dashboards.md.
 
 Brightness inside hover:
-  Brightness is an inlinePanel tool offered only from the Toolbox catalog and
+  Brightness is an inlinePanel tool offered only from the Hover catalog and
   search; its capsule title is Display, which fits one line of the narrowest
   capsule. HoverLayoutStore.defaultSlots and saved layouts are unchanged.
   HoverSlotRouter resolves .openPanel(.brightness) to IslandBrightnessStrip:
-  Back, a white capsule backlight slider, a Hold lock and an Extra switch. A status line
+  Back, a white capsule backlight slider, a Hold lock and an Extra switch.
+  When a brightness key opens the strip, the slider takes the space of Back.
+  Moving the pointer onto the strip or pressing more brightness keys preserves
+  the layout chosen at opening. A status line
   appears only for a notice or unavailable brightness. The switch is the Settings MacSwitch
   at its 30x18 compact size, blue while on: the island is never the active
   app's key window, where the native switch draws its on state gray. The strip
-  is 68 pt (76 pt band, 126 pt with music) and needsKeyboardFocus for its
+  is 68 pt (76 pt band) and needsKeyboardFocus for its
   controls. Opened from a lower tile, the band keeps the previous height as
   transparent hover space under the top-aligned drawer until the pointer is
   over the drawer's final frame (onContinuousHover with
@@ -1586,7 +1722,7 @@ Brightness inside hover:
 
 Hover tool search and pointer routing:
   Search all tools searches the full catalog (titles, descriptions and aliases),
-  including tools not pinned in Toolbox. Activation shares HoverSlotRouter and
+  including tools not pinned in Hover. Activation shares HoverSlotRouter and
   never changes the saved layout. Only clicking the field acquires keyboard
   focus; ordinary hover and active visual treatment leave the user's app focused.
   On macOS 26+, NSSearchField uses a custom cell drawInterior without the black
@@ -1660,9 +1796,9 @@ whytap:// links:
   are the public registry of linkable places: never rename raw values. A link
   only shows a place: inline tools open their HoverPanelRequest, navigate tools
   and tabs open Settings with setHighlight, Translate/Subtitles
-  windows open idle, Drop Mode/Record/Screenshot select their Toolbox pane
-  (SettingsWindowSelection.focus), Case opens Toolbox without selecting its
-  Touch ID pane and Quit highlights the Quit row (Invariant 7). Unknown ids
+  windows open idle. Drop Mode, Record and Screenshot show their own
+  feature settings. Help reveals its row in Hover. Case stops at Hover
+  without requesting Touch ID. Quit highlights the Quit row (Invariant 7). Unknown ids
   or kinds only wake the island; other schemes, credentials, ports, empty or
   extra segments and non-alphanumeric ids are rejected and not logged.
   whytap://hotkey/<HoverTool>?keys=option+shift+s proposes a tool hotkey: the
@@ -1685,9 +1821,13 @@ Input language offer:
 
 Vocab budget: Vocab is one list of up to 1,000 terms x 50 chars;
   VocabularyBudget trims it per request in list order: Deepgram ~450 est.
-  tokens, ElevenLabs Scribe Live 50 x 20, Soniox ~7,000 tokens, OpenAI
-  Realtime prompt ~800 tokens, ElevenLabs recorded keyterms unchanged, query
-  terms within 8 KB encoded. VocabularyCache posts a change notification and
+  tokens, ElevenLabs Scribe Live 100 terms and 1,000 characters in total,
+  Soniox ~7,000 tokens, OpenAI prompt or keywords ~800 tokens, ElevenLabs
+  recorded keyterms unchanged, query terms within 8 KB encoded with `+` as
+  %2B (URLComponents.setProviderQuery). Live, recorded, batch recovery and
+  Retry requests all carry it. On this Mac dictation uses Vocab for the
+  final pass, including Retry, for terms with at least three non-space characters.
+  VocabularyCache posts a change notification and
   an open Vocab editor reloads. WHY:
   .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
 
@@ -1714,27 +1854,144 @@ Island display selection (multi-monitor):
   height left a one-pixel line above the island. WHY:
   .project-docs/decisions/2026-11-26-island-host-fills-window-height.md
 
-Now Playing:
-  MediaRemoteNowPlayingSource runs the vendored adapter as a long-lived child
-  (`perl run.pl <framework> stream --no-diff --micros`). The AppleScript
-  source is the fallback. applicationWillTerminate calls
-  NowPlayingCoordinator.shutdown(), which terminates that child synchronously
-  (the async stop() would never run before exit()); the stream keeps running
-  through sleep. For SIGKILL/crash the stream runs under a perl guard
-  (parentWatchGuardScript) that ends it when the app's end of the guard's
-  stdin closes; vendored run.pl stays untouched. WHY:
-  .project-docs/decisions/2026-10-19-nowplaying-adapter-shutdown.md
-  Missing artwork triggers a background get --micros with a 2s deadline,
-  one request at a time and a 5s retry cooldown. Recovery copies only the image
-  into current metadata, matching player/process/content item/title/artist/album
-  and the request generation; track changes, clears and lifecycle resets reject
-  stale results. No Automation prompt is added. WHY:
-  .project-docs/decisions/2026-10-19-nowplaying-artwork-recovery.md
+Edge placement (Settings → General → Island position)
+  EdgeFanPreferences starts a new Mac on the right edge, with or without
+  a camera notch. Before onboarding marks the first launch, it saves the
+  initial position so a relaunch keeps Edge. An existing installation with
+  no saved position keeps Notch. A saved position always wins. Switching
+  to Notch remembers the last edge and its position on this Mac.
+  The onboarding Tools step follows that position and points to the
+  Edge light and + button, or to Hover settings in Notch mode.
+  SettingsOtherView labels idle fading and display selection for the edge light.
+  Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
+  as the Notch eye, with positive wording. The idle light and ring route
+  a click to the Settings action. An open drawer still owns dismissal.
+  The Notch catalog is never mounted in Edge. There, .controls is a closed
+  state with zero height. A shortcut checks the expansion policy before
+  presenting its command, so no intermediate grid can appear. An outgoing
+  command retains its own contents while fading out. EdgeFanStatus exposes
+  the answer's Close action before hover. Its Esc hint uses the same
+  AppState.canCloseAnswerWithEscape decision as the Notch wing and the
+  keyboard handler. Voice activity owns the ring during dictation.
+  EdgeCloseLabel draws the close glyph and optional Esc key for the Edge
+  fan, Case, Agent and failed Drop. Each controller keeps its own action.
+  EdgePresentation.displayedFan can supply a passive boundary indicator
+  while an auxiliary row owns input. That row uses only the right band.
+  EdgeCommandLayout reserves the voice footprint through recording and
+  processing so the pinned editor stays under the pointer. The Notch keeps
+  both bands and its original close controls.
+  UsefulActionRow keeps typed actions and legacy links aligned while
+  UsefulLinksRollingHintView cycles the selected item's shortcuts.
+  IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
+  EdgeFanLayout measures the selected commands and their hotkeys once per
+  layout change. Pointer routing uses the same frames, including hovered
+  extents. The 4 pt resting light keeps a 17 pt hit radius at the boundary.
+  EdgeLightReveal opens its stroke into the existing ring. The voice input
+  and drag position use the same boundary point independently of the light.
+  HoverLayoutStore.edgeSelection follows the Hover layout until the owner
+  edits the Edge list. Restoring the same order reconnects them. EdgeFanWindow
+  exposes at most five commands and keeps Stop available during recording.
+  The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
+  EdgeFanSearch stores the query, selected tool and saved offset in memory.
+  Open Edge focuses the native search field. Pointer dwell does that while
+  idle. During Drop or agent work, dwell opens tools without taking focus.
+  The live ring stays visible while the fan or a command uses the readout
+  area. A Notch reply waits for an open editor to close before using the
+  same column. WHY: docs/decisions/2026-12-25-tools-during-voice.md
+  Edge backs its transparent native cell with an opaque command surface.
+  The editor uses dark Aqua and a white insertion point.
+  A passing hover releases focus on exit. Shortcut, typing, arrow selection
+  or a field click keeps the fan open away from the pointer. Arrow keys
+  traverse saved commands before typing. EdgeToolSearch indexes the same
+  catalog, aliases and OCR keywords as IslandHoverToolSearch. It reads each
+  word in English QWERTY and Russian keyboard layouts before tokenization.
+  Titles and aliases of four or more typed characters also allow one edit
+  or adjacent swap if no tool matches the whole query. Only Shot's label
+  uses the matched wording. The editor keeps the original query.
+  Only the search activity flag reaches AppState so a visible Agent answer
+  yields Escape and UsefulLinksHotkeyController releases its arrow keys.
+  Closing search releases keyboard focus. WHY: docs/decisions/2026-12-24-edge-search.md
+  On any edge, a 5 pt drag or a 260 ms hold lifts a command. EdgeToolDrag
+  constrains its frame to the command area. Hit testing uses the pointer
+  in the original layout, even as the preview slides other commands aside.
+  In a column a straight drag reaches shorter cards along the curve.
+  EdgeFanPanel schedules one row at a time while the pointer holds a
+  lifted command over the first or last slot of a vertical fan. The
+  initial dwell allows an ordinary drop. Pointer depth sets subsequent
+  delays. Leaving the slot, reaching the end or ending the drag cancels
+  the task. The original grip stays valid across shorter incoming cards.
+  In a single column, the drag area extends to the display edge and through
+  the gaps below Search and above Add. A diagonal pass across the ring
+  previews the row underneath. Releasing on the ring still cancels.
+  EdgeFanWindow.moving provides the same insertion order for preview and
+  release over a command or gap. Only movable entries in the saved list
+  participate. Escape or an outside release restores the original page.
+  The native context menu removes from Edge or opens the same
+  IslandHoverHotkeyEditor as EdgeShortcutPicker through IslandHoverHitBridge.
+  Neither scrolling nor reordering changes hotkey assignments.
+  IslandPanel drives the nonactivating EdgeFanPanel from its existing mouse
+  monitors, mirrors screenshot protection and hides it with the main panel.
+  IslandView sends one EdgePresentation for the voice, meeting and drawer
+  states. HoverSlotRouter maps Edge shortcuts directly to actions and
+  panel modes. EdgeCommandSurface associates
+  each mode with its heading, height limits and motion. EdgeCommandEntrance
+  animates the complete surface once after AppKit placement. EdgeContentHeight
+  reports a measurement only for the current command. EdgeLanguagePicker
+  keeps the native search field and the existing language selection actions.
+  EdgeCommandLayout fits the drawer, visible row and reply
+  to the selected display. Its geometry drives the host and pointer routing.
+  A short command can share the reply's baseline at the bottom. Row previews
+  use the portion of the host visible above the Dock. History measures
+  one navigation row, the list viewport and the footer together. Image rows
+  use embedded thumbnails. HistoryHoverImageLoader downsamples a hovered
+  original away from the main actor and falls back to the thumbnail.
+  EdgePopupLayout centers measured cards on the light or ring and chooses
+  the nearest free position around the fan, active answer and drawer. Only
+  active input reserves the transcript strip. EdgeCommandLayout and replies
+  avoid detached translation panels. EdgePopupCoordinator positions meeting, Case,
+  Switch, secure input, file drop and History's Copied panels. It passes their visible frames
+  to Notify and the passive EdgeFeedbackPanel. Each controller owns its
+  lifetime and input.
+  EdgeMeetingPrompt uses the deadline of the current suggestion.
+  EdgeMeetingRibbon measures the choices for the selected screen, including
+  a second row on narrow displays. The view, nonactivating panel and popup
+  coordinator share those bounds. MeetingPillView checks
+  the original suggestion again before dispatching a closing card's answer.
+  EdgeSurfacePhase opens a detached card inside its final bounds.
+  EdgePanelSurface draws the card rim and the speech and editor capsules.
+  IslandNotificationPill shares one hover anchor between its native insets,
+  visible bounds and hit testing. EdgeWindowArrival animates the presentation
+  layer of a newly opened window. It leaves dragging, the native editor,
+  focus and window placement under AppKit's control.
+  EdgeInputLayout places the ring, speech viewport and the separate
+  IslandAgentComposerPanel. The visible Edge ticker owns its measurement.
+  The hidden row no longer mounts a second ticker or controls input focus.
+  IslandAgentFlowStore.dropFace carries the current take independently
+  of the answer wing. The original host moves with the measured answer
+  and only visible surfaces participate in pointer routing.
+  IslandPlacementControl and the islandEdgeStyle environment value keep
+  placement and Edge-specific presentation separate from Notch.
+  EdgeEditLegend uses the verified Drop edit offer and actual Drop binding.
+  It adds no pointer target and never mounts the Notch wing. EdgeModeReadout
+  and its highlight slide together from the active side. EdgeFeedbackPanel
+  prepares the hidden host when Edge becomes active and reuses it across
+  switches. Only the selected symbol plays a short accent. Reduce Motion
+  skips both effects. Mode and keyboard layout confirmations expire independently.
+  A completed answer can use the space alongside the drawer. Composition,
+  active approvals and attached prompts keep their existing input ownership.
+  A visible answer takes the space normally used by transient row previews.
+  See docs/DESIGN.md and docs/SPEC.md for interaction and geometry.
 
-Hover eye ("Hide Hover and Music"):
-  DisplayPreferences.hideIslandHoverWidgets hides the hover drawer appearing
-  under the mouse and the music strip; the compact music wing stays. An
-  explicit request still opens its panel: Settings -> Features Open/Edit, a
+Playback and dictation:
+  Whytap does not read player metadata or control playback in either placement.
+  AppDelegate.installVolumeDuck still observes the dictation state and uses
+  the system output volume. ConfigBackupRegistry.archiveEntry accepts the
+  retired player Boolean in an older archive. It is excluded from capture,
+  restore and sync. See docs/decisions/2026-12-23-edge-commands.md.
+
+Hover eye ("Hide Hover"):
+  DisplayPreferences.hideIslandHoverWidgets hides the automatic drawer. An
+  explicit request still opens its panel. Settings -> Features Open/Edit, a
   tool's hotkey and a whytap link all set programmaticHoverPanelRequest, and a
   non-glance request with the eye on sets IslandView.explicitlyOpened. Until
   that drawer closes (Escape, outside click, the usual collapse), the pointer
@@ -1746,10 +2003,14 @@ Hover eye ("Hide Hover and Music"):
   .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
 
 Island idle-hide:
+  An expanded drawer holds the island awake until dismissal. Opening History
+  by shortcut clears the temporary expansion flag as soon as the drawer takes
+  over, even when the pointer stays in another app. Closing the drawer starts
+  a fresh idle interval once other activity ends.
   ~20s without activity -> the compact pill fades to the bare notch (opacity
   0 + click-through; the window never moves or resizes). IslandIdleController
   with injectable clock; blockers keep it active (meeting recording, nudge,
-  agent flow, drop, update pill, music, hover, held modifiers, programmatic
+  agent flow, drop, update pill, hover, held modifiers, programmatic
   expansion, "Updated" indicator). Wake = cursor in the pill rect + 24px, any
   of our hotkeys, or a blocker rising. Toggle "Auto-hide island" in
   Settings -> General. WHY:
@@ -1817,42 +2078,63 @@ Presentation: Settings -> Keys & models has four internal tabs: API keys,
 Models (the initial tab), Costs and API hints. API keys holds the provider keys (Soniox,
 Deepgram, ElevenLabs, OpenRouter, OpenAI, Anthropic, and the user's
 OpenAI-compatible servers) and one model per AI feature (Drop Fast, Drop
-Smart, Drop Smart cleanup, Meetings, Meeting notes, Agent, Agent voice, Voice
+Smart, Drop Smart cleanup, Edit, Meetings, Meeting notes, Agent, Agent voice, Voice
 search); Local was removed. Models come from provider catalogs plus the
 built-in registry; a model outside the registry is checked with a synthetic
 probe when picked or on Check now. ElevenLabs speech is Scribe v3 Live
 (`scribe_v3_live`) and, for recorded audio, Scribe v3; saved ElevenLabs routes
-naming Scribe v2 Realtime move to v3 Live at launch, the one owner-approved
-model change. WHY: .project-docs/decisions/2026-11-20-elevenlabs-scribe-v3.md The first launch migrates the old choices
-into per-feature routes (AIRoutingMigration) and leaves the old UserDefaults
-keys untouched so a rollback sees them; nothing is switched to another
-provider or model automatically. WHY:
+naming Scribe v2 Realtime move to v3 Live at launch.
+WHY: .project-docs/decisions/2026-11-20-elevenlabs-scribe-v3.md
+The first launch migrates the old choices into per-feature routes
+(AIRoutingMigration) and leaves the old UserDefaults keys untouched for
+rollback. Provider assignments survive local speech model updates. WHY:
 .project-docs/decisions/2026-10-19-api-and-models.md Preserve saved
 processing routes: never switch where existing users send audio or text. A
 retired Local choice shows "not set up" banners until the user saves a
 provider. WHY: .project-docs/decisions/2026-09-10-byok-and-local-builds.md,
 .project-docs/decisions/2026-10-18-remove-local-models.md
-Models opens with two shared rows, Speech and LLM (SharedModelChoice.swift;
-LLM serves Drop Smart cleanup, meeting notes and Translation), then Harness
-(Whytap Agent, Claude Code or Codex) and Subtitles;
-"Advanced · a model per feature" discloses the per-feature
-list (FeatureGroup.layout): a function that listens and writes is one card,
-speech route first (Drop Smart, Meetings), and "Agent voice" for the Agent's
-speech route. WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md A shared pick writes every feature route of its kind
+Models opens with the shared Speech and LLM rows followed by Subtitles.
+The shared LLM serves Drop Smart cleanup, Edit, meeting notes and Translation.
+LLMControls shows shared reasoning levels and Priority when supported.
+Only Advanced exposes feature overrides. LLMFeatureSettings remembers
+shared choices per provider and model on this Mac, separately from
+AgentSettingsStore. Each option can inherit or explicitly override its
+default, including Auto and Priority off. Unanimous old choices become
+shared settings on upgrade. Different choices retain their effective values.
+DirectLLMRouteResolver snapshots the current choices for each request.
+Supported OpenAI models and automatic OpenRouter routes with a working
+Priority endpoint can send service_tier=priority. A pinned provider keeps its
+normal routing. Auto preserves each feature's reasoning policy. An explicit
+level uses OpenAI reasoning_effort, OpenRouter reasoning or Anthropic
+output_config.effort and bypasses Auto's refusal cache and retry.
+WHY: docs/decisions/2026-12-24-llm-priority.md
+"Advanced · models and settings per feature" shows
+the per-feature list. Drop Smart and Meetings each have one card with speech
+first. APIAndModelsViewModel.advancedGroups inserts Agent LLM after Agent
+voice. This keeps the speech route separate and leaves the Costs grouping
+and shared choices unchanged.
+WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+A shared pick writes every feature route of its kind
 (SharedModelKind.features): the same model where that feature's picker offers
 it, Meetings the provider's recorded counterpart (scribe_v3_live → scribe_v3);
-a feature it cannot serve (the Agent without tools, a provider without a
-recorded model, a server for the Agent) keeps its route and the row says why.
+a feature it cannot serve (such as Meetings for a provider without a
+recorded model) keeps its route and the row says why.
 A model the feature's picker rules out is refused even where a server takes
 a typed name. Rows are planned per model (ModelStatusResolver.pickerReach),
 never from full picker lists. One probe per pick (a tools probe also passes
-plain chat). The OpenAI tools probe uses the Responses API with one function
+plain chat). Agent selection on a custom server requires a valid call to a
+synthetic function. Its result is scoped to the server, address and exact model.
+The OpenAI tools probe uses the Responses API with one function
 tool, like the Agent; reasoning models such as gpt-6.2-sol refuse function
 tools on Chat Completions (adapter version 2; WHY:
-.project-docs/decisions/2026-11-22-openai-agent-probe-responses.md). The row is read
-from the saved routes, never stored: the model more than half of the routed
+.project-docs/decisions/2026-11-22-openai-agent-probe-responses.md). The LLM row remembers
+the selected default alongside a snapshot of provider accounts and models.
+An external change invalidates the snapshot. Without a saved default,
+the LLM row uses a majority or shows "Mixed" with Advanced collapsed.
+Speech keeps the existing behavior. It shows the model most speech
 features follow, "N custom", "N not set", or "Mixed" (Advanced opens);
-re-picking asks before replacing custom models. app-control get_state has a
+re-picking asks before replacing custom models. Edit participates in the
+shared LLM choice and can keep its own model. app-control get_state has a
 read-only `shared`; set_model stays per feature. WHY:
 .project-docs/decisions/2026-11-22-shared-model-rows.md
 
@@ -1865,7 +2147,12 @@ reveals its models. One Price column
 retains explicit USD and ElevenLabs credit units, both when mixed. Each visit
 starts at This month; matching neutral From/To controls open a dismissing native
 calendar. No permanent bottom explanation or sticky text-segment highlight.
-OpenRouter response costs are reported. Direct Anthropic text/Agent calls
+For LLM Chat Completions, group confirmed Standard and Priority responses
+separately under each feature. OpenRouter reports the inclusive cost. OpenAI
+text estimates use the returned tier, model, input and output usage and cache
+details. The same rate table supplies the supported Priority model IDs.
+WHY: docs/decisions/2026-12-24-llm-tier-costs.md
+Direct Anthropic text/Agent calls
 estimate USD from response usage tokens with published per-model rates
 (AnthropicUsagePrices, marked ≈); unknown models, fast mode or missing usage stay
 unavailable. WHY: .project-docs/decisions/2026-10-27-anthropic-token-costs.md
@@ -1904,6 +2191,10 @@ the maintainer; new offers are proposed, not added. WHY:
 Model selection uses ModelPicker: a searchable native popover sharing the 30 pt
 MacPopupLabel. Name/size terms match in any order (`qwen 27`, `qwen27`), ignoring
 case/separators. Search never changes routes; explicit picks retain verification.
+The model picker, its closed label and the island use the hollow Whytap
+ring for On this Mac and custom server models. Recognized server LLMs
+(e.g. Qwen4-35B-A3B) keep their author logos. The server tile keeps its
+server symbol. Matching runs locally without fetching artwork or changing routes.
 Known catalog dates appear under model IDs: Anthropic Released, OpenAI Created,
 OpenRouter Added to OpenRouter. Unknown/epoch dates stay hidden.
 OpenRouter rows also show the catalog's list price on their own line
@@ -1911,7 +2202,7 @@ OpenRouter rows also show the catalog's list price on their own line
 free /models response; `Free` only when the catalog states zero for both sides.
 A missing, malformed or negative (router) amount shows nothing, never a zero.
 Display only: not searchable, no effect on routes, checks or Costs. Direct
-Anthropic and OpenAI rows show the price, and in Drop Smart cleanup "always
+Anthropic and OpenAI rows show the price, and in Drop Smart cleanup and Edit "always
 reasons, slower", of the same model in that cached OpenRouter catalog
 (`openai/<id>` exactly; `anthropic/<id>`, also without the date suffix and with
 dots between version digits) and keep their own date. No OpenRouter catalog or
@@ -2008,10 +2299,10 @@ remappable key, plus, where an accepted clip exists, a ▶ FeatureVideoButton:
 a popover with the bundled silent clip (Resources/FeatureVideos, copied by
 dev-run.sh and build-dmg.sh, never fetched) looping muted after the click, and
 "Your shortcut:" with the live keys from HotkeyConfiguration, since the clips
-show default or example keys. Today: Stop Drop automatically on the Drop
-screen, Screenshot protection and Auto-hide island in General; the Agent,
-Meeting Notes and Google search clips play on their feature screens
-(FeatureVideoStrip); rows that are plain options have none. Settings ->
+show default or example keys. Edit and Stop Drop automatically use these
+buttons on the Drop screen, as do Screenshot protection and Auto-hide island
+in General. The Agent, Meeting Notes and Google search clips play on their
+feature screens (FeatureVideoStrip). Plain options have no clip. Settings ->
 General (raw id still other, whytap://settings/other) keeps only the island
 (auto-hide, display) and screenshot protection; Other's Drop, Meeting Notes,
 Google search and Agent rows moved to their feature screens, and
@@ -2021,7 +2312,7 @@ AgentOtherSection is only the shared switch logic and words. WHY:
 Settings is being rebuilt around features, in steps. FeatureCatalog
 (Settings/Features) is the list of features as data: for each AppFeature (Drop,
 Agent, Meeting Notes, Google search, Translate & Subtitles, Screenshots,
-History, Display, To-do, Calendar, Case, Hover, Notify, Monitor) its
+History, Display, Tasks, Calendar, Case, Hover, Notify, Monitor) its
 name, one phrase, bundled clip if any, shortcuts (FeatureHotkey, keys read live
 from HotkeyConfiguration), how it is turned on, where its settings are shown
 today, and its requirements (a model route, a macOS permission, the OpenAI key
@@ -2057,6 +2348,23 @@ FeaturesEnvironment.snapshotCountChanges (their counts, including a usable
 Server status after the Monitor reload completes), and
 NotifyScriptSupervisor publishes its 2 s registry reread only when it differs
 (.project-docs/decisions/2026-11-25-settings-features-refresh.md).
+When Settings closes with only passive panels left, SettingsWindowController
+returns focus to the last active external app if Whytap is still frontmost.
+AutoPasteEngine.rememberDropTarget binds the Drop recipient independently
+of History. When Whytap is still frontmost without a paste responder,
+Drop checks the system's focused external editor or a pending return from
+Settings. An unaddressed take waits for explicit Retry. Before posting a
+paste, Drop checks for keyboard focus in a Whytap panel.
+See docs/decisions/2026-12-24-settings-return-focus.md.
+
+A nonactivating Tasks panel can keep the keyboard after a button click.
+At take start, only a passive Tasks panel without an editor or paste
+responder can yield to a verified foreground editor. The take keeps the
+window and field identity across Retry. Drop checks both app and system
+focus before delivery and again before V-down. Losing that field or
+keyboard ownership stops the paste and gives the clipboard back.
+Opening another window in the same process does not redirect that take.
+
 SettingsWindowController keeps that APIAndModelsViewModel for the app's life
 but presents it only while the window is open: closed, a UserDefaults write
 (the island's Drop Mode or language controls) or a Tavily key change does not
@@ -2067,12 +2375,15 @@ notification, e.g. a credential-only Settings Sync round)
 own screen (SettingsWindowSelection.shownFeature) or, until it has one, its
 present place. Every feature has its own screen now. The sidebar
 (SettingsWindowTab.sidebarCases) is Features, Keys & models, Permissions,
-Hotkeys and General. Meeting notes and Toolbox open from Meeting Notes and
-Hover; Backup and Integrations from General's More group
+Hotkeys and General. Meeting notes open from Meeting Notes. Backup
+and Integrations open from General's More group
 (SettingsOtherView.moreRows). Each keeps its identifier and link, its
 sidebarHome row stays selected, and SettingsBackBar above it leads back
-(SettingsWindowSelection.backLink). The former Notifications tab repeated
-Notify's list and is gone: like agentMode, the notifications id stays only
+(SettingsWindowSelection.backLink). SettingsBackButton shows the destination
+in SettingsBackBar, FeatureScreenHeader, meeting History and NotesTopBar.
+The editor names the list that opened it. Only one Back control is present
+at a time. The former Notifications tab repeated Notify's list and is gone.
+Like agentMode, the notifications id stays only
 for links and What's new, and opens the Notify screen
 (SettingsWindowTab.featureScreen). WHY:
 .project-docs/decisions/2026-11-26-notifications-in-notify.md
@@ -2090,9 +2401,9 @@ feature, no Assign window; after a download only if the feature's route is
 still the one it had when the download began, so a model picked meanwhile
 stays), Add a key and Fix the key (SettingsWindowSelection.showAPIKeys opens
 Keys & models on API keys; the sidebar entry still opens Models), Allow,
-Restart Whytap and Retry; the back link to Features uses
-MacButtonInteractionStyle like the Features rows; Settings holds
-Mode, Language you speak, Language Drop writes in (Smart's output language,
+Restart Whytap and Retry. The back link to Features uses SettingsBackButton.
+Settings holds Mode, Language you speak, Language Drop writes in (Smart's
+output language,
 PrivacyPreferences.targetLanguage through FeaturesEnvironment.targetLanguage,
 the island's Output Lang), Lower other audio and Stop Drop automatically (off
 and disabled unless the shortcut is Toggle); Vocab and Filler open their
@@ -2111,60 +2422,122 @@ feature with place .screen to its screen. Drop keeps DropFeatureView around
 the same parts. The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):
 the switch (FeatureSwitchModel) writes the same flag as Other and the island
-through FeaturesEnvironment.setAgent/setMeetings/setGoogle; the Agent's
-requires a selected harness (AgentOtherSection.turn) and shows a hint if missing. The Agent screen adds Allow file edits
-and commands and things to ask, and its shortcuts include the four keys of the
+through FeaturesEnvironment.setAgent/setMeetings/setGoogle. Turning on
+the Agent requires a configured Agent model. The Agent screen includes Connectors,
+Allow file edits and commands and things to ask. Its shortcuts include the four keys of the
 links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
-and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode and the Agent's
-setup prompt open the Agent screen (SettingsWindowTab.agentMode resolves to
-Features). Translate & Subtitles, Screenshots, To-do (AppFeature.todo) and
+and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode opens
+the Agent screen (SettingsWindowTab.agentMode resolves to Features). Translate & Subtitles, Screenshots, To-do (AppFeature.todo) and
 Case (AppFeature.caseVault, raw value "case") are island tools with their own
-screens too: no switch (the card points to Toolbox), their tool shortcuts, what
+screens too: no switch (the card points to Hover), their tool shortcuts, what
 they need, and a "Use it" group (IslandToolActions) that opens the tool:
-Translate and Subtitles in their Toolbox panes, Shot's capture
-(FeaturesEnvironment.openScreenshot), To-do and Case in the island. To-do and
+Translate and Subtitles in their floating windows, Shot's capture
+(FeaturesEnvironment.openScreenshot), Tasks and Case in the island. Tasks and
 Case need nothing and read Ready. WHY:
 .project-docs/decisions/2026-11-24-settings-around-features.md
 
-Switch (AppFeature.layoutSwitch, Settings -> Features -> Switch, off by
-default; English and one more language at a time, chosen on its screen from
-the enabled layouts: `SwitchSystemLayouts.languages`, thirteen languages from Russian to Georgian; in beta, tuned on Russian) retypes a word typed in the wrong keyboard
-layout and switches the layout. `Sources/Sidekey/Switch/Core` is the decision
-core with no AppKit (`LayoutSwitcher`: at each space it renders the pressed
-keys in both layouts and compares them with a word-frequency list and a
-character 4-gram model per language, from `Resources/Switch/*.tsv.deflate`;
-`tools/layout-switcher` builds those tables and measures the core on corpora,
-and links the same core by symlink). `SwitchSession` turns key presses into
-decisions: Backspace right after a replacement, before any other key and within 10 s, takes it back (text and
-layout; the island's Backspace mark is shown exactly that long; when earlier words only came along with the last one, the first Backspace returns those and the next one the rest), Option-Z (`SwitchShortcut`, recorded on the Switch screen) turns the last word by hand (taking a change back is Backspace only), a debug switch in the defaults (`LayoutSwitchController.diagnosticsKey`, off) shows counts of key presses by step and the names of the last rules applied, never a key or a word, the island hover tool Switch (`IslandSwitchWordsPanel`) edits the Always replace and Never replace lists, the first word after a manual layout change is replaced only when it reads as
-nothing in the chosen layout, a word taken back stays as typed until the cursor moves, and a second
-undo of the same word asks under the island, in the look of the Case prompt
-(`SwitchExceptionPanel`): Option-Y saves the word as an exception, Option-N
-or 7 s of silence keeps replacing it; the keys are taken only while the
-question shows, the panel never takes focus, and it does not show over a Case
-prompt. While it shows, `AppState.layoutSwitchCardAttached` keeps the island
-out of idle-hide, its drawer closed and its bottom edge square, so the card
-hangs from the island. The same question stays on the Switch screen.
+Type Helper (Settings → Features → Type Helper, formerly Switch) keeps the
+`AppFeature.layoutSwitch` identifier and existing preferences. It is off by
+default. **Turn on all** enables automatic keyboard layout switching, typo
+correction and punctuation together. Each option can start independently.
+The main switch pauses and resumes the selection. Disabling the last option
+stops the keyboard listener. These preferences are included in backup and
+excluded from settings sync. A single English or Russian keyboard is
+enough for writing corrections. In that case the two readings are identical,
+layout changes are disabled and the manual shortcut passes through.
+
+Automatic layout switching works with English and one other enabled
+layout at a time. `SwitchSystemLayouts.languages` lists thirteen languages
+from Russian to Georgian. At a space, `LayoutSwitcher` renders the physical
+keys in both layouts. It compares the words using frequency lists and
+character 4-grams from `Resources/Switch/*.tsv.deflate`. The research tool
+`tools/layout-switcher` builds the tables and links the same Foundation-only
+code from `Sources/Sidekey/Switch/Core`. The first word after a manual
+layout change needs stronger evidence. With typo correction enabled, a
+confident spelling repair in the other layout can supply that evidence
+for English and Russian. If a later word confirms a layout change, the
+entire run can change together. A system layout poll that agrees while
+typing confirms the keys already entered. The local editor checks the
+input source on every key. The external tap passes modifier changes
+through, using Globe or Caps Lock during a word to distinguish a manual
+switch from a late focus notification. A modifier by itself changes
+neither the tracked layout nor the text.
+
+`SwitchSession` handles Backspace immediately after a replacement, before
+any other key and for up to ten seconds. `LayoutReplacement.corrections`
+records which actions actually contributed to a replacement. `SwitchKeyOutcome`
+distinguishes those actions from undo. `TypeHelperFeedback` passes only the
+action, optional destination language and undo state to the island. It
+keeps the same marks when the Backspace hint ends. The settings rows use
+the same marks. When earlier words only followed the last one, the first
+Backspace restores those words and the next restores the rest. Option-Z
+(`SwitchShortcut`, configurable in Type Helper) manually turns the last
+word even with automatic switching off. The optional diagnostics switch
+(`LayoutSwitchController.diagnosticsKey`) reports counts and rule names.
+The island tool (`IslandSwitchWordsPanel`) edits the word lists.
+
+A word taken back stays as typed until the cursor moves. After a second
+undo of the same word, `SwitchExceptionPanel` asks under the island.
+Option-Y saves an exception. Option-N or seven seconds of silence keeps
+replacing the word. These keys are taken only while the question is visible.
+The panel leaves focus alone and yields to Case prompts. While it shows,
+`AppState.layoutSwitchCardAttached` keeps the island visible, its drawer
+closed and its bottom edge square. The question also stays in Type Helper.
 The active layout comes from macOS only: its change notification plus a
 0.2 s main-thread poll (`SwitchSession.syncSystemLayout`). The character
 inside a key event is counted for diagnostics and never trusted: in the
 owner's trial it sometimes came from the layout before the switch.
 Two lists on the Switch screen override the models: Always replace
-(`LayoutSwitcher.forced`) and Never replace (`exceptions`), each word as
-typed, shown with what it becomes in the other layout. A question left
+(`LayoutSwitcher.forced`) and Never replace (`exceptions`). Both moved to
+Type Helper with their saved entries intact. Only automatic switching uses
+the first list. The second protects both layout and writing choices.
+Both lists show each word with its counterpart in the other layout. A question left
 unanswered is asked again at the next undo of that word, twice at most;
 Option-N is final until Whytap restarts.
+
+For English and Russian, `LayoutSwitcher` scores the punctuation it will
+actually insert, including paired quotes and repeated marks. It compares
+ambiguous short forms using the two word lists. Other layout pairs keep
+their own scoring and conversion behavior.
+
+`LayoutWriting` can preview a correction without modifying the text.
+After choosing a layout, the switcher reuses a single preview or checks
+each word in a group with its preceding word. This works on English words
+in every pair and Russian words in the Russian pair. `LayoutSpelling`
+checks common slips, a bounded set of single edits and a missing space
+between two words. In Russian, it also checks for an extra space inside
+a demonstrative and can wait for the word after «что то» to decide on
+a hyphen. When loading the model off the keyboard thread,
+`LayoutLanguageModel` counts how often words also occur as prefixes and
+suffixes to help distinguish compounds from two separate words. Word
+checks run at a space. When punctuation follows a single observed space,
+`SwitchSession` removes that space as the mark is typed. Undo keeps the
+mark. The physical key remains available for the next layout decision
+because an English comma can also be the first letter of a Russian word.
+Corrections in the same layout preserve the input source. The external
+tap retypes only the changed suffix, while local validation and undo
+retain the full original. Undoing a comma protects that phrase without
+adding its individual words to the exceptions. A layout correction and
+spelling fix on the same word share an undo.
+See [the decision](decisions/2026-12-26-switch-writing.md).
+
 `SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
 on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on; it
 skips events tagged `SpaceHoldMonitor.syntheticEventTag`, types the
 replacement as tagged Backspaces and Unicode key events (no clipboard) and
-swallows the space that ended the word. `LayoutSwitchController` reads the
+consumes the space or mark already included in the edit.
+`LayoutSwitchController` reads the
 enabled layouts (`SwitchSystemLayouts`, TIS and `UCKeyTranslate`), follows
 input-source changes, pauses while Punto Switcher or Caramba runs and in
 terminals, code editors, password managers and remote desktops
-(`quietApps`), and publishes the layout code the island shows in the Drop
+(`quietApps`). After an automatic layout switch, the island shows the
+new keyboard language in the Drop
 Mode status slot. Replacement happens only at a space, never on Return.
+When another app launches or quits in the background, Switch rechecks
+competing switchers. It keeps the word and its undo only if the same known
+process remains in front and keyboard routing is unchanged. Activation
+and key-window changes still clear the word.
 When a Whytap window has the keyboard, including a nonactivating island
 panel above another app, the tap leaves all typing to AppKit. Only ordinary
 editors that opt in via `switchLayoutOnTyping()` or their own `keyDown`
@@ -2172,15 +2545,14 @@ feed the same session through `SwitchLocalEditor`. Agent Text and Google
 share the native composer. A replacement or undo requires the same editor,
 field owner, caret and exact typed suffix. It uses one synchronous
 `insertText` with a UTF-16 range and never posts keys. Secure Input, marked
-text, shortcut recording, Case, credentials and Switch word lists stay out.
+text, shortcut recording, Case, credentials and Type Helper word lists stay out.
 WHY: .project-docs/decisions/2026-11-29-layout-switch.md
 
 History (AppFeature.history, tool clipboard), Display (display, tool
 brightness) and Calendar (calendar, tool calendar) were island tiles only and
 are features with screens too: their Open shortcut and a "Use it" row that
 opens the island panel. Display's settings are DisplayBrightnessSettings
-(Hold brightness, Extra, Brightness keys; formerly the Toolbox pane, which now
-only offers Open Display settings) and it lists Keyboard control as optional,
+(Hold brightness, Extra, Brightness keys) and it lists Keyboard control as optional,
 for Brightness keys. Calendar's screen holds SettingsCalendarIntegrationsView
 (moved out of Integrations, which keeps GitHub and Coding tools) and is Ready
 once it shows a calendar (FeatureSetupSnapshot.calendarConnected: macAccess is
@@ -2192,10 +2564,10 @@ Ready: Features Home calls prepareMacCalendars() on appear and on activation
 Drop screen rereads both languages on UserDefaults.didChangeNotification, so
 Output Lang changed in the island shows at once. History needs nothing. Hover's
 row chevron leads a tool to its feature's screen (HoverFeatureView.feature(for:);
-Drop's tiles to Drop, Record and Notes to Meeting Notes), else to Toolbox. WHY:
+Drop's tiles to Drop, Record and Notes to Meeting Notes). WHY:
 .project-docs/decisions/2026-11-26-every-feature-in-features.md
 
-Hover, Notify and Monitor are features with their own screens too. Hover
+Hover, Notify and Dash are features with their own screens too. Hover
 (HoverFeatureView) lists the island's tools in HoverLayoutStore order with
 Settings pinned last, then the tools that are off. The list is not dragged:
 tools are reordered in the island (below). A tool's switch removes it or puts
@@ -2203,7 +2575,7 @@ it back before Settings; Move Up/Down/to Top are in its menu and VoiceOver
 actions. The island observes the same store, so it changes at once. The
 chevron shows the tool's ToolboxHotkeyBlock and the way to its settings; a
 tool that is off keeps its shortcut and stays in island search. Notify and
-Monitor are Not set up until an agent connected a source or a dashboard.
+Dash are Not set up until an agent connected a source or a dashboard.
 Their screens show the shortcut, an Open button for the island panel, the
 sources (NotificationSourcesGroups: Meeting notes and the connected ones, each with its switch and sound) or the
 dashboards with freshness (a MonitorStore that is only read, never started,
@@ -2261,7 +2633,7 @@ IslandHoverHitBridge defers recording
 until menu tracking ends and the panel can take keyboard focus. It routes
 only the review buttons while the editor holds the drawer. The shared
 HotkeyRecordingSession handles local events and Carbon edges redirected by
-HotkeyRecordingCapture. Drop, modifier actions and Switch leave these keys
+HotkeyRecordingCapture. Drop, modifier actions and Type Helper leave these keys
 to the editor. The checkmark verifies the current binding and calls
 HotkeyPreferences.assignToolShortcut. Resigning key, losing the grid or
 cancelling releases capture. Help, saved keycaps and MCP read the same
@@ -2309,10 +2681,7 @@ dynamic SwiftUI/AppKit colors; the shell uses inset groups and text-only sidebar
 rows with a 140 ms background hover fade (immediate with Reduce Motion).
 MacSwitch adapts the supplied glass switch in SwiftUI with click/drag,
 keyboard and native Toggle accessibility, respecting Reduce Motion/Transparency.
-The island keeps its compact blue switch. Island panels embedded in Toolbox
-panes (Vocab, Filler, Case, languages, Notify, History, Monitor) sit on the
-Settings background and follow its appearance through IslandInk (white in the
-always-dark island). WHY: .project-docs/decisions/2026-11-20-toolbox-system-background.md
+The island keeps its compact blue switch.
 UI decisions and verification limits: docs/DESIGN.md.
 Keys & models separates function rows; missing setup uses a static orange contour
 and soft glow instead of Not set/triangle status lines. Actual problem text and
@@ -2329,7 +2698,7 @@ a country or type a language. English, Portuguese and Spanish offer variants,
 stored in PrivacyPreferences.selectedLanguageVariant. Source (On this Mac or
 API keys), Speech key, optional Language model key, and optional Tavily for
 a self-hosted language model follow. The access steps are Keyboard control, Microphone, Input Monitoring (only when the Drop
-shortcut needs it), Screen Recording (optional), Try Drop, Toolbox,
+shortcut needs it), Screen Recording (optional), Try Drop, Tools,
 and the last step (Enjoy Whytap, with whytap.ai and Finish); a step whose result already holds is left out. A step whose
 action succeeds moves on by itself after its dwell (OnboardingDwellController;
 1.15 s on the key steps so the padlock opens first) with no chip or Continue;
@@ -2429,8 +2798,8 @@ swallows its repeats and release; a take always ends on release, focus loss, a
 lede becomes soft waves that follow the voice, with no island chip; a take that
 ends with nothing in the field gets one calm line ("No speech heard - try
 again.", the text went to another field, or Drop's delivery failure) and a new
-take clears it. There is no Shortcuts step (REV 64). Toolbox puts the whole
-Toolbox catalog (every tool but Settings, as Settings → Toolbox lists it) on a
+take clears it. There is no Shortcuts step (REV 64). Tools shows the island
+tools on a
 tilted ring of 38 pt tiles that turns slowly like a carousel
 (OnboardingCarousel, one round in 70 s, per display frame; still under Reduce
 Motion) around a small card; a pointed or focused tile stops the turn, lights
@@ -2444,11 +2813,17 @@ Motion); the pointer on the list stops the drift and lights the row under it
 whytap.ai/?q=<question>, which the page asks on load; then one
 Ask line (OnboardingAskLine) and Finish; there is no separate whytap.ai page.
 Skip / Set up later invalidate a running key or model check of that step (`OnboardingJourneyModel.skip`,
-`selectShared(stillWanted:)`), so no route changes after a skip; On this Mac's download keeps the model alive
-until it lands and then applies its route unless a newer speech choice came first; a permission revoked after
-it was granted clears the step's allowed state. Footer Skip and a key's Submit/Retry use
+`selectShared(stillWanted:)`), so no route changes after a skip.
+An explicit On this Mac choice stores the current speech routes under
+`sidekey.onboarding.pendingLocalSpeech.v1` on this Mac, outside backups and sync.
+On relaunch the journey restores that choice before resolving its saved step,
+keeping Try Drop on the path. A closed or finished tour stays closed while the
+download resumes. A newer speech choice supersedes the pending assignment.
+Once the files arrive, shared Speech is set while Core ML prepares the model.
+A first take can join that preparation. A completed or failed download clears
+the pending marker. A revoked permission clears the step's allowed state. Footer Skip and a key's Submit/Retry use
 OnboardingFeedbackButtonStyle (hover, press, focus, unavailable).
-Toolbox and the last step have no timer: they wait for Continue or Finish (or
+Tools and the last step have no timer: they wait for Continue or Finish (or
 Return), and their progress segment does not fill by time.
 `scripts/onboarding-preview.sh` runs the same window standalone with fakes,
 outside Whytap; the fakes live in the OnboardingPreviewKit target, which the app
@@ -2458,21 +2833,17 @@ or the former onboarding's key = ran before, never shown on update;
 sidekey.onboarding.pending.v1 brings it back after a quit until it is
 finished; neither key is in backups or sync. A first Drop press with the
 microphone never asked asks it and records nothing
-(DropHotkeyRecovery.startGate); Now Playing's Automation prompt waits while the
-onboarding is visible. To see it again on a Mac:
+(DropHotkeyRecovery.startGate). To see it again on a Mac:
 `defaults delete com.rootwise.sidekey sidekey.permissions.firstLaunchPresented.v1`
 and relaunch; it starts at the first step not yet done (a set-up Mac goes
 straight to Try Drop), and every step is seen in the preview. A key press
 nothing in the window takes is dropped without the alert sound
 (OnboardingJourneyWindow), and the Try Drop field takes Escape quietly. WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md,
 .project-docs/decisions/2026-11-21-first-launch-onboarding.md
-Configure provider keys and endpoints in
-Settings -> Keys & models (the agent's model is chosen there too; Settings ->
-Features -> Agent turns on the chosen harness and holds Allow
-file edits and commands; the workspace path is in the Whytap plugin's
-get_state; the former Agents tab is gone, its whytap://settings/agentMode link
-opens Other. WHY: .project-docs/decisions/2026-11-20-other-feature-videos.md),
-and permissions in
+Configure provider keys and endpoints in Settings -> Keys & models.
+Settings -> Features -> Agent controls the model, the Agent switch and
+Allow file edits and commands. The Whytap plugin reports the workspace
+path in get_state. Configure permissions in
 Settings -> Permissions. A feature can request the permission it needs when
 invoked. Drop without a chosen provider, key or endpoint opens
 Settings -> Keys & models on that feature's row. Settings opens on API &
@@ -2480,6 +2851,15 @@ Models; screenshot protection is in
 Other (default off). The former tour, resume state, preview target and
 voice demos were removed. WHY:
 .project-docs/decisions/2026-10-17-local-workspace.md
+
+TaskStatusNotifications sends visible changes to LocalNotificationHub.
+Each transition has one ID, one local history entry and one standard
+three-second popup in the island or Edge queue. History retains both
+statuses. The popup and its accessibility label use only the new status
+and task title as message text. IslandNotificationPill omits the icon
+and tint for these private banners. Other sources keep their appearance.
+WHY:
+.project-docs/decisions/2026-12-24-compact-tasks.md
 
 Notify includes a built-in Meeting notes source, enabled by default for new and
 existing users unless explicitly switched off. MeetingReadyNotifications sends
@@ -2510,7 +2890,7 @@ hit region follows its visible size. The 8 pt island gap stays fixed. Small noti
 rendering, stacks and type controls are removed. Legacy presentation fields are
 ignored; missing titles use the source name, preserving former icon-only sources.
 Notify retains 500 history events. NotifyHistoryGroup groups the newest-first
-archive by source ID for display in the island and Toolbox. First occurrence
+archive by source ID for display in the island. First occurrence
 sets group order and the displayed name. NotifyHistorySection initially shows
 the newest event and expands older events in archive order. Case notices use
 a separate section above the archive and stay in memory. Expansion is local
@@ -2538,7 +2918,7 @@ configured separately. WHY:
 .project-docs/decisions/2026-10-19-icon-notifications.md. Hover pauses dismissal.
 LocalNotificationHub persists up to 500 events, deduplicates scoped IDs and keeps
 content in history; unreadable history is never silently overwritten. Notify
-opens through hover search, Toolbox and assigned feature hotkeys without
+opens through hover search and assigned feature hotkeys without
 changing saved layouts. Settings -> Features -> Notify lists connected sources with
 their name, logo, runtime status and individual persistent enable switches.
 Disabling stops the source and keeps its setup/history for re-enabling.
@@ -2546,25 +2926,57 @@ Agents get a resolved setup-guide path on every turn.
 Guide: docs/customization/notifications.md. WHY:
 .project-docs/decisions/2026-10-19-script-notifications.md
 
-To-do opens a compact inline hover list with Return-to-add, click-to-complete/reopen
+Tasks opens a compact inline hover list with Return-to-add, click-to-complete/reopen
 and a History mode with completion date/time. TodoHoverModel saves immediately.
 In both hosts TodoCompletionTitle strikes the visible lines in order before
 newly completed siblings move below active ones. Overlapping checks move together.
 Reduce Motion skips both animations. Completed rows stay for the current
 opening, then appear only in History. Native tooltips expose
-full truncated titles. Drafts survive closing; saved Toolbox slots remain unchanged.
-The measured title region uses IslandHoverHitBridge to retain the drag after
-the inline view disappears. TodoFloatingController hosts TodoHoverView in one
+full truncated titles. Drafts survive closing; saved Hover slots remain unchanged.
+The title and free space around controls share one drag through IslandHoverHitBridge,
+so detaching retains the pointer sequence after the inline view disappears.
+TodoDragSurface measures controls and scroll content in both hosts. TodoFloatingController hosts TodoHoverView in one
 nonactivating floating panel. Detachment dismisses Hover. Re-entry waits for
 the drag to finish and the cursor to leave the pill. Closing the panel parks
-the existing model until an explicit To-do request. Unsaved input continues
+the existing model until an explicit Tasks request. Unsaved input continues
 to defer updates. The panel follows screenshot protection and rechecks
-screen bounds when displays change. Only the frame is stored in preferences.
+screen bounds when displays change. TodoPanelMeasurement combines the intrinsic
+list height with the actual space above and below the scroll area. The saved
+frame keeps the top edge, width and preferred height. A shorter list contracts
+without lowering that preference. Native and inner edge drags use the same
+content bounds. Automatic fitting waits until the resize ends. TodoResizeHint
+tracks the inner edge and draws a short grip that follows the pointer around
+corners even when another app has focus.
+
+TodoFloatingPanel permits key status only after a click in an enabled
+editor or an explicit edit command. SwiftUI hosts can request the keyboard
+even for a checkbox. The panel checks the hit view before AppKit dispatch.
+Resize grips consume the press before hit testing content, keeping an
+active editor and its selection intact. Passive clicks on other controls
+release a previous editing session without clearing drafts.
+Keyboard-driven collapse and expansion preserve navigation. This keeps
+Drop in the original app during list interactions.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
 
+The detached Tasks list places its collapse button beside the close button
+in the header, leaving the full row for entry. TodoCompactBar tracks clicks
+and drags across the strip without taking focus. It preserves the expanded
+dimensions and fits them to the destination display on reopening. Hover
+animates the symbol in place. When an active root moves into a different
+recognized group, a wave of color rises and drains inside the destination
+counter over 3.2 seconds. Reduce Motion fades a stationary fill.
+TodoFloatingController observes PlannerStore while collapsed. Each status
+button temporarily ranks matching roots first in TodoHoverModel. The
+chevron restores normal order. Both paths reuse the same editing session.
+TodoCompactNotice captures each status change before the next save.
+The counters update immediately. Clicking a live Tasks notification opens
+the list with that group first. Expanding, closing or disabling the source
+ends the session and drops its pending popups while preserving history.
+WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
+
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The
-switch stays: false closes Calendar again as "Soon" (tile, search row, Toolbox
-pane and the Calendars card on Settings -> Features -> Calendar show a Soon badge and are inert; HoverSlotRouter
+switch stays: false closes Calendar again as "Soon" (tile, search row
+and the Calendars card on Settings -> Features -> Calendar show a Soon badge and are inert; HoverSlotRouter
 returns .comingSoon; CalendarConnections refuses connect/enable/refresh so macOS
 is never asked; saved shortcuts register no key; stored connections are kept).
 New surfaces, onboarding included, check CalendarAvailability.isOpen /
@@ -2624,13 +3036,14 @@ joins the meeting link, else opens the event in its own calendar (Google/Outlook
 web, ical://ekevent on this Mac). There is no details page; details are in the
 hover bubble. WHY:
 .project-docs/decisions/2026-11-20-calendar-day-view.md
-A compact day switcher and Connect (Calendars once connected) stay in Hover; the
-Calendars page shows the access state, the Mac's calendars with ticks, and
+The day switcher stays in Hover. After connection, a calendar icon replaces
+Connect in the header. Its tooltip and VoiceOver label read “Choose calendars”.
+The Calendars page shows the access state, the Mac's calendars with ticks, and
 connection errors and Retry. Allow access starts the macOS permission prompt
 directly, using the same CalendarConnectionFlow as Settings → Features → Calendar. No
 intermediate form, account-name field, Advanced app setup or Whytap account is
 shown.
-Unavailability/errors stay inline; progress and Cancel remain on the Connect list. Toolbox uses the same inline entry; there are no runtime
+Unavailability/errors stay inline; progress and Cancel remain on the Connect list. There are no runtime
 PlannerWindowController calls. CalendarConnectionFlow keeps permission work alive
 through temporary Hover hiding. Only Hover-owned connections pin its menu;
 Settings connections do not. Repeat opens preserve an active connection.
@@ -2645,35 +3058,52 @@ store adopts newer file contents before each save and watches the folder.
 Batches of 1–100 are validated whole; matching active titles are not duplicated.
 WHY: .project-docs/decisions/2026-11-03-todo-helper.md
 Both save with CompleteUntilFirstUserAuthentication and migrate older
-CompleteUnlessOpen files on read, so agents reach To-do on a locked screen.
+CompleteUnlessOpen files on read, so agents reach Tasks on a locked screen.
 WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
-To-do is a tree (parentID, at most five levels) with optional one-line statuses
+Tasks is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
-those and reopens closed ancestors. Hover shows top-level tasks only
-(title, then status and "N steps" for its subtasks); a click on the title opens the task in
-place (TodoHoverModel.opened, one at a time, closed again on every opening) with
-its subtasks indented under it, statuses,
-a History-style full-text bubble for cut-off rows and inline Add Subtask/Status/Rename; `todo set/done/reopen`, `add --parent/
+those and reopens closed ancestors. The island and detached panel share
+a monochrome list. If the task has a status or a step count, it occupies
+the second line. Otherwise the title can use both lines. TodoCompactStatus.rowText separates a recognized
+label from its instruction for display only. TodoTaskPreview.reviewCaption
+keeps the check visible in review rows. Only the existing completion action
+changes task state. Clicking a title opens the
+task in place (TodoHoverModel.opened, one at a time, closed again on every
+opening) with the full instruction, indented steps and actions below them.
+Hover previews are read-only. Add Subtask, Status and Rename work inline.
+`todo set/done/reopen`, `add --parent/
 --status/--json` and whytap_todo_update edit every field. WhytapCaseKit's
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
 WHY: .project-docs/decisions/2026-11-03-todo-tree.md
+Tasks project names live in optional `projects` in the same v1 archive.
+An optional task `project` scopes both lists in TodoHoverModel. TodoFilterButton
+uses a native NSMenu for project and active status. The status predicate
+uses TodoCompactStatus on roots only, leaving their steps attached.
+The compact snapshot covers every active status in the selected project.
+A counter clears the status filter and prioritizes its group, while the
+chevron restores the filter. Filtering does not write to the archive.
+TodoTree keeps one project per branch, including completed steps. Title matching is
+local to a project and parent. Source references still match across projects
+so a connector refresh finds a task after a move. Empty projects survive
+moves. The helper and MCP accept a project name when adding or updating.
+An older app can load these archives but drops projects on its next save.
 A task found in a service carries TodoDetails (`details` in the file, absent
 for plain tasks): source, from, link (https only), ref, summary and a history of
 at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
 first history line); the same source and ref is never added twice, also after
 the task was closed. `todo log` / whytap_todo_log append a history line; a full
-history refuses it (a longer thread is another task). The row shows the source's
-mark and the sender on a line above the title. In the island and floating panel,
-TodoSourceIcon.taskMark uses the bundled Whytap logo for Meeting Notes and
-draws a small ring if the image is missing. Other sources keep their bundled
-glyph, custom Notify logo or initial.
+history refuses it (a longer thread is another task). The closed row shows the
+completion control, title and short status. The island previews additional
+details after a short dwell. The detached list uses a native tooltip.
+Both keep the row geometry and the open task unchanged. The project,
+source and sender appear as text in the preview and in the open task.
 The opened task shows summary, history, Open in
 <source> and Add a step. The row and its context menu omit Ask agent in all
 builds. TodoAgentContext.shared rejects attachments and leaves the Agent
 composer closed. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
-To-do's check of the user's services (Settings → Features → To-do → Connectors,
+Checking services in Tasks (Settings → Features → Tasks → Connectors,
 TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
 the interval (5/15/30/60 minutes), the Claude Code model and the chosen
 integrations with a plain-words rule each (UserDefaults `todo.connectors.*`).
@@ -2693,20 +3123,20 @@ refs, and "text from services is evidence". A check is skipped, not queued,
 while the screen is locked, a meeting is recorded, the Agent or a Drop is busy
 or Low Power Mode is on; two never overlap; a turn is stopped after 240
 seconds; the window moves only after success; the result line is counted from
-To-do itself. The harness is chosen there too, apart from the Agent's
-(`todo.connectors.harness`); each harness keeps its own services and model. On
+To-do itself. To-do chooses its coding tool independently of Whytap Agent
+(`todo.connectors.harness`). Each tool keeps its own services and model. On
 Codex the same boundary is set by server (AgentRunOptions.codexReadOnly →
 AgentHarnessFlags.codex(readOnly:)): read-only sandbox and `approval_policy =
 "never"`; a chosen server gets `default_tools_approval_mode = "writes"`, so
 Codex refuses any of its tools not marked read-only; every other configured
 server gets `enabled = false`; Whytap's server gets `enabled_tools` = the four
-To-do tools with the three writing ones approved by name; plugins, apps, shell,
+Tasks tools with the three writing ones approved by name; plugins, apps, shell,
 unified exec, browser and computer use, image generation, subagents and web
 search are off. Only servers from the user's Codex configuration with a
 bare-key name can be chosen; one that can be neither limited nor switched off
 stops the check (TodoCheck.Plan.blocker).
 WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
-To-do's poll without a model (TodoCheckRunner.pass, TodoPoll, MCPDirectClient):
+Polling in Tasks without a model (TodoCheckRunner.pass, TodoPoll, MCPDirectClient):
 ClaudeIntegrationsReader and CodexIntegrationsReader decode a server's launch
 settings into HarnessIntegration.launch (MCPLaunch: stdio command, arguments,
 environment, working folder; or an https URL with the server's own headers).
@@ -2776,8 +3206,8 @@ configuration, project contents or credentials with the source.
 Application control: `plugins/whytap` runs one local stdio MCP server,
 `Contents/Helpers/whytap mcp`: the app controls of `whytap app mcp` plus the
 Case metadata, empty project creation and Add Key form of `whytap case mcp`.
-Only the unified server offers `case_delete_projects`, which always requires
-confirmation in Whytap. Both older commands keep working for existing setups. Case keeps its own client registrations,
+The unified server also offers `case_delete_projects` and
+`case_request_allowlist`. Both require a local decision in Whytap. Both older commands keep working for existing setups. Case keeps its own client registrations,
 project scope and approvals. An unregistered client gets only
 the app tools. Case -> Connect writes this `whytap` entry and removes its older
 `case` entry; Disconnect removes only that older entry. Secret use stays in
@@ -2877,7 +3307,8 @@ and the three best replies with speaker and time), whytap_meeting_get,
 whytap_meeting_transcript (by index or around a moment, bounded by replies and
 bytes, a longer reply continued by fromOffset), whytap_meeting_open (busy
 while a note is being edited; a meeting link then shows nothing),
-whytap_vocab_add and whytap_filler_add. One Yes covers future content and action tools
+whytap_vocab_add, whytap_filler_add and whytap_connectors_list (names,
+statuses, access and tool counts). One Yes covers future content and action tools
 except deleting data. Settings and To-do tools keep the earlier boundary. The
 gate never loads the Case vault and a Case registration gives no access to
 meetings. whytap://meeting/<id without dashes> shows one note. WHY:
@@ -2891,8 +3322,8 @@ and gets unsupported_client for every gated tool, and a coding harness gets
 unsupported_client for drop_live. Same one Yes and store; the card asks "Let
 Whycode show your dictation?" and its VoiceOver detail and Settings row name
 that scope only. The gate answers it itself with the client's pid: phase,
-takeId, level, energy (VoiceOrbView.voiceEnergy, the orb before
-AudioEnergyFollower, recording only) and the take's words only while the
+takeId, level, energy (VoiceOrbView.voiceEnergy before smoothing,
+recording only) and the take's words only while the
 phase can still deliver and the take's target pid (captured at
 startDropTurnTelemetry) is the caller. Partials carry the take id of their
 session; endTake() runs from endDropTurn (before the trace guard) and on
@@ -2915,20 +3346,26 @@ Claude uses auto tool choice directly and through OpenRouter to avoid unsupporte
 forced-tool HTTP400s; other Agent routes request required tool choice. In all cases
 local validation rejects missing/unknown fields, empty/source-only prose answers, invalid
 cards and mixed final/tool batches. No automatic repair or repeated actions.
-Unverified/clarification statuses are visibly labeled; invalid finals are errors,
-not successful History. Structural checks do not prove factual correctness.
+An unverified answer shows the model’s explanation directly. Clarification
+requests keep their heading. Invalid finals are errors and stay out of History.
+Structural checks do not prove factual correctness.
 Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
-Legacy CLI compatibility extractors remain separate from native completion.
 
 An action-only turn may end with a compact check in the right wing.
+An unconfirmed action or Telegram delivery gets its own non-retryable
+notice. A connector error is reported separately. An approved send needs a
+valid tool result under the same lease and pin. Missing or malformed replies
+never produce a check or trigger another send.
 Native finish_answer uses status done with empty answer, insert_text, actions
-and sources. Claude Code and Codex use an exact final signal. AgentActionReceipt
+and sources. AgentActionReceipt
 requires evidence of a successful operation in this turn. An approval alone
 cannot complete it. For simple native shell commands that create an empty
 file, NativeAgentFileCreation checks the target before and after the command.
 Confirmation requires a clean exit and a new zero-byte regular file at that
-path. Agent errors never offer to replay the command.
+path. Agent errors never offer to replay the command. A standalone error
+has one rounded border inside the answer panel. The message wraps and
+scrolls under the fixed title only when it exceeds the available height.
 AskResponseStore waits for done, then AgentController saves
 ✓ in History. IslandAgentFlowStore clears the check after 1.6 seconds or when
 a new turn or Drop needs the wing.
@@ -2956,17 +3393,36 @@ paths, then sources.
 Without the field, a closed bash/sh/zsh/shell/fish/console/terminal fence with
 one command line (no script, continuation or heredoc; at most three) is the
 card. WHY: .project-docs/decisions/2026-11-22-agent-insert-card.md
-The native capture_screen tool calls AgentScreenCapture directly, independent
-of Case and the edit/command switch. It uses the app's Screen Recording grant,
-selects the island display, and returns JPEG (long edge <=1920, <=2 MB) within
-10 seconds, with cancellation and a busy guard. No file, clipboard or input tap
-is created. Pixels go to the selected model only within the current tool loop;
-the provider may retain them according to its policy. Never substitute a vision
-model. The separate screen MCP helper remains for compatibility; the settings
-MCP scope does not accept capture. WHY:
+The native capture_screen tool uses the app's Screen Recording grant
+and sends one JPEG from the island display to the selected model.
+For an interactive native turn with actions enabled, AgentWorkTurn keeps
+the original frame in memory so a later request can edit it. Other turns
+use AgentScreenCapture. Neither path creates a file or changes the clipboard.
+The separate screen MCP helper remains for compatibility. The settings MCP
+scope does not accept capture. WHY:
+.project-docs/decisions/2026-12-26-agent-objects.md
+
+AgentWorkspace lives in the app and binds working copies to the conversation,
+model route and working directory. NativeAgentAppControl adds the interactive
+catalog to the existing operation selector. AgentWorkTurn checks its generation,
+cancellation and optional AgentLiveTurn before applying results. AgentShot
+tracks the original pixels and a revisioned list of edits. AgentDraft retains
+text revisions. The card uses the current turn and flattened preview. The
+whytap-shot-ocr helper can repeat local recognition in a fresh process.
+
+AgentLiveSession owns the open conversation. A click in the empty Agent
+composer starts LiveMicrophoneInput. LiveSpeechGate splits 16 kHz mono
+PCM into utterances. TranscriptionSessionFactory.makeLive uses the current
+Agent voice route. Only completed utterances reach AgentController.submitLive.
+Speech onset stops system speech and revokes the preceding job. A Voice
+turn uses the same native provider, history and approval path as text.
+AgentMacAccess resolves installed apps and inspects front-window controls
+using AgentMacWindow. Each control action requires review, fresh state
+and a one-use control reference. WHY:
+.project-docs/decisions/2026-12-26-agent-live.md
 .project-docs/decisions/2026-10-22-native-agent.md
-Whytap controls in the Agent: the native Agent gets every operation of the
-plugin (AppControlMCPServer.pluginTools) through ONE strict tool, whytap, with two
+Whytap controls in the Agent: the native Agent gets the shared plugin
+operations (AppControlMCPServer.nativeTools) through ONE strict tool, whytap, with two
 required strings: operation (enum of the MCP names) and arguments (a JSON
 object string following that operation's MCP schema; descriptions and schemas
 are listed in the tool description). Separate strict tools broke Anthropic's
@@ -2987,14 +3443,14 @@ quiet. Meetings need no harness prompt (the user is at this Mac) and stay
 untrusted content. No key values, clipboard or commands; the prompt paragraph
 is added only with the tool and never mentions the reply language. Offered
 only when the app installed the controller (packaged app), never in tests or
-swift run. CLI providers use their own Whytap plugin. WHY:
+swift run. External coding tools connect via the Whytap plugin. WHY:
 .project-docs/decisions/2026-11-22-native-agent-app-control.md
 Island tools and hotkeys (Agent and `whytap mcp`): whytap_toolbox_get lists
 the pinned order and every tool with its hotkey; whytap_toolbox_set pins
 (optionally at a place) or removes a tool through HoverLayoutStore
 placeTool/removeTool (Settings stays last, a removed tool keeps its hotkey);
 whytap_hotkey_set assigns or clears a tool's hotkey through
-HotkeyPreferences.assignToolShortcut (Hotkeys Save, shared with the Toolbox
+HotkeyPreferences.assignToolShortcut (Hotkeys Save, shared with the Hover
 Hotkey block). Keys follow the whytap://hotkey rule (⌃ or ⌥, no Quit, no Soon
 tool); another action's keys are refused as hotkey_conflict, never taken over.
 Refusals name the nearest free keys; an Option combo that types a character
@@ -3002,19 +3458,21 @@ is assigned with typesInTextFields (current layout, UCKeyTranslate). Both need
 the exact current value as expected; lines "Toolbox + Shot", "Toolbox −
 Monitor", "Hotkey: Shot — ⌥S", joined as "Toolbox + Shot · ⌥F (no longer
 types “<character>” in text fields)" in one turn; repeats are quiet. Descriptions call
-them hover tools / quick actions / Toolbox / menu. For a task a Whytap tool
-does, the Agent reads whytap_toolbox_get (HoverToolRegistry descriptions) and
-only suggests the tool with its current hotkey ("Press ⌥S — that's Shot"),
-or the hover/search and an offer to set one; never ⇧⌘3/⇧⌘4 or
-capture_screen for a screenshot; no operation opens or starts a tool. WHY:
+them hover tools / quick actions / Toolbox / menu. For how-to questions the Agent
+can read whytap_toolbox_get and give the current hotkey. For direct requests
+the interactive native Agent uses whytap_features to find the relevant
+operation, including whytap_shot_capture for editable screenshots.
+The external hotkey and Toolbox contracts stay unchanged. WHY:
 .project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md
+.project-docs/decisions/2026-12-26-agent-objects.md
 Every hotkey (Agent and `whytap mcp`, AppControlHotkeys): whytap_hotkeys_get
 lists each Settings → Hotkeys row (dropVoice, agentText, agentVoice,
-googleText, googleVoice, meetingRecord, linkInsert/Open/Next/Previous,
+googleText, googleVoice, meetingRecord, openEdge, linkInsert/Open/Next/Previous,
 agentClose), every tool as tool.<id> and the fixed Help ⌥H / Escape close,
 with keys, display, mode (hold/toggle for voice, tap otherwise), allowed
 modes, canChange, clearable and default. whytap_hotkey_set with hotkey sets
-keys and/or mode, clears a tool or resets: it parses exactly what the
+keys and/or mode, clears a tool shortcut or Open Edge, or resets to defaults.
+It parses exactly what the
 recorder records (any modifiers or none + one key, right_command/right_option
 alone, space alone for Drop), applies FeatureHotkey.assign/setGesture (Space
 is Drop's alone and forces Hold) and saves through HotkeyPreferences.apply,
@@ -3053,6 +3511,17 @@ without deleting other retained rows. Clipboard rows have no context menu.
 The user removed per-entry Delete on 2026-11-21, so only the 50-entry cap
 removes rows. History key monitors ignore keys while a modal alert is open. WHY:
 .project-docs/decisions/2026-11-21-clipboard-no-entry-delete.md
+HistoryHoverKeyMonitor selects the first available entry in a fresh feed.
+The feed is newest-first, except when opening a saved Drop by its explicit ID.
+Left and Right switch tabs, stopping at the ends of HistoryHoverView.modeOrder.
+Up and Down move within the current feed and scroll the preview into view.
+The pointer takes over after it moves. Return or keypad Enter requests one
+paste to the captured target. A change of source or focus invalidates a
+queued request before dispatch. Marks retain their order across tabs.
+The eager scroll stack retains hidden rows. Only the part of each row inside
+the results viewport accepts pointer hover or anchors a preview, including
+while scrolling to the keyboard selection.
+
 Island History pastes several rows in one opening: with a paste target,
 ⌘-click marks rows in click order (a blue numbered badge; ⌘-click again
 unmarks), Enter pastes the marked rows instead of the hovered one and closes
@@ -3077,17 +3546,20 @@ recipient checked before each of the four events; a lost recipient releases
 Command in the target and stops the rest. Single-row Enter keeps the global
 Cmd+V. Marks live only while the panel
 is open and survive the Agent/Drop/Clipboard tabs. Marks work everywhere
-(island with or without a paste target, Toolbox): a plain click while rows
+(island with or without a paste target): a plain click while rows
 are marked copies all of them in mark order as one pasteboard
 (HistoryPasteboardWriter.writeAll: texts one string a line each, files and
 images one item each, mixed rows one item per group in order) and clears the
 marks; without a target Enter leaves the marks alone. Whether Enter may paste
 marks follows the target name live: the island sets it in the same panelMode
-change that shows History, after the panel appeared. The footer is a row of
+change that shows History, after the panel appeared. The drawer keeps click actions
+and the paste destination on separate lines. The target line includes
+Enter and appears only when a target is available.
+The older one-line formatter still builds a row of
 plain-text HistoryHint blocks (HistoryHoverView.hints) with hairlines between
 them, no icons or keycaps: "Click to copy | ⌘-click for several | Enter to
 paste to <app>"; with marks "Click to copy N | Enter to paste N to <app> | Esc
-to clear" (Toolbox: "⌘-click to unmark", it has no key monitor). The row steps
+to clear". The row steps
 from 9.5 pt to 8 pt (ViewThatFits); only then the app name truncates. Multi-row pastes and copies
 stay out of clipboard history. WHY:
 .project-docs/decisions/2026-11-22-history-multi-paste.md,
@@ -3256,7 +3728,7 @@ cache is bound to the key ID; flipping the switch or a pending restore stops a
 round before it writes. An unreadable Keychain item or defaults value stops the
 round, never reads as a removal. Another recovery code is reported and never overwritten; values this
 build rejects and items from a newer app are left alone. Stores that keep their
-own copy reload (SettingsSyncLiveReload: routes, hotkeys, Toolbox layout,
+own copy reload (SettingsSyncLiveReload: routes, hotkeys, Hover layout,
 notification sounds, Brightness keys, island helpers, Drop mode, capability
 flags, idle hide). WHY: .project-docs/decisions/2026-11-20-settings-sync.md
 
@@ -3276,6 +3748,16 @@ Guide: `docs/backup.md`. WHY:
 
 ## Screenshots
 
+Shot freezes the visible Edit layer locally when screenshot protection is
+off. The capture filter excludes that panel and protected Case banners for
+both Shot and Agent. Selection releases other displays. The editor owns
+Escape before active Edit, and export requires a completed gesture. A copy
+queued during Download reuses the finished PNG. Vision receives cancellation
+for text and contour requests. A cancelled reader releases its crop without
+cancelling shared OCR preparation. ClipboardWatcher serializes local History
+persistence and bounds new image thumbnails to 128 px on the long side.
+WHY: docs/decisions/2026-12-26-shot-capture.md.
+
 Text annotations are edited directly on the canvas: choose Text, click a point
 inside the crop and type. Existing labels reopen at the clicked caret position.
 A separate hover/selected handle moves text (also Tab + arrows); text gestures
@@ -3285,7 +3767,7 @@ undo step; finished edits/moves have screenshot undo. Text layout is shared by
 native editing and flattened export; selection/handle/caret chrome is excluded.
 WHY: `.project-docs/decisions/2026-10-20-screenshot-toolbar.md`.
 
-Screenshot is an action tool in hover search/Toolbox with an optional named
+Screenshot is an action tool in hover search with an optional named
 hotkey. ScreenshotCoordinator explicitly captures displays with ScreenCaptureKit,
 then shows a frozen selection canvas and a wrapping native toolbar exposing all
 commands, Copy & exit with a centered Return keycap, and Download. The keycap
@@ -3312,19 +3794,22 @@ real Space/display changes and focus. Production uses the system environment.
 Both bars avoid the display's top safe area. PNG stores
 Retina point scale as well as full-resolution pixels. The visible Hover state
 is held until capture freezes its pixels; Whytap surfaces are included, and no
-island wake or dismissal happens first. Only a dragged area is exported: Enter
-without selection does nothing, double-click does not select a full display,
-and the passive instruction strip is removed. Return copies the selected area
-and closes, waiting for pending Blur. Download writes collision-safe timestamped
+island wake or dismissal happens first. A shortcut launch adds a click-through
+HotkeyHintView to the frozen canvas under the pointer. A second distinct
+press selects the whole display during the system double-click interval or
+while the hint is visible. Starting a drag on any display removes the hint.
+The editor uses the original frozen frame. Enter without selection does nothing. Mouse
+double-clicks never select a display. Return copies the selected area
+and closes, waiting for pending redaction. Download writes collision-safe timestamped
 PNG files into Downloads and shows the actual filename without closing. Arrow,
-Shape, Pen, Text, Blur, Numbered steps and Copy text remain on the main toolbar.
+Shape, Pen, Text, Redact, Numbered steps, Scroll and Copy text remain on the main toolbar.
 Pen with Shift held draws one straight line from the press, snapped to
 45 degrees and shortened (never bent) at the crop edge. There is no Select/crop button or V shortcut; initial area selection
 remains a drag. Clicking the active tool again stops drawing and permits
 selection/annotation adjustment without an extra selector. Highlighter,
 Spotlight, Pin above windows and
 Output size are removed, including their commands/shortcuts. Copy text uses accurate
-on-device Vision recognition on the flattened, edited crop, including Blur,
+on-device Vision recognition on the flattened, edited crop, including black masks,
 then copies plain text and closes. Empty/error results keep the editor open;
 Escape cancels the Vision request and generation checks reject late results.
 Rendering and OCR run off the UI thread. Whytap starts one utility-priority
@@ -3336,7 +3821,7 @@ Copy text can also be assigned to an arrow without
 changing existing bindings. Cmd-Z / Shift-Cmd-Z undo/redo screenshot edits
 from every screenshot panel through both key-equivalent and direct window dispatch,
 using physical Z so Russian input works; focused text fields retain native text undo.
-ScreenshotToolbar contains four grouped shortcut buttons, each enclosing its tool icon and arrow keycap: Up Blur, Left Shape, Right Pen, Down Text by default.
+ScreenshotToolbar contains four grouped shortcut buttons, each enclosing its tool icon and arrow keycap: Up Redact, Left Shape, Right Pen, Down Text by default.
 The whole pair shares its border, hover, pressed, focus and drop target; wider gaps separate assignments.
 Drag a toolbar tool/action or an existing assignment onto a pair to replace
 only that destination, or click anywhere in the pair for a native assignment menu and per-arrow
@@ -3349,14 +3834,16 @@ An arrow assigned to another tool also switches from a new empty label.
 Entered text and marked input keep native cursor navigation.
 Shift-arrows move the crop and Option-arrows resize it. Agent Useful Links
 releases its Carbon registrations while Screenshot is active, restores the
-latest visible actions afterwards, and invalidates stale callbacks. Blur defaults to Text and numbers, including
-standalone digits, using fast Vision regions plus a bounded isolated-glyph atlas
-without language correction. Dark crops are
-normalized only for detection; output keeps original colors. Each text region
-gets its own blur strength, with stronger masks applied last. Crop-first compositing, Blur and PNG export run off the UI
-thread; a shared hardware Core Image context avoids per-gesture setup.
-Entire area is the alternative. Detection is
-best-effort and the visible result must be checked. Exports flatten edited
+latest visible actions afterwards, and invalidates stale callbacks. Redact defaults to an opaque black rectangle. The optional Text and
+numbers mode uses fast Vision regions plus a bounded isolated-glyph atlas.
+Both modes store mask coordinates in the document. Old arrow assignments
+retain the stored blur identifier. Scroll reads on demand during manual
+scrolling. The first unambiguous match sets the horizontal or vertical
+axis. An actor tracks the current viewport separately from the captured
+extent. Revisiting an area adds no duplicate pixels. Fixed-size bands grow
+at either edge and Done returns a native-size document to the Shot editor.
+WHY: docs/decisions/2026-12-26-shot-scroll-redact.md.
+Exports flatten edited
 pixels. No capture is persisted before an
 explicit export. Active editing/processing/dialogs block app-initiated update
 restarts; screen/Space changes and sleep cancel stale captures. This system OCR
@@ -3397,13 +3884,17 @@ is separate from the removed app-managed speech/LLM models. Guide:
   docs/decisions/2026-10-23-agent-answer-escape-consumption.md), the AX check
   of the focused field (`PasteTargetValidator`) and, empirically, the active
   `CGEventTap` in `SpaceHoldMonitor` and the optional Brightness keys tap
-  (`BrightnessKeyEventTap`), the optional Switch tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
+  (`BrightnessKeyEventTap`), the optional Type Helper tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
   only while a prompt is queued; clicking remains available without the tap).
 - **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace,
-  and for the Backspaces and Unicode key events Switch retypes a word with
+  and for the Backspaces and Unicode key events Type Helper uses for corrections
   (`CGPreflightPostEventAccess` / `CGRequestPostEventAccess`, a separate TCC
   bucket from Accessibility since 10.15; Tahoe shows both in one panel).
-- **Input Monitoring** is only a lazy fallback: requested once if the tap
+- **Input Monitoring** on macOS 27.3 and later is part of Keyboard control.
+  Drop checks Accessibility, Post Event and listening both at launch and
+  now. A grant made after launch requires a restart before Drop can start,
+  the shortcut can report Ready or the repair window can close automatically.
+  On earlier systems Input Monitoring is a lazy fallback requested once if the tap
   could not be created while Accessibility is granted. Tap/toggle Drop uses
   Carbon `RegisterEventHotKey`, modifier Drop uses `ModifierOnlyHotkeyMonitor`;
   neither needs it. The tap reads all key events but handles only the trigger
@@ -3554,6 +4045,12 @@ PR with `[docs: na]` or `[docs: <path>]`.
 
 ## Hotkeys
 
+Open Edge is an optional tap shortcut. AppDelegate observes the saved
+binding and island position together, releasing the monitor in Notch.
+IslandPanel sends the action to the existing EdgeFanPanel. An explicit
+shortcut works independently of the hover preference while voice input,
+pending requests and open drawers keep their existing controls.
+
 New hotkeys follow `docs/hotkey.md`: `HotkeyHintView` is the only entry
 point (`KeycapView` is internal), labels are capitalised, keycaps stand side
 by side without `+`, modifiers are glyphs from `HotkeyGlyph`, and every
@@ -3586,8 +4083,9 @@ Details: `docs/hotkey.md` and
    asked whytap.ai, was removed. WHY:
    .project-docs/decisions/2026-11-26-lil-bro-removed.md
    Network traffic is limited to
-   the meeting detector's Silero VAD download from Hugging Face, the On this
-   Mac speech model's download from Hugging Face when the user asks for it, providers
+   downloads from Hugging Face (the meeting detector's Silero VAD, the
+   user-requested first Parakeet download and the automatic background
+   update from an installed v3 to Ultra), providers
    and monitoring sources the user configured (including their credential store),
    notification sources accessed by user-configured local scripts, MCP servers the
    user connected as Agent sources (and what their local processes reach), calendar providers
@@ -3595,7 +4093,7 @@ Details: `docs/hotkey.md` and
    traffic, public OpenRouter model-author artwork (without keys or user content),
    optional Tavily search queries/usage checks and requested tool destinations, the model catalogs and free key checks of providers the user added
    a key for, OpenRouter's provider list (latency, throughput) for a model
-   selected on an OpenRouter route, synthetic model probes (silence or a one-word prompt, never user
+   selected on an OpenRouter route, synthetic model probes (silence or a short test prompt, never user
    audio or text) sent only to that provider when a model is picked or on
    Check now, its official OpenCode native package downloads from the npm registry, `google.com`, the Whytap site and Help Center (`whytap.ai`, `whytap.ai/help/`) opened in the
    browser, the Sparkle feed on GitHub Releases, and optional encrypted backups
@@ -3608,19 +4106,20 @@ Details: `docs/hotkey.md` and
    independently saved recovery credential. `os_log` never receives
    transcripts, prompts, replies or keys (`LocalPathLoggingInvariantTests`).
    Key contents read by the hotkey tap or the Brightness keys tap are never
-   logged or persisted. Switch (off by default) follows the keys of the last
-   few words in memory only, to retype a word typed in the wrong layout; it
+   logged or persisted. Type Helper (off by default) follows the keys of the last
+   few words in memory to correct layouts, typos and punctuation. It
    writes them to no log, file or network, and forgets them on a click, a
    shortcut or another app. Only the exceptions the person saves are stored. Agent source secrets live in Keychain under
    integration.<source>.<NAME> and reach only that server's process
    environment or its own HTTPS headers, never argv or an address
    (`SourceCredentialPolicy`); the sources path logs nothing.
 3. **No on-device LLM and no silent route change.** Cleanup and meeting
-   processing run only on providers or endpoints the user chose; speech runs
-   there or, for the microphone features, on the On this Mac model the user
-   downloaded and picked (never chosen for them; WHY:
-   .project-docs/decisions/2026-11-19-on-device-dictation.md). A
-   stored retired `local` level, or no stored level on Apple Silicon (where
+   processing run only on providers or endpoints the user chose. Speech runs
+   there or locally when the user chooses On this Mac. Updating Parakeet
+   from v3 to Ultra preserves that choice. See the decisions on
+   [on-device dictation](../.project-docs/decisions/2026-11-19-on-device-dictation.md)
+   and [Parakeet Ultra](../.project-docs/decisions/2026-12-24-parakeet-ultra.md).
+   A stored retired `local` level, or no stored level on Apple Silicon (where
    Local was the default), reads as not configured even when a key is stored;
    Intel keeps its Your key default (`SelfKeyPreferences`,
    `RetiredLocalRouteTests`). Each feature's data, including its fallback and
@@ -3662,7 +4161,7 @@ Details: `docs/hotkey.md` and
    values. WHY: docs/decisions/2026-10-19-case-secrets-broker.md
 7. **whytap:// links show, or propose an allowlisted change.** Any web page
    can open a link, so a link never records, captures, toggles, copies,
-   pastes, authenticates (no Touch ID: Case links stop at Toolbox) or quits,
+   pastes, authenticates (no Touch ID: Case links stop at Hover) or quits,
    and reports nothing back. Every `WhytapLinkDestination` is classified
    show-only in `WhytapLinkTests`; the handler is source-checked for action
    calls. A change is a `WhytapLinkChange` case, applied only after the
@@ -3673,13 +4172,11 @@ Details: `docs/hotkey.md` and
    data goes (provider routes/endpoints, notification scripts, Monitor,
    backup destination). WHY: .project-docs/decisions/2026-10-20-whytap-links.md,
    .project-docs/decisions/2026-10-21-whytap-link-hotkeys.md
-8. **No model output executes an outward action.** Connected sources (gated
-   off in shipped builds, see `AgentSourcesGate`) offer
-   the Agent only tools classified Read in app code (`source_call`'s enum and
-   `SourcesController.callRead`); tools that change or delete things are never
-   called by a model. An outward action will run only after a confirmation in
-   a Whytap-owned surface. Imported and custom servers are called only after
-   the user approves their tools. After a request reads source content, only
-   that source's Read tools and the answer remain; file edits and reads,
-   commands, web access, other sources and Whytap changes are refused. WHY:
-   .project-docs/decisions/2026-11-26-agent-sources.md
+8. **No model output alone authorizes a connector send.** `source_call`
+   and `source_batch` use the same `SourcesController.callRead` checks.
+   Telegram sends require Ask before sending, actions enabled and an
+   explicit decision on that recipient and payload, even in Bypass mode.
+   After reading connector data the Agent cannot transfer it to a different
+   connector or a web search. Mixed results allow only an answer. WHY:
+   .project-docs/decisions/2026-11-26-agent-sources.md,
+   .project-docs/decisions/2026-12-23-agent-connectors.md

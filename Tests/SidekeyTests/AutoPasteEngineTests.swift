@@ -55,7 +55,7 @@ final class AutoPasteEngineTests: XCTestCase {
         XCTAssertTrue(env.logs.contains(where: { $0.message.hasPrefix("autopaste_clipboard_updated") && $0.message.contains("chars=2") }))
         XCTAssertTrue(env.logs.contains(where: { $0.message.hasPrefix("autopaste_modifiers_released wait_ms=") }))
         XCTAssertTrue(env.logs.contains(where: { $0.message.hasPrefix("autopaste_focus_restored from=TextEdit to=TextEdit") }))
-        XCTAssertTrue(env.logs.contains(where: { $0.message == "autopaste_posted_cmdv" }))
+        XCTAssertTrue(env.logs.contains(where: { $0.message == "autopaste_posted_cmdv settle_ms=80" }))
     }
 
     // MARK: - History multi-paste series (one target for the whole series)
@@ -420,6 +420,51 @@ final class AutoPasteEngineTests: XCTestCase {
 
     // MARK: - Focus restore
 
+    func testDropAlreadyFrontmostSkipsOnlyTheFocusDelay() async {
+        let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+
+        let result = await engine.paste("hello")
+
+        XCTAssertTrue(result)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        XCTAssertEqual(env.sleepCalls, Array(repeating: AutoPasteEngine.keyEventGapUs, count: 3))
+        XCTAssertEqual(env.asyncSleepCalls.first, UInt64(AutoPasteEngine.postWriteSettleMs))
+        XCTAssertEqual(env.vDownAtMs, UInt64(AutoPasteEngine.postWriteSettleMs + AutoPasteEngine.keyEventGapUs / 1000))
+    }
+
+    func testDropEditKeepsBothDelaysEvenWhenAlreadyFrontmost() async {
+        let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        let edit = AutoPasteEngine.EditSelection(prepare: { true }, isCurrent: { true })
+
+        let outcome = await engine.pasteWithOutcome("edit", to: Self.targetA, editSelection: edit)
+
+        XCTAssertTrue(outcome.pasted)
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
+        XCTAssertEqual(env.asyncSleepCalls.first, UInt64(AutoPasteEngine.postWriteSettleMs))
+        XCTAssertEqual(env.postedEvents.count, 4)
+        XCTAssertTrue(env.postedEvents.allSatisfy { $0.pid == Self.targetA.pid })
+    }
+
+    func testDropKeepsFocusDelayIfTheSecondForegroundSampleChanged() async {
+        let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        env.onLog = { [unowned env] message in
+            if message.hasPrefix("autopaste_focus_restored") { env.frontmost = Self.targetB }
+        }
+
+        let result = await engine.paste("hello")
+
+        XCTAssertFalse(result)
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
+        XCTAssertTrue(env.postedEvents.isEmpty)
+        XCTAssertEqual(engine.lastPasteRefusal, .targetNotInFront)
+        XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+    }
+
     func testPasteSkipsFocusRestoreWhenTargetTerminated() async {
         let env = TestEnv(
             frontmost: Self.targetB,
@@ -438,6 +483,7 @@ final class AutoPasteEngineTests: XCTestCase {
 
         XCTAssertTrue(result)
         XCTAssertTrue(env.activatedPids.isEmpty, "must not try to activate a terminated app")
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
         XCTAssertTrue(env.logs.contains(where: { $0.message.hasPrefix("autopaste_focus_restored from=FloatingPanel to=(terminated)") }))
     }
 
@@ -454,6 +500,7 @@ final class AutoPasteEngineTests: XCTestCase {
         XCTAssertTrue(result)
         XCTAssertTrue(env.activatedPids.isEmpty)
         XCTAssertTrue(env.logs.contains(where: { $0.message.hasPrefix("autopaste_focus_restored from=FloatingPanel to=(no_target)") }))
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
     }
 
     func testPasteActivatesRememberedTargetWhenFocusHasDrifted() async {
@@ -475,6 +522,7 @@ final class AutoPasteEngineTests: XCTestCase {
         XCTAssertTrue(result)
         XCTAssertEqual(env.activatedPids, [Self.targetA.pid])
         XCTAssertTrue(env.logs.contains(where: { $0.message == "autopaste_focus_restored from=FloatingPanel to=TextEdit" }))
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
     }
 
     // MARK: - remember()
@@ -672,6 +720,72 @@ final class AutoPasteEngineTests: XCTestCase {
 
     private func restoredLine(_ env: TestEnv) -> String? {
         env.logs.first(where: { $0.message.hasPrefix("autopaste_pasteboard_restored") })?.message
+    }
+
+    func testPublishedPlainTextSaves40msWithoutChangingKeysOrRestoration() async {
+        var times: [UInt64] = []
+        for published in [false, true] {
+            let env = makeRestoreEnv()
+            env.published = published
+            env.readerDelaysMs = [400]
+            let engine = env.makeEngine()
+            engine.rememberTargetBeforeRecording()
+            let pasted = await engine.paste("dictated", formatting: .commonMark)
+            await engine.waitForPendingRestore()
+            XCTAssertTrue(pasted)
+            XCTAssertEqual(env.asyncSleepCalls.first, published ? 40 : 80)
+            XCTAssertEqual(env.postedEvents.map(\.keyCode), [Self.cmd, Self.v, Self.v, Self.cmd])
+            XCTAssertEqual(env.sleepCalls.suffix(3), [12_000, 12_000, 12_000])
+            XCTAssertEqual(env.readerSaw, ["dictated"])
+            XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+            times.append(env.vDownAtMs ?? 0)
+        }
+        XCTAssertEqual(Int(times[0]) - Int(times[1]), 40)
+    }
+
+    func testPublishedTextRetainsFullWaitForUncertainTargetsModifiersEditAndRichPaste() async {
+        for scenario in ["missing", "activated", "quit", "modifiers", "edit", "rich"] {
+            let flags: [CGEventFlags] = scenario == "modifiers" ? [.maskAlternate, []] : [[]]
+            let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: flags, permission: true)
+            env.published = true
+            let engine = env.makeEngine()
+            if scenario != "missing" { engine.rememberTargetBeforeRecording() }
+            if scenario == "activated" {
+                env.frontmost = Self.targetB
+                env.frontmostAfterActivate = Self.targetA
+            }
+            if scenario == "quit" { env.terminatedPids = [Self.targetA.pid] }
+            let edit = AutoPasteEngine.EditSelection(prepare: { true }, isCurrent: { true })
+            _ = await engine.pasteWithOutcome("dictated", formatting: scenario == "rich" ? .slack : .plain,
+                                              to: engine.currentTarget(), editSelection: scenario == "edit" ? edit : nil)
+            await engine.waitForPendingRestore()
+            XCTAssertEqual(env.asyncSleepCalls.first, 80, scenario)
+        }
+    }
+
+    func testShortWaitStillProtectsFocusAndNewCopiesThroughVDown() async {
+        for changeFocus in [true, false] {
+            for duringKeys in [true, false] {
+                let env = makeRestoreEnv()
+                env.published = true
+                let engine = env.makeEngine()
+                engine.rememberTargetBeforeRecording()
+                let change = { [unowned env] in
+                    if changeFocus { env.frontmost = Self.targetB } else { env.userCopies("new copy") }
+                }
+                if duringKeys {
+                    env.onSleep = { if $0 == 12_000 { change() } }
+                } else {
+                    env.onAsyncSleep = change
+                }
+                let pasted = await engine.paste("dictated")
+                XCTAssertFalse(pasted)
+                XCTAssertEqual(env.asyncSleepCalls.first, 40)
+                XCTAssertEqual(env.postedEvents.map(\.keyCode), duringKeys ? [Self.cmd, Self.cmd] : [])
+                XCTAssertEqual(env.pasteboardItems, changeFocus ? env.initialPasteboardItems :
+                    [["public.utf8-plain-text": Data("new copy".utf8)]])
+            }
+        }
     }
 
     private func waitMs(in line: String?) -> UInt64? {
@@ -1221,7 +1335,7 @@ final class AutoPasteEngineTests: XCTestCase {
         var logs: [String] = []
         var launchError: Error?
         let engine = AutoPasteEngine(
-            flagsState: { [] }, frontmostAppInfo: { nil }, activate: { _ in true }, isTerminated: { _ in false },
+            flagsState: { [] }, frontmostAppInfo: { Self.targetA }, activate: { _ in true }, isTerminated: { _ in false },
             permissionGranted: { _ in true },
             pasteboardWrite: { AutoPasteEngine.writePromisedText($0, to: pb, reads: reads) },
             postEvent: { keyCode, down, _ in
@@ -1235,15 +1349,23 @@ final class AutoPasteEngineTests: XCTestCase {
             pasteboardSnapshot: { Pasteboard.snapshot(of: pb) },
             pasteboardRestore: { Pasteboard.restore($0, into: pb) },
             currentChangeCount: { pb.changeCount },
+            canShortenTextWait: { generation in
+                XCTAssertFalse(PromisedPasteboardPayload.publishesText(on: pb, generation: generation - 1))
+                let published = PromisedPasteboardPayload.publishesText(on: pb, generation: generation)
+                XCTAssertEqual(reads.readCount, 0)
+                return published
+            },
             readMonitor: reads,
             // A loaded test machine may start the reader late; only the
             // read itself should end the wait here.
             restoreTiming: .init(pollMs: 10, afterReadMs: 150, fallbackMs: 30_000)
         )
 
+        engine.rememberTargetBeforeRecording()
         let result = await engine.paste("dictated")
         await engine.waitForPendingRestore()
         if let launchError { throw XCTSkip("osascript unavailable: \(launchError)") }
+        XCTAssertTrue(logs.contains("autopaste_posted_cmdv settle_ms=40"))
         while reader.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
         let seen = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1447,6 +1569,262 @@ final class AutoPasteEngineTests: XCTestCase {
         XCTAssertEqual(env.restoreCalls.count, 1)
     }
 
+    func testSystemFocusedEditorTakesPriorityOverStaleFrontmostAndPendingReturn() async {
+        let own = AutoPasteEngine.RememberedTarget(pid: getpid(), name: "Whytap")
+        let env = TestEnv(frontmost: own, modifierFlagsSequence: [[]], permission: true)
+        env.receivesKeys = { $0 == Self.targetA.pid }
+        env.focusedEditorApp = Self.targetA
+        let engine = env.makeEngine()
+        engine.rememberDropTarget(returningTo: Self.targetB)
+        XCTAssertEqual(engine.currentDropTarget().pid, Self.targetA.pid)
+        env.frontmost = Self.targetA
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertTrue(result.pasted)
+        XCTAssertEqual(result.target, Self.targetA)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        await engine.waitForPendingRestore()
+    }
+
+    func testDropStartsBeforeSettingsReturnsFocusAndPastesIntoOriginalApp() async {
+        let own = AutoPasteEngine.RememberedTarget(pid: getpid(), name: "Whytap")
+        let env = TestEnv(frontmost: own, modifierFlagsSequence: [[]], permission: true)
+        env.receivesKeys = { $0 == Self.targetA.pid }
+        let engine = env.makeEngine()
+        engine.rememberDropTarget(returningTo: Self.targetA)
+        XCTAssertEqual(engine.currentDropTarget().pid, Self.targetA.pid)
+        XCTAssertEqual(engine.dropRecipient, Self.targetA)
+        env.frontmost = Self.targetA
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertTrue(result.pasted)
+        XCTAssertEqual(result.target, Self.targetA)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        XCTAssertEqual(env.postedEvents.count, 4)
+        await engine.waitForPendingRestore()
+    }
+
+    func testHistoryCannotReplaceAnExternalDropDuringProcessing() async {
+        let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        engine.rememberDropTarget(returningTo: Self.targetB)
+        env.frontmost = Self.targetB
+        engine.rememberTargetBeforeRecording()
+        XCTAssertEqual(engine.currentTarget(), Self.targetB)
+        XCTAssertEqual(engine.currentDropTarget().pid, Self.targetA.pid)
+        env.frontmostAfterActivate = Self.targetA
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertTrue(result.pasted)
+        XCTAssertEqual(result.target, Self.targetA)
+        XCTAssertEqual(env.activatedPids, [Self.targetA.pid])
+        XCTAssertEqual(env.postedEvents.count, 4)
+        await engine.waitForPendingRestore()
+        env.frontmost = Self.targetB
+        env.frontmostAfterActivate = nil
+        engine.rememberDropTarget()
+        XCTAssertEqual(engine.dropRecipient, Self.targetB)
+    }
+
+    func testEmptyWhytapWindowNeverGetsCmdVAndExplicitRetryBindsOnce() async throws {
+        let own = AutoPasteEngine.RememberedTarget(pid: getpid(), name: "Whytap")
+        let env = TestEnv(frontmost: own, modifierFlagsSequence: [[]], permission: true)
+        env.receivesKeys = { $0 != getpid() }
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        XCTAssertNil(engine.currentDropTarget().pid)
+        let outcome = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertFalse(outcome.pasted)
+        XCTAssertEqual(outcome.refusal, .noInputField)
+        XCTAssertNil(engine.retryRecipient())
+        XCTAssertTrue(env.postedEvents.isEmpty)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        XCTAssertEqual(env.snapshotCalls, 0)
+        var pending = try XCTUnwrap(DropPasteRetry.make(
+            from: outcome, text: "dictated", rawTranscript: "raw", formatting: .plain
+        )?.retry)
+        XCTAssertTrue(pending.needsInputField)
+        env.frontmost = Self.targetA
+        pending.bind(to: try XCTUnwrap(engine.retryRecipient()))
+        pending.bind(to: Self.targetB)
+        XCTAssertEqual(pending.target, Self.targetA)
+        XCTAssertFalse(pending.needsInputField)
+        let retry = await engine.pasteWithOutcome(pending.text, to: pending.target)
+        XCTAssertTrue(retry.pasted)
+        XCTAssertEqual(env.pastedText, "dictated")
+        XCTAssertEqual(env.postedEvents.count, 4)
+        await engine.waitForPendingRestore()
+    }
+
+    func testRealWhytapPasteResponderKeepsPriorityOverReturningApp() async {
+        let own = AutoPasteEngine.RememberedTarget(pid: getpid(), name: "Whytap")
+        let env = TestEnv(frontmost: own, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        engine.rememberDropTarget(returningTo: Self.targetA)
+        XCTAssertEqual(engine.dropRecipient, own)
+        let result = await engine.paste("note")
+        XCTAssertTrue(result)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        await engine.waitForPendingRestore()
+    }
+
+    func testWhytapHoldingKeyboardShowsTheRightRefusalAndRetryKeepsOriginalApp() async throws {
+        let env = makeRestoreEnv()
+        env.receivesKeys = { _ in false }
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        let outcome = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertFalse(outcome.pasted)
+        let saved = try XCTUnwrap(DropPasteRetry.make(
+            from: outcome, text: "dictated", rawTranscript: "raw", formatting: .plain
+        ))
+        XCTAssertEqual(saved.refusal, .whytapHasFocus)
+        XCTAssertEqual(DropPasteRetry.message(for: saved.refusal), "Whytap has focus")
+        XCTAssertFalse(saved.retry.needsInputField)
+        XCTAssertEqual(saved.retry.target, Self.targetA)
+        XCTAssertTrue(env.postedEvents.isEmpty)
+        XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+        env.receivesKeys = { _ in true }
+        let retried = await engine.pasteWithOutcome(saved.retry.text, to: saved.retry.target)
+        XCTAssertTrue(retried.pasted)
+        XCTAssertEqual(env.postedEvents.filter { $0.keyCode == Self.v && $0.down }.count, 1)
+        await engine.waitForPendingRestore()
+    }
+
+    func testIdleTasksPanelReturnsTheKeyboardOnceAndKeepsTheOriginalFieldOnRetry() async throws {
+        let env = makeRestoreEnv()
+        env.receivesKeys = { _ in false }
+        var originalWindow = true
+        var returns = 0
+        env.returnTasksFocus = { [unowned env] pid in
+            XCTAssertEqual(pid, Self.targetA.pid)
+            returns += 1
+            env.receivesKeys = { $0 == Self.targetA.pid }
+            return AutoPasteEngine.ReturnedField { originalWindow }
+        }
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        let recipient = try XCTUnwrap(engine.dropRecipient)
+        XCTAssertNotNil(recipient.returnedField)
+        originalWindow = false
+        let changed = await engine.pasteWithOutcome("dictated", to: recipient)
+        XCTAssertEqual(changed.refusal, .fieldChanged)
+        XCTAssertEqual(DropPasteRetry.message(for: .fieldChanged), "Refocus the field")
+        XCTAssertEqual(env.snapshotCalls, 0)
+        var retry = try XCTUnwrap(DropPasteRetry.make(
+            from: changed, text: "dictated", rawTranscript: "raw", formatting: .plain
+        )?.retry)
+        retry.bind(to: Self.targetB)
+        XCTAssertEqual(retry.target, recipient)
+        env.returnTasksFocus = { _ in nil }
+        engine.rememberDropTarget()
+        XCTAssertNil(engine.dropRecipient?.returnedField, "New takes start with a fresh target")
+        let blocked = await engine.pasteWithOutcome(retry.text, to: retry.target)
+        XCTAssertEqual(blocked.refusal, .fieldChanged, "A new capture must not erase the old field check")
+        XCTAssertTrue(env.postedEvents.isEmpty)
+        originalWindow = true
+        let delivered = await engine.pasteWithOutcome(retry.text, to: retry.target)
+        XCTAssertTrue(delivered.pasted)
+        XCTAssertEqual(returns, 1)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        XCTAssertEqual(env.postedEvents.filter { $0.keyCode == Self.v && $0.down }.count, 1)
+        XCTAssertNil(DropPasteRetry.make(from: delivered, text: "dictated", rawTranscript: "raw", formatting: .plain))
+        await engine.waitForPendingRestore()
+        XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+    }
+
+    func testReturningFromTasksPastesOnceEvenIfFocusChangesAfterVDown() async {
+        let env = makeRestoreEnv()
+        var focused = true
+        env.returnTasksFocus = { _ in AutoPasteEngine.ReturnedField { focused } }
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        env.onSleep = { [unowned env] _ in
+            if env.postedEvents.count == 2 { focused = false }
+        }
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertTrue(result.pasted)
+        XCTAssertFalse(focused)
+        XCTAssertNil(DropPasteRetry.make(from: result, text: "dictated", rawTranscript: "raw", formatting: .plain))
+        XCTAssertEqual(env.postedEvents.filter { $0.keyCode == Self.v && $0.down }.count, 1)
+        await engine.waitForPendingRestore()
+        XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+    }
+
+    func testTasksEditorNeverYieldsToTheAppBehindIt() async {
+        let env = makeRestoreEnv()
+        env.localEditorAccepts = true
+        env.returnTasksFocus = { _ in XCTFail("Must preserve local editing"); return nil }
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        let delivered = await engine.paste("task title")
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(env.localEditorInsertions, ["task title"])
+        XCTAssertTrue(env.postedEvents.isEmpty)
+        XCTAssertEqual(env.snapshotCalls, 0)
+    }
+
+    func testReturningFromTasksRefusesAChangedApplicationLostFieldOrTerminatedTarget() async {
+        for loss in ["application", "window", "terminated", "keyboard"] {
+            let env = makeRestoreEnv()
+            var sameWindow = true
+            env.returnTasksFocus = { _ in AutoPasteEngine.ReturnedField { sameWindow } }
+            let engine = env.makeEngine()
+            engine.rememberDropTarget()
+            env.onAsyncSleep = { [unowned env] in
+                switch loss {
+                case "application": env.frontmost = Self.targetB
+                case "window": sameWindow = false
+                case "terminated": env.terminatedPids.insert(Self.targetA.pid)
+                default: env.receivesKeys = { _ in false }
+                }
+            }
+            let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+            XCTAssertFalse(result.pasted, loss)
+            XCTAssertEqual(result.refusal, loss == "window" ? .fieldChanged :
+                            loss == "keyboard" ? .whytapHasFocus : .targetNotInFront, loss)
+            XCTAssertTrue(env.activatedPids.isEmpty, loss)
+            XCTAssertTrue(env.postedEvents.isEmpty, loss)
+            XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems, loss)
+        }
+    }
+
+    func testReturningFromTasksRechecksFieldAndCancellationBetweenCommandAndV() async {
+        for cancel in [false, true] {
+            let env = makeRestoreEnv()
+            var sameField = true
+            env.returnTasksFocus = { _ in AutoPasteEngine.ReturnedField { sameField } }
+            let engine = env.makeEngine()
+            engine.rememberDropTarget()
+            env.onSleep = { [unowned env] _ in
+                guard env.postedEvents.count == 1 else { return }
+                if cancel { withUnsafeCurrentTask { $0?.cancel() } }
+                else { sameField = false }
+            }
+            let result = await Task { @MainActor in
+                await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+            }.value
+            XCTAssertFalse(result.pasted)
+            XCTAssertEqual(result.refusal, cancel ? nil : .fieldChanged)
+            XCTAssertEqual(env.postedEvents.count, 2)
+            XCTAssertFalse(env.postedEvents.contains { $0.keyCode == Self.v })
+            XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+        }
+    }
+
+    func testPanelTakingKeyboardDuringPasteCannotConsumeDrop() async {
+        let env = makeRestoreEnv()
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        env.onSleep = { [unowned env] _ in
+            if env.postedEvents.count == 1 { env.receivesKeys = { _ in false } }
+        }
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertFalse(result.pasted)
+        XCTAssertEqual(result.refusal, .whytapHasFocus)
+        XCTAssertEqual(result.target, Self.targetA)
+        XCTAssertEqual(env.postedEvents.count, 2)
+        XCTAssertFalse(env.postedEvents.contains { $0.keyCode == Self.v })
+        XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+    }
+
     /// Smart reads Accessibility context and picks a paste format from the
     /// take's app. For a Whytap editor the frontmost app is unrelated.
     func testDropTargetIdentityHidesTheFrontmostAppBehindAWhytapEditor() {
@@ -1505,6 +1883,7 @@ private final class TestEnv {
 
     let permission: Bool
     var pasteboardWriteSucceeds: Bool
+    var published = false
     var terminatedPids: Set<pid_t>
 
     var pastedText: String?
@@ -1576,6 +1955,9 @@ private final class TestEnv {
     /// the keyboard at take start and accepts (true) or has gone (false).
     var localEditorAccepts: Bool?
     var localEditorInsertions: [String] = []
+    var receivesKeys: (pid_t) -> Bool = { _ in true }
+    var focusedEditorApp: AutoPasteEngine.RememberedTarget?
+    var returnTasksFocus: (pid_t) -> AutoPasteEngine.ReturnedField? = { _ in nil }
 
     private var simulatedClockMs: UInt64 = 0
 
@@ -1689,6 +2071,9 @@ private final class TestEnv {
             currentChangeCount: { [weak self] in
                 self?.changeCount ?? 0
             },
+            canShortenTextWait: { [weak self] count in
+                self?.published == true && self?.changeCount == count
+            },
             localEditor: { [weak self] in
                 guard let self, self.localEditorAccepts != nil else { return nil }
                 return AutoPasteEngine.LocalEditorTarget(name: "Whytap") { [weak self] text in
@@ -1696,6 +2081,9 @@ private final class TestEnv {
                     return self?.localEditorAccepts ?? false
                 }
             },
+            canReceiveDropKeys: { [weak self] pid in self?.receivesKeys(pid) ?? false },
+            focusedEditorApp: { [weak self] in self?.focusedEditorApp },
+            returnTasksFocus: { [weak self] pid in self?.returnTasksFocus(pid) },
             readMonitor: readMonitor,
             restoreTiming: restoreTiming
         )

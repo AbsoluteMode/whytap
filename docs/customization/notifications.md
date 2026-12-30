@@ -4,9 +4,9 @@ Notify restores the compact dark notification pill to the **left of the island**
 with its logo, title, body, animated color wash and countdown. Hover pauses the
 countdown; clicking opens the supplied link, or dismisses an event without a link.
 Notify has persistent history and source controls. It is available from hover
-search and Settings → Toolbox; saved tool layouts are preserved.
+search and Settings → Features → Notify; saved tool layouts are preserved.
 
-All notifications use a **text card** to the left of the island, with an
+Script notifications use a **text card** to the left of the island, with an
 8-second default lifetime. Hover pauses dismissal, brightens the card and
 enlarges it by 3% without clipping its rounded edges. Its right/top anchor
 and gap from the island stay fixed; Reduce Motion disables enlargement.
@@ -39,6 +39,14 @@ the source, including Meeting notes. Audibility follows macOS output and volume.
 Only new accepted arrivals within the presentation limit sound; duplicates,
 restored history and suspended delivery stay silent. Bursts play at most one
 sound every 0.75 seconds. Scripts cannot enable sound through JSON output.
+
+The built-in **Tasks** source is on by default and starts silent. While
+the detached widget is collapsed, a status change shows one three-second
+card at the island or Edge. It shows the new status above the task title
+in monochrome. Click it to open the corresponding group first.
+Notify → History records the title and status transition.
+Turn Tasks off in Settings → Features → Notify or Notify → Sources to stop
+these cards and new history entries. The counters keep updating.
 
 The built-in **Meeting notes** source needs no setup. It is enabled by default
 for new and existing users and announces successful processing with Whytap's

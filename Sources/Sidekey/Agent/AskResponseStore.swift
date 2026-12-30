@@ -12,6 +12,7 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var blocks: [UIBlock] = []
     @Published private(set) var sources: [Source] = []
     @Published private(set) var currentToolLabel: String?
+    private(set) var answerTurnID: String?
     // Dormant seam: the chat.title namer was removed (pivot); a future change repopulates this with the user's prompt.
     @Published private(set) var chatTitle: String?
     @Published private(set) var errorCode: String?
@@ -239,6 +240,9 @@ final class AskResponseStore: ObservableObject {
             case .error(let code, let message, let retryable):
                 // The native turn deadline can expire while a card is open.
                 if code == "native_agent" { denyAllPending() }
+                // A fast failure can arrive while the approval check is still
+                // visible. It must not cover the result or suggest success.
+                if approvalFeedback?.allow == true { clearApprovalFeedback() }
                 didFireError = true
                 toolLabelTypewriter.clear()
                 errorCode = code
@@ -258,8 +262,9 @@ final class AskResponseStore: ObservableObject {
                 )
                 onVoiceTranscript(text)
             case .started(let turnId, _, _):
-                // Stage 0b: metadata-only event. No store mutation — the
-                // controller owns `turn_id` for per-turn correlation. Logs
+                // Only the exact turn can display its transient Shot.
+                answerTurnID = turnId
+                // The controller owns `turn_id` for per-turn correlation. Logs
                 // turn_id at info level (PII-free random hex) so log lines
                 // from the same turn can be matched up when the user
                 // forwards a diagnostic.
@@ -350,6 +355,7 @@ final class AskResponseStore: ObservableObject {
     }
 
     func reset() {
+        answerTurnID = nil
         clearApprovalFeedback()
         clearPreview()
         // Deny any un-answered permission asks before tearing down so the CLI

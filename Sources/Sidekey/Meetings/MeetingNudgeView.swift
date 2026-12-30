@@ -128,7 +128,7 @@ struct MeetingNudgeView: View {
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: leaving)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Meeting detected, take notes or skip")
-        .background(KeyEventHandler { key in
+        .background(MeetingNudgeKeyHandler { key in
             switch key {
             case .return:
                 dismiss(.takeNotes)
@@ -196,7 +196,7 @@ struct MeetingNudgeView: View {
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: leaving)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Meeting detected, notes, reconnect, or skip")
-        .background(KeyEventHandler { key in
+        .background(MeetingNudgeKeyHandler { key in
             switch key {
             case .return: dismiss(.reconnect)
             case .escape: dismiss(.skip)
@@ -314,12 +314,12 @@ private extension View {
 #if canImport(AppKit)
 import AppKit
 
-private enum NudgeKey {
+enum NudgeKey {
     case `return`
     case escape
 }
 
-private struct KeyEventHandler: NSViewRepresentable {
+struct MeetingNudgeKeyHandler: NSViewRepresentable {
     var handler: (NudgeKey) -> Void
 
     func makeNSView(context: Context) -> NSView {

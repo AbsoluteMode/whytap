@@ -68,7 +68,9 @@ struct SettingsIntegrationsView: View {
                 HarnessAccessSettingsSection(tools: codingTools)
             }
             .foregroundStyle(MacSettingsTheme.text)
-            .padding(.horizontal, 24).padding(.vertical, 22)
+            .padding(.horizontal, SettingsBackButton.leadingInset)
+            .padding(.top, SettingsBackButton.titleSpacing)
+            .padding(.bottom, 22)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .focusable(false)

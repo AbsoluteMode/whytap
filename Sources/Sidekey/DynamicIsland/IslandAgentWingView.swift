@@ -21,6 +21,7 @@ struct IslandAgentWingView: View {
     let height: CGFloat
     let onComposingFocusChange: (Bool) -> Void
     var feedback: ApprovalFeedback? = nil
+    var resultOnly = false
     var showsEscape = true
     var onCloseAnswer: () -> Void = {}
 
@@ -46,6 +47,7 @@ struct IslandAgentWingView: View {
     var deliveryHitBridge: IslandHoverHitBridge? = nil
     var onRetryDelivery: () -> Void = {}
     var onDismissDeliveryFailure: () -> Void = {}
+    var recordingViewportWidth: CGFloat = IslandFrameLayout.agentWingRecordingWidth
     var onRecordingTextWidthChange: (CGFloat, String) -> Void = { _, _ in }
 
     /// Shown until the first non-empty live partial.
@@ -100,13 +102,14 @@ struct IslandAgentWingView: View {
             : contentHorizontalPadding
     }
 
-    static func recordingFaceWidth(textWidth: CGFloat, providerMarkVisible: Bool) -> CGFloat {
+    static func recordingFaceWidth(textWidth: CGFloat, providerMarkVisible: Bool,
+                                   maximum: CGFloat = IslandFrameLayout.agentWingRecordingWidth) -> CGFloat {
         let measured = recordingLeadingWidth(providerMarkVisible: providerMarkVisible) + max(
             recordingPlaceholderWidth + contentHorizontalPadding,
             textWidth + recordingTrailingPadding
         )
         return min(
-            IslandFrameLayout.agentWingRecordingWidth,
+            maximum,
             max(IslandFrameLayout.agentWingInCapsuleWidth, measured)
         )
     }
@@ -147,6 +150,7 @@ struct IslandAgentWingView: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.islandEdgeStyle) private var edge
 
     var body: some View {
         // Each face carries `.transition(.identity)` so a face↔face swap is an
@@ -228,7 +232,7 @@ struct IslandAgentWingView: View {
                 .padding(.trailing, Self.recordingTrailingPadding)
                 // The outer clip moves with the revealed text. The fixed
                 // viewport starts scrolling only at the maximum width.
-                .frame(width: IslandFrameLayout.agentWingRecordingWidth, height: height)
+                .frame(width: recordingViewportWidth, height: height)
                 .transition(.identity)
             case .acting:
                 HStack(spacing: recordingProviderBrand == nil ? 6 : Self.recordingMarkSpacing) {
@@ -250,7 +254,8 @@ struct IslandAgentWingView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .id(activityLabel)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .transition(edge ? (reduceMotion ? .identity : .opacity)
+                                         : .opacity.combined(with: .move(edge: .bottom)))
                 }
                 .padding(
                     .leading,
@@ -265,11 +270,8 @@ struct IslandAgentWingView: View {
                 .frame(width: faceWidth, height: height, alignment: .leading)
                 .transition(.identity)
             case .actionCompleted:
-                Image(systemName: "checkmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.green)
+                ActionResultMark(.completed)
                     .frame(width: faceWidth, height: height)
-                    .accessibilityLabel("Action completed")
                     .allowsHitTesting(false)
                     .transition(.identity)
             case .failed(let message):
@@ -301,28 +303,44 @@ struct IslandAgentWingView: View {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: feedback?.holding ?? true)) { _ in
                     let frame = feedback?.frame()
                     ZStack {
-                        // The live hint stays beside the centered decision mark.
-                        if showsEscape {
-                            let mark = reduceMotion ? (frame == nil ? 0.0 : 1.0) : (frame?.opacity(reduceMotion: false) ?? 0)
-                            Text("Esc")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.65))
-                                .offset(x: -10 - 14 * mark)
-                        }
-                        if (frame?.controls ?? 1) > 0 {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.85))
-                                .offset(x: showsEscape ? 12 : 0)
-                                .opacity(frame?.controls ?? 1)
-                                .accessibilityElement()
-                                .accessibilityLabel("Close")
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityAction { onCloseAnswer() }
-                                .accessibilityHidden(frame != nil)
+                        if edge {
+                            if !resultOnly && (frame?.controls ?? 1) > 0 {
+                                EdgeCloseButton(width: faceWidth, height: height, showsEscape: showsEscape,
+                                                label: "Close", action: onCloseAnswer)
+                                    .opacity(frame?.controls ?? 1)
+                                    .allowsHitTesting(frame == nil)
+                                    .accessibilityHidden(frame != nil)
+                            }
+                            if !resultOnly && showsEscape, let frame {
+                                EdgeCloseLabel.escape
+                                    .offset(x: -21)
+                                    .opacity(1 - frame.controls)
+                                    .allowsHitTesting(false)
+                            }
+                        } else {
+                            // Idle feedback is passive. Escape still closes the answer.
+                            if showsEscape && !resultOnly {
+                                let mark = reduceMotion ? (frame == nil ? 0.0 : 1.0) : (frame?.opacity(reduceMotion: false) ?? 0)
+                                Text("Esc")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.65))
+                                    .offset(x: -10 - 14 * mark)
+                            }
+                            if !resultOnly && (frame?.controls ?? 1) > 0 {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                    .offset(x: showsEscape ? 12 : 0)
+                                    .opacity(frame?.controls ?? 1)
+                                    .accessibilityElement()
+                                    .accessibilityLabel("Close")
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityAction { onCloseAnswer() }
+                                    .accessibilityHidden(frame != nil)
+                            }
                         }
                         if let frame {
-                            ApprovalMark(frame: frame)
+                            ActionResultMark(.decision(frame))
                                 .accessibilityAction(.escape) { onCloseAnswer() }
                                 .accessibilityAction(named: "Close") { onCloseAnswer() }
                                 .allowsHitTesting(false)

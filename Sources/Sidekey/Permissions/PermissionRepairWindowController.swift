@@ -64,7 +64,7 @@ final class PermissionRepairWindowController: NSWindowController, NSWindowDelega
 
     /// Polls every second to detect Accessibility grants made in System Settings
     /// (outside the app). The view-model's `completeIfReady` fires onComplete
-    /// once `snapshot.allRequiredGranted` becomes true.
+    /// once the grants are effective and the shortcut is installed.
     private func startPolling() {
         stopPolling()
         pollBudget = DropHotkeyRecoveryPollBudget()

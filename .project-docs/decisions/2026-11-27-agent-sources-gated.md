@@ -17,10 +17,12 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Assistant/AgentSourcesGateTests.swift
     confirmed_at: 2026-11-27
-related: [2026-11-26-agent-sources.md]
+related: [2026-11-26-agent-sources.md, 2026-12-23-agent-connectors.md]
 ---
 
 # Connected Agent sources are gated off
+
+> Superseded by [Agent connectors](2026-12-23-agent-connectors.md) on 2026-12-23.
 
 ## Context
 

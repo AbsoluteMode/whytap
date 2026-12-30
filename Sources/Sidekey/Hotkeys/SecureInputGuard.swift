@@ -381,7 +381,7 @@ extension SecureInputGuard.System {
                 return !app.isTerminated
             },
             ownPID: ProcessInfo.processInfo.processIdentifier,
-            blockedChords: { SecureInputBlockedShortcuts.chords(in: HotkeyPreferences.shared.configuration) },
+            blockedChords: { SecureInputBlockedShortcuts.chords(in: HotkeyPreferences.shared.monitoredConfiguration) },
             lastHotkeyFire: { HotkeyFireRecorder.lastFire },
             now: Date.init,
             uptime: { ProcessInfo.processInfo.systemUptime },

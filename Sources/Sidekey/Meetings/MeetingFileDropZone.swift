@@ -53,7 +53,7 @@ final class MeetingFileDropZone {
     nonisolated static let panelLevel = NSWindow.Level.popUpMenu
 
     private let islandFrame: @MainActor () -> NSRect
-    /// `false` while the island's eye is closed ("Hide Hover and Music"): no
+    /// `false` while the island's eye is closed ("Hide Hover"): no
     /// area comes up for a drag and no drop is taken.
     private let isEnabled: @MainActor () -> Bool
     /// Why none of the dropped files can become a meeting (asked from their
@@ -203,12 +203,23 @@ final class MeetingFileDropZone {
         self.panel = panel
         showGeneration += 1
         areaView.reset()
-        panel.setFrame(Self.targetFrame(islandFrame: islandFrame()), display: true)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.16
-            panel.animator().alphaValue = 1
+        var frame = Self.targetFrame(islandFrame: islandFrame())
+        let edge = IslandScreenResolver.currentDescriptor().edge
+        if edge != nil {
+            frame.size.height = Self.areaHeight + 2 * Self.motionMargin
+        }
+        EdgePopupCoordinator.shared.position(panel, for: .fileDrop, fallback: frame, padding: Self.motionMargin)
+        if let edge {
+            panel.alphaValue = 1
+            EdgeWindowArrival.prepare(panel, from: edge.side, reduced: areaView.reduceMotion())
+            panel.orderFrontRegardless()
+        } else {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.16
+                panel.animator().alphaValue = 1
+            }
         }
         os_log("drop area shown", log: Self.log, type: .info)
     }
@@ -270,13 +281,17 @@ final class MeetingFileDropZone {
         guard let panel, panel.isVisible else { return }
         guard animated else {
             panel.orderOut(nil)
+            EdgePopupCoordinator.shared.remove(panel, for: .fileDrop)
             areaView.reset()
             return
         }
         let generation = showGeneration
         areaView.playDismiss { [weak self] in
             guard let self, self.showGeneration == generation else { return }
-            self.panel?.orderOut(nil)
+            if let panel = self.panel {
+                panel.orderOut(nil)
+                EdgePopupCoordinator.shared.remove(panel, for: .fileDrop)
+            }
             self.areaView.reset()
         }
     }
@@ -448,6 +463,13 @@ final class MeetingFileDropAreaView: NSView {
 
     /// The middle of the island's rectangle at the top of the panel.
     private var islandPoint: NSPoint {
+        if let window = window as? DropPanel {
+            let screen = IslandScreenResolver.currentDescriptor()
+            if let edge = screen.edge {
+                let orb = window.convertPoint(fromScreen: edge.orbCenter(in: screen.visibleFrame))
+                return NSPoint(x: min(bounds.maxX, max(0, orb.x)), y: min(bounds.maxY, max(0, orb.y)))
+            }
+        }
         let islandHeight = max(0, bounds.height - MeetingFileDropZone.areaHeight - MeetingFileDropZone.areaGap
             - MeetingFileDropZone.motionMargin)
         return NSPoint(x: bounds.midX, y: bounds.maxY - islandHeight / 2)

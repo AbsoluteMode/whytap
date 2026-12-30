@@ -63,9 +63,11 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         flow.refreshFromResponseStore()
         XCTAssertEqual(flow.wing, .actionCompleted)
         XCTAssertEqual(flow.wingFaceWidth, IslandFrameLayout.agentWingInCapsuleWidth)
+        XCTAssertTrue(flow.showsPassiveResult)
         XCTAssertFalse(flow.answerPanelVisible)
         try await Task.sleep(for: .milliseconds(120))
         XCTAssertEqual(flow.wing, .hidden)
+        XCTAssertFalse(flow.showsPassiveResult)
         flow.showActionCompletion()
         flow.dropPhaseChanged(.recording)
         XCTAssertEqual(flow.wing, .recording(transcript: ""))
@@ -98,6 +100,15 @@ final class IslandAgentFlowStoreTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(ink, 40)
+        // The completion signal is independent of permission, but its final
+        // check must match the one used by Case and Agent approval, pixel for pixel.
+        let approval = ActionResultMark(.decision(.init(allow: true, elapsed: ApprovalFeedback.drawn)))
+            .frame(width: width, height: height)
+            .background(Color.black)
+        let reference = ImageRenderer(content: approval)
+        reference.scale = renderer.scale
+        let expected = try XCTUnwrap(reference.cgImage?.dataProvider?.data) as Data
+        XCTAssertEqual(try XCTUnwrap(renderer.cgImage?.dataProvider?.data) as Data, expected)
         if let path = ProcessInfo.processInfo.environment["WHYTAP_CHECK_RENDER_PATH"] {
             try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
         }
@@ -122,6 +133,43 @@ final class IslandAgentFlowStoreTests: XCTestCase {
             XCTAssertEqual(flow.wing == .actionCompleted, allow)
             XCTAssertEqual(response.approvalFeedback == nil, allow)
             response.reset()
+        }
+    }
+
+    func testDecisionsFitOneSlotOnEdgeAndNotchOnlyAfterTheAgentReturnsToIdle() async throws {
+        for allow in [true, false] {
+            let (flow, response) = makeStore()
+            flow.agentPhaseChanged(.executing)
+            await response.consume(AsyncStream { stream in
+                stream.yield(.permissionRequest(id: "test", toolName: "Example", summary: "", inputJSON: "{}"))
+                stream.finish()
+            })
+            flow.refreshFromResponseStore()
+            XCTAssertFalse(flow.showsPassiveResult)
+            response.respond(to: try XCTUnwrap(response.actionablePermission), allow: allow)
+            XCTAssertFalse(flow.showsPassiveResult, "Preserve the active Agent indicator")
+            for edge in [true, false] {
+                XCTAssertEqual(flow.visibleWingWidth(edge: edge), IslandFrameLayout.agentWingAnswerControlsWidth)
+            }
+            await response.consume(AsyncStream { stream in
+                stream.yield(.done(sources: []))
+                stream.finish()
+            })
+            flow.agentPhaseChanged(.idle)
+            flow.refreshFromResponseStore()
+            XCTAssertEqual(flow.wing, .answerControls)
+            XCTAssertTrue(flow.showsPassiveResult)
+            for edge in [true, false] {
+                XCTAssertEqual(flow.visibleWingWidth(edge: edge), IslandFrameLayout.agentWingInCapsuleWidth)
+            }
+            XCTAssertFalse(response.actionCompleted, "Approval alone is not action completion")
+
+            flow.dropPhaseChanged(.recording)
+            XCTAssertFalse(flow.showsPassiveResult)
+            flow.dropPhaseChanged(.idle)
+            response.reset()
+            flow.refreshFromResponseStore()
+            XCTAssertFalse(flow.showsPassiveResult)
         }
     }
 
@@ -152,15 +200,21 @@ final class IslandAgentFlowStoreTests: XCTestCase {
     /// `RunLoop.main`-scheduled `.idle` never gets delivered.
     func test_dropWingClearsAfterIdleViaPhaseMirror_withLateTranscript() async {
         let (store, _) = makeStore()
+        AppState.shared.phase = .verifying
+        await drainMain()
+        XCTAssertEqual(store.wing, .acting)
         AppState.shared.phase = .inserting
         await drainMain()
-        XCTAssertEqual(store.wing, .acting, "precondition: inserting shows thinking…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertTrue(store.isActive)
 
         store.dropTranscriptUpdated("привет, как дела?")  // trailing STT partial
+        XCTAssertEqual(store.wing, .hidden)
         AppState.shared.phase = .idle                       // drop finished
         await drainMain()
 
-        XCTAssertEqual(store.wing, .hidden, "thinking… must clear after idle")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertFalse(store.isActive)
     }
 
     // `streamingText` / `currentToolLabel` / `status` on AskResponseStore are
@@ -623,10 +677,10 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         store.dropPhaseChanged(.verifying)
         if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
         XCTAssertEqual(store.activityLabel, "thinking…")
-        // The paste tail has its own label and no active LLM provider.
         store.dropPhaseChanged(.inserting)
-        if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
-        XCTAssertEqual(store.activityLabel, "pasting…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertEqual(store.wingFaceWidth, 0)
+        XCTAssertTrue(store.activityLabel.isEmpty)
     }
 
     func testDropSmartPostProcessExposesCleanupBrand() {
@@ -645,7 +699,7 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertEqual(store.recordingProviderBrand, cleanupBrand)
 
         store.dropPhaseChanged(.inserting)
-        if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
+        XCTAssertEqual(store.wing, .hidden)
         XCTAssertNil(store.recordingProviderBrand)
 
         store.dropPhaseChanged(.idle)
@@ -660,8 +714,9 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         })
         store.dropPhaseChanged(.recording)
         store.dropPhaseChanged(.inserting)
-        XCTAssertEqual(store.wing, .acting)
-        XCTAssertEqual(store.activityLabel, "pasting…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertEqual(store.wingFaceWidth, 0)
+        XCTAssertTrue(store.activityLabel.isEmpty)
         XCTAssertNil(store.recordingProviderBrand)
         XCTAssertEqual(cleanupBrandReads, 0)
     }

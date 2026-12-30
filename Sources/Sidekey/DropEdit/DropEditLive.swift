@@ -1,0 +1,470 @@
+import Foundation
+
+/// Stop ends capture. The last phrase still owns its request until the
+/// editor confirms the change, the take is cancelled or the field changes.
+/// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
+@MainActor
+final class DropEditLive {
+    typealias Context = DropEditSession.Context
+    typealias Result = DropEditRequest.Result
+
+    /// Only a local check before sending a request or posting a change
+    /// may signal this. A provider failure never authorizes another call.
+    struct FieldUnavailable: Error {
+        let check: DropEditTarget.Check
+    }
+
+    struct Input {
+        let previous: String
+        let speech: String
+        let precedingCommand: String?
+        let rebased: Bool
+        var continuationOnly = false
+
+        func validated(_ answer: Result) throws -> Result {
+            // A re-decoded command already changed this field. Treating the
+            // entire take as a fresh continuation would paste that command.
+            if rebased && answer.action == .append {
+                guard continuationOnly, answer.text.utf16.starts(with: previous.utf16) else {
+                    throw DropEditRequest.Failure.invalid
+                }
+                // The recognizer corrected an earlier continuation. Replace
+                // its already visible version instead of adding it twice.
+                return Result(action: .edit, text: answer.text, chunk: nil, formatting: .plain)
+            }
+            return answer
+        }
+    }
+
+    /// The cursor through speech advances only after reading back a write.
+    static func input(for text: String, in context: Context, mode: TranscriptionMode) -> Input? {
+        let switched = context.liveMode.map { $0 != mode } ?? false
+        switch switched ? .revised : DropEditSpeechProgress.delta(applied: context.liveSpeech, current: text) {
+        case .unchanged:
+            return nil
+        case .continuation(let suffix):
+            return Input(previous: context.target.previousDictation, speech: suffix,
+                         precedingCommand: context.liveSpeech.isEmpty ? nil : context.liveSpeech, rebased: false)
+        case .revised:
+            let original = context.liveOriginal ?? context.target
+            guard original.range.location == context.target.range.location else { return nil }
+            return Input(previous: original.previousDictation, speech: text, precedingCommand: nil,
+                         rebased: context.liveOriginal != nil || !context.liveSpeech.isEmpty,
+                         continuationOnly: context.continuationOnly)
+        }
+    }
+
+    private let session: DropEditSession
+    private let engine: AutoPasteEngine
+    private let turnID: String
+    private let mode: () -> TranscriptionMode
+    private let isCurrent: () -> Bool
+    private let infer: (Input, Context, TranscriptionMode) async throws -> Result
+    private static let pauseSeconds: TimeInterval = 0.35
+    private var pause: DropAutoStopRule
+    private var wordsChangedAt: TimeInterval?
+    private var sentence: (words: String, since: TimeInterval)?
+    private var speech = ""
+    private(set) var incompleteWindow = false
+    private var needsOverlap = false
+    private var unconfirmedSpeech: String?
+    private enum Phase { case recording, stopped, finishing, retired }
+    private var phase = Phase.recording
+    private var stoppedMode: TranscriptionMode?
+    private var selectedMode: TranscriptionMode { stoppedMode ?? mode() }
+    private var completion: Task<Void, Never>?
+    private var quiet = false
+    private var monitor: Task<Void, Never>?
+    private var operation: Task<Void, Never>?
+    private var writing = false
+
+    /// Only one phrase can own the verified draft. The recognizer keeps
+    /// updating speech while this request runs. Never queue a second edit
+    /// against a draft whose first replacement has not been read back.
+    private final class Phrase {
+        let words: String
+        let mode: TranscriptionMode
+        var answer: Result?
+        var running = false
+        var hasFollowingWords = false
+        var matchesSpeech = true
+        var writeRefused = false
+        // A failed field read consumes neither the request nor a cached
+        // answer. Limit subsequent probes to the normal pause cadence.
+        var nextFieldProbe: TimeInterval?
+
+        init(_ words: String, _ mode: TranscriptionMode) {
+            self.words = words
+            self.mode = mode
+        }
+    }
+    private var phrase: Phrase?
+    private var bound: Context?
+
+    /// With an empty final, account for any possible write so an
+    /// unconfirmed insertion still gets its warning and cannot be replayed.
+    var appliedSpeech: String? {
+        if let unconfirmedSpeech { return unconfirmedSpeech }
+        guard let bound, !bound.liveSpeech.isEmpty else { return nil }
+        return bound.liveSpeech
+    }
+
+    init(session: DropEditSession, engine: AutoPasteEngine, turnID: String, now: TimeInterval,
+         mode: @escaping () -> TranscriptionMode, isCurrent: @escaping () -> Bool,
+         infer: @escaping (Input, Context, TranscriptionMode) async throws -> Result) {
+        self.session = session
+        self.engine = engine
+        self.turnID = turnID
+        self.mode = mode
+        self.isCurrent = isCurrent
+        self.infer = infer
+        pause = DropAutoStopRule(now: now, quietAfterSpeech: Self.pauseSeconds)
+    }
+
+    func monitorMicrophone(onVerified: @escaping @MainActor () throws -> Void,
+                           level: @escaping @MainActor () -> Float) {
+        monitor = Task { [weak self] in
+            guard let context = await self?.session.claim(turnID: self?.turnID),
+                  self?.phase == .recording, self?.isCurrent() == true, !Task.isCancelled,
+                  !context.isNewDraft, await context.target.readyForMonitoring(),
+                  self?.phase == .recording, self?.isCurrent() == true, !Task.isCancelled
+            else { return }
+            do { try onVerified() } catch {
+                // Without a cancel gesture, leave the original draft alone.
+                self?.cancel()
+                return
+            }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                guard let self, self.phase == .recording, self.isCurrent() else { return }
+                self.sample(level: level(), now: ProcessInfo.processInfo.systemUptime)
+            }
+        }
+    }
+
+    func receive(_ text: String, shifted: Bool = false, now: TimeInterval) {
+        // The on-device decoder can still publish its last preview after
+        // Stop. That preview must never be salvaged as a complete command.
+        if shifted { incompleteWindow = true }
+        guard phase == .recording else { return }
+        let current = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed: String
+        if shifted {
+            guard let joined = DropEditSpeechProgress.joined(speech, window: current) else {
+                // One clipped preview can be followed by a usable window.
+                // Keep listening, but do not replay part of an old command.
+                needsOverlap = true
+                supersede()
+                return
+            }
+            trimmed = joined
+        } else {
+            trimmed = current
+        }
+        needsOverlap = false
+        guard updateSpeech(trimmed) else { return }
+        pause.transcriptChanged(trimmed, now: now)
+        wordsChangedAt = now
+        // Track the end of a sentence independently of its still-changing
+        // successor. The prefix must survive the same stability interval.
+        let prefix = DropEditSpeechProgress.completedPrefix(in: trimmed)
+        if prefix != sentence?.words {
+            sentence = prefix.map { ($0, now) }
+        }
+    }
+
+    /// The last recognition result follows the same prefix rules as a
+    /// live preview. Punctuation alone never invalidates a request.
+    @discardableResult
+    private func updateSpeech(_ trimmed: String) -> Bool {
+        guard trimmed != speech else { return false }
+        // A provider can keep adjusting case or trailing punctuation
+        // during silence, even before there is a first request.
+        if !speech.isEmpty, !trimmed.isEmpty,
+           DropEditSpeechProgress.delta(applied: speech, current: trimmed) == .unchanged {
+            speech = trimmed
+            return false
+        }
+        speech = trimmed
+        guard let phrase else { return true }
+        phrase.matchesSpeech = false
+        phrase.hasFollowingWords = false
+        guard phrase.mode == selectedMode, !trimmed.isEmpty else { return true }
+        switch DropEditSpeechProgress.delta(applied: phrase.words, current: trimmed) {
+        case .unchanged:
+            phrase.matchesSpeech = true
+        case .continuation(let suffix):
+            // A comma can join a correction to its first clause. Reassess
+            // both together if that wording survives the next samples.
+            let boundary = trimmed.dropLast(suffix.count).last(where: { !$0.isWhitespace })
+            if boundary != "," && boundary != "，" {
+                phrase.matchesSpeech = true
+                phrase.hasFollowingWords = true
+            }
+        case .revised: break
+        }
+        // A partial can retract words and restore them on the next frame.
+        // Freeze this answer immediately, retire it only for a stable
+        // replacement or a superseding final transcript.
+        return true
+    }
+
+    private func supersede() {
+        phrase = nil
+        // Never interrupt read-back of a key event that may have landed.
+        if !writing {
+            operation?.cancel()
+            operation = nil
+        }
+    }
+
+    @discardableResult
+    func sample(level: Float, now: TimeInterval) -> Task<Void, Never>? {
+        guard phase == .recording, isCurrent() else { return nil }
+        pause.microphoneLevel(level, now: now)
+        // A rising noise floor can keep the microphone above the original
+        // quietest level for the rest of the take. Let the model decide
+        // whether unchanged words form a complete command after two windows.
+        let stable = wordsChangedAt.map { now - $0 >= 2 * Self.pauseSeconds } ?? false
+        quiet = pause.hasSpeechPause(now: now) || stable
+        guard !needsOverlap, !speech.isEmpty, !writing else { return nil }
+
+        let candidate: String?
+        if quiet { candidate = speech }
+        else if let sentence, now - sentence.since >= Self.pauseSeconds { candidate = sentence.words }
+        else { candidate = nil }
+
+        let selected = mode()
+        if let phrase, phrase.mode != selected { supersede() }
+        if let phrase {
+            if !phrase.matchesSpeech {
+                // A shortened prefix is not a new instruction. Keep the
+                // pending decision available, without posting its result.
+                guard quiet else { return nil }
+                if case .continuation = DropEditSpeechProgress.delta(applied: speech, current: phrase.words) {
+                    return nil
+                }
+            } else {
+                guard !phrase.running else { return nil }
+                if let next = phrase.nextFieldProbe {
+                    guard now >= next, candidate != nil || phrase.answer != nil else { return nil }
+                    phrase.nextFieldProbe = now + Self.pauseSeconds
+                    guard bound?.target.matches() == true else { return nil }
+                }
+                if phrase.answer != nil {
+                    return canWrite(phrase) ? start(phrase) : nil
+                }
+                // A wait, failure, acknowledgement or confirmed write has
+                // already consumed this attempt. Only advance on new words.
+                if phrase.nextFieldProbe == nil {
+                    guard phrase.hasFollowingWords, let candidate,
+                          case .continuation = DropEditSpeechProgress.delta(applied: phrase.words, current: candidate)
+                    else { return nil }
+                }
+            }
+            supersede()
+        }
+        guard let candidate else { return nil }
+        let next = Phrase(candidate, selected)
+        next.hasFollowingWords = candidate != speech
+        return start(next)
+    }
+
+    private func verifyField(for command: Phrase, in context: Context) async throws {
+        var check = await session.prepare(context)
+        // A cached continuation can outlive the recording's field watcher.
+        // Allow one last AX update at Stop, with no new request or paste.
+        if check == .length, phase == .finishing, context.lastLiveAction != nil,
+           command.answer?.action == .append, !context.closed, !context.mayHavePosted,
+           await context.target.waitForAppendLength(while: {
+               self.isActive(command) && command.matchesSpeech && !context.closed && !context.mayHavePosted
+           }) {
+            check = await session.prepare(context)
+        }
+        guard isActive(command), !context.isNewDraft else { throw CancellationError() }
+        guard check == .ready else { throw FieldUnavailable(check: check) }
+        command.nextFieldProbe = nil
+    }
+
+    private func start(_ command: Phrase) -> Task<Void, Never> {
+        let selected = command.mode
+        phrase = command
+        command.running = true
+        let snapshot = command.words
+        let task = Task { [weak self] in
+            defer { command.running = false }
+            guard let self, let context = await self.session.claim(turnID: self.turnID),
+                  self.isActive(command), !context.mayHavePosted else { return }
+            self.bound = context
+            let input: Input
+            do {
+                try await self.verifyField(for: command, in: context)
+                guard let current = Self.input(for: snapshot, in: context, mode: selected) else { return }
+                input = current
+                if command.answer == nil {
+                    // A correction can arrive during the field check. No
+                    // request exists to preserve at this point.
+                    guard command.matchesSpeech else { self.phrase = nil; return }
+                    command.answer = try await input.validated(self.infer(input, context, selected))
+                    // The editor may have stopped publishing its selection
+                    // during inference. Keep the answer until a verified
+                    // write can start, without replaying a paste attempt.
+                    if command.answer?.action != .noChange, self.isActive(command), self.canWrite(command) {
+                        try await self.verifyField(for: command, in: context)
+                    }
+                }
+            } catch let failure as FieldUnavailable {
+                guard self.isActive(command) else { return }
+                command.nextFieldProbe = 0
+                context.diagnostics.fieldBlocked(failure.check, cached: command.answer != nil)
+                return
+            } catch {
+                // A provider failure or wait is a completed attempt.
+                return
+            }
+            guard let answer = command.answer, self.isActive(command), command.matchesSpeech, !context.closed else { return }
+            // An acknowledgement is complete. Consume it once, without
+            // writing, and never prepend it to the next dictated sentence.
+            if answer.action == .noChange ||
+                (answer.action == .edit && answer.text.utf16.elementsEqual(context.target.previousDictation.utf16)) {
+                command.answer = nil
+                context.liveMode = selected
+                context.liveSpeech = snapshot
+                context.continuationOnly = false
+                return
+            }
+            // Hold the answer across a brief noise or modifier. If the
+            // recognizer revises this phrase, freeze the answer immediately.
+            guard self.canWrite(command) else { return }
+            command.answer = nil
+            self.writing = true
+            defer { self.writing = false }
+            let applied = await self.session.applyLive(answer, to: context, using: self.engine) { [weak self] in
+                guard let self, self.isActive(command), command.matchesSpeech else { return false }
+                return self.phase != .recording || self.quiet || command.hasFollowingWords
+            }
+            if applied {
+                if !input.rebased && answer.action != .append { context.continuationOnly = false }
+                context.liveMode = selected
+                context.liveSpeech = snapshot
+            } else if context.mayHavePosted {
+                self.unconfirmedSpeech = snapshot
+                context.liveUnconfirmed = answer
+                self.cancel()
+            } else if self.isActive(command), !self.canWrite(command) {
+                command.answer = answer
+            } else if self.isActive(command), command.matchesSpeech {
+                command.writeRefused = true
+            }
+        }
+        operation = task
+        return task
+    }
+
+    private func isActive(_ command: Phrase) -> Bool {
+        phase != .retired && phrase === command && isCurrent() && selectedMode == command.mode && !Task.isCancelled
+    }
+
+    private func canWrite(_ command: Phrase) -> Bool {
+        // Once the recognizer has confirmed the earlier phrase and begun
+        // another, the speaker need not fall silent a second time.
+        // While final recognition drains, keep a ready answer but do not
+        // select text until the final words confirm its prefix.
+        guard command.matchesSpeech, engine.canPostLiveEdit else { return false }
+        return phase == .finishing || (phase == .recording && (quiet || command.hasFollowingWords))
+    }
+
+    func stop() {
+        guard phase == .recording else { return }
+        stoppedMode = mode()
+        phase = .stopped
+        monitor?.cancel()
+        monitor = nil
+        session.markStopped()
+    }
+
+    /// Share a single completion across repeated Stop and terminal callbacks.
+    /// An empty final can still confirm a request already sent, but never
+    /// authorizes a fresh request from a partial or clipped rolling window.
+    func finish(transcript: String) async {
+        if let completion { return await completion.value }
+        stop()
+        guard phase == .stopped, isCurrent(), !Task.isCancelled else { return }
+        let final = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !final.isEmpty {
+            // An already accepted draft stays as shown. A revised final
+            // alone must not reinterpret a completed command.
+            if let applied = appliedSpeech,
+               DropEditSpeechProgress.delta(applied: applied, current: speech) == .unchanged,
+               DropEditSpeechProgress.delta(applied: applied, current: final) == .revised {
+                cancel()
+                return
+            }
+            updateSpeech(final)
+        }
+        if let phrase, phrase.mode != selectedMode || !phrase.matchesSpeech { supersede() }
+        phase = .finishing
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.captureBlockedEdit(final: final)
+                self.cancel()
+            }
+            await self.operation?.value
+            guard self.phase == .finishing, self.isCurrent() else { return }
+            if let phrase = self.phrase, phrase.answer != nil, self.canWrite(phrase) {
+                await self.start(phrase).value
+            }
+            // A matching request, including an explicit wait, failure or
+            // no-change, has had its one attempt. Only new words can follow.
+            guard self.phase == .finishing, self.isCurrent(), !final.isEmpty else { return }
+            if let phrase = self.phrase {
+                // A cached answer still owns the draft until its write.
+                guard phrase.answer == nil, phrase.nextFieldProbe != nil || phrase.hasFollowingWords else { return }
+            }
+            await self.start(Phrase(self.speech, self.selectedMode)).value
+        }
+        completion = task
+        await task.value
+    }
+
+    /// A blocked answer may cover only one sentence. Use the entire final
+    /// transcript to find the remainder after the last verified change.
+    private func captureBlockedEdit(final: String) {
+        guard let phrase, isActive(phrase), phrase.matchesSpeech,
+              let context = bound, !context.mayHavePosted else { return }
+        // Stop ends the retry window. A ready answer still waiting for Shot
+        // must use the same recovery path as a refused field write.
+        let waitingForShot = phrase.answer != nil && AppState.shared.screenshotActive
+        guard waitingForShot ||
+              (context.lastLiveAction != nil && (phrase.nextFieldProbe != nil || phrase.writeRefused)) else { return }
+        let cached = phrase.answer != nil
+        switch DropEditSpeechProgress.delta(applied: context.liveSpeech, current: final) {
+        case .unchanged: return
+        case .continuation(let words): context.blockedEdit = (words, cached)
+        case .revised: context.blockedEdit = (nil, cached)
+        }
+    }
+
+    func cancel() {
+        phase = .retired
+        monitor?.cancel()
+        monitor = nil
+        supersede()
+    }
+
+    func cancelAndSettleWrite() async {
+        cancel()
+        if writing { await operation?.value }
+    }
+
+    /// Esc can arrive between posting and confirmation. Wait for just that
+    /// write, never for the model. The session verifies the entire latest range.
+    func cancelAndRestore(ifCurrent: @escaping @MainActor () -> Bool) async -> Bool {
+        await cancelAndSettleWrite()
+        guard ifCurrent(), let context = bound else { return true }
+        guard !context.mayHavePosted else { return false }
+        guard context.liveOriginal != nil else { return true }
+        return await session.rollbackLive(context, using: engine, isCurrent: ifCurrent)
+    }
+}

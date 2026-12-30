@@ -43,6 +43,27 @@ final class UsefulLinksHotkeyControllerTests: XCTestCase {
         controller.stop()
     }
 
+    func testEdgeSearchTakesArrowsAndRestoresLinksAfterTheLastEditorCloses() {
+        let shot = CurrentValueSubject<Bool, Never>(false)
+        let search = CurrentValueSubject<Bool, Never>(false)
+        let factory = FakeMonitorFactory()
+        let controller = UsefulLinksHotkeyController(monitorFactory: factory.make,
+            screenshotActivity: shot.eraseToAnyPublisher(), edgeSearchActivity: search.eraseToAnyPublisher())
+        controller.start(itemCount: 2, openAvailable: true)
+        XCTAssertEqual(factory.created.count, 4)
+        search.send(true)
+        XCTAssertTrue(factory.created.allSatisfy { $0.stopCount == 1 })
+        search.send(false)
+        XCTAssertEqual(factory.created.count, 8)
+        search.send(true)
+        shot.send(true)
+        search.send(false)
+        XCTAssertEqual(factory.created.count, 8)
+        shot.send(false)
+        XCTAssertEqual(factory.created.count, 12)
+        controller.stop()
+    }
+
     // MARK: - Activation policy
 
     func testStartWithZeroLinksRegistersNothing() {

@@ -15,16 +15,17 @@ struct DropHistoryRecorder {
 
     @discardableResult
     func record(rawTranscript: String, formattedText: String, targetApp: String?) -> Bool {
-        do {
-            try store.insertDropEntry(
-                createdAt: clock(),
-                rawTranscript: rawTranscript,
-                formattedText: formattedText,
-                targetApp: targetApp
-            )
-            return true
-        } catch {
-            return false
-        }
+        recordID(rawTranscript: rawTranscript, formattedText: formattedText, targetApp: targetApp) != nil
+    }
+
+    /// The insert itself is authoritative. Another Drop can arrive before
+    /// either the notification or its archived copy is opened.
+    func recordID(rawTranscript: String, formattedText: String, targetApp: String?) -> Int64? {
+        try? store.insertDropEntry(
+            createdAt: clock(),
+            rawTranscript: rawTranscript,
+            formattedText: formattedText,
+            targetApp: targetApp
+        )
     }
 }

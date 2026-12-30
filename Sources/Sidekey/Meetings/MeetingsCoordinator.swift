@@ -344,10 +344,7 @@ final class MeetingsCoordinator {
             },
             deleteHandler: { [weak self] id in
                 await self?.deleteMeeting(id: id) ?? false
-            },
-            // Settings top bar sits in the detail pane (right of the sidebar) —
-            // no traffic lights above it, so the big 72pt inset isn't needed.
-            topBarLeadingInset: 16
+            }
         )
         controller.notesRecovery = notesRecovery(store: store)
         controller.detailPane.todoStore = todoStore?()
@@ -2444,5 +2441,20 @@ final class MeetingsCoordinator {
             return title.isEmpty ? nil : title
         }
         return nil
+    }
+}
+
+// WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+extension MeetingsCoordinator {
+    func agentNoteIsBusy(_ id: UUID) -> Bool {
+        let views = [_meetingsWindowController?.contentController, _settingsMeetingsContentController].compactMap { $0 }
+        return views.contains { $0.currentMeetingId == id && $0.isEditingNote }
+            || _editBridges.contains { $0.hasPendingSave(for: id) }
+    }
+
+    func refreshAgentNote(_ id: UUID) {
+        refreshOpenWindowIfNeeded()
+        _meetingsWindowController?.reloadMeeting(id: id)
+        _settingsMeetingsContentController?.reloadMeeting(id: id)
     }
 }

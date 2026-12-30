@@ -240,7 +240,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(model.page, .tryDrop, "The download runs on while the next page shows")
         try await eventually { env.routing.route(for: .dropFast) != nil }
 
-        let onDevice = FeatureRoute(account: .thisMac, model: OnDeviceSpeechModel.parakeetTdtV3.rawValue)
+        let onDevice = FeatureRoute(account: .thisMac, model: OnDeviceSpeechModel.parakeetUltra.rawValue)
         XCTAssertEqual(env.routing.route(for: .dropFast), onDevice)
         XCTAssertEqual(env.routing.route(for: .dropSmart), onDevice)
         for feature in AIFeature.activeCases where !OnboardingDropSpeech.features.contains(feature) {
@@ -761,7 +761,7 @@ final class OnboardingTests: XCTestCase {
     func testOnThisMacCardSaysWhatItDownloads() {
         let fresh = OnboardingSpeechPage.Presentation(.notDownloaded)
         XCTAssertEqual(fresh.action, "Download and use for Drop")
-        XCTAssertTrue(fresh.detail.contains("about 470 MB"))
+        XCTAssertTrue(fresh.detail.contains("about 630 MB"))
         XCTAssertEqual(OnboardingSpeechPage.Presentation(.ready).action, "Use for Drop")
         XCTAssertTrue(OnboardingSpeechPage.Presentation(.downloading(0.001)).detail.contains("Starting"))
         XCTAssertTrue(OnboardingSpeechPage.Presentation(.downloading(0.42)).detail.contains("42%"))
@@ -969,9 +969,11 @@ final class OnboardingTests: XCTestCase {
     func testFeatureRowsOfferAModelWhenNoneRuns() throws {
         let env = try makeEnv()
         XCTAssertEqual(OnboardingFeatureAction.meetings(env.speech), .addModel(.meetings))
-        XCTAssertEqual(OnboardingFeatureAction.agent(harness: nil), .addModel(.agent),
-                       "no harness: the step opens Keys & models on Harness")
-        XCTAssertEqual(OnboardingFeatureAction.agent(harness: .claude), .toggle)
+        let unconfigured: [CLIProviderID?] = [nil, .claude, .codex, .opencode]
+        for provider in unconfigured {
+            XCTAssertEqual(OnboardingFeatureAction.agent(activeProvider: provider), .addModel(.agent))
+        }
+        XCTAssertEqual(OnboardingFeatureAction.agent(activeProvider: .native), .toggle)
 
         try env.keys.save("sx", account: BYOKKeyStore.account(for: .soniox))
         env.routing.setRoute(FeatureRoute(account: .soniox, model: ModelRegistry.sonioxRecordedModel), for: .meetings)
@@ -993,23 +995,6 @@ final class OnboardingTests: XCTestCase {
                        .explain)
         XCTAssertEqual(DropHotkeyRecovery.startGate(.init(accessibilityGranted: false, microphoneStatus: .authorized)),
                        .explain)
-    }
-
-    // MARK: - Automation during the onboarding
-
-    func testNowPlayingDefersItsAutomationPromptWhileTheOnboardingIsOpen() {
-        let deferred = Flag(true)
-        var asked = 0
-        let consent = NowPlayingAutomationConsent(status: { _, ask in
-            if ask { asked += 1; return OSStatus(noErr) }
-            return OSStatus(errAEEventWouldRequireUserConsent)
-        }, promptDeferred: { deferred.value })
-
-        XCTAssertFalse(consent.ensureConsent(for: .music))
-        XCTAssertEqual(asked, 0, "No dialog over the onboarding")
-        deferred.value = false
-        XCTAssertTrue(consent.ensureConsent(for: .music), "Asked on a later poll, once the window closed")
-        XCTAssertEqual(asked, 1)
     }
 
     // MARK: - Review images

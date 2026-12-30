@@ -160,7 +160,7 @@ final class ProviderBreathingMarkViewTests: XCTestCase {
         let brands: [TranscriptionProviderBrand] =
             BYOKProvider.allCases.map(TranscriptionProviderBrand.byok)
             + CLIProviderID.allCases.map(TranscriptionProviderBrand.agent)
-            + [.google, .openRouter, .customLLM]
+            + [.google, .openRouter, .thisMac]
             + AgentModelBrand.allCases.map { TranscriptionProviderBrand(assetName: $0.assetName, label: $0.label) }
 
         for brand in brands {

@@ -8,6 +8,7 @@ import SwiftUI
 /// surface renders the body bit-for-bit identically.
 @MainActor
 struct AgentAnswerBodyView: View {
+    @Environment(\.islandEdgeStyle) private var edge
     /// Max width the inner pills hug before truncating / wrapping. Pill 1
     /// caps its single-line title at this width; the value tracks the
     /// historical response-panel content width (336pt) so the pills keep
@@ -28,11 +29,24 @@ struct AgentAnswerBodyView: View {
     /// (compactWidth > 336). Defaults to the legacy 336 for any other host.
     var contentMaxWidth: CGFloat = AgentAnswerBodyView.panelWidth
     let contentMaxHeight: CGFloat
+    @State private var shotHeight: CGFloat = 0
     @State private var headerHeight: CGFloat = 0
     @State private var blocksHeight: CGFloat = 0
 
     var body: some View {
         let blocks = displayBlocks
+        if store.status == .failed, store.displayedPermission == nil,
+           blocks.count == 1, case .stateError(let failure) = blocks.first {
+            // The error owns its surface. A second Edge panel behind it leaves
+            // two different corner radii and an extra strip below the message.
+            StateErrorView(block: failure, maxHeight: contentMaxHeight)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            answerStack(blocks)
+        }
+    }
+
+    private func answerStack(_ blocks: [UIBlock]) -> some View {
         VStack(alignment: .leading, spacing: Self.pillSpacing) {
             if hasHeader {
                 header
@@ -48,6 +62,15 @@ struct AgentAnswerBodyView: View {
                     maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty)
                 )
             }
+            if store.displayedPermission == nil, store.streamCompleted, store.status != .failed,
+               let id = store.answerTurnID, let workspace = AgentWorkspace.installed,
+               workspace.preview?.turn == id {
+                AgentShotCard(workspace: workspace, turn: id, width: contentMaxWidth,
+                              maxHeight: min(220, max(80, contentMaxHeight * 0.46)))
+                    .id(id)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shotHeight = $0 }
+                    .onDisappear { shotHeight = 0 }
+            }
             if store.displayedPermission == nil, !blocks.isEmpty {
                 renderedBlocks(blocks)
                     .fixedSize(horizontal: false, vertical: true)
@@ -56,6 +79,11 @@ struct AgentAnswerBodyView: View {
         }
         .padding(.top, Self.topPadding)
         .padding(.bottom, Self.bottomPadding)
+        .background {
+            if edge && store.displayedPermission == nil {
+                EdgePanelSurface()
+            }
+        }
     }
 
     private var hasHeader: Bool {
@@ -66,7 +94,8 @@ struct AgentAnswerBodyView: View {
     private func maxAnswerHeight(hasBlocks: Bool) -> CGFloat {
         let headerSpace = hasHeader ? headerHeight + Self.pillSpacing : 0
         let blockSpace = hasBlocks ? blocksHeight + Self.pillSpacing : 0
-        return max(1, contentMaxHeight - Self.topPadding - Self.bottomPadding
+        let shotSpace = shotHeight > 0 ? shotHeight + Self.pillSpacing : 0
+        return max(1, contentMaxHeight - Self.topPadding - Self.bottomPadding - shotSpace
                    - headerSpace - blockSpace - 2 * ToolLabelPill.verticalPadding)
     }
 
@@ -197,12 +226,14 @@ struct AgentAnswerBodyView: View {
         }
 
         if store.status == .failed {
+            let issue = store.errorCode.flatMap(AgentActionIssue.init(rawValue:))
+            let code = issue == nil ? store.errorCode : nil
             return [
                 .stateError(StateErrorBlock(
-                    title: "Agent error",
-                    subtitle: store.errorCode,
+                    title: issue?.title ?? "Agent error",
+                    subtitle: code,
                     message: store.errorMessage ?? "Request failed.",
-                    code: store.errorCode,
+                    code: code,
                     retryable: store.isErrorRetryable
                 ))
             ]
@@ -218,6 +249,7 @@ struct AgentAnswerBodyView: View {
 /// the user dismisses the panel. No spinner, no bullet — Pill 2 owns the
 /// tool action labels separately.
 private struct ChatTitlePill: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let text: String
     let shimmer: Bool
     /// Cap on the title chip's width. Driven from the host's `contentMaxWidth`
@@ -236,18 +268,24 @@ private struct ChatTitlePill: View {
         // Width is capped at `panelWidth` (see `.frame(maxWidth:)` below)
         // so a long title truncates at one line (lineLimit(1) + tail)
         // rather than overflowing the panel.
-        HStack(spacing: 0) {
+        HStack(spacing: 6) {
+            if edge {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.58))
+                    .accessibilityHidden(true)
+            }
             Text(text)
                 .font(Self.font)
-                .foregroundColor(.primary)
+                .foregroundColor(edge ? .white.opacity(0.72) : .primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
         // Padding shrunk alongside the font (Subtask A): 12/8 → 9/4 so
         // the capsule's intrinsic envelope tracks the smaller glyphs
         // and the whole chip lands in the ~21pt-tall neighbourhood.
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
+        .padding(.horizontal, edge ? 12 : 9)
+        .padding(.vertical, edge ? 7 : 4)
         // Hug short titles, but CAP at the panel width so a long title
         // truncates instead of overflowing. The old `.fixedSize(horizontal:
         // true)` was the bug: it forced the full single-line text width
@@ -255,24 +293,22 @@ private struct ChatTitlePill: View {
         // view past `panelWidth` and the NSWindow clipped every pill on
         // the right edge.
         .frame(maxWidth: contentMaxWidth, alignment: .leading)
-        .background(
-            // `.thickMaterial` is an NSVisualEffectView under the hood —
-            // gives real frosted-glass blur of the wallpaper behind the
-            // panel, not just a translucent tint. Without it the pill
-            // reads "see-through" on dark backgrounds and the
-            // wallpaper bleeds through the text.
-            Capsule(style: .continuous)
-                .fill(.thickMaterial)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-        )
+        .background {
+            if !edge { Capsule(style: .continuous).fill(.thickMaterial) }
+        }
+        .overlay(alignment: .bottom) {
+            if edge {
+                Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 12)
+            } else {
+                Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+            }
+        }
     }
 }
 
 /// The in-flight tool label becomes a vertically scrolling Markdown answer.
 private struct ToolLabelPill: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let text: String
     let shimmer: Bool
     let isAnswerMode: Bool
@@ -312,22 +348,21 @@ private struct ToolLabelPill: View {
         // dwarf the body content. The body itself (MarkdownBodyText
         // 12pt with lineSpacing 2pt) is unchanged so the streamed
         // answer stays legible.
-        .padding(.horizontal, 9)
+        .padding(.horizontal, edge ? 12 : 9)
         .padding(.vertical, Self.verticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            // Same frosted-glass treatment as Pill 1 — `.thickMaterial`
-            // (NSVisualEffectView) blurs the wallpaper so the streaming
-            // markdown is readable without bleed-through.
-            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .fill(.thickMaterial)
-        )
-        .overlay(
-            ShineBorderView(
-                shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous),
-                lineWidth: 1.2
-            )
-        )
+        .background {
+            if !edge {
+                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                    .fill(.thickMaterial)
+            }
+        }
+        .overlay {
+            if !edge {
+                ShineBorderView(shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous),
+                                lineWidth: 1.2)
+            }
+        }
     }
 
     private var answerViewport: some View {

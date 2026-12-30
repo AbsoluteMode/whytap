@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// The eye ("Hide Hover and Music") hides the drawer appearing under the
+/// The eye ("Hide Hover") hides the drawer appearing under the
 /// mouse, not panels the user explicitly asks for: Settings -> Features
 /// Open/Edit, a tool's hotkey (Option N), a whytap link or a brightness key.
 /// WHY: .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md
@@ -73,11 +73,69 @@ final class IslandEyeExplicitPanelTests: XCTestCase {
         }
     }
 
-    /// What AppDelegate does for Settings -> Features Open/Edit, a tool's
-    /// hotkey and a whytap link alike.
-    private func request(_ panel: HoverInlinePanel, token: Int, glance: Bool = false) {
+    private func request(_ panel: HoverInlinePanel, token: Int, glance: Bool = false, hotkey: Bool = false) {
         state.programmaticHoverExpansion = true
-        state.programmaticHoverPanelRequest = HoverPanelRequest(panel: panel, token: token, isGlance: glance)
+        state.programmaticHoverPanelRequest = HoverPanelRequest(
+            panel: panel, token: token, isGlance: glance, togglesIfOpen: hotkey
+        )
+    }
+
+    func testHistoryHotkeyClosesAndReopensWithoutChangingTheEye() {
+        for hidden in [true, false] {
+            prefs.hideIslandHoverWidgets = hidden
+            settle(0.1)
+            for token in 1...4 {
+                request(.history, token: token, hotkey: true)
+                settle(0.3)
+                let open = token % 2 == 1
+                XCTAssertEqual(expansions.last, open)
+                XCTAssertEqual(keyboardFocus.last, open)
+                XCTAssertEqual(bridge.dispatchEnabled, open)
+                XCTAssertEqual(prefs.hideIslandHoverWidgets, hidden)
+                if !open { XCTAssertFalse(state.programmaticHoverExpansion) }
+            }
+        }
+    }
+
+    func testDifferentToolSwitchesAndOnlyTheActiveToolShortcutDismisses() {
+        request(.history, token: 1, hotkey: true)
+        settle(0.3)
+        request(.brightness, token: 2, hotkey: true)
+        settle(0.3)
+        XCTAssertNotNil(bridge.targetFrame(.init(display: .hold), in: window))
+        request(.brightness, token: 3) // Settings or a link.
+        settle(0.3)
+        XCTAssertTrue(bridge.dispatchEnabled)
+        request(.brightness, token: 4, hotkey: true)
+        settle(0.3)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertEqual(keyboardFocus.last, false)
+    }
+
+    func testBrightnessGlanceBecomesInteractiveBeforeTheShortcutClosesIt() {
+        request(.brightness, token: 1, glance: true)
+        settle(0.3)
+        XCTAssertNotEqual(keyboardFocus.last, true)
+        request(.brightness, token: 2, hotkey: true)
+        settle(0.3)
+        XCTAssertEqual(keyboardFocus.last, true)
+        XCTAssertTrue(bridge.dispatchEnabled)
+        request(.brightness, token: 3, hotkey: true)
+        settle(0.3)
+        XCTAssertFalse(bridge.dispatchEnabled)
+    }
+
+    func testRepeatShortcutRespectsScreenshotPreparation() {
+        request(.history, token: 1)
+        settle(0.3)
+        state.screenshotPreparing = true
+        request(.history, token: 2, hotkey: true)
+        settle(0.3)
+        XCTAssertTrue(bridge.dispatchEnabled)
+        state.screenshotPreparing = false
+        request(.history, token: 3, hotkey: true)
+        settle(0.3)
+        XCTAssertFalse(bridge.dispatchEnabled)
     }
 
     func testEveryExplicitRequestOpensItsPanelWithTheEyeOnAndClosesNormally() throws {
@@ -136,11 +194,55 @@ final class IslandEyeExplicitPanelTests: XCTestCase {
         XCTAssertEqual(expansions.last, true, "a brightness key shows the strip with the eye on")
         XCTAssertNotNil(bridge.drawerFrame(in: window))
         XCTAssertTrue(bridge.dispatchEnabled, "the pointer can still reach it")
+        XCTAssertNil(bridge.targetFrame(.init(back: "brightness"), in: window))
         XCTAssertNotEqual(keyboardFocus.last, true, "a glance leaves the keyboard with the user's app")
         settle(IslandView.programmaticCollapseDelay(glance: true) + 0.6)
         XCTAssertEqual(expansions.last, false, "the glance closes on its own")
         XCTAssertFalse(bridge.dispatchEnabled)
         XCTAssertTrue(prefs.hideIslandHoverWidgets, "the eye is unchanged")
+    }
+
+    func testBrightnessBackFollowsHowTheStripOpened() throws {
+        let back = IslandHoverHitTargetID(back: "brightness")
+        let tile = IslandHoverHitTargetID(surface: .tile, tool: .brightness)
+        func click(_ id: IslandHoverHitTargetID) throws {
+            let frame = try XCTUnwrap(bridge.targetFrame(id, in: window))
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+            bridge.mouseUp(at: point, in: window, allowed: true)
+            settle(0.4)
+        }
+
+        prefs.hideIslandHoverWidgets = false
+        request(.brightness, token: 110, glance: true)
+        settle(0.4)
+        XCTAssertNotNil(bridge.targetFrame(.init(display: .hold), in: window))
+        XCTAssertNil(bridge.targetFrame(back, in: window))
+        request(.brightness, token: 111, glance: true)
+        settle(0.1)
+        XCTAssertNil(bridge.targetFrame(back, in: window), "Repeating a key keeps the same layout")
+
+        bridge.dismissals.send()
+        settle(0.4)
+        state.programmaticHoverExpansion = true
+        settle(0.6)
+        // Pinning holds the tools open like a pointer over the offscreen drawer.
+        XCTAssertTrue(bridge.pin(.brightness))
+        settle(0.5)
+        try click(tile)
+        XCTAssertNotNil(bridge.targetFrame(back, in: window), "Opening from the tile restores Back")
+        request(.brightness, token: 112, glance: true)
+        settle(0.4)
+        try click(back)
+        XCTAssertNotNil(bridge.targetFrame(tile, in: window), "Back still returns to tools after adjusting the level")
+
+        request(.brightness, token: 113, glance: true)
+        settle(0.4)
+        XCTAssertEqual(keyboardFocus.last, true, "The pointer holds the strip open")
+        XCTAssertNil(bridge.targetFrame(back, in: window), "A key opened Display over the tools")
+        request(.brightness, token: 114)
+        settle(0.4)
+        XCTAssertNotNil(bridge.targetFrame(back, in: window), "Explicitly opening the visible strip restores Back")
     }
 
     /// Found by the batch review of 2026-11-29: with the eye on and the pointer

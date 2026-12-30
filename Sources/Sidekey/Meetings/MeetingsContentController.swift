@@ -30,7 +30,8 @@ final class MeetingsContentController: NSViewController {
     private let deleteHandler: (@MainActor (UUID) async -> Bool)?
     private let deletionPrompts: MeetingDeletionPrompts
 
-    private let topBar: NotesTopBar
+    private let topBar = NotesTopBar(frame: .zero)
+    private let divider = NSBox()
     private var topBarHeight: NSLayoutConstraint!
     private var dividerHeight: NSLayoutConstraint!
     private let listContainer = NSView()
@@ -38,7 +39,6 @@ final class MeetingsContentController: NSViewController {
 
     private enum Mode { case list, editor }
     @Published private var mode: Mode = .list
-    private var currentTitle = ""
     /// The last meeting the user explicitly selected. Async markdown/transcript
     /// completions must match this id before touching the detail model, otherwise
     /// a slower request can overwrite a newer selection with stale content.
@@ -68,8 +68,7 @@ final class MeetingsContentController: NSViewController {
         bundleAccessRoot: URL?,
         refreshHandler: (@MainActor (UUID) async -> Void)? = nil,
         deleteHandler: (@MainActor (UUID) async -> Bool)? = nil,
-        deletionPrompts: MeetingDeletionPrompts = .system,
-        topBarLeadingInset: CGFloat = 72
+        deletionPrompts: MeetingDeletionPrompts = .system
     ) {
         self.source = source
         self.markdownProvider = markdownProvider
@@ -84,8 +83,6 @@ final class MeetingsContentController: NSViewController {
         let detail = MeetingsDetailView(bundleURL: bundleURL, bundleAccessRoot: bundleAccessRoot)
         detail.translatesAutoresizingMaskIntoConstraints = false
         self.detailView = detail
-
-        self.topBar = NotesTopBar(leadingInset: topBarLeadingInset)
 
         super.init(nibName: nil, bundle: nil)
 
@@ -103,13 +100,12 @@ final class MeetingsContentController: NSViewController {
         rootView.addSubview(listContainer)
         rootView.addSubview(editorContainer)
 
-        let divider = NSBox()
         divider.translatesAutoresizingMaskIntoConstraints = false
         divider.boxType = .separator
         rootView.addSubview(divider)
 
-        topBarHeight = topBar.heightAnchor.constraint(equalToConstant: 48)
-        dividerHeight = divider.heightAnchor.constraint(equalToConstant: 0.5)
+        topBarHeight = topBar.heightAnchor.constraint(equalToConstant: 0)
+        dividerHeight = divider.heightAnchor.constraint(equalToConstant: 0)
 
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: rootView.topAnchor),
@@ -155,8 +151,7 @@ final class MeetingsContentController: NSViewController {
         detail.onTabState = { [weak self] current, transcribeEnabled in
             guard let self, self.mode == .editor else { return }
             self.topBar.configure(
-                mode: .editor,
-                title: self.currentTitle,
+                backTo: self.listPage,
                 currentTab: current,
                 transcribeEnabled: transcribeEnabled
             )
@@ -186,6 +181,7 @@ final class MeetingsContentController: NSViewController {
         // List is the root inside the Settings detail pane — no top bar, the note
         // list fills the pane like the other Settings panels.
         topBar.isHidden = true
+        divider.isHidden = true
         topBarHeight.constant = 0
         dividerHeight.constant = 0
     }
@@ -205,19 +201,14 @@ final class MeetingsContentController: NSViewController {
         listContainer.isHidden = true
         editorContainer.isHidden = false
         topBar.isHidden = false
-        topBarHeight.constant = 48
+        divider.isHidden = false
+        topBarHeight.constant = NotesTopBar.height
         dividerHeight.constant = 0.5
         topBar.configure(
-            mode: .editor,
-            title: currentTitle,
+            backTo: listPage,
             currentTab: detailView.currentTab.rawValue,
             transcribeEnabled: false
         )
-    }
-
-    private func meetingTitle(for id: UUID) -> String {
-        let title = sidebarController.meetings.first { $0.id == id }?.title
-        return (title?.isEmpty == false) ? title! : "Note"
     }
 
     // MARK: - Public API
@@ -247,8 +238,8 @@ final class MeetingsContentController: NSViewController {
     func selectMeeting(id: UUID) {
         // Notifications and the island open a note directly, with Meetings as
         // their parent rather than an archive left open during an earlier visit.
-        let generation = prepareDetailForSelection(id: id)
         sidebarController.showOverview()
+        let generation = prepareDetailForSelection(id: id)
         sidebarController.selectMeeting(id: id)
         sidebarController.refresh()
         Task { [weak self] in
@@ -350,7 +341,7 @@ final class MeetingsContentController: NSViewController {
                 guard mayApplyDetailLoad(id: id, generation: generation) else { return }
                 if let snapshot {
                     await applyDetail(id: id, markdown: snapshot.markdown, transcript: snapshot.transcript,
-                        version: snapshot.version, title: snapshot.title, preservingTab: preservingTab)
+                        version: snapshot.version, preservingTab: preservingTab)
                 } else {
                     await showUnavailable(id: id, generation: generation, preservingTab: preservingTab)
                 }
@@ -399,12 +390,11 @@ final class MeetingsContentController: NSViewController {
         // back to 1).
         let version = sidebarController.meetings.first { $0.id == id }?.serverVersion ?? 1
         await applyDetail(id: id, markdown: rawMarkdown, transcript: transcript,
-            version: version, title: nil, preservingTab: preservingTab)
+            version: version, preservingTab: preservingTab)
     }
 
     private func applyDetail(id: UUID, markdown: String, transcript: [TranscriptSegment]?,
-                             version: Int, title: String?, preservingTab: Bool) async {
-        currentTitle = title ?? meetingTitle(for: id)
+                             version: Int, preservingTab: Bool) async {
         pendingDetailRefreshId = nil
         if markdown == MeetingBYOKProcessor.transcriptOnlyMarkdown, let transcript, !transcript.isEmpty {
             showTranscriptOnly(id: id, transcript: transcript, preservingTab: preservingTab)
@@ -425,7 +415,6 @@ final class MeetingsContentController: NSViewController {
         detailLoadGeneration &+= 1
         pendingDetailRefreshId = nil
         requestedMeetingId = id
-        currentTitle = meetingTitle(for: id)
         detailView.loadUnavailableMeeting(
             id: id,
             message: "Loading this meeting…",

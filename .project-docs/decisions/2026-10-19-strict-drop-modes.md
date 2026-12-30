@@ -52,8 +52,9 @@ they do not establish the cause of those provider failures.
 - Publish preference changes after persistence so the island's mode indicator
   follows changes from every mode control.
 - Show the cleanup provider only during Smart processing (`verifying`).
-  Pasting (`inserting`) shows “pasting…” without a provider mark, including
-  when an OpenRouter route is configured in Fast.
+  On 2026-12-23 the owner asked to remove the entire “pasting…” indicator.
+  Insertion (`inserting`) now hides the Drop wing in both Fast and Smart.
+  The processing orb continues until delivery finishes.
 - Error labels and logs contain fixed copy and numeric status codes, never
   provider error bodies, dictated text, keys or endpoint values.
 
@@ -98,5 +99,6 @@ continues to use the already processed Smart result.
 ## Supersedes / superseded by
 
 Supersedes the cleanup-to-Fast fallback clause in the local-model removal
-decision. Its speech-route and meeting rules remain applicable. No later
-decision is recorded.
+decision. Its speech-route and meeting rules remain applicable.
+[Mode changes during recording](../../docs/decisions/2026-12-23-drop-mode-during-recording.md)
+supersedes the start-only rule for manual changes to text processing.

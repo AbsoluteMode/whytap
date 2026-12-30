@@ -10,7 +10,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
     case agent
     case meetings
     case googleSearch
-    /// Switch: retypes a word typed in the wrong keyboard layout.
+    /// Type Helper retains the layoutSwitch identifier for saved links.
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     case layoutSwitch
     case translateSubtitles
@@ -71,7 +71,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
 
 /// How a feature is turned on. A switch is listed only where the app really
 /// has one: Drop always waits for its shortcut, and the island tools are
-/// shown or hidden in Toolbox, which is not an on/off state of the feature.
+/// shown or hidden in Hover, which is not an on/off state of the feature.
 enum FeatureActivation: Equatable {
     case alwaysOn
     case userSwitch
@@ -84,7 +84,7 @@ enum FeaturePlace: Equatable {
     case screen
     /// A row of an older tab, until the feature gets its own screen.
     case tab(SettingsWindowTab)
-    /// A tool pane in Toolbox.
+    /// The settings of an island tool.
     case tool(HoverTool)
 }
 
@@ -99,6 +99,7 @@ enum FeatureHotkey: Hashable {
     case googleText
     case googleVoice
     case meetingRecord
+    case openEdge
     /// The links under an Agent answer: paste, open, next, previous.
     case agentLinkInsert
     case agentLinkOpen
@@ -115,16 +116,17 @@ enum FeatureHotkey: Hashable {
         case .googleText: return "Type a search"
         case .googleVoice: return "Say a search"
         case .meetingRecord: return "Start or stop taking notes"
+        case .openEdge: return "Open Edge and focus tool search"
         case .agentLinkInsert: return "Paste the chosen link"
         case .agentLinkOpen: return "Open the chosen link"
         case .agentLinkNext: return "Next link"
         case .agentLinkPrevious: return "Previous link"
         case .tool(.translate): return "Open Translate"
         case .tool(.subtitles): return "Start Subtitles"
-        case .tool(.screenshot): return "Capture an area"
+        case .tool(.screenshot): return "Capture an area or press twice for the full screen"
         case .tool(.notifs): return "Open Notify"
-        case .tool(.monitor): return "Open Monitor"
-        case .tool(.tasks): return "Open To-do"
+        case .tool(.monitor): return "Open Dash"
+        case .tool(.tasks): return "Open Tasks"
         case .tool(.caseVault): return "Open Case"
         case .tool(.clipboard): return "Open History"
         case .tool(.brightness): return "Open Display"
@@ -133,7 +135,7 @@ enum FeatureHotkey: Hashable {
         }
     }
 
-    /// The keys now assigned, or nil for a tool without a shortcut.
+    /// The keys now assigned, or nil for an unassigned action.
     func shortcut(in configuration: HotkeyConfiguration) -> HotkeyShortcut? {
         switch self {
         case .dropVoice: return configuration.dropVoiceShortcut
@@ -143,6 +145,7 @@ enum FeatureHotkey: Hashable {
         case .googleText: return configuration.googleSearchTextShortcut
         case .googleVoice: return configuration.googleSearchVoiceShortcut
         case .meetingRecord: return configuration.meetingRecordShortcut
+        case .openEdge: return configuration.openEdgeShortcut
         case .agentLinkInsert: return configuration.usefulLinksInsertShortcut
         case .agentLinkOpen: return configuration.usefulLinksOpenShortcut
         case .agentLinkNext: return configuration.usefulLinksNextShortcut
@@ -159,7 +162,7 @@ enum FeatureHotkey: Hashable {
                 shortcut: configuration.dropVoiceShortcut, gesture: configuration.dropVoiceGesture)
         case .agentVoice: return configuration.agentVoiceGesture
         case .googleVoice: return configuration.googleSearchVoiceGesture
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: return .tap
         }
     }
@@ -168,7 +171,7 @@ enum FeatureHotkey: Hashable {
     var isVoice: Bool {
         switch self {
         case .dropVoice, .agentVoice, .googleVoice: return true
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: return false
         }
     }
@@ -203,9 +206,9 @@ struct FeatureRequirement: Equatable, Identifiable {
         case permission(FeaturePermission)
         /// Drop's shortcut is installed and macOS delivers it.
         case dropShortcut
-        /// The Agent's harness: the user has chosen how to run it.
-        // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-        case harness
+        /// The dedicated Agent model requires explicit setup, even if a route was saved earlier.
+        // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+        case agentModel
     }
 
     let kind: Kind
@@ -220,7 +223,7 @@ struct FeatureRequirement: Equatable, Identifiable {
         case .subtitlesKey: return "subtitlesKey"
         case .permission(let permission): return "permission.\(permission.rawValue)"
         case .dropShortcut: return "dropShortcut"
-        case .harness: return "harness"
+        case .agentModel: return "agentModel"
         }
     }
 }
@@ -243,8 +246,6 @@ enum FeatureSetupAction: Equatable {
     case openInputMonitoring
     case restartWhytap
     case retryShortcut
-    /// Keys & models → Models → Harness, opened.
-    case chooseHarness
 
     var title: String {
         switch self {
@@ -259,7 +260,6 @@ enum FeatureSetupAction: Equatable {
         case .openInputMonitoring: return "Open Input Monitoring"
         case .restartWhytap: return "Restart Whytap"
         case .retryShortcut: return "Retry shortcut"
-        case .chooseHarness: return "Choose a harness"
         }
     }
 }
@@ -379,8 +379,8 @@ struct FeatureSetupSnapshot: Equatable {
     var systemAudioHeard = false
     var dropShortcut: DropHotkeyStatus = .ready
     var agentOn = false
-    /// Whytap Agent, Claude Code or Codex is chosen as the Agent's harness.
-    var harnessReady = false
+    /// The user chose a model and connected Whytap Agent.
+    var agentModelReady = false
     var meetingsOn = false
     var googleOn = false
     var switchOn = false
@@ -466,14 +466,14 @@ enum FeatureCatalog {
                                          .agentLinkInsert, .agentLinkOpen, .agentLinkNext, .agentLinkPrevious],
                 activation: .userSwitch, place: .screen,
                 about: "A helper for quick jobs on your Mac. Use its shortcut to type a request, or its voice shortcut to say it. "
-                    + "The answer appears in the island; links and files in it can be opened or pasted.",
+                    + "Use Connectors to search your services and repositories. Open links and files from the answer in the island.",
                 clipCaption: "The shortcut, “Find my last invoice PDF”, then open it or paste its path.",
                 examples: [
                     "Find my last invoice PDF in Downloads",
                     "Convert the PNG on my desktop to JPG",
                     "What’s on my screen? Sum it up",
                     "Search the web for today’s euro to dollar rate",
-                    "Add “call the bank” to my To-do",
+                    "Add “call the bank” to Tasks",
                     "Switch Drop to Smart mode",
                 ],
                 examplesTitle: "Things to ask")
@@ -497,19 +497,17 @@ enum FeatureCatalog {
                 clipCaption: "The voice shortcut, “weather in Lisbon tomorrow”, and Google opens.")
         case .layoutSwitch:
             return FeatureInfo(
-                feature: feature, name: "Switch", kind: "Keyboard layout, beta",
-                line: "Typed in the wrong layout? The word is retyped in the right one and the layout switches.",
+                feature: feature, name: "Type Helper", kind: "Typing, beta",
+                line: "Switch keyboard layouts automatically and fix common typos and punctuation as you type.",
                 video: .layoutSwitch, hotkeys: [], activation: .userSwitch, place: .screen,
-                about: "When you type a word in the wrong keyboard layout, Whytap retypes it in the right one "
-                    + "and switches the layout, so you keep typing. It looks at the words around it, so short words "
-                    + "and abbreviations are understood too. It works between English and one more language: \(SwitchSystemLayouts.languageNames). "
-                    + "Switch is in beta: it was tuned on Russian, and the other languages are less exact. "
-                    + "What you type is not saved or sent anywhere.",
-                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”; Backspace takes a change back.",
+                about: "Whytap checks words when you type a space and removes extra spaces as you type punctuation. "
+                    + "Spelling and punctuation work in English and Russian. Everything runs on this Mac.",
+                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”. Press Backspace to undo.",
                 examples: [
-                    "ghbdtn rfr ltkf → привет как дела",
-                    "туче пут → next gen",
-                    "ддь → llm",
+                    "ghbdtn → привет",
+                    "teh → the",
+                    "Првет как дела → Привет, как дела",
+                    "Hello ? → Hello?",
                 ])
         case .translateSubtitles:
             return FeatureInfo(
@@ -527,12 +525,13 @@ enum FeatureCatalog {
         case .screenshots:
             return FeatureInfo(
                 feature: feature, name: "Screenshots", kind: "Island tool Shot",
-                line: "Capture an area, annotate it, blur text and numbers.",
+                line: "Capture an area, a full screen or a scrolling page.",
                 video: .screenshot, hotkeys: [.tool(.screenshot)],
                 activation: .islandTools([.screenshot]), place: .screen,
-                about: "Pick an area of the screen, draw arrows and text on it, blur anything private, "
-                    + "then copy or save it. In the island it is called Shot.",
-                clipCaption: "Shot, drag over an area, blur the private details, add an arrow, copy.")
+                about: "In Shot, drag to select an area or press the shortcut twice for the screen under the pointer. "
+                    + "For a long or wide image, select an area, click Scroll, move along one axis and click Done. "
+                    + "Add labels and arrows or use Redact to cover private details in black. Press Return to copy.",
+                clipCaption: "Select an area in Shot, hide private details, add an arrow and copy.")
         // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
         case .history:
             return FeatureInfo(
@@ -555,7 +554,7 @@ enum FeatureCatalog {
                 clipCaption: "Display in the island, the slider up to the top, then Extra.")
         case .todo:
             return FeatureInfo(
-                feature: feature, name: "To-do", kind: "Island tool",
+                feature: feature, name: HoverToolRegistry.info(for: .tasks).title, kind: "Island tool",
                 line: "Quick tasks in the island. The Agent and your coding tools can add to it.",
                 video: .todo, hotkeys: [.tool(.tasks)],
                 activation: .islandTools([.tasks]), place: .screen,
@@ -563,7 +562,7 @@ enum FeatureCatalog {
                     + "The Agent, and coding tools connected to Whytap, can add tasks for you. The list stays on this Mac.",
                 clipCaption: "Add a subtask, see its status, then finish the whole branch.",
                 examples: [
-                    "Ask the Agent: “Add ‘renew the passport’ to my To-do”",
+                    "Ask the Agent: “Add ‘renew the passport’ to Tasks”",
                     "Ask Claude Code or Codex: “Turn my last call into tasks”",
                 ],
                 examplesTitle: "Ways to add tasks")
@@ -605,10 +604,10 @@ enum FeatureCatalog {
                 clipCaption: "A build finishes and its notification appears beside the island.")
         case .monitor:
             return FeatureInfo(
-                feature: feature, name: "Monitor", kind: "Dashboards in the island",
-                line: "Numbers from your servers or anything you watch, kept up to date by your coding agent's collector.",
+                feature: feature, name: "Dash", kind: "Custom boards and reports",
+                line: "See a task result, explore a report or check live readings on a board your agent designs.",
                 video: .monitor, hotkeys: [.tool(.monitor)], activation: .islandTools([.monitor]), place: .screen,
-                clipCaption: "Open Monitor in the island and pick a dashboard to see its numbers.")
+                clipCaption: "Open Dash in the island and pick a board.")
         }
     }
 
@@ -658,8 +657,8 @@ enum FeatureCatalog {
             ]
         case .agent:
             return [
-                FeatureRequirement(kind: .harness, title: "Whytap Agent, Claude Code or Codex",
-                                   detail: "Use your API key with Whytap Agent or sign in with a coding tool."),
+                FeatureRequirement(kind: .agentModel, title: "Agent model",
+                                   detail: "Whytap Agent uses your provider’s API key to send requests to this model."),
                 FeatureRequirement(kind: .permission(.keyboard), title: FeaturePermission.keyboard.title,
                                    detail: "To hear the shortcut and paste the Agent's results."),
                 FeatureRequirement(kind: .model(.agentVoice), title: "Speech-to-text model",
@@ -739,8 +738,8 @@ enum FeatureCatalog {
             return permissionState(permission, snapshot: snapshot)
         case .dropShortcut:
             return dropShortcutState(snapshot)
-        case .harness:
-            return snapshot.harnessReady ? .met : .unmet(reason: "No harness chosen", action: .chooseHarness)
+        case .agentModel:
+            return snapshot.agentModelReady ? .met : .unmet(reason: "No Agent model selected", action: .chooseModel(.agent))
         }
     }
 
@@ -946,8 +945,8 @@ enum FeatureCatalog {
         case .model(.dropSmartCleanup):
             let tidy = "Smart mode can’t tidy your text until it has a text model."
             return isFastWorking(snapshot) ? tidy + " Fast mode has a working model: switch to it to dictate without tidying." : tidy
-        case .harness:
-            return "The Agent can’t answer until you choose a harness."
+        case .agentModel:
+            return AgentOtherSection.Problem.noAgentModel.message
         case .model(.agentVoice):
             return "Talking to the Agent needs a speech-to-text model. Typing to it works without one."
         case .model(.voiceSearch):

@@ -69,21 +69,46 @@ public final class AppControlCommand {
         }
         let names = ["status": "get_state", "settings": "get_settings", "models": "list_models",
                      "set-model": "set_model", "providers": "list_providers", "set-provider": "set_provider",
-                     "set-setting": "set_setting"]
+                     "set-setting": "set_setting", "propose-connector": "connector_propose"]
         guard let name = args.first, let operation = names[name], args.count <= 2 else {
-            write("Usage: whytap app status | settings | models | set-model | providers | set-provider | set-setting [JSON object] | mcp")
+            write("Usage: whytap app status | settings | models | set-model | providers | set-provider | set-setting [JSON object] | propose-connector - | mcp")
             return 2
         }
         let arguments: [String: AppControlValue]
-        if args.count == 2 {
-            guard args[1].utf8.count <= 16_384, let data = args[1].data(using: .utf8),
+        if operation == "connector_propose" || args.count == 2 {
+            let data: Data
+            if operation == "connector_propose" {
+                // The CLI fallback only submits an inert draft. Listing
+                // connectors requires a directly connected coding client.
+                // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
+                guard args == ["propose-connector", "-"] else {
+                    write("Usage: whytap app propose-connector -  (JSON object on stdin, no credentials)")
+                    return 2
+                }
+                var input = Data()
+                var firstLine = true
+                while let line = readLine() {
+                    if !firstLine { input.append(0x0a) }
+                    firstLine = false
+                    guard line.utf8.count <= 16_384 - input.count else {
+                        write("Arguments must be a JSON object of at most 16 KiB.")
+                        return 2
+                    }
+                    input.append(contentsOf: line.utf8)
+                }
+                data = input
+            } else {
+                data = Data(args[1].utf8)
+            }
+            guard data.count <= 16_384,
                   let decoded = try? JSONDecoder().decode([String: AppControlValue].self, from: data) else {
                 write("Arguments must be a JSON object of at most 16 KiB.")
                 return 2
             }
             arguments = decoded
         } else { arguments = [:] }
-        let response = call(AppControlRequest(operation, arguments: arguments))
+        let request = AppControlRequest(operation, arguments: arguments)
+        let response = request.connectorArgumentError ?? call(request)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         if let data = try? encoder.encode(response), let text = String(data: data, encoding: .utf8) { write(text) }

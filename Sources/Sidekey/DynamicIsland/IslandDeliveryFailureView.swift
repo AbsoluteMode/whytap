@@ -41,20 +41,43 @@ struct IslandDeliveryFailureView: View {
         }
     }
 
+    private struct MessageInset: ViewModifier {
+        @Environment(\.islandEdgeStyle) private var edge
+
+        @ViewBuilder func body(content: Content) -> some View {
+            if edge {
+                // Edge has no leading orb slot to absorb overflow at the cap.
+                let limit = IslandFrameLayout.agentWingDeliveryFailedWidth - 2 * horizontalPadding
+                    - 2 * spacing - retryWidth - closeWidth
+                content.frame(maxWidth: limit).frame(maxWidth: .infinity, alignment: .trailing)
+            } else {
+                content
+            }
+        }
+    }
+
     private var content: some View {
         HStack(spacing: Self.spacing) {
             Text(message)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.7))
                 .lineLimit(1)
+                .allowsTightening(true)
+                .minimumScaleFactor(0.9)
                 .truncationMode(.tail)
+                .help(message)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(MessageInset())
             DeliveryFailureAction(label: "Retry delivery", symbol: "arrow.clockwise",
                 width: Self.retryWidth, hitBridge: hitBridge, hitAction: .retry, action: onRetry)
             DeliveryFailureAction(label: "Dismiss failed dictation", symbol: "xmark",
                 width: Self.closeWidth, hitBridge: hitBridge, hitAction: .dismiss, action: onDismiss)
         }
-        .padding(.horizontal, Self.horizontalPadding)
+        // The orb already reserves a full left slot. Use that space for
+        // capped messages before scaling the type, leaving both actions fixed.
+        .padding(.leading, Self.faceWidth(message: message) < IslandFrameLayout.agentWingDeliveryFailedWidth
+                  ? Self.horizontalPadding : 0)
+        .padding(.trailing, Self.horizontalPadding)
         .frame(width: Self.faceWidth(message: message), height: height)
         .accessibilityElement(children: .contain)
     }
@@ -68,6 +91,7 @@ private struct DeliveryFailureAction: View {
     let hitAction: IslandHoverHitTargetID.DeliveryFailureAction
     let action: () -> Void
     @FocusState private var focused: Bool
+    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
@@ -79,7 +103,17 @@ private struct DeliveryFailureAction: View {
         }
     }
 
-    private var button: some View {
+    @ViewBuilder private var button: some View {
+        if edge && hitAction == .dismiss {
+            EdgeCloseButton(width: width, height: IslandDeliveryFailureView.controlHeight,
+                            showsEscape: false, label: label, action: action)
+                .help(label)
+        } else {
+            actionButton
+        }
+    }
+
+    private var actionButton: some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: symbol)
@@ -96,6 +130,7 @@ private struct DeliveryFailureAction: View {
         }
         .buttonStyle(DeliveryFailureActionStyle(focused: focused))
         .focused($focused)
+        .focusEffectDisabled()
         .accessibilityLabel(label)
         .help(label)
     }
@@ -108,10 +143,11 @@ private struct DeliveryFailureActionStyle: ButtonStyle {
     @Environment(\.islandHoverNativePressed) private var nativePressed
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Capsule().fill(.white.opacity(enabled
-                ? ((configuration.isPressed || nativePressed) ? 0.36 : hovered ? 0.26 : 0.16) : 0.05)))
-            .overlay(Capsule().strokeBorder(.white.opacity(enabled && focused ? 0.9 : 0), lineWidth: 1.5))
+        let pressed = configuration.isPressed || nativePressed
+        let fill = hovered ? (focused ? 0.32 : 0.26) : focused ? 0.29 : 0.16
+        let opacity = enabled ? (pressed ? 0.36 : fill) : 0.05
+        return configuration.label
+            .background(Capsule().fill(.white.opacity(opacity)))
             .contentShape(Rectangle())
             .opacity(enabled ? 1 : 0.4)
             .onHover { hovered = enabled && $0 }

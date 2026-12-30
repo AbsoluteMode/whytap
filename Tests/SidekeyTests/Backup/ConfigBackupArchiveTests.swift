@@ -56,12 +56,39 @@ final class ConfigBackupArchiveTests: XCTestCase {
         }
         XCTAssertThrowsError(try ConfigBackupArchive.readEnvelope(Data(repeating: 0, count: ConfigBackupArchive.maxBytes + 1)))
     }
+
+    func testEnvelopeErrorsPrecedeKeyErrorsAndKnownKeysAreIndependent() throws {
+        let key = ConfigBackupArchive.makeKey()
+        var version = ConfigBackupSnapshot(reason: "Settings", preferences: [:])
+        XCTAssertEqual(version.knownKeys, ConfigBackupRegistry.entries.keys.sorted())
+        version.knownKeys?.removeAll()
+        let next = ConfigBackupSnapshot(reason: "Unchanged list", preferences: [:])
+        XCTAssertEqual(next.knownKeys, ConfigBackupRegistry.entries.keys.sorted())
+        XCTAssertEqual(try ConfigBackupArchive.open(ConfigBackupArchive.seal(version, key: key), key: key), version)
+
+        let good = try ConfigBackupArchive.seal(next, key: key)
+        var newer = try ConfigBackupArchive.readEnvelope(good)
+        newer.version += 1
+        let cases: [(Data, ConfigBackupError)] = [
+            (Data(repeating: 0, count: ConfigBackupArchive.maxBytes + 1), .tooLarge),
+            (Data("invalid".utf8), .invalidArchive),
+            (try JSONEncoder().encode(newer), .unsupportedVersion),
+            (good, .cannotUnlock)
+        ]
+        for (data, expected) in cases {
+            XCTAssertThrowsError(try ConfigBackupArchive.open(data, key: Data())) {
+                XCTAssertEqual($0 as? ConfigBackupError, expected)
+            }
+        }
+    }
+
     func testLegacyExodiaArchiveAndDestinationRemainReadableAfterWhytapRename() throws {
         // Fixed synthetic schema-1 envelope, encrypted with the original
         // format marker and associated data independently of today's encoder.
         let fixture = "eyJmb3JtYXQiOiJleG9kaWEuc2V0dGluZ3MiLCJrZXlJRCI6IjRiYjA2ZjhlNGUzYTc3MTVkMjAxZDU3M2QwYWE0MjM3NjJlNTVkYWJkNjFhMmMwMjI3OGZhNTZjYzZkMjk0ZTAiLCJzZWFsZWQiOiJBUUVCQVFFQkFRRUJBUUVCRGNQNjFQamFnVytIc2E1U0dWZ2VFNUxLT05aeDh4a3BlZ0Z6VWxhRUJvdnluemlBckNPb3NHNUNlQ2J4VHQ2cG95dlpNbTJPejIrU2NwYzQ1d0NwdDhxVk8xRjZxVkpzRjNvalVJY0djXC8weVwvQXhaSWZBNVlVbFdlSkxCdUxsaGY3Ris0NDJoZGJWQWVnRE1RcFpobm1nUXBWYWhEMlB3eGRDaEh1Skw2dkU0YWNZcnJqcnFxZ2FzN1NGQ0lucWRaZFVlUGpcL1wvT3NOWDlodGRnMXRnUGJFa1VScUFWVE5MNnVyVEVCaXRVb2RCSzJVWGZxT2ZxU1U4YW81VVJOZ2FuejZUeGlQT3F3PT0iLCJ2ZXJzaW9uIjoxfQ=="
         let snapshot = try ConfigBackupArchive.open(XCTUnwrap(Data(base64Encoded: fixture)), key: Data(repeating: 7, count: 32))
         XCTAssertEqual(snapshot.schemaVersion, 1)
+        XCTAssertNil(snapshot.knownKeys)
         XCTAssertEqual(snapshot.preferences["sidekey.models.byokProvider"], .string("soniox"))
         XCTAssertEqual(GitHubBackupTransport.legacyRepository, "Exodia-Backup")
         XCTAssertEqual(GitHubBackupTransport.savedRepository(UserDefaults(suiteName: "legacy-" + UUID().uuidString)!),

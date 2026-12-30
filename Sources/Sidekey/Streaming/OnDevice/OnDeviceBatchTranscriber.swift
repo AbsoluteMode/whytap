@@ -27,12 +27,16 @@ struct OnDeviceBatchTranscriber: BatchTranscribing {
     }
 
     func transcribe(audio: Data, language: String?) async throws -> String {
+        try await transcribe(audio: audio, language: language, terms: [])
+    }
+
+    func transcribe(audio: Data, language: String?, terms: [String]) async throws -> String {
         guard readiness.isReady() else { throw BatchTranscriptionUnavailable() }
         let samples = OnDeviceTranscriptionSession.floatSamples(fromPCM16LittleEndian: Self.pcm16(from: audio))
         // Parakeet rejects takes under 0.3 s; that little audio holds no word.
         guard samples.count >= 4_800 else { return "" }
         let started = ContinuousClock.now
-        let text = try await decoder.decode(samples: samples, language: language)
+        let text = try await decoder.decodeFinal(samples: samples, language: language, terms: terms)
         let elapsed = ContinuousClock.now - started
         os_log("on-device batch ok chars=%{public}d samples=%{public}d ms=%{public}d",
                log: Self.log, type: .info, text.count, samples.count,

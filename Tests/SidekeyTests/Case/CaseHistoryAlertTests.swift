@@ -48,6 +48,13 @@ final class CaseHistoryAlertTests: XCTestCase {
         let island = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         defer { island.orderOut(nil) }
         XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(island))
+        let ink = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        ink.identifier = NSUserInterfaceItemIdentifier("DropEditGlow")
+        ink.sharingType = .none
+        defer { ink.orderOut(nil) }
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(ink))
+        let inkID = try XCTUnwrap(CGWindowID(exactly: ink.windowNumber))
+        XCTAssertNil(ScreenshotEditInk.capture(in: [ink], protected: true))
         let notice = CaseHistoryNotice(id: UUID(), keyID: UUID(), source: .codex,
             project: "Demo Shop", name: "OPENAI_API_KEY", timestamp: Date(), read: false)
         let card = CaseHistoryCard(notice: notice, logo: NSImage(size: .init(width: 19, height: 19)), maxWidth: 540)
@@ -70,6 +77,8 @@ final class CaseHistoryAlertTests: XCTestCase {
                 let id = try XCTUnwrap(CGWindowID(exactly: panel.windowNumber))
                 let excluded = ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: NSApp.windows)
                 XCTAssertEqual(excluded, island.sharingType == .none ? [id] : [])
+                XCTAssertEqual(ScreenshotCaptureConfiguration.excludedWindowIDs(in: [island, panel, ink]),
+                               excluded.union([inkID]))
             }
             panel.show(card, under: frame, matching: island) { XCTFail("Cancelled presentation completed") }
             try checkVisiblePanel()
@@ -111,8 +120,17 @@ final class CaseHistoryAlertTests: XCTestCase {
         XCTAssertTrue(panel.ignoresMouseEvents)
         panel.show(card, under: island, matching: owner) { XCTFail("Cancelled presentation completed") }
         XCTAssertEqual(calls, 1)
-        XCTAssertEqual(panel.frame.midX, island.midX, accuracy: 0.5)
-        XCTAssertEqual(panel.frame.maxY - 32, island.minY - 8, accuracy: 0.5)
+        // The same protected panel follows Edge on a fresh installation.
+        let fallback = CaseHistoryAlertPanel.panelFrame(under: island, width: card.width)
+        XCTAssertEqual(fallback.midX, island.midX, accuracy: 0.5)
+        XCTAssertEqual(fallback.maxY - 32, island.minY - 8, accuracy: 0.5)
+        let display = IslandScreenResolver.currentDescriptor()
+        let expected = display.edge.map { anchor in
+            EdgePopupLayout(anchor: anchor).place(fallback.insetBy(dx: 32, dy: 32).size, in: display.visibleFrame)
+                .insetBy(dx: -32, dy: -32)
+        } ?? fallback
+        XCTAssertEqual(panel.frame.midX, expected.midX, accuracy: 0.5)
+        XCTAssertEqual(panel.frame.maxY, expected.maxY, accuracy: 0.5)
         panel.hide()
         let start = ContinuousClock.now
         var elapsed: Duration?

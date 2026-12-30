@@ -22,7 +22,7 @@ enum WhytapCustomizationContext {
     static var promptInstructions: String {
         """
         Whytap customization capabilities:
-        You can help the user customize Whytap and add local monitoring dashboards.
+        You can help the user design a local Dash for a task result, a report or live readings.
         Monitor data directory on this Mac: \(MonitorPaths.root.path)
         Custom snapshot directory: \(MonitorPaths.dashboards.path)
         Optional Server status configuration: \(MonitorPaths.servers.path)
@@ -31,15 +31,27 @@ enum WhytapCustomizationContext {
         directory. The app rereads them; no app rebuild is needed. The JSON root has
         id, title, optional subtitle/systemImage/accentHex/preferredWidth/preferredHeight,
         optional updatedAt (ISO 8601 with seconds and timezone), optional
-        staleAfterSeconds (default 60), and widgets. Use a unique id containing letters,
+        staleAfterSeconds (default 60), and either html or widgets. Use a unique id containing letters,
         digits, dot, underscore or hyphen; start with a letter or digit. The id
-        server-status is reserved for Server status. Monitor starts with no
+        server-status is reserved for Server status. Dash starts with no
         dashboards: it lists only what the user or their agent added. The user can delete any
-        dashboard in Monitor, Server status included; its id is then listed in
+        dashboard in Dash, Server status included; its id is then listed in
         removed-dashboards.json in the Monitor data directory and hidden (Server status
         stops polling its servers). To bring one back, run
         `python3 scripts/customize.py restore-dashboard <id> --flavor prod` from the
-        Whytap source checkout. Window bounds are
+        Whytap source checkout.
+
+        For a custom layout, set html to one self-contained document with inline CSS
+        and SVG. Let the result lead, choose a composition for the specific question,
+        use responsive type and spacing, and use details/summary for drill-down.
+        Scripts, external resources and navigation are unavailable. The window fits
+        the content and is resizable. preferredWidth and initial preferredHeight
+        accept 160...10000 points. Omit widgets. Static reports need no collector.
+        To hand off a saved board, attach its id to the requested task with
+        the task update tool (id, dashID) when available, or whytap todo set TASK_ID --dash BOARD_ID.
+        Verify the board file and task link. Keep the id stable when updating a board.
+
+        For the native widget layout, window bounds are
         width 320...1200, height 360...1200, freshness 5...86400 seconds. A file is
         limited to 2 MB and 128 widgets, with unique widget ids.
         A widget has id, kind (metric/progress/status/text/chart), title and optional
@@ -53,7 +65,7 @@ enum WhytapCustomizationContext {
         repository files, arguments or logs. Preserve unrelated dashboards.
 
         Server status is optional and is not listed until the user sets it up: the
-        dashboard appears in Monitor only while servers.json names at least one
+        dashboard appears in Dash only while servers.json names at least one
         server. Do not create servers.json unless the user asks to watch servers.
         It has refreshSeconds (10...3600, default 15)
         and servers [{id, name, group, sshTarget: "existing-ssh-alias"}]. Use only
@@ -66,7 +78,7 @@ enum WhytapCustomizationContext {
         references, never credential values. Do not copy connection details into
         source control or alter servers
         merely to display measurements. Show connection failures and stale data.
-        The user opens Monitor in hover and chooses the dashboard.
+        The user opens Dash in hover and chooses the dashboard.
 
         For source changes, locate the user's Whytap checkout and read its AGENTS.md.
         Run python3 scripts/customize.py discover --json, then doctor --json for

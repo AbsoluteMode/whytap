@@ -177,7 +177,7 @@ protocol BrightnessKeyTapping: AnyObject {
 /// Mac's brightness keys change the island display in Whytap instead of macOS: the strip
 /// shows instead of the system indicator, and two brightness-up presses at the maximum turn
 /// Extra on. The keys stay with macOS while the island display is not adjustable, and with
-/// Command, Control, Option or Shift alone. The island's eye ("Hide Hover and Music") does
+/// Command, Control, Option or Shift alone. The island's eye ("Hide Hover") does
 /// not release them: a key press is an explicit request, not hover. Nothing about the keys
 /// is logged or stored.
 // WHY: .project-docs/decisions/2026-10-18-brightness-tool.md

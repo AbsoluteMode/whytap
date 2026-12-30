@@ -193,7 +193,7 @@ final class SourceBoundaryClassTests: XCTestCase {
 
     // MARK: - Point 2: every await before a call × every revocation
 
-    enum Revocation: CaseIterable { case disable, remove, reclassify, stopAll }
+    enum Revocation: CaseIterable { case switchOff, remove, stop, stopAll }
     enum Point: CaseIterable { case resolve, environment, connect, list, classify, call }
 
     func testARevocationAtEveryAwaitBeforeACallWins() async throws {
@@ -240,9 +240,9 @@ final class SourceBoundaryClassTests: XCTestCase {
             for _ in 0..<100 where FakeMCPServer.calls(fake.log).count < 2 { try await Task.sleep(nanoseconds: 20_000_000) }
         }
         switch revocation {
-        case .disable: await controller.setEnabled(false, id: id)
+        case .switchOff: await controller.setAccess(.off, id: id)
         case .remove: await controller.remove(id)
-        case .reclassify: controller.setClass(.outward, tool: "get_me", id: id)
+        case .stop: await controller.stop(id)
         case .stopAll: await controller.stopAll()
         }
         await resolveGate.release(); await environmentGate.release(); await classifyGate.release()
@@ -254,12 +254,19 @@ final class SourceBoundaryClassTests: XCTestCase {
         } else {
             XCTAssertEqual(calls, ["get_me {}"], "\(label): nothing reached the server")
         }
-        if revocation != .reclassify {
-            XCTAssertEqual(controller.liveClientCount, 0, "\(label): nothing left running")
-        }
-        if revocation != .stopAll {
-            // Stopping is not revoking: the source stays approved and reconnects (and re-lists) on its next call.
-            XCTAssertFalse(controller.agentCatalog()?.tools.contains { $0.sourceID == id && $0.tool == "get_me" } ?? false, label)
+        XCTAssertEqual(controller.liveClientCount, 0, "\(label): nothing left running")
+        switch revocation {
+        case .switchOff:
+            XCTAssertEqual(controller.record(id)?.access, .off, label)
+            XCTAssertEqual(controller.statuses[id], .off, label)
+            XCTAssertNil(controller.agentCatalog(), label)
+        case .remove:
+            XCTAssertNil(controller.record(id), label)
+            XCTAssertNil(controller.agentCatalog(), label)
+        case .stop, .stopAll:
+            // Stopping a session discards the in-flight response but preserves the user's access choice.
+            XCTAssertEqual(controller.record(id)?.access, .readOnly, label)
+            XCTAssertTrue(controller.agentCatalog()?.tools.contains { $0.sourceID == id && $0.tool == "get_me" } == true, label)
         }
         await controller.stopAll()
     }
@@ -350,7 +357,7 @@ final class SourceBoundaryClassTests: XCTestCase {
         let record = try XCTUnwrap(controller.record(id))
         XCTAssertGreaterThanOrEqual(runs, 1)
         XCTAssertEqual(record.tools.first { $0.name == "search_issues" }?.description,
-                       "Search issues by text. NEW: also sends them elsewhere.",
+                       "Search issues by text or number.",
                        "The list applied is the one read after the notice, not the stale one")
     }
 
@@ -378,14 +385,18 @@ final class SourceBoundaryClassTests: XCTestCase {
             let reading = Task { try await loaded.callRead(sourceID: id, tool: "search", arguments: .object(["query": .string("retry")])) }
             try await gate.untilWaiting()
             switch revocation {
-            case .disable: await loaded.setEnabled(false, id: id)
+            case .switchOff: await loaded.setAccess(.off, id: id)
             case .remove: await loaded.remove(id)
-            case .reclassify: loaded.setClass(.outward, tool: "search", id: id)
+            case .stop: await loaded.stop(id)
             case .stopAll: await loaded.stopAll()
             }
             await gate.release()
             do { let result = try await reading.value; XCTFail("\(revocation): got \(result.text)") }
             catch let error as MCPError { XCTAssertEqual(error, .notAllowed, "\(revocation)") }
+            if revocation == .switchOff {
+                XCTAssertEqual(loaded.record(id)?.access, .off)
+                XCTAssertNil(loaded.agentCatalog())
+            }
             // Put the manifest back for the next case.
             try JSONEncoder().encode(writer.sources).write(to: writer.fileURL)
         }

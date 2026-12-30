@@ -75,6 +75,31 @@ final class EscapeCloseEventMonitorTests: XCTestCase {
 /// install an event tap in the user's session.
 @MainActor
 final class EscapeCloseTapLifecycleTests: XCTestCase {
+    func testShotReceivesEscapeBeforeEditAndTheNextPressStillClosesEdit() async throws {
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { false })
+        var closes = 0
+        monitor.setOnHotkey { closes += 1 }
+        try monitor.start()
+        defer { ShotHotkeyRouting.isActive = false; monitor.stop() }
+
+        ShotHotkeyRouting.isActive = true
+        XCTAssertFalse(tap.send(.keyDown))
+        ShotHotkeyRouting.isActive = false
+        XCTAssertFalse(tap.send(.keyDown, isRepeat: true))
+        XCTAssertFalse(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 0)
+
+        XCTAssertTrue(tap.send(.keyDown))
+        // Opening Shot mid-press must not leave the tap waiting for key-up.
+        ShotHotkeyRouting.isActive = true
+        XCTAssertTrue(tap.send(.keyDown, isRepeat: true))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 1)
+    }
+
     func testPinnedCaseClaimsExactlyOnePressAheadOfCompetingTapsThenReleases() async throws {
         let state = AppState()
         let pin = IslandCasePin(projectID: UUID())
@@ -167,6 +192,25 @@ final class EscapeCloseTapLifecycleTests: XCTestCase {
         monitor.stop()
         XCTAssertEqual(tap.stops, 1)
         XCTAssertFalse(tap.send(.keyDown))
+    }
+
+    func testHistoryOwnsEscapeBeforeTheAnswerOrEdit() async throws {
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { false })
+        var closes = 0
+        monitor.setOnHotkey { closes += 1 }
+        try monitor.start()
+        defer { HistoryHotkeyRouting.setKey(false); monitor.stop() }
+        HistoryHotkeyRouting.setKey(true)
+        XCTAssertFalse(tap.send(.keyDown))
+        HistoryHotkeyRouting.setKey(false)
+        XCTAssertFalse(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 0)
+        XCTAssertTrue(tap.send(.keyDown))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 1)
     }
 
     func testSuspendedAnswerLetsDropCancelWithoutTranscribingOnRelease() throws {

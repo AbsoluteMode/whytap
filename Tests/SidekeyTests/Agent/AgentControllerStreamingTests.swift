@@ -47,6 +47,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             responseStore: store,
             agentEnabled: { true },
             streamingVoiceEnabled: true,
@@ -76,6 +77,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             voiceSessionFactory: { legacySession },
             responseStore: store,
             agentEnabled: { true },
@@ -104,6 +106,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             voiceSessionFactory: { legacySession },
             responseStore: store,
             agentEnabled: { true }
@@ -255,6 +258,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             responseStore: store,
             agentEnabled: { true },
             streamingVoiceEnabled: true,
@@ -390,6 +394,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             responseStore: store,
             agentEnabled: { true },
             streamingVoiceEnabled: true,
@@ -493,6 +498,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -891,11 +897,19 @@ final class AgentControllerStreamingTests: XCTestCase {
         XCTAssertEqual(escape.startCalls, 6)
         XCTAssertTrue(interactions.canCloseAnswerWithEscape)
 
+        interactions.edgeSearchActive = true
+        XCTAssertFalse(interactions.canCloseAnswerWithEscape)
+        XCTAssertEqual(escape.stopCalls, 6)
+        XCTAssertTrue(flow.answerPanelVisible)
+        interactions.edgeSearchActive = false
+        XCTAssertTrue(interactions.canCloseAnswerWithEscape)
+        XCTAssertEqual(escape.startCalls, 7)
+
         escape.fire()
         await waitUntil { !flow.answerPanelVisible }
         interactions.phase = .recording
         interactions.phase = .idle
-        XCTAssertEqual(escape.startCalls, 6, "A dismissed answer must never rearm after Drop")
+        XCTAssertEqual(escape.startCalls, 7, "A dismissed answer must never rearm after Drop")
     }
 
     func testAnswerArrivingDuringDropDoesNotArmEscape() async {

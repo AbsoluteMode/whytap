@@ -143,22 +143,18 @@ struct SourceToolModelClassifier: Sendable {
 
     @MainActor
     static let agentModel = SourceToolModelClassifier { tools in
+        // A saved model from a previous setup does not authorize an API call.
+        // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+        guard AgentProviderStore.shared.activeProvider == .native else { return nil }
         // Classification uses the Agent's route, but isn't an interactive Agent turn.
         // Leave the user's per-turn effort and paid Priority choice out of it.
         var options = AgentSettingsStore.shared.options(for: .native)
         options.effort = nil
         options.serviceTier = nil
         guard options.model != nil, options.openCodeModelSpec?.toolCall != false else { return nil }
-        let keys = ProviderKeyStore()
-        let account: String
-        switch options.openCodeProvider {
-        case .openRouter: account = OpenRouterLLMKeyStore.account
-        case .openAI: account = ProviderAccount.openAIKeychainAccount
-        case .anthropic: account = ProviderAccount.anthropicKeychainAccount
-        }
-        guard let key = keys.read(account: account) else { return nil }
-        var model = NativeAgentModel(options: options, key: key, system: system, history: [], prompt: prompt(tools))
         do {
+            let key = try options.nativeAPIKey(keys: ProviderKeyStore())
+            var model = NativeAgentModel(options: options, key: key, system: system, history: [], prompt: prompt(tools))
             let (_, calls) = try await model.next(tools: [definition], structuredCompletion: true)
             guard let call = calls.first(where: { $0.name == toolName }) else { return nil }
             return parse(call.arguments, known: tools)

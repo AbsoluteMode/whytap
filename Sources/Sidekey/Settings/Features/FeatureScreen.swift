@@ -33,8 +33,6 @@ struct FeatureScreenContext {
             models.useOnDeviceModel(for: feature)
         case .chooseModel(let feature):
             selection.focus(feature)
-        case .chooseHarness:
-            selection.focus(.agent)
         case .addKey, .fixKey, .addOpenAIKey:
             selection.showAPIKeys()
         case .allow(.keyboard):
@@ -79,7 +77,7 @@ struct FeatureScreenContext {
         case .subtitlesKey:
             // Which key the chosen engine misses, as Keys & models says it.
             return models.audioTranslate.issue
-        case .permission, .harness:
+        case .permission, .agentModel:
             return nil
         }
     }
@@ -95,8 +93,9 @@ struct FeatureScreenScaffold<Content: View>: View {
                 content
             }
             .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
+            .padding(.horizontal, SettingsBackButton.leadingInset)
+            .padding(.top, SettingsBackButton.topInset)
+            .padding(.bottom, 22)
             .frame(maxWidth: .infinity, alignment: .top)
         }
     }
@@ -107,25 +106,11 @@ struct FeatureScreenHeader: View {
     let info: FeatureInfo
     let about: String
     let back: () -> Void
-    @FocusState private var backFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: back) {
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
-                    Text("Features").font(.system(size: 12.5, weight: .medium))
-                }
-                .foregroundStyle(MacSettingsTheme.accent)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            // The same hover, press and focus feedback as the Features rows.
-            .buttonStyle(MacButtonInteractionStyle(highlight: MacSettingsTheme.accent, focused: backFocused))
-            .focused($backFocused)
-            .padding(.leading, -6)
-            .accessibilityLabel("Back to Features")
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsBackButton(title: "Features", action: back)
+                .padding(.bottom, SettingsBackButton.titleSpacing)
             HStack(alignment: .center, spacing: 8) {
                 FeatureIcon(feature: info.feature, size: .header)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -139,6 +124,7 @@ struct FeatureScreenHeader: View {
                 }
             }
             Text(about)
+                .padding(.top, 8)
                 .font(.system(size: 13))
                 .foregroundStyle(MacSettingsTheme.text2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -313,6 +299,7 @@ struct FeatureShortcutsGroup: View {
         case .agentClose: return "Hides the Agent’s answer."
         case .googleText: return "Opens a field to type a search."
         case .meetingRecord: return "Works any time, also when no call was detected."
+        case .openEdge: return "Opens tool search when the island is set to Edge."
         case .agentLinkInsert: return "While an answer shows links: pastes the chosen one where you were typing."
         case .agentLinkOpen: return "While an answer shows links: opens the chosen one."
         case .agentLinkNext: return "While an answer shows links: chooses the next one."
@@ -416,7 +403,7 @@ struct FeatureNeedsBanner: View {
                 more: missing.count - 1,
                 action: first.action,
                 download: context.downloadFraction,
-                modelSize: OnDeviceSpeechModel.parakeetTdtV3.approximateSize,
+                modelSize: OnDeviceSpeechModel.current.approximateSize,
                 perform: context.perform)
         }
     }
@@ -449,11 +436,15 @@ struct FeatureSwitchCard: View {
     }
 
     static func subtitle(_ info: FeatureInfo, isOn: Bool) -> String {
+        if info.feature == .layoutSwitch {
+            return isOn ? "Turn off to pause all corrections and keep your selection."
+                : "Turn on to use your saved selection, or choose a correction below."
+        }
         switch info.activation {
         case .alwaysOn: return "There is nothing to switch: it waits for its shortcut."
         case .islandTools(let tools):
-            return tools.count > 1 ? "Show or hide them in Toolbox; their shortcuts work either way."
-                : "Show or hide it in Toolbox; its shortcut works either way."
+            return tools.count > 1 ? "Show or hide them in Hover. Their shortcuts work either way."
+                : "Show or hide it in Hover. Its shortcut works either way."
         case .userSwitch: return isOn ? "Turn it off if you don’t use it." : "Turn it on to use it."
         }
     }
@@ -471,7 +462,7 @@ struct FeatureSwitchCard: View {
                     if let isOn {
                         MacSwitch(isOn: isOn, label: info.name).disabled(busy)
                     } else if case .islandTools = info.activation {
-                        MacButton(title: "Toolbox", action: openIslandTools).fixedSize()
+                        MacButton(title: "Hover", action: openIslandTools).fixedSize()
                     }
                 }
             }
@@ -534,9 +525,12 @@ struct FeatureScreenView<Settings: View>: View {
             FeatureScreenHeader(info: info, about: info.about) { context.selection.shownFeature = nil }
             if info.activation != .alwaysOn {
                 FeatureSwitchCard(info: info, status: status, isOn: isOn, busy: busy, problem: problem,
-                                  openIslandTools: { context.selection.select(.toolbox) })
+                                  openIslandTools: { context.selection.open(.hover) })
             }
             FeatureNeedsBanner(feature: feature, context: context)
+            if feature == .layoutSwitch {
+                TypeHelperCorrections(controller: context.environment.layoutSwitch)
+            }
             // One strip per clip: Translate & Subtitles shows both tools.
             ForEach(Array(info.clips.enumerated()), id: \.offset) { index, clip in
                 FeatureVideoStrip(clip: clip, shortcuts: index == 0 ? videoShortcuts : [])

@@ -30,6 +30,7 @@ struct FeaturesEnvironment {
     var dropEdit: DropEditPreferences
     /// Shows an island panel (the Vocab and Filler editors live there).
     var openHoverPanel: (HoverInlinePanel) -> Void
+    var openTranslation: (TranslationWindowController.Mode) -> Void
     /// The switches of the features that have one. The Agent's connects the
     /// native Agent and returns why it did not turn on.
     var setAgent: @MainActor (Bool) async -> String?
@@ -40,8 +41,6 @@ struct FeaturesEnvironment {
     var layoutSwitch: LayoutSwitchController
     /// "Allow file edits and commands".
     var agentSettings: AgentSettingsStore
-    /// The chosen harness's MCP servers and the Agent's choice among them.
-    var integrations: HarnessIntegrationsModel
     /// To-do's connectors: the services its check reads.
     var todoConnectors: TodoConnectorsModel
     /// Hover, Notify and Monitor: the island's tool layout, the Notify
@@ -51,6 +50,7 @@ struct FeaturesEnvironment {
     var hoverStore: HoverLayoutStore
     var notifySupervisor: NotifyScriptSupervisor
     var meetingNotifications: MeetingReadyNotifications
+    var taskNotifications: TaskStatusNotifications
     var notificationSounds: NotificationSoundSettings
     var monitor: MonitorStore
     var notifyRoot: URL
@@ -72,6 +72,7 @@ struct FeaturesEnvironment {
          autoStop: DropAutoStopPreferences? = nil,
          dropEdit: DropEditPreferences? = nil,
          openHoverPanel: @escaping (HoverInlinePanel) -> Void = { _ in },
+         openTranslation: @escaping (TranslationWindowController.Mode) -> Void = { _ in },
          agentOn: @escaping () -> Bool = { false },
          meetingsOn: @escaping () -> Bool = { false },
          googleOn: @escaping () -> Bool = { false },
@@ -82,7 +83,6 @@ struct FeaturesEnvironment {
          setSwitch: @escaping (Bool) -> Void = { _ in },
          layoutSwitch: LayoutSwitchController? = nil,
          agentSettings: AgentSettingsStore? = nil,
-         integrations: HarnessIntegrationsModel? = nil,
          todoConnectors: TodoConnectorsModel? = nil,
          openScreenshot: @escaping () -> Void = {},
          calendarConnections: CalendarConnections? = nil,
@@ -92,6 +92,7 @@ struct FeaturesEnvironment {
          hoverStore: HoverLayoutStore? = nil,
          notifySupervisor: NotifyScriptSupervisor? = nil,
          meetingNotifications: MeetingReadyNotifications? = nil,
+         taskNotifications: TaskStatusNotifications? = nil,
          notificationSounds: NotificationSoundSettings? = nil,
          monitor: MonitorStore? = nil,
          notifyRoot: URL = NotifyPaths.root,
@@ -114,17 +115,18 @@ struct FeaturesEnvironment {
         self.autoStop = autoStop ?? .shared
         self.dropEdit = dropEdit ?? .shared
         self.openHoverPanel = openHoverPanel
+        self.openTranslation = openTranslation
         self.setAgent = setAgent
         self.setMeetings = setMeetings
         self.setGoogle = setGoogle
         self.setSwitch = setSwitch
         self.layoutSwitch = layoutSwitch ?? .shared
         self.agentSettings = agentSettings ?? .shared
-        self.integrations = integrations ?? HarnessIntegrationsModel(settings: agentSettings ?? .shared)
         self.todoConnectors = todoConnectors ?? FeaturesEnvironment.sharedTodoConnectors
         self.hoverStore = hoverStore ?? .shared
         self.notifySupervisor = notifySupervisor ?? .shared
         self.meetingNotifications = meetingNotifications ?? .shared
+        self.taskNotifications = taskNotifications ?? .shared
         self.openScreenshot = openScreenshot
         self.calendarConnections = calendarConnections ?? .shared
         self.notificationSounds = notificationSounds ?? .shared
@@ -216,7 +218,7 @@ extension FeatureSetupSnapshot {
             systemAudioHeard: SystemAudioAccess.heard(),
             dropShortcut: permissions.dropHotkeyStatus,
             agentOn: environment.agentOn(),
-            harnessReady: AgentProviderStore.shared.activeProvider != nil,
+            agentModelReady: AgentProviderStore.shared.activeProvider == .native,
             meetingsOn: environment.meetingsOn(),
             googleOn: environment.googleOn(),
             switchOn: environment.switchOn(),

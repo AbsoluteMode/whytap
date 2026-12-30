@@ -20,6 +20,7 @@ struct CaseApprovalRequest: Equatable {
     var harness: HarnessClient?
     /// One review of an exact selection. Never covered by a key-use grant.
     var projectsToDelete: [CaseProjectRemoval]?
+    var allowlist: CaseAllowlistReview?
 
     init(appName: String, projectName: String, keyNames: [String], command: String, timedMinutes: Int,
          appID: UUID? = nil, projectID: UUID? = nil) {
@@ -35,11 +36,17 @@ struct CaseApprovalRequest: Equatable {
 
 enum CaseApprovalOutcome: Equatable {
     case allow, allowTimed(minutes: Int), deny, timedOut
+    case allowlist(Set<UUID>)
 }
 
 @MainActor
 protocol CaseApprovalPresenting: AnyObject {
     func requestApproval(_ r: CaseApprovalRequest) async -> CaseApprovalOutcome
+    func allowlistFinished(saved: Bool)
+}
+
+extension CaseApprovalPresenting {
+    func allowlistFinished(saved: Bool) {}
 }
 
 // MARK: Caller resolution seam
@@ -78,7 +85,7 @@ struct CaseSystemCallerResolver: CaseCallerResolving {
 // WHY: docs/decisions/2026-10-19-case-secrets-broker.md
 /// Answers one already-authenticated helper request: who is asking, what the
 /// access policy says, and — only for an allowed `resolveRun` — the values of
-/// exactly the requested project's keys. Never logs requests, names or values.
+/// exactly the authorized keys. Never logs requests, names or values.
 @MainActor
 final class CaseBroker {
     static let commandSummaryLimit = 80
@@ -190,7 +197,7 @@ final class CaseBroker {
         // Project creation and key drafts require an existing registration.
         // Neither request may create the vault or its master key.
         let createIfMissing = switch (origin, request) {
-        case (.whytapAgent, _), (_, .openKeyForm), (_, .createProject), (_, .deleteProjects): false
+        case (.whytapAgent, _), (_, .openKeyForm), (_, .createProject), (_, .deleteProjects), (_, .requestAllowlist): false
         default: true
         }
         guard let payload = try? service.loadIfNeeded(createIfMissing: createIfMissing) else {
@@ -205,14 +212,14 @@ final class CaseBroker {
             if let denial = await authorizeListing(caller) { return denial }
             if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
             guard let current = service.payload else { return .denied(reason: .vaultUnavailable) }
-            let visible = Self.scopedPayload(current, caller: caller)
+            let visible = Self.visibleKeys(current, caller: caller)
             return .projects(Self.projectInfos(visible.projects, in: visible))
 
         case .listKeys(let projectName):
             if let denial = await authorizeListing(caller) { return denial }
             if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
             guard let current = service.payload else { return .denied(reason: .vaultUnavailable) }
-            let visible = Self.scopedPayload(current, caller: caller)
+            let visible = Self.visibleKeys(current, caller: caller)
             var secrets = visible.secrets
             if let projectName {
                 guard let project = Self.findProject(projectName, in: visible) else {
@@ -248,6 +255,9 @@ final class CaseBroker {
                 return .denied(reason: .projectSaveFailed)
             }
 
+        case .requestAllowlist(let keys):
+            return await requestAllowlist(keys, caller: caller, origin: origin, payload: payload)
+
         case .deleteProjects(let projects):
             return await deleteProjects(projects, caller: caller, origin: origin, payload: payload)
 
@@ -271,6 +281,50 @@ final class CaseBroker {
             return await resolveRun(
                 caller: caller, peerPID: peerPID, payload: payload, projectName: projectName, only: only,
                 command: command)
+        }
+    }
+
+    private func requestAllowlist(_ keys: [CaseAllowlistKey], caller: CaseCaller,
+                                  origin: Origin, payload: CaseVaultPayload) async -> CaseBrokerResponse {
+        guard case .registered(let original) = caller else { return .denied(reason: .notRegistered) }
+        if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
+        guard CaseAllowlistKey.isValid(keys),
+              let app = payload.apps.first(where: { $0.id == original.id && $0.identity == original.identity })
+        else { return .denied(reason: .projectSelectionChanged) }
+
+        let visible = Self.visibleKeys(payload, caller: caller)
+        let projects = Dictionary(grouping: visible.projects, by: \.name)
+        let secrets = Dictionary(grouping: visible.secrets, by: \.projectID)
+        var bindings: Set<CaseKeyGrant> = []
+        for key in keys {
+            guard let matches = projects[key.project], matches.count == 1, let project = matches.first,
+                  project.name.utf8.elementsEqual(key.project.utf8),
+                  let found = secrets[project.id]?.filter({ $0.name == key.name }),
+                  found.count == 1, let secret = found.first,
+                  bindings.insert(CaseKeyGrant(projectID: project.id, secretID: secret.id)).inserted
+            else { return .denied(reason: .projectSelectionChanged) }
+        }
+
+        let revision = service.revision
+        var prompt = CaseApprovalRequest(appName: app.displayName, projectName: "", keyNames: [],
+                                         command: "", timedMinutes: 0)
+        prompt.allowlist = CaseAllowlistReview(keys: keys, agents: payload.apps, requesterID: app.id)
+        // Every persistent grant needs an explicit local selection, including
+        // requests made by an agent that already has project-wide Bypass.
+        let result = await approvals.requestApproval(prompt)
+        guard !Task.isCancelled, case .allowlist(let recipients) = result, recipients.contains(app.id)
+        else { return .denied(reason: result == .timedOut ? .timedOut : .userDeclined) }
+        var saved = false
+        defer { approvals.allowlistFinished(saved: saved) }
+        if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
+        do {
+            try service.grantKeyBypass(bindings, to: recipients, at: revision)
+            saved = true
+            return .allowlistSaved
+        } catch CaseVaultService.AllowlistError.changed {
+            return .denied(reason: .projectSelectionChanged)
+        } catch {
+            return .denied(reason: .projectSaveFailed)
         }
     }
 
@@ -323,6 +377,46 @@ final class CaseBroker {
         case failure(CaseBrokerResponse)
     }
 
+    /// An agent can use a precise set across projects in one command. A
+    /// duplicate name still requires -p. A single missing permission keeps
+    /// the entire command on the normal approval path, with no partial result.
+    private func keyBypassRun(caller: CaseCaller, peerPID: pid_t, payload: CaseVaultPayload,
+                              projectName: String?, only: [String]?) -> CaseBrokerResponse? {
+        guard case .registered(let original) = caller,
+              let app = payload.apps.first(where: { $0.id == original.id && $0.identity == original.identity }),
+              app.allowlistedKeys?.isEmpty == false else { return nil }
+        let visible = Self.visibleKeys(payload, caller: caller)
+        var candidates = visible.secrets
+        if let projectName {
+            guard let project = Self.findProject(projectName, in: visible) else { return .denied(reason: .unknownProject) }
+            // A key exception never implies permission to export the project.
+            if only == nil && !app.allows(projectID: project.id) { return .denied(reason: .unknownProject) }
+            candidates = candidates.filter { $0.projectID == project.id }
+        } else if only == nil { return nil }
+
+        let grouped = Dictionary(grouping: candidates, by: \.name)
+        var chosen: [CaseSecret] = []
+        for name in Self.unique(only ?? candidates.map(\.name)) {
+            guard let matches = grouped[name], let key = matches.first else { return .denied(reason: .unknownKey) }
+            if matches.count > 1 {
+                let ids = Set(matches.map(\.projectID))
+                guard ids.count == matches.count else { return .denied(reason: .unknownKey) }
+                let projects = visible.projects.filter { ids.contains($0.id) }
+                return .ambiguous(key: name, projects: Self.projectInfos(projects, in: visible))
+            }
+            chosen.append(key)
+        }
+        guard !chosen.isEmpty, chosen.allSatisfy({ app.hasBypass(for: $0) }) else { return nil }
+        if let denial = currentAuthorityDenial(for: caller, origin: .helper(peerPID)) { return denial }
+        guard !Task.isCancelled else { return .denied(reason: .userDeclined) }
+        var env: [String: String] = [:]
+        for key in chosen {
+            guard let value = payload.value(for: key.id) else { return .denied(reason: .vaultUnavailable) }
+            env[key.name] = value
+        }
+        return .runEnvironment(env)
+    }
+
     private func resolveRun(
         caller: CaseCaller,
         peerPID: pid_t,
@@ -333,6 +427,9 @@ final class CaseBroker {
     ) async -> CaseBrokerResponse {
         // An unregistered AI app learns nothing, not even whether a name exists.
         if case .knownUnregisteredAI = caller { return .denied(reason: .unknownAIApp) }
+
+        if let reply = keyBypassRun(caller: caller, peerPID: peerPID, payload: payload,
+                                    projectName: projectName, only: only) { return reply }
 
         let target: (project: CaseProject, secretIDs: [UUID])
         switch Self.target(projectName: projectName, only: only, in: Self.scopedPayload(payload, caller: caller)) {
@@ -385,7 +482,7 @@ final class CaseBroker {
                     return .denied(reason: .userDeclined)
                 }
                 timedGrant = (app.id, selectedMinutes)
-            case .deny:
+            case .deny, .allowlist:
                 return .denied(reason: .userDeclined)
             case .timedOut:
                 return .denied(reason: .timedOut)
@@ -498,6 +595,23 @@ final class CaseBroker {
         case .askTouchID:
             return await authenticate(reason: Self.touchIDListReason) ? nil : .denied(reason: .touchIDFailed)
         }
+    }
+
+    /// Listing individual exceptions must not turn them into permission
+    /// to add keys, remove a project or discover the rest of its contents.
+    private static func visibleKeys(_ payload: CaseVaultPayload, caller: CaseCaller) -> CaseVaultPayload {
+        guard case .registered(let original) = caller,
+              let app = payload.apps.first(where: { $0.id == original.id }),
+              let full = app.allowedProjectIDs else { return payload }
+        var visible = payload
+        visible.secrets = payload.secrets.filter { full.contains($0.projectID) || app.hasBypass(for: $0) }
+        let included = full.union(visible.secrets.map(\.projectID))
+        visible.projects = payload.projects.filter { included.contains($0.id) }.map { project in
+            var item = project
+            if !full.contains(item.id) { item.description = "" }
+            return item
+        }
+        return visible
     }
 
     /// Filter before resolving names, so ambiguity replies cannot reveal projects

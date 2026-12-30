@@ -93,6 +93,36 @@ final class ArtifactUsageBackupTests: XCTestCase {
         XCTAssertEqual(reread.first { $0.id == upgraded.id }, upgraded)
     }
 
+    func testHistoricalGoogleCostsDoNotBreakReadingOtherAccountsOrRestoringTheJournal() async throws {
+        let database = try await validJournal("prior")
+        try exec(database, """
+            INSERT INTO usage_events VALUES
+              ('historical', 1800001000, 'translation', 'google', 'gemini-4-live-translate',
+               'usd', 0.03675, 'estimated', 60)
+            """)
+        XCTAssertNil(ProviderAccount(storageID: "google"), "History must not enable an API provider")
+        XCTAssertEqual(try ArtifactUsageBackup.validate(database: database), everyKind.count + 1)
+        let rows = try await allEvents(database)
+        XCTAssertEqual(rows.filter { $0.id != "historical" }, everyKind)
+        let historical = try XCTUnwrap(rows.first { $0.id == "historical" })
+        XCTAssertNil(historical.context.account)
+        XCTAssertEqual(historical.context.storedAccountID, "google")
+        XCTAssertEqual(historical.amount, 0.03675)
+        XCTAssertEqual(historical.audioSeconds, 60)
+        let model = try XCTUnwrap(AIUsageCostRow.grouped(rows).flatMap(\.models)
+            .first { $0.model == "gemini-4-live-translate" })
+        XCTAssertEqual(model.provider, "Google")
+
+        let snapshot = try await exported(AIUsageStore(url: database), "snapshot")
+        let restored = try await validJournal("restored")
+        let warning = try ArtifactUsageBackup.mergePrior(database: snapshot, rollbackJournal: nil,
+                                                          into: restored, scratch: url("scratch"))
+        XCTAssertNil(warning)
+        let merged = try await allEvents(restored)
+        XCTAssertEqual(merged, rows)
+        XCTAssertEqual(try ArtifactUsageBackup.validate(database: restored), rows.count)
+    }
+
     func testUnchangedJournalExportsByteIdenticalSnapshotsForContentDeduplication() async throws {
         let store = AIUsageStore(url: url("live/ai-usage.sqlite"))
         for event in everyKind { try await store.insert(event) }
@@ -217,6 +247,10 @@ final class ArtifactUsageBackupTests: XCTestCase {
             "UPDATE usage_events SET amount = -1 WHERE basis = 'reported'",
             "UPDATE usage_events SET feature = 'futureFeature' WHERE rowid = 1",
             "UPDATE usage_events SET account = 'server:NOT-A-UUID' WHERE rowid = 1",
+            "UPDATE usage_events SET account = 'google', feature = 'translation' WHERE rowid = 1",
+            "UPDATE usage_events SET account = 'google', model = 'gemini-4-live-translate' WHERE rowid = 1",
+            "UPDATE usage_events SET account = 'unknown', feature = 'translation', model = 'gemini-4-live-translate' WHERE rowid = 1",
+            "UPDATE usage_events SET account = 'google', feature = 'translation', model = 'gemini-4-live-translate', currency = 'elevenLabsCredits' WHERE rowid = 1",
             "UPDATE usage_events SET currency = 'elevenLabsCredits' WHERE account = 'openRouter'",
             "UPDATE usage_events SET audio_seconds = -2 WHERE rowid = 1",
             "UPDATE usage_events SET model = '' WHERE rowid = 1",

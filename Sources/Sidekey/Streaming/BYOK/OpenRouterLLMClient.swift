@@ -34,10 +34,14 @@ struct OpenAICompatibleLLMEndpoint: Equatable {
     /// lets OpenRouter pick.
     var pinnedProvider: String? = nil
     var textAPI: TextAPI = .chatCompletions
+    /// Captured with the selected model so a retry keeps the original tier.
+    var requestsPriority = false
+    /// Validated for this feature and model. Auto keeps the profile's policy.
+    var reasoningEffort: String? = nil
 
-    static func openAI(apiKey: String?) -> OpenAICompatibleLLMEndpoint {
+    static func openAI(apiKey: String?, priority: Bool = false) -> OpenAICompatibleLLMEndpoint {
         .init(baseURL: URL(string: "https://api.openai.com/v1")!, apiKey: apiKey,
-              requiresAPIKey: true, sendsOpenRouterHeaders: false, textAPI: .openAI)
+              requiresAPIKey: true, sendsOpenRouterHeaders: false, textAPI: .openAI, requestsPriority: priority)
     }
 
     static func anthropic(apiKey: String?) -> OpenAICompatibleLLMEndpoint {
@@ -45,13 +49,14 @@ struct OpenAICompatibleLLMEndpoint: Equatable {
               requiresAPIKey: true, sendsOpenRouterHeaders: false, textAPI: .anthropic)
     }
 
-    static func openRouter(apiKey: String?, provider: String? = nil) -> OpenAICompatibleLLMEndpoint {
+    static func openRouter(apiKey: String?, provider: String? = nil, priority: Bool = false) -> OpenAICompatibleLLMEndpoint {
         OpenAICompatibleLLMEndpoint(
             baseURL: URL(string: "https://openrouter.ai/api/v1")!,
             apiKey: apiKey,
             requiresAPIKey: true,
             sendsOpenRouterHeaders: true,
-            pinnedProvider: provider
+            pinnedProvider: provider,
+            requestsPriority: priority && provider == nil
         )
     }
 
@@ -231,7 +236,9 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
 
         let discoveryStarted = ProcessInfo.processInfo.systemUptime
         let reasoning: OpenRouterReasoningSetting?
-        if isDictation, endpoint.sendsOpenRouterHeaders {
+        if endpoint.sendsOpenRouterHeaders, let level = endpoint.reasoningEffort {
+            reasoning = level == "none" ? .init(enabled: false, effort: nil) : .init(enabled: nil, effort: level)
+        } else if isDictation, endpoint.sendsOpenRouterHeaders {
             reasoning = await reasoningCatalog.setting(model: trimmedModel, baseURL: endpoint.baseURL, session: session)
         } else {
             reasoning = nil
@@ -240,8 +247,9 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
         let discoveryMs = Int((ProcessInfo.processInfo.systemUptime - discoveryStarted) * 1000)
         let provider = providerPreferences(for: endpoint)
         // WHY: .project-docs/decisions/2026-11-24-smart-minimal-reasoning.md
-        var directEffort: String? = nil
-        if profile == .smart, endpoint.textAPI == .openAI, !reasoningRefusals.contains(.openAI, model: trimmedModel) {
+        var directEffort = endpoint.textAPI == .openAI ? endpoint.reasoningEffort : nil
+        if directEffort == nil, profile == .smart, endpoint.textAPI == .openAI,
+           !reasoningRefusals.contains(.openAI, model: trimmedModel) {
             directEffort = SmartDirectReasoning.openAIEffort(model: trimmedModel)
         }
         struct ChatRequest: Encodable {
@@ -251,13 +259,15 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
             let stream: Bool
             let reasoning: OpenRouterReasoningSetting?
             let reasoning_effort: String?
+            let service_tier: String?
             let provider: ProviderPreferences?
         }
         func body(effort: String?) throws -> Data {
             try JSONEncoder().encode(
                 ChatRequest(model: trimmedModel, messages: messages,
                             temperature: endpoint.textAPI == .openAI ? nil : 0.1,
-                            stream: false, reasoning: reasoning, reasoning_effort: effort, provider: provider)
+                            stream: false, reasoning: reasoning, reasoning_effort: effort,
+                            service_tier: endpoint.requestsPriority ? "priority" : nil, provider: provider)
             )
         }
         func send() async throws -> (Data, URLResponse) {
@@ -275,7 +285,7 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
         let requestStarted = ProcessInfo.processInfo.systemUptime
         var (data, response) = try await send()
         var refusedEffort = false
-        if directEffort != nil, (response as? HTTPURLResponse)?.statusCode == 400 {
+        if endpoint.reasoningEffort == nil, directEffort != nil, (response as? HTTPURLResponse)?.statusCode == 400 {
             // The request goes once more exactly as before this policy. The
             // model is marked below, only once that repeat returns an answer;
             // a request refused both ways (too long an input, a model that is
@@ -311,12 +321,7 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
         try validate(response: response, body: data)
         if let context = AIUsageTaskScope.context {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            let usage = object?["usage"] as? [String: Any]
-            let cost = AIUsageNumber.nonnegative(usage?["cost"])
-            let amount = endpoint.sendsOpenRouterHeaders ? cost.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } : nil
-            let actual = (object?["model"] as? String).flatMap { !$0.isEmpty && $0.count <= 512 ? $0 : nil } ?? context.model
-            usageSink(AIUsageEvent(context: .init(feature: context.feature, account: context.account, model: actual),
-                                   currency: .usd, amount: amount, basis: amount == nil ? .unavailable : .reported))
+            usageSink(.textCompletion(context: context, endpoint: endpoint, response: object ?? [:]))
         }
 
         struct ChatResponse: Decodable {

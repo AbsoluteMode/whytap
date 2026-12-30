@@ -248,7 +248,7 @@ struct OnboardingSpeechPage: View {
         let action: String
 
         init(_ status: OnDeviceSpeechModelStatus, timeLeft: OnDeviceSpeechTimeLeft? = nil,
-             model: OnDeviceSpeechModel = .parakeetTdtV3) {
+             model: OnDeviceSpeechModel = .current) {
             let left = OnDeviceSpeechProgressText.timeLeft(timeLeft ?? .estimating)
             switch status {
             case .notDownloaded:
@@ -286,7 +286,7 @@ struct OnboardingSpeechPage: View {
                     OnboardingCard {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(alignment: .center, spacing: 12) {
-                                OnboardingIconTile(systemImage: "laptopcomputer", tint: OnboardingTheme.accent)
+                                OnboardingIconTile(systemImage: TranscriptionProviderBrand.whytapRingSymbol, tint: OnboardingTheme.accent)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("On this Mac")
                                         .font(OnboardingTheme.sans(13.5, weight: .semibold))
@@ -1194,7 +1194,7 @@ struct OnboardingCustomizePage: View {
                                             detail: "What the island shows.",
                                             selected: selected == .hover, select: { model.customizeVideo = .hover }) {
                         OnboardingOutlineButton(title: "Open", action: model.openToolbox)
-                            .accessibilityLabel("Open Toolbox settings")
+                            .accessibilityLabel("Open Hover settings")
                     }
                 }
                 .padding(.top, 24)

@@ -74,27 +74,11 @@ enum VoiceOrbMode: Equatable {
 ///
 /// - `idle` → not really rendered (DotView shows the static circle); the
 ///   composition selector still maps to `.ring` for backward compatibility.
-/// - `dropVoice`, `dropProcessing`, `agentVoice`, `agentProcessing` → the
-///   active Siri-style orb (`activeOrb`).
-/// - `agentTextInputActive` → static gradient ring (`gradientRing`),
-///   same footprint as the idle ring so the orb does not jump position.
+/// - Drop and Agent listen and process with the woven light shader.
+///   Google and installations without the shader use the BlobShape stack.
+/// - Text input keeps the gradient ring and idle keeps the adaptive outline.
 ///
-/// Palette selection:
-///
-/// - Drop (`dropVoice`, `dropProcessing`) is adaptive: white-on-dark or
-///   black-on-light, depending on the `isDarkBackground` argument supplied
-///   by `BackgroundLuminanceObserver`.
-/// - Agent (`agentVoice`, `agentProcessing`, `agentTextInputActive`) is
-///   the fixed pink-violet gradient — the "AI agent flavour" reads the
-///   same regardless of the wallpaper underneath.
-///
-/// The active orb itself is a stack of `BlobShape` strokes (the harmonic
-/// sum-of-sines wobble shape, adapted from the Siri-orb reference). 1
-/// outer bloom + 1 halo + 7 strokes + an inner reflection + a black core
-/// = the same volumetric read as Maxim's reference image.
-///
-/// `TimelineView(.animation)` drives all motion — no Timer, no `@State`
-/// spam per frame.
+/// One TimelineView drives each surface and pauses at idle.
 struct VoiceOrbView: View {
     /// Orb diameter in points. Maxim's 30% vertical-shrink directive
     /// («всю рамку правую + карточки уменьшить по вертикали») applied
@@ -204,6 +188,7 @@ struct VoiceOrbView: View {
     let mode: VoiceOrbMode
     let levels: [Float]
     let isDarkBackground: Bool
+    let inNotch: Bool
 
     /// Existing call sites pass only `mode:` and `levels:` — keep the
     /// older two-argument init working so DotView / tests don't break
@@ -213,11 +198,13 @@ struct VoiceOrbView: View {
     init(
         mode: VoiceOrbMode,
         levels: [Float],
-        isDarkBackground: Bool = false
+        isDarkBackground: Bool = false,
+        inNotch: Bool = false
     ) {
         self.mode = mode
         self.levels = levels
         self.isDarkBackground = isDarkBackground
+        self.inNotch = inNotch
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -264,7 +251,14 @@ struct VoiceOrbView: View {
             let absoluteTime = context.date.timeIntervalSinceReferenceDate
             let referenceTime = timeReference ?? absoluteTime
             let time = reduceMotion ? 0 : (absoluteTime - referenceTime)
-            let energy = Self.displayEnergy(levels: levels, time: time, mode: mode)
+            let threads = VoiceOrbThreads.library(for: mode)
+            let energy = threads == nil
+                ? Self.displayEnergy(levels: levels, time: time, mode: mode)
+                : CGFloat(VoiceOrbThreads.amplitude(
+                    raw: levels.last ?? 0,
+                    floor: NoiseFloorEstimator.shared.floor,
+                    peak: NoiseFloorEstimator.shared.peak
+                ))
             let palette = Self.paletteFlavor(for: mode, isDarkBackground: isDarkBackground)
 
             // Throttled animation probe (DEBUG only).
@@ -279,8 +273,16 @@ struct VoiceOrbView: View {
                     gradientRing(time: time, palette: palette)
                         .transition(.opacity)
                 case .activeOrb:
-                    activeOrb(time: time, energy: energy, palette: palette)
-                        .transition(.scale(scale: 0.25).combined(with: .opacity))
+                    if let threads {
+                        VoiceOrbThreads(
+                            library: threads, time: time, level: Float(energy), palette: palette,
+                            listening: mode.isVoiceDriven, inNotch: inNotch
+                        )
+                        .transition(.opacity)
+                    } else {
+                        activeOrb(time: time, energy: energy, palette: palette)
+                            .transition(.scale(scale: 0.25).combined(with: .opacity))
+                    }
                 }
             }
             .frame(width: Self.canvasSize, height: Self.canvasSize)
@@ -426,7 +428,7 @@ struct VoiceOrbView: View {
         }
     }
 
-    // MARK: - Active orb (Siri-style BlobShape multi-ring stack)
+    // MARK: - Google and fallback orb (BlobShape multi-ring stack)
 
     /// The Siri-style orb. Composition (back to front):
     ///   1. Outer bloom (filled BlobShape, radial gradient, heavy blur)

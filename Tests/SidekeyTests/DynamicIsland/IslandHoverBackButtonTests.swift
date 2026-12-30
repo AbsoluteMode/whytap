@@ -133,11 +133,10 @@ final class IslandHoverBackButtonTests: XCTestCase {
             ForEach(0..<5) { state in
                 HStack {
                     Text(["Normal", "Hover", "Pressed", "Focus", "Disabled"][state]).frame(width: 70, alignment: .leading)
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold)).frame(width: 32, height: 24)
-                        .background(IslandHoverBackSurface(hovered: state == 1 || state == 4,
-                            pressed: state == 2 || state == 4, focused: state == 3 || state == 4, enabled: state != 4))
-                        .opacity(state == 4 ? 0.42 : 1)
+                    Button(action: {}) { IslandHoverBackButton.arrow }
+                        .buttonStyle(IslandHoverBackButtonStyle(focused: state >= 3, hovered: state == 1 || state == 4))
+                        .environment(\.islandHoverNativePressed, state == 2 || state == 4)
+                        .disabled(state == 4)
                 }
             }
         }.font(.system(size: 11)).foregroundStyle(.white.opacity(0.96)).padding(12))

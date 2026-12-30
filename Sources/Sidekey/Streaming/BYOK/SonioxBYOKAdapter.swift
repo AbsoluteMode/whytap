@@ -49,6 +49,9 @@ struct SonioxBYOKAdapter: BYOKTranscriptionAdapter {
 }
 
 actor SonioxBYOKSession: BYOKUpstreamSession {
+    private nonisolated let commandInput = BYOKCommandInput()
+    nonisolated var commandInputConfirmed: Bool { commandInput.confirmed }
+
     private let transport: StreamingTransporting
     private var continuation: AsyncStream<BYOKStreamEvent>.Continuation?
     private var receiveTask: Task<Void, Never>?
@@ -154,6 +157,7 @@ actor SonioxBYOKSession: BYOKUpstreamSession {
                     os_log("soniox complete session=%{public}@ finalize_ms=%{public}d audio_bytes=%{public}d marker=%{public}@",
                            log: Self.log, type: .info, self.clientReferenceID, elapsed, self.audioBytes,
                            finalized ? "fin" : "finished")
+                    self.commandInput.acknowledged()
                     self.finish(.done(self.finalParts.joined()))
                     return
                 }
@@ -186,6 +190,7 @@ actor SonioxBYOKSession: BYOKUpstreamSession {
     func endInput() async {
         guard !ending, !terminal else { return }
         ending = true
+        commandInput.endRequested()
         endInputAt = ProcessInfo.processInfo.systemUptime
         // The caller drains every captured chunk before entering here. Soniox
         // recommends ~200ms silence before manual finalization; append PCM

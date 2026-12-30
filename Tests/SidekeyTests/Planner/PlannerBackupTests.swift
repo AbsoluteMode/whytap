@@ -196,7 +196,7 @@ final class PlannerBackupTests: XCTestCase {
         XCTAssertTrue(BackupViewModel.isIdle, "Reading saved Planner content must not prevent ordinary backup")
         await model.restoreSettingsDefaults(.other)
         XCTAssertFalse(model.needsRestart)
-        XCTAssertTrue(model.errorMessage?.contains("To-do") == true)
+        XCTAssertTrue(model.errorMessage?.contains("Tasks") == true)
         await model.stopAndWait()
     }
 

@@ -35,7 +35,10 @@ final class IslandAgentFlowStore: ObservableObject {
     @Published private var editHint: Wing?
     @Published private var editHintSuppressed = false
     private(set) var wing: Wing {
-        get { flowWing == .hidden && !editHintSuppressed ? editHint ?? .hidden : flowWing }
+        get {
+            guard flowWing == .hidden, dropPhase == .idle, !editHintSuppressed else { return flowWing }
+            return editHint ?? .hidden
+        }
         set { flowWing = newValue }
     }
 
@@ -65,7 +68,7 @@ final class IslandAgentFlowStore: ObservableObject {
     @Published private var recordingTextWidth: CGFloat = 0
     @Published private(set) var answerPanelVisible = false
     /// True only while the `.acting` wing belongs to an AGENT execution
-    /// (`phase != .idle`), never a Drop's `.finishing`/`.verifying`/`.inserting`
+    /// (`phase != .idle`), never a Drop's `.finishing`/`.verifying`
     /// `.acting` (those run with the agent `phase == .idle`). Drop and agent
     /// share one wing, so consumers that care about ownership must not key off
     /// `wing == .acting` alone.
@@ -101,9 +104,9 @@ final class IslandAgentFlowStore: ObservableObject {
         recompute()
     }
 
-    /// True while any agent surface is on screen — drives hover gating
-    /// and right-band priority.
-    var isActive: Bool { wing != .hidden || answerPanelVisible }
+    /// Paste has no visible wing, but keeps priority until delivery finishes
+    /// so hover and idle hints cannot interrupt the take.
+    var isActive: Bool { wing != .hidden || answerPanelVisible || dropPhase == .inserting }
 
     /// Keep the original drawer editor mounted through recording, cleanup
     /// and insertion. An answer, agent turn or parked failure still owns the island.
@@ -112,7 +115,7 @@ final class IslandAgentFlowStore: ObservableObject {
         if dropTargetsDrawer, phase == .idle, !answerPanelVisible {
             switch (dropPhase, wing) {
             case (.recording, .recording), (.transcribing, .recording),
-                 (.verifying, .acting), (.finishing, .acting), (.inserting, .acting):
+                 (.verifying, .acting), (.finishing, .acting), (.inserting, .hidden):
                 return false
             default: break
             }
@@ -184,6 +187,75 @@ final class IslandAgentFlowStore: ObservableObject {
     /// The key is released and the take waits for the model on this Mac.
     /// Cleared by the next phase change.
     private var dropModelPreparing = false
+
+    /// Edge can present the live take even while the answer owns the Notch wing.
+    /// Keep processing labels and provider attribution identical in both layouts.
+    struct DropFace {
+        let wing: Wing
+        var label = ""
+        var provider: TranscriptionProviderBrand?
+    }
+
+    private(set) var dropFace = DropFace(wing: .hidden)
+
+    private func makeDropFace() -> DropFace {
+        switch dropPhase {
+        case .transcribing where dropModelPreparing:
+            return DropFace(wing: .acting, label: Self.preparingLocalModelLabel)
+        case .recording, .transcribing:
+            return DropFace(wing: .recording(transcript: dropTranscript), provider: dropProviderBrand())
+        case .verifying:
+            return DropFace(wing: .acting, label: AgentActivityCategorizer.label(toolLabel: nil, status: .thinking),
+                            provider: dropCleanupBrand())
+        case .finishing:
+            return DropFace(wing: .acting, label: Self.finishingLabel)
+        case .deliveryFailed:
+            return DropFace(wing: .deliveryFailed(message: dropDeliveryFailureMessage ?? Self.deliveryFailedMessage))
+        case .inserting, .idle:
+            return DropFace(wing: .hidden)
+        }
+    }
+
+    // The Edge light carries the passive shortcut. It must not also open
+    // the agent window or leave an invisible wing over the editor.
+    var edgeEditHint: EdgeEditHint? {
+        guard case let .editHint(shortcut, gesture) = wing else { return nil }
+        return EdgeEditHint(shortcut: shortcut, gesture: gesture)
+    }
+
+    func showsAgentSurface(edge: Bool) -> Bool {
+        // Keep the flow's own priority even during an invisible delivery.
+        // Only the passive Edge legend is exempt from that priority.
+        if edge, case .editHint = wing { return answerPanelVisible }
+        return isActive
+    }
+
+    /// The retry buttons must stay hittable even with an answer on screen.
+    func visibleWing(edge: Bool) -> Wing {
+        if edge, case .editHint = wing { return .hidden }
+        if edge && answerPanelVisible && dropPhase == .deliveryFailed { return dropFace.wing }
+        return wing
+    }
+
+    /// Both decisions and action completion use the result slot once work
+    /// stops. A pending question or an ordinary answer still needs controls.
+    var showsPassiveResult: Bool {
+        guard phase == .idle, dropPhase == .idle else { return false }
+        switch wing {
+        case .actionCompleted: return true
+        case .answerControls: return responseStore.approvalFeedback != nil
+        default: return false
+        }
+    }
+
+    func visibleWingWidth(edge: Bool) -> CGFloat {
+        if showsPassiveResult { return IslandFrameLayout.agentWingInCapsuleWidth }
+        switch visibleWing(edge: edge) {
+        case .hidden: return 0
+        case .deliveryFailed(let message): return IslandDeliveryFailureView.faceWidth(message: message)
+        default: return wingFaceWidth
+        }
+    }
 
     private var cancellables: Set<AnyCancellable> = []
 
@@ -296,9 +368,8 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Live drop (hold-Space) phase changed. Drives the wing through the same
     /// recording→thinking arc as the agent: the listening frame while
     /// `.recording`/`.transcribing` (the latter brackets recording — session
-    /// setup + the brief stop moment), then a "thinking…" slot through the
-    /// LLM post-process (BYOK) + paste (`.verifying`/
-    /// `.inserting`). Cleared on `.idle`. Wired in production from
+    /// setup + the brief stop moment), then "thinking…" during Smart cleanup.
+    /// The wing closes when insertion starts. Wired in production from
     /// `AppState.$phase`; exposed for direct driving in tests.
     func dropPhaseChanged(_ newPhase: AppPhase, failureMessage: String? = nil) {
         dropPhase = newPhase
@@ -307,6 +378,7 @@ final class IslandAgentFlowStore: ObservableObject {
         if newPhase == .idle {
             dropTranscript = ""
         }
+        dropFace = makeDropFace()
         recompute()
     }
 
@@ -316,6 +388,7 @@ final class IslandAgentFlowStore: ObservableObject {
     func dropLocalModelPreparing() {
         guard dropPhase == .transcribing else { return }
         dropModelPreparing = true
+        dropFace = makeDropFace()
         recompute()
     }
 
@@ -336,6 +409,7 @@ final class IslandAgentFlowStore: ObservableObject {
         // `.idle` clears the displayed text for the next turn.
         guard text.contains(where: { !$0.isWhitespace }) else { return }
         dropTranscript = text
+        dropFace = makeDropFace()
         recompute()
     }
 
@@ -454,44 +528,11 @@ final class IslandAgentFlowStore: ObservableObject {
             recordingProviderBrand = nil
             wing = .acting
         case .idle:
-            // Agent idle → the drop flow may own the wing. Live words while
-            // dictating (`.recording`/`.transcribing`), then a "thinking…"
-            // slot through the LLM post-process + paste. Only `.verifying`
-            // represents an LLM request; `.inserting` must never advertise a
-            // cleanup provider, including in Fast. Mapping `.transcribing` to the listening frame (not the
-            // slot) keeps the pre-roll setup + early partials as "listening…",
-            // never a premature "thinking…".
             switch dropPhase {
-            case .transcribing where dropModelPreparing:
-                recordingProviderBrand = nil
-                activityLabel = Self.preparingLocalModelLabel
-                wing = .acting
-            case .recording, .transcribing:
-                recordingProviderBrand = dropProviderBrand()
-                wing = .recording(transcript: dropTranscript)
-            case .verifying:
-                recordingProviderBrand = dropCleanupBrand()
-                activityLabel = AgentActivityCategorizer.label(toolLabel: nil, status: .thinking)
-                wing = .acting
-            case .inserting:
-                recordingProviderBrand = nil
-                activityLabel = "pasting…"
-                wing = .acting
-            case .finishing:
-                // Degraded resilient-Drop recovery: the live stream broke but the
-                // audio was retained and is being batch-transcribed. Reuse the
-                // calm "thinking" slot — a working state, NOT an error — with a
-                // distinct label so it reads as "finishing the dictation".
-                recordingProviderBrand = nil
-                activityLabel = Self.finishingLabel
-                wing = .acting
-            case .deliveryFailed:
-                // Total offline: batch recovery also failed. Surface a persistent,
-                // non-alarming failure with a manual Retry; the audio is retained
-                // (`AppDelegate.pendingRetryPCM`) until the user retries, closes
-                // the error, or starts a new turn.
-                recordingProviderBrand = nil
-                wing = .deliveryFailed(message: dropDeliveryFailureMessage ?? Self.deliveryFailedMessage)
+            case .recording, .transcribing, .finishing, .verifying, .inserting, .deliveryFailed:
+                recordingProviderBrand = dropFace.provider
+                if dropFace.wing == .acting || dropPhase == .inserting { activityLabel = dropFace.label }
+                wing = dropFace.wing
             case .idle:
                 recordingProviderBrand = nil
                 activeSourceIsGoogle = false

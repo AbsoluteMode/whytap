@@ -8,7 +8,6 @@ struct SettingsWindowView: View {
     @ObservedObject var permissionsViewModel: PermissionsSettingsViewModel
     @ObservedObject var apiAndModelsViewModel: APIAndModelsViewModel
     @ObservedObject var selection: SettingsWindowSelection
-    @ObservedObject var agentModeViewModel: AgentModeViewModel
     let toolboxDeps: ToolboxDeps
     let agentEnabled: () -> Bool
     let onAgentToggle: (Bool) -> Void
@@ -40,7 +39,6 @@ struct SettingsWindowView: View {
         permissionsViewModel: PermissionsSettingsViewModel,
         apiAndModelsViewModel: APIAndModelsViewModel,
         selection: SettingsWindowSelection,
-        agentModeViewModel: AgentModeViewModel,
         toolboxDeps: ToolboxDeps = ToolboxDeps(),
         agentEnabled: @escaping () -> Bool = { false },
         onAgentToggle: @escaping (Bool) -> Void = { _ in },
@@ -57,7 +55,6 @@ struct SettingsWindowView: View {
         self.permissionsViewModel = permissionsViewModel
         self.apiAndModelsViewModel = apiAndModelsViewModel
         self.selection = selection
-        self.agentModeViewModel = agentModeViewModel
         self.toolboxDeps = toolboxDeps
         self.agentEnabled = agentEnabled
         self.onAgentToggle = onAgentToggle
@@ -86,6 +83,7 @@ struct SettingsWindowView: View {
             setTargetLanguage: toolboxDeps.setTargetLanguage,
             volumeDuck: otherVolumeDuckConfig,
             openHoverPanel: toolboxDeps.openHoverPanel,
+            openTranslation: { [toolboxDeps] mode in toolboxDeps.translationController()?.show(mode) },
             agentOn: { AgentOtherSection.isOn(enabled: agentEnabled(),
                                               activeProvider: AgentProviderStore.shared.activeProvider) },
             meetingsOn: otherMeetingsEnabled,
@@ -244,7 +242,7 @@ struct SettingsWindowView: View {
     @ViewBuilder
     private var detailPane: some View {
         switch selection.selectedTab {
-        case .features:
+        case .features, .agentMode, .notifications, .toolbox:
             SettingsFeaturesView(
                 selection: selection,
                 models: apiAndModelsViewModel,
@@ -273,15 +271,6 @@ struct SettingsWindowView: View {
                 privacyPreferences: privacyPreferences,
                 screenshotProtectionChanged: screenshotProtectionChanged,
                 open: { selection.select($0) }
-            )
-        case .agentMode, .notifications:
-            // Never selected: `select` opens the Agent's or Notify's screen in Features.
-            EmptyView()
-        case .toolbox:
-            ToolboxSettingsView(
-                hoverStore: HoverLayoutStore.shared,
-                selection: selection,
-                deps: toolboxDeps
             )
         case .integrations:
             SettingsIntegrationsView(codingTools: codingTools ?? .shared)
@@ -372,9 +361,9 @@ final class SettingsWindowSelection: ObservableObject {
     @Published var selectedTab: SettingsWindowTab
     @Published var notesController: MeetingsContentController?
     @Published private var notesAtOverview = true
-    /// The feature row Keys & models scrolls to and highlights; the tab clears it once shown.
+    /// The requested model row. Its screen clears the request after scrolling.
     @Published var focusedFeature: AIFeature?
-    /// The tool Toolbox selects on appear (a `whytap://tool/` link); Toolbox clears it.
+    /// The tool to reveal in Hover when a link has no separate feature screen.
     @Published var focusedTool: HoverTool?
     /// The feature whose own screen Features shows; nil is the list.
     @Published var shownFeature: AppFeature?
@@ -401,6 +390,7 @@ final class SettingsWindowSelection: ObservableObject {
     }
 
     func select(_ tab: SettingsWindowTab) {
+        if focusedFeature == .agent { focusedFeature = nil }
         let resolvedTab = tab.resolved
         let availableTab = resolvedTab.isAvailable ? resolvedTab : SettingsWindowTab.defaultAvailable
         if availableTab == .notes {
@@ -410,9 +400,8 @@ final class SettingsWindowSelection: ObservableObject {
         } else {
             previousNonNotesTab = availableTab
         }
-        // The sidebar's Features row is "Features home": back to the list.
-        // A link to the old Agents or Notifications tab opens the Agent's or
-        // Notify's own screen.
+        // The sidebar opens the list. A former tab opens its own feature.
+        focusedTool = nil
         if availableTab == .features { shownFeature = tab.featureScreen }
         selectedTab = availableTab
     }
@@ -433,14 +422,13 @@ final class SettingsWindowSelection: ObservableObject {
     }
 
     /// Where a tab outside the sidebar leads back to: the screen it was
-    /// opened from (Meeting Notes for the notes, Hover for Toolbox) or General.
+    /// opened from (Meeting Notes for the notes) or General.
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     var backLink: (title: String, tab: SettingsWindowTab, feature: AppFeature?)? {
         switch selectedTab {
         case .notes: return notesAtOverview ? ("Meeting Notes", .features, .meetings) : nil
-        case .toolbox: return ("Hover", .features, .hover)
         case .integrations, .backup: return ("General", .other, nil)
-        case .features, .apiAndModels, .hotkeys, .permissions, .other, .agentMode, .notifications: return nil
+        case .features, .apiAndModels, .hotkeys, .permissions, .other, .agentMode, .notifications, .toolbox: return nil
         }
     }
 
@@ -449,9 +437,9 @@ final class SettingsWindowSelection: ObservableObject {
         if let feature = back.feature { open(feature) } else { select(back.tab) }
     }
 
-    /// Opens Keys & models on one feature's row.
+    /// Agent owns its text model. The speech and shared text choices stay in Keys & models.
     func focus(_ feature: AIFeature) {
-        select(.apiAndModels)
+        select(feature == .agent ? .agentMode : .apiAndModels)
         focusedFeature = feature
     }
 
@@ -463,10 +451,15 @@ final class SettingsWindowSelection: ObservableObject {
         select(.apiAndModels)
     }
 
-    /// Opens Toolbox on one tool's pane without running its action.
+    /// A link shows a tool's settings and never invokes its action.
     func focus(_ tool: HoverTool) {
-        select(.toolbox)
-        focusedTool = tool
+        select(.features)
+        if let feature = HoverFeatureView.feature(for: tool) {
+            shownFeature = feature
+        } else {
+            shownFeature = .hover
+            focusedTool = tool
+        }
     }
 
     func leaveNotes() {
@@ -515,32 +508,15 @@ enum SettingsSidebarStyle {
     }
 }
 
-/// The "‹ General" line above a tab that is not in the sidebar, drawn like
-/// the "‹ Features" link of a feature screen.
+/// A tab outside the sidebar has its own parent in Settings.
 struct SettingsBackBar: View {
     let title: String
     let action: () -> Void
-    @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: action) {
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
-                    Text(title).font(.system(size: 12.5, weight: .medium))
-                }
-                .foregroundStyle(MacSettingsTheme.accent)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(MacButtonInteractionStyle(highlight: MacSettingsTheme.accent, focused: focused))
-            .focused($focused)
-            .accessibilityLabel("Back to \(title)")
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 2)
+        SettingsBackButton(title: title, action: action)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, SettingsBackButton.leadingInset)
+            .padding(.top, SettingsBackButton.topInset)
     }
 }

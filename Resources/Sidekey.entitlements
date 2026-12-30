@@ -4,9 +4,7 @@
 <dict>
     <key>com.apple.security.device.audio-input</key>
     <true/>
-    <!-- Lets the hardened runtime load the bundled (non-team-matched)
-         MediaRemoteAdapter.framework that the perl driver dlopens for the
-         prompt-free Now Playing source. Notarization-allowed. -->
+    <!-- Ad-hoc community builds also load the embedded Sparkle framework. -->
     <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
     <!-- Hardened runtime resource access for EventKit (Apple Calendar in

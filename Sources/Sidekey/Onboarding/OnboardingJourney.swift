@@ -63,7 +63,7 @@ enum OnboardingStep: String, CaseIterable, Equatable {
         case .inputMonitoring: return "Keyboard access"
         case .screenRecording: return "Screen"
         case .tryDrop: return "Try Drop"
-        case .toolbox: return "Toolbox"
+        case .toolbox: return "Tools"
         case .thanks: return "Finish"
         }
     }

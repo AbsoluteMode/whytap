@@ -149,9 +149,9 @@ private struct MarkdownTableDisclosureStyle: ButtonStyle {
         let pressed = nativePressed || configuration.isPressed
         configuration.label
             .background(shape.fill(Color.primary.opacity(
-                isEnabled ? (pressed ? 0.20 : hovered ? 0.13 : 0.06) : 0.03
+                isEnabled ? (pressed ? 0.24 : hovered ? 0.13 : focused ? 0.19 : 0.06) : 0.03
             )))
-            .overlay(shape.strokeBorder(focused && isEnabled ? Color.primary : .clear, lineWidth: 1))
+            .focusEffectDisabled()
             .opacity(isEnabled ? 1 : 0.5)
             .contentShape(shape)
             .onHover { hovered = $0 }

@@ -59,7 +59,23 @@ enum BYOKStreamErrorCode {
     static let providerRefused = "provider_refused"
 }
 
+/// A recoverable prefix is useful for dictation. Live must also know the
+/// provider reached the end of the audio before the text can run a command.
+/// State is local to one stream. Writes and replies use different queues.
+/// WHY: .project-docs/decisions/2026-12-26-agent-live.md
+final class BYOKCommandInput: @unchecked Sendable {
+    private enum State { case sending, ending, confirmed, incomplete }
+    private let lock = NSLock()
+    private var state = State.sending
+
+    func endRequested() { lock.withLock { if state == .sending { state = .ending } } }
+    func acknowledged() { lock.withLock { if state == .ending { state = .confirmed } } }
+    func lostAudio() { lock.withLock { state = .incomplete } }
+    var confirmed: Bool { lock.withLock { state == .confirmed } }
+}
+
 protocol BYOKUpstreamSession: AnyObject {
+    var commandInputConfirmed: Bool { get }
     var events: AsyncStream<BYOKStreamEvent> { get }
 
     /// Composition semantics for this upstream's `.final`/`.partial` texts.
@@ -89,6 +105,8 @@ struct BYOKUsageSnapshot: Sendable {
 }
 
 extension BYOKUpstreamSession {
+    /// New adapters must supply their own end-of-input evidence for Live.
+    var commandInputConfirmed: Bool { false }
     func usageSnapshot() async -> BYOKUsageSnapshot? { nil }
     var emitsPartialAfterFrameFinals: Bool { false }
     var partialsSpanSegment: Bool { false }

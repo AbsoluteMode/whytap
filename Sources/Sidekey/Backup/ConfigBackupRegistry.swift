@@ -8,7 +8,7 @@ enum ConfigBackupSection: String, Codable, CaseIterable, Identifiable {
         case .models: return "Keys & models · languages"
         case .hotkeys: return "Hotkeys"
         case .vocabulary: return "Vocabulary & replacements"
-        case .toolbox: return "Toolbox layout"
+        case .toolbox: return "Island tool layout"
         case .other: return "Display & features"
         case .agents: return "Agent preferences"
         case .credentials: return "Provider keys"
@@ -50,7 +50,9 @@ enum ConfigBackupRegistry {
         add(.hotkeys, .bool, ["sidekey.preferences.brightnessKeys"])
         // Switch and the words it leaves as typed.
         // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
-        add(.hotkeys, .bool, ["sidekey.preferences.layoutSwitch"])
+        add(.hotkeys, .bool, ["sidekey.preferences.layoutSwitch", "sidekey.preferences.layoutSwitchAutomatic",
+                              "sidekey.preferences.layoutSwitchTypos",
+                              "sidekey.preferences.layoutSwitchPunctuation"])
         add(.hotkeys, .data, ["sidekey.preferences.layoutSwitchFlipShortcut"])
         add(.hotkeys, .string, ["sidekey.preferences.layoutSwitchLanguage"])
         add(.vocabulary, .strings, ["sidekey.preferences.layoutSwitchExceptions", "sidekey.preferences.layoutSwitchAlways"])
@@ -59,7 +61,7 @@ enum ConfigBackupRegistry {
             "agentCloseCombo", "agentCloseShortcut", "usefulLinksInsertCombo", "usefulLinksInsertShortcut",
             "usefulLinksOpenCombo", "usefulLinksOpenShortcut", "usefulLinksNextCombo", "usefulLinksNextShortcut",
             "usefulLinksPreviousCombo", "usefulLinksPreviousShortcut", "hoverSlot1Shortcut", "hoverSlot2Shortcut",
-            "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut",
+            "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut", "openEdgeShortcut",
             "googleSearchTextShortcut", "googleSearchVoiceShortcut", "googleSearchVoiceGesture"].map { "hotkeys." + $0 })
         // The shelved Drop learning's Replace rules stay readable so older
         // archives and settings history restore; nothing applies them.
@@ -70,12 +72,13 @@ enum ConfigBackupRegistry {
         add(.other, .bool, ["sidekey.privacy.screenshotProtectionEnabled", "sidekey.preferences.hideHelpers",
             "sidekey.preferences.hideIslandHoverWidgets", "sidekey.preferences.agentEnabled", "sidekey.preferences.meetingsEnabled",
             "sidekey.preferences.googleEnabled", "com.sidekey.meetings.enabled", "com.sidekey.volumeduck.enabled",
-            "com.sidekey.nowplaying.enabled", "com.sidekey.island.idleHideEnabled", "notifications.meetingReady.enabled",
+            "com.sidekey.island.idleHideEnabled", "notifications.meetingReady.enabled",
             "com.sidekey.drop.autoStop.enabled", DropEditPreferences.enabledDefaultsKey])
         add(.other, .string, ["sidekey.dynamicIsland.preferredDisplayUUID"])
         add(.other, .calendarAccounts, [CalendarAccountSettings.accountsKey])
         add(.other, .strings, [CalendarAccountSettings.hiddenFeedsKey])
         add(.other, .bool, [CalendarAccountSettings.appleEnabledKey])
+        add(.other, .bool, [TaskStatusNotifications.enabledKey])
         add(.other, .propertyList, ["notifications.sourceSounds"])
         add(.agents, .string, ["agent.native.webSearch", "agent.opencode.model", "agent.claude.model", "agent.claude.effort", "agent.codex.model", "agent.codex.effort", "agent.codex.serviceTier", AgentProviderStore.key])
         // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
@@ -228,9 +231,16 @@ enum ConfigBackupRegistry {
         return values
     }
 
+    /// Accept the retired player flag in older archives. It is intentionally
+    /// absent from entries, so capture, restore and live sync all ignore it.
+    static func archiveEntry(for key: String) -> Entry? {
+        if key == "com.sidekey.nowplaying.enabled" { return Entry(section: .other, kind: .bool) }
+        return entries[key]
+    }
+
     static func validate(_ values: [String: ConfigBackupValue], credentials: [String: String]? = nil) throws {
         for (key, value) in values {
-            guard let entry = entries[key] else { throw ConfigBackupError.invalidArchive }
+            guard let entry = archiveEntry(for: key) else { throw ConfigBackupError.invalidArchive }
             switch (entry.kind, value) {
             case (.string, .string(let value)):
                 guard value.utf8.count <= 8192, !value.contains("\0") else { throw ConfigBackupError.invalidArchive }

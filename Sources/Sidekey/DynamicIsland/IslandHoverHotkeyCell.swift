@@ -20,7 +20,7 @@ struct IslandHoverHotkeyCell: View {
 
     var body: some View {
         Group {
-            if editor.surface == .moreTools {
+            if editor.surface == .moreTools || editor.surface == .edgeShortcuts {
                 compactCell
             } else {
                 pinnedCell
@@ -66,8 +66,7 @@ struct IslandHoverHotkeyCell: View {
         .background {
             let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
             shape.fill(.black.opacity(0.52))
-                .overlay(shape.fill(accent.opacity(0.12)))
-                .overlay(shape.strokeBorder(accent.opacity(0.85), lineWidth: 1.25))
+                .overlay(shape.fill(accent.opacity(0.18)))
         }
         .islandHoverHitRegion(bridge: bridge, surface: .hotkeyEditor)
     }
@@ -75,7 +74,7 @@ struct IslandHoverHotkeyCell: View {
     /// Keep a normal chord in a single 30 pt chip. For long chords the
     /// recorder covers one disabled neighbour, without moving any grid cell.
     private var compactCell: some View {
-        let expanded = editor.keys.count > 2
+        let expanded = editor.surface == .moreTools && editor.keys.count > 2
         let actualWidth = expanded ? width * 2 + IslandHoverControlsLayout.columnSpacing : width
         return HStack(spacing: 4) {
             Group {
@@ -103,8 +102,7 @@ struct IslandHoverHotkeyCell: View {
         .frame(width: actualWidth, height: IslandHoverMoreToolsLayout.rowHeight)
         .background {
             Capsule().fill(Color(white: 0.13))
-                .overlay(Capsule().fill(accent.opacity(0.13)))
-                .overlay(Capsule().strokeBorder(accent.opacity(0.9), lineWidth: 1.25))
+                .overlay(Capsule().fill(accent.opacity(0.18)))
         }
         .clipShape(Capsule())
         .islandHoverHitRegion(bridge: bridge, surface: .hotkeyEditor)
@@ -114,7 +112,7 @@ struct IslandHoverHotkeyCell: View {
 
     private func button(_ action: IslandHoverHotkeyEditor.Action) -> some View {
         let save = action == .confirm
-        let compact = editor.surface == .moreTools
+        let compact = editor.surface == .moreTools || editor.surface == .edgeShortcuts
         let size: CGFloat = compact ? 21 : 26
         let label = save ? "Save hotkey for \(editor.title)" : "Cancel"
         return Button { editor.perform(action) } label: {
@@ -145,13 +143,9 @@ struct IslandHoverHotkeyCell: View {
                 .background {
                     Circle().fill(tint.opacity(save ? 1 : 0.18))
                         .overlay(Circle().fill(enabled && pressed ? .black.opacity(0.28)
-                                              : enabled && hovering ? .white.opacity(0.35) : .clear))
+                                              : enabled && hovering ? .white.opacity(0.35)
+                                              : enabled && focused ? .white.opacity(0.55) : .clear))
                         .overlay(Circle().strokeBorder(.white.opacity(save ? 0.25 : 0.6), lineWidth: 0.75))
-                }
-                .overlay {
-                    if enabled && focused {
-                        Circle().strokeBorder(.white, lineWidth: 1.5).padding(-3)
-                    }
                 }
                 .opacity(enabled ? 1 : 0.36)
                 .onHover { hovering = $0 }
@@ -174,7 +168,7 @@ struct IslandHoverHotkeyHint: View {
         "Home": "arrow.up.left", "End": "arrow.down.right", "Tab": "arrow.right.to.line"
     ]
 
-    private var caps: [KeycapContent] {
+    static func compactKeys(_ contents: [KeycapContent]) -> [KeycapContent] {
         contents.map { key in
             guard case .text(let name) = key else { return key }
             guard let symbol = Self.symbols[name] else { return key }
@@ -187,6 +181,7 @@ struct IslandHoverHotkeyHint: View {
     }
 
     var body: some View {
+        let caps = Self.compactKeys(contents)
         let natural = Self.naturalWidth(contents)
         let scale = min(saved ? Self.savedScale : 1, width / max(1, natural))
         HotkeyHintView(contents: caps, style: .keycaps, size: .compact)

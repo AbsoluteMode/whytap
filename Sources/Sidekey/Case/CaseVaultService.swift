@@ -79,13 +79,14 @@ final class CaseVaultService: ObservableObject {
             guard let existing = try keyProvider.readExistingKey() else { throw CaseVaultServiceError.missingKey }
             vaultKey = existing
         }
-        let loaded: CaseVaultPayload
+        var loaded: CaseVaultPayload
         do {
             loaded = try store.load(using: vaultKey)
         } catch CaseVaultStoreError.missingFile where createIfMissing {
             loaded = CaseVaultPayload(projects: [CaseProject.general(now: now())])
             try store.save(loaded, using: vaultKey)
         }
+        Self.pruneKeyGrants(in: &loaded)
         key = vaultKey
         payload = loaded
         return loaded
@@ -94,12 +95,14 @@ final class CaseVaultService: ObservableObject {
     /// Applies `change` to a copy, validates, saves, then publishes. If the
     /// change or validation throws, neither disk nor `payload` is touched.
     func mutate(_ change: (inout CaseVaultPayload) throws -> Void) throws {
-        var working = try loadIfNeeded()
+        let current = try loadIfNeeded()
+        var working = current
         guard let key else {
             throw CaseVaultServiceError.invalidPayload
         }
         try change(&working)
         try Self.validate(working)
+        Self.pruneKeyGrants(in: &working, previous: current.apps)
         try store.save(working, using: key)
         payload = working
     }
@@ -159,6 +162,36 @@ final class CaseVaultService: ObservableObject {
         historyCheck.vaultReset()
         payload = nil
         key = nil
+    }
+
+    /// Every vault writer goes through this check, including a single-key
+    /// move, a bulk project removal and updates to an agent's project scope.
+    /// A separately approved key outside that scope survives unrelated edits.
+    private static func pruneKeyGrants(in payload: inout CaseVaultPayload,
+                                       previous: [CaseAppRegistration]? = nil) {
+        guard payload.apps.contains(where: { $0.allowlistedKeys != nil }) else { return }
+        let projects = Dictionary(grouping: payload.projects, by: \.id)
+        let keys = Dictionary(grouping: payload.secrets, by: \.id)
+        let prior = previous ?? payload.apps
+        for index in payload.apps.indices {
+            let app = payload.apps[index]
+            guard let grants = app.allowlistedKeys else { continue }
+            let matches = prior.filter { $0.id == app.id }
+            guard matches.count == 1, let original = matches.first,
+                  original.identity == app.identity, original.createdAt == app.createdAt,
+                  payload.apps.filter({ $0.id == app.id || $0.identity == app.identity }).count == 1
+            else {
+                payload.apps[index].allowlistedKeys = nil
+                continue
+            }
+            let retained = grants.filter { grant in
+                guard projects[grant.projectID]?.count == 1,
+                      let matching = keys[grant.secretID], matching.count == 1,
+                      matching[0].projectID == grant.projectID else { return false }
+                return !original.allows(projectID: grant.projectID) || app.allows(projectID: grant.projectID)
+            }
+            payload.apps[index].allowlistedKeys = retained.isEmpty ? nil : retained
+        }
     }
 
     private static func validate(_ payload: CaseVaultPayload) throws {

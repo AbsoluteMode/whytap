@@ -40,16 +40,17 @@ struct DropOutputPolicy {
 
     /// Provider bodies and URLs can include dictated content or credentials.
     /// Only fixed copy and the numeric HTTP status reach the island or log.
-    static func failureMessage(for error: Error) -> String {
+    static func failureMessage(for error: Error, feature: AIFeature = .dropSmartCleanup) -> String {
+        let name = feature == .dropEdit ? "Edit" : "Smart"
         switch error as? OpenRouterLLMError {
         case .notConfigured, .missingKey, .missingBaseURL, .invalidBaseURL, .missingModel:
-            return "Set up Smart in Keys & models"
+            return "Set up \(name) in Keys & models"
         case .unexpectedStatus(let status, _):
-            return "Smart failed (\(status))"
+            return "\(name) failed (\(status))"
         case .emptyContent:
-            return "Smart returned no text"
+            return "\(name) returned no text"
         default:
-            return "Smart unavailable"
+            return "\(name) unavailable"
         }
     }
 
@@ -74,18 +75,26 @@ struct DropPasteRetry {
     let rawTranscript: String
     let formatting: SmartFormattingProfile
     /// The app the refused take was bound to; Retry pastes only there.
-    let target: AutoPasteEngine.RememberedTarget?
+    private(set) var target: AutoPasteEngine.RememberedTarget?
+    private(set) var needsInputField = false
+
+    mutating func bind(to recipient: AutoPasteEngine.RememberedTarget) {
+        guard needsInputField else { return }
+        target = recipient
+        needsInputField = false
+    }
+
     /// A later partial Retry must not create another history row.
-    private var historySaved = false
+    private(set) var historyID: Int64?
 
     @discardableResult
     mutating func recordHistoryIfNeeded(using recorder: DropHistoryRecorder?, targetApp: String?) -> Bool {
-        if !historySaved {
-            historySaved = recorder?.record(
+        if historyID == nil {
+            historyID = recorder?.recordID(
                 rawTranscript: rawTranscript, formattedText: text, targetApp: targetApp
-            ) == true
+            )
         }
-        return historySaved
+        return historyID != nil
     }
 
     /// The kept take after `engine` refused its paste in a retryable way,
@@ -99,7 +108,8 @@ struct DropPasteRetry {
     ) -> (retry: DropPasteRetry, refusal: AutoPasteEngine.PasteRefusal)? {
         guard !outcome.pasted, !outcome.partialUnicode, let refusal = outcome.refusal else { return nil }
         let retry = DropPasteRetry(
-            text: text, rawTranscript: rawTranscript, formatting: formatting, target: outcome.target
+            text: text, rawTranscript: rawTranscript, formatting: formatting, target: outcome.target,
+            needsInputField: refusal == .noInputField
         )
         return (retry, refusal)
     }
@@ -119,7 +129,10 @@ struct DropPasteRetry {
     /// The short reason shown next to Retry.
     static func message(for refusal: AutoPasteEngine.PasteRefusal) -> String {
         switch refusal {
+        case .noInputField: return "Focus the text field, then retry"
         case .targetNotInFront: return "Couldn't paste — app not in front"
+        case .whytapHasFocus: return "Whytap has focus"
+        case .fieldChanged: return "Refocus the field"
         case .remoteClipboard: return "Clipboard from another device — retry later"
         case .clipboardChanged: return "Couldn't paste — clipboard changed"
         }

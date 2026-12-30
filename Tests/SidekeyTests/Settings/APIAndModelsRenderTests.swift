@@ -7,6 +7,24 @@ import XCTest
 /// `EXODIA_APIMODELS_RENDER_DIR` is set. Every network path is a stub.
 @MainActor
 final class APIAndModelsRenderTests: XCTestCase {
+    func test_render_llm_costs_by_speed() async throws {
+        guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
+            throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
+        }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let context = AIUsageContext(feature: .dropSmartCleanup, account: .openAI, model: "gpt-6.2-sol")
+        let events = ["default", "priority"].map { tier in
+            AIUsageEvent.textCompletion(context: context, endpoint: .openAI(apiKey: nil),
+                response: ["service_tier": tier, "usage": ["prompt_tokens": 1_000, "completion_tokens": 100]])
+        }
+        for dark in [false, true] {
+            try await render(AIUsageModelsPopover(row: .init(title: "Drop Smart", events: events)),
+                             size: NSSize(width: 390, height: 236), dark: dark,
+                             to: directory.appendingPathComponent("cost-speed-\(dark ? "dark" : "light").png"))
+        }
+    }
+
     func test_render_cost_price_clarity() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
@@ -38,97 +56,102 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
     }
 
-    private struct NativeHarnessCard: View {
-        let models: APIAndModelsViewModel
-        let harness: HarnessSettingsModel
-        @FocusState private var focused: String?
-
-        var body: some View {
-            HarnessModelsCard(model: harness, expanded: .constant(true), focused: $focused,
-                              models: models, onAddKey: {}, agentEnabled: { true })
-                .padding(12)
-        }
-    }
-
-    /// The Harness card before selection and for each connected harness.
-    func test_render_harness_row() async throws {
+    /// The same Agent choice is editable under Advanced and Features.
+    func test_render_agent_row() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
         }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for state in ["choose-closed", "choose-open", "claude", "codex", "native"] {
+        for state in ["choose", "native", "server", "pinned"] {
             let suite = UUID().uuidString
             let defaults = UserDefaults(suiteName: suite)!
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(suite).json")
-            try Data("{}".utf8).write(to: file)
+            let textModel = CatalogModel(id: "claude-sonnet-5-5", uses: [.chat, .chatWithTools], supportsTools: true)
+            let routerModel = CatalogModel(id: "vendor/agent", uses: [.chat, .chatWithTools], supportsTools: true,
+                reasoning: .init(mandatory: true, supportedEfforts: ["low", "high"]))
+            try JSONEncoder().encode([
+                ProviderAccount.anthropic.storageID: CatalogSnapshot(models: [textModel], fetchedAt: Date()),
+                ProviderAccount.openRouter.storageID: CatalogSnapshot(models: [routerModel], fetchedAt: Date())
+            ]).write(to: file)
             defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: file) }
-            if state.hasPrefix("choose") { defaults.set("opencode", forKey: AgentProviderStore.legacyKey) }
+            if state == "choose" { defaults.set("opencode", forKey: AgentProviderStore.legacyKey) }
             let routing = AIRoutingStore(defaults: defaults)
             let box = InMemoryTokenStore.Box()
             let keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
             for account in [ProviderAccount.elevenLabs, .anthropic, .soniox] {
                 try keys.save("synthetic-key", account: XCTUnwrap(account.keychainAccount(in: routing)))
             }
-            routing.setRoute(FeatureRoute(account: .elevenLabs, model: ModelRegistry.elevenLabsRealtimeModel), for: .dropFast)
+            for feature in SharedModelKind.speech.features {
+                let speech = feature == .meetings ? "scribe_v3" : ModelRegistry.elevenLabsRealtimeModel
+                routing.setRoute(.init(account: .elevenLabs, model: speech), for: feature)
+            }
             let stub = NoNetwork(list: [])
             let catalogs = ModelCatalogStore(fileURL: file, fetcher: stub)
             let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routing,
                                               catalogs: catalogs, whytapMCPCommand: { nil })
             let store = AgentProviderStore(defaults: defaults)
-            let harness = HarnessSettingsModel(
-                store: store, settings: settings,
-                probe: { _ in .connected(sessionID: nil) },
-                refreshClaude: { settings in
-                    settings.updateClaudeCatalog(ClaudeModelCatalog(models: [
-                        ClaudeModelOption(value: "default", displayName: "Default (recommended)",
-                                          supportedEffortLevels: ["low", "medium", "high", "xhigh"]),
-                        ClaudeModelOption(value: "sonnet", displayName: "Sonnet 5.5",
-                                          supportedEffortLevels: ["low", "medium", "high"]),
-                    ], cliVersion: "2.1.325"))
-                },
-                refreshCodex: { settings in
-                    settings.updateCodexCatalog([CodexModelOption(
-                        model: "gpt-6.2", displayName: "GPT-6.2",
-                        supportedReasoningEfforts: [.init(reasoningEffort: "low"), .init(reasoningEffort: "medium"),
-                                                    .init(reasoningEffort: "high")],
-                        defaultReasoningEffort: "medium",
-                        serviceTiers: [.init(id: "priority", name: "Fast", description: "Faster replies, uses more of your plan")],
-                        isDefault: true)])
-                })
-            switch state {
-            case "native":
+            let agent = AgentModelSettings(store: store, settings: settings, probe: { .connected(sessionID: nil) })
+            if state == "native" {
                 try keys.save("synthetic-key", account: ProviderAccount.openAIKeychainAccount)
                 routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
-                await harness.choose(.native)
-            case "claude":
-                await harness.choose(.claude)
-                settings.claudeEffort = "high"
-            case "codex":
-                await harness.choose(.codex)
-                harness.setFastMode(true)
-            default: break
+                settings.nativeEffort = "high"
+                await agent.useModel()
+            } else if state == "pinned" {
+                try keys.save("synthetic-key", account: OpenRouterLLMKeyStore.account)
+                routing.setRoute(.init(account: .openRouter, model: routerModel.id, provider: "vendor"), for: .agent)
+                await agent.useModel()
+                XCTAssertFalse(settings.nativePriorityAvailable)
+            } else if state == "server" {
+                let server = routing.addServer(name: "Local", baseURL: "http://localhost:1234/v1")
+                routing.addModel(.init(name: "my-chat-model", kind: .llm, checked: true), toServer: server.id)
+                routing.setRoute(.init(account: .server(server.id), model: "my-chat-model"), for: .agent)
+                await agent.useModel()
             }
             let vm = APIAndModelsViewModel(routing: routing, keys: keys, catalogs: catalogs,
                 checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults),
                 keyChecker: stub, probe: stub, endpoints: stub,
                 inputLanguage: { nil }, onDevice: OnDeviceSpeechReadiness(isReady: { false }),
-                agentSettings: settings, harness: harness,
+                agentSettings: settings, agentModel: agent,
                 subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
             XCTAssertNil(vm.groups.first { $0.title == "Search" }, "Search left Models")
-            let expanded = state == "choose-closed" ? nil : HarnessModelsCard.groupID
+            let previousAgent = routing.route(for: .agent)
+            let shared = await vm.selectShared(model: textModel.id, account: .anthropic, kind: .llm, replaceCustom: false)
+            XCTAssertTrue(shared)
+            XCTAssertEqual(routing.route(for: .agent), previousAgent)
+            let advanced = vm.advancedGroups
+            let voice = try XCTUnwrap(advanced.firstIndex { $0.covers(.agentVoice) })
+            let agentGroup = try XCTUnwrap(advanced.first { $0.covers(.agent) })
+            XCTAssertEqual(advanced[voice + 1].id, agentGroup.id)
+            XCTAssertEqual(agentGroup.title, "Agent LLM")
+            XCTAssertEqual(agentGroup.rows.map(\.feature), [.agent])
+            XCTAssertEqual(advanced[voice].rows.map(\.feature), [.agentVoice])
+            XCTAssertFalse(SharedModelKind.llm.features.contains(.agent))
+            let saved = routing.state
             for dark in [false, true] {
                 try await render(
-                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: expanded),
-                    size: NSSize(width: 720, height: 980), dark: dark,
-                    to: directory.appendingPathComponent("harness-\(state)-\(dark ? "dark" : "light").png"))
-                if state == "native" {
-                    let size = NSSize(width: 590, height: 300)
-                    let card = NativeHarnessCard(models: vm, harness: harness)
-                        .frame(width: size.width, height: size.height)
-                    try await render(card, size: size, dark: dark,
-                                     to: directory.appendingPathComponent("agent-ring-\(dark ? "dark" : "light").png"))
+                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil)),
+                    size: NSSize(width: 720, height: 460), dark: dark,
+                    to: directory.appendingPathComponent("agent-\(state)-\(dark ? "dark" : "light").png"))
+                try await render(
+                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: agentGroup.id),
+                    size: NSSize(width: dark ? 580 : 720, height: 1100), dark: dark,
+                    to: directory.appendingPathComponent("agent-advanced-\(state)-\(dark ? "dark" : "light").png"))
+                XCTAssertEqual(routing.state, saved)
+                XCTAssertEqual(agent.connected, state != "choose")
+                if state == "server" {
+                    XCTAssertEqual(agent.menuLabel(for: try XCTUnwrap(vm.agentModelRow)), "my-chat-model")
+                    XCTAssertTrue(agent.statusLine.text.contains("localhost:1234"))
+                    let sections = vm.sections(for: .agent)
+                    XCTAssertTrue(sections.flatMap(\.options).contains { $0.model == "my-chat-model" })
+                    try await render(ModelPicker(sections: sections, missingProviderHint: nil,
+                        onSelect: { _, _ in }, onRefresh: {}, onAddKey: {}, onClose: {}),
+                        size: NSSize(width: 440, height: 400), dark: dark,
+                        to: directory.appendingPathComponent("agent-server-picker-\(dark ? "dark" : "light").png"))
                 }
+                try await render(AgentModelSection(model: agent, models: vm, onAddKey: {}).padding(12),
+                    size: NSSize(width: 590, height: 300), dark: dark,
+                    to: directory.appendingPathComponent("agent-feature-\(state)-\(dark ? "dark" : "light").png"))
             }
         }
     }
@@ -152,6 +175,7 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
         routing.setRoute(FeatureRoute(account: .soniox, model: "stt-rt-v5"), for: .dropSmart)
         routing.setRoute(FeatureRoute(account: .openRouter, model: "google/gemini-3.8-flash"), for: .dropSmartCleanup)
+        routing.setRoute(FeatureRoute(account: .openAI, model: "gpt-6.2-sol"), for: .dropEdit)
         routing.retireSmartDecisionIfNeeded()
         let stub = NoNetwork(list: [])
         let vm = APIAndModelsViewModel(routing: routing, keys: keys,
@@ -162,6 +186,9 @@ final class APIAndModelsRenderTests: XCTestCase {
         XCTAssertFalse(vm.rows.contains { $0.feature == .dropSmartDecision })
         for dark in [false, true] {
             for width in [600.0, 900.0] {
+                try await render(APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil),
+                    initiallyExpandedGroup: "Edit"), size: NSSize(width: width, height: 850), dark: dark,
+                    to: directory.appendingPathComponent("drop-edit-\(dark ? "dark" : "light")-\(Int(width)).png"))
                 try await render(APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil),
                     initiallyExpandedGroup: "Drop Smart"), size: NSSize(width: width, height: 850), dark: dark,
                     to: directory.appendingPathComponent("decision-smart-\(dark ? "dark" : "light")-\(Int(width)).png"))

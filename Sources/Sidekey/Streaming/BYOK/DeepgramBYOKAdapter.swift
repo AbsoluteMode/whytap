@@ -20,7 +20,7 @@ enum DeepgramRealtimeURL {
         items.append(URLQueryItem(name: "language", value: language))
         // WHY: .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
         for term in VocabularyBudget.terms(terms, for: .deepgram) { items.append(URLQueryItem(name: "keyterm", value: term)) }
-        comps.queryItems = items
+        comps.setProviderQuery(items)
         return comps.url!
     }
 }
@@ -61,6 +61,9 @@ struct DeepgramBYOKAdapter: BYOKTranscriptionAdapter {
 }
 
 final class DeepgramBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
+    private let commandInput = BYOKCommandInput()
+    var commandInputConfirmed: Bool { commandInput.confirmed }
+
     private let transport: StreamingTransporting
     private var continuation: AsyncStream<BYOKStreamEvent>.Continuation?
     private var receiveTask: Task<Void, Never>?
@@ -101,6 +104,9 @@ final class DeepgramBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
                     guard case .text(let s) = frame,
                           let obj = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any]
                     else { continue }
+                    // Deepgram returns a summary after the last result of
+                    // CloseStream. A dropped socket alone is ambiguous.
+                    if obj["type"] as? String == "Metadata" { self.commandInput.acknowledged() }
                     let alts = (obj["channel"] as? [String: Any])?["alternatives"] as? [[String: Any]]
                     let transcript = (alts?.first?["transcript"] as? String) ?? ""
                     if transcript.isEmpty { continue }
@@ -119,16 +125,19 @@ final class DeepgramBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
     private func emit(_ ev: BYOKStreamEvent) { continuation?.yield(ev) }
 
     func sendAudio(_ pcm: Data) async {
-        try? await transport.send(.data(pcm))  // native PCM16 16 kHz — raw binary
+        do { try await transport.send(.data(pcm)) }
+        catch { commandInput.lostAudio() }
     }
 
     func endInput() async {
+        commandInput.endRequested()
         // Log the event type only (no payload) on a failed end-of-stream send
         // so a half-open socket is diagnosable; the session's stop watchdog
         // bounds the resulting receive-side wait.
         do {
             try await transport.send(.text(#"{"type":"CloseStream"}"#))
         } catch {
+            commandInput.lostAudio()
             os_log("byok deepgram endInput send failed", log: Self.log, type: .error)
             self.emit(.error(BYOKStreamErrorCode.endOfStreamSendFailed))
             self.continuation?.finish()

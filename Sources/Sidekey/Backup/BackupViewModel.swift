@@ -1467,7 +1467,7 @@ final class BackupViewModel: ObservableObject {
             return false
         }
         guard !AppState.shared.plannerActive && !AppState.shared.todoActive else {
-            errorMessage = "Finish or clear your To-do draft and close To-do and Planner before restoring a backup."
+            errorMessage = "Finish or clear your task draft and close Tasks and Planner before restoring a backup."
             return false
         }
         return true
@@ -1475,7 +1475,7 @@ final class BackupViewModel: ObservableObject {
 
     static var isIdle: Bool {
         let state = AppState.shared
-        return !state.meetingRecordingActive && !state.isMeetingRecording && state.phase == .idle && state.agentPhase == .idle
+        return !state.meetingRecordingActive && !state.isMeetingRecording && state.phase == .idle && state.agentPhase == .idle && !state.agentLiveActive
     }
     private func fail(_ error: Error) {
         if error is CancellationError || Task.isCancelled { return }

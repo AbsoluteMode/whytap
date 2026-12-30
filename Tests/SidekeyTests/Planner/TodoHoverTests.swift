@@ -107,10 +107,8 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertEqual(HoverToolRegistry.info(for: .tasks).kind, .inlinePanel)
         XCTAssertTrue(IslandHoverPanelMode.tasks.needsKeyboardFocus)
         XCTAssertTrue(IslandView.menuStaysOpen(.tasks, glance: false))
-        let height = IslandView.hoverPanelHeight(for: .tasks, musicActive: false)
+        let height = IslandView.hoverPanelHeight(for: .tasks)
         XCTAssertEqual(height, IslandDropModeControl.detachedPanelGap + TodoHoverView.contentHeight)
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .tasks, musicActive: true) - height,
-                       IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap)
         for width: CGFloat in [310, 360, 500] {
             let pill = CGRect(x: 500, y: 600, width: width, height: 38)
             let zone = IslandHoverPanelHitZone(compactFrame: pill, bandHeight: height)
@@ -152,6 +150,158 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertEqual(model.draft.count, 501)
         XCTAssertEqual(model.store.archive.tasks.count, 1)
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
+    }
+
+    func testClickTitleRevealsStepsAndCircleStillCompletesInBothHosts() async throws {
+        for detached in [false, true] {
+            let store = PlannerStore(url: directory.appendingPathComponent("list-\(detached).json"))
+            let model = TodoHoverModel(store: store)
+            model.begin()
+            let root = PlannerTask(title: "Edit", status: "На приёмке · Проверить правку")
+            XCTAssertTrue(store.saveTask(root))
+            let step = try XCTUnwrap(store.addTasks(["Check the wrap"], under: root.id).first)
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let controller = TodoFloatingController(model: model, defaults: defaults,
+                                                    screenshotProtected: { false }, present: { _ in XCTFail() })
+            if detached { model.detach() }
+            let host = NSHostingView(rootView: TodoHoverView(model: model, floating: detached ? controller : nil, onBack: {})
+                .environment(\.islandEdgeStyle, true))
+            let frame = CGRect(x: -20000, y: -20000, width: 350, height: 290)
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
+            try await Task.sleep(for: .milliseconds(90))
+            host.layoutSubtreeIfNeeded()
+
+            func click(_ x: CGFloat) async throws {
+                // In the 350 pt panel both controls share the first title's baseline.
+                let point = host.convert(CGPoint(x: x, y: 104), to: nil)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                    window.sendEvent(event)
+                }
+                try await Task.sleep(for: .milliseconds(70))
+            }
+            XCTAssertEqual(model.compactSnapshot.counts[.review], 1)
+            XCTAssertEqual(TodoTaskPreview(task: root, status: root.status, parent: nil).reviewCaption,
+                           "Готово · Проверить правку")
+            try await click(48)
+            XCTAssertEqual(model.opened, root.id)
+            XCTAssertEqual(model.tasks.map(\.id), [root.id, step.id])
+            XCTAssertEqual(model.tasks.first?.status, root.status)
+            try await click(48)
+            XCTAssertNil(model.opened)
+            XCTAssertEqual(model.tasks.map(\.id), [root.id])
+            XCTAssertEqual(model.compactSnapshot.counts[.review], 1)
+            XCTAssertFalse(store.archive.tasks.contains(where: \.completed))
+            try await click(22)
+            XCTAssertTrue(store.archive.tasks.allSatisfy(\.completed))
+            XCTAssertNil(model.compactSnapshot.counts[.review])
+            XCTAssertEqual(store.archive.tasks.first?.status, root.status)
+            XCTAssertNil(model.opened)
+        }
+    }
+
+    func testTitleFeedbackLeavesSpaceBeyondTheTextTransparent() throws {
+        func render(hovered: Bool = false, focused: Bool = false, pressed: Bool = false,
+                    disabled: Bool = false) throws -> Data {
+            let button = Button {} label: {
+                TodoCompletionTitle(title: "Task", completed: false)
+                    .frame(width: 224, height: 24, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(TodoTaskTitleStyle(completed: false, hovered: hovered, focused: focused))
+            .environment(\.islandHoverNativePressed, pressed)
+            .disabled(disabled)
+            let image = try XCTUnwrap(ImageRenderer(content: button).cgImage)
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            let trailing = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide * 3 / 4, y: bitmap.pixelsHigh / 2))
+            XCTAssertEqual(trailing.alphaComponent, 0)
+            for x in 0..<bitmap.pixelsWide {
+                for y in 0..<bitmap.pixelsHigh {
+                    guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                          c.alphaComponent > 0.3 else { continue }
+                    XCTAssertEqual(c.redComponent, c.greenComponent, accuracy: 0.01)
+                    XCTAssertEqual(c.greenComponent, c.blueComponent, accuracy: 0.01)
+                }
+            }
+            return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        }
+        let idle = try render()
+        let hover = try render(hovered: true)
+        XCTAssertNotEqual(idle, hover)
+        XCTAssertNotEqual(hover, try render(focused: true))
+        XCTAssertNotEqual(hover, try render(hovered: true, pressed: true))
+        XCTAssertNotEqual(idle, try render(disabled: true))
+        XCTAssertEqual(try render(disabled: true), try render(hovered: true, disabled: true))
+    }
+
+    func testReviewCaptionAndCircleHover() throws {
+        for label in ["На приёмке", "Готово к приёмке", "Ready for review", "ready_to_check"] {
+            let task = PlannerTask(title: "Edit", status: label + " · Проверь строку")
+            let preview = TodoTaskPreview(task: task, status: task.status, parent: nil)
+            XCTAssertEqual(preview.displayStatus, "Готово · Проверь строку")
+            XCTAssertEqual(preview.text, "Edit\nГотово · Проверь строку")
+        }
+        let task = PlannerTask(title: "Edit", status: "На приёмке")
+        XCTAssertEqual(TodoTaskPreview(task: task, status: task.status, parent: nil).displayStatus, "Готово")
+        XCTAssertNil(TodoTaskPreview(task: task, status: "В работе · проверить", parent: nil).reviewCaption)
+        XCTAssertNil(TodoTaskPreview(task: task, status: "готово", parent: nil).reviewCaption)
+        func render(_ hovered: Bool, disabled: Bool = false) throws -> Data {
+            let button = Button {} label: {
+                Image(systemName: "circle").font(.system(size: 14)).frame(width: 16, height: 18)
+            }
+            .buttonStyle(TodoCheckStyle(completed: false, hovered: hovered, focused: false))
+            .disabled(disabled)
+            let renderer = ImageRenderer(content: button)
+            renderer.scale = 2
+            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            for x in [3, bitmap.pixelsWide - 4] {
+                for y in [3, bitmap.pixelsHigh - 4] {
+                    XCTAssertEqual(bitmap.colorAt(x: x, y: y)?.alphaComponent, 0)
+                }
+            }
+            return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        }
+        XCTAssertNotEqual(try render(false), try render(true))
+        XCTAssertEqual(try render(false, disabled: true), try render(true, disabled: true))
+    }
+
+    func testWrappedTitleHoverBrightensOnlyExistingGlyphs() throws {
+        func render(hovered: Bool, focused: Bool = false) throws -> NSBitmapImageRep {
+            let button = Button {} label: {
+                TodoCompletionTitle(title: "Move Tasks using any empty space", completed: false)
+                    .font(.system(size: 13, weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 155, alignment: .leading)
+            }
+            .buttonStyle(TodoTaskTitleStyle(completed: false, hovered: hovered, focused: focused))
+            return NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: button).cgImage))
+        }
+        let idle = try render(hovered: false)
+        XCTAssertGreaterThan(idle.pixelsHigh, 24)
+        for focused in [false, true] {
+            let hover = try render(hovered: true, focused: focused)
+            XCTAssertEqual(hover.pixelsHigh, idle.pixelsHigh)
+            XCTAssertEqual(hover.pixelsWide, idle.pixelsWide)
+            var addedInk = 0, brighter = 0
+            for y in 0..<idle.pixelsHigh {
+                for x in 0..<idle.pixelsWide {
+                    let before = try XCTUnwrap(idle.colorAt(x: x, y: y)).alphaComponent
+                    let after = try XCTUnwrap(hover.colorAt(x: x, y: y)).alphaComponent
+                    if before == 0 && after > 0.05 { addedInk += 1 }
+                    if after > before + 0.05 { brighter += 1 }
+                }
+            }
+            XCTAssertEqual(addedInk, 0, "Hover must not draw lines or a background")
+            XCTAssertGreaterThan(brighter, 0)
+        }
     }
 
     func testOffscreenTodoFixtures() async throws {

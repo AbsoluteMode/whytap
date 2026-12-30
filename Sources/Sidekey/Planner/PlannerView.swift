@@ -76,7 +76,7 @@ struct PlannerTasksView: View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("To-do").font(.largeTitle.weight(.bold))
+                    Text(PlannerSection.tasks.rawValue).font(.largeTitle.weight(.bold))
                     Text("A little less to keep in your head.").foregroundStyle(MacSettingsTheme.text2)
                 }
                 Spacer()
@@ -123,6 +123,7 @@ struct PlannerTasksView: View {
                                 .accessibilityLabel(task.completed ? "Reopen task: \(task.title)" : "Complete task: \(task.title)")
                                 Text(task.title).strikethrough(task.completed).frame(maxWidth: .infinity, alignment: .leading)
                                     .textSelection(.enabled)
+                                TodoDashControl(task: task, store: store, ink: .primary)
                                 Button { editing = task } label: { Image(systemName: "pencil") }
                                     .buttonStyle(.borderless).help("Edit task").accessibilityLabel("Edit task: \(task.title)")
                                 Button { deleting = task } label: { Image(systemName: "trash") }

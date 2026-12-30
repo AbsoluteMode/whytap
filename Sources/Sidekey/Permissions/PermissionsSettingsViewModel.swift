@@ -89,6 +89,8 @@ final class PermissionsSettingsViewModel: ObservableObject {
     /// Keyboard control as Drop needs it on this macOS.
     var keyboardReady: Bool { PermissionsHelper.keyboardReady(snapshot, settingsOnly: settingsOnly) }
 
+    var keyboardUsable: Bool { keyboardReady && !keyboardNeedsRestart }
+
     /// A keyboard grant made after launch: on 27.3 it works after a restart.
     var keyboardNeedsRestart: Bool {
         Self.needsRestart(keyboard: snapshot, launch: launchGrants, settingsOnly: settingsOnly)
@@ -157,7 +159,7 @@ final class PermissionsSettingsViewModel: ObservableObject {
     func openKeyboardSettings() { openAccessibilitySettings() }
 
     var allRequiredGranted: Bool {
-        snapshot.allRequiredGranted && dropHotkeyStatus == .ready
+        keyboardUsable && snapshot.microphoneGranted && dropHotkeyStatus == .ready
     }
 
     var microphoneLabel: String {
@@ -213,6 +215,7 @@ final class PermissionsSettingsViewModel: ObservableObject {
     }
 
     func requestInputMonitoring() {
+        if settingsOnly { return openInputMonitoring() }
         if !PermissionsHelper.inputMonitoringGranted(prompt: true) {
             PermissionsHelper.openInputMonitoringSettings()
         }

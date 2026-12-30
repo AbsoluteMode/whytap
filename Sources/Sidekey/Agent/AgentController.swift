@@ -49,9 +49,7 @@ final class AgentController: ObservableObject {
     /// The provider that drove the most-recently-started turn. Set at the
     /// top of `continueSubmit`; nil between turns.
     private var activeTurnProvider: (any CLIProvider)?
-    /// Durable per-provider CLI session ids. Keeping Codex and Claude separate
-    /// lets each CLI use its own native resume / auto-compact state without
-    /// leaking one provider's thread id into the other.
+    /// Session IDs stay scoped to the provider that created them.
     private let agentSessionStore: any AgentSessionStoring
     private let audioTranscriber: any AgentAudioTranscribing
     private let voiceSessionFactory: @MainActor () -> any AgentVoiceSessioning
@@ -129,6 +127,8 @@ final class AgentController: ObservableObject {
     private var onGoogleTextSubmit: (String) -> Void = { _ in }
     private var consumeTask: Task<Void, Never>?
     private var consumeGeneration = UUID()
+    private var liveTurn: UUID?
+    weak var liveSession: AgentLiveSession?
     private var voiceSession: (any AgentVoiceSessioning)?
     /// The in-flight realtime voice session, set once the session factory
     /// resolves. `handleHoldEnd` calls `stop()` on it (finalize → transcript);
@@ -267,7 +267,7 @@ final class AgentController: ObservableObject {
     // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
     static let approvalInstruction =
         """
-        Act only on the user's request. Some tools run without a card, including local To-do changes.
+        Act only on the user's request. Some tools run without a card, including local Tasks changes.
         For actions that need confirmation, Whytap shows the user a card. Make the call with the final
         content without asking for a second confirmation in words. Prefer an integration's own tool to a
         command, and one call to several. Before writing to a person or chat by an identifier, look it up in this
@@ -278,7 +278,7 @@ final class AgentController: ObservableObject {
     init(
         gestureMonitor: RightCmdGestureMonitoring = RightCmdGestureMonitor(),
         snapshotProvider: @escaping () -> FocusSnapshot? = FocusSnapshot.capture,
-        resolveProvider: @escaping @MainActor () -> (any CLIProvider)? = { ClaudeCodeProvider() },
+        resolveProvider: @escaping @MainActor () -> (any CLIProvider)? = { nil },
         resolveRunOptions: @escaping @MainActor (CLIProviderID) -> AgentRunOptions = { AgentSettingsStore.shared.options(for: $0) },
         agentSessionStore: (any AgentSessionStoring)? = nil,
         audioTranscriber: (any AgentAudioTranscribing)? = nil,
@@ -336,8 +336,7 @@ final class AgentController: ObservableObject {
         }
 
         // Wire the permission-decision sink ONCE so user Allow/Deny choices
-        // in the pill are forwarded to the live process via the active turn
-        // provider's respondToPermission (Codex: no-op; Claude Code: stdin write).
+        // in the pill go to the provider handling the active request.
         // Capture via [weak self] so the store closure does not retain the
         // controller (which owns the store) creating a retain cycle.
         resolvedResponseStore.onPermissionDecision = { [weak self] requestId, decision in
@@ -450,11 +449,10 @@ final class AgentController: ObservableObject {
     }
 
     func stop() {
-        (activeTurnProvider as? InteractiveHarness)?.shutdownAndWait()
-        (resolveProvider() as? InteractiveHarness)?.shutdownAndWait()
         hotkeyPreferencesCancellable?.cancel()
         hotkeyPreferencesCancellable = nil
         gestureMonitor.stop()
+        liveSession?.stopIfOwned(by: self)
         invalidateCurrentStream()
         voiceSession?.cancel()
         voiceSession = nil
@@ -553,9 +551,9 @@ final class AgentController: ObservableObject {
             escapeInteractionState.$screenshotActive,
             escapeInteractionState.$caseApprovalActive,
             escapeInteractionState.$hotkeyRecordingActive
-        ).combineLatest(escapeInteractionState.$casePin).map { flags, pin in
+        ).combineLatest(escapeInteractionState.$casePin, escapeInteractionState.$edgeSearchActive).map { flags, pin, search in
             AppState.canCloseAnswerWithEscape(phase: flags.0, screenshot: flags.1, approval: flags.2,
-                                               recordingShortcut: flags.3, pinned: pin != nil)
+                                               recordingShortcut: flags.3, pinned: pin != nil, searchingEdge: search)
         }
         escapeCloseLifecycleCancellable = Publishers.CombineLatest(
             islandAgentFlow.$answerPanelVisible, answerOwnsEscape
@@ -967,11 +965,7 @@ final class AgentController: ObservableObject {
         // (#106) both broke Right Cmd by posting the events inside the
         // flagsChanged handler — v3 moves the dance to submit time,
         // after the gesture has fully resolved.
-        // Gate the turn on an active connection. After a full Disconnect
-        // (AgentProviderStore.activeProvider == nil) the production
-        // resolveProvider yields nil; refuse with a "connect first" message
-        // instead of silently running a CLI. Runs BEFORE the Cmd+C fallback so
-        // a disconnected gesture never synthesises a copy.
+        // Check the connection before Cmd+C so a disconnected gesture never copies.
         guard let provider = resolveProvider() else {
             showNotConnected()
             return
@@ -1037,8 +1031,42 @@ final class AgentController: ObservableObject {
             + String(text.suffix(suffixCount))
     }
 
-    private func continueSubmit(_ query: AgentShortcuts, snapshot: FocusSnapshot, mode: HistoryQueryMode, provider: any CLIProvider) {
+    // WHY: .project-docs/decisions/2026-12-26-agent-live.md
+    var canUseLive: Bool { agentEnabled() && resolveProvider()?.id == .native }
+
+    func submitLive(_ text: String, id: UUID, interrupted: String?) throws {
+        guard let token = AgentLiveTurn(liveSession, job: id), agentEnabled(),
+              let provider = resolveProvider(), provider.id == .native else { throw LiveFailure.agent }
+        guard AppState.shared.phase != .recording, !textInputActive, liveTurn == nil,
+              AppState.shared.agentPhase == .idle else { throw LiveFailure.busy }
+        // Do not inject a new selection, or synthesize Copy on every new sentence.
+        guard let app = FocusSnapshot.applicationProvider.frontmostApplication() else { throw LiveFailure.focus }
+        let snapshot = FocusSnapshot(targetPID: app.processIdentifier, bundleID: app.bundleIdentifier,
+                                     appName: app.localizedName, selectionText: nil,
+                                     isEditable: false, capturedAt: Date())
+        continueSubmit(AgentShortcuts(text, screenTool: "capture_screen"), snapshot: snapshot,
+                       mode: .voice, provider: provider, live: token, interrupted: interrupted)
+    }
+
+    func interruptLive(_ id: UUID) {
+        guard liveTurn == id else { return }
+        liveTurn = nil
+        markActiveRowError(message: "Interrupted")
+        handleCancel()
+    }
+
+    private func completeLive() {
+        guard let id = liveTurn else { return }
+        liveTurn = nil
+        let text = responseStore.streamingText.isEmpty ? responseStore.summary : responseStore.streamingText
+        liveSession?.complete(id, answer: text, performed: responseStore.actionCompleted,
+                                         failed: responseStore.errorMessage != nil)
+    }
+
+    private func continueSubmit(_ query: AgentShortcuts, snapshot: FocusSnapshot, mode: HistoryQueryMode,
+                                provider: any CLIProvider, live: AgentLiveTurn? = nil, interrupted: String? = nil) {
         beginSubmit(snapshot: snapshot)
+        liveTurn = live?.id
         let visibleQuery = query.historyTitle
         startActiveRow(queryText: visibleQuery, mode: mode)
         // Stage 0b: emit `voice_turn_started` EAGERLY (before the CLI spawn)
@@ -1049,9 +1077,7 @@ final class AgentController: ObservableObject {
         // call does NOT double-emit. Text flows arrive here with no prior emit.
         startTurnTelemetry(mode: mode, flow: .agent)
         responseStore.markLocalStatus(.thinking)
-        // Pill 1 shows the user's own query (their "drop") for this turn rather
-        // than a generic "Thinking" — provider-agnostic, works for both claude
-        // and codex (which name sessions differently / not at all locally).
+        // Show the user's own query for this turn.
         responseStore.showTitle(visibleQuery)
         // Island routing: echo the dispatched query into the flow store so the
         // answer panel's query row shows it. The answer panel itself opens off
@@ -1073,7 +1099,9 @@ final class AgentController: ObservableObject {
         }
 
         activeTurnProvider = provider
-        let options = resolveRunOptions(provider.id)
+        var options = resolveRunOptions(provider.id)
+        options.liveTurn = live
+        options.interruptedUtterance = interrupted
         // WHY: .project-docs/decisions/2026-10-19-remove-projects.md
         // Agent requests use only the neutral workspace and session store.
         let sessionStore = agentSessionStore
@@ -1103,15 +1131,11 @@ final class AgentController: ObservableObject {
         consume(provider.run(prompt: prompt, resumeSessionID: resumeSessionID, options: options))
     }
 
-    /// Surface a "connect a provider first" message instead of silently
-    /// running a CLI when nothing is connected (activeProvider == nil after a
-    /// full Disconnect). Mirrors showTranscriptionError's panel + idle reset.
     private func showNotConnected() {
-        // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
         responseStore.markErrorBlock(StateErrorBlock(
-            title: "Choose a harness",
-            subtitle: "Whytap Agent, Claude Code or Codex",
-            message: "Choose Whytap Agent, Claude Code or Codex in Settings → Keys & models → Models → Harness.",
+            title: "Set up Whytap Agent",
+            subtitle: "Choose an Agent model",
+            message: "Choose a model in Settings → Features → Agent.",
             code: "not_connected",
             retryable: false
         ))
@@ -1119,7 +1143,7 @@ final class AgentController: ObservableObject {
         // wing notice. The turn never dispatched, so there is no answer body
         // to open. No-op when no island flow is wired (island is the only
         // answer surface).
-        islandAgentFlow?.sttFailed(message: "Choose a harness in Settings")
+        islandAgentFlow?.sttFailed(message: "Set up Agent in Settings")
         // M9: the "connect an agent" prompt is now visible — fire-and-forget
         // a PII-free user_error classified as a not-connected error (not STT).
         currentSnapshot = nil
@@ -1136,16 +1160,14 @@ final class AgentController: ObservableObject {
         return state == .textInput && textInputActive
     }
 
-    private func prepareHarness() {
+    private func prepareNewTurn() {
         // A new gesture supersedes the prior turn even before the next submission.
-        (activeTurnProvider as? InteractiveHarness)?.cancelTurn()
         invalidateCurrentStream()
         responseStore.reset()
-        guard let harness = resolveProvider() as? InteractiveHarness else { return }
-        harness.prepare(resolveRunOptions(harness.id), resume: agentSessionStore.sessionID(for: harness.id))
     }
 
     private func handleTap() {
+        liveSession?.stopIfOwned(by: self)
         // WHY: docs/superpowers/specs/2026-06-27-capability-opt-in-gating-design.md
         guard agentEnabled() else {
             onAgentSetupRequired()
@@ -1163,7 +1185,7 @@ final class AgentController: ObservableObject {
             handleCancel()
             return
         }
-        prepareHarness()
+        prepareNewTurn()
         // No agent telemetry: nothing about a turn leaves the machine — only
         // audio goes through the user's STT path.
         ensureSnapshot()
@@ -1196,6 +1218,7 @@ final class AgentController: ObservableObject {
     }
 
     private func handleHoldStart(triggerGesture: String = "hold") {
+        liveSession?.stopIfOwned(by: self)
         // WHY: docs/superpowers/specs/2026-06-27-capability-opt-in-gating-design.md
         guard agentEnabled() else {
             onAgentSetupRequired()
@@ -1205,7 +1228,7 @@ final class AgentController: ObservableObject {
             onAgentSetupRequired()
             return
         }
-        prepareHarness()
+        prepareNewTurn()
         // No hotkey/turn events ever leave the machine for the agent path; the
         // local turn state machine (startTurnTelemetry) only feeds os_log.
         startTurnTelemetry(mode: .voice, flow: .agent)
@@ -1445,8 +1468,11 @@ final class AgentController: ObservableObject {
     }
 
     private func handleCancel() {
-        (activeTurnProvider as? InteractiveHarness)?.cancelTurn()
         invalidateCurrentStream()
+        if liveTurn != nil {
+            liveTurn = nil
+            liveSession?.stopIfOwned(by: self)
+        }
         voiceSession?.cancel()
         voiceSession = nil
         teardownRealtimeVoiceSession()
@@ -1497,7 +1523,6 @@ final class AgentController: ObservableObject {
     }
 
     private func beginSubmit(snapshot: FocusSnapshot) {
-        (activeTurnProvider as? InteractiveHarness)?.cancelTurn()
         invalidateCurrentStream()
         currentSnapshot = snapshot
         snapshotStore.snapshot = snapshot
@@ -1546,6 +1571,7 @@ final class AgentController: ObservableObject {
                         sessionStore.setSessionID(sessionID, for: provider.id)
                     }
                     self.finalizeActiveRow()
+                    self.completeLive()
                 },
                 onToolEvent: { tool in
                     self.recordActiveRowTool(tool)

@@ -193,6 +193,35 @@ final class ProviderBatchFeatureRoutingTests: XCTestCase {
         XCTAssertEqual(job["model"] as? String, "stt-async-v6")
     }
 
+    // Breaks if Drop's Retry or agent batch voice is bound without the Vocab
+    // list, or keeps the list of the moment the take began.
+    func test_drop_and_agent_batch_read_vocab_at_call_time() async throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let vocab = VocabularyCache(defaults: defaults)
+        try saveKey("dg-key", for: .deepgram)
+        let route = FeatureRoute(account: .deepgram, model: "nova-3")
+        routing.setRoute(route, for: .agentVoice)
+        let take = DropTake()
+        take.begin(mode: .fast, route: route)
+        StubURLProtocol.handler = { _ in
+            (200, [:], Self.json(["results": ["channels": [["alternatives": [["transcript": "Hello."]]]]]]))
+        }
+        let drop = ProviderBatchTranscriber.forDrop(
+            take: take, resolver: resolver, vocab: vocab, session: session, usageSink: { _ in })
+        let agent = ProviderBatchTranscriber.forFeature(.agentVoice, resolver: resolver, vocab: vocab, session: session)
+
+        vocab.add("Qwen")
+        _ = try await drop.transcribe(audio: pcm, language: "en")
+        _ = try await agent.transcribe(audio: pcm, language: "en")
+
+        XCTAssertEqual(StubURLProtocol.capturedRequests.count, 2)
+        for request in StubURLProtocol.capturedRequests {
+            XCTAssertTrue(request.url?.query?.contains("keyterm=Qwen") == true, "\(request)")
+        }
+    }
+
     // The latched route is resolved when the call is made: a key saved after
     // the take began is used, and one removed since means no batch at all.
     func test_drop_batch_reads_the_key_at_call_time_and_never_borrows_another() async throws {
@@ -539,10 +568,12 @@ final class ProviderBatchTranscriberTests: XCTestCase {
 
     private func transcriber(
         _ route: ProviderBatchRoute?,
+        terms: [String] = [],
         pollInterval: Duration = .milliseconds(1),
         jobTimeout: Duration = .seconds(30)
     ) -> ProviderBatchTranscriber {
-        ProviderBatchTranscriber(route: { route }, session: session, pollInterval: pollInterval, jobTimeout: jobTimeout)
+        ProviderBatchTranscriber(route: { route }, terms: { terms }, session: session,
+                                 pollInterval: pollInterval, jobTimeout: jobTimeout)
     }
 
     // MARK: Availability
@@ -988,6 +1019,65 @@ final class ProviderBatchTranscriberTests: XCTestCase {
         XCTAssertTrue(outcome?.failure is AppDelegate.BatchRecoveryTimeout, "got \(String(describing: outcome))")
     }
 
+    // MARK: Vocab
+
+    // Breaks if Retry or the batch rung loses the saved spellings the live
+    // request had, or sends a term the provider refuses (which would fail the
+    // last chance to deliver the take).
+    // WHY: .project-docs/decisions/2026-11-23-vocabulary-route-budget.md
+    func test_elevenLabs_sendsVocabAsRepeatedKeyterms() async throws {
+        StubURLProtocol.handler = { _ in (200, [:], Self.json(["text": "Hello."])) }
+
+        _ = try await transcriber(.elevenLabs(apiKey: "k", model: "scribe_v3"),
+                                  terms: ["Whytap", "C++", "List<T>", "one two three four five six", "Клод Код"])
+            .transcribe(audio: pcm, language: nil)
+
+        let form = try MultipartForm(XCTUnwrap(StubURLProtocol.capturedRequests.first), body: StubURLProtocol.capturedBodies[0])
+        XCTAssertEqual(form.values["keyterms"], ["Whytap", "C++", "Клод Код"])
+        XCTAssertEqual(form.files.map(\.content), [wav])
+    }
+
+    func test_deepgram_sendsVocabAsKeyterms_exceptOnNova2() async throws {
+        StubURLProtocol.handler = { _ in (200, [:], Self.deepgramBody(transcript: "Hello.")) }
+
+        for model in ["nova-3", "nova-2"] {
+            _ = try await transcriber(.deepgram(apiKey: "k", model: model), terms: ["Whytap", "C++"])
+                .transcribe(audio: pcm, language: "en")
+        }
+
+        let urls = StubURLProtocol.capturedRequests.compactMap { $0.url?.absoluteString }
+        XCTAssertTrue(urls[0].hasSuffix("&keyterm=Whytap&keyterm=C%2B%2B"), urls[0])
+        XCTAssertFalse(urls[1].contains("keyterm"), urls[1])
+    }
+
+    func test_soniox_sendsVocabAsContextTerms() async throws {
+        let deleted = deletions(2)
+        serveSoniox(jobStatuses: ["completed"], deleted: deleted)
+
+        _ = try await transcriber(.soniox(apiKey: "k", model: "stt-async-v6"), terms: ["Whytap", "C++"])
+            .transcribe(audio: pcm, language: "ru")
+        await fulfillment(of: [deleted], timeout: 2)
+
+        let job = try XCTUnwrap(JSONSerialization.jsonObject(with: StubURLProtocol.capturedBodies[1]) as? NSDictionary)
+        XCTAssertEqual(job["context"] as? NSDictionary, ["terms": ["Whytap", "C++"]] as NSDictionary)
+    }
+
+    func test_server_sendsVocabAsPrompt_andOpenAIAsKeywords() async throws {
+        StubURLProtocol.handler = { _ in (200, [:], Self.json(["text": "Hello."])) }
+        let terms = ["Whytap", "List<T>"]
+
+        _ = try await transcriber(.selfHosted(apiKey: nil, endpoint: selfHostedEndpoint, model: "whisper-large-v3"), terms: terms)
+            .transcribe(audio: pcm, language: nil)
+        _ = try await transcriber(.openAI(apiKey: "k", model: "gpt-transcribe"), terms: terms)
+            .transcribe(audio: pcm, language: nil)
+
+        let forms = try zip(StubURLProtocol.capturedRequests, StubURLProtocol.capturedBodies).map { try MultipartForm($0, body: $1) }
+        XCTAssertEqual(forms[0].values["prompt"], ["Whytap, List<T>"])
+        XCTAssertNil(forms[0].values["keywords[]"])
+        XCTAssertEqual(forms[1].values["keywords[]"], ["Whytap", "ListT"], "OpenAI refuses angle brackets")
+        XCTAssertNil(forms[1].values["prompt"])
+    }
+
     // MARK: Helpers
 
     /// A Soniox account: the upload, the job, then `jobStatuses` in order (the
@@ -1183,6 +1273,8 @@ private struct MultipartFile: Equatable {
 /// A multipart/form-data body split on the boundary its request declares.
 private struct MultipartForm {
     private(set) var fields: [String: String] = [:]
+    /// Every value of a repeated field, in order.
+    private(set) var values: [String: [String]] = [:]
     private(set) var files: [MultipartFile] = []
 
     init(_ request: URLRequest, body: Data) throws {
@@ -1214,6 +1306,7 @@ private struct MultipartForm {
                 files.append(MultipartFile(name: name, filename: filename, contentType: type.map(String.init) ?? "", content: content))
             } else {
                 fields[name] = String(decoding: content, as: UTF8.self)
+                values[name, default: []].append(String(decoding: content, as: UTF8.self))
             }
         }
     }

@@ -104,12 +104,23 @@ struct FeatureScreens: View {
     var body: some View {
         switch feature {
         case .agent:
-            SwitchFeatureScreen(feature: .agent, context: context) {
-                AgentFeatureSettings(settings: context.environment.agentSettings,
-                                     harness: context.models.harness,
-                                     models: context.models, onAddKey: context.selection.showAPIKeys,
-                                     integrations: context.environment.integrations,
-                                     copyText: context.environment.copyText)
+            ScrollViewReader { reader in
+                SwitchFeatureScreen(feature: .agent, context: context) {
+                    AgentFeatureSettings(settings: context.environment.agentSettings,
+                                         models: context.models, onAddKey: context.selection.showAPIKeys)
+                        .id(AIFeature.agent)
+                }
+                // The setup action can originate on this very screen, above the model picker.
+                .onReceive(context.selection.$focusedFeature) { target in
+                    guard target == .agent else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        guard context.selection.focusedFeature == .agent,
+                              context.selection.shownFeature == .agent else { return }
+                        reader.scrollTo(AIFeature.agent, anchor: .top)
+                        context.selection.focusedFeature = nil
+                    }
+                }
             }
         case .meetings:
             SwitchFeatureScreen(feature: .meetings, context: context) {
@@ -130,12 +141,7 @@ struct FeatureScreens: View {
             MonitorFeatureView(selection: context.selection, environment: context.environment)
         case .translateSubtitles:
             FeatureScreenView(feature: feature, context: context) {
-                IslandToolActions(rows: [
-                    .init(title: "Translate", subtitle: "Type or paste text and translate it, right in Settings.",
-                          button: "Try Translate") { context.selection.focus(.translate) },
-                    .init(title: "Subtitles", subtitle: "Start live subtitles for what your Mac is playing.",
-                          button: "Try Subtitles") { context.selection.focus(.subtitles) },
-                ])
+                IslandToolActions.translation(open: context.environment.openTranslation)
             }
         case .screenshots:
             FeatureScreenView(feature: feature, context: context) {
@@ -177,8 +183,8 @@ struct FeatureScreens: View {
         case .todo:
             FeatureScreenView(feature: feature, context: context) {
                 IslandToolActions(rows: [
-                    .init(title: "Your tasks", subtitle: "Opens To-do in the island.",
-                          button: "Open To-do") { context.environment.openHoverPanel(.tasks) },
+                    .init(title: "Your tasks", subtitle: "Opens Tasks in the island.",
+                          button: "Open Tasks") { context.environment.openHoverPanel(.tasks) },
                 ])
                 TodoConnectorsSection(model: context.environment.todoConnectors,
                                       copyText: context.environment.copyText)
@@ -231,6 +237,15 @@ struct IslandToolActions: View {
     }
 
     let rows: [Row]
+
+    static func translation(open: @escaping (TranslationWindowController.Mode) -> Void) -> Self {
+        Self(rows: [
+            .init(title: "Translate", subtitle: "Type or paste text in the translation window.",
+                  button: "Try Translate") { open(.text) },
+            .init(title: "Subtitles", subtitle: "Start live subtitles for what your Mac is playing.",
+                  button: "Try Subtitles") { open(.subtitles) },
+        ])
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

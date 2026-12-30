@@ -12,25 +12,11 @@ final class VoiceOrbViewTests: XCTestCase {
         AudioEnergyFollower.shared.reset()
     }
 
-    // MARK: - Multi-ring BlobShape composition (Siri-style orb pivot)
+    // MARK: - Google and fallback renderer
 
-    /// Architectural anti-regression: `activeOrb` must compose a stack of
-    /// `BlobShape` strokes (the harmonic sum-of-sines wobble shape) — the
-    /// "Siri orb" concept. NOT a filled `MeshGradient` sphere, NOT a
-    /// single thin ring.
-    ///
-    /// History timeline:
-    ///   1. Metal `.colorEffect` shader (retired)
-    ///   2. `MeshGradient` filled sphere + color blobs (retired)
-    ///   3. Single `DeformedRing` stroke (retired — too "loop", not enough volume)
-    ///   4. **BlobShape multi-ring stack** (current) — irregular wobbling
-    ///      polygon based on a harmonic sum-of-sines, layered for outer
-    ///      bloom + 7 concentric strokes + black core, audio-reactive
-    ///      through `audioLevel` baked into each `BlobShape`.
-    ///
-    /// Any future change that re-introduces `MeshGradient` as the
-    /// active-orb base fill, or removes `BlobShape`, fails this test.
-    func testActiveOrbUsesBlobShapeStack() throws {
+    /// Google and builds without the optional Metal toolchain rely on
+    /// the independent SwiftUI stack even when Drop and Agent use threads.
+    func testFallbackUsesBlobShapeStack() throws {
         let source = try loadVoiceOrbSource()
         let activeOrbBody = try extractFunctionBody(source: source, header: "private func activeOrb(")
 
@@ -39,18 +25,18 @@ final class VoiceOrbViewTests: XCTestCase {
             "activeOrb must compose at least one BlobShape — the harmonic sum-of-sines shape is the visual heart of the orb. Body:\n\(activeOrbBody)"
         )
 
-        // Older concepts must not coexist in the active orb body.
+        // The fallback must work without the Metal library.
         XCTAssertFalse(
             activeOrbBody.contains("MeshGradient("),
             "MeshGradient belonged to the filled-mesh era and must not return inside activeOrb."
         )
         XCTAssertFalse(
             activeOrbBody.contains("ShaderLibrary"),
-            "ShaderLibrary belonged to the Metal-shader era — gone for good."
+            "The fallback must not require a shader library."
         )
         XCTAssertFalse(
             activeOrbBody.contains(".colorEffect("),
-            ".colorEffect was the Metal shader entry point — gone for good."
+            "The fallback must not apply a Metal color effect."
         )
         XCTAssertFalse(
             activeOrbBody.contains("DeformedRing("),
@@ -815,7 +801,7 @@ final class VoiceOrbViewTests: XCTestCase {
         let source = try loadVoiceOrbSource()
         let body = try extractFunctionBody(
             source: source,
-            header: "private func gradientRing(time: Double) -> some View"
+            header: "private func gradientRing(time: Double,"
         )
 
         // Find the `Angle.radians(time * N)` literal and assert N ≥ 2.0.
@@ -941,7 +927,7 @@ final class VoiceOrbViewTests: XCTestCase {
         let source = try loadVoiceOrbSource()
         let gradientRingBody = try extractFunctionBody(
             source: source,
-            header: "private func gradientRing(time: Double) -> some View"
+            header: "private func gradientRing(time: Double,"
         )
 
         XCTAssertTrue(

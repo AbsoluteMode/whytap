@@ -4,21 +4,32 @@
 their shortcuts, what each needs, and buttons that open them.
 
 Open **Translate** or **Subtitles** from the island's tool search. Add either
-button in **Settings → Toolbox** if you want it pinned. Each tool can have its
+button in **Settings → Features → Hover** if you want it pinned. Each tool can have its
 own shortcut in **Settings → Hotkeys**; no existing shortcut or layout changes.
 Pressing the same shortcut again closes its window.
-In Toolbox, select either tile to use it directly in the right pane. The floating
-window and Toolbox share translation content and language preferences. Leaving
-the mini app or closing Settings cancels its work unless the floating translator
-is also visible. Selecting the tile alone never starts capture or a request.
+**Try Translate** and **Try Subtitles** in Settings open the same tools.
+Opening either tool leaves capture and translation idle until you start them.
 
-From the island, both tools open the same floating, resizable window, including over full-screen
-apps. Escape closes it and cancels translation/capture. The borderless text
-palette has no title bar. Its full-width input band is slightly
-lighter than the result below. Every open returns the caret to the input. Click outside it to close and cancel
-translation; the click still reaches the app you chose. Its context menu stays
-usable. Subtitles stay open when you interact with the video or another app.
-Drag the palette background to move it.
+Translate and Subtitles open in separate, resizable
+floating windows, even over full-screen apps. You can open either tool from the other window’s
+context menu. Opening or closing Translate leaves live subtitles on screen.
+Closing Subtitles with **×** leaves your text translation alone.
+
+In **Notch**, Translate opens in the centre and Subtitles near the bottom.
+In **Edge**, new windows open by the ring. Choose a language from the buttons
+just below the input. Press **Return** to see the translation in a separate
+rounded row below the original. Click that row to copy the translation.
+The compact Subtitles window expands when you press **Start**.
+Whytap remembers where you moved
+Subtitles and fits the second window alongside the first when space allows.
+Other active Edge tools take priority on the ring. When both translation
+windows are open, the ring shows Translate. Click it to close Translate.
+When the ring shows Subtitles, clicking it closes Subtitles.
+
+Translate puts the caret in the lighter input row. Drag the palette background
+to move it. Clicking another app closes Translate and cancels its request.
+The click reaches that app. You can use the subtitle controls and the Edge
+fan without dismissing Translate. Subtitles stay open while you use other apps.
 
 ## Setup
 
@@ -53,7 +64,8 @@ provider after a failure.
 ## Text
 
 The quick palette has two rows: input and translation, like the standalone
-Realtime Translator. Type or paste text and press **Return** (or **Command
+Realtime Translator. When you open or reopen Translate, the cursor is already
+in the input. Type or paste text and press **Return** (or **Command
 Return**). There is no separate Translate button. The second row shows the
 result, translating status or an actionable error; configuration errors open
 **Keys & models** when clicked. Escape closes the palette and cancels its work.
@@ -87,8 +99,7 @@ lightens under the pointer, and **Copied ✓** shows for a second at its corner.
 copy with ⌘C, and a double click selects a word. With keyboard navigation
 enabled, Tab can focus the result and Return copies it. Right-click the palette for
 **Translate to** (the same choice as the chips), **Copy translation**,
-**Clear** or **Cancel translation**. The floating palette also offers **Subtitles**;
-in Toolbox select its separate tile. Explicit language choices
+**Clear** or **Cancel translation**. The floating palette also offers **Subtitles**. Explicit language choices
 are retained, including existing saved choices. Only language choices are saved, never submitted text or
 subtitle content; the clipboard is accessed only by a click on the
 translation or an explicit Copy action.
@@ -100,10 +111,10 @@ budget; failures retain the input for another attempt.
 
 ## Subtitles
 
-Choose the spoken language (or Auto-detect), a target, then **Start subtitles**.
-Play a video or join a call. A compact dark box floats at the bottom of the
-screen over other apps and full-screen content. Each phrase is a pair: the
-original on the left and its translation on the right, newest at the bottom.
+Choose the spoken language (or Auto-detect) and a target. Capture begins
+only when you press **Start**. Play a video or join a call. A compact dark
+box floats over other apps and full-screen content. Each phrase appears
+with the original on the left and its translation on the right, newest at the bottom.
 While it listens the box keeps one size, also before any audio or words
 arrive; **Stop** turns it into the stopped box at once. It blurs the video
 under it. In a narrower window it narrows with it. Text already shown stays where it
@@ -111,10 +122,15 @@ is: the sentence still being heard is the last row, its original appearing
 as far as its translation has reached and the translation so far dimmed, and turns white in place when it is finished, keeping every word
 it showed; older lines move up and leave at the top one line at a time. A very
 long original without a pause shows its newest lines beside the translation.
-Hover the box to
-reach the languages, **Stop** and **×**; they cover the top of the caption
-without moving it and stay a second after the pointer leaves.
-In the Toolbox pane the original sits above its translation. **Copy
+
+Drag the caption to move the window. To resize it, point at any edge or
+corner and drag the short white line that appears there. The line brightens
+as you drag. Both columns reflow to fit. Whytap remembers the size and position
+when you release the pointer, and new subtitles keep that size.
+
+Hover over the box to reach the languages, **Stop** and **×**. They cover
+the top of the caption without moving it and stay a second after the pointer leaves.
+**Copy
 translation** in the box's context menu copies the completed translations.
 
 Only system audio is captured. The microphone is not opened, no recording is
@@ -136,11 +152,10 @@ stay. It uses only the key saved in Whytap, not the standalone app's files.
 the background it drains queued audio, waits up to ten seconds for speech
 finals and completes queued translations; the last row settles where it is.
 **Start** during that time drops the unfinished tail. Audio already captured at Stop is sent
-before the speech provider receives its end-of-input signal. **Cancel**, closing the window or
-Mac sleep cancels immediately. Switching to Text leaves subtitles running;
-the Subtitles tool or the palette’s context menu reopens them. Updates defer app-initiated
-restart while this window is open or a translation session is active, preserving
-unsent text as well. Close the window before choosing Restart.
+before the speech provider receives its end-of-input signal. **Cancel**, closing
+Subtitles or putting the Mac to sleep ends capture immediately. Whytap defers
+an update restart while either window is open or either tool is working.
+Close both windows before choosing Restart.
 
 At most nine phrases wait for translation and forty recent pairs remain in
 memory. Audio also crosses a bounded queue. If the connection or model cannot

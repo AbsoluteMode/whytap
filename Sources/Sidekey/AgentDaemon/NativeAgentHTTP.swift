@@ -128,9 +128,9 @@ struct NativeAgentHTTP {
 
     /// `timeout`: the longest wait for the next bytes. A non-streamed model
     /// answer sends none until it is complete.
-    static func request(url: URL, key: String, body: [String: Any]? = nil, timeout: TimeInterval = 60) throws -> URLRequest {
+    static func request(url: URL, key: String?, body: [String: Any]? = nil, timeout: TimeInterval = 60) throws -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         if let body {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

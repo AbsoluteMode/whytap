@@ -64,15 +64,21 @@ struct CaseHistoryCard {
         return 1 - f * f * (3 - 2 * f)
     }
 
-    func draw(in card: NSRect, progress: CGFloat, reduceMotion: Bool) {
+    func draw(in card: NSRect, progress: CGFloat, reduceMotion: Bool, side: IslandPosition? = nil) {
         guard progress > 0, let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         defer { context.restoreGState() }
         context.setAlpha(min(1, progress * 1.14))
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         if !reduceMotion {
-            context.translateBy(x: card.midX, y: card.midY + (1 - progress) * 26)
-            context.scaleBy(x: 0.957 + 0.043 * progress, y: 0.91 + 0.09 * progress)
+            let shift = (side ?? .top).surfaceOffset((1 - progress) * (side == nil ? 26 : 12))
+            context.translateBy(x: card.midX + shift.width, y: card.midY - shift.height)
+            if side != nil {
+                let scale = 0.975 + 0.025 * progress
+                context.scaleBy(x: scale, y: scale)
+            } else {
+                context.scaleBy(x: 0.957 + 0.043 * progress, y: 0.91 + 0.09 * progress)
+            }
             context.translateBy(x: -card.midX, y: -card.midY)
         }
         let bubble = NSBezierPath(roundedRect: card, xRadius: 19, yRadius: 19)
@@ -101,15 +107,19 @@ struct CaseHistoryCard {
 
 @MainActor
 final class CaseHistoryAlertPanel: NSPanel {
+    private static let shadowMargin: CGFloat = 32
+
     private final class Artwork: NSView {
         var card: CaseHistoryCard?
         var progress: CGFloat = 0 { didSet { needsDisplay = true } }
-        let reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        var reducedMotion = false
+        var side: IslandPosition?
 
         override func draw(_ dirtyRect: NSRect) {
             NSColor.clear.setFill()
             bounds.fill(using: .copy)
-            card?.draw(in: bounds.insetBy(dx: 32, dy: 32), progress: progress, reduceMotion: reducedMotion)
+            card?.draw(in: bounds.insetBy(dx: shadowMargin, dy: shadowMargin), progress: progress,
+                       reduceMotion: reducedMotion, side: side)
         }
     }
 
@@ -139,7 +149,14 @@ final class CaseHistoryAlertPanel: NSPanel {
 
     static func panelFrame(under island: NSRect, width: CGFloat) -> NSRect {
         NSRect(x: island.midX - width / 2, y: island.minY - CaseHistoryCard.gap - CaseHistoryCard.height,
-               width: width, height: CaseHistoryCard.height).insetBy(dx: -32, dy: -32)
+               width: width, height: CaseHistoryCard.height).insetBy(dx: -shadowMargin, dy: -shadowMargin)
+    }
+
+    func position(under island: NSRect) {
+        guard let card = artwork.card else { return }
+        artwork.side = IslandScreenResolver.currentDescriptor().edge?.side
+        EdgePopupCoordinator.shared.position(self, for: .caseHistory,
+            fallback: Self.panelFrame(under: island, width: card.width), padding: Self.shadowMargin)
     }
 
     func hide() {
@@ -148,6 +165,7 @@ final class CaseHistoryAlertPanel: NSPanel {
         artwork.card = nil
         artwork.progress = 0
         orderOut(nil)
+        EdgePopupCoordinator.shared.remove(self, for: .caseHistory)
     }
 
     func matchScreenshotProtection(of island: NSWindow) {
@@ -158,8 +176,9 @@ final class CaseHistoryAlertPanel: NSPanel {
               completion: @escaping @MainActor () -> Void) {
         hide()
         matchScreenshotProtection(of: island)
-        setFrame(Self.panelFrame(under: islandFrame, width: card.width), display: false)
+        artwork.reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         artwork.card = card
+        position(under: islandFrame)
         artwork.displayIfNeeded()
         present(self)
         animation = Task { @MainActor [weak self] in

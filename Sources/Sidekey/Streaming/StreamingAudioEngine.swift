@@ -52,6 +52,10 @@ protocol StreamingAudioSourcing: AnyObject, Sendable {
     /// the same single-actor engine-state contract as `stop()`.
     @MainActor
     func finish()
+    /// Finishes once the last captured bytes are available for batch recovery,
+    /// even if the socket writer is stuck. Sources without a separate producer
+    /// can rely on the bounded chunk drain instead.
+    var captureEnd: AsyncStream<Void>? { get }
     /// PCM16 captured this turn for batch fallback. Empty for test stubs.
     func capturedPCM16() -> Data
 }
@@ -69,6 +73,8 @@ extension StreamingAudioSourcing {
     /// `stop()` directly for immediate teardown (Escape, sleep, quit).
     @MainActor
     func finish() { stop() }
+
+    var captureEnd: AsyncStream<Void>? { nil }
 
     /// Default: test stubs have no real audio; return empty data.
     func capturedPCM16() -> Data { Data() }
@@ -127,10 +133,15 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
 
     /// Serial queue guarding the chunker — the audio tap callback can fire
     /// before the previous callback's chunker work has returned.
-    private let chunkerQueue = DispatchQueue(label: "com.rootwise.sidekey.streaming-chunker")
+    private let chunkerQueue: DispatchQueue
+    private let drain = AsyncStream<Void>.makeStream()
+    var captureEnd: AsyncStream<Void>? { drain.stream }
+    @MainActor private var finalDrainScheduled = false
 
     private var chunker = StreamingAudioChunker()
     private var finishGate = StreamingFinishGate()
+    private var realtimeDrop = false
+    private var releasedAtMs: Double? // chunkerQueue only
     /// Failsafe bound for the finishing tail: gate maxTail (450 ms) +
     /// scheduling margin. If tap callbacks die right at release (BT
     /// route glitch) the gate never observes another buffer — this
@@ -226,7 +237,11 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     /// `AppState` after the engine has been torn down.
     private var levelTimer: Timer?
 
-    init(engine: StreamingCaptureEngine = AVAudioEngine()) {
+    init(
+        engine: StreamingCaptureEngine = AVAudioEngine(),
+        chunkerQueue: DispatchQueue = DispatchQueue(label: "com.rootwise.sidekey.streaming-chunker")
+    ) {
+        self.chunkerQueue = chunkerQueue
         self.engine = engine
         self.targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -255,12 +270,18 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         }
     }
 
+    convenience init(realtimeDrop: Bool) {
+        self.init()
+        self.realtimeDrop = realtimeDrop
+    }
+
     deinit {
         if let configurationObserver {
             NotificationCenter.default.removeObserver(configurationObserver)
         }
         restartMonitor.setActive(false)
         chunksContinuation.finish()
+        drain.continuation.finish()
         failuresContinuation.finish()
     }
 
@@ -312,8 +333,8 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
             throw StreamingAudioEngineError.invalidInputFormat
         }
         do {
-            let installed = WhytapInstallInputTap(inputNode, inputFormat) { [weak self] buffer, _ in
-                self?.process(inputBuffer: buffer, converter: converter)
+            let installed = WhytapInstallInputTap(inputNode, inputFormat) { [weak self] buffer, when in
+                self?.process(inputBuffer: buffer, when: when, converter: converter)
             }
             guard installed else { throw StreamingAudioEngineError.invalidInputFormat }
             try engine.start()
@@ -349,29 +370,25 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         // we're about to finish.
         isCaptureRequested = false
         restartMonitor.setActive(false)
-        guard isRunning else {
-            // Stop arrived before start() ever ran — an instant tap-release
-            // during a slow session-setup window. The engine produced no audio,
-            // but the chunk stream must still be finished so the session's
-            // forward loop ends and sends endInput()/EOF upstream; otherwise the
-            // provider waits, the wing spins, and nothing is pasted until the
-            // stop watchdog fires (slow / VPN setup windows).
-            // WHY: docs/decisions/2026-06-16-streaming-stop-before-run.md
-            chunksContinuation.finish()
-            return
-        }
-        stopEngineOnly()
-        // Flush residual on the chunker queue so we don't race with an
-        // in-flight tap callback. The tap is already removed, but the
-        // callback may still be on the call stack.
-        chunkerQueue.async { [weak self] in
-            guard let self else { return }
-            if let residual = self.chunker.drain() {
-                self.accumulate(residual)            // tee residual into turn buffer
-                self.chunksContinuation.yield(residual)
+        let wasRunning = isRunning
+        if wasRunning { stopEngineOnly() }
+
+        // A second gate callback or the failsafe can arrive before the first
+        // stop has flushed the last partial chunk. Only the drain may close
+        // the stream. This also flushes buffered audio during a route restart
+        // and ends an empty stream on stop-before-start.
+        // WHY: docs/decisions/2026-06-16-streaming-stop-before-run.md
+        guard !finalDrainScheduled else { return }
+        finalDrainScheduled = true
+        chunkerQueue.async { [self] in
+            if let residual = chunker.drain() {
+                accumulate(residual)
+                chunksContinuation.yield(residual)
             }
-            self.chunksContinuation.finish()
+            chunksContinuation.finish()
+            drain.continuation.finish()
         }
+        guard wasRunning else { return }
         // Mirror the async path: collapse the orb's audio-level buffer
         // back to empty when the session ends so the next idle paint
         // doesn't briefly show the trailing wobble from the previous
@@ -398,8 +415,14 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
             return
         }
         os_log("streaming engine: finish requested", log: Self.log, type: .info)
+        let release = AVAudioTime.seconds(forHostTime: mach_absolute_time()) * 1_000
         chunkerQueue.async { [weak self] in
-            self?.finishGate.beginFinish()
+            guard let self, self.releasedAtMs == nil else { return }
+            self.finishGate.beginFinish()
+            if self.realtimeDrop {
+                self.releasedAtMs = release
+                if let ready = self.chunker.beginRealtimeTail() { self.publish(ready) }
+            }
         }
         // Failsafe: if the tap stops delivering buffers the gate can
         // never fire — bound the tail by wall clock. stop() is
@@ -512,7 +535,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
 
     // MARK: - Tap callback
 
-    private func process(inputBuffer: AVAudioPCMBuffer, converter: AVAudioConverter) {
+    private func process(inputBuffer: AVAudioPCMBuffer, when: AVAudioTime, converter: AVAudioConverter) {
         guard inputBuffer.format == converter.inputFormat, let targetFormat else { return }
 
         let capacity = AVAudioFrameCount(max(1024, Int(inputBuffer.frameLength)))
@@ -558,22 +581,28 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         let level = Self.computeAudioLevel(samples: samples)
         cacheAudioLevel(level)
 
-        // 16 kHz mono post-converter: samples-per-ms = 16. Sample-derived
-        // duration keeps the gate deterministic (no wall clock).
+        // The tap timestamp marks the beginning of the captured buffer.
+        // Use the callback time as an upper bound and fallback.
         let durationMs = Double(samples.count) / 16.0
+        let callbackMs = AVAudioTime.seconds(forHostTime: mach_absolute_time()) * 1_000
+        let endMs = when.isHostTimeValid && when.hostTime > 0
+            ? min(callbackMs, AVAudioTime.seconds(forHostTime: when.hostTime) * 1_000 + durationMs)
+            : callbackMs
         chunkerQueue.async { [weak self] in
             guard let self else { return }
-            // Feed the chunker FIRST so the buffer that completes the
-            // tail is itself part of the outbound audio, then ask the
-            // gate. A fire dispatches the normal stop() (idempotent).
-            let produced = self.chunker.feed(samples: samples)
-            for chunk in produced {
-                self.accumulate(chunk)               // tee into turn buffer
-                self.chunksContinuation.yield(chunk)
+            let reason = self.finishGate.observe(level: level, durationMs: durationMs,
+                                                 elapsedSinceReleaseMs: self.releasedAtMs.map { endMs - $0 })
+            if self.chunker.inRealtimeTail {
+                // Queue the last bytes before hardware teardown. The normal
+                // stop still drains late callbacks and alone closes the stream.
+                if let packet = self.chunker.feedTail(samples: samples, finishing: reason != nil,
+                                                      reachedSampleLimit: self.finishGate.reachedSampleLimit) {
+                    self.publish(packet)
+                }
+            } else {
+                for chunk in self.chunker.feed(samples: samples) { self.publish(chunk) }
             }
-            if let reason = self.finishGate.observe(
-                level: level, durationMs: durationMs
-            ) {
+            if let reason {
                 os_log(
                     "streaming engine: finish gate fired reason=%{public}@",
                     log: Self.log, type: .info, reason.rawValue
@@ -586,6 +615,12 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// Tee the same bytes to local recovery and the ordered sender.
+    private func publish(_ packet: Data) {
+        accumulate(packet)
+        chunksContinuation.yield(packet)
     }
 
     // MARK: - Audio metering

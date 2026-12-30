@@ -58,6 +58,7 @@ enum DropCancelRoute: Equatable {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var translationWindowController: TranslationWindowController?
     private var screenshotCoordinator: ScreenshotCoordinator?
+    private var screenshotShortcut = ScreenshotShortcutGesture()
     private let recorder = AudioRecorder()
     /// Batch transcriber for the Drop recorder fallback, the resilient-delivery
     /// batch rung and Retry: the provider, model and key of the route the take
@@ -93,6 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// successful empty batch or missing audio. Reset at turn start.
     /// Length only is ever logged (privacy #3).
     private var lastDropPartial: String = ""
+    private var liveEdit: DropEditLive?
+    private let liveEditEscape = EscapeCloseEventMonitor()
+    private var editEscapeArmed = false
     /// The live take for allowed dictation clients (`drop_live`).
     // WHY: .project-docs/decisions/2026-11-24-drop-live-for-dictation-clients.md
     private let dropLiveFeed = DropLiveFeed()
@@ -122,11 +126,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dropAutoStopStartPending = false
     private let dropAutoStopWatch = DropAutoStopWatch()
     private var dropAutoStopTask: Task<Void, Never>?
-    private let autoPasteEngine = AutoPasteEngine()
+    private let autoPasteEngine = AutoPasteEngine(isRealtimeDrop: {
+        DropTake.shared.route.map { $0.account != .thisMac } ?? false
+    })
     private var hotkey: HotkeyShortcutMonitor?
     private var helpHotkey: CarbonHotkeyMonitor?
     /// Independent monitors for the user's tool bindings, regardless of layout.
     private var toolHotkeys: [HotkeyShortcutMonitor] = []
+    private var openEdgeHotkey: AnyCancellable?
     /// Manual Meeting-record toggle (default ⌥M) — tap starts a recording
     /// bypassing the detector nudge, tap again stops it.
     private var meetingRecordHotkey: HotkeyShortcutMonitor?
@@ -150,7 +157,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var postProcessor: PostProcessor?
     private let dropEdit = DropEditSession()
     private var agentController: AgentController?
-    private var harnessSelection: AnyCancellable?
     /// Retained alongside `agentController`; handles the R-Option Google
     /// gesture (text tap / hold voice). Created in `startAgentIfEnabled`.
     private var googleSearchController: GoogleSearchController?
@@ -186,10 +192,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// so it cancels cleanly on teardown.
     private var meetingsEventConsumer: Task<Void, Never>?
 
-    /// Now Playing (Dynamic Island music) coordinator + controller. Held
-    /// strongly so the `weak` ref in `AppState` survives. Feature-flag
-    /// gated (`NowPlayingConfig`); when off, `start()` is a logged no-op.
-    private var nowPlayingCoordinator: NowPlayingCoordinator?
     /// Case broker socket for the bundled `whytap` helper; running app only.
     private var caseBrokerServer: CaseBrokerServer?
     private var appControlController: AppControlController?
@@ -200,7 +202,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var layoutSwitchPanel: SwitchExceptionPanel?
     private var caseApprovalCancellable: AnyCancellable?
     private var caseCardCancellable: AnyCancellable?
-    private var nowPlayingController: NowPlayingController?
 
     /// Volume ducking: smoothly lowers the system output volume while the user
     /// records voice (Drop / agent-voice) and restores it after — only if WE
@@ -361,6 +362,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   let language = AppLanguage.all.first(where: { $0.code == code }) else { return }
             PrivacyPreferences.shared.selectedLanguage = language
         }
+        LocalNotificationHub.shared.openDropHistory = { [weak self] id in
+            guard let self else { return }
+            self.registerIslandHotkeyActivity()
+            self.hoverPanelRequestToken += 1
+            AppState.shared.programmaticHoverExpansion = true
+            AppState.shared.programmaticHoverPanelRequest = HoverPanelRequest(
+                panel: .history, token: self.hoverPanelRequestToken, dropHistoryID: id
+            )
+        }
         LocalNotificationHub.shared.openMeeting = { [weak self] id in
             guard let self else { return }
             self.openSettingsWindow(tab: .notes)
@@ -372,7 +382,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shelvedDropLearningTimer = Timer.scheduledTimer(withTimeInterval: 3_600, repeats: true) { _ in
             ShelvedDropLearningData().expireCalibration()
         }
-        Task { await AgentSettingsStore.shared.refreshCodexCatalog() }
         // Final-rubber-stamp diagnostic + last-resort retry. If we reach
         // `applicationDidFinishLaunching` with a non-`.accessory` policy
         // both earlier attempts lost the race to AppKit's Dock paint, so
@@ -508,7 +517,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = updateController
 
         installMeetingsCoordinator()
-        installNowPlayingCoordinator()
+        installVolumeDuck()
         installCaseBroker()
         installDisplayPreferenceObserver()
         installWorkspacePowerObservers()
@@ -524,6 +533,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let opensOnboarding = OnboardingLaunch.consume(in: .standard)
         if opensOnboarding {
             presentOnboarding()
+        } else {
+            PendingOnboardingSpeech.resumeAfterFinish(in: .standard)
         }
         // After an update: what changed for the person, once per version.
         // WHY: .project-docs/decisions/2026-11-24-whats-new-window.md
@@ -535,6 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
         LaunchModelPreparation.start(speech: OnDeviceSpeechWarmup.shared.launchPreparation) {
             await ScreenshotTextDetector.warmUp().value
+            await OnDeviceSpeechModelController.upgradeAfterLaunch()
         }
     }
 
@@ -554,12 +566,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // is not the end of the onboarding: the relaunch continues it.
             // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
             if self?.isTerminating != true { OnboardingLaunch.finish(in: .standard) }
-            NowPlayingAutomationConsent.promptsDeferred = false
             // Released after AppKit finishes closing the window.
             DispatchQueue.main.async { self?.onboardingWindowController = nil }
         }
         onboardingWindowController = controller
-        NowPlayingAutomationConsent.promptsDeferred = true
         controller.show()
     }
 
@@ -615,6 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         isTerminating = true
+        retireLiveEdit()
         dropEdit.reset()
         // A Drop paste may still be waiting for its target to read the
         // dictation: give the user's clipboard back before quitting.
@@ -643,9 +654,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkey?.stop()
         agentController?.stop()
         clipboardWatcher?.stop()
-        // Terminate the MediaRemote `run.pl stream` child synchronously;
-        // otherwise it outlives the app as an orphan (PPID 1).
-        nowPlayingCoordinator?.shutdown()
         // Waiting Approve prompts are denied (and the key tap removed) before the socket closes.
         caseApprovalController?.cancelAll()
         caseBrokerServer?.stop()
@@ -847,9 +855,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // quitting is processed on the next launch.
             AppState.shared.meetingsCoordinator?.resumePendingProcessingOnLaunch()
         }
-        // Now Playing: gated `start()`. `NowPlayingConfig` defaults to on;
-        // an explicit stored `false` is a logged kill-switch no-op.
-        nowPlayingCoordinator?.start()
         print("Ready. Press \(HotkeyPreferences.shared.dropVoiceShortcut.title) to start/stop recording.")
     }
 
@@ -1116,6 +1121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkey = nil
         dropMonitorGeneration = UUID()
         helpHotkey = nil
+        openEdgeHotkey?.cancel()
+        openEdgeHotkey = nil
         meetingRecordHotkey = nil
         toolHotkeys = []
         // The setting stays; registerHotkey installs the tap again.
@@ -1172,6 +1179,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // thread on disk I/O.
                 guard let feed = self?.historyStripFeed else { return [] }
                 return await IslandHistoryCards.load(mode: mode) { feed.cards(for: $0) }
+            },
+            savedDropCards: { [weak self] id in
+                guard let feed = self?.historyStripFeed else { return [] }
+                return await IslandHistoryCards.load(mode: .drop) { _ in feed.dropCards(startingWith: id) }
             },
             selectHistoryMode: { [weak self] mode in
                 self?.historyInteraction?.rememberFilter(mode)
@@ -1257,15 +1268,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dismissDeliveryFailure: { [weak self] in
                 self?.dismissPendingDelivery()
             },
-            musicPrevious: { [weak self] in
-                self?.nowPlayingCoordinator?.previous()
-            },
-            musicPlayPause: { [weak self] in
-                self?.nowPlayingCoordinator?.playPause()
-            },
-            musicNext: { [weak self] in
-                self?.nowPlayingCoordinator?.next()
-            },
             currentLanguage: {
                 PrivacyPreferences.shared.selectedLanguage
             },
@@ -1289,14 +1291,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Toggle the same cached preference the Drop hotkey reads. The local
-    /// cache updates synchronously so the very next Drop uses the selected
-    /// route.
+    /// A release during setup already counts as Stop. A provider can also end
+    /// the stream before the phase leaves recording, so check the capture itself.
     private func toggleDropMode(from source: DropModeSource) -> TranscriptionMode {
-        let nextMode = IslandDropModeControl.nextMode(
-            after: UserPreferencesCache.shared.currentMode
-        )
-        UserPreferencesCache.shared.setMode(nextMode, source: source)
+        let recording = AppState.shared.phase == .recording
+            && (streamingSession != nil || recorder.startedAt != nil)
+        let capturing = recording || (streamingSetupInProgress && !streamingPendingStop)
+        return Self.toggleDropMode(from: source, preferences: .shared, recording: capturing ? .shared : nil)
+    }
+
+    // WHY: docs/decisions/2026-12-23-drop-mode-during-recording.md
+    static func toggleDropMode(
+        from source: DropModeSource, preferences: UserPreferencesCache, recording: DropTake?
+    ) -> TranscriptionMode {
+        let nextMode = IslandDropModeControl.nextMode(after: preferences.currentMode)
+        recording?.outputMode = nextMode
+        preferences.setMode(nextMode, source: source)
         return nextMode
     }
 
@@ -1393,7 +1403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func editTarget(for text: String, formatting: SmartFormattingProfile,
                             recipient: AutoPasteEngine.RememberedTarget?) -> DropEditTarget? {
         guard DropEditPreferences.shared.isEnabled, !autoPasteEngine.hasLocalDropTarget,
-              AIRoutingStore.shared.route(for: .dropSmartCleanup) != nil, let recipient,
+              AIRoutingStore.shared.route(for: .dropEdit) != nil, let recipient,
               let field = DropEditTarget.Field.focusedField(pid: recipient.pid) else { return nil }
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
         return DropEditTarget(recipient: recipient, field: field, text: plain,
@@ -1411,7 +1421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func deliverDropTranscript(
         _ text: String, formatting: SmartFormattingProfile = .plain
     ) async -> AutoPasteEngine.PasteOutcome {
-        await autoPasteEngine.pasteWithOutcome(text, formatting: formatting, to: autoPasteEngine.currentTarget())
+        await autoPasteEngine.pasteWithOutcome(text, formatting: formatting, to: autoPasteEngine.dropRecipient)
     }
 
     private func finishDropDelivery(
@@ -1423,16 +1433,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let generation = streamingSetupGeneration
         let cleaned = text
         AppState.shared.phase = .inserting
-        let edit = editTarget(for: cleaned, formatting: formatting, recipient: autoPasteEngine.currentTarget())
+        let edit = editTarget(for: cleaned, formatting: formatting, recipient: autoPasteEngine.dropRecipient)
         let outcome = await deliverDropTranscript(cleaned, formatting: formatting)
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         let pasted = outcome.pasted
         discardPendingRetry()
         if outcome.partialUnicode {
-            let saved = dropHistoryRecorder?.record(
+            let historyID = dropHistoryRecorder?.recordID(
                 rawTranscript: rawTranscript, formattedText: cleaned, targetApp: targetApp
-            ) == true
-            reportPartialPaste(saved: saved)
+            )
+            reportPartialPaste(historyID: historyID)
             failDropTurnTelemetry(reason: "partial_unicode_paste")
         } else if !pasted && autoPasteEngine.hasLocalDropTarget {
             _ = saveUndeliveredLocalDrop(raw: rawTranscript, formatted: cleaned, targetApp: targetApp)
@@ -1476,12 +1486,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppState.shared.phase = .idle
     }
 
-    private func reportPartialPaste(saved: Bool) {
+    private func reportPartialPaste(historyID: Int64?) {
         let notice = LocalNotificationEvent(
             id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
             title: "Dictation partially pasted",
-            body: saved ? "Find the full text in History → Drop." : "Couldn’t save the full text to History.",
-            link: nil, timestamp: Date()
+            body: historyID != nil ? "Find the full text in History → Drop." : "Couldn’t save the full text to History.",
+            link: nil, timestamp: Date(), dropHistoryID: historyID
         )
         Task { await LocalNotificationHub.shared.receive(notice) }
     }
@@ -1507,17 +1517,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func saveUndeliveredLocalDrop(raw: String, formatted: String, targetApp: String?) -> Bool {
-        let saved = dropHistoryRecorder?.record(rawTranscript: raw, formattedText: formatted, targetApp: targetApp) == true
+        let historyID = dropHistoryRecorder?.recordID(rawTranscript: raw, formattedText: formatted, targetApp: targetApp)
         // Only the status appears outside the original field. The transcript
         // stays in Drop history under the same rules as an ordinary take.
         let notice = LocalNotificationEvent(
             id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
             title: "Couldn’t insert dictation",
-            body: saved ? "Find your text in History → Drop." : "The text field is unavailable.",
-            link: nil, timestamp: Date()
+            body: historyID != nil ? "Find your text in History → Drop." : "The text field is unavailable.",
+            link: nil, timestamp: Date(), dropHistoryID: historyID
         )
         Task { await LocalNotificationHub.shared.receive(notice) }
-        return saved
+        return historyID != nil
     }
 
     /// - Parameters:
@@ -1533,6 +1543,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerHelpHotkey()
         registerToolHotkeys()
         registerMeetingRecordHotkey()
+        if openEdgeHotkey == nil {
+            openEdgeHotkey = Self.observeOpenEdgeShortcut(.shared, placement: .shared, state: .shared) { [weak self] shortcut in
+                HotkeyShortcutMonitor(
+                    shortcut: shortcut,
+                    hotKeyIDValue: CarbonHotkeyMonitor.openEdgeHotKeyID,
+                    onHotkey: {
+                        guard let self, EdgeFanPreferences.shared.mode == .edge, !AppState.shared.hotkeyRecordingActive else { return }
+                        self.registerIslandHotkeyActivity()
+                        IslandPanel.shared.openEdgeFromShortcut()
+                    }
+                )
+            }
+        }
         // Points at the app holding Secure Input when a shortcut cannot arrive.
         SecureInputGuard.shared.start()
         // Points at an app whose own event tap swallows a modifier shortcut.
@@ -1632,7 +1655,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             modifiers: CarbonHotkeyMonitor.optionModifier,
             hotKeyIDValue: CarbonHotkeyMonitor.helpHotKeyID
         ) { [weak self] in
-            self?.openHelpWindow()
+            self?.openHelpWindow(toggles: true)
         }
         do {
             try monitor.start()
@@ -1672,6 +1695,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.reregisterMeetingRecordHotkey(shortcut: shortcut)
             }
             .store(in: &hotkeyPreferenceCancellables)
+    }
+
+    /// Release the global binding in Notch and during shortcut recording:
+    /// the Settings recorder must receive the key before Carbon takes it.
+    /// Moving between edges needs no new monitor.
+    static func observeOpenEdgeShortcut(
+        _ preferences: HotkeyPreferences, placement: EdgeFanPreferences, state: AppState,
+        makeMonitor: @escaping (HotkeyShortcut) -> HotkeyShortcutMonitoring
+    ) -> AnyCancellable {
+        var monitor: HotkeyShortcutMonitoring?
+        let observation = preferences.$openEdgeShortcut
+            .combineLatest(placement.$position, state.$hotkeyRecordingActive)
+            .map { shortcut, position, recording in
+                recording || position == .notch || shortcut == .holdSpace ? nil : shortcut
+            }
+            .removeDuplicates()
+            .sink { [weak preferences] shortcut in
+                monitor?.stop()
+                monitor = nil
+                preferences?.openEdgeShortcutUnavailable = false
+                guard let shortcut else { return }
+                let candidate = makeMonitor(shortcut)
+                do {
+                    try candidate.start()
+                    monitor = candidate
+                } catch {
+                    candidate.stop()
+                    preferences?.openEdgeShortcutUnavailable = true
+                }
+            }
+        return AnyCancellable {
+            observation.cancel()
+            monitor?.stop()
+        }
     }
 
     /// Pass the published dictionary through: @Published emits before storage
@@ -1729,17 +1786,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func registerToolHotkeys(shortcuts: [HoverTool: HotkeyShortcut]? = nil) {
         guard toolHotkeys.isEmpty else { return }
+        screenshotShortcut = ScreenshotShortcutGesture()
         let shortcuts = shortcuts ?? HotkeyPreferences.shared.toolShortcuts
         var unavailable = Set<HoverTool>()
         for binding in ToolHotkeyBinding.resolve(shortcuts) {
             let monitor = HotkeyShortcutMonitor(
                 shortcut: binding.shortcut,
                 hotKeyIDValue: binding.hotKeyID,
-                onHotkey: { [weak self] in self?.onToolHotkeyActivated(binding.tool) }
+                onHotkey: { [weak self] in self?.onToolHotkeyActivated(binding.tool) },
+                onHotkeyReleased: binding.tool == .screenshot ? { [weak self] in
+                    self?.screenshotShortcut.release()
+                } : nil
             )
             do {
                 try monitor.start()
                 toolHotkeys.append(monitor)
+                if binding.tool == .clipboard {
+                    HistoryHotkeyRouting.setShortcut(binding.shortcut.combo)
+                }
             } catch {
                 unavailable.insert(binding.tool)
                 os_log("registerToolHotkey failed: %{public}@", log: Self.hotkeyLog,
@@ -1750,6 +1814,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stopToolHotkeys() {
+        HistoryHotkeyRouting.setShortcut(nil)
         toolHotkeys.forEach { $0.stop() }
         toolHotkeys = []
     }
@@ -1803,7 +1868,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shares the tile's effect, independent of visibility and layout order.
     private func onToolHotkeyActivated(_ tool: HoverTool) {
-        if tool != .screenshot { registerIslandHotkeyActivity() }
+        if tool == .screenshot { openScreenshot(fromShortcut: true); return }
+        registerIslandHotkeyActivity()
         let effect = HoverSlotRouter.effect(for: tool)
         if let mode = effect.hotkeyTranslationToggle {
             // A second press of the same tool hotkey closes the window.
@@ -1821,7 +1887,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hoverPanelRequestToken += 1
             AppState.shared.programmaticHoverPanelRequest = HoverPanelRequest(
                 panel: panel,
-                token: hoverPanelRequestToken
+                token: hoverPanelRequestToken,
+                togglesIfOpen: true
             )
         case .toggleDropMode:
             // The keyboard path bypasses the hover tile, so the toggled mode must
@@ -1833,7 +1900,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .comingSoon:
             // A tool listed with a "Soon" badge has no effect.
             break
-        case .openSettings, .openHotkeys, .openNotes, .toggleMeetingRecord, .openMonitor, .openCalendar, .openTranslate, .openSubtitles, .openScreenshot, .openHelpCenter, .quit:
+        case .openSettings, .openHotkeys, .openNotes:
+            let controller = settingsWindowController
+            if Self.consumeWindowHotkey(
+                controller?.window,
+                atDestination: controller.map { effect.isShowingSettingsDestination(in: $0.selection) } ?? false,
+                editingTarget: effect == .openNotes && controller?.selectedTab == .notes && controller?.isEditingNote == true,
+                appIsActive: NSApp.isActive, hasModalWindow: NSApp.modalWindow != nil
+            ) { return }
+            effect.invoke(on: IslandPanel.shared.actions)
+        case .toggleMeetingRecord, .openMonitor, .openCalendar, .openTranslate, .openSubtitles, .openScreenshot, .openHelpCenter, .quit:
             // Action/navigate tools open their own surfaces (window / toggle)
             // instantly — forcing the drawer open here would flash an empty
             // Hover for ~4s (Stage 3 review fix). Run the effect directly
@@ -1921,9 +1997,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.selection.setHighlight(target)
         case .toolboxTool(let tool):
             let controller = ensureSettingsWindowController()
-            controller.show(tab: .toolbox)
+            controller.show(tab: .features)
             controller.selection.focus(tool)
-            controller.selection.setHighlight(.tab(.toolbox))
         case .translation(let mode):
             openTranslation(mode)
         case .meeting(let id):
@@ -1961,21 +2036,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return translationWindowController!
     }
 
-    private func openScreenshot() {
+    private func openScreenshot(fromShortcut: Bool = false) {
+        let request = screenshotShortcut.request(
+            fromShortcut: fromShortcut, captureActive: screenshotCoordinator?.isActive == true,
+            at: ProcessInfo.processInfo.systemUptime, interval: NSEvent.doubleClickInterval,
+            hintVisible: screenshotCoordinator?.fullDisplayHint != nil
+        )
+        guard request != .ignore else { return }
         if screenshotCoordinator == nil {
             screenshotCoordinator = ScreenshotCoordinator(
-                activityChanged: { AppState.shared.screenshotActive = $0 },
+                activityChanged: { active in
+                    if !active { ShotHotkeyRouting.isActive = false }
+                    AppState.shared.screenshotActive = active
+                },
                 preparationChanged: { [weak self] preparing in
+                    ShotHotkeyRouting.isActive = !preparing && self?.screenshotCoordinator?.isActive == true
                     AppState.shared.screenshotPreparing = preparing
                     if !preparing { self?.registerIslandHotkeyActivity() }
                 }
             )
         }
-        screenshotCoordinator?.start()
+        let shortcut = fromShortcut ? HotkeyPreferences.shared.configuration.toolShortcuts[.screenshot] : nil
+        screenshotCoordinator?.start(fullDisplay: request == .fullDisplay, shortcut: shortcut)
     }
 
-    private func openHelpWindow() {
+    /// Only hotkeys use this path. A background window still needs the normal
+    /// show action, and a sheet must keep its parent and its current selection.
+    static func consumeWindowHotkey(
+        _ window: NSWindow?,
+        atDestination: Bool = true,
+        editingTarget: Bool = false,
+        appIsActive: Bool,
+        hasModalWindow: Bool
+    ) -> Bool {
+        if hasModalWindow || window?.attachedSheet != nil { return true }
+        guard let window, appIsActive, window.isKeyWindow,
+              window.isVisible, !window.isMiniaturized else { return false }
+        // Re-selecting Notes would reset the active editor to the overview.
+        if editingTarget { return true }
+        guard atDestination else { return false }
+        window.performClose(nil)
+        return true
+    }
+
+    private func openHelpWindow(toggles: Bool = false) {
         registerIslandHotkeyActivity()
+        if toggles, Self.consumeWindowHotkey(
+            helpWindowController?.window, appIsActive: NSApp.isActive, hasModalWindow: NSApp.modalWindow != nil
+        ) { return }
         if helpWindowController == nil {
             helpWindowController = HelpWindowController()
         }
@@ -2144,6 +2252,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Effectful applier: reads live flags, computes the decision, and applies
     /// it by calling the existing arm/disarm/start/stop entry points.
     @MainActor private func reconcileCapabilities() {
+        if !UserPreferencesCache.shared.currentAgentEnabled {
+            AgentLiveSession.shared.stop()
+            AgentWorkspace.installed?.clear()
+        }
         let d = Self.reconcileDecision(
             agent: UserPreferencesCache.shared.currentAgentEnabled,
             google: UserPreferencesCache.shared.currentGoogleEnabled,
@@ -2162,14 +2274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startAgentIfEnabled() {
         guard AgentFeatureGate.isEnabled,
               agentController == nil else { return }
-        let claudeProvider = InteractiveHarness(ClaudeCodeProvider())
-        let codexProvider = InteractiveHarness(CodexProvider())
         let nativeProvider = NativeAgentProvider()
-        harnessSelection = AgentProviderStore.shared.$activeProvider.removeDuplicates().dropFirst()
-            .sink { [weak claudeProvider, weak codexProvider] selected in
-                if selected != .claude { claudeProvider?.shutdown() }
-                if selected != .codex { codexProvider?.shutdown() }
-            }
         // ONE shared response store backs both the controller's agent stream
         // and the island flow store the answer panel renders from. Building
         // the flow store here (not letting the controller mint its own) lets
@@ -2179,15 +2284,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let islandFlow = IslandAgentFlowStore(responseStore: responseStore)
         let agentController = AgentController(
             resolveProvider: {
-                // nil when no harness is chosen -> the agent refuses the turn
-                // and asks to choose one; it never picks a harness itself.
-                // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-                switch AgentProviderStore.shared.activeProvider {
-                case .claude: return claudeProvider
-                case .codex: return codexProvider
-                case .native: return nativeProvider
-                case .opencode, nil: return nil
-                }
+                // A former CLI choice requires explicit setup before any API request.
+                // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+                AgentProviderStore.shared.activeProvider == .native ? nativeProvider : nil
             },
             audioTranscriber: BatchAgentAudioTranscriber(batch: agentBatchTranscriber),
             responseStore: responseStore,
@@ -2196,9 +2295,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // changes in Settings take effect without restarting the controller.
             agentEnabled: { UserPreferencesCache.shared.currentAgentEnabled },
             onAgentSetupRequired: { [weak self] in
-                // Without a harness the missing step is in Keys & models.
                 if AgentProviderStore.shared.activeProvider == nil {
-                    self?.openSettingsWindow(tab: .apiAndModels, feature: .agent)
+                    self?.openSettingsWindow(tab: .agentMode, feature: .agent)
                 } else {
                     self?.openSettingsWindow(tab: .agentMode)
                 }
@@ -2217,6 +2315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentLinksSelection: IslandPanel.shared.agentLinksSelection
         )
         self.agentController = agentController
+        AgentLiveSession.shared.install(agentController)
         // To-do's Ask agent opens the same field a Right Command tap opens.
         // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
         TodoAgentContext.shared.openComposer = { [weak agentController] in agentController?.openTextComposer() ?? false }
@@ -2226,6 +2325,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
         TodoCheckRunner.shared.busy = { TodoCheckRunner.liveBusy(appState: .shared) }
         TodoCheckRunner.shared.start()
+        // Only To-do needs the Codex catalog for its selected model's low effort setting.
+        let connectors = TodoConnectorsStore.shared
+        if connectors.enabled, connectors.harness == .codex, connectors.model != nil, !connectors.chosen.isEmpty {
+            Task { await AgentSettingsStore.shared.refreshCodexCatalog() }
+        }
         // GoogleSearchController shares the same streaming session factory as
         // the agent. Retained on the delegate so it lives as long as
         // `agentController`.
@@ -2648,11 +2752,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         handleDropHotkeyRoute(route)
     }
 
-    /// Escape pressed while a hold-Space Drop is recording → discard the take.
-    /// Wired as the `onCancel` callback on the `.holdSpace` monitor. Unlike
-    /// release (`onDropHotkeyReleased`), this produces NO transcript and NO
-    /// paste: it tears down whichever capture is live, returns to `.idle`, and
-    /// closes the drop-turn telemetry as a cancellation.
+    /// Escape cancels a held Drop or an active Toggle Edit. A live
+    /// replacement can be restored only in the same verified editor.
     private func onDropHotkeyCancelled() {
         let route = AppDelegate.dropHotkeyCancelRoute(
             phase: AppState.shared.phase,
@@ -2669,11 +2770,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Shared discard implementation for `onDropHotkeyCancelled`. Tears down the
-    /// in-flight capture (the streaming session via its existing `cancel()`
-    /// teardown, or the recorder via `cancel()` which deletes the temp WAV),
-    /// resets the phase, and marks the drop turn cancelled. Never transcribes
-    /// or pastes.
     private func cancelDropRecording(streaming: Bool) {
         os_log("drop gesture cancelled streaming=%{public}@", log: Self.log, type: .info, streaming ? "true" : "false")
         DropTake.shared.invalidate()
@@ -2681,6 +2777,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             cancelStreamingSessionIfNeeded()
         } else {
             recorder.cancel()
+        }
+        if let liveEdit {
+            disarmEditEscape()
+            liveEdit.cancel()
+            let generation = streamingSetupGeneration
+            AppState.shared.phase = .inserting
+            Task { [weak self] in
+                let restored = await liveEdit.cancelAndRestore { [weak self] in
+                    self?.streamingSetupGeneration == generation && self?.liveEdit === liveEdit
+                }
+                guard let self, generation == self.streamingSetupGeneration else { return }
+                if !restored {
+                    let notice = LocalNotificationEvent(
+                        id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
+                        title: "Check the last edit", body: "Couldn’t restore the original draft safely.",
+                        link: nil, timestamp: Date()
+                    )
+                    Task { await LocalNotificationHub.shared.receive(notice) }
+                }
+                self.failDropTurnTelemetry(reason: "user_cancelled")
+                AppState.shared.phase = .idle
+            }
+            return
         }
         failDropTurnTelemetry(reason: "user_cancelled")
         AppState.shared.phase = .idle
@@ -2704,8 +2823,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func rememberDropTarget() {
         let start = ContinuousClock.now
-        autoPasteEngine.rememberDropTarget()
-        dropEdit.begin(recipient: autoPasteEngine.hasLocalDropTarget ? nil : autoPasteEngine.currentTarget(), at: start)
+        autoPasteEngine.rememberDropTarget(returningTo: settingsWindowController?.pendingDropRecipient)
+        dropEdit.begin(recipient: autoPasteEngine.hasLocalDropTarget ? nil : autoPasteEngine.dropRecipient, at: start)
         AppState.shared.dropTargetsHoverEditor = autoPasteEngine.hasLocalDropTarget && DropLocalEditor.keyWindow is IslandPanel
     }
 
@@ -2755,6 +2874,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The user released / tapped-stop while the session was still
             // being built. Remember it; `startStreamingSession()` applies it
             // the instant the session reaches `.recording` (see Task 7c).
+            stopEditRecording()
             streamingPendingStop = true
             os_log(
                 "drop: stop arrived during streaming setup; deferring finalize",
@@ -2802,8 +2922,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let dropTurnWatchdogTimeout: Duration = .seconds(640)
 
     private func startDropTurnTelemetry() {
-        // The one place a new take starts: the mode and its route are fixed
-        // here and every later read of the take's mode uses `DropTake`.
+        // The speech route stays fixed even if the user switches text processing.
         let mode = UserPreferencesCache.shared.currentMode
         DropTake.shared.begin(mode: mode, route: AIRoutingStore.shared.route(for: .drop(mode)))
         // Decided here for every take: one that follows an auto-stop take
@@ -2822,7 +2941,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dropActivity.begin(reason: "drop voice turn")
         armDropTurnWatchdog(for: trace)
         armDropMaxHoldTimer(for: trace)
-        os_log("drop turn %{public}@ started mode=%{public}@", log: Self.log, type: .info, trace.turnId, DropTake.shared.mode.rawValue)
+        os_log("drop turn %{public}@ started mode=%{public}@", log: Self.log, type: .info, trace.turnId, mode.rawValue)
     }
 
     private func completeDropTurnTelemetry() {
@@ -2856,6 +2975,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func endDropTurn() -> DropTurnTrace? {
         // Pasted, failed, cancelled or parked for retry: no client sees its
         // words, also when the diagnostic watchdog already dropped the trace.
+        retireLiveEdit()
         dropLiveFeed.endTake()
         guard let trace = dropTurnTrace else { return nil }
         dropTurnWatchdog?.cancel()
@@ -2925,6 +3045,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stopRecordingAndTranscribe() {
+        stopEditRecording()
         dropTurnTrace?.mark(.stopRequested)
         // `AutoPasteEngine.rememberDropTarget()` ran at hotkey-down
         // time (see `onHotkey`), so the engine's captured target is the
@@ -3107,6 +3228,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // start of the take; they reach the feed through that callback.
             let onDevice = session as? OnDeviceTranscriptionSession
             onDevice?.onTranscriptWindow = { [weak self] text, shifted in
+                guard self?.streamingSetupGeneration == setupGeneration else { return }
+                self?.liveEdit?.receive(text, shifted: shifted, now: ProcessInfo.processInfo.systemUptime)
                 self?.dropLiveFeed.partial(text, take: liveTake, shifted: shifted)
             }
             // Released while the model on this Mac still loads: the island
@@ -3136,7 +3259,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         text, now: ProcessInfo.processInfo.systemUptime
                     )
                 }
-                if !usesOnDeviceWindow { self?.dropLiveFeed.partial(text, take: liveTake) }
+                if !usesOnDeviceWindow {
+                    self?.liveEdit?.receive(text, now: ProcessInfo.processInfo.systemUptime)
+                    self?.dropLiveFeed.partial(text, take: liveTake)
+                }
                 // An allowed app showing the words in its own field keeps
                 // them out of the wing; otherwise the wing gets them as before.
                 // WHY: .project-docs/decisions/2026-11-24-drop-live-for-dictation-clients.md
@@ -3151,6 +3277,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 dropAutoStopWatch.recordingBegan(now: ProcessInfo.processInfo.systemUptime)
             }
             AppState.shared.phase = .recording
+
+            if !streamingPendingStop, dropEdit.hasRepeat {
+                beginLiveEdit(generation: setupGeneration)
+            }
 
             // Apply any stop the user requested DURING setup. Must happen
             // after `phase = .recording` (so `stopStreamingSession()`'s
@@ -3232,6 +3362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// will receive it and dispatch to `handleStreamingResult`.
     private func stopStreamingSession() {
         guard let session = streamingSession else { return }
+        stopEditRecording()
         streamingStopRequested = true
         dropTurnTrace?.mark(.stopRequested)
         AppState.shared.phase = .transcribing
@@ -3261,6 +3392,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             os_log("streaming: dropping stale result (generation superseded)", log: Self.log, type: .info)
             return
         }
+        // Preserve the last request across a normal release or provider
+        // endpoint. A cancelled or prematurely broken stream never starts
+        // an edit from a truncated recognition result.
+        let final: String?
+        switch result {
+        case .transcript(let text) where streamingStopRequested: final = text
+        case .endpointDetected(let text): final = text
+        case .failed, .degraded: final = streamingStopRequested ? "" : nil
+        default: final = nil
+        }
+        if let final, dropEdit.hasRepeat {
+            AppState.shared.phase = .transcribing
+            await finishLiveEdit(transcript: final, generation: generation)
+        } else {
+            disarmEditEscape()
+            await liveEdit?.cancelAndSettleWrite()
+        }
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         dropTurnTrace?.mark(.resolving)
         let stopRequested = streamingStopRequested
         // Snapshot the locally-retained PCM BEFORE clearing the session: the
@@ -3279,6 +3428,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let targetApp = target.name
             ?? NSWorkspace.shared.frontmostApplication?.localizedName
         let targetPID = target.pid
+
+        // Settle the verified draft once before any text, batch or Retry path.
+        if (stopRequested || final != nil || liveEdit?.appliedSpeech != nil), dropEdit.hasRepeat {
+            let closed = await dropEdit.closeRecording(turnID: dropTurnTrace?.turnId)
+            guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
+            if let closed {
+                let speech: String
+                switch result {
+                case .transcript(let text), .endpointDetected(let text):
+                    speech = text
+                    forgetDropKeyRefusal()
+                default: speech = ""
+                }
+                finishRecordedEdit(closed, transcript: speech, app: targetApp)
+                return
+            }
+        }
 
         switch result {
         case .cancelled:
@@ -3383,6 +3549,101 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    // WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
+    private func makeLiveEdit(generation: UInt64) -> DropEditLive? {
+        let target = autoPasteEngine.currentDropTarget()
+        guard let pid = target.pid, let postProcessor else { return nil }
+        return DropEditLive(
+            session: dropEdit, engine: autoPasteEngine, turnID: dropTurnTrace?.turnId ?? "unavailable",
+            now: ProcessInfo.processInfo.systemUptime, mode: { UserPreferencesCache.shared.currentMode },
+            isCurrent: { [weak self] in
+                self?.streamingSetupGeneration == generation && DropEditPreferences.shared.isEnabled
+            }
+        ) { [weak self] input, context, mode in
+            guard let self, pid == context.target.recipient.pid else { throw CancellationError() }
+            var formatting = SmartFormattingProfile.plain
+            if mode == .smart {
+                let snapshot = await SmartFormattingMetadataReader.snapshot(forPID: pid)
+                formatting = SmartFormattingProfile.resolve(
+                    bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+                    appName: target.name, documentURL: snapshot?.documentURL, focusedRole: snapshot?.focusedRole
+                )
+            }
+            guard !Task.isCancelled, self.streamingSetupGeneration == generation,
+                  DropEditPreferences.shared.isEnabled else { throw CancellationError() }
+            let check = context.target.check()
+            guard check == .ready else { throw DropEditLive.FieldUnavailable(check: check) }
+            return try await postProcessor.processRepeat(
+                input.speech, previous: input.previous, mode: mode, fillerTerms: FillerTermsStore().terms(),
+                expectedRoute: context.route, targetApp: target.name,
+                language: PrivacyPreferences.shared.selectedLanguage?.code,
+                outputLanguage: self.outputLanguageCodeForDrop(mode: mode), formatting: formatting,
+                live: true, precedingCommand: input.precedingCommand, diagnostics: context.diagnostics.decision
+            )
+        }
+    }
+
+    private func beginLiveEdit(generation: UInt64) {
+        guard let live = makeLiveEdit(generation: generation) else { return }
+        let configuration = HotkeyPreferences.shared.configuration
+        let needsEscape = !HotkeyShortcutMonitor.isDropHoldTap(
+            shortcut: configuration.dropVoiceShortcut, gesture: configuration.normalizedDropGesture
+        )
+        liveEdit = live
+        live.monitorMicrophone(onVerified: { [weak self] in
+            // Hold already owns Esc. Toggle needs a temporary handler while
+            // the verified repeat can change the user's text.
+            guard needsEscape, let self else { return }
+            try self.armEditEscape(generation: generation)
+        }, level: { AppState.shared.audioLevels.suffix(3).max() ?? 0 })
+    }
+
+    private func armEditEscape(generation: UInt64) throws {
+        guard !editEscapeArmed else { return }
+        liveEditEscape.setOnHotkey { [weak self] in
+            guard let self, self.streamingSetupGeneration == generation, self.liveEdit != nil else { return }
+            self.cancelDropRecording(streaming: true)
+        }
+        try liveEditEscape.start()
+        editEscapeArmed = true
+    }
+
+    private func disarmEditEscape() {
+        liveEditEscape.stop()
+        editEscapeArmed = false
+    }
+
+    /// A very short take can stop during setup, before live monitoring
+    /// starts. It still uses the verified field and the same Edit route.
+    private func stopEditRecording() {
+        guard dropEdit.hasRepeat else { return }
+        dropEdit.markStopped()
+        if liveEdit == nil { liveEdit = makeLiveEdit(generation: streamingSetupGeneration) }
+        guard let liveEdit else { return }
+        liveEdit.stop()
+        // A held shortcut no longer owns Esc once the user releases it.
+        if dropEdit.hasVerifiedEdit {
+            do { try armEditEscape(generation: streamingSetupGeneration) }
+            catch { liveEdit.cancel() }
+        }
+    }
+
+    private func finishLiveEdit(transcript: String, generation: UInt64) async {
+        defer { if generation == streamingSetupGeneration { disarmEditEscape() } }
+        guard let context = await dropEdit.claim(turnID: dropTurnTrace?.turnId),
+              generation == streamingSetupGeneration, !Task.isCancelled, !context.closed,
+              !context.isNewDraft else { return }
+        // A provider endpoint also ends capture, without a hotkey gesture.
+        stopEditRecording()
+        await liveEdit?.finish(transcript: transcript)
+    }
+
+    private func retireLiveEdit() {
+        disarmEditEscape()
+        liveEdit?.cancel()
+        liveEdit = nil
+    }
+
     /// Reuse the island's Retry without sending an edit command as a new
     /// dictation or paying for a second decision after a refused paste.
     private func parkRepeat(_ context: DropEditSession.Context, take: DropProcessingRetry,
@@ -3403,7 +3664,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.streamingSetupGeneration == generation
         }
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
-        context.diagnostics.delivery(.init(delivered: delivered, mayHavePosted: context.mayHavePosted),
+        return completeRepeat(result, context: context, take: take, delivered: delivered, cached: cached)
+    }
+
+    private func completeRepeat(_ result: DropEditRequest.Result, context: DropEditSession.Context,
+                                take: DropProcessingRetry, delivered: Bool, cached: Bool) -> Bool {
+        context.diagnostics.delivery(.init(delivered: delivered, mayHavePosted: context.mayHavePosted || context.liveOriginal != nil),
                                      action: result.action, newDraft: context.isNewDraft, cached: cached)
         if !delivered && !context.mayHavePosted {
             let check = context.target.check()
@@ -3422,7 +3688,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 title: "Check the last insertion",
                 body: saved ? "Couldn’t verify the change. A copy is in History → Drop."
                             : "Couldn’t verify the change in the editor.",
-                link: nil, timestamp: Date()
+                link: nil, timestamp: Date(), dropHistoryID: context.historyID
             )
             Task { await LocalNotificationHub.shared.receive(notice) }
             AppState.shared.phase = .idle
@@ -3434,8 +3700,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// The final request has settled. Record the verified draft once,
+    /// without replaying the transcript or offering a late Retry.
+    /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
+    private func finishRecordedEdit(_ context: DropEditSession.Context, transcript: String, app: String?) {
+        let raw = Self.streamingTranscriptIsEmpty(transcript) ? liveEdit?.appliedSpeech ?? context.liveSpeech : transcript
+        let take = DropProcessingRetry(rawText: raw, targetApp: app, targetPID: context.target.recipient.pid,
+                                       mode: context.liveMode ?? UserPreferencesCache.shared.currentMode)
+        if let uncertain = context.liveUnconfirmed {
+            _ = completeRepeat(uncertain, context: context, take: take, delivered: false, cached: false)
+            return
+        }
+        if let notice = context.interruptedNotice(for: take, recorder: dropHistoryRecorder) {
+            discardPendingRetry()
+            dropEdit.reset()
+            if let action = context.lastLiveAction, let blocked = context.blockedEdit {
+                context.diagnostics.delivery(.partial, action: action, newDraft: false, cached: blocked.cached)
+                failDropTurnTelemetry(reason: "edit_partial")
+            } else {
+                failDropTurnTelemetry(reason: "edit_stopped_before_first_change")
+            }
+            Task { await LocalNotificationHub.shared.receive(notice) }
+            AppState.shared.phase = .idle
+            return
+        }
+        // Losing focus after a confirmed write only ends eligibility. A Retry
+        // here could overwrite the user's subsequent typing.
+        if !dropEdit.finishLive(context) { dropEdit.reset() }
+        guard let visible = context.verifiedResult else {
+            discardPendingRetry()
+            if !context.liveSpeech.isEmpty {
+                context.diagnostics.delivery(.unchanged, action: .noChange, newDraft: false, cached: false)
+            }
+            completeDropTurnTelemetry()
+            AppState.shared.phase = .idle
+            return
+        }
+        _ = completeRepeat(visible, context: context, take: take, delivered: true, cached: false)
+    }
+
+    /// The rules below apply to ordinary dictation and verified new drafts.
     /// Ordinary Fast bypasses the LLM. A verified, opted-in repeat gets
-    /// exactly one decision on the Smart route, including when started in Fast.
+    /// exactly one decision on the Edit route, including when started in Fast.
     /// Smart either delivers processed text or retains
     /// its transcript for Retry. The mode belongs to the take, not the current
     /// preference when an asynchronous provider happens to finish.
@@ -3443,9 +3749,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @discardableResult
     private func runPostProcessAndPaste(
         rawText: String, targetApp: String?, targetPID: pid_t?,
-        mode retryMode: TranscriptionMode? = nil
+        mode: TranscriptionMode
     ) async -> Bool {
-        let mode = retryMode ?? DropTake.shared.mode
         let generation = streamingSetupGeneration
         let policy = DropOutputPolicy(mode: mode)
         let processStartedAt = ProcessInfo.processInfo.systemUptime
@@ -3455,16 +3760,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var formatting = SmartFormattingProfile.plain
         var deliveryFormatting = SmartFormattingProfile.plain
         let targetBundleID = targetPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+        let hadOffer = dropEdit.hasRepeat
+        DropTake.shared.textFeature = hadOffer ? .dropEdit : .dropSmartCleanup
         if mode == .smart { AppState.shared.phase = .verifying }
         let take = DropProcessingRetry(rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode)
         do {
-            let hadOffer = dropEdit.hasRepeat
             let context = hadOffer ? await dropEdit.claim(turnID: turnID) : nil
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
             if context == nil, DropEditPreferences.shared.isEnabled {
                 DropEditDiagnostics(turnID: turnID).ordinaryDrop(hadOffer: hadOffer)
             }
             if let context {
+                // Also covers recorder fallback, an endpoint without a
+                // manual stop, and recovery of an interrupted recording.
+                if !context.isNewDraft {
+                    await finishLiveEdit(transcript: rawText, generation: generation)
+                    guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+                    let closed = await dropEdit.closeRecording(turnID: turnID)
+                    guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+                    if let closed {
+                        finishRecordedEdit(closed, transcript: rawText, app: targetApp)
+                        return true
+                    }
+                    guard context.isNewDraft else { return false }
+                }
                 guard targetPID == context.target.recipient.pid, DropEditPreferences.shared.isEnabled else {
                     return parkRepeat(context, take: take, reason: "edit_recipient_changed", message: "Return to the draft")
                 }
@@ -3491,19 +3810,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return parkRepeat(context, take: take, reason: "edit_before_request_\(check.rawValue)",
                                       message: check.retryMessage)
                 }
-                if !context.isNewDraft {
-                    guard let postProcessor else { throw OpenRouterLLMError.notConfigured }
-                    let result = try await postProcessor.processRepeat(
-                        rawText, previous: context.target.previousDictation, mode: mode, fillerTerms: FillerTermsStore().terms(),
-                        expectedRoute: context.route, targetApp: targetApp, language: PrivacyPreferences.shared.selectedLanguage?.code,
-                        outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting,
-                        diagnostics: context.diagnostics.decision
-                    )
-                    guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
-                    return await deliverRepeat(result, context: context, take: take, generation: generation)
-                }
                 // The field cleared or the user typed a short addition.
                 // Process only this take, still bound to the verified caret.
+            }
+            if hadOffer {
+                // A stale offer or an emptied field leaves an ordinary take.
+                DropTake.shared.textFeature = .dropSmartCleanup
+                if mode == .smart { AppState.shared.phase = .verifying }
             }
             let final = try await policy.prepare(
                 rawText: rawText, fillerTerms: FillerTermsStore().terms(),
@@ -3535,14 +3848,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             guard !Task.isCancelled, generation == streamingSetupGeneration else { return false }
             DropTake.shared.pendingRetry = dropEdit.processingRetry(for: take, recorder: dropHistoryRecorder)
-            let message = error is DropEditRequest.Failure || (dropEdit.hasRepeat && error is DecodingError)
-                ? "Unclear Edit response" : DropOutputPolicy.failureMessage(for: error)
+            let feature = DropTake.shared.textFeature
+            let message = error is DropEditRequest.Failure || (feature == .dropEdit && error is DecodingError)
+                ? "Unclear Edit response" : DropOutputPolicy.failureMessage(for: error, feature: feature)
             AppState.shared.dropDeliveryFailureMessage = message
-            failDropTurnTelemetry(reason: "smart_cleanup_failed")
+            failDropTurnTelemetry(reason: feature == .dropEdit ? "edit_failed" : "smart_cleanup_failed")
             AppState.shared.phase = .deliveryFailed
             os_log("drop cleanup failed: %{public}@", log: Self.log, type: .error, message)
             if DropOutputPolicy.requiresConfiguration(for: error) {
-                openSettingsWindow(tab: .apiAndModels, feature: .dropSmartCleanup)
+                openSettingsWindow(tab: .apiAndModels, feature: feature)
             }
             return false
         }
@@ -3582,7 +3896,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// side-effect wiring — phase, paste tail, retry-state, telemetry, and
     /// raw-partial salvage — is defined in exactly one place.
     private func dropDeliverySink(targetApp: String?, targetPID: pid_t?) -> DropBatchRecoverySink {
-        let mode = DropTake.shared.mode
+        let mode = DropTake.shared.outputMode
         let generation = streamingSetupGeneration
         // The raw-partial paste's own outcome, handed to the parking hook of
         // the same take (never an engine-wide field another paste may set).
@@ -3635,9 +3949,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // caller owns the phase (it flips to `.deliveryFailed`).
                 rawOutcome.value = nil
                 guard let self, generation == self.streamingSetupGeneration else { return false }
-                let edit = self.editTarget(for: raw, formatting: .plain, recipient: self.autoPasteEngine.currentTarget())
+                let edit = self.editTarget(for: raw, formatting: .plain, recipient: self.autoPasteEngine.dropRecipient)
                 let outcome = await self.autoPasteEngine.pasteWithOutcome(
-                    raw, to: self.autoPasteEngine.currentTarget()
+                    raw, to: self.autoPasteEngine.dropRecipient
                 )
                 guard generation == self.streamingSetupGeneration, !Task.isCancelled else { return false }
                 rawOutcome.value = outcome
@@ -3658,10 +3972,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if outcome.partialUnicode {
                     // A second transcription from retained PCM would replay
                     // the posted prefix too. Finish without arming either Retry.
-                    let saved = self.dropHistoryRecorder?.record(
+                    let historyID = self.dropHistoryRecorder?.recordID(
                         rawTranscript: raw, formattedText: raw, targetApp: targetApp
-                    ) == true
-                    self.reportPartialPaste(saved: saved)
+                    )
+                    self.reportPartialPaste(historyID: historyID)
                     AppState.shared.phase = .idle
                     return true
                 }
@@ -3712,7 +4026,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         result: StreamingSessionResult, stopRequested: Bool, capturedPCM: Data,
         startedAt: Date, targetApp: String?, targetPID: pid_t?
     ) async {
-        let partial = lastDropPartial
+        // The last rolling preview can contain only the end of a command.
+        let partial = liveEdit?.incompleteWindow == true ? "" : lastDropPartial
         let prefs = PrivacyPreferences.shared
         let transcriber = dropBatchTranscriber
         let sink = dropDeliverySink(targetApp: targetApp, targetPID: targetPID)
@@ -3785,6 +4100,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A refused paste stays bound to its own target and bypasses processing.
     private func retryRefusedPaste(_ pending: DropPasteRetry, generation: UInt64) async {
+        var pending = pending
+        if pending.needsInputField {
+            guard let recipient = autoPasteEngine.retryRecipient() else {
+                parkRefusedPaste(pending, refusal: .noInputField, targetApp: nil)
+                return
+            }
+            pending.bind(to: recipient)
+        }
         let edit = editTarget(for: pending.text, formatting: pending.formatting, recipient: pending.target)
         let outcome = await autoPasteEngine.pasteWithOutcome(
             pending.text, formatting: pending.formatting, to: pending.target
@@ -3796,8 +4119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if outcome.partialUnicode {
             var retry = pending
-            let saved = retry.recordHistoryIfNeeded(using: dropHistoryRecorder, targetApp: pending.target?.name)
-            reportPartialPaste(saved: saved)
+            retry.recordHistoryIfNeeded(using: dropHistoryRecorder, targetApp: pending.target?.name)
+            reportPartialPaste(historyID: retry.historyID)
         }
         discardPendingRetry()
         if outcome.pasted {
@@ -4313,7 +4636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let dropZone = MeetingFileDropZone(
             islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
-            // The island's eye: hidden hover and music also means no drop area.
+            // Closing the eye also disables the hover drop area.
             isEnabled: { [weak coordinator] in
                 !DisplayPreferences.shared.hideIslandHoverWidgets && coordinator?.canImportAudioFiles == true
             },
@@ -4335,13 +4658,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.resumePendingProcessingOnLaunch()
     }
 
-    /// Build the Now Playing coordinator + controller and mirror the
-    /// coordinator weakly on `AppState`. Constructed unconditionally so the
-    /// launch path stays simple; the coordinator gates on
-    /// `NowPlayingConfig.isEnabled` before any polling runs. `start()` is
-    /// invoked from `startReady()` beside the meetings coordinator so it
-    /// only begins after auth + permissions match the rest of the ready
-    /// subsystems. When the flag is off, `start()` is a logged no-op.
     /// Starts the Case broker socket. Only a packaged app serves it (tests
     /// and `swift run` never do); the helper is trusted by the cdhash of
     /// `Contents/Helpers/whytap` in this same bundle. Approve requests show the
@@ -4353,15 +4669,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let inspector = CaseSystemProcessInspector()
         let controls = AppControlController(meetings: AppControlMeetings(
             source: { [weak self] in self?.meetingsStore },
-            open: { [weak self] id in self?.showMeetingNote(id: id) ?? .unavailable }))
+            open: { [weak self] id in self?.showMeetingNote(id: id) ?? .unavailable }),
+            connectors: AgentSourcesGate.isEnabled ? SourcesController.shared : nil)
         appControlController = controls
         // The built-in agent uses this same controller in process: one
         // allowlist, one write lock. Its user is at this Mac, so meetings
         // need no harness prompt. WHY:
         // .project-docs/decisions/2026-11-22-native-agent-app-control.md
-        // Connected sources' read tools for the Agent, gated off until the
-        // owner decides. WHY: .project-docs/decisions/2026-11-26-agent-sources.md,
-        // .project-docs/decisions/2026-11-27-agent-sources-gated.md
+        // The Agent can search only reviewed connectors. External setup
+        // requests share the Settings controller but never join this catalog.
+        // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
         if AgentSourcesGate.isEnabled {
             NativeAgentSources.installed = { SourcesController.shared.agentCatalog() }
         }
@@ -4413,6 +4730,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 await harnessGate.handle(request, peerPID: peerPID, perform: perform)
             })
         NativeAgentAppControl.installed = NativeAgentAppControl.pluginHandler(controls: controls, broker: broker)
+        // Only a foreground conversation can own an editable object. Keep
+        // these callbacks out of AppControlController and the broker.
+        // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+        AgentWorkspace.installed = AgentFeatureActions(
+            open: { [weak self] destination in
+                guard let self else { throw AgentWorkError.unavailable }
+                self.registerIslandHotkeyActivity()
+                switch destination {
+                case .panel(let panel):
+                    if panel == .tasks, TodoFloatingController.shared.reveal() { return }
+                    self.hoverPanelRequestToken += 1
+                    AppState.shared.programmaticHoverExpansion = true
+                    AppState.shared.programmaticHoverPanelRequest = HoverPanelRequest(
+                        panel: panel, token: self.hoverPanelRequestToken)
+                case .feature(let feature):
+                    let window = self.ensureSettingsWindowController()
+                    guard !window.isEditingNote else { throw AgentWorkError.busy }
+                    window.show(tab: .features)
+                    window.selection.open(feature)
+                case .settings(let tab):
+                    guard self.settingsWindowController?.isEditingNote != true else { throw AgentWorkError.busy }
+                    self.openSettingsWindow(tab: tab)
+                case .tool(let tool):
+                    let effect = HoverSlotRouter.effect(for: tool)
+                    if [.openSettings, .openHotkeys, .openNotes].contains(effect),
+                       self.settingsWindowController?.isEditingNote == true { throw AgentWorkError.busy }
+                    effect.invoke(on: IslandPanel.shared.actions)
+                }
+            },
+            history: { [weak self] in self?.historyStore },
+            meetings: { [weak self] in self?.meetingsCoordinator },
+            notes: { [weak self] in self?.meetingsStore },
+            subtitles: { [weak self] in self?.ensureTranslationController() }
+        ).workspace()
         let server = CaseBrokerServer(
             socketURL: CaseBrokerPaths.socketURL(bundleID: bundleID),
             broker: broker,
@@ -4424,22 +4775,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             os_log("case_broker start_failed", log: Self.lifecycleLog, type: .error)
         }
-    }
-
-    private func installNowPlayingCoordinator() {
-        let config = NowPlayingConfig()
-        // Pick the data source once per session: the prompt-free MediaRemote
-        // adapter when healthy, else the AppleScript fallback. The MediaRemote
-        // source starts its own streaming process inside the factory.
-        let selection = NowPlayingSourceFactory.makeSelection()
-        let controller = NowPlayingController(source: selection.source)
-        let coordinator = NowPlayingCoordinator(config: config, controller: controller)
-        self.nowPlayingController = controller
-        self.nowPlayingCoordinator = coordinator
-        AppState.shared.nowPlayingCoordinator = coordinator
-        AppState.shared.nowPlayingSourceKind = selection.kind
-
-        installVolumeDuck()
     }
 
     /// Builds the volume-duck controller (+ CoreAudio volume reader and fader)
@@ -4636,6 +4971,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         IslandPanel.shared.onIslandHoverChange = { [weak controller] hovered in
             controller?.setHovered(hovered)
         }
+        IslandPanel.shared.onIslandDrawerChange = { [weak controller] expanded in
+            controller?.setDrawerExpanded(expanded)
+        }
     }
 
     /// A brightness key changed the island display: show the Display strip briefly, without
@@ -4672,14 +5010,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appState = AppState.shared
         return IslandIdleBlockers(
             dropFlowActive: appState.phase != .idle,
-            agentPhaseActive: appState.agentPhase != .idle,
+            agentPhaseActive: appState.agentLiveActive || appState.agentPhase != .idle,
             agentPanelVisible: IslandPanel.shared.agentFlow.isActive,
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,
             meetingImportVisible: appState.meetingImportStatus != nil,
             updateAvailable: appState.updateAvailable != nil,
             justUpdatedVisible: appState.justUpdatedVersion != nil,
-            nowPlayingActive: appState.nowPlaying != nil,
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,

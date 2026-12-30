@@ -5,7 +5,7 @@ Six cards in one image as wide as the README column, three columns on wide
 screens and two on phones (docs/assets/readme/plugin-grid-*.svg, dark and
 light), show one request per thing a coding agent can do with Whytap: the
 bundled plugin's meetings, To-do, models and Case key names, and the
-agent-installed Notify sources and Monitor dashboards
+agent-installed Notify sources and Dash dashboards
 (docs/customization/notifications.md, dashboards.md). Claude Code and Codex
 appear as logos; each has its own code block that adds Whytap's one MCP
 server (application tools and Case key names), so each copies on its own. Details and limits
@@ -35,7 +35,7 @@ CARDS = [
     ("meetings", "notebook-pen", "Meetings", ["Where did we", "discuss pricing?"], "Asks you once"),
     ("todo", "list-checks", "To-do", ["Turn my last call", "into tasks"], "Saved to To-do"),
     ("notify", "bell-ring", "Notify", ["Tell me when", "CI fails"], "A local script"),
-    ("monitor", "layout-dashboard", "Monitor", ["Build a dashboard", "for my server"], "Shown in Monitor"),
+    ("monitor", "layout-dashboard", "Dash", ["Build a dashboard", "for my server"], "Shown in Dash"),
     ("models", "sliders-horizontal", "Models", ["Switch Drop Smart", "to a faster model"], "Checked like Settings"),
     ("case", "key-round", "Case", ["Deploy with", "my API key"], "Key names, never values"),
 ]

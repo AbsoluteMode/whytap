@@ -23,7 +23,7 @@ final class TodoPanelResizeTests: XCTestCase {
         var cursors: [NSCursor] = []
         panel.setCursor = { cursors.append($0) }
         var finished = 0
-        panel.resizeEnded = { finished += 1 }
+        panel.resizeEnded = { _ in finished += 1 }
         let cases: [(Handle, CGFloat, CGFloat, CGFloat, CGFloat)] = [
             (.left, 10, 160, -1, 0), (.right, 390, 160, 1, 0),
             (.bottom, 200, 10, 0, -1), (.top, 200, 310, 0, 1),
@@ -50,12 +50,13 @@ final class TodoPanelResizeTests: XCTestCase {
             XCTAssertEqual(cursors.last, handle.cursor)
             try send(.leftMouseDown, at: origin, to: panel)
             XCTAssertEqual(panel.resize?.handle, handle)
+            XCTAssertFalse(panel.canBecomeKey)
             XCTAssertFalse(panel.drag.active)
             XCTAssertEqual(panel.frame, start)
             for offset: CGFloat in [1, 2, 20, 100, -500, -30, 50] {
                 try send(.leftMouseDragged, at: pointer(offset), to: panel)
                 let w = dx == 0 ? start.width : max(310, start.width + offset)
-                let h = dy == 0 ? start.height : max(210, start.height + offset)
+                let h = dy == 0 ? start.height : max(panel.minSize.height, start.height + offset)
                 XCTAssertEqual(panel.frame, CGRect(x: dx < 0 ? start.maxX - w : start.minX,
                                                     y: dy < 0 ? start.maxY - h : start.minY, width: w, height: h))
                 XCTAssertEqual(panel.resize?.handle, handle)
@@ -63,14 +64,54 @@ final class TodoPanelResizeTests: XCTestCase {
             }
             try send(.leftMouseUp, at: pointer(60), to: panel)
             XCTAssertNil(panel.resize)
+            XCTAssertFalse(panel.canBecomeKey)
             XCTAssertEqual(finished, index + 1)
             XCTAssertEqual(panel.frame.width, start.width + abs(dx) * 60)
             XCTAssertEqual(panel.frame.height, start.height + abs(dy) * 60)
         }
     }
 
+    func testResizeKeepsAnExplicitFieldEditButCannotStartOne() throws {
+        _ = NSApplication.shared
+        let screen = desktop
+        let panel = TodoFloatingPanel(frame: start, screens: { [screen] })
+        defer { panel.close() }
+        panel.setCursor = { _ in }
+        let host = try XCTUnwrap(panel.contentView)
+        // Even a field extending under the inner grip must not receive the press.
+        let field = NSTextField(frame: CGRect(x: 0, y: 145, width: 220, height: 30))
+        field.stringValue = "Keep this draft"
+        host.addSubview(field)
+        let grip = panel.convertPoint(toScreen: CGPoint(x: 6, y: 160))
+        try send(.leftMouseDown, at: grip, to: panel)
+        XCTAssertEqual(panel.resize?.handle, .left)
+        XCTAssertFalse(panel.canBecomeKey)
+        try send(.leftMouseUp, at: grip, to: panel)
+        XCTAssertFalse(panel.canBecomeKey)
+
+        panel.routePointerDown(at: CGPoint(x: 100, y: 160))
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertTrue(panel.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor())
+        let selection = NSRange(location: 5, length: 4)
+        editor.selectedRange = selection
+        let corner = CGPoint(x: start.maxX - 9, y: start.maxY - 9)
+        let end = CGPoint(x: corner.x + 30, y: corner.y + 20)
+        for (type, point) in [(NSEvent.EventType.leftMouseDown, corner), (.leftMouseDragged, end), (.leftMouseUp, end)] {
+            try send(type, at: point, to: panel)
+            XCTAssertTrue(panel.canBecomeKey)
+            XCTAssertTrue(panel.firstResponder === editor)
+            XCTAssertEqual(editor.selectedRange, selection)
+        }
+        XCTAssertEqual(panel.frame.width, start.width + 30)
+        XCTAssertEqual(field.stringValue, "Keep this draft")
+        panel.routePointerDown(at: CGPoint(x: 80, y: 80))
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertNil(field.currentEditor())
+    }
+
     func testGripEndsBeforeTheControlsAndIncludesExactEdges() {
-        let size = TodoPanelGeometry.minimum
+        let size = CGSize(width: 310, height: 210)
         for (x, y, handle) in [(0, 0, Handle([.left, .bottom])), (310, 210, [.right, .top]),
                                (0, 210, [.left, .top]), (310, 0, [.right, .bottom]),
                                (11, 100, .left), (299, 100, .right), (100, 11, .bottom), (100, 199, .top)] {
@@ -93,6 +134,7 @@ final class TodoPanelResizeTests: XCTestCase {
         let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
             screens: { [screen.offsetBy(dx: 1400, dy: 0), screen] }, present: { _ in })
         model.begin()
+        _ = try model.store.addTasks((1...40).map { "Test item \($0)" })
         model.draft = "Keep this draft"
         controller.detach(from: start, moving: false, leaveIsland: { model.end() })
         defer { controller.dock() }

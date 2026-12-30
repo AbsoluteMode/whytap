@@ -128,7 +128,7 @@ struct FeatureGroup: Equatable, Identifiable {
     /// route's model.
     var summaryParts: [String] {
         if let slot = audioTranslate { return [slot.summary] }
-        return rows.map(\.modelSummary)
+        return rows.map { $0.feature == .agent ? $0.selectionLabel : $0.modelSummary }
     }
     var summary: String { summaryParts.joined(separator: " · ") }
     /// A link or an error naming `feature` opens this card. Subtitles'
@@ -146,13 +146,13 @@ struct FeatureGroup: Equatable, Identifiable {
 
     /// Every active feature exactly once. Paired functions keep their speech
     /// route beside the LLM route that processes its text, speech first. The
-    /// Agent has no text model here: its selected harness owns the
-    /// Harness row; only its voice input is a Speech route. Subtitles'
+    /// Agent has a dedicated model card. Only its voice input is a Speech route. Subtitles'
     /// features are retired: the card shows the Audio translate slot instead
     /// of rows.
     static let layout: [(title: String, features: [AIFeature])] = [
         ("Drop Fast", [.dropFast]),
         ("Drop Smart", [.dropSmart, .dropSmartCleanup]),
+        (AIFeature.dropEdit.title, [.dropEdit]),
         ("Meetings", [.meetings, .meetingNotes]),
         ("Agent voice", [.agentVoice]),
         ("Voice search", [.voiceSearch]),
@@ -224,11 +224,22 @@ final class APIAndModelsViewModel: ObservableObject {
             )
         }
     }
+    /// The Agent needs a tool-capable model and explicit setup. Show it
+    /// beside voice input without including it in shared picks or usage groups.
+    // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+    var advancedGroups: [FeatureGroup] {
+        var result = groups.filter { $0.audioTranslate == nil }
+        if let agentModelRow, let voice = result.firstIndex(where: { $0.covers(.agentVoice) }) {
+            result.insert(FeatureGroup(title: "Agent LLM", rows: [agentModelRow]), at: voice + 1)
+        }
+        return result
+    }
+
     /// Speech and LLM, read from the per-feature routes.
     // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
     @Published private(set) var sharedRows: [SharedModelRow] = []
-    /// Harness: which of the user's coding tools runs the Agent, under Speech and LLM.
-    let harness: HarnessSettingsModel
+    /// Whytap Agent has its own model selection.
+    let agentModel: AgentModelSettings
     @Published private(set) var aliasGroups: [AliasGroupAction] = []
     @Published private(set) var unsetBanner: String?
     @Published var proposal: AssignProposal?
@@ -289,14 +300,14 @@ final class APIAndModelsViewModel: ObservableObject {
         onDevice: OnDeviceSpeechReadiness = .live,
         tinyASRReady: @escaping @Sendable () -> Bool = { TinyASRSupport.isAvailable },
         agentSettings: AgentSettingsStore? = nil,
-        harness: HarnessSettingsModel? = nil,
+        agentModel: AgentModelSettings? = nil,
         subtitleEngine: SubtitleAudioTranslate.Choice = SubtitleAudioTranslate.Choice()
     ) {
         self.tinyASRReady = tinyASRReady
         self.onDevice = onDevice
         self.subtitleEngine = subtitleEngine
         self.agentSettings = agentSettings ?? .shared
-        self.harness = harness ?? HarnessSettingsModel(store: .shared, settings: agentSettings ?? .shared)
+        self.agentModel = agentModel ?? AgentModelSettings(store: .shared, settings: self.agentSettings)
         let routing = routing ?? .shared
         let catalogs = catalogs ?? .shared
         let checks = checks ?? .shared
@@ -324,6 +335,9 @@ final class APIAndModelsViewModel: ObservableObject {
         // publisher), so opening the window right after a write sees it.
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .sink { [weak self] _ in Self.onMain { self?.defaultsChanged() } }
+            .store(in: &observers)
+        NotificationCenter.default.publisher(for: OnDeviceSpeechModelController.upgraded)
+            .sink { [weak self] _ in Self.onMain { self?.recompute() } }
             .store(in: &observers)
         NotificationCenter.default.publisher(for: .whytapTavilyKeyChanged)
             .sink { [weak self] _ in Self.onMain { self?.tavilyKeyChanged() } }
@@ -611,7 +625,7 @@ final class APIAndModelsViewModel: ObservableObject {
         } catch {
             return "Couldn't save the key"
         }
-        let before = Dictionary(uniqueKeysWithValues: AIFeature.activeCases.compactMap { feature in
+        let before = Dictionary(uniqueKeysWithValues: AIFeature.routableCases.compactMap { feature in
             routing.route(for: feature).flatMap { $0.account == account ? (feature, $0.model) : nil }
         })
         if current == nil {
@@ -823,7 +837,7 @@ final class APIAndModelsViewModel: ObservableObject {
         switch resolver.verdict(model: model, account: account, for: feature, ignoringStoredFailure: true) {
         case .verified where !failedBefore:
             guard !Task.isCancelled else { return false }
-            assign(route, to: [feature])
+            assign(route, to: [feature], preserveDefault: feature.mode == .llm)
             return true
         case .notSupported(let reason):
             messages[feature] = reason
@@ -832,7 +846,7 @@ final class APIAndModelsViewModel: ObservableObject {
         case .verified, .new:
             guard await probePassed(route, for: [feature]), !Task.isCancelled,
                   routing.route(for: feature) == current else { return false }
-            assign(route, to: [feature])
+            assign(route, to: [feature], preserveDefault: feature.mode == .llm)
             return true
         }
     }
@@ -873,7 +887,7 @@ final class APIAndModelsViewModel: ObservableObject {
         let planner = makePlanner()
         let before = planner.row(kind: kind, title: title(of:))
         let choice = FeatureRoute(account: account, model: model)
-        let custom = Set(before.custom)
+        let custom = Set(customModels(in: before, replacingWith: choice))
         var notes: [String] = []
         var targets: [(feature: AIFeature, route: FeatureRoute, current: FeatureRoute?)] = []
         let plan = planner.plan(choice, kind: kind)
@@ -938,11 +952,10 @@ final class APIAndModelsViewModel: ObservableObject {
             assigned += 1
         }
         sharedNotes[kind] = notes.isEmpty ? nil : notes
+        let accepted = plan.contains { $0.route != nil } && refused.isEmpty && (assigned > 0 || targets.isEmpty)
+        if accepted && kind == .llm { llmSettings.rememberSharedModel(choice, in: routing) }
         recompute()
-        // A model no feature of the kind can take (an LLM typed into Speech)
-        // changed nothing: not a success, the notes say why.
-        guard plan.contains(where: { $0.route != nil }) else { return false }
-        return refused.isEmpty && (assigned > 0 || targets.isEmpty)
+        return accepted
     }
 
     /// Answers are memoized for one planner (one recompute or one pick); the
@@ -961,8 +974,38 @@ final class APIAndModelsViewModel: ObservableObject {
                 cache[key] = found
                 return found
             },
-            route: { routing.route(for: $0) }
+            route: { routing.route(for: $0) },
+            preferredLLM: llmSettings.sharedModel(in: routing)
         )
+    }
+
+    var llmSettings: LLMFeatureSettings { routing.llmSettings }
+    var llmRows: [FeatureRow] { rows.filter { SharedModelKind.llm.features.contains($0.feature) } }
+    var llmCatalogs: ModelCatalogStore { catalogs }
+
+    /// Keep a feature's pinned endpoint unless the user also elects to
+    /// replace its model. A pin cannot follow the user to another model.
+    func customModels(in row: SharedModelRow, replacingWith choice: FeatureRoute) -> [AIFeature] {
+        guard row.kind == .llm else { return row.custom }
+        return row.kind.features.filter { feature in
+            if row.custom.contains(feature) { return true }
+            guard let route = currentRoute(for: feature), route.provider != nil else { return false }
+            return route.model != choice.model || route.account != choice.account
+        }
+    }
+
+    /// A failed verification must leave the feature and its overrides intact.
+    func useSharedLLM(for feature: AIFeature) async {
+        guard SharedModelKind.llm.features.contains(feature),
+              let shared = sharedRow(.llm)?.choice else { return }
+        let current = currentRoute(for: feature)
+        if current?.account != shared.account || current?.model != shared.model {
+            guard await select(model: shared.model, account: shared.account, for: feature) else { return }
+        }
+        routing.setProvider(nil, for: feature)
+        llmSettings.inherit(.tier, for: feature, route: shared)
+        llmSettings.inherit(.effort, for: feature, route: shared)
+        recompute()
     }
 
     // MARK: - OpenRouter provider
@@ -986,6 +1029,7 @@ final class APIAndModelsViewModel: ObservableObject {
         do {
             let list = try await endpoints.endpoints(model: model, apiKey: key)
             agentSettings.updateNativeEndpoints(list, for: model)
+            llmSettings.updateEndpoints(list, for: model)
             providerLists[model] = .loaded(OpenRouterEndpointsClient.sorted(list), at: now())
         } catch {
             providerLists[model] = .failed
@@ -1128,9 +1172,17 @@ final class APIAndModelsViewModel: ObservableObject {
         let outcome = await probe.probe(resolved, use: use, catalog: catalog)
         checking.subtract(shown)
 
+        if feature == .agent, let server = resolved.server {
+            guard let current = access(route.account), current.apiKey == resolved.apiKey,
+                  current.server?.baseURL == server.baseURL,
+                  current.server?.hasModel(route.model, kind: .llm) == true else {
+                setMessage("The server or its model changed during the check. Choose the model again.", on: shown)
+                return false
+            }
+        }
         checks.store(
             outcome,
-            for: ModelCheckKey(account: route.account.storageID, model: route.model, use: use),
+            for: resolver.checkKey(model: route.model, account: route.account, use: use),
             adapterVersion: ModelRegistry.adapterVersion(route.account.kind, use),
             at: now()
         )
@@ -1150,13 +1202,15 @@ final class APIAndModelsViewModel: ObservableObject {
         return false
     }
 
-    private func assign(_ route: FeatureRoute, to features: [AIFeature]) {
+    private func assign(_ route: FeatureRoute, to features: [AIFeature], preserveDefault: Bool = false) {
+        let shared = preserveDefault ? sharedRow(.llm)?.choice : nil
         for feature in features {
             routing.setRoute(route, for: feature)
             // Picking a model again is the user's call to try it again.
             checks.clearRefusal(feature: feature, model: route.model)
             messages[feature] = nil
         }
+        if let shared { llmSettings.rememberSharedModel(shared, in: routing) }
         recompute()
     }
 

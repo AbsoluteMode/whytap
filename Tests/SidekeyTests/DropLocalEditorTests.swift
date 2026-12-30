@@ -116,6 +116,20 @@ final class DropLocalEditorTests: XCTestCase {
 
     // MARK: - Any native editor of the app
 
+    func testOnlyPassiveTasksCanYieldTheKeyboardAndRealEditingStaysInThePanel() throws {
+        let panel = TodoFloatingPanel(frame: CGRect(x: 0, y: 0, width: 360, height: 240))
+        defer { panel.close() }
+        XCTAssertTrue(AutoPasteEngine.canYieldTasksPanel(panel))
+        let title = NSTextField(string: "task")
+        panel.contentView?.addSubview(title)
+        XCTAssertTrue(panel.makeFirstResponder(title))
+        XCTAssertFalse(AutoPasteEngine.canYieldTasksPanel(panel))
+        let editor = try XCTUnwrap(DropLocalEditor(focusedIn: panel, isPresented: { _ in true }))
+        XCTAssertTrue(editor.insert("updated"))
+        XCTAssertEqual(title.stringValue, "updated")
+        XCTAssertFalse(panel.isVisible || panel.isKeyWindow)
+    }
+
     func testIslandSearchReceivesTheTakeWithTheCaretAtTheEnd() throws {
         let window = Self.offscreenWindow()
         let search = IslandHoverSearchNativeField(frame: window.contentView!.bounds)

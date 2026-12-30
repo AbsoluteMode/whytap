@@ -112,6 +112,10 @@ final class ElevenLabsBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
     /// the receive task (different executors).
     private let lock = NSLock()
     private var _endInputSent = false
+    #if WHYTAP_OWNER_DROP_AUDIO
+    private var sampleIncomplete = false
+    var sampleIsComplete: Bool { lock.withLock { _endInputSent && !sampleIncomplete } }
+    #endif
     private var usageSessionID: String?
     /// Preroll silence (PCM16 mono @ sampleRate) prepended before the first real
     /// audio; `previousText` is model context that rides it. Sent once, on the
@@ -151,6 +155,9 @@ final class ElevenLabsBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
                 let result = await self.transport.receive()
                 switch result {
                 case .failure:
+                    #if WHYTAP_OWNER_DROP_AUDIO
+                    self.lock.withLock { self.sampleIncomplete = true }
+                    #endif
                     // Socket closed. If segments accumulated (EL closed its
                     // segment-capped stream, or a post-commit close), recover them
                     // as the terminal so a long dictation is delivered, not lost.
@@ -262,6 +269,9 @@ final class ElevenLabsBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
             // transcript, and the session's stop watchdog will fire. Per-audio
             // chunk failures are noisy and the surrounding loop already stops
             // forwarding, so don't log those. Event type only, no payload.
+            #if WHYTAP_OWNER_DROP_AUDIO
+            lock.withLock { sampleIncomplete = true }
+            #endif
             if commit {
                 os_log("byok elevenlabs endInput send failed", log: Self.log, type: .error)
                 self.emit(.error(BYOKStreamErrorCode.endOfStreamSendFailed))

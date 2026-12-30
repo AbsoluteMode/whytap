@@ -146,6 +146,10 @@ requirement with the installed app, waits for a fresh meeting gate before a
 normal Quit and keeps a signed rollback bundle. Public and community releases
 below stay universal with a DMG and full provenance.
 
+Only a composed production local build with the separate, nonempty
+[Drop audio budget](decisions/2026-12-30-owner-drop-audio.md) compiles
+`WHYTAP_OWNER_DROP_AUDIO`. The distribution path never sets this flag.
+
 ## Publish a community release
 
 Bump `VERSION` and commit the release inputs before building. `Sources/`,

@@ -585,6 +585,12 @@ elif [ -n "${EXODIA_BUILD_COMPOSITION:-}" ]; then
     exit 2
 fi
 
+# Private Drop comparison. Never compile this into release or beta builds.
+if [ "${LOCAL_INSTALL}" = "1" ] && [ "${FLAVOR}" = "prod" ] && [ -n "${EXODIA_BUILD_COMPOSITION:-}" ] \
+    && [ -s "${HOME}/.whytap-owner-local/drop-audio/remaining" ]; then
+    SWIFT_FLAGS="${SWIFT_FLAGS} -Xswiftc -DWHYTAP_OWNER_DROP_AUDIO"
+fi
+
 # --- Secrets staging (private umask, mktemp, trap cleanup) ----------------
 # The notarization key is staged by notarize-submit.sh in its own process.
 

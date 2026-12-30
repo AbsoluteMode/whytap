@@ -212,6 +212,11 @@ Voice flow (Drop / dictation):
        requests stay requests; known names are always corrected. The prompt
        does not change selected routes. WHY:
        .project-docs/decisions/2026-11-20-smart-ready-text.md
+       In a separately enabled local maintainer build, OwnerDropAudio can
+       pair up to 100 completed ElevenLabs Drop results with their existing
+       PCM buffer for offline comparison before text cleanup. The serial
+       writer leaves delivery, provider requests and Retry unchanged.
+       WHY: docs/decisions/2026-12-30-owner-drop-audio.md
        The ordinary cleanup request carries Whytap's instructions, the target app's
        name, the language and mode hints and the transcript; no text of the
        target window is read or sent, with no setting to add it. WHY:

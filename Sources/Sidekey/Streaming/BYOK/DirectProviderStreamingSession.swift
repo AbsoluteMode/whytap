@@ -105,6 +105,19 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
     /// session resolves `.degraded`.
     func capturedAudioPCM16() -> Data { audioEngine.capturedPCM16() }
 
+    #if WHYTAP_OWNER_DROP_AUDIO
+    // Use the adapter that actually opened, even if Settings changed during the take.
+    var sampleContext: AIUsageContext? { (adapter as? AIUsageMeteredAdapter)?.context }
+    var sampleLanguage: String { language ?? "" }
+    var sampleIsComplete: Bool {
+        guard !cancelled, stopped, !degraded, failureReason == nil,
+              let engine = audioEngine as? StreamingAudioEngine, !engine.turnAudio.didReachCap,
+              let metered = upstream as? AIUsageMeteredSession,
+              let scribe = metered.upstream as? ElevenLabsBYOKSession else { return false }
+        return scribe.sampleIsComplete
+    }
+    #endif
+
     init(
         audioEngine: any StreamingAudioSourcing,
         adapter: BYOKTranscriptionAdapter,

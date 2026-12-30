@@ -126,6 +126,26 @@ activation and verifies the window on the shared display before sending
 the first frame. The launch alone cannot confirm the task. A request to
 open an app alone still needs no screen.
 
+On 30 December a request to find a letter ended with “The requested window
+is not in front”. Mail had been closed. macOS put it in front about half a
+second before its first window, and Whytap looked once at that moment. So:
+
+- The display is not shared until the opened app has a window on it. A
+  starting app gets up to ten seconds, checked ten times a second. An app
+  that already runs passes on the first look.
+- Another display, a background app and private input cannot be fixed by
+  waiting. They get one second to settle.
+- Without a window the model gets the reason in words and the task goes on.
+  It can try again, take another way or tell the user.
+- If the user moves to another app after the share began, the request goes
+  without a picture. A Shot or a capture is refused too, until the
+  requested app is back in front with its window confirmed.
+- A switch to a starting app inside an open share waits up to four seconds,
+  so the next picture shows the window.
+
+The log line `live_computer first_window` keeps the outcome and the time
+waited, never the app.
+
 An empty name means the current window. If Whytap is in front, the target
 is missing or another app took focus, the model can still give a name in
 this turn. Protected apps and permission failures still stop access.

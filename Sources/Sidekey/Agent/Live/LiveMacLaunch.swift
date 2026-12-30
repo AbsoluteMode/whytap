@@ -1,6 +1,7 @@
 import AppKit
 import Security
 import WhytapCaseKit
+import os.log
 
 // WHY: .project-docs/decisions/2026-12-26-live-mac.md
 /// A complete, single app-opening request from the user. The local route
@@ -212,8 +213,82 @@ extension AgentMacAccess {
             try turn.validate()
         }
         let active = front() == app
+        // The model already sees this display. Let its next picture show
+        // the window, not the moment before it. It can wait on its own too.
+        if active, !standalone, let live = turn.liveTurn, live.usingMac {
+            let asked = ContinuousClock.now
+            if try await firstWindow(of: app, turn: turn, patience: .seconds(4)) == .ready, asked.duration(to: .now) >= .milliseconds(100) {
+                try await live.settle(after: .now)
+            }
+        }
         turn.liveTurn?.progress(active ? "Opened \(app.name)" : "\(app.name) in background")
         return (app, active)
+    }
+
+    private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "agent")
+
+    enum FirstWindow: String {
+        case ready, starting, background, elsewhere, restricted
+
+        /// For the model. Nothing here ends the task.
+        var note: String {
+            switch self {
+            case .ready: return "The app's window is open."
+            case .starting: return "The app is open but has not shown a window yet. No display was shared. If it is still starting, call use_computer with the same app once more. Otherwise tell the user."
+            case .background: return "The requested app opened in the background. No display was shared. Do not repeat the launch."
+            case .elsewhere: return "The app's window is on another display. No display was shared. Ask the user to move it to the display with Whytap."
+            case .restricted: return "Secure input is on: the app or macOS is asking for a password or other private input. No display was shared. Leave that step to the user."
+            }
+        }
+
+        func notice(_ app: String, russian: Bool) -> String {
+            switch self {
+            case .ready: return russian ? "Открыл \(app)." : "Opened \(app)."
+            case .starting: return russian ? "\(app) открывается, но окна ещё нет. Попробуй через пару секунд."
+                : "\(app) is opening, but its window has not appeared yet. Try again in a moment."
+            case .background: return russian ? "\(app) запущен, но его окно не вышло на передний план."
+                : "\(app) is running, but its window did not come to the front."
+            case .elsewhere: return russian ? "Окно \(app) на другом экране. Перенеси его на экран с Whytap."
+                : "The \(app) window is on another display. Move it to the display with Whytap."
+            case .restricted: return russian ? "На экране ввод пароля или других личных данных. Заверши его и попробуй ещё раз."
+                : "A password or other private input is on screen. Finish it and try again."
+            }
+        }
+    }
+
+    /// macOS brings a starting app to the front before its first window
+    /// exists. Wait for that window instead of judging the app by one look.
+    /// What waiting cannot fix gets only a moment to settle.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    func firstWindow(of app: App, turn: AgentWorkTurn, patience: Duration = .seconds(10)) async throws -> FirstWindow {
+        // Whytap itself and protected apps have their own answer later.
+        guard let bindPointer, let live = turn.liveTurn, app.pid != getpid(), !Self.sensitive(app.bundle) else { return .ready }
+        func look() async -> FirstWindow {
+            guard front() == app else { return .background }
+            guard available() else { return .restricted }
+            guard let display = live.targetDisplay else { return .ready }
+            do { _ = try await bindPointer(app, displayBounds(display)) }
+            catch AgentWorkError.issue("wrong_display", _) { return .elsewhere }
+            catch AgentWorkError.issue("protected", _) { return .restricted }
+            catch { return .starting }
+            return front() == app ? .ready : .background
+        }
+        let limit = min(patience, windowPatience), start = ContinuousClock.now
+        var state = FirstWindow.starting, since = start
+        while true {
+            let next = await look()
+            try turn.validate()
+            let now = ContinuousClock.now
+            if next != state { (state, since) = (next, now) }
+            if state == .ready || live.hasAddition || start.duration(to: now) >= limit
+                || (state != .starting && since.duration(to: now) >= .seconds(1)) { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let waited = start.duration(to: .now)
+        // A fixed state and a time. Never the app or its window title.
+        os_log("live_computer first_window state=%{public}@ waited_ms=%{public}d", log: Self.log, type: .default,
+               state.rawValue, Int(waited / .milliseconds(1)))
+        return state
     }
 
     enum LaunchResult {
@@ -262,20 +337,24 @@ extension AgentMacAccess {
             return .notice(ru ? "macOS не подтвердила открытие \(title)." : "macOS did not confirm opening \(title).")
         }
         guard active else {
-            return .notice(ru ? "\(app.name) запущен, но его окно не вышло на передний план."
-                      : "\(app.name) is running, but its window did not come to the front.")
+            return .notice(FirstWindow.background.notice(app.name, russian: ru))
         }
         // Opening the app has already happened. A complete correction
         // takes priority over starting a new display share, and the next
         // job receives it through the normal queued-speech path.
-        let receipt = ru ? "Открыл \(app.name)." : "Opened \(app.name)."
+        let receipt = FirstWindow.ready.notice(app.name, russian: ru)
+        let window = request.startsComputer && !live.usingMac && !live.hasAddition
+            ? try await firstWindow(of: app, turn: turn) : .ready
         if request.startsComputer && !live.usingMac && !live.hasAddition {
+            guard window == .ready else { return .notice(window.notice(app.name, russian: ru)) }
             let result = try await turn.enterComputer(options: options, stays: false)
             guard let computer = live.computer, !computer.closed else { return .notice(result) }
             // Use the normal first-window check even though no model
             // request is needed. Never send a frame just to finish opening.
-            computer.initialApp = app
-            try await computer.prepareForRequest(live.latestFrame())
+            computer.awaitsWindow = true
+            guard try await computer.prepareForRequest(live.latestFrame()) else {
+                return .notice(FirstWindow.background.notice(app.name, russian: ru))
+            }
             try live.checkDelivery(route: .init(options))
             return .foreground(receipt, verifiedComputerApp: app.name)
         }

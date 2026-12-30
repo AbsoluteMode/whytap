@@ -110,16 +110,18 @@ extension AgentWorkTurn {
     /// Launching the app is preparation, never proof that the UI task is done.
     func viewAfterLaunch(_ result: NativeAgentToolResult, options: AgentRunOptions) async throws -> NativeAgentToolResult {
         guard let mac = store.ports.mac, let app = macSubject, mac.front() == app else {
-            return .init(text: "The requested app opened in the background. No display was shared. Do not repeat the launch.",
-                         skipped: true)
+            return .init(text: AgentMacAccess.FirstWindow.background.note, skipped: true)
         }
+        let window = try await mac.firstWindow(of: app, turn: self)
+        if window != .ready, liveTurn?.hasAddition != true { return .init(text: window.note, skipped: true) }
         // Keep the share for follow-ups only after verifying the first window.
         let message = try await enterComputer(options: options, stays: false)
         guard let computer = liveTurn?.computer, !computer.closed else {
             return .init(text: message, skipped: true)
         }
-        guard mac.front() == app else { throw NativeAgentError.message(LiveMacContext.missingWindow) }
-        computer.initialApp = app
+        // The user can still switch apps before the first request. That
+        // request then goes without a picture and the task goes on.
+        computer.awaitsWindow = true
         return .init(text: result.text + "\n" + message, workspaceSucceeded: true)
     }
 
@@ -132,7 +134,7 @@ extension AgentWorkTurn {
               allowActions, options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
               let mac = store.ports.mac else { return "Computer Use is off. No action was performed." }
         if live.usingMac {
-            live.stayInComputer()
+            if live.computer?.awaitsWindow != true { live.stayInComputer() }
             return "Computer Use is already active. Check the current view."
         }
         if let computerStartFailure { throw NativeAgentError.message(computerStartFailure) }

@@ -22,24 +22,41 @@ final class LiveMacContext {
     weak var cursorPanel: LiveMacCursorPanel?
     private var presentedClick: LiveMacPointAction?
     private let editorShare = UUID()
-    var initialApp: AgentMacAccess.App?
-    static let missingWindow = "The requested window is not in front on the shared display. No image was sent."
+    /// The share began for an app the Agent opened. No picture leaves the
+    /// Mac until that app's window is confirmed on this display.
+    var awaitsWindow = false
+    static let withheld = "The requested app is not in front on the shared display. No picture is attached and nothing was attempted. "
+        + "Call use_computer with its name to bring it back, or tell the user what happened."
 
     /// A newly opened app may be on another display, or lose focus before
     /// the first frame. Reuse the pointer's window check before sending it.
+    /// False means the frame must stay on this Mac.
     // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
-    func prepareForRequest(_ frame: LiveScreenFrame, continuation: Bool = false) async throws {
+    func prepareForRequest(_ frame: LiveScreenFrame, continuation: Bool = false) async throws -> Bool {
+        let prior = shown
         present(frame, continuation: continuation)
-        guard let initialApp else { return }
-        guard let work, let mac = work.store.ports.mac, let binding = work.pointerBinding,
-              let window = try? await binding.value, window.app == initialApp,
-              window.view?.bounds == mac.displayBounds(display), !closed, work.liveTurn?.computer === self,
-              work.macSubject == initialApp, mac.front() == initialApp, mac.available() else {
-            throw NativeAgentError.message(Self.missingWindow)
+        guard awaitsWindow else { return true }
+        // An app that has just started can be too busy to answer.
+        let limit = ContinuousClock.now.advanced(by: .seconds(2))
+        while let work, let mac = work.store.ports.mac, let app = work.macSubject {
+            try work.validate()
+            let window = try? await work.pointerBinding?.value
+            try work.validate()
+            guard !closed, work.liveTurn?.computer === self, work.macSubject == app,
+                  mac.front() == app, mac.available() else { break }
+            if let window, window.app == app, window.view?.bounds == mac.displayBounds(display) {
+                awaitsWindow = false
+                work.liveTurn?.stayInComputer()
+                return true
+            }
+            guard .now < limit else { break }
+            try await Task.sleep(for: .milliseconds(100))
+            bindWindow(for: work)
         }
-        try work.validate()
-        self.initialApp = nil
-        work.liveTurn?.stayInComputer()
+        shown = prior
+        work?.pointerBinding?.cancel()
+        work?.pointerBinding = nil
+        return false
     }
 
     /// Once the UI has changed, the next decision needs the current view.
@@ -70,15 +87,7 @@ final class LiveMacContext {
         // provider request is needed before clicking a clear visual target.
         guard let work else { return }
         if !continuation { presentedClick = work.lastClick }
-        work.pointerBinding?.cancel()
-        work.pointerBinding = nil
-        guard work.liveTurn?.computer === self, work.allowActions,
-              (try? work.validate()) != nil, let mac = work.store.ports.mac,
-              let bind = mac.bindPointer, mac.available(),
-              let app = work.macSubject, app == mac.front(), app.pid != getpid(),
-              !AgentMacAccess.sensitive(app.bundle) else { return }
-        let bounds = mac.displayBounds(display)
-        guard !bounds.isEmpty, !bounds.isInfinite else { return }
+        guard let (app, bounds) = bindWindow(for: work) else { return }
         if let obstacle = work.obstacle, let prior,
            obstacle.app != app || obstacle.bounds != bounds ||
            (frame.time > obstacle.since && obstacle.pointer.changed(near: prior, latest: frame, bounds: bounds)) {
@@ -93,6 +102,20 @@ final class LiveMacContext {
             work.observingNavigationIn = nil
         }
         work.lastClick = nil
+    }
+
+    /// Nil when the app, the display or a permission rules out an action.
+    @discardableResult
+    private func bindWindow(for work: AgentWorkTurn) -> (AgentMacAccess.App, CGRect)? {
+        work.pointerBinding?.cancel()
+        work.pointerBinding = nil
+        guard work.liveTurn?.computer === self, work.allowActions,
+              (try? work.validate()) != nil, let mac = work.store.ports.mac,
+              let bind = mac.bindPointer, mac.available(),
+              let app = work.macSubject, app == mac.front(), app.pid != getpid(),
+              !AgentMacAccess.sensitive(app.bundle) else { return nil }
+        let bounds = mac.displayBounds(display)
+        guard !bounds.isEmpty, !bounds.isInfinite else { return nil }
         work.pointerBinding = Task { [editorShare] in
             try Task.checkCancellation()
             if await LiveEditorAccess.shared.begin(editorShare, app: app) {
@@ -102,6 +125,7 @@ final class LiveMacContext {
             try Task.checkCancellation()
             return try await bind(app, bounds)
         }
+        return (app, bounds)
     }
 
     /// Labels and values originate in another app. Return hints only as
@@ -142,7 +166,7 @@ final class LiveMacContext {
         presentedClick = nil
         work?.lastClick = nil
         work?.obstacle = nil
-        initialApp = nil
+        awaitsWindow = false
         work?.pointerBinding?.cancel()
         work?.pointerBinding = nil
         work = nil

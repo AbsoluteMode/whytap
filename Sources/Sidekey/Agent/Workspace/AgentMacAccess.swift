@@ -120,6 +120,8 @@ struct AgentMacAccess {
     }
 
     var bindPointer: (@Sendable (App, CGRect) async throws -> Window)?
+    /// The most time any started app gets to show its first window.
+    var windowPatience: Duration = .seconds(10)
     var cursor: LiveMacCursorPanel?
     var readPage: (@Sendable (App, CGRect) async throws -> Page)?
     var apps: () -> [App] = { LiveMacApps.open() }

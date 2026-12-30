@@ -1172,6 +1172,8 @@ struct AgentLiveTurn: Equatable {
         return owner?.screen.computer
     }
 
+    @MainActor var targetDisplay: CGDirectDisplayID? { current ? owner?.screen.targetDisplay : nil }
+
     @MainActor func latestFrame() throws -> LiveScreenFrame {
         guard current, let owner else { throw CancellationError() }
         return try owner.screen.currentFrame(id)
@@ -1277,6 +1279,10 @@ struct AgentLiveTurn: Equatable {
 
     @MainActor func source(display: CGDirectDisplayID?, moment: LiveScreen.Moment) throws -> AgentShotSource {
         guard current, let owner else { throw CancellationError() }
+        // A withheld picture is not available through a Shot either.
+        guard computer?.awaitsWindow != true else {
+            throw AgentWorkError.issue("no_window", LiveMacContext.withheld)
+        }
         return try owner.screen.source(job: id, display: display, moment: moment)
     }
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.conversation == rhs.conversation }

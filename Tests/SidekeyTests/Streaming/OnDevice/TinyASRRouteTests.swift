@@ -107,20 +107,6 @@ final class TinyASRRouteTests: XCTestCase {
         XCTAssertEqual(session.capturedAudioPCM16().count, 14 * packet.count)
     }
 
-    func testFirstLocalResultReplacesListeningImmediatelyAndLaterWordsStillAnimate() {
-        let chip = IslandLiveTextTickerModel()
-        chip.prime("", now: 0)
-        let opening = "Первые слова"
-        chip.textArrived(opening, now: 0.84, revealFirstWords: true)
-        XCTAssertEqual(chip.revealedGlyphCount, opening.count)
-        chip.textArrived(opening + " и продолжение", now: 1.68, revealFirstWords: true)
-        XCTAssertEqual(chip.revealedGlyphCount, opening.count)
-        let other = IslandLiveTextTickerModel()
-        other.prime("", now: 0)
-        other.textArrived(opening, now: 0.84)
-        XCTAssertEqual(other.revealedGlyphCount, 0)
-    }
-
     private func meetingAdapter() throws -> BYOKTranscriptionAdapter {
         let (store, _) = try fixture()
         store.setRoute(route, for: .meetings)

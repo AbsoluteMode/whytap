@@ -52,7 +52,8 @@ The first 480 ms can return no text. Waiting the usual seven more audio
 packets leaves the listening placeholder visible even after a shorter
 prefix would work. During startup only, Drop asks for a preview after
 each additional 120 ms packet, through the ordinary second preview.
-The first nonempty result replaces the placeholder immediately. Further
-words use the normal animation and preview interval. A slow pass gives
-up the faster cadence. Capture, cancellation, the full final pass and
-other recognizers keep their existing behavior.
+Every result, including the first, uses the shared live text animation.
+Showing the opening phrase all at once made the transition to animated
+words feel abrupt. After the first words or a slow pass, Drop resumes
+the normal preview interval. Capture, cancellation, the full final pass
+and other recognizers keep their existing behavior.

@@ -3,12 +3,11 @@ import SwiftUI
 
 /// The live transcript of the recording wing: the line moves at the speaker's
 /// rate and each new character gathers from dust flying in ahead of the text.
-/// One line, the tail visible, same font as the other wing faces. A local
-/// first result can replace the listening placeholder in a single frame.
+/// One line, the tail visible, same font as the other wing faces. The same for
+/// every provider: it sees only the text.
 /// WHY: .project-docs/decisions/2026-11-13-live-text-sand.md
 struct IslandLiveTextTicker: View {
     let text: String
-    var revealFirstWords = false
     let visibleWidth: CGFloat
     let onRevealedWidthChange: (CGFloat) -> Void
 
@@ -27,8 +26,7 @@ struct IslandLiveTextTicker: View {
         }
         .onAppear { model.prime(text, now: Date.now.timeIntervalSinceReferenceDate) }
         .onChange(of: text) { _, next in
-            model.textArrived(next, now: Date.now.timeIntervalSinceReferenceDate,
-                              revealFirstWords: revealFirstWords)
+            model.textArrived(next, now: Date.now.timeIntervalSinceReferenceDate)
         }
         .accessibilityElement()
         .accessibilityLabel(text)
@@ -162,14 +160,7 @@ final class IslandLiveTextTickerModel {
     /// shown words back: a provider switching between two readings of the
     /// phrase, or sending an earlier, shorter state of it.
     /// WHY: .project-docs/decisions/2026-11-23-live-text-stable-display.md
-    func textArrived(_ text: String, now: TimeInterval, revealFirstWords: Bool = false) {
-        // TinyASR's first result may contain a whole phrase. Retain the
-        // normal pacing and correction rules once the placeholder is gone.
-        // WHY: docs/decisions/2026-12-30-tinyasr-drop.md
-        if revealFirstWords, ticker.characters.isEmpty, !text.isEmpty {
-            prime(text, now: now)
-            return
-        }
+    func textArrived(_ text: String, now: TimeInterval) {
         let before = stabilizer.shown
         // Only what is on screen is kept. Words still waiting to be revealed,
         // and a rewrite still waiting in the hold, follow the newest snapshot.

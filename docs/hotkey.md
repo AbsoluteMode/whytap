@@ -170,7 +170,9 @@ Modifier glyphs and their VoiceOver pronunciations live on
 Use the voice shortcut to talk to Whytap Agent. In Hold mode, press
 and hold to speak and release to stop listening. In Toggle mode, press
 once to start and again to stop. In both modes a short pause lets the
-Agent answer or act while you keep talking. Speak again to steer the
+Agent answer or act while you keep talking. A ready answer waits up to
+three seconds for you to finish a phrase. After your first words, a click
+or another shortcut does not end the hold. Speak again to steer the
 task. The Orb and transcript stay visible. A new answer replaces the
 previous text. Say “Hide the answer” to dismiss a card. An aside can pass
 without a reply. Stopping input closes the mic and sends any remaining
@@ -182,11 +184,10 @@ Tap the text shortcut to type without opening a microphone. Both default
 to Right Command. Return submits. Escape cancels.
 
 With Computer Use enabled, the built-in Agent can use the Mac during a
-task. The blue ring stays visible between requests in the same app. Hover
-over a completed answer and click **×** to dismiss just that answer.
-While the blue ring is waiting, closing the answer with Escape or the
-configured shortcut also leaves Computer Use ready for the next request.
-Say “stop” to end it. Opening the text field ends screen sharing.
+task and takes more requests in the same app while you hold the key.
+Release it and the Agent finishes the task, then stops seeing the screen.
+Say “stop” to end it earlier. Opening the text field ends screen sharing.
+Hover over a completed answer and click **×** beside it to dismiss just that answer.
 
 ## Conflict model
 

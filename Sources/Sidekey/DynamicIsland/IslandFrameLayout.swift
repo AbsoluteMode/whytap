@@ -71,7 +71,12 @@ enum IslandFrameLayout {
     /// the transparent agent zone have ample room. The visible island FORM,
     /// however, grows only by the per-face EXTENSION (`agentWingExtension`).
     /// The extra reserved width is transparent and harmless.
-    static let rightAgentZoneWidth: CGFloat = agentWingComposingWidth
+    static let rightAgentZoneWidth: CGFloat = agentWingComposingWidth + answerCloseReach
+
+    /// An answer's × stands beside its card, on the side away from the light.
+    /// Tools can push the card to either end of the host, so both margins
+    /// keep room for the button.
+    static let answerCloseReach: CGFloat = 32
 
     /// How much of any agent phase face is hosted INSIDE the compact capsule.
     /// The content begins where the passive hints begin — in the right band,

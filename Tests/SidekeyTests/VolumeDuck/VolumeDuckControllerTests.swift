@@ -36,6 +36,15 @@ final class VolumeDuckControllerTests: XCTestCase {
         )
     }
 
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    func test_staysDuckedWhileTheAgentKeyIsHeld_evenWhenItReplies() {
+        for phase in [AgentPhase.executing, .idle, .voiceRecording] {
+            XCTAssertTrue(VolumeDuckController.records(drop: .idle, agent: phase, listening: true))
+        }
+        XCTAssertFalse(VolumeDuckController.records(drop: .idle, agent: .executing, listening: false))
+        XCTAssertTrue(VolumeDuckController.records(drop: .recording, agent: .idle, listening: false))
+    }
+
     func test_ducksDownOnRecordingStart_onBuiltInOutput() {
         let spy = Spy()
         make(spy: spy).update(recording: true)

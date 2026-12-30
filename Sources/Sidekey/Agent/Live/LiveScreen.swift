@@ -93,6 +93,8 @@ final class LiveScreen: ObservableObject {
     var onRevoke: ((UUID) -> Void)?
     var onClose: (() -> Void)?
     var identity: UUID? { connection?.id }
+    /// The display that is shared, or the one that would be.
+    var targetDisplay: CGDirectDisplayID? { connection?.display ?? display() }
     var computer: LiveMacContext? { connection?.computer }
     var commandApp: AgentMacAccess.App? { turn?.app }
     var foreground: () -> AgentMacAccess.App? = { AgentWorkspace.installed?.ports.mac?.front() }

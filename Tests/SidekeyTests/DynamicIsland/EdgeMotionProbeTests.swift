@@ -96,6 +96,64 @@ final class EdgeMotionProbeTests: XCTestCase {
         }
     }
 
+    /// Letting the key go turns the ring into the light at the same place on
+    /// the edge. During a meeting it lands in its own half.
+    // WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
+    func testReleaseFoldsTheRingIntoTheAgentLight() async throws {
+        let folder = ProcessInfo.processInfo.environment["WHYTAP_EDGE_MOTION_DIR"].map {
+            URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent("release")
+        }
+        if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let area = CGRect(x: 0, y: 0, width: 220, height: 126)
+        for recording in [false, true] {
+            let model = EdgeFanModel(), state = AppState()
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                            agentProviderBrand: { nil })
+            model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: .left, fraction: 0.5), slots: [], in: area)
+            model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false, voice: .agentVoice)
+            let window = try host(EdgeFanView(model: model, flow: flow, meeting: state).background(.black), size: area.size)
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            _ = try sample(window)
+            try await Task.sleep(for: .milliseconds(200))
+            let light = model.layout.rect(.orb, open: false)
+            // The part of the strip above, or below, its middle.
+            func ink(_ image: NSBitmapImageRep, along: CGFloat, across: CGFloat = 0) throws -> NSColor {
+                let scale = CGFloat(image.pixelsWide) / area.width
+                return try XCTUnwrap(image.colorAt(x: Int((light.midX + across) * scale),
+                                                   y: Int((area.maxY - light.midY + along) * scale))?.usingColorSpace(.sRGB))
+            }
+            var frames = [try sample(window)]
+            model.status.voice = nil
+            model.status.agentWorking = true
+            let start = ContinuousClock.now
+            for tick in 1...36 {
+                try await Task.sleep(until: start.advanced(by: .seconds(Double(tick) / 60)), clock: .continuous)
+                frames.append(try sample(window))
+            }
+            let last = try XCTUnwrap(frames.last)
+            for across: CGFloat in [6, 12, 24, 36, 48] {
+                let beside = try ink(last, along: 0, across: across)
+                XCTAssertLessThan(max(beside.redComponent, beside.greenComponent, beside.blueComponent), 0.05,
+                                  "Nothing of the ring stays beside the light")
+            }
+            let top = try ink(last, along: -8), bottom = try ink(last, along: 8)
+            XCTAssertGreaterThan(bottom.blueComponent, 0.75)
+            XCTAssertLessThan(bottom.greenComponent, 0.7, "The resting white must not come back")
+            if recording {
+                XCTAssertLessThan(top.blueComponent, 0.45)
+            } else {
+                XCTAssertGreaterThan(top.blueComponent, 0.75)
+            }
+            if let folder {
+                for (index, image) in frames.enumerated() {
+                    let name = String(format: "%@-%02d.png", recording ? "meeting" : "plain", index)
+                    try XCTUnwrap(image.representation(using: .png, properties: [:]))
+                        .write(to: folder.appendingPathComponent(name))
+                }
+            }
+        }
+    }
+
     func testSwitchKeepsSurfaceVisibleAndResizeDoesNotReplayEntrance() async throws {
         let state = Model()
         let window = try host(Panel(state: state), size: CGSize(width: 310, height: 160))

@@ -27,10 +27,16 @@ final class LiveAnswerCard: Identifiable {
 
     func noteInteraction() { interacted = true }
 
-    /// Something the user can still work with beside the next answer: a Shot,
-    /// a draft, links or a card they opened. Plain text gives way.
+    /// The Agent's decision for the reply it is delivering: does the user
+    /// still need to see this card beside it? Nil when it made none.
+    // WHY: .project-docs/decisions/2026-12-29-agent-reviews-visible-answers.md
+    var stillNeeded: Bool?
+
+    /// Without a decision, keep what the user can still work with beside the
+    /// next answer: a Shot, a draft, links or a card they opened. Plain text
+    /// gives way.
     // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
-    var staysBesideNext: Bool { shot != nil || !content.blocks.isEmpty || interacted }
+    var staysBesideNext: Bool { stillNeeded ?? (shot != nil || !content.blocks.isEmpty || interacted) }
 
     /// A corrected answer replaces the unresolved one only when it arrives.
     /// Do not infer dismissal from elapsed time, activity or word overlap alone.
@@ -98,15 +104,18 @@ enum LiveCardDismissal {
 /// Sample the presentation once per request. Use a fixed schema even when
 /// no cards exist, so a new answer doesn't change the cached tool catalog.
 struct LiveCardContext {
+    static let field = "visible_cards"
     private(set) var references = ""
+    private var listed = Set<String>()
     private var offered = Set<String>()
 
     @MainActor
     init(_ cards: [LiveAnswerCard], session: String) {
         let matching = cards.filter { $0.session == session }
         guard !matching.isEmpty else { return }
-        references = "\nWhytap result cards in screen order (top first):"
+        references = "\nWhytap result cards in screen order (top first). Decide each one in \(Self.field):"
         for card in matching {
+            listed.insert(card.id)
             let visible = card.isVisible()
             let kind = card.shot != nil ? "shot" : card.content.blocks.isEmpty ? "text" : "result"
             let origin = card.turnsAgo.map { "replies_since=\($0)" } ?? "local_only"
@@ -126,11 +135,14 @@ struct LiveCardContext {
                   var schema = tools[i]["parameters"] as? [String: Any],
                   var properties = schema["properties"] as? [String: Any],
                   var required = schema["required"] as? [String] else { continue }
-            properties["close_cards"] = [
-                "type": "array", "items": ["type": "string"],
-                "description": "Dismiss the ID of a visible Shot, draft or links card that this answer corrects or replaces. Plain text answers are replaced by the app. Otherwise []."
+            properties[field] = [
+                "type": "array",
+                "description": "One entry for every listed Whytap card: does the user still need to see it once this reply is on screen? false hides only that card. [] when no card is listed.",
+                "items": ["type": "object", "additionalProperties": false,
+                          "properties": ["id": ["type": "string"], "still_needed": ["type": "boolean"]],
+                          "required": ["id", "still_needed"]] as [String: Any]
             ]
-            required.append("close_cards")
+            required.append(field)
             schema["properties"] = properties
             schema["required"] = required
             tools[i]["parameters"] = schema
@@ -139,17 +151,23 @@ struct LiveCardContext {
 
     /// Remove UI-only metadata before applying the ordinary, strict terminal
     /// validators. A malformed list cannot hide a card or void a real answer.
-    func extract(from calls: inout [NativeAgentToolCall]) -> Set<String> {
-        var close = Set<String>()
+    /// A card that nobody has seen keeps the app's own rule.
+    func extract(from calls: inout [NativeAgentToolCall]) -> [String: Bool] {
+        var review: [String: Bool] = [:]
         for i in calls.indices where Self.terminal(calls[i].name) {
             let call = calls[i]
             var args = call.arguments
-            guard let raw = args.removeValue(forKey: "close_cards") else { continue }
+            guard let raw = args.removeValue(forKey: Self.field) else { continue }
             calls[i] = .init(id: call.id, name: call.name, arguments: args)
-            guard calls.count == 1, let ids = raw as? [String], (1...2).contains(ids.count),
-                  ids.count == Set(ids).count, offered.isSuperset(of: ids) else { continue }
-            close = Set(ids)
+            guard calls.count == 1, let entries = raw as? [[String: Any]] else { continue }
+            let decisions = entries.compactMap { entry -> (String, Bool)? in
+                guard entry.count == 2, let id = entry["id"] as? String, listed.contains(id),
+                      let needed = entry["still_needed"] as? Bool else { return nil }
+                return (id, needed)
+            }
+            guard decisions.count == entries.count, Set(decisions.map(\.0)).count == entries.count else { continue }
+            review = Dictionary(uniqueKeysWithValues: decisions).filter { offered.contains($0.key) }
         }
-        return close
+        return review
     }
 }

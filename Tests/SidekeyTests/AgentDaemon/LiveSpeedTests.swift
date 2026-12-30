@@ -256,7 +256,7 @@ final class LiveSpeedTests: XCTestCase {
         XCTAssertEqual(mic.heard.last?.0, words)
     }
 
-    func testComputerUseStaysForFollowUpsInOneHoldAndAcrossHolds() async throws {
+    func testComputerUseStaysForFollowUpsInOneHoldAndEndsWithIt() async throws {
         let mic = LiveFixtures(), feed = LocalLiveDisplay()
         let live = try await used(mic, feed)
         defer { live.stop() }
@@ -268,20 +268,16 @@ final class LiveSpeedTests: XCTestCase {
         XCTAssertNoThrow(try next.latestFrame())
         live.complete(next.id)
         live.endHold()
-        await wait { live.phase == .standby }
+        await wait { !live.active }
         XCTAssertNil(mic.output, "The microphone closes with the key")
-        XCTAssertTrue(live.active)
-        XCTAssertNotNil(VoiceOrbView.controlTint(for: .idle, screen: live.screen))
+        XCTAssertEqual(live.phase, .off)
+        XCTAssertEqual(feed.stops, 1, "So does the screen")
         mic.next = "И ещё одну"
         live.beginHold()
         await wait { live.phase == .listening }
         try await say("И ещё одну", mic, live)
-        XCTAssertTrue(try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job))).usingMac)
-        XCTAssertEqual(feed.starts, 1)
-        XCTAssertEqual(feed.stops, 0)
-        live.stop()
-        XCTAssertEqual(feed.stops, 1)
-        XCTAssertNil(VoiceOrbView.controlTint(for: .idle, screen: live.screen))
+        XCTAssertFalse(try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job))).usingMac)
+        XCTAssertEqual(feed.starts, 1, "A new hold does not open it on its own")
     }
 
     func testAPictureAloneDoesNotKeepTheScreenOpen() async throws {
@@ -318,13 +314,19 @@ final class LiveSpeedTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job))).usingMac)
     }
 
-    func testSilenceAfterTheKeyIsReleasedEndsTheSession() async throws {
+    func testReleasingTheKeyLetsTheTaskFinishAndThenClosesTheScreen() async throws {
         let mic = LiveFixtures(), feed = LocalLiveDisplay()
-        mic.silence = .milliseconds(120)
         let live = try await used(mic, feed)
         defer { live.stop() }
+        try await say("Теперь следующую", mic, live)
+        let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
         live.endHold()
-        await wait { live.phase == .standby }
+        await wait { mic.output == nil && live.phase == .working }
+        XCTAssertTrue(live.active, "The Agent finishes what it was asked to do")
+        XCTAssertTrue(turn.usingMac)
+        XCTAssertNoThrow(try turn.latestFrame())
+        XCTAssertEqual(feed.stops, 0)
+        live.complete(turn.id)
         await wait { !live.active }
         XCTAssertEqual(live.phase, .off)
         XCTAssertEqual(feed.stops, 1)
@@ -375,7 +377,7 @@ final class LiveSpeedTests: XCTestCase {
         XCTAssertEqual(feed.stops, 0)
     }
 
-    func testStopDictationAndTheComposerEndTheWaitingScreen() async throws {
+    func testTheWordStopEndsComputerUse() async throws {
         let mic = LiveFixtures(), feed = LocalLiveDisplay()
         let live = try await used(mic, feed)
         defer { live.stop() }
@@ -385,17 +387,6 @@ final class LiveSpeedTests: XCTestCase {
         await wait { !live.active }
         XCTAssertEqual(feed.stops, 1)
         XCTAssertEqual(mic.heard.count, 1, "«Стоп» is not a request")
-
-        let again = LiveFixtures(), second = LocalLiveDisplay()
-        let waiting = try await used(again, second)
-        defer { waiting.stop() }
-        waiting.endHold()
-        await wait { waiting.phase == .standby }
-        waiting.observeDictation([AppPhase.idle, .recording].publisher.eraseToAnyPublisher())
-        XCTAssertEqual(waiting.phase, .standby, "Dictation has the microphone and needs nothing from here")
-        waiting.endStandby()
-        XCTAssertFalse(waiting.active)
-        XCTAssertEqual(second.stops, 1)
     }
 
     func testSecureInputOrARevokedPermissionClosesTheWaitingScreenAndKeepsTheWords() async throws {
@@ -500,6 +491,38 @@ final class LiveSpeedTests: XCTestCase {
         live.complete(first.id, silence: .unfinished)
         await wait { mic.heard.count == 2 }
         XCTAssertEqual(AgentLiveTurn(live, job: try XCTUnwrap(live.job))?.keyLine, LiveSilence.held)
+    }
+
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    func testAReadyAnswerWaitsForWordsButNotForNoiseOrALongTalk() async throws {
+        let mic = LiveFixtures()
+        mic.patience = .milliseconds(300)
+        let live = mic.session()
+        defer { live.stop() }
+        mic.next = "Найди велосипед"
+        live.beginHold()
+        await wait { live.phase == .listening }
+        XCTAssertFalse(live.keepsHold, "Nothing was said yet")
+        try await say(mic.next, mic, live)
+        XCTAssertTrue(live.keepsHold)
+        let turn = try XCTUnwrap(AgentLiveTurn(live, job: XCTUnwrap(live.job)))
+        let silent = try await turn.hearOut()
+        XCTAssertFalse(silent, "A quiet user gets the answer at once")
+        mic.next = "горный"
+        mic.begin()
+        await wait { live.workingWhileListening }
+        let start = ContinuousClock.now
+        let long = try await turn.hearOut()
+        XCTAssertFalse(long, "The limit counts from the first ready answer")
+        XCTAssertLessThan(start.duration(to: .now), .seconds(1))
+        mic.end()
+        await wait { turn.hasAddition }
+        let late = try await turn.hearOut()
+        XCTAssertFalse(late, "One request waits once")
+        XCTAssertEqual(turn.takeAddition(), "горный")
+        live.endHold()
+        XCTAssertFalse(live.keepsHold)
+        XCTAssertEqual(live.inputEnd, .keyUp)
     }
 
     // MARK: Results

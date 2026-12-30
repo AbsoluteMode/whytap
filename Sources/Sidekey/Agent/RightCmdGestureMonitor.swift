@@ -2,12 +2,14 @@ import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
+import os.log
 
 final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
     typealias Callback = () -> Void
     typealias SnapshotCallback = (FocusSnapshot?) -> Void
 
     static let gestureThresholdMs: TimeInterval = 0.2
+    private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "agent")
 
     private static let monitoredEvents: NSEvent.EventTypeMask = [
         .flagsChanged,
@@ -85,7 +87,10 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
             onTap: onTextTap,
             onVoiceTap: onVoiceTap,
             onHoldStart: onVoiceHoldStart,
-            onHoldEnd: onVoiceHoldEnd,
+            onHoldEnd: { [weak self] in
+                self?.logKeyUp()
+                onVoiceHoldEnd()
+            },
             onCancel: onCancel,
             onScheduleThreshold: { [weak self] in
                 self?.scheduleHoldTimer()
@@ -173,6 +178,21 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
             NSEvent.removeMonitor(monitor)
         }
         localMonitor = nil
+    }
+
+    /// Tells a released key from a key-up that the keyboard did not make.
+    /// Only the state of the shortcut's own key goes to the local log.
+    private func logKeyUp() {
+        guard let key = stateMachine.configuration.agentVoiceShortcut.modifierKey else { return }
+        let code = CGKeyCode(key == .rightCommand ? kVK_RightCommand : kVK_RightOption)
+        let down = CGEventSource.keyState(.hidSystemState, key: code)
+        os_log("agent_key_up still_down=%{public}d", log: Self.log, type: .default, down ? 1 : 0)
+    }
+
+    /// Asked while the Agent's key is held. See the state machine.
+    var keepsHold: () -> Bool {
+        get { stateMachine.keepsHold }
+        set { stateMachine.keepsHold = newValue }
     }
 
     var hasLocalMonitorForTesting: Bool { localMonitor != nil }
@@ -634,6 +654,11 @@ final class RightCmdGestureStateMachine {
 
     private(set) var state: State = .idle
     var configuration: HotkeyConfiguration
+    /// The Agent already heard words in this hold. The user may click, scroll
+    /// or use a shortcut while they talk, so only key-up and Escape end it.
+    // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+    var keepsHold: () -> Bool = { false }
+    private var talking: Bool { state == .holding && pendingAction == .agent && keepsHold() }
     private let captureSnapshot: () -> FocusSnapshot?
     private var activeKey: HotkeyModifierKey?
     private var pendingTapAction: TapAction?
@@ -735,6 +760,7 @@ final class RightCmdGestureStateMachine {
         // A chord intercepted by Carbon or a tap has no AppKit keyDown.
         // Retire this gesture without invoking callbacks for a pending tap.
         let current = HotkeyRecordingCapture.actionGeneration
+        if generation == current, talking { chord = HotkeyFlags.chordGeneration }
         if state != .idle && (generation != current || chord != HotkeyFlags.chordGeneration) {
             let recorderChanged = generation != current
             if state == .holding { cancelGesture() }
@@ -771,7 +797,7 @@ final class RightCmdGestureStateMachine {
 
         case (.holding, .flagsChanged(let rawFlags))
             where activeKeyIsHeld(rawFlags) && !activeKeyIsOnly(rawFlags):
-            cancelGesture()
+            if !talking { cancelGesture() }
 
         case (.pending, .flagsChanged(let rawFlags)) where !activeKeyIsHeld(rawFlags):
             onCancelThreshold()
@@ -850,11 +876,14 @@ final class RightCmdGestureStateMachine {
             pendingTapAction = nil
             pendingHoldEnabled = false
 
-        case (.pending, .keyDown), (.holding, .keyDown):
+        case (.pending, .keyDown), (.pending, .mouseDown):
             cancelGesture()
 
-        case (.pending, .mouseDown), (.holding, .mouseDown):
-            cancelGesture()
+        case (.holding, .keyDown(let keyCode, _)):
+            if keyCode == Self.escapeKeyCode || !talking { cancelGesture() }
+
+        case (.holding, .mouseDown):
+            if !talking { cancelGesture() }
 
         default:
             break

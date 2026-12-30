@@ -10,6 +10,7 @@ import XCTest
 final class IslandCaseVaultPanelLayoutTests: XCTestCase {
     private let serversID = UUID()
     private let terraID = UUID()
+    private var hostWidth: CGFloat { IslandHoverPanelHitZone.hostWidth(compactWidth: 310) }
 
     func test_edge_case_footer_with_search_selection_after_panel_moves() async throws {
         var payload = samplePayload()
@@ -28,7 +29,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         }
         let edge = EdgeAnchor(side: .left, fraction: 0.88)
         let state = AppState()
-        let fixture = try await PanelFixture(payload: payload, width: 910, height: 671, island: state, edge: edge)
+        let fixture = try await PanelFixture(payload: payload, width: hostWidth, height: 671, island: state, edge: edge)
         defer { fixture.close() }
         let window = fixture.window
         guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else {
@@ -42,7 +43,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         let bridge = fixture.bridge
         // At the upper left Edge places the transparent top of the host above
         // the work area. Model a panel moved back down to the work area.
-        let area = CGRect(x: window.frame.minX + IslandFrameLayout.leftNotificationWidth - EdgeCommandLayout.ringInset,
+        let area = CGRect(x: window.frame.minX + IslandHoverPanelHitZone.leftHostReservation(compactWidth: 310) - EdgeCommandLayout.ringInset,
                           y: window.frame.maxY - 1084, width: 1728, height: 1084)
         let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
                                 drawerOpen: true, command: .caseVault)
@@ -128,7 +129,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
 
     func test_edge_case_pinned_footer_opens_only_the_chosen_agent() async throws {
         let state = AppState()
-        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 120), width: 910,
+        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 120), width: hostWidth,
                                              height: 671, island: state, edge: .init(side: .left, fraction: 0.88))
         defer { fixture.close() }
         let window = fixture.window
@@ -676,13 +677,13 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
     func testEdgePinKeepsOneCloseTargetWhileOnlyTheBoundaryShowsVoice() async throws {
         let state = AppState()
         let anchor = EdgeAnchor(side: .right, fraction: 0.5)
-        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 1), width: 910, height: 360,
+        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 1), width: hostWidth, height: 360,
                                              island: state, edge: anchor)
         defer { fixture.close() }
         guard OnScreenWindowGuard.orderInBeyondEveryDisplay(fixture.window) else {
             return XCTFail("No isolated window")
         }
-        let compact = CGRect(x: 300, y: 0, width: 310, height: 38)
+        let compact = CGRect(x: IslandHoverPanelHitZone.leftHostReservation(compactWidth: 310), y: 0, width: 310, height: 38)
         let close = IslandCasePin.closeFrame(in: compact)
         // Open a fresh pin for each side of the same button.
         for x in [close.midX - 10, close.midX + 16] {
@@ -1522,7 +1523,7 @@ private final class PanelFixture {
             preferences.hideIslandHoverWidgets = true
             // The narrow hosts exercise the panel at a range of synthetic
             // widths. Full-size hosts include both transparent margins.
-            let fullHost = width >= IslandFrameLayout.leftNotificationWidth + IslandFrameLayout.rightAgentZoneWidth
+            let fullHost = width >= IslandHoverPanelHitZone.hostWidth(compactWidth: 310)
             content = AnyView(IslandView(compactHeight: fullHost ? 38 : 32, compactWidth: fullHost ? 310 : width,
                                          edge: edge, appState: island,
                                          onHoverChange: { [band] in band.expanded = $0 },

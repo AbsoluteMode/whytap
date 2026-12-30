@@ -13,7 +13,7 @@ struct AgentComputerUseRow: View {
         if provider.activeProvider == .native {
             MacRowSeparator()
             let detail = settings.allowActions
-                ? "The Agent can share this display with your model, click and type immediately. Sharing stays on for follow-ups in the same app and ends after a minute of silence. Stay at your Mac."
+                ? "The Agent can share this display with your model, click and type immediately. Sharing stays on while you hold the voice key and ends with the task after you release it. Stay at your Mac."
                 : "Turn on file edits and commands to let the Agent use your Mac."
             MacRow(title: "Computer Use", subtitle: detail) {
                 MacSwitch(isOn: $settings.computerUse, isEnabled: settings.allowActions || settings.computerUse,

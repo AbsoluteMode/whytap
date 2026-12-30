@@ -217,16 +217,6 @@ struct VoiceOrbView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @ObservedObject private var liveScreen = AgentLiveSession.shared.screen
-
-    // A control grant is independent of the preference and a read-only share.
-    // The extra blue gain keeps the dimmer strands visible after desaturation.
-    static func controlTint(for mode: VoiceOrbMode, screen: LiveScreen) -> Color? {
-        // The resting ring stays blue too: Computer Use waits for a follow-up.
-        guard mode == .agentProcessing || mode == .agentVoice || mode == .idle, screen.computer != nil else { return nil }
-        return Color(.sRGB, red: 0.15, green: 0.88, blue: 1.45, opacity: 1)
-    }
-
     /// Per-session epoch used to anchor TimelineView's `time` to a
     /// session-relative value instead of `Date()` wall-clock.
     ///
@@ -278,7 +268,6 @@ struct VoiceOrbView: View {
                     peak: NoiseFloorEstimator.shared.peak
                 ))
             let palette = Self.paletteFlavor(for: mode, isDarkBackground: isDarkBackground)
-            let tint = Self.controlTint(for: mode, screen: liveScreen)
 
             // Throttled animation probe (DEBUG only).
             let _ = debugProbe(time: time, energy: energy)
@@ -286,8 +275,7 @@ struct VoiceOrbView: View {
             ZStack {
                 switch Self.composition(for: mode) {
                 case .ring:
-                    // A black ring cannot take the tint on a light background.
-                    idleRing(palette: tint == nil ? palette : .adaptiveWhite)
+                    idleRing(palette: palette)
                         .transition(.opacity)
                 case .gradientRing:
                     gradientRing(time: time, palette: palette)
@@ -320,8 +308,6 @@ struct VoiceOrbView: View {
             // the original "square halo" regression).
             .mask(softHaloMask)
             .environment(\.liveAgentOrb, LiveAgentOrb(mode: mode, session: .shared))
-            .saturation(tint == nil ? 1 : 0.4)
-            .colorMultiply(tint ?? .white)
             .animation(.easeInOut(duration: 0.22), value: mode)
             .animation(.easeInOut(duration: 0.30), value: palette)
             .allowsHitTesting(false)

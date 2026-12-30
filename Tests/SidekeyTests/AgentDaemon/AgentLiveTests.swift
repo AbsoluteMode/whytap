@@ -42,6 +42,7 @@ final class LiveFixtures: LiveMicrophone {
     var badRoute = false
     var micOpens = 0
     var silence = Duration.seconds(60)
+    var patience = Duration.seconds(3)
     var next = "Открой Заметки"
 
     func start() throws -> AsyncThrowingStream<Data, Error> {
@@ -69,7 +70,7 @@ final class LiveFixtures: LiveMicrophone {
             submit: { self.heard.append(($0, $1, $2)) },
             cancel: { self.cancelled.append($0) },
             activity: { self.activity.append($0) },
-            computerSilence: silence
+            computerSilence: silence, hearOut: patience
         ), screen: screen)
     }
     func begin() { output?.yield(Self.frames(10, amplitude: 4800)) }

@@ -18,6 +18,8 @@ struct IslandAgentAnswerPanelView: View {
     /// the same centred dorozhka as the hover panel (pill width, centred under
     /// the notch) rather than the old fixed 336pt trailing card.
     var panelWidth: CGFloat = IslandFrameLayout.agentAnswerPanelWidth
+    /// The side away from the light, where nothing else of Whytap stands.
+    var closeEdge: HorizontalEdge = .trailing
 
     /// Resolves which `UsefulLinksBlock` the panel should attach the
     /// selection chip to: the LAST one in the rendered block list. A turn
@@ -63,7 +65,8 @@ struct IslandAgentAnswerPanelView: View {
             store: responseStore,
             usefulLinksSelectionState: linksSelection,
             contentMaxWidth: panelWidth,
-            contentMaxHeight: IslandFrameLayout.agentAnswerZoneHeight - 2 * Self.verticalPadding
+            contentMaxHeight: IslandFrameLayout.agentAnswerZoneHeight - 2 * Self.verticalPadding,
+            closeEdge: closeEdge
         )
         // Vertical padding only: horizontal inset is dropped so the pills reach
         // the island's edges (they were ~24pt narrower than the Dynamic Island).

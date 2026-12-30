@@ -1960,9 +1960,20 @@ Edge placement:
   owns dismissal. IslandHoverPanelMode.controls is the closed state with
   zero height. A shortcut checks the expansion policy before
   presenting its command, so no intermediate grid can appear. An outgoing
-  command retains its own contents while fading out. EdgeFanStatus exposes
-  the answer's Close action before hover. Its Esc hint uses the same
-  AppState.canCloseAnswerWithEscape decision as the keyboard handler.
+  command retains its own contents while fading out. EdgeFanStatus.closesAnswer
+  adds EdgeAnswerClose, a separate target between the light and the card
+  (EdgeFanTarget.closeAnswer), and leaves the light to Edge. EdgeFanModel
+  hides it while the ring, tools or a drag use that room. EdgePopupLayout
+  .answerClose keeps the card and its companions clear of both. The Esc hint
+  uses the same AppState.canCloseAnswerWithEscape decision as the keyboard
+  handler. WHY: .project-docs/decisions/2026-12-30-edge-stays-beside-answer.md
+  EdgeFanStatus.agentWorking marks a task whose voice key is up. IslandView
+  derives it from AppState.agentPhase and agentLiveListening, and leaves
+  EdgeFanStatus.voice empty so the ring folds into the light. light and
+  secondLight choose what the strip shows: a meeting always has the first
+  place and shares it in halves with a question or the Agent's work.
+  EdgeFanStatus.activity gives the open ring the same work.
+  WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
   Voice activity owns the ring during dictation.
   EdgeCloseLabel draws the close glyph and optional Esc key for the Edge
   fan, Case, Agent and failed Drop. Each controller keeps its own action.
@@ -3577,8 +3588,9 @@ presentation captured at speech onset. The voice requirement survives key-up
 and applies to connector requests without a display. LiveMacIntent combines
 the model's click intent with the local target before a submission.
 See the [review rules](../.project-docs/decisions/2026-12-27-live-mac-review.md).
-VoiceOrbView reads the Live microphone level on animation ticks and tints
-the Orb blue only while the screen has a computer control grant.
+VoiceOrbView reads the Live microphone level on animation ticks. A computer
+control grant changes nothing in the Orb.
+WHY: .project-docs/decisions/2026-12-29-no-computer-use-ring.md
 After the final speech drains, NativeAgentModel updates the key state in
 the latest spoken message at the next ordinary step. Completed commands
 are never submitted again when the microphone closes. AgentController
@@ -3589,6 +3601,16 @@ keeps the Orb in its working state beside saved answers and live plans
 until the voice task ends or a decision needs the controls.
 WHY: .project-docs/decisions/2026-12-27-hold-until-release.md
 
+AgentLiveTurn.hearOut holds a ready text answer while a phrase is in
+progress, for at most Ports.hearOut (3 s) per request. NativeAgentProvider
+returns it to the model as not shown, adds the new words and keeps it as
+heldAnswer. A keep_listening reply then shows that answer unchanged.
+AgentLiveSession.keepsHold tells RightCmdGestureStateMachine that words were
+heard or a task runs, so clicks and chords do not cancel the hold.
+VolumeDuckController.records keeps the system volume lowered while the key
+is held. live_input_ended and agent_key_up log what closed the input.
+WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+
 LiveSpeech skips common hesitations and carries short unfinished phrases
 only within the same input, route, share and app. NativeAgentProvider can
 end spoken input with keep_listening before any tool or search. A silent
@@ -3596,8 +3618,16 @@ turn neither starts a local history row nor appends a conversation pair.
 AskResponseStore defers replacing a result until the first material event.
 LiveAnswerStack keeps the saved cards during tool activity. The first
 visible content of a new answer or checklist replaces plain text at once.
-A Shot, draft, links or an opened card stays beside that one answer.
-LiveAnswerCard.staysBesideNext holds this rule. Each saved card retains its own selection and request.
+The terminal call carries visible_cards, one still_needed decision per card
+offered in LiveCardContext. AgentLiveTurn.reviewCards stores it on the
+card. LiveAnswerCard.staysBesideNext uses it and falls back to the content:
+a Shot, draft, links or an opened card stays beside that one answer.
+WHY: .project-docs/decisions/2026-12-29-agent-reviews-visible-answers.md
+LiveAnswerStack divides a fixed height. AnswerRoom gives a hovered card the
+height AgentAnswerBodyView measured for it and takes it from the other.
+AnswerDismissal draws the close control outside the card. IslandFrameLayout
+reserves answerCloseReach for it on both sides, and IslandHoverHitBridge
+keeps it while the pointer crosses the gap. Each saved card retains its own selection and request.
 Each card keeps its submitted display text in AskResponseStore.chatTitle.
 The three-line request header and its full-text tooltip use that snapshot.
 Each completed card retains its local close button ID when it moves. The
@@ -3617,12 +3647,13 @@ With Computer Use allowed, a direct UI instruction or the use_computer
 tool can attach the display during this same job. AgentLiveSession verifies
 the setting, route, target app and permissions. NativeAgentProvider keeps
 the conversation ID, object scope, tool results and additional utterances.
-A correction disarms stale tool proposals. An automatic share stays for
-follow-ups in the same app. It ends on stop, another front app, typing or
-60 seconds of silence (Ports.computerSilence). With the key up the session
-waits in the standby phase without a microphone. IslandAgentFlowStore
-keeps the resting Edge ring visible even when the reply closes. An
-explicit local launch into Computer Use shows one checklist step after
+A correction disarms stale tool proposals. While the voice input is open, an
+automatic share stays for follow-ups in the same app. It ends on stop,
+another front app, typing or 60 seconds of silence (Ports.computerSilence).
+With the key up the running job keeps it. AgentLiveSession.rest() stops the
+session as soon as no job is left.
+WHY: .project-docs/decisions/2026-12-30-release-ends-computer-use.md
+An explicit local launch into Computer Use shows one checklist step after
 the first frame and window binding agree. No model call is needed.
 A single Shot or screen
 read ends its share with the answer. Further gestures can resume the same
@@ -3649,9 +3680,12 @@ spoken name. Without a match the model gets the names of the open apps.
 
 For a UI task, use_computer accepts an app name or an empty string for the
 current window. NativeAgentProvider routes a named request through mac_open
-and preserves the tool call ID. LiveMacContext awaits the first window
-binding before sending the view. An unavailable foreground target leaves
-the named route open within the same job.
+and preserves the tool call ID. AgentMacAccess.firstWindow waits until the
+opened app has a window on the target display, and only then does the share
+begin. LiveMacContext.awaitsWindow holds back every picture until the first
+request confirms that window again. If it can't, LiveScreenRequest sends the
+words without an image. None of these outcomes ends the job. An unavailable
+foreground target leaves the named route open too.
 
 LiveInitiative holds the instructions about acting on a short request.
 AgentWorkTurn.spokenIn is the app in front when the user spoke. Before

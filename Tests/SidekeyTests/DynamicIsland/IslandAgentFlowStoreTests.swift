@@ -756,45 +756,4 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         store.transcriptUpdated("agent words")
         XCTAssertEqual(store.wing, .recording(transcript: "agent words"))
     }
-
-    // MARK: - agentActing ownership marker
-    // Drop & agent share one wing; `.acting` arises for BOTH. Keep a separate
-    // ownership marker so consumers never have to infer agent ownership from
-    // `wing == .acting` alone.
-
-    func testDropFinishingDoesNotMarkAgentActing() {
-        let (store, _) = makeStore()
-        store.dropPhaseChanged(.finishing)
-        if case .acting = store.wing {} else {
-            XCTFail("precondition: degraded Drop is .acting, got \(store.wing)")
-        }
-        XCTAssertFalse(store.agentActing, "Drop .finishing must not be marked as agent-owned")
-    }
-
-    func testDropVerifyingDoesNotMarkAgentActing() {
-        let (store, _) = makeStore()
-        store.dropPhaseChanged(.verifying)
-        if case .acting = store.wing {} else {
-            XCTFail("precondition: smart-cleaner Drop is .acting, got \(store.wing)")
-        }
-        XCTAssertFalse(store.agentActing, "Drop .verifying must not be marked as agent-owned")
-    }
-
-    func testAgentExecutingMarksAgentActing() {
-        let (store, _) = makeStore()
-        store.agentPhaseChanged(.executing)
-        if case .acting = store.wing {} else {
-            XCTFail("precondition: agent executing is .acting, got \(store.wing)")
-        }
-        XCTAssertTrue(store.agentActing, "Agent execution .acting is marked as agent-owned")
-    }
-
-    func testIdleClearsAgentActing() {
-        let (store, _) = makeStore()
-        store.agentPhaseChanged(.executing)
-        XCTAssertTrue(store.agentActing, "precondition: agent acting")
-        store.agentPhaseChanged(.idle)
-        store.dropPhaseChanged(.idle)
-        XCTAssertFalse(store.agentActing, "returning to idle clears agentActing")
-    }
 }

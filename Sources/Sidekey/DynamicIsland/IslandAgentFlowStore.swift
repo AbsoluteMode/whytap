@@ -70,14 +70,6 @@ final class IslandAgentFlowStore: ObservableObject {
     /// A visible reply can share the screen with the mic. While the key is
     /// held, the recording keeps its controls and the reply takes no keys.
     @Published private(set) var answerControlsActive = false
-    /// True only while the `.acting` wing belongs to an AGENT execution
-    /// (`phase != .idle`), never a Drop's `.finishing`/`.verifying`
-    /// `.acting` (those run with the agent `phase == .idle`). Drop and agent
-    /// share one wing, so consumers that care about ownership must not key off
-    /// `wing == .acting` alone.
-    @Published private(set) var agentActing = false
-    /// A verified window is ready for a follow-up. Neither mic nor job is open.
-    @Published var computerStandby = false
     @Published private(set) var activityLabel: String = ""
     private(set) var recordingProviderBrand: TranscriptionProviderBrand?
 
@@ -538,7 +530,6 @@ final class IslandAgentFlowStore: ObservableObject {
             completionTask = nil
         }
         if let heldTranscript {
-            if agentActing { agentActing = false }
             recordingProviderBrand = nil
             let input = Wing.recording(transcript: heldTranscript)
             if wing != input { wing = input }
@@ -549,7 +540,6 @@ final class IslandAgentFlowStore: ObservableObject {
             // timer or by an explicit new cycle in `agentPhaseChanged` —
             // background response-store refreshes must not blink it away.
             recordingProviderBrand = nil
-            if agentActing { agentActing = false }
             return
         }
         // A saved reply, preview or checklist can share the working Orb.
@@ -562,7 +552,6 @@ final class IslandAgentFlowStore: ObservableObject {
             // is up — it would otherwise sit empty next to the centred card.
             wing = .answerControls
             // Escape is already covered by `answerPanelVisible` itself.
-            if agentActing { agentActing = false }
             return
         }
         switch phase {
@@ -595,13 +584,6 @@ final class IslandAgentFlowStore: ObservableObject {
                 wing = completionTask == nil ? .hidden : .actionCompleted
             }
         }
-        // Ownership marker: ONLY an agent execution `.acting` (agent phase
-        // still live). A Drop's `.acting` runs with `phase == .idle`, so this
-        // stays false for Drop. Guard the assignment so an unchanged value
-        // emits no extra `objectWillChange` — keeps the wing+brand publication
-        // atomic.
-        let nextAgentActing = (wing == .acting && phase != .idle)
-        if agentActing != nextAgentActing { agentActing = nextAgentActing }
     }
 
     /// Working-state label shown in the `.acting` slot while a degraded Drop is

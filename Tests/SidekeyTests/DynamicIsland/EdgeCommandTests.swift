@@ -232,6 +232,11 @@ final class EdgeCommandTests: XCTestCase {
                                 }
                                 XCTAssertFalse(layout.drawer.intersects(layout.answer), detail)
                                 XCTAssertFalse(ring.intersects(layout.answer), detail)
+                                let reach = IslandFrameLayout.answerCloseReach
+                                let close = CGRect(x: edge.opensRight ? layout.answer.maxX : layout.answer.minX - reach,
+                                                   y: layout.answer.maxY - 24, width: reach, height: 24)
+                                XCTAssertTrue(area.contains(close), detail)
+                                XCTAssertFalse(close.intersects(layout.drawer) || close.intersects(ring), detail)
                             }
                         }
                     }
@@ -372,7 +377,7 @@ final class EdgeCommandTests: XCTestCase {
             onAgentKeyboardFocusChange: { composing = $0 },
             displayPreferences: preferences, hoverLayout: store, vocabulary: { VocabularyCache(defaults: defaults) })
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: IslandHoverPanelHitZone.hostWidth(compactWidth: 310), height: 671),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
@@ -630,7 +635,7 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertFalse(bridge.dispatchEnabled)
         XCTAssertFalse(keyboard)
 
-        // A stale secondary action on an answer cannot bring back the catalog.
+        // Edge keeps its own click beside an answer and never brings back the catalog.
         let response = flow.responseStoreForViews
         await response.consume(AsyncStream { stream in
             stream.yield(.summaryDelta(text: "The train leaves at five."))
@@ -643,8 +648,9 @@ final class EdgeCommandTests: XCTestCase {
         bridge.edgeActions.send(.orb)
         try await settle()
         assertClosed()
-        XCTAssertTrue(requests.isEmpty)
+        XCTAssertEqual(requests, [.settings])
         XCTAssertTrue(flow.answerPanelVisible)
+        requests.removeAll()
         bridge.edgeActions.send(.tool(.inputLang))
         try await settle()
         try type("русский", in: XCTUnwrap(search(host)))
@@ -710,6 +716,7 @@ final class EdgeCommandTests: XCTestCase {
                     let point = CGPoint(x: frame.midX, y: frame.midY)
                     XCTAssertEqual(fan.target(at: point, open: false, drawerOpen: true), target == .orb ? .orb : nil)
                     XCTAssertEqual(fan.target(at: point, open: false, closesAnswer: true), target == .orb ? .closeAnswer : nil)
+                    XCTAssertEqual(fan.target(at: point, open: true, closesAnswer: true), target)
                 }
             }
         }

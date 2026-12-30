@@ -6,8 +6,14 @@ summary: The Agent knows the app in front, keeps the text of a window it leaves,
 status: observed
 tags: [agent, speech, computer-use, macos, approvals]
 canonical_for: [agent-initiative, agent-app-names, agent-left-window-text, agent-payment-deletion-review]
-verified_at: 2026-12-28
+verified_at: 2026-12-30
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-30 the user said that a request to write to someone “when he connects” meant asking that person when.
+    confirmed_at: 2026-12-30
+  - type: user-confirmed
+    reference: On 2026-12-30 the user reported that the Agent behaves badly. In the recorded requests it asked for a list it had just read on their screen and answered a search on a named site with questions.
+    confirmed_at: 2026-12-30
   - type: user-confirmed
     reference: On 2026-12-28 the user requested Computer Use in System Settings and continuation through another available interface when the first route fails.
     confirmed_at: 2026-12-28
@@ -44,7 +50,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/LiveInitiativeTests.swift
     confirmed_at: 2026-12-28
-related: [2026-12-28-agent-live-speed.md, 2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-mac-review.md, 2026-12-29-live-computer-feedback.md]
+related: [2026-12-28-agent-live-speed.md, 2026-12-26-agent-live.md, 2026-12-26-live-mac.md, 2026-12-27-live-mac-review.md, 2026-12-29-live-computer-feedback.md, 2026-12-30-release-ends-computer-use.md, 2026-12-30-agent-hears-the-user-out.md]
 ---
 
 # Let the Agent act on a short request
@@ -120,6 +126,26 @@ activation and verifies the window on the shared display before sending
 the first frame. The launch alone cannot confirm the task. A request to
 open an app alone still needs no screen.
 
+On 30 December a request to find a letter ended with “The requested window
+is not in front”. Mail had been closed. macOS put it in front about half a
+second before its first window, and Whytap looked once at that moment. So:
+
+- The display is not shared until the opened app has a window on it. A
+  starting app gets up to ten seconds, checked ten times a second. An app
+  that already runs passes on the first look.
+- Another display, a background app and private input cannot be fixed by
+  waiting. They get one second to settle.
+- Without a window the model gets the reason in words and the task goes on.
+  It can try again, take another way or tell the user.
+- If the user moves to another app after the share began, the request goes
+  without a picture. A Shot or a capture is refused too, until the
+  requested app is back in front with its window confirmed.
+- A switch to a starting app inside an open share waits up to four seconds,
+  so the next picture shows the window.
+
+The log line `live_computer first_window` keeps the outcome and the time
+waited, never the app.
+
 An empty name means the current window. If Whytap is in front, the target
 is missing or another app took focus, the model can still give a name in
 this turn. Protected apps and permission failures still stop access.
@@ -142,6 +168,39 @@ stays the model's decision. Whytap does not argue with it or retry.
 
 A sentence that asks the Agent to look at the user's screen starts Computer
 Use with the first request. Quoted and negated phrases do not.
+
+## Look again and use the named site
+
+Since [release ends Computer Use](2026-12-30-release-ends-computer-use.md), a
+follow-up in a new hold starts without the display. In the recorded requests
+the Agent then asked the user to send a list that it had just read on their
+screen. A saved request answered from the display now ends with a line that
+says so and names `use_computer`. The line holds nothing from the screen. The
+instructions rule out asking the user to resend what the display showed.
+Attaching the display to every new hold was rejected. It would send
+a picture with requests that do not need one and make them slower.
+
+A request to find something on a named site ended with a question about the
+budget, and a route request with a note that the search confirmed nothing.
+When the web search does not show listings, prices or a route, the Agent opens
+the site in the user's browser and searches there. A missing preference gets a
+sensible default that the answer names.
+
+## Message someone
+
+The user asked the Agent to write to a person “when he connects”, meaning ask
+him when. The Agent took it as an event to wait for, said that it could not
+and asked what to write. The rules held only one example of a message, and
+that example told it to ask.
+
+“Write to”, “ask” and “tell” someone now mean a message to send. The words
+after the name are its content, and the Agent phrases it. Without other
+content, “when” or “whether” is the question for that person. When the
+content is given and the rest is an event, the Agent sends nothing, says that
+it cannot wait and offers to send now. This matters most with
+[Bypass](2026-12-29-agent-bypass-review.md), where no card stops a wrong
+reading. Asking which reading was meant every time was rejected. The user
+expects the message.
 
 ## Payment and deletion
 
@@ -185,5 +244,6 @@ Tests repeat the recorded conversation with simulated windows and a scripted
 model: the front app, the text kept from the first window, an unknown name,
 the return by a spoken name and the absence of window text on disk. Others
 cover spellings, ambiguous names, password managers, payment and deletion
-cards, covered points and redrawn controls. Codex, Dia, a real microphone and
+cards, covered points and redrawn controls. One sends a “when” message once
+after the key is released, with a card and with Bypass. Codex, Dia, a real microphone and
 paid models were not driven. How much a model does on its own depends on it.

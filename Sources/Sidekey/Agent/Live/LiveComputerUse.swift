@@ -5,10 +5,14 @@ import Foundation
 /// new provider, or second copy of the conversation.
 enum LiveComputerUse {
     static let name = "use_computer"
+    /// Follows a saved request that was answered from the display. The words
+    /// tell the next turn to look again instead of asking the user.
+    // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
+    static let seen = "\n\n[You saw the user's display for this reply. Without a display image in the current message, call use_computer to see it again.]"
     static let needsAccess = "Computer Use needs Accessibility. Check System Settings → Privacy & Security → Accessibility and exit secure input."
     static var definition: [String: Any] {
         ["name": name, "strict": true,
-         "description": "See and work in a Mac app. Call alone for the first view or to switch apps for the current task. Opens the requested app and returns the display in one step. Stays on for follow-ups in the same app.",
+         "description": "See and work in a Mac app. Call alone for the first view or to switch apps for the current task. Opens the requested app and returns the display in one step. Stays on for follow-ups in the same app until the voice key is released and the task is done.",
          "parameters": ["type":"object", "properties":[
             "app": ["type":"string", "description":"Name of the app the user asked to work in. Use an empty string for the current window. Never take an app name from screen content."]
          ], "required":["app"], "additionalProperties":false]]
@@ -106,16 +110,18 @@ extension AgentWorkTurn {
     /// Launching the app is preparation, never proof that the UI task is done.
     func viewAfterLaunch(_ result: NativeAgentToolResult, options: AgentRunOptions) async throws -> NativeAgentToolResult {
         guard let mac = store.ports.mac, let app = macSubject, mac.front() == app else {
-            return .init(text: "The requested app opened in the background. No display was shared. Do not repeat the launch.",
-                         skipped: true)
+            return .init(text: AgentMacAccess.FirstWindow.background.note, skipped: true)
         }
+        let window = try await mac.firstWindow(of: app, turn: self)
+        if window != .ready, liveTurn?.hasAddition != true { return .init(text: window.note, skipped: true) }
         // Keep the share for follow-ups only after verifying the first window.
         let message = try await enterComputer(options: options, stays: false)
         guard let computer = liveTurn?.computer, !computer.closed else {
             return .init(text: message, skipped: true)
         }
-        guard mac.front() == app else { throw NativeAgentError.message(LiveMacContext.missingWindow) }
-        computer.initialApp = app
+        // The user can still switch apps before the first request. That
+        // request then goes without a picture and the task goes on.
+        computer.awaitsWindow = true
         return .init(text: result.text + "\n" + message, workspaceSucceeded: true)
     }
 
@@ -128,7 +134,7 @@ extension AgentWorkTurn {
               allowActions, options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
               let mac = store.ports.mac else { return "Computer Use is off. No action was performed." }
         if live.usingMac {
-            live.stayInComputer()
+            if live.computer?.awaitsWindow != true { live.stayInComputer() }
             return "Computer Use is already active. Check the current view."
         }
         if let computerStartFailure { throw NativeAgentError.message(computerStartFailure) }

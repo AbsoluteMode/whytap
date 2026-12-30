@@ -377,6 +377,9 @@ final class AgentController: ObservableObject {
         onGoogleTextSubmit = googleCallbacks.onTextSubmit
         bindHotkeyPreferencesIfSupported()
         if let configurableMonitor = gestureMonitor as? RightCmdGestureMonitor {
+            configurableMonitor.keepsHold = { [weak self] in
+                MainActor.assumeIsolated { self?.liveSession?.keepsHold == true }
+            }
             configurableMonitor.start(
                 onSnapshot: { [weak self] snapshot in
                     self?.snapshotStore.snapshot = snapshot
@@ -1054,12 +1057,6 @@ final class AgentController: ObservableObject {
     // A held command uses the normal Agent ring and transcript. A follow-up
     // during execution must not replace the current task's progress or answer.
     func displayLiveInput(_ phase: AgentLiveSession.Phase) {
-        if let islandAgentFlow, islandAgentFlow.computerStandby != (phase == .standby) {
-            islandAgentFlow.computerStandby = phase == .standby
-            if phase == .standby {
-                os_log("live_computer standby", log: Self.log, type: .default)
-            }
-        }
         guard liveTurn == nil, !textInputActive, let liveSession else { return }
         if case .problem(let message) = phase {
             islandAgentFlow?.sttFailed(message: message, keepingAnswer: responseStore.streamCompleted)
@@ -1093,14 +1090,15 @@ final class AgentController: ObservableObject {
             setAgentPhase(.idle)
             state = .idle
         }
-        if responseStore.streamCompleted, phase == .off || phase == .standby {
+        if responseStore.streamCompleted, phase == .off {
             islandAgentFlow?.refreshFromResponseStore()
         }
     }
 
     func displayLiveHold(_ held: Bool) {
         if !held, liveTurn != nil {
-            os_log("live_input_ended task_running=true", log: Self.log, type: .default)
+            os_log("live_input_ended task_running=true by=%{public}@", log: Self.log, type: .default,
+                   liveSession?.inputEnd.rawValue ?? "none")
         }
         islandAgentFlow?.liveHoldChanged(held)
     }
@@ -1376,7 +1374,6 @@ final class AgentController: ObservableObject {
         prepareNewTurn()
         // No agent telemetry: nothing about a turn leaves the machine — only
         // audio goes through the user's STT path.
-        liveSession?.endStandby()
         if let liveSession, liveSession.active {
             liveSession.beginTyping()
         } else {
@@ -1720,10 +1717,9 @@ final class AgentController: ObservableObject {
                 os_log("live_close source=gesture outcome=ignored", log: Self.log, type: .default)
                 return
             }
-            // A finished reply has no authority over the next phrase or
-            // the verified window. Escape still cancels an executing job.
-            let waiting = liveSession.phase == .standby && liveTurn == nil && liveSession.job == nil
-            if source == .island || source == .answerShortcut || (source == .escape && waiting),
+            // A finished reply has no authority over the running task.
+            // Escape still cancels it.
+            if source == .island || source == .answerShortcut,
                responseStore.showsOnlySavedLiveAnswers {
                 os_log("live_close source=%{public}@ outcome=dismiss", log: Self.log, type: .default, source.rawValue)
                 dismissLiveCards(Set(responseStore.liveCards.map(\.id)))

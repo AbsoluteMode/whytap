@@ -85,10 +85,10 @@ final class IslandFrameLayoutTests: XCTestCase {
             IslandFrameLayout.agentWingActingWidth
         )
         // The wing is flush against the capsule (no horizontal seam), so the
-        // rightward window zone is exactly the widest wing face.
+        // rightward window zone is the widest wing face and an answer's ×.
         XCTAssertEqual(
             IslandFrameLayout.rightAgentZoneWidth,
-            IslandFrameLayout.agentWingComposingWidth
+            IslandFrameLayout.agentWingComposingWidth + IslandFrameLayout.answerCloseReach
         )
         XCTAssertEqual(IslandFrameLayout.agentAnswerPanelWidth, 336)
         XCTAssertGreaterThan(IslandFrameLayout.agentAnswerZoneHeight, 400)

@@ -86,8 +86,14 @@ struct IslandHoverPanelHitZone {
     static func leftOverhang(compactWidth: CGFloat) -> CGFloat { 0 }
 
     /// The original notification slot also fits the 280pt preview and 8pt gap.
+    /// An answer moved left by the tools fills it, with its × beyond the card.
     static func leftHostReservation(compactWidth: CGFloat) -> CGFloat {
-        IslandFrameLayout.leftNotificationWidth
+        IslandFrameLayout.leftNotificationWidth + IslandFrameLayout.answerCloseReach
+    }
+
+    /// The row with both transparent margins, while the Agent can use them.
+    static func hostWidth(compactWidth: CGFloat) -> CGFloat {
+        leftHostReservation(compactWidth: compactWidth) + compactWidth + IslandFrameLayout.rightAgentZoneWidth
     }
 
     private var transitionHeight: CGFloat {
@@ -506,12 +512,19 @@ final class IslandPanel: NSPanel {
                                       expanded: fan?.isExpanded == true,
                                      voice: presentation.fan?.voice != nil,
                                      answerRing: presentation.displayedFan?.showsFullRing == true,
+                                     answerClose: presentation.fan?.closesAnswer == true,
                                       expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil,
                                       dropSlot: fan?.currentLayout.dropSlot)
         if presentation.showsIsland {
             let layout = currentLayout()
             let row = presentation.row(in: layout.compactFrame)
             cluster.occupied = agentSurfaceScreenFrames()
+            if let card = agentAnswerScreenFrame() {
+                // Keep Notify and requests off the × beside the card.
+                let reach = IslandFrameLayout.answerCloseReach
+                cluster.occupied.append(CGRect(x: cluster.anchor.opensRight ? card.maxX : card.minX - reach,
+                                               y: card.minY, width: reach, height: card.height))
+            }
             if presentation.showsRow {
                 cluster.occupied.append(row)
                 if let close = presentation.update?.close(in: row), !close.isNull { cluster.occupied.append(close) }
@@ -1859,6 +1872,7 @@ final class IslandPanel: NSPanel {
             if edgePresentation?.showsIsland == false || (overFan && !fan.ignoresMouseEvents) {
                 if !ignoresMouseEvents { ignoresMouseEvents = true }
                 hoverHitBridge.setUpdateHover(nil)
+                hoverHitBridge.clearAnswerClose()
                 updateIslandHover(cursorOverContent: overFan)
                 return
             }
@@ -1898,6 +1912,16 @@ final class IslandPanel: NSPanel {
             if updateAction != nil { activeFrames.append(face.union(update.close(in: face))) }
         }
         hoverHitBridge.setUpdateHover(updateAction)
+
+        // The × stands outside the card. Claim only the button itself, the
+        // space around it still belongs to the app underneath.
+        if allowsAnswerPointerDispatch {
+            if let close = hoverHitBridge.routeAnswerClose(at: convertPoint(fromScreen: cursor), in: self) {
+                activeFrames.append(convertToScreen(close))
+            }
+        } else {
+            hoverHitBridge.clearAnswerClose()
+        }
 
         if hoverHitBridge.blocksPillAfterTodoDrag {
             hoverHitBridge.updateTodoDragExit(insidePill: layout.compactFrame.contains(cursor))
@@ -1941,15 +1965,25 @@ final class IslandPanel: NSPanel {
             wingGap: IslandFrameLayout.agentWingGap,
             answerSize: host.agentAnswerSize, approvalOffset: host.approvalOffset
         )
-        let origin = frame.origin
         var rects: [NSRect] = []
         if host.agentWingWidth > 0 && edgePresentation?.showsRow != false {
-            rects.append(zones.wingRect.offsetBy(dx: origin.x, dy: origin.y))
+            rects.append(zones.wingRect.offsetBy(dx: frame.minX, dy: frame.minY))
         }
-        if host.agentAnswerSize != .zero {
-            rects.append(zones.answerRect.offsetBy(dx: origin.x + host.answerOffset, dy: origin.y))
-        }
+        if let answer = agentAnswerScreenFrame() { rects.append(answer) }
         return rects
+    }
+
+    private func agentAnswerScreenFrame() -> NSRect? {
+        guard let host, host.agentActive, host.agentAnswerSize != .zero else { return nil }
+        let zones = IslandAgentHitZones(
+            boundsSize: frame.size,
+            compactSize: host.compactSize,
+            rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
+            wingWidth: host.agentWingWidth,
+            wingGap: IslandFrameLayout.agentWingGap,
+            answerSize: host.agentAnswerSize, approvalOffset: host.approvalOffset
+        )
+        return zones.answerRect.offsetBy(dx: frame.minX + host.answerOffset, dy: frame.minY)
     }
 
     @objc private func handleScreenChange() {

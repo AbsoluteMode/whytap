@@ -170,10 +170,14 @@ or remove the connector.
 Once both Telegram and GitHub are connected, press **Right Command** and ask
 “Which fixes did we announce in the release chat, and which ones merged on
 GitHub?” The Agent can compare results from several services in one answer.
-Results go to your selected model. After reading one service the Agent can
-act only through that connector with your approval. A question that
-combines sources can only return an answer. After a connector returns
-content, the next question starts fresh. Include the topic again in follow-ups.
+It can also use Whytap, web search and other enabled tools after a lookup.
+Your selected model receives the results. Details from one service can reach
+another service or a web search as part of your request.
+
+For example, ask “Send the latest meeting summary to the Release chat in
+Telegram.” If the Agent finds two matches and asks which one, reply with the
+chat’s @username. The Agent keeps the request and its question in
+[recent conversation](#memory). Your usual send settings still apply.
 
 ## Whytap plugin and screen
 

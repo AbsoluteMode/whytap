@@ -38,13 +38,36 @@ neither an archive nor weights.
 
 The local session supplies a bounded preview and replays the complete
 take for the final pass, with beam width four and four threads. Auto uses
-TinyLID over English, Russian and Ukrainian. No custom vocabulary is
-sent to this decoder. Empty results on speech-level audio offer Retry.
+TinyLID over English, Russian and Ukrainian. Empty results on speech-level
+audio offer Retry.
 Retry uses the same local model. Meetings decode phrases independently.
 One empty phrase does not interrupt the following speech. This local path
 does not identify speakers. Smart cleanup and Edit keep their own
 text routes. Enabling TinyASR never adds an ElevenLabs request to the
 comparison, whose collector only accepts original ElevenLabs takes.
+
+## Vocab
+
+Dictation snapshots Vocab at the start and uses it on the full final
+pass. Recovery and Retry read the list again. Each pass builds its own
+context on a fresh TinyASR file before the first audio chunk. Previews
+and meeting phrases use no hints. This keeps the preview cadence independent
+of dictionary size and avoids sharing a user's hints across decodes.
+
+The C API extracts up to 32 candidates according to the detected language,
+rarity and spelling. Title text lets the decoder consider two-word names.
+An isolated pipe between entries resets its word pairing. Whitespace alone
+could make two separate entries into an unintended name. The hints influence
+beam search and never force a replacement. A score of 1.5 improved brand
+spellings on synthetic Russian and English speech. Stronger settings also
+changed words next to a name.
+
+For the optional vocabulary test, set `WHYTAP_TINYASR_VOCAB_WAV` to a
+synthetic WAV generated locally with the following command.
+
+```sh
+say -v Milena -o vocab.wav --file-format=WAVE --data-format=LEI16@16000 'Можешь подключить мне модель Илевен лабс на этом компьютере.'
+```
 
 ## First words in Drop
 

@@ -124,7 +124,10 @@ Voice flow (Drop / dictation):
             The single local Speech slot resolves to thisMac/tinyasr-en-ru-uk.
             Saved Parakeet IDs resolve to this model without a preference write.
             TinyASRDecoder handles Drop, Retry, Agent voice (including Live),
-            Voice search and recorded meeting phrases. No Parakeet downloads,
+            Voice search and recorded meeting phrases. Dictation takes a
+            Vocab snapshot for the final pass. Retry reads current terms.
+            Each file has its own context. Previews and meetings omit it.
+            No Parakeet downloads,
             implicit provider switches or package removal in this build.
             WHY: docs/decisions/2026-12-30-tinyasr-drop.md
        On this Mac (provider kind onDevice, account thisMac, Apple Silicon):

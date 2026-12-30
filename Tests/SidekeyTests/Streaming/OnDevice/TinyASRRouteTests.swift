@@ -133,6 +133,46 @@ final class TinyASRRouteTests: XCTestCase {
     }
 
     #if WHYTAP_OWNER_TINYASR && arch(arm64)
+    /// This fixture says the brand in Russian. See the local build notes for
+    /// the exact synthetic voice and phrase. No microphone or service is used.
+    func testSyntheticVocabularyIsolatedBetweenTakePreviewAndRetry() async throws {
+        guard let path = ProcessInfo.processInfo.environment["WHYTAP_TINYASR_VOCAB_WAV"], !path.isEmpty else {
+            throw XCTSkip("Requires the synthetic ElevenLabs spelling fixture")
+        }
+        let wav = try Data(contentsOf: URL(fileURLWithPath: path))
+        let pcm = OnDeviceBatchTranscriber.pcm16(from: wav)
+        let samples = OnDeviceTranscriptionSession.floatSamples(fromPCM16LittleEndian: pcm)
+        let (store, vocab) = try fixture()
+        store.setRoute(route, for: .agentVoice)
+        store.setRoute(route, for: .dropFast)
+        let resolver = FeatureRouteResolver(routing: store, onDevice: .unavailable, tinyASRReady: { true })
+        let factory = TranscriptionSessionFactory(resolver: resolver, vocab: vocab)
+        let take = DropTake()
+        take.begin(mode: .fast, route: route)
+        let retry = ProviderBatchTranscriber.forDrop(take: take, resolver: resolver, vocab: vocab)
+        let plain = try await retry.transcribe(audio: wav, language: "ru")
+        let brand = "ElevenLabs"
+        XCTAssertFalse(plain.isEmpty || plain.contains(brand))
+
+        vocab.setTerms([brand])
+        let audio = LiveUtterance()
+        let session = try factory.makeLive(audio: audio, language: "ru")
+        vocab.setTerms([])
+        let task = Task { await session.run() }
+        audio.push(pcm)
+        await session.stop()
+        guard case .transcript(let spoken) = await task.value else { return XCTFail("Missing final") }
+        XCTAssertTrue(spoken.contains(brand))
+
+        vocab.setTerms([brand])
+        let biased = try await retry.transcribe(audio: wav, language: "ru")
+        let preview = try await TinyASRDecoder.shared.decode(samples: samples, language: "ru")
+        vocab.setTerms([])
+        let afterRemoval = try await retry.transcribe(audio: wav, language: "ru")
+        XCTAssertTrue(biased == spoken)
+        XCTAssertTrue(preview == plain && afterRemoval == plain)
+    }
+
     private func syntheticWAV() throws -> URL {
         guard let path = ProcessInfo.processInfo.environment["WHYTAP_TINYASR_SYNTHETIC_WAV"], !path.isEmpty else {
             throw XCTSkip("Requires an opt-in synthetic fixture")

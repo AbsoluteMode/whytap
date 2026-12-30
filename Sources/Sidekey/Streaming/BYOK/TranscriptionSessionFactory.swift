@@ -78,6 +78,7 @@ struct TranscriptionSessionFactory {
             }
             return OnDeviceTranscriptionSession(audioEngine: liveAudio ?? StreamingAudioEngine(),
                                                 decoder: TinyASRDecoder.shared, language: language,
+                                                vocabulary: vocab.terms,
                                                 fastFirstWords: route.feature == .dropFast || route.feature == .dropSmart)
             #else
             throw FeatureRouteError.missingKey(route.feature)

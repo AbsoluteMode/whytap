@@ -35,6 +35,10 @@ actor TinyASRDecoder: OnDeviceSpeechDecoding {
     }
 
     func decode(samples: [Float], language: String?) async throws -> String {
+        try recognize(samples: samples, language: language, terms: [])
+    }
+
+    private func recognize(samples: [Float], language: String?, terms: [String]) throws -> String {
         try Task.checkCancellation()
         let requested = try TinyASRSupport.languageCode(language)
         guard !samples.isEmpty else { return "" }
@@ -42,7 +46,7 @@ actor TinyASRDecoder: OnDeviceSpeechDecoding {
         try Task.checkCancellation()
         let text: String
         if let code = try requested ?? loaded.detectLanguage(samples) {
-            text = try loaded.transcribe(samples, language: code)
+            text = try loaded.transcribe(samples, language: code, terms: terms)
         } else {
             text = ""
         }
@@ -53,8 +57,22 @@ actor TinyASRDecoder: OnDeviceSpeechDecoding {
     /// Only an empty whole take needs Retry. An empty preview or a meeting
     /// phrase (a cough, for example) must not end the rest of the stream.
     func decodeFinal(samples: [Float], language: String?, terms: [String]) async throws -> String {
-        let text = try await decode(samples: samples, language: language)
+        let text = try recognize(samples: samples, language: language, terms: terms)
         return try Self.checkedResult(text, samples: samples)
+    }
+
+    /// TinyASR can pair adjacent title words into names. A standalone
+    /// separator resets that pairing between unrelated dictionary entries.
+    /// WHY: docs/decisions/2026-12-30-tinyasr-drop.md
+    static func vocabularyContext(_ terms: [String]) -> String {
+        var seen = Set<String>()
+        return terms.prefix(VocabularyCache.maxTermCount).compactMap { raw -> String? in
+            let term = raw.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            guard !term.utf8.contains(0), term.count <= VocabularyCache.maxTermLength,
+                  term.filter({ !$0.isWhitespace }).count >= 3,
+                  seen.insert(term.lowercased()).inserted else { return nil }
+            return term
+        }.joined(separator: " | ")
     }
 
     /// TinyASR can miss short speech even when warm. Apply the same 100 ms
@@ -136,12 +154,18 @@ actor TinyASRDecoder: OnDeviceSpeechDecoding {
             }
         }
 
-        func transcribe(_ samples: [Float], language: String) throws -> String {
+        func transcribe(_ samples: [Float], language: String, terms: [String]) throws -> String {
             try Task.checkCancellation()
             guard let file = tinyasr_file_new(model, language, 4, nil, 0) else {
                 throw OnDeviceSpeechError.modelLoadFailed
             }
             defer { tinyasr_file_free(file) }
+            let context = TinyASRDecoder.vocabularyContext(terms)
+            if !context.isEmpty {
+                // Per-file spelling hints. A stronger bias changed unrelated words.
+                // WHY: docs/decisions/2026-12-30-tinyasr-drop.md
+                tinyasr_file_set_context(file, context, nil, nil, 1.5)
+            }
             var text = ""
             func drain() throws {
                 while true {

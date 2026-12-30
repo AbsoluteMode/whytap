@@ -229,7 +229,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             // The route resolver already checked this model's files. Avoid
             // consulting the default readiness, which belongs to Parakeet.
             let batch = OnDeviceBatchTranscriber(readiness: .ready, decoder: TinyASRDecoder.shared)
-            return try await batch.transcribe(audio: audio, language: language)
+            return try await batch.transcribe(audio: audio, language: language, terms: await terms())
             #else
             throw BatchTranscriptionUnavailable()
             #endif

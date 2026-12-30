@@ -3,6 +3,16 @@ import XCTest
 @testable import Sidekey
 
 final class TinyASRDecoderTests: XCTestCase {
+    func testContextKeepsNamesTogetherAndSeparatesUnrelatedTerms() {
+        let terms = ["  Whytap ", "whytap", "Алексей\t Журавлёв", "", "Go", "a b",
+                     "Bad\0Entry", String(repeating: "a", count: 51), "TinyASR"]
+        XCTAssertEqual(TinyASRDecoder.vocabularyContext(terms), "Whytap | Алексей Журавлёв | TinyASR")
+        XCTAssertTrue(TinyASRDecoder.vocabularyContext([" ", "\0", "и"]).isEmpty)
+        let full = (0...VocabularyCache.maxTermCount).map { "word\($0)" }
+        XCTAssertEqual(TinyASRDecoder.vocabularyContext(full).components(separatedBy: " | ").count,
+                       VocabularyCache.maxTermCount)
+    }
+
     func test_explicit_language_has_to_belong_to_the_pack() throws {
         for code in [nil, "", " auto ", "AUTO"] {
             XCTAssertNil(try TinyASRSupport.languageCode(code))

@@ -124,8 +124,11 @@ enum ModelRegistry {
         }
     }
 
-    /// The speech model the On this Mac provider downloads and runs.
-    static var onDeviceSpeechModel: String { OnDeviceSpeechModel.current.rawValue }
+    /// One local slot. The native owner build replaces the downloadable
+    /// Parakeet package without changing the package on disk.
+    static var onDeviceSpeechModel: String {
+        TinyASRSupport.isEnabled ? TinyASRSupport.modelID : OnDeviceSpeechModel.current.rawValue
+    }
     /// The agent's model on Anthropic's own API.
     static let anthropicAgentModel = "claude-sonnet-5-5"
 }
@@ -173,23 +176,25 @@ extension ModelRegistry {
     }
 
     static var models: [RegistryModel] {
+        if TinyASRSupport.isEnabled { return tinyModels }
         switch OnDeviceSpeechModel.current {
         case .parakeetTdtV3: return legacyModels
         case .parakeetUltra: return ultraModels
         }
     }
 
-    private static let legacyModels = catalog(speech: .parakeetTdtV3)
-    private static let ultraModels = catalog(speech: .parakeetUltra)
+    private static let tinyModels = catalog(speech: TinyASRSupport.modelID)
+    private static let legacyModels = catalog(speech: OnDeviceSpeechModel.parakeetTdtV3.rawValue)
+    private static let ultraModels = catalog(speech: OnDeviceSpeechModel.parakeetUltra.rawValue)
 
-    private static func catalog(speech: OnDeviceSpeechModel) -> [RegistryModel] {
+    private static func catalog(speech: String) -> [RegistryModel] {
         [
             RegistryModel(kind: .soniox, id: sonioxRealtimeModel, uses: [.realtimeSTT], diarization: false),
             RegistryModel(kind: .soniox, id: sonioxRecordedModel, uses: [.asyncSTT], diarization: true),
             RegistryModel(kind: .deepgram, id: "nova-3", uses: [.realtimeSTT, .asyncSTT], diarization: true),
             RegistryModel(kind: .elevenLabs, id: elevenLabsRealtimeModel, uses: [.realtimeSTT], diarization: false),
             RegistryModel(kind: .elevenLabs, id: elevenLabsRecordedModel, uses: [.asyncSTT], diarization: true),
-            RegistryModel(kind: .onDevice, id: speech.rawValue, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .onDevice, id: speech, uses: [.realtimeSTT], diarization: false),
             RegistryModel(kind: .openAI, id: openAILiveModel, uses: [.realtimeSTT], diarization: false),
             RegistryModel(kind: .openAI, id: openAIRecordedModel, uses: [.asyncSTT], diarization: false),
             RegistryModel(kind: .openAI, id: OpenAIRealtimeTranslateAdapter.model, uses: [.speechTranslation], diarization: false),

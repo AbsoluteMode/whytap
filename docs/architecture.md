@@ -120,6 +120,16 @@ Voice flow (Drop / dictation):
             is checked before the key (invalidLanguageConfiguration). WHY:
             .project-docs/decisions/2026-10-18-remove-local-models.md,
             .project-docs/decisions/2026-10-19-api-and-models.md
+       Owner build with native TinyASR on Apple Silicon
+            The single local Speech slot resolves to thisMac/tinyasr-en-ru-uk.
+            Saved Parakeet IDs resolve to this model without a preference write.
+            TinyASRDecoder handles Drop, Retry, Agent voice (including Live),
+            Voice search and recorded meeting phrases. Dictation takes a
+            Vocab snapshot for the final pass. Retry reads current terms.
+            Each file has its own context. Previews and meetings omit it.
+            No Parakeet downloads,
+            implicit provider switches or package removal in this build.
+            WHY: docs/decisions/2026-12-30-tinyasr-drop.md
        On this Mac (provider kind onDevice, account thisMac, Apple Silicon):
             the same route mechanism, for every speech feature (Drop Fast,
             Drop Smart, Agent voice, Voice search, Meetings; no text feature;

@@ -12,7 +12,8 @@ final class OnDeviceSpeechModelController: ObservableObject {
     /// A background replacement never owns the foreground download UI,
     /// clears a route or asks the user to assign additional features.
     static func upgradeAfterLaunch() async {
-        guard OnDeviceSpeechModelStore.isSupportedHost, OnDeviceSpeechModel.current == .parakeetTdtV3 else { return }
+        guard !TinyASRSupport.isEnabled, OnDeviceSpeechModelStore.isSupportedHost,
+              OnDeviceSpeechModel.current == .parakeetTdtV3 else { return }
         let controller = shared
         controller.upgradingLegacyModel = true
         defer { controller.upgradingLegacyModel = false }
@@ -30,6 +31,9 @@ final class OnDeviceSpeechModelController: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
     @Published private(set) var timeLeft: OnDeviceSpeechTimeLeft?
 
+    // TinyASR is provisioned outside the downloadable Core ML store.
+    // Even an old pending onboarding action must leave that store alone.
+    private let usesTinyASR: Bool
     private let store: any OnDeviceSpeechModelManaging
     private let now: @MainActor () -> TimeInterval
     private let tickInterval: Duration?
@@ -40,11 +44,14 @@ final class OnDeviceSpeechModelController: ObservableObject {
     init(
         store: any OnDeviceSpeechModelManaging = OnDeviceSpeechModelStore.shared,
         now: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        tickInterval: Duration? = .seconds(1)
+        tickInterval: Duration? = .seconds(1),
+        usesTinyASR: Bool = TinyASRSupport.isEnabled
     ) {
+        self.usesTinyASR = usesTinyASR
         self.store = store
         self.now = now
         self.tickInterval = tickInterval
+        if usesTinyASR { status = TinyASRSupport.isAvailable ? .ready : .loadFailed }
     }
 
     /// Recomputes `timeLeft` from the clock: a stalled download or a long
@@ -91,6 +98,7 @@ final class OnDeviceSpeechModelController: ObservableObject {
     /// loaded in this launch, prepares it, so the card never says Ready
     /// before a take would work.
     func refresh() async {
+        guard !usesTinyASR else { return }
         status = await store.status()
         if status == .preparing { await prepare() }
     }
@@ -99,6 +107,7 @@ final class OnDeviceSpeechModelController: ObservableObject {
     /// loaded afterwards.
     @discardableResult
     func prepare() async -> Bool {
+        guard !usesTinyASR else { return status == .ready }
         if status == .loadFailed { status = .preparing }
         let loaded = await store.prepare()
         status = await store.status()
@@ -110,6 +119,7 @@ final class OnDeviceSpeechModelController: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
     @discardableResult
     func download(waitForPreparation: Bool = true) async -> Bool {
+        guard !usesTinyASR else { return status == .ready }
         if case .downloading = status {} else {
             // The downloader's first report is the baseline (files already
             // on disk count there), not a zero recorded here.
@@ -142,6 +152,7 @@ final class OnDeviceSpeechModelController: ObservableObject {
     /// Cancels a running download and removes the model's files.
     @discardableResult
     func remove() async -> Bool {
+        guard !usesTinyASR else { return false }
         do {
             try await store.delete()
         } catch {

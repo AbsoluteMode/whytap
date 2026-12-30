@@ -1092,6 +1092,9 @@ struct OnboardingSourceStage: View {
     }
 
     private var laptopDetail: String {
+        if model.models.usesTinyASR {
+            return model.models.hasTinyASR ? "TinyASR works offline\nEnglish, Russian, Ukrainian" : "TinyASR is unavailable"
+        }
         switch onDevice.status {
         case .downloading, .preparing where chosen == .laptop:
             return OnboardingModelProgressStrip.line(onDevice.status, timeLeft: onDevice.timeLeft) ?? ""

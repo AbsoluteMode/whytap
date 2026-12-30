@@ -161,6 +161,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
 
     private func makeModel(_ env: Env, refusing: [ProviderAccount] = [], supportsOnDevice: Bool = true,
                            hotkey: DropHotkeyStatus = .accessibilityRequired,
+                           tinyASRReady: Bool = false, inputLanguage: String? = nil,
                            keyChecker: ProviderKeyChecking? = nil,
                            offersOpenAISpeech: Bool = false, isPreview: Bool = false,
                            realCatalogs: Bool = false, probe: ModelProbing? = nil,
@@ -194,7 +195,8 @@ final class OnboardingJourneyModelTests: XCTestCase {
                                         fetcher: realCatalogs ? OnboardingPreviewProviders() as ModelCatalogFetching : offline),
             checks: ModelCheckStore(defaults: env.defaults), keyStatuses: KeyStatusStore(defaults: env.defaults),
             keyChecker: keyChecker ?? offline, probe: probe ?? offline, serverModelChecker: OnboardingPreviewProviders(),
-            endpoints: offline, inputLanguage: { nil }, onDevice: readiness)
+            endpoints: offline, inputLanguage: { inputLanguage }, onDevice: readiness,
+            tinyASRReady: { tinyASRReady })
         let snapshot = env.snapshot
         let screen = env.screen
         let permissions = PermissionsSettingsViewModel(
@@ -889,6 +891,21 @@ final class OnboardingJourneyModelTests: XCTestCase {
     }
 
     // MARK: - On this Mac outlives the window
+
+    func testPreinstalledTinyASRUsesNoParakeetDownloadEvenForUnsupportedLanguage() async throws {
+        for language in ["ru", "de"] {
+            let env = try makeEnv()
+            let model = try makeModel(env, tinyASRReady: true, inputLanguage: language,
+                                      resumeDefaults: env.defaults)
+            model.chooseOnThisMac()
+            try await eventually { env.defaults.object(forKey: PendingOnboardingSpeech.key) == nil }
+            XCTAssertFalse(env.modelPresent.value)
+            for feature in speechFeatures {
+                XCTAssertEqual(env.routing.route(for: feature),
+                               FeatureRoute(account: .thisMac, model: TinyASRSupport.modelID))
+            }
+        }
+    }
 
     /// Recreate the process with only the persisted choices. The previous
     /// fake download is still held and cannot assign the resumed routes.

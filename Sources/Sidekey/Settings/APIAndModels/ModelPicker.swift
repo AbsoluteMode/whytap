@@ -253,7 +253,7 @@ struct ModelPicker: View {
                     ProviderBrandIcon(brand: brand, size: 15, color: MacSettingsTheme.text)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(result.option.model)
+                    Text(result.displayName)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     if let date = result.option.dateLabel {
@@ -306,7 +306,7 @@ struct ModelPicker: View {
         let result = matches[index]
         let date = result.option.dateLabel.map { ", \($0)" } ?? ""
         let price = result.option.priceLabel.map { ", \($0)" } ?? ""
-        return "\(result.providerTitle), \(result.option.model)\(date)\(price), \(index + 1) of \(matches.count)"
+        return "\(result.providerTitle), \(result.displayName)\(date)\(price), \(index + 1) of \(matches.count)"
     }
 
     private func move(_ offset: Int) {

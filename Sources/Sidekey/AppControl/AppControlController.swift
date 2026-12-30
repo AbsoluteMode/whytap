@@ -192,8 +192,11 @@ final class AppControlController {
                   let model = args["model"]?.string, validID(model), args["expected"] != nil else { return invalid() }
             guard args["expected"] == routeValue(feature) else { return conflict() }
             // Same account/key visibility and feature compatibility as the picker.
+            // Local decoders have independent files and feature support.
+            // The presence of one cannot authorize a pick of another.
             guard models.accountIsAvailableForSelection(account),
-                  models.sections(for: feature).contains(where: { $0.account == account }) else {
+                  let section = models.sections(for: feature).first(where: { $0.account == account }),
+                  account != .thisMac || section.options.contains(where: { $0.model == model }) else {
                 return .failure("not_configured", "Add this provider in Keys & models before assigning a model.")
             }
             let changed = await models.select(model: model, account: account, for: feature)

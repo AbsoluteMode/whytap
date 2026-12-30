@@ -406,7 +406,7 @@ final class OnboardingJourneyModel: ObservableObject {
         arrive(at: step)
         if let pending {
             startOnDevice(pending)
-        } else if local {
+        } else if local, !models.usesTinyASR {
             // The previous launch may have assigned the route just before
             // quitting. Show preparation while the launch warmup runs.
             Task { [onDevice = self.onDevice] in await onDevice.refresh() }
@@ -637,16 +637,16 @@ final class OnboardingJourneyModel: ObservableObject {
 
     private func startOnDevice(_ pending: PendingOnboardingSpeech) {
         let action = begin(.speech, keepingLocalSpeech: true)
-        let ready = onDevice.status == .ready
-        if !ready { succeed(.source, "Speech on this Mac") }
+        let needsDownload = !models.usesTinyASR && onDevice.status != .ready
+        if needsDownload { succeed(.source, "Speech on this Mac") }
         Task { @MainActor in
             let applied = await pending.apply(in: resumeDefaults, models: models, controller: onDevice,
                                               wanted: { self.isLatest(action, .speech) })
             guard let applied, isLatest(action, .speech) else { return }
             notes = models.sharedRow(.speech)?.notes ?? []
             if applied || dropSpeech.isReady {
-                if ready { succeed(.source, "Speech on this Mac") }
-            } else if !OnDeviceSpeechModelController.filesInPlace(onDevice.status) {
+                if !needsDownload { succeed(.source, "Speech on this Mac") }
+            } else if needsDownload, !OnDeviceSpeechModelController.filesInPlace(onDevice.status) {
                 outcomes[.source] = .failed("The download did not finish. Try again or use your key.")
             } else {
                 outcomes[.source] = .failed(notes.first ?? "Couldn't use the model on this Mac")

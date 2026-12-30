@@ -216,7 +216,33 @@ struct APIAndModelsView: View {
     private var onDeviceBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "On this Mac")
-            OnDeviceSpeechCard(viewModel: viewModel, model: onDeviceModel)
+            if viewModel.usesTinyASR {
+                let ready = viewModel.hasTinyASR
+                MacCard {
+                    HStack(spacing: 14) {
+                        Image(systemName: ready ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(ready ? MacSettingsTheme.green : MacSettingsTheme.orange)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ready ? "TinyASR by Telegram" : "TinyASR is unavailable")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(MacSettingsTheme.text)
+                            Text(ready
+                                ? "Works offline in English, Russian and Ukrainian. Choose TinyASR in Models → Speech."
+                                : "Restore the TinyASR model files on this Mac and reopen Whytap.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(MacSettingsTheme.text2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .accessibilityElement(children: .combine)
+                }
+            } else {
+                OnDeviceSpeechCard(viewModel: viewModel, model: onDeviceModel)
+            }
         }
     }
 

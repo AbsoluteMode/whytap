@@ -1,11 +1,16 @@
 import Foundation
 
-enum DeepgramLanguageConfigurationError: Error, Equatable, LocalizedError {
+typealias DeepgramLanguageConfigurationError = SpeechLanguageConfigurationError
+
+enum SpeechLanguageConfigurationError: Error, Equatable, LocalizedError {
+    case unsupportedTinyASRLanguage
     case automaticLanguageUnavailable
     case unsupportedLanguage
 
     var errorDescription: String? {
         switch self {
+        case .unsupportedTinyASRLanguage:
+            return "TinyASR supports English, Russian and Ukrainian. Pick one of these languages or Auto."
         case .automaticLanguageUnavailable:
             return "Auto language isn't available for this Deepgram model. Pick nova-3 or choose an input language."
         case .unsupportedLanguage:

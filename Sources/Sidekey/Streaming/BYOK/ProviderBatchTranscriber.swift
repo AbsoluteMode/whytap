@@ -223,6 +223,17 @@ struct ProviderBatchTranscriber: BatchTranscribing {
 
     func transcribe(audio: Data, language: String?) async throws -> String {
         guard let selection = await route() else { throw BatchTranscriptionUnavailable() }
+        // Retry and recorder recovery must use the same local recognizer.
+        if case .onDevice(let model) = selection.route, model == TinyASRSupport.modelID {
+            #if WHYTAP_OWNER_TINYASR && arch(arm64)
+            // The route resolver already checked this model's files. Avoid
+            // consulting the default readiness, which belongs to Parakeet.
+            let batch = OnDeviceBatchTranscriber(readiness: .ready, decoder: TinyASRDecoder.shared)
+            return try await batch.transcribe(audio: audio, language: language, terms: await terms())
+            #else
+            throw BatchTranscriptionUnavailable()
+            #endif
+        }
         let route = selection.route
         let wav = Self.wavFile(audio)
         let language = language.flatMap { $0.isEmpty ? nil : $0 }

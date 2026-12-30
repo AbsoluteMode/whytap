@@ -73,7 +73,7 @@ struct SharedModelRow: Equatable, Identifiable {
         if isMixed {
             parts.append("Mixed")
         } else if let choice {
-            parts.append("\(choiceTitle ?? choice.account.kind.displayName) · \(choice.model)")
+            parts.append("\(choiceTitle ?? choice.account.kind.displayName) · \(choice.modelDisplayName)")
         } else {
             return "Choose a model"
         }
@@ -141,11 +141,13 @@ struct SharedModelPlanner {
 
     /// The recorded-audio model that goes with a live speech pick.
     static func recordedCounterpart(of choice: FeatureRoute) -> String? {
+        // Local speech uses one ID for both paths. A hidden or unavailable
+        // choice must never map just Meetings to another recognizer.
         switch choice.account.kind {
         case .elevenLabs: return ModelRegistry.elevenLabsRecordedModel(for: choice.model)
-        case .soniox, .deepgram, .onDevice:
+        case .soniox, .deepgram:
             return ModelRegistry.recommended(for: .meetings, kind: choice.account.kind)
-        case .openRouter, .openAI, .anthropic, .openAICompatible:
+        case .openRouter, .openAI, .anthropic, .openAICompatible, .onDevice:
             return nil
         }
     }

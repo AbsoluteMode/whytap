@@ -137,6 +137,20 @@ final class OnDeviceModelPreparationTests: XCTestCase {
 
     // MARK: - Store: download, preparation, Ready
 
+    func testTinyASRWithMissingFilesNeverPreparesDownloadsOrDeletesParakeet() async {
+        let fixture = await makeStore(loadOpen: true)
+        await fixture.downloadGate.open()
+        let controller = OnDeviceSpeechModelController(store: fixture.store, usesTinyASR: true)
+        await controller.refresh()
+        XCTAssertEqual(controller.status, .loadFailed)
+        let prepared = await controller.prepare()
+        let downloaded = await controller.download()
+        let removed = await controller.remove()
+        XCTAssertFalse(prepared || downloaded || removed)
+        XCTAssertEqual(fixture.loads.count, 0)
+        XCTAssertTrue(fixture.files.isSet)
+    }
+
     func test_take_during_download_is_not_ready_even_when_the_folders_already_exist() async throws {
         let fixture = await makeStore(filesPresent: false)
         let download = Task { try await fixture.store.download(progress: nil) }

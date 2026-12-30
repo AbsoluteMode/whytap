@@ -9,10 +9,11 @@ struct FeatureRoute: Codable, Equatable, Sendable {
     /// OpenRouter picks. Belongs to `model`: a new model starts on Auto.
     var provider: String? = nil
 
-    func localSpeechRoute(using installed: @autoclosure () -> OnDeviceSpeechModel) -> Self? {
+    func localSpeechRoute(using installed: @autoclosure () -> OnDeviceSpeechModel,
+                          tinyASROnly: Bool = TinyASRSupport.isEnabled) -> Self? {
         guard account == .thisMac, OnDeviceSpeechModel(rawValue: model) != nil else { return nil }
         var copy = self
-        copy.model = installed().rawValue
+        copy.model = tinyASROnly ? TinyASRSupport.modelID : installed().rawValue
         return copy
     }
 }

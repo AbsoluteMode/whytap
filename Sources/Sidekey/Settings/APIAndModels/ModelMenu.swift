@@ -160,6 +160,7 @@ enum ModelPickerSearch {
         var keyProblem: String? = nil
         let option: PickerOption
         var id: ID { ID(account: account, model: option.model) }
+        var displayName: String { FeatureRoute(account: account, model: option.model).modelDisplayName }
         var isEnabled: Bool {
             if case .notSupported = option.state { return false }
             return true
@@ -203,7 +204,8 @@ enum ModelPickerSearch {
             section.options.compactMap { option -> (result: Result, rank: Int)? in
                 let modelTerms = tokens(option.model)
                 let model = modelTerms.joined()
-                let searchable = modelTerms + tokens(section.title)
+                let isTinyASR = section.account == .thisMac && option.model == TinyASRSupport.modelID
+                let searchable = modelTerms + tokens(section.title) + (isTinyASR ? ["telegram"] : [])
                 // Never invent a size by joining numeric version components:
                 // qwen 27 must not match qwen2.7-72b.
                 guard terms.allSatisfy({ term in searchable.contains { $0.contains(term) } }) else { return nil }

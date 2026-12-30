@@ -27,7 +27,7 @@ struct AssignModelsSheet: View {
                     if index > 0 { MacRowSeparator() }
                     MacRow(
                         title: item.feature.title,
-                        subtitle: item.model,
+                        subtitle: FeatureRoute(account: item.account, model: item.model).modelDisplayName,
                         leading: {
                             MacSwitch(isOn: Binding(
                                 get: { selected.contains(item.feature) },

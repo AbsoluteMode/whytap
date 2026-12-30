@@ -14,6 +14,13 @@ struct KeyChip: Equatable, Identifiable {
     var id: String { account.storageID }
 }
 
+extension FeatureRoute {
+    /// A server might publish the same model ID. Only the bundled decoder
+    /// has the local name and language restrictions.
+    var isTinyASR: Bool { account == .thisMac && model == TinyASRSupport.modelID }
+    var modelDisplayName: String { isTinyASR ? "TinyASR" : model }
+}
+
 /// One feature's row in the Models block.
 struct FeatureRow: Equatable, Identifiable {
     let feature: AIFeature
@@ -22,7 +29,7 @@ struct FeatureRow: Equatable, Identifiable {
     let status: ModelRowStatus
     /// A probe of a newly picked model is running.
     let isChecking: Bool
-    /// Why the last pick did not stick, or a Deepgram input-language warning.
+    /// Why the last pick did not stick, or an input-language warning.
     let message: String?
     /// The provider choice of an OpenRouter route; `nil` for other accounts.
     var provider: ProviderChoice? = nil
@@ -261,6 +268,7 @@ final class APIAndModelsViewModel: ObservableObject {
     private let inputLanguage: @MainActor () -> String?
     private let resolver: ModelStatusResolver
     private let onDevice: OnDeviceSpeechReadiness
+    private let tinyASRReady: @Sendable () -> Bool
 
     private var checking: Set<AIFeature> = []
     private var messages: [AIFeature: String] = [:]
@@ -290,10 +298,12 @@ final class APIAndModelsViewModel: ObservableObject {
         now: @escaping () -> Date = Date.init,
         inputLanguage: (@MainActor () -> String?)? = nil,
         onDevice: OnDeviceSpeechReadiness = .live,
+        tinyASRReady: @escaping @Sendable () -> Bool = { TinyASRSupport.isAvailable },
         agentSettings: AgentSettingsStore? = nil,
         agentModel: AgentModelSettings? = nil,
         subtitleEngine: SubtitleAudioTranslate.Choice = SubtitleAudioTranslate.Choice()
     ) {
+        self.tinyASRReady = tinyASRReady
         self.onDevice = onDevice
         self.subtitleEngine = subtitleEngine
         self.agentSettings = agentSettings ?? .shared
@@ -315,7 +325,7 @@ final class APIAndModelsViewModel: ObservableObject {
         self.inputLanguage = inputLanguage ?? { PrivacyPreferences.shared.selectedLanguage?.code }
         self.resolver = ModelStatusResolver(
             routing: routing, keys: keys, catalogs: catalogs, checks: checks, keyStatuses: keyStatuses,
-            onDevice: onDevice
+            onDevice: onDevice, tinyASRReady: tinyASRReady
         )
         recompute()
 
@@ -737,11 +747,29 @@ final class APIAndModelsViewModel: ObservableObject {
             // A download can finish while another provider's offer is open;
             // that offer is the user's current question and is left alone.
             if proposal == nil { proposeSetup(for: .thisMac) }
+        } else if featuresUsing(.thisMac).contains(where: { routing.route(for: $0)?.isTinyASR == true }) {
+            // The download card removes Parakeet only. Never clear a
+            // different decoder's selection, even if its files are offline.
+            for feature in featuresUsing(.thisMac) where routing.route(for: feature)?.isTinyASR != true {
+                routing.setRoute(nil, for: feature)
+                messages[feature] = nil
+            }
+            if proposal?.items.contains(where: { $0.account == .thisMac }) == true { proposal = nil }
         } else {
             remove(.thisMac)
         }
         objectWillChange.send()
         recompute()
+    }
+
+    var hasTinyASR: Bool { tinyASRReady() }
+    var usesTinyASR: Bool { TinyASRSupport.isEnabled || hasTinyASR }
+
+    /// One choice for the local slot, even if older models remain on disk.
+    private func localRecommendation(for feature: AIFeature) -> String? {
+        if usesTinyASR { return hasTinyASR && TinyASRSupport.supports(feature) ? TinyASRSupport.modelID : nil }
+        guard onDevice.isReady() else { return nil }
+        return ModelRegistry.recommended(for: feature, kind: .onDevice)
     }
 
     /// A feature's screen chose the model on this Mac for `feature`: assigned
@@ -751,8 +779,7 @@ final class APIAndModelsViewModel: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     @discardableResult
     func useOnDeviceModel(for feature: AIFeature) -> Bool {
-        guard feature.isActive, onDevice.isReady(),
-              let model = ModelRegistry.recommended(for: feature, kind: .onDevice) else { return false }
+        guard feature.isActive, let model = localRecommendation(for: feature) else { return false }
         keyStatuses.set(.valid, for: .thisMac, at: now())
         routing.setRoute(FeatureRoute(account: .thisMac, model: model), for: feature)
         checks.clearRefusal(feature: feature, model: model)
@@ -796,7 +823,7 @@ final class APIAndModelsViewModel: ObservableObject {
     /// Whether the account has a saved key, without reading the secret or
     /// allowing a Keychain prompt: for naming saved keys before a choice.
     func hasSavedKey(_ account: ProviderAccount) -> Bool {
-        if account == .thisMac { return onDevice.isReady() }
+        if account == .thisMac { return hasTinyASR || onDevice.isReady() }
         guard let keychainAccount = account.keychainAccount(in: routing) else { return false }
         return keys.hasKey(account: keychainAccount)
     }
@@ -1066,8 +1093,9 @@ final class APIAndModelsViewModel: ObservableObject {
     func proposeSetup(for account: ProviderAccount) {
         let unset = AIFeature.activeCases.filter { resolver.status(for: $0) == .notSet }
         let items = unset.compactMap { feature in
-            ModelRegistry.recommended(for: feature, kind: account.kind)
-                .map { AssignItem(feature: feature, account: account, model: $0) }
+            let recommendation = account == .thisMac ? localRecommendation(for: feature)
+                : ModelRegistry.recommended(for: feature, kind: account.kind)
+            return recommendation.map { AssignItem(feature: feature, account: account, model: $0) }
         }
         proposal = items.isEmpty ? nil : AssignProposal(title: "Use \(title(of: account)) for", items: items)
     }
@@ -1140,7 +1168,8 @@ final class APIAndModelsViewModel: ObservableObject {
         }
         let resolved: ResolvedRoute
         do {
-            resolved = try FeatureRouteResolver(routing: routing, keys: keys, onDevice: onDevice).resolve(route, for: feature)
+            resolved = try FeatureRouteResolver(routing: routing, keys: keys, onDevice: onDevice,
+                                                tinyASRReady: tinyASRReady).resolve(route, for: feature)
         } catch {
             setMessage("Couldn't check: \(Self.reason(for: error))", on: shown)
             return false
@@ -1302,7 +1331,7 @@ final class APIAndModelsViewModel: ObservableObject {
 
     private func row(for feature: AIFeature) -> FeatureRow {
         let route = routing.route(for: feature)
-        let label = route.map { "\(title(of: $0.account)) · \($0.model)" } ?? "Choose a model"
+        let label = route.map { "\(title(of: $0.account)) · \($0.modelDisplayName)" } ?? "Choose a model"
         return FeatureRow(
             feature: feature,
             selectionLabel: label,
@@ -1310,7 +1339,7 @@ final class APIAndModelsViewModel: ObservableObject {
             isChecking: checking.contains(feature),
             message: messages[feature] ?? route.flatMap(languageWarning(for:)),
             provider: route.flatMap(providerChoice(for:)),
-            modelSummary: route?.model ?? "Choose a model"
+            modelSummary: route?.modelDisplayName ?? "Choose a model"
         )
     }
 
@@ -1327,8 +1356,10 @@ final class APIAndModelsViewModel: ObservableObject {
         return ProviderChoice(model: route.model, pinned: pinned, label: label)
     }
 
-    /// PR #35: a Deepgram model that cannot take the current input language.
     private func languageWarning(for route: FeatureRoute) -> String? {
+        if route.isTinyASR, !TinyASRSupport.supportsLanguage(inputLanguage()) {
+            return SpeechLanguageConfigurationError.unsupportedTinyASRLanguage.localizedDescription
+        }
         switch route.account {
         case .deepgram:
             return DeepgramLanguagePolicy.configurationError(model: route.model, language: inputLanguage())?
@@ -1384,7 +1415,7 @@ final class APIAndModelsViewModel: ObservableObject {
 
     private func lookup(_ account: ProviderAccount) -> ProviderKeyStore.KeyLookup {
         // Its downloaded model stands in for a key; there is no secret.
-        if account == .thisMac { return onDevice.isReady() ? .key("") : .absent }
+        if account == .thisMac { return hasTinyASR || onDevice.isReady() ? .key("") : .absent }
         guard let keychainAccount = account.keychainAccount(in: routing) else { return .absent }
         return keys.lookup(account: keychainAccount)
     }
@@ -1406,7 +1437,7 @@ final class APIAndModelsViewModel: ObservableObject {
             case .unreadable: return nil
             }
         case .thisMac:
-            return onDevice.isReady() ? Access(apiKey: nil, server: nil) : nil
+            return onDevice.isReady() || tinyASRReady() ? Access(apiKey: nil, server: nil) : nil
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic:
             guard case .key(let key) = lookup(account) else { return nil }
             return Access(apiKey: key, server: nil)

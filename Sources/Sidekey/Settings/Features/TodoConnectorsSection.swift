@@ -8,13 +8,20 @@ final class TodoConnectorsModel: ObservableObject {
     let store: TodoConnectorsStore
     let runner: TodoCheckRunner
     let settings: AgentSettingsStore
-    @Published private(set) var integrations: [HarnessIntegration] = []
-    @Published private(set) var loading = false
-    @Published private(set) var loaded = false
-    @Published private(set) var error: String?
+    private struct ServiceList {
+        let harness: CLIProviderID
+        let items: [HarnessIntegration]
+        let error: String?
+    }
+
+    @Published private var list: ServiceList?
+    @Published private var request: UUID?
+    var loaded: Bool { list?.harness == harness }
+    var loading: Bool { request != nil }
+    var integrations: [HarnessIntegration] { loaded ? list?.items ?? [] : [] }
+    var error: String? { loaded ? list?.error : nil }
 
     private let read: (CLIProviderID) async throws -> [HarnessIntegration]
-    private var loadedFor: CLIProviderID?
     private var forwarding: [AnyCancellable] = []
 
     init(store: TodoConnectorsStore = .shared, runner: TodoCheckRunner = .shared,
@@ -32,22 +39,24 @@ final class TodoConnectorsModel: ObservableObject {
     var harness: CLIProviderID { store.harness }
     var harnessName: String { HarnessIntegrationsModel.name(harness) }
 
-    /// Reads the chosen harness's services; a list already read from it is kept.
+    /// A slow client can finish after switching to another one and back.
+    /// Hide the previous list immediately and only publish the latest request.
     func load(force: Bool = false) async {
-        let harness = self.harness
-        guard !loading, force || !loaded || loadedFor != harness else { return }
-        loading = true
-        loaded = false
-        defer { loading = false }
+        guard !Task.isCancelled, force || !loaded else { return }
+        let client = harness
+        let id = UUID()
+        request = id
+        list = nil
+        defer { if request == id { request = nil } }
+        let result: ServiceList
         do {
-            integrations = HarnessIntegrationsModel.sorted(try await read(harness))
-            error = nil
+            let services = try await read(client)
+            result = ServiceList(harness: client, items: HarnessIntegrationsModel.sorted(services), error: nil)
         } catch {
-            integrations = []
-            self.error = HarnessIntegrationsModel.message(error, harness: harness)
+            result = ServiceList(harness: client, items: [], error: HarnessIntegrationsModel.message(error, harness: client))
         }
-        loadedFor = harness
-        loaded = true
+        guard !Task.isCancelled, request == id, harness == client else { return }
+        list = result
     }
 
     var checkable: [HarnessIntegration] { integrations.filter { TodoCheck.canCheck($0, harness: harness) } }
@@ -115,7 +124,7 @@ final class TodoConnectorsModel: ObservableObject {
     }
 }
 
-/// Settings → Features → To-do: the services To-do checks, the rule for each,
+/// Settings → Integrations → To Do: the services To Do checks, the rule for each,
 /// a prompt for adding one, and how often and with which model it checks.
 // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
 @MainActor
@@ -123,13 +132,14 @@ struct TodoConnectorsSection: View {
     @ObservedObject var model: TodoConnectorsModel
     var copyText: (String) -> Void = FeaturesEnvironment.copyToClipboard
     @State private var showsOthers = false
+    @FocusState private var othersFocused: Bool
 
     static let switchTitle = "Check my services"
     static let switchSubtitle = "Claude Code or Codex checks the services you enable and adds items that need your attention to To Do. It only reads those services."
     static func footnote(_ name: String) -> String {
         "Where Whytap can reach a service the way \(name) does, it asks the service itself for new items, with one read-only tool and no model, and \(name) is called only when something new came in. For that it reads how \(name) starts the server (its command, environment and headers) and keeps that in memory only. A check is one \(name) request on your own plan: the text it reads goes to \(name) and nowhere else. It may use only the tools a service marks as read-only and the four To Do tools. It never sends, answers, changes or deletes anything, and it never closes a task. To add a service or sign in to one, use \(name)."
     }
-    static let ownText = "Describe the service. Your coding agent connects it to your harness, so it appears in the list above, or writes a script that adds tasks on its own schedule."
+    static let ownText = "Ask your coding agent to connect a service or write a script that adds tasks. Turn on “Check my services” to see the list and refresh it."
     static let codexNote = "Codex runs a check without its plugins and apps: only servers from your Codex configuration can be read."
     static let rulePlaceholder = "Rule: what counts as a task here"
 
@@ -137,7 +147,7 @@ struct TodoConnectorsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Connectors")
+            MacGroupTitle(title: "Task services")
             MacCard {
                 MacRow(title: Self.switchTitle, subtitle: Self.switchSubtitle) {
                     MacSwitch(isOn: Binding(get: { store.enabled }, set: { store.enabled = $0 }),
@@ -156,7 +166,7 @@ struct TodoConnectorsSection: View {
                     .padding(.horizontal, 6).padding(.top, 7)
             }
             CodingAgentPromptCard(title: "Add your own", text: Self.ownText,
-                                  prompt: CodingAgentPrompt.todoConnector(), copy: copyText)
+                                  prompt: CodingAgentPrompt.todoConnector(harness: model.harness), copy: copyText)
                 .padding(.top, 18)
             if store.enabled {
                 checking.padding(.top, 18)
@@ -165,7 +175,9 @@ struct TodoConnectorsSection: View {
         .task(id: LoadKey(enabled: store.enabled, harness: model.harness)) {
             // The harness is started only once the user turns checking on.
             guard store.enabled else { return }
+            let client = model.harness
             await model.load()
+            guard !Task.isCancelled, store.enabled, client == model.harness else { return }
             await model.refreshModels()
         }
     }
@@ -241,7 +253,8 @@ struct TodoConnectorsSection: View {
             .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MacButtonInteractionStyle(focused: othersFocused))
+        .focused($othersFocused)
         .accessibilityLabel(Self.othersLine(model.others.count))
         .accessibilityHint(showsOthers ? "Hide them" : "Show them")
     }
@@ -343,6 +356,7 @@ private struct TodoConnectorRow: View {
             }
             if isOn {
                 MacField(placeholder: TodoConnectorsSection.rulePlaceholder, text: $rule)
+                    .modifier(ConnectorFieldFeedback())
                     .switchLayoutOnTyping()
                     .padding(.leading, 31)
                     .accessibilityLabel("Rule for \(integration.title)")

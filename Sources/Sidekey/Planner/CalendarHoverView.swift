@@ -470,7 +470,7 @@ struct CalendarHoverView: View {
                 }
                 internetAccountsHint
                 if !connections.accounts.isEmpty {
-                    Text("Accounts connected directly: Settings → Features → Calendar.")
+                    Text("Accounts connected directly: Settings → Integrations → Calendars.")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.76)).padding(.horizontal, 2)
                 }
             }

@@ -6,7 +6,7 @@ import SwiftUI
 enum SettingsPage: Hashable {
     case feature(AppFeature)
     case outputLanguage, subtitles, words, edgeShortcuts, help
-    case tab(SettingsWindowTab), models(APIAndModelsSection)
+    case tab(SettingsWindowTab), models(APIAndModelsSection), integration(IntegrationSection)
 
     var feature: AppFeature? {
         switch self {
@@ -14,7 +14,7 @@ enum SettingsPage: Hashable {
         case .outputLanguage, .subtitles: return .translateSubtitles
         case .words: return .drop
         case .edgeShortcuts: return .hover
-        case .help, .tab, .models: return nil
+        case .help, .tab, .models, .integration: return nil
         }
     }
 
@@ -45,6 +45,7 @@ enum SettingsPage: Hashable {
         case .help: return "Help"
         case .tab(let tab): return tab.title
         case .models(let section): return section.rawValue
+        case .integration(let section): return section.searchTitle
         }
     }
 
@@ -57,6 +58,7 @@ enum SettingsPage: Hashable {
         case .help: return "questionmark.circle"
         case .tab(let tab): return tab.fallbackSystemImageName
         case .models: return "key.horizontal"
+        case .integration(let section): return section.symbol
         case .feature(.hover): return "rectangle.rightthird.inset.filled"
         case .feature(let item): return item.symbol
         }
@@ -97,7 +99,7 @@ enum SettingsPage: Hashable {
     private var aliases: String {
         switch self {
         case .feature(.drop): return "drop voice dictation fast smart edit auto stop speech диктовка голос распознавание"
-        case .feature(.agent): return "agent connectors computer use chat помощник агент"
+        case .feature(.agent): return "agent computer use chat помощник агент"
         case .feature(.googleSearch): return "voice search web гугл поиск"
         case .feature(.meetings): return "record transcript summary call протокол запись встреча встречи"
         case .feature(.translateSubtitles): return "translate text перевод переводчик"
@@ -120,7 +122,8 @@ enum SettingsPage: Hashable {
         case .tab(.apiAndModels): return "provider download local on device models by feature advanced модели провайдеры"
         case .tab(.permissions): return "accessibility screen recording keyboard microphone input monitoring system audio access доступ микрофон разрешения"
         case .tab(.backup): return "backup sync restore резервная копия"
-        case .tab(.integrations): return "integrations github coding tools подключения"
+        case .tab(.integrations): return "connected apps integrations подключения интеграции"
+        case .integration(let section): return section.aliases
         case .tab(.notes): return "past meetings transcripts записи встреч"
         case .models(.keys): return "provider api servers add key ключи"
         case .models(.costs): return "usage billing spend расходы"
@@ -134,7 +137,7 @@ enum SettingsPage: Hashable {
         .outputLanguage, .words, .edgeShortcuts, .tab(.notes),
         .tab(.hotkeys), .tab(.other), .tab(.permissions), .tab(.apiAndModels),
         .models(.keys), .models(.hints), .models(.costs), .tab(.integrations), .tab(.backup), .help
-    ]
+    ] + IntegrationSection.available.map(SettingsPage.integration)
 
     static func results(_ text: String) -> [Self] {
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)

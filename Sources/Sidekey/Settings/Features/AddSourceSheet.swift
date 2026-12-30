@@ -310,7 +310,7 @@ struct AddSourceSheet: View {
         MacCard {
             MacRow(title: "Claude Code or Codex") {
                 MacButton(title: copier.copied ? "Copied" : "Copy prompt", style: .tinted) {
-                    copier.copy("Connect Telegram for reading and sending with confirmation.\n\n" + AgentSourcesSection.setupPrompt)
+                    copier.copy("Connect Telegram for reading and show me how to enable sending.\n\n" + AgentSourcesSection.setupPrompt)
                 }.fixedSize().help("Paste this setup request into Claude Code or Codex.")
             }
             MacRowSeparator()

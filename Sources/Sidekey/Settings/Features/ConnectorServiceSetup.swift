@@ -128,9 +128,9 @@ struct ConnectorServiceLogin: View {
         let app: [String: Any] = [
             "display_information": [
                 "name": "Whytap",
-                "description": "Search Slack and confirm outgoing messages in Whytap for Mac.",
+                "description": "Search Slack and send messages with Whytap for Mac.",
                 "long_description": """
-                Whytap Agent uses Slack keyword search to answer your questions. Slack can also use semantic search on Pro, Business+ and Enterprise+ plans. Your selected model receives the results. You confirm each outgoing message in Whytap.
+                Whytap Agent uses Slack keyword search to answer your questions. Slack can also use semantic search on Pro, Business+ and Enterprise+ plans. Your selected model receives the results. Sending is off by default. When enabled, Whytap asks before sending unless Bypass mode is on.
                 """
             ],
             "oauth_config": [

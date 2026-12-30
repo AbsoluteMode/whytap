@@ -163,7 +163,8 @@ final class CodingToolsAccessTests: XCTestCase {
         XCTAssertTrue(tools.canSwitch(.codex))
         XCTAssertTrue(tools.subtitle(.codex).hasPrefix("Whytap plugin installed."))
         for dark in [false, true] {
-            let selection = SettingsWindowSelection(selectedTab: .integrations)
+            let selection = SettingsWindowSelection()
+            selection.visit(.integration(.plugins))
             try FeaturesFixture.render(fixture.shell(selection: selection, codingTools: tools),
                                        size: NSSize(width: 960, height: 760),
                                        dark: dark,

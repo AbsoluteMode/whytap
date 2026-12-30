@@ -592,7 +592,7 @@ final class HarnessAccessGate {
 
     private static func denied(_ client: HarnessClient) -> AppControlResponse {
         .failure("access_denied",
-            "The user has not allowed \(client.name) to use Whytap. They can change it in Whytap Settings → Integrations. Do not retry.")
+            "The user has not allowed \(client.name) to use Whytap. They can change it in Whytap Settings → Integrations → Plugins. Do not retry.")
     }
 
     private static let cancelled = AppControlResponse.failure("cancelled", "Request cancelled.")

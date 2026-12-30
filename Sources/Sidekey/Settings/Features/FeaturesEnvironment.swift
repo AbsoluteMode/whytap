@@ -48,6 +48,9 @@ struct FeaturesEnvironment {
     var layoutSwitch: LayoutSwitchController
     /// "Allow file edits and commands".
     var agentSettings: AgentSettingsStore
+    /// Test controllers replace the running app’s source list and credentials.
+    var agentSources: SourcesController?
+    var backup: BackupViewModel?
     /// To-do's connectors: the services its check reads.
     var todoConnectors: TodoConnectorsModel
     /// Hover, Notify and Monitor: the island's tool layout, the Notify
@@ -66,8 +69,7 @@ struct FeaturesEnvironment {
     var openScreenshot: () -> Void
     var capturePrivacy: PrivacyPreferences = .shared
     var applyCapturePrivacy: (Bool) -> Void = { _ in }
-    /// Calendar's sources, shown and changed on its screen.
-    // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
+    /// Shared by the Calendar feature status and Integrations → Calendars.
     var calendarConnections: CalendarConnections
 
     init(dropMode: @escaping () -> TranscriptionMode = { .fast },

@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// Settings -> Integrations -> Coding tools: Claude Code and Codex, one switch
+/// Settings -> Integrations -> Plugins -> Coding tools: Claude Code and Codex, one switch
 /// each. On adds Whytap's MCP server to the tool (the same client setup as
 /// Case -> Connect and the onboarding, `CaseClientSetup.connect`) and records
 /// the person's Yes in `HarnessAccessStore`; off records No. The MCP entry is
@@ -48,7 +48,7 @@ final class CodingToolsAccess: ObservableObject {
         }
     }
 
-    /// The running app's list, created the first time Integrations is shown.
+    /// The running app's list, created the first time Plugins is shown.
     static let shared = CodingToolsAccess(store: { HarnessAccessStore.active }, probe: .live())
 
     @Published private(set) var presence: [CaseKnownClient: Presence]

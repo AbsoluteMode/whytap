@@ -19,9 +19,9 @@ final class GeneralSettingsTests: XCTestCase {
     /// opens from where it belongs, with that row selected.
     func testSidebarIsTheMockupsAndEveryOtherTabHasAHome() {
         XCTAssertEqual(SettingsWindowTab.sidebarCases.map(\.title),
-                       ["Overview", "Shortcuts", "General", "Models & keys", "Permissions"])
+                       ["Overview", "Shortcuts", "General", "Integrations", "Models & keys", "Permissions"])
         XCTAssertEqual(SettingsWindowTab.sidebarCases.map(\.rawValue),
-                       ["features", "hotkeys", "other", "apiAndModels", "permissions"])
+                       ["features", "hotkeys", "other", "integrations", "apiAndModels", "permissions"])
         for tab in SettingsWindowTab.allCases {
             XCTAssertTrue(tab.sidebarHome.isInSidebar, "\(tab) has a sidebar row to stay on")
             XCTAssertEqual(tab.isInSidebar, tab.sidebarHome == tab)
@@ -29,9 +29,8 @@ final class GeneralSettingsTests: XCTestCase {
         XCTAssertEqual(SettingsWindowTab.notes.sidebarHome, .features)
         XCTAssertEqual(SettingsWindowTab.toolbox.sidebarHome, .features)
         XCTAssertEqual(SettingsWindowTab.notifications.sidebarHome, .features)
-        for tab in [SettingsWindowTab.integrations, .backup] {
-            XCTAssertEqual(tab.sidebarHome, .other)
-        }
+        XCTAssertEqual(SettingsWindowTab.integrations.sidebarHome, .integrations)
+        XCTAssertEqual(SettingsWindowTab.backup.sidebarHome, .other)
     }
 
     func testTabsThatLeftTheSidebarStillOpenFromLinks() throws {
@@ -50,7 +49,7 @@ final class GeneralSettingsTests: XCTestCase {
         XCTAssertFalse(SettingsOtherView.moreRows.map(\.title).contains("Notifications"))
         let selection = SettingsWindowSelection(selectedTab: .other)
         for row in SettingsOtherView.moreRows {
-            selection.select(row.tab)
+            selection.follow(.tab(row.tab))
             XCTAssertEqual(selection.selectedTab, row.tab)
             XCTAssertEqual(selection.backLink?.title, "General")
             selection.goBack()
@@ -83,7 +82,8 @@ final class GeneralSettingsTests: XCTestCase {
         defer { fixture.cleanUp() }
         let directory = FeaturesFixture.renderDirectory
         for tab in [SettingsWindowTab.backup, .integrations] {
-            let selection = SettingsWindowSelection(selectedTab: tab)
+            let selection = SettingsWindowSelection(selectedTab: .other)
+            selection.follow(.tab(tab))
             try FeaturesFixture.render(fixture.shell(selection: selection),
                                        size: NSSize(width: 960, height: 560), dark: false,
                                        to: directory?.appendingPathComponent("\(tab.rawValue)-from-general.png"))

@@ -13,7 +13,7 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         XCTAssertTrue(copier.copied)
         for word in ["whytap_connectors_list", "whytap_connector_propose",
                      "app propose-connector -", "secretEnv", "secretHeaders", "readOnlyHint",
-                     "Never put secrets", "Settings → Features → Agent → Connectors",
+                     "Never put secrets", "Settings → Integrations → Connectors",
                      "send_message", "send_file", "download_media", "Ask before sending"] {
             XCTAssertTrue(pasted.contains(word), word)
         }
@@ -207,6 +207,8 @@ final class AgentConnectorsSettingsTests: XCTestCase {
     func testSlackManifestMatchesTheUserOnlyOAuthRequest() throws {
         let value = try JSONSerialization.jsonObject(with: Data(ConnectorServiceLogin.slackManifest.utf8))
         let manifest = try XCTUnwrap(value as? [String: Any])
+        let display = try XCTUnwrap(manifest["display_information"] as? [String: String])
+        XCTAssertTrue(display["long_description"]?.contains("unless Bypass mode is on") == true)
         let oauth = try XCTUnwrap(manifest["oauth_config"] as? [String: Any])
         XCTAssertEqual(oauth["redirect_urls"] as? [String], [ConnectorOAuth.slackRedirectURI])
         XCTAssertEqual(oauth["pkce_enabled"] as? Bool, true)

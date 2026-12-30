@@ -37,10 +37,10 @@ struct SettingsOtherView: View {
         self.screenshotProtectionChanged = screenshotProtectionChanged
     }
 
-    /// Tabs that left the sidebar and open from General.
+    /// Related settings, including a shortcut to the shared Integrations page.
     static let moreRows: [(title: String, subtitle: String, tab: SettingsWindowTab)] = [
         ("Backup & sync", "Save a backup or move to another Mac.", .backup),
-        ("Connected apps", "Manage GitHub and coding tools.", .integrations),
+        (SettingsWindowTab.integrations.title, "Manage connectors, plugins and connected accounts.", .integrations),
     ]
 
     /// Edit and auto-stop both use the current Drop shortcut.

@@ -155,6 +155,11 @@ brew install absolutemode/tap/whytap
 
 ## Plugins
 
+Open **Settings → Integrations → Plugins** to let Claude Code or Codex
+[use Whytap](docs/customization/app-control.md#meetings-and-access).
+To let Whytap Agent [search your services](docs/agent.md#connectors),
+choose **Settings → Integrations → Connectors**.
+
 To use a saved key in Codex Desktop, choose **Case → Connect → Codex** in Whytap
 and confirm the projects Codex may access. Whytap sets up the plugin using
 the command bundled with Codex Desktop. Restart Codex and open a new chat.

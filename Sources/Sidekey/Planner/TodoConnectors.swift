@@ -55,7 +55,7 @@ struct TodoConnector: Codable, Equatable, Identifiable {
     }
 }
 
-/// Settings → Features → To-do → Connectors: which services are checked, how
+/// Settings → Integrations → To Do: which services are checked, how
 /// often and with which model. Off until the user turns it on.
 // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
 @MainActor

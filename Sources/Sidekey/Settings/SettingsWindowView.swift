@@ -204,12 +204,10 @@ struct SettingsWindowView: View {
             selection.select(tab)
         } label: {
             HStack(spacing: 0) {
-                if let icon = tab.sidebarIcon {
-                    SettingsIconView(icon: icon, size: SettingsSidebarStyle.iconSize,
-                                     fallback: tab.fallbackSystemImageName, renderingMode: .template)
-                        .foregroundStyle(showSelection ? MacSettingsTheme.sidebarSelectionText : MacSettingsTheme.text2)
-                        .padding(.trailing, SettingsSidebarStyle.iconSpacing)
-                }
+                SettingsIconView(icon: tab.sidebarIcon, size: SettingsSidebarStyle.iconSize,
+                                 fallback: tab.fallbackSystemImageName, renderingMode: .template)
+                    .foregroundStyle(showSelection ? MacSettingsTheme.sidebarSelectionText : MacSettingsTheme.text2)
+                    .padding(.trailing, SettingsSidebarStyle.iconSpacing)
                 Text(tab.title)
                     .font(.system(size: SettingsSidebarStyle.labelFontSize, weight: .medium))
                     .lineLimit(1)
@@ -302,9 +300,11 @@ struct SettingsWindowView: View {
                 open: { selection.follow(.tab($0)) }
             )
         case .integrations:
-            SettingsIntegrationsView(codingTools: codingTools ?? .shared)
+            SettingsIntegrationsView(selection: selection, environment: featuresEnvironment,
+                                     codingTools: codingTools, backup: featuresEnvironment?.backup)
         case .backup:
-            SettingsBackupView(openIntegrations: { selection.follow(.tab(.integrations)) })
+            SettingsBackupView(model: featuresEnvironment?.backup ?? .shared,
+                               openIntegrations: { selection.follow(.integration(.backup)) })
         }
     }
 }
@@ -394,7 +394,20 @@ final class SettingsWindowSelection: ObservableObject {
     @Published var modelRequest = 0
     private var history: [SettingsPage] = []
 
+    /// Switching groups keeps the original Back destination. A fresh sidebar
+    /// selection or URL goes to the first available group.
+    var integrationSection: IntegrationSection {
+        get {
+            if case .integration(let section) = detail, IntegrationSection.available.contains(section) {
+                return section
+            }
+            return IntegrationSection.defaultSection
+        }
+        set { detail = .integration(newValue) }
+    }
+
     var page: SettingsPage {
+        if selectedTab == .integrations { return .integration(integrationSection) }
         if selectedTab != .features { return .tab(selectedTab) }
         return detail ?? shownFeature.map(SettingsPage.feature) ?? .tab(.features)
     }
@@ -408,6 +421,9 @@ final class SettingsWindowSelection: ObservableObject {
             requestedAPISection = section
             modelRequest += 1
         case .feature(let feature): open(feature)
+        case .integration(let section):
+            select(.integrations)
+            integrationSection = section
         default:
             select(.features)
             shownFeature = destination.feature
@@ -515,7 +531,8 @@ final class SettingsWindowSelection: ObservableObject {
         }
         switch selectedTab {
         case .notes: return notesAtOverview ? ("Meeting Notes", .features, .meetings) : nil
-        case .integrations, .backup: return ("General", .other, nil)
+        case .backup: return ("General", .other, nil)
+        case .integrations: return nil
         case .features, .apiAndModels, .hotkeys, .permissions, .other, .agentMode, .notifications, .toolbox: return nil
         }
     }

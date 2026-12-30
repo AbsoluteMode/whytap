@@ -11,7 +11,7 @@ final class AgentSourcesGateTests: XCTestCase {
 
     func testConnectorsShipInAgentSettings() {
         XCTAssertTrue(AgentSourcesGate.isEnabled)
-        XCTAssertTrue(AgentFeatureSettings.showsSources)
+        XCTAssertEqual(IntegrationSection.available.first, .connectors)
         XCTAssertTrue(SourcesController.shared.isEnabled)
         XCTAssertTrue(MCPConfigImporter().isEnabled)
     }
@@ -225,9 +225,9 @@ final class AgentSourcesGateTests: XCTestCase {
     /// installed, only inside the gate's branch, and nothing else in the app
     /// reaches the feature's entry points.
     func testTheSettingsMountAndTheAppWiringAreInsideTheGate() throws {
-        let screens = try source("Sources/Sidekey/Settings/Features/SwitchFeatureScreens.swift")
+        let screens = try source("Sources/Sidekey/Settings/SettingsIntegrationsView.swift")
         let mount = try XCTUnwrap(screens.range(of: "AgentSourcesSection("))
-        let guardRange = try XCTUnwrap(screens.range(of: "if Self.showsSources {"))
+        let guardRange = try XCTUnwrap(screens.range(of: "if AgentSourcesGate.isEnabled {"))
         XCTAssertLessThan(guardRange.lowerBound, mount.lowerBound)
         XCTAssertFalse(screens[guardRange.upperBound..<mount.lowerBound].contains("}"),
                        "The Sources section is mounted only inside the gate's branch")
@@ -250,7 +250,7 @@ final class AgentSourcesGateTests: XCTestCase {
         let root = cursor.appendingPathComponent("Sources")
         let own: Set<String> = [
             "Sidekey/Settings/Features/AgentSourcesSettings.swift", "Sidekey/Settings/Features/AddSourceSheet.swift",
-            "Sidekey/Settings/Features/SwitchFeatureScreens.swift", "Sidekey/AppDelegate.swift",
+            "Sidekey/Settings/SettingsIntegrationsView.swift", "Sidekey/AppDelegate.swift",
             "Sidekey/AgentDaemon/NativeAgentSources.swift", "Sidekey/AgentDaemon/NativeAgentProvider.swift",
         ]
         let entryPoints = ["AgentSourcesSection(", "AddSourceSheet(", "SourcesController.shared", "SourcesController(",

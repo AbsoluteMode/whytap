@@ -131,9 +131,6 @@ struct AgentFeatureSettings: View {
     var onAddKey: () -> Void = {}
     var showModel = true
 
-    /// Settings, plugin and native Agent use the same connector availability.
-    static var showsSources: Bool { AgentSourcesGate.isEnabled }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if showModel, let models {
@@ -161,12 +158,6 @@ struct AgentFeatureSettings: View {
                         MacSwitch(isOn: $settings.bypassMode, label: AgentOtherSection.bypassTitle)
                     })
                 }
-            }
-            // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
-            if Self.showsSources {
-                AgentSourcesSection(controller: SourcesController.shared, allowActions: settings.allowActions,
-                                    bypassMode: settings.bypassMode)
-                    .padding(.top, 18)
             }
         }
     }

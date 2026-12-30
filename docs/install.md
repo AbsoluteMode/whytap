@@ -104,8 +104,8 @@ Whytap before `brew install` or `brew upgrade` replaces the app.
 `brew uninstall --cask whytap` removes the app only, like moving it to Trash
 (see [removal](#troubleshooting-and-removal)). `brew uninstall --cask --zap whytap`
 also deletes Whytap's data in your user Library folder, including meeting notes, history
-and the Case vault. Make a backup first (**Settings → Backup**). Keychain items are
-never touched.
+and the Case vault. [Back up your data](backup.md) first in **Settings → General →
+Backup & sync**. Keychain items are never touched.
 
 ## Moving from Exodia or an older Whytap
 

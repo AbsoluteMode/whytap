@@ -15,11 +15,6 @@ struct IslandCasePin: Equatable, Identifiable {
     }
     var pending: Intent?
     var panelHeight = IslandCaseVaultStyle.panelHeight
-
-    static func closeFrame(in compact: CGRect) -> CGRect {
-        CGRect(x: compact.maxX - IslandFrameLayout.rightSideWidth, y: compact.minY,
-               width: IslandFrameLayout.rightSideWidth, height: compact.height)
-    }
 }
 
 extension EnvironmentValues {

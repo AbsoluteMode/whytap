@@ -203,14 +203,13 @@ struct IslandAgentWingView: View {
                             }
                         }
                         if animated {
-                            // Always in the tree while recording, so the first
-                            // words gather too; a face rebuilt mid-take shows
-                            // its text at once (`prime`). Text that needs the
-                            // whole line shaped (Arabic, Hebrew, Indic) stays
-                            // plain: drawn per character it would lose its
-                            // joining and its right-to-left order.
+                            // Keep the ticker mounted through the placeholder.
+                            // A face rebuilt mid-take shows its text at once.
+                            // Scripts requiring whole-line shaping keep the
+                            // plain view for joining and right-to-left order.
                             IslandLiveTextTicker(
                                 text: transcript,
+                                revealFirstWords: recordingProviderBrand == .thisMac && TinyASRSupport.isEnabled,
                                 visibleWidth: faceWidth - Self.recordingLeadingWidth(
                                     providerMarkVisible: recordingProviderBrand != nil
                                 ) - Self.recordingTrailingPadding

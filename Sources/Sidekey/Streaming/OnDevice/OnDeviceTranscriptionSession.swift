@@ -198,12 +198,18 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     private var streamed = Data()
     private var bytesSinceLastDecode = 0
     private var hasNewSignal = false
+    // TinyASR often has no words at 480 ms. Try the next capture packet
+    // until the first text or the ordinary second preview at 1.32 s.
+    // WHY: docs/decisions/2026-12-30-tinyasr-drop.md
+    private static let capturePacketBytes = 3_840
+    private var openingRetries: Int
     private var nextPreviewBytes = firstPreviewBytes
     private var previewActivity = OnDevicePreviewActivity()
 
     // Both forms of backoff wait for 1.6 s of new audio, rounded up to a packet.
     private var previewDue: Bool {
-        let minimum = previewActivity.canDefer ? 2 * Self.partialByteStride : nextPreviewBytes
+        let minimum = previewActivity.canDefer && nextPreviewBytes != Self.capturePacketBytes
+            ? 2 * Self.partialByteStride : nextPreviewBytes
         return hasNewSignal && bytesSinceLastDecode >= minimum
     }
 
@@ -215,8 +221,10 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         audioEngine: any StreamingAudioSourcing = StreamingAudioEngine(),
         decoder: any OnDeviceSpeechDecoding = ParakeetSpeechDecoder(),
         language: String?,
-        vocabulary: [String] = []
+        vocabulary: [String] = [],
+        fastFirstWords: Bool = false
     ) {
+        openingRetries = fastFirstWords ? 7 : 0
         self.vocabulary = vocabulary
         self.audioEngine = audioEngine
         self.decoder = decoder
@@ -392,7 +400,9 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         while !Task.isCancelled, previewDue {
             let ready = await decoder.modelIsLoaded()
             bytesSinceLastDecode = 0
-            nextPreviewBytes = Self.partialByteStride
+            let canRetry = openingRetries > 0
+            if canRetry { openingRetries -= 1 }
+            nextPreviewBytes = canRetry ? Self.capturePacketBytes : Self.partialByteStride
             guard ready, !Task.isCancelled else { return }
             hasNewSignal = false
             let window = partialWindow()
@@ -400,7 +410,11 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
             await emitPartial(pcm: window.pcm, shifted: window.shifted)
             // Back off one interval when the preview consumed over half of
             // its budget. The next fast pass restores the normal cadence.
-            nextPreviewBytes = Self.previewStride(after: start.duration(to: .now))
+            let elapsed = start.duration(to: .now)
+            if !lastEmittedPartial.isEmpty || elapsed > .milliseconds(120) {
+                openingRetries = 0
+                nextPreviewBytes = Self.previewStride(after: elapsed)
+            }
         }
     }
 

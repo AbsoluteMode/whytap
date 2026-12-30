@@ -71,6 +71,56 @@ final class TinyASRRouteTests: XCTestCase {
         #endif
     }
 
+    @MainActor
+    private final class OpeningDecoder: OnDeviceSpeechDecoding {
+        var counts: [Int] = []
+        func decode(samples: [Float], language: String?) async throws -> String {
+            counts.append(samples.count)
+            return samples.count < 13_440 ? "" : "First word"
+        }
+    }
+
+    func testTinyASRRetriesAnEmptyPreviewUntilTheChipHasTextThenResumesNormalCadence() async {
+        let audio = CapturingStubAudioSource(captured: Data())
+        let decoder = OpeningDecoder()
+        let session = OnDeviceTranscriptionSession(audioEngine: audio, decoder: decoder,
+                                                   language: "ru", fastFirstWords: true)
+        var updates: [String] = []
+        session.onTranscriptUpdate = { updates.append($0) }
+        async let result = session.run()
+        let packet = Data(repeating: 1, count: 3_840)
+        for i in 1...7 {
+            audio.emit(packet)
+            if i >= 4 {
+                await assertEventually("first word retry") { decoder.counts.count == i - 3 }
+            }
+        }
+        await assertEventually("first word") { updates == ["First word"] }
+        XCTAssertEqual(decoder.counts, [7_680, 9_600, 11_520, 13_440])
+        for _ in 0..<7 { audio.emit(packet) }
+        await assertEventually("ordinary preview") { decoder.counts.last == 26_880 }
+        XCTAssertEqual(decoder.counts.count, 5)
+        await session.stop()
+        audio.stop()
+        let outcome = await result
+        XCTAssertEqual(outcome, .transcript("First word"))
+        XCTAssertEqual(session.capturedAudioPCM16().count, 14 * packet.count)
+    }
+
+    func testFirstLocalResultReplacesListeningImmediatelyAndLaterWordsStillAnimate() {
+        let chip = IslandLiveTextTickerModel()
+        chip.prime("", now: 0)
+        let opening = "Первые слова"
+        chip.textArrived(opening, now: 0.84, revealFirstWords: true)
+        XCTAssertEqual(chip.revealedGlyphCount, opening.count)
+        chip.textArrived(opening + " и продолжение", now: 1.68, revealFirstWords: true)
+        XCTAssertEqual(chip.revealedGlyphCount, opening.count)
+        let other = IslandLiveTextTickerModel()
+        other.prime("", now: 0)
+        other.textArrived(opening, now: 0.84)
+        XCTAssertEqual(other.revealedGlyphCount, 0)
+    }
+
     private func meetingAdapter() throws -> BYOKTranscriptionAdapter {
         let (store, _) = try fixture()
         store.setRoute(route, for: .meetings)
@@ -102,6 +152,38 @@ final class TinyASRRouteTests: XCTestCase {
             throw XCTSkip("Requires an opt-in synthetic fixture")
         }
         return URL(fileURLWithPath: path)
+    }
+
+    func testSyntheticDropPreviewBeforeSecondOrdinaryTickAndIdenticalFinal() async throws {
+        let wav = try Data(contentsOf: syntheticWAV())
+        let pcm = OnDeviceBatchTranscriber.pcm16(from: wav)
+        let decoder = TinyASRDecoder.shared
+        await decoder.prepareModel()
+        let audio = CapturingStubAudioSource(captured: Data())
+        let session = OnDeviceTranscriptionSession(audioEngine: audio, decoder: decoder,
+                                                   language: "ru", fastFirstWords: true)
+        var sawText = false
+        session.onTranscriptUpdate = { if !$0.isEmpty { sawText = true } }
+        async let result = session.run()
+        await assertEventually("microphone stub") { audio.didStart }
+        let prefix = 8 * 3_840
+        guard pcm.count > prefix else {
+            await session.cancel()
+            _ = await result
+            throw XCTSkip("Use a longer synthetic fixture")
+        }
+        for n in 0..<8 {
+            audio.emit(pcm.subdata(in: (n * 3_840)..<((n + 1) * 3_840)))
+            try await Task.sleep(for: .milliseconds(120))
+        }
+        await assertEventually("first 960 ms supply text without waiting for 1.32 s") { sawText }
+        audio.emit(pcm.subdata(in: prefix..<pcm.count))
+        await session.stop()
+        audio.stop()
+        guard case .transcript(let final) = await result else { return XCTFail("Missing final") }
+        let batch = ProviderBatchTranscriber(route: { .onDevice(model: TinyASRSupport.modelID) })
+        let retry = try await batch.transcribe(audio: wav, language: "ru")
+        XCTAssertTrue(!final.isEmpty && final == retry)
     }
 
     func testSyntheticSessionAndRetryAgree() async throws {

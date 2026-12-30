@@ -77,7 +77,8 @@ struct TranscriptionSessionFactory {
                 throw FeatureRouteError.invalidLanguageConfiguration(route.feature, .unsupportedTinyASRLanguage)
             }
             return OnDeviceTranscriptionSession(audioEngine: liveAudio ?? StreamingAudioEngine(),
-                                                decoder: TinyASRDecoder.shared, language: language)
+                                                decoder: TinyASRDecoder.shared, language: language,
+                                                fastFirstWords: route.feature == .dropFast || route.feature == .dropSmart)
             #else
             throw FeatureRouteError.missingKey(route.feature)
             #endif

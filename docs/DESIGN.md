@@ -1148,8 +1148,8 @@ and its current value, then changes that value without losing context.
 - Use iOS inset groups within the existing macOS sidebar window. Groups describe
   related settings. In Keys & models, independently configured functions have
   separate contours and a 10 pt gap, so their setup states do not run together.
-- Keep the current tabs and navigation. Sidebar rows use text alone, following
-  the user's 2026-10-20 request to remove the colored icon tiles.
+- Keep the current tabs and navigation. Each sidebar row pairs its label
+  with a monochrome icon. The selected row uses a blue tint.
 - Use 14 pt group corners, 14 pt row insets and 12 pt vertical row padding.
   Shared dividers are one point, inset on both sides, with 2 pt breathing room
   above/below. Long descriptions wrap instead of shrinking the control.
@@ -1354,6 +1354,12 @@ GitHub, Help and Quit in that order below the list. Help opens [the Help Center]
 in the browser without changing the selected settings page. Keep Overview visible at 960 × 560 pt.
 Use the same title in search results, the destination and the Back button.
 Preserve existing links and the previous page when following a setup link.
+
+The sixteen Overview actions have distinct 22 pt icons. A neutral outline
+and one color accent identify each action across Overview, search, Shortcuts
+and the 26 pt feature header icon. Ask Whytap uses a ring with three blue
+bars. Use 18 pt icons in the sidebar and 14 pt icons for the footer links.
+The highlight sits behind the icon and label to preserve contrast.
 
 Highlight the full target on hover, with a stronger pressed state and a
 distinct keyboard focus ring. Disabled controls stay dim and ignore hover.

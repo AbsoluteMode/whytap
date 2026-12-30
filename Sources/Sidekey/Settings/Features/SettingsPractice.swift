@@ -20,7 +20,7 @@ struct HistoryPractice: View {
         ("Sounds good, thank you.", "Dictation", "mic"),
         ("Meet at 3 PM", "Copied text", "doc.on.doc"),
         ("Whytap", "Copied text", "doc.on.doc"),
-        ("Invoice-December.pdf", "Agent answer", "sparkles")
+        ("Invoice-December.pdf", "Agent answer", AppFeature.agent.symbol)
     ]
     @State private var query = ""
     @State private var pasted = ""

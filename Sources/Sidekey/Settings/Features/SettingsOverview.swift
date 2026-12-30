@@ -212,7 +212,7 @@ struct SettingsOverview: View {
                 .accessibilityAddTraits(.isHeader)
             MacCard {
                 ForEach(group.items, id: \.self) { item in
-                    if item != group.items.first { MacRowSeparator().padding(.leading, 26) }
+                    if item != group.items.first { MacRowSeparator().padding(.leading, 32) }
                     FeatureListRow(page: item, snapshot: snapshot, shortcut: hint(for: item), tint: group.tint, compact: compact) {
                         open(item)
                     }
@@ -247,8 +247,8 @@ struct FeatureListRow: View {
         let issue = page.overviewIssue(in: snapshot)
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: page.symbol).font(.system(size: 15))
-                    .foregroundStyle(tint).frame(width: 19).accessibilityHidden(true)
+                SettingsIconView(icon: page.settingsIcon, size: 22, fallback: page.symbol)
+                    .foregroundStyle(tint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(page.title).font(.system(size: 14, weight: .medium))
                     if let detail = page.detail {

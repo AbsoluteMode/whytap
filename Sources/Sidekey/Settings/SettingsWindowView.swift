@@ -197,17 +197,19 @@ struct SettingsWindowView: View {
             return false
         }()
         let isSelected = selection.selectedTab.sidebarHome == tab
+        let showSelection = isSelected && !isHighlighted
 
         Button {
             finding = false
             selection.select(tab)
         } label: {
-            HStack(spacing: 9) {
-                Image(systemName: tab.fallbackSystemImageName)
-                    .font(.system(size: 14))
-                    .frame(width: 17)
-                    .foregroundStyle(isSelected ? MacSettingsTheme.accent : MacSettingsTheme.text2)
-                    .accessibilityHidden(true)
+            HStack(spacing: 0) {
+                if let icon = tab.sidebarIcon {
+                    SettingsIconView(icon: icon, size: SettingsSidebarStyle.iconSize,
+                                     fallback: tab.fallbackSystemImageName, renderingMode: .template)
+                        .foregroundStyle(showSelection ? MacSettingsTheme.sidebarSelectionText : MacSettingsTheme.text2)
+                        .padding(.trailing, SettingsSidebarStyle.iconSpacing)
+                }
                 Text(tab.title)
                     .font(.system(size: SettingsSidebarStyle.labelFontSize, weight: .medium))
                     .lineLimit(1)
@@ -215,21 +217,17 @@ struct SettingsWindowView: View {
                     .layoutPriority(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(isSelected && !isHighlighted ? MacSettingsTheme.accent : MacSettingsTheme.text)
+            .foregroundStyle(showSelection ? MacSettingsTheme.sidebarSelectionText : MacSettingsTheme.text)
             .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding)
             .frame(height: SettingsSidebarStyle.rowHeight)
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isHighlighted
-                          ? MacSettingsTheme.selection
-                          : (isSelected
-                             ? MacSettingsTheme.accent.opacity(0.14)
-                             : Color.clear))
+                    .fill(isHighlighted ? MacSettingsTheme.selection : Color.clear)
             )
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isHighlighted)
         }
-        .buttonStyle(SettingsSidebarButtonStyle(isSelected: isSelected && !isHighlighted,
+        .buttonStyle(SettingsSidebarButtonStyle(isSelected: showSelection,
                                                 focused: focusedSidebarControl == tab.id))
         .focused($focusedSidebarControl, equals: tab.id)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -330,14 +328,16 @@ struct SettingsSidebarButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .overlay {
+                .background {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(isSelected ? (configuration.isPressed ? MacSettingsTheme.accent.opacity(0.2) : MacSettingsTheme.accent.opacity(0.09))
+                        .fill(isSelected ? MacSettingsTheme.accent.opacity(configuration.isPressed ? 0.10 : 0.05)
                               : (configuration.isPressed ? MacSettingsTheme.selection : MacSettingsTheme.hover.opacity(0.85)))
                         .opacity(isEnabled && (hovered || configuration.isPressed) ? 1 : 0)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
                         .allowsHitTesting(false)
                 }
+                .background(isSelected ? MacSettingsTheme.sidebarSelection : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .strokeBorder(MacSettingsTheme.accent, lineWidth: 2)
@@ -593,13 +593,16 @@ enum SettingsSidebarStyle {
     static let buttonHorizontalPadding: CGFloat = 10
     static let rowHeight: CGFloat = 36
     static let rowSpacing: CGFloat = 3
+    static let iconSize: CGFloat = 18
+    static let iconSpacing: CGFloat = 9
     static let labelFontSize: CGFloat = 13
     static let labelMinimumScaleFactor: CGFloat = 0.88
 
     static var labelAvailableWidth: CGFloat {
         width
             - horizontalPadding * 2
-            - buttonHorizontalPadding * 2 - 26
+            - buttonHorizontalPadding * 2
+            - iconSize - iconSpacing
     }
 }
 

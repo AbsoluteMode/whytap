@@ -107,6 +107,7 @@ struct ModelStatusResolver {
     private let checks: ModelCheckStore
     private let keyStatuses: KeyStatusStore
     private let onDevice: OnDeviceSpeechReadiness
+    private let tinyASRReady: @Sendable () -> Bool
     private let adapterVersion: (AIProviderKind, ModelUse) -> Int
 
     init(
@@ -116,9 +117,11 @@ struct ModelStatusResolver {
         checks: ModelCheckStore,
         keyStatuses: KeyStatusStore,
         onDevice: OnDeviceSpeechReadiness = .live,
-        adapterVersion: @escaping (AIProviderKind, ModelUse) -> Int = ModelRegistry.adapterVersion
+        adapterVersion: @escaping (AIProviderKind, ModelUse) -> Int = ModelRegistry.adapterVersion,
+        tinyASRReady: @escaping @Sendable () -> Bool = { TinyASRSupport.isAvailable }
     ) {
         self.onDevice = onDevice
+        self.tinyASRReady = tinyASRReady
         self.routing = routing
         self.keys = keys
         self.catalogs = catalogs
@@ -132,6 +135,12 @@ struct ModelStatusResolver {
     func status(for feature: AIFeature) -> ModelRowStatus {
         guard let route = routing.route(for: feature) else { return .notSet }
         let account = route.account
+        if account == .thisMac, route.model == TinyASRSupport.modelID {
+            if case .notSupported(let reason) = verdict(model: route.model, account: account, for: feature) {
+                return .notSupported(reason: reason)
+            }
+            return .ok
+        }
         let credential = credential(of: account)
         if credential == .missing { return .notSet }
         if credential == .unreadable { return .keyProblem }
@@ -189,6 +198,12 @@ struct ModelStatusResolver {
     // .project-docs/decisions/2026-11-22-server-explicit-models.md
     func pickerReach(model: String, account: ProviderAccount, for feature: AIFeature,
                      accountsWithSection: [ProviderAccount]? = nil) -> PickerReach {
+        if account == .thisMac, model == TinyASRSupport.modelID {
+            if case .notSupported(let reason) = verdict(model: model, account: account, for: feature) {
+                return .ruledOut(reason: reason)
+            }
+            return .offered
+        }
         guard (accountsWithSection ?? pickerAccounts()).contains(account),
               let use = feature.modelUse(on: account.kind) else { return .noSection }
         if case .notSupported(let reason) = verdict(model: model, account: account, for: feature) {
@@ -209,12 +224,16 @@ struct ModelStatusResolver {
     }
 
     /// `only`: build just that account's section.
-    func sections(for feature: AIFeature, only: ProviderAccount? = nil) -> [PickerSection] {
+    func sections(for feature: AIFeature, only: ProviderAccount? = nil,
+                  includeDropOnly: Bool = true) -> [PickerSection] {
         let selected = routing.route(for: feature)
         let openRouterModels = Dictionary(
             (catalogs.snapshot(for: .openRouter)?.models ?? []).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first })
         var accounts = pickerAccounts()
+        let showTinyASR = includeDropOnly && TinyASRSupport.supports(feature) && tinyASRReady()
+        let hasParakeet = accounts.contains(.thisMac)
+        if showTinyASR && !hasParakeet { accounts.append(.thisMac) }
         if let only { accounts = accounts.filter { $0 == only } }
         return accounts.compactMap { account in
             guard let use = feature.modelUse(on: account.kind) else { return nil }
@@ -223,7 +242,15 @@ struct ModelStatusResolver {
 
             var seen = Set<String>()
             var ids: [String] = []
-            func add(_ id: String) { if seen.insert(id).inserted { ids.append(id) } }
+            func add(_ id: String) {
+                if account == .thisMac {
+                    if id == TinyASRSupport.modelID {
+                        guard includeDropOnly && (showTinyASR || isSelected(id)) else { return }
+                    } else if !hasParakeet { return }
+                }
+                if seen.insert(id).inserted { ids.append(id) }
+            }
+            if account == .thisMac && showTinyASR { add(TinyASRSupport.modelID) }
             for model in ModelRegistry.models where model.kind == account.kind && model.uses.contains(use) {
                 add(model.id)
             }
@@ -425,6 +452,10 @@ struct ModelStatusResolver {
         guard let use = feature.modelUse(on: kind) else {
             return .notSupported(reason: "\(kind.displayName) can't serve \(feature.title)")
         }
+        if account == .thisMac, model == TinyASRSupport.modelID {
+            guard TinyASRSupport.supports(feature) else { return .notSupported(reason: "TinyASR is only available for Drop") }
+            return tinyASRReady() ? .verified : .notSupported(reason: "TinyASR is unavailable on this Mac")
+        }
         if let reason = ModelRegistry.knownUnsupportedReason(model, kind: kind, use: use) {
             return .notSupported(reason: reason)
         }
@@ -587,6 +618,7 @@ struct ModelStatusResolver {
     private func hint(
         model: String, account: ProviderAccount, feature: AIFeature, use: ModelUse, listing: CatalogModel?
     ) -> String? {
+        if account == .thisMac && model == TinyASRSupport.modelID { return "English, Russian, Ukrainian" }
         switch feature {
         case .dropSmartCleanup:
             return listing?.reasoning?.mandatory == true ? "always reasons, slower" : nil

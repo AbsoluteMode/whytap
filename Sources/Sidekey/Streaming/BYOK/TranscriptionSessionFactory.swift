@@ -51,6 +51,16 @@ struct TranscriptionSessionFactory {
         let resolved = try resolver.resolve(route, for: feature)
         // On this Mac: no adapter and no socket. The session keeps the take's
         // audio itself, so it never resolves `.degraded`.
+        if resolved.account == .thisMac, resolved.model == TinyASRSupport.modelID {
+            #if WHYTAP_OWNER_TINYASR && arch(arm64)
+            guard TinyASRSupport.supportsLanguage(language) else {
+                throw FeatureRouteError.invalidLanguageConfiguration(feature, .unsupportedTinyASRLanguage)
+            }
+            return OnDeviceTranscriptionSession(decoder: TinyASRDecoder.shared, language: language)
+            #else
+            throw FeatureRouteError.missingKey(feature)
+            #endif
+        }
         // WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md
         if resolved.account == .thisMac {
             return makeOnDeviceSession(language)

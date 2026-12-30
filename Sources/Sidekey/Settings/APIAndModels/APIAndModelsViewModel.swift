@@ -14,6 +14,13 @@ struct KeyChip: Equatable, Identifiable {
     var id: String { account.storageID }
 }
 
+extension FeatureRoute {
+    /// A server might publish the same model ID. Only the bundled decoder
+    /// has the local name and the per-Drop selection rules.
+    var isDropOnlyLocalModel: Bool { account == .thisMac && model == TinyASRSupport.modelID }
+    var modelDisplayName: String { isDropOnlyLocalModel ? "TinyASR" : model }
+}
+
 /// One feature's row in the Models block.
 struct FeatureRow: Equatable, Identifiable {
     let feature: AIFeature
@@ -22,7 +29,7 @@ struct FeatureRow: Equatable, Identifiable {
     let status: ModelRowStatus
     /// A probe of a newly picked model is running.
     let isChecking: Bool
-    /// Why the last pick did not stick, or a Deepgram input-language warning.
+    /// Why the last pick did not stick, or an input-language warning.
     let message: String?
     /// The provider choice of an OpenRouter route; `nil` for other accounts.
     var provider: ProviderChoice? = nil
@@ -250,6 +257,7 @@ final class APIAndModelsViewModel: ObservableObject {
     private let inputLanguage: @MainActor () -> String?
     private let resolver: ModelStatusResolver
     private let onDevice: OnDeviceSpeechReadiness
+    private let tinyASRReady: @Sendable () -> Bool
 
     private var checking: Set<AIFeature> = []
     private var messages: [AIFeature: String] = [:]
@@ -279,10 +287,12 @@ final class APIAndModelsViewModel: ObservableObject {
         now: @escaping () -> Date = Date.init,
         inputLanguage: (@MainActor () -> String?)? = nil,
         onDevice: OnDeviceSpeechReadiness = .live,
+        tinyASRReady: @escaping @Sendable () -> Bool = { TinyASRSupport.isAvailable },
         agentSettings: AgentSettingsStore? = nil,
         harness: HarnessSettingsModel? = nil,
         subtitleEngine: SubtitleAudioTranslate.Choice = SubtitleAudioTranslate.Choice()
     ) {
+        self.tinyASRReady = tinyASRReady
         self.onDevice = onDevice
         self.subtitleEngine = subtitleEngine
         self.agentSettings = agentSettings ?? .shared
@@ -304,7 +314,7 @@ final class APIAndModelsViewModel: ObservableObject {
         self.inputLanguage = inputLanguage ?? { PrivacyPreferences.shared.selectedLanguage?.code }
         self.resolver = ModelStatusResolver(
             routing: routing, keys: keys, catalogs: catalogs, checks: checks, keyStatuses: keyStatuses,
-            onDevice: onDevice
+            onDevice: onDevice, tinyASRReady: tinyASRReady
         )
         recompute()
 
@@ -723,6 +733,14 @@ final class APIAndModelsViewModel: ObservableObject {
             // A download can finish while another provider's offer is open;
             // that offer is the user's current question and is left alone.
             if proposal == nil { proposeSetup(for: .thisMac) }
+        } else if featuresUsing(.thisMac).contains(where: { routing.route(for: $0)?.isDropOnlyLocalModel == true }) {
+            // The download card removes Parakeet only. Never clear a
+            // different decoder's selection, even if its files are offline.
+            for feature in featuresUsing(.thisMac) where routing.route(for: feature)?.isDropOnlyLocalModel != true {
+                routing.setRoute(nil, for: feature)
+                messages[feature] = nil
+            }
+            if proposal?.items.contains(where: { $0.account == .thisMac }) == true { proposal = nil }
         } else {
             remove(.thisMac)
         }
@@ -833,7 +851,7 @@ final class APIAndModelsViewModel: ObservableObject {
     }
 
     func sharedSections(_ kind: SharedModelKind) -> [PickerSection] {
-        resolver.sections(for: kind.pickerFeature)
+        resolver.sections(for: kind.pickerFeature, includeDropOnly: false)
     }
 
     /// Puts one model on every feature of `kind` it can serve: the same model,
@@ -850,7 +868,8 @@ final class APIAndModelsViewModel: ObservableObject {
     @discardableResult
     func selectShared(model: String, account: ProviderAccount, kind: SharedModelKind, replaceCustom: Bool,
                       stillWanted: @MainActor () -> Bool = { true }) async -> Bool {
-        guard !sharedChecking.contains(kind) else { return false }
+        guard !sharedChecking.contains(kind),
+              !FeatureRoute(account: account, model: model).isDropOnlyLocalModel else { return false }
         let planner = makePlanner()
         let before = planner.row(kind: kind, title: title(of:))
         let choice = FeatureRoute(account: account, model: model)
@@ -1096,7 +1115,8 @@ final class APIAndModelsViewModel: ObservableObject {
         }
         let resolved: ResolvedRoute
         do {
-            resolved = try FeatureRouteResolver(routing: routing, keys: keys, onDevice: onDevice).resolve(route, for: feature)
+            resolved = try FeatureRouteResolver(routing: routing, keys: keys, onDevice: onDevice,
+                                                tinyASRReady: tinyASRReady).resolve(route, for: feature)
         } catch {
             setMessage("Couldn't check: \(Self.reason(for: error))", on: shown)
             return false
@@ -1248,7 +1268,7 @@ final class APIAndModelsViewModel: ObservableObject {
 
     private func row(for feature: AIFeature) -> FeatureRow {
         let route = routing.route(for: feature)
-        let label = route.map { "\(title(of: $0.account)) · \($0.model)" } ?? "Choose a model"
+        let label = route.map { "\(title(of: $0.account)) · \($0.modelDisplayName)" } ?? "Choose a model"
         return FeatureRow(
             feature: feature,
             selectionLabel: label,
@@ -1256,7 +1276,7 @@ final class APIAndModelsViewModel: ObservableObject {
             isChecking: checking.contains(feature),
             message: messages[feature] ?? route.flatMap(languageWarning(for:)),
             provider: route.flatMap(providerChoice(for:)),
-            modelSummary: route?.model ?? "Choose a model"
+            modelSummary: route?.modelDisplayName ?? "Choose a model"
         )
     }
 
@@ -1273,8 +1293,10 @@ final class APIAndModelsViewModel: ObservableObject {
         return ProviderChoice(model: route.model, pinned: pinned, label: label)
     }
 
-    /// PR #35: a Deepgram model that cannot take the current input language.
     private func languageWarning(for route: FeatureRoute) -> String? {
+        if route.isDropOnlyLocalModel, !TinyASRSupport.supportsLanguage(inputLanguage()) {
+            return SpeechLanguageConfigurationError.unsupportedTinyASRLanguage.localizedDescription
+        }
         switch route.account {
         case .deepgram:
             return DeepgramLanguagePolicy.configurationError(model: route.model, language: inputLanguage())?
@@ -1352,7 +1374,7 @@ final class APIAndModelsViewModel: ObservableObject {
             case .unreadable: return nil
             }
         case .thisMac:
-            return onDevice.isReady() ? Access(apiKey: nil, server: nil) : nil
+            return onDevice.isReady() || tinyASRReady() ? Access(apiKey: nil, server: nil) : nil
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic:
             guard case .key(let key) = lookup(account) else { return nil }
             return Access(apiKey: key, server: nil)

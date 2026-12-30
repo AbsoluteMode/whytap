@@ -35,9 +35,9 @@ final class OnDeviceSpeechWarmup {
         self.prepare = prepare
     }
 
-    /// Whether any feature runs on this Mac.
+    /// Only Parakeet routes need the Core ML warm-up.
     nonisolated static func usesThisMac(_ state: AIRoutingState) -> Bool {
-        state.routes.values.contains { $0.account == .thisMac }
+        state.routes.values.contains { $0.account == .thisMac && $0.model != TinyASRSupport.modelID }
     }
 
     func start() {

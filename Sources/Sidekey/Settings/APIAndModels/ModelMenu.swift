@@ -158,6 +158,7 @@ enum ModelPickerSearch {
         var keyProblem: String? = nil
         let option: PickerOption
         var id: ID { ID(account: account, model: option.model) }
+        var displayName: String { FeatureRoute(account: account, model: option.model).modelDisplayName }
         var isEnabled: Bool {
             if case .notSupported = option.state { return false }
             return true

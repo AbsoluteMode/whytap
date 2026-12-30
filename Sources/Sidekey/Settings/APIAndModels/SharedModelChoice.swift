@@ -142,6 +142,7 @@ struct SharedModelPlanner {
 
     /// The recorded-audio model that goes with a live speech pick.
     static func recordedCounterpart(of choice: FeatureRoute) -> String? {
+        guard !choice.isDropOnlyLocalModel else { return nil }
         switch choice.account.kind {
         case .elevenLabs: return ModelRegistry.elevenLabsRecordedModel(for: choice.model)
         case .soniox, .deepgram, .onDevice:
@@ -170,7 +171,7 @@ struct SharedModelPlanner {
         var candidates: [FeatureRoute] = []
         let leaders = [kind.pickerFeature] + features.filter { $0 != kind.pickerFeature && $0.mode != .recorded }
         for feature in leaders {
-            guard let current = route(feature) else { continue }
+            guard let current = route(feature), !current.isDropOnlyLocalModel else { continue }
             let base = FeatureRoute(account: current.account, model: current.model)
             if !candidates.contains(base) { candidates.append(base) }
         }

@@ -12,9 +12,9 @@ enum FeatureRouteError: Error, Equatable {
     case missingBaseURL(AIFeature)
     /// The route's server has a base URL no connection can be built from.
     case invalidBaseURL(AIFeature)
-    /// The Deepgram model cannot take the input language. The resolver does not
+    /// The selected speech model cannot take the input language. The resolver does not
     /// know the language, so this comes from the session factory that does.
-    case invalidLanguageConfiguration(AIFeature, DeepgramLanguageConfigurationError)
+    case invalidLanguageConfiguration(AIFeature, SpeechLanguageConfigurationError)
 
     var feature: AIFeature {
         switch self {
@@ -50,6 +50,7 @@ struct FeatureRouteResolver {
     private let injectedRouting: AIRoutingStore?
     private let keys: ProviderKeyStore
     private let onDevice: OnDeviceSpeechReadiness
+    private let tinyASRReady: @Sendable () -> Bool
 
     private var routing: AIRoutingStore { injectedRouting ?? .shared }
 
@@ -59,11 +60,13 @@ struct FeatureRouteResolver {
     /// arguments outside the actor, where a main-actor init cannot be called.
     nonisolated init(
         routing: AIRoutingStore? = nil, keys: ProviderKeyStore = ProviderKeyStore(),
-        onDevice: OnDeviceSpeechReadiness = .live
+        onDevice: OnDeviceSpeechReadiness = .live,
+        tinyASRReady: @escaping @Sendable () -> Bool = { TinyASRSupport.isAvailable }
     ) {
         self.injectedRouting = routing
         self.keys = keys
         self.onDevice = onDevice
+        self.tinyASRReady = tinyASRReady
     }
 
     /// The stored route, for a caller that has to look at it before the key is
@@ -104,6 +107,11 @@ struct FeatureRouteResolver {
             return ResolvedRoute(feature: feature, account: route.account, model: model, apiKey: apiKey, server: server)
 
         case .thisMac:
+            if model == TinyASRSupport.modelID {
+                guard TinyASRSupport.supports(feature) else { throw FeatureRouteError.notSet(feature) }
+                guard tinyASRReady() else { throw FeatureRouteError.missingKey(feature) }
+                return ResolvedRoute(feature: feature, account: .thisMac, model: model, apiKey: nil, server: nil)
+            }
             // The downloaded model is this account's credential. Without it
             // the route cannot run, and nothing is sent to a provider instead.
             guard feature.modelUse(on: .onDevice) != nil, OnDeviceSpeechModel(rawValue: model) != nil else {

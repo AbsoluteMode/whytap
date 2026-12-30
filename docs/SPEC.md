@@ -723,6 +723,13 @@ OpenAI переносится на OpenAI (`gpt-live-transcribe`), не на Son
 Drop — realtime streaming, не batch; заметки встреч с Soniox идут через file
 API (`stt-async-v6`).
 
+**TinyASR в локальной сборке владельца.** В индивидуальных настройках
+Drop Fast и Drop Smart можно выбрать On this Mac → TinyASR. Модель
+распознаёт русский, английский и украинский, включая автоопределение
+между ними. Повторное распознавание тоже выполняется на Маке.
+Smart и Edit сохраняют выбранные настройки обработки текста.
+[Условия сборки и проверки](decisions/2026-12-30-tinyasr-drop.md).
+
 **Input language** — отдельный от Smart Output language выбор. Явный язык
 передаётся STT-провайдеру: Soniox получает мягкие hints с добавлением английского,
 Deepgram — `language`, ElevenLabs — `language_code`, self-hosted — поле

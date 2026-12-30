@@ -653,6 +653,26 @@ require_notarized_assessment() {
 
 mkdir -p "${PROJECT_DIR}/build"
 
+# Offline TinyASR is opt-in for the owner's composed arm64 app only.
+# Keep both the FFI headers and the statically linked runtime pinned. Never
+# load executable code from the user's model directory at runtime.
+# WHY: docs/decisions/2026-12-30-tinyasr-drop.md
+TINYASR_FLAGS=()
+if [ "${LOCAL_INSTALL}" = "1" ] && [ "${FLAVOR}" = "prod" ] && [ -n "${EXODIA_BUILD_COMPOSITION:-}" ]; then
+    TINYASR_NATIVE="${HOME}/.whytap-owner-local/tinyasr-native"
+    if [ -d "${TINYASR_NATIVE}" ]; then
+        (cd "${TINYASR_NATIVE}" && /usr/bin/shasum -a 256 -c - <<'TINYASR_SHA'
+27ba79ad79eaf314d2b554230cf52ef56f329d6b3afab3b486045b780d2959d9  libtinyasr.a
+56637eb7785bbe79e38f97dc445ff47773f4f24ae1aa18bf379d1aec177962d5  tinyasr.h
+ec9f63396528f6cdd334b81620dc48c1bb9c0f6d0d1329cf3667b066a64d719b  tinylid.h
+ba5c92a0c18c17409f8313e7142d3b8dc2d8d62428b2c9ef504b00146f5aa09f  module.modulemap
+TINYASR_SHA
+        ) || { echo "ERROR: unverified local TinyASR build inputs" >&2; exit 1; }
+        TINYASR_FLAGS=(-Xswiftc -DWHYTAP_OWNER_TINYASR -Xswiftc -I -Xswiftc "${TINYASR_NATIVE}"
+                       -Xlinker "${TINYASR_NATIVE}/libtinyasr.a")
+    fi
+fi
+
 echo "▶ Building release binary (${FLAVOR}, universal x86_64+arm64)..."
 cd "${PROJECT_DIR}"
 # Universal build: build each architecture with SwiftPM's native build system,
@@ -662,7 +682,7 @@ cd "${PROJECT_DIR}"
 # --product Sidekey: build only the consumer line — the B2B executable
 # has its own build path and must never ride along into a user release.
 # shellcheck disable=SC2086 # SWIFT_FLAGS expands to multi-token "-Xswiftc -DBETA" intentionally.
-swift build --build-system native -c release --arch arm64 --product Sidekey ${SWIFT_FLAGS}
+swift build --build-system native -c release --arch arm64 --product Sidekey ${SWIFT_FLAGS} ${TINYASR_FLAGS[@]+"${TINYASR_FLAGS[@]}"}
 if [ "${LOCAL_INSTALL}" != "1" ]; then
 # shellcheck disable=SC2086 # SWIFT_FLAGS expands to multi-token "-Xswiftc -DBETA" intentionally.
 swift build --build-system native -c release --arch x86_64 --product Sidekey ${SWIFT_FLAGS}

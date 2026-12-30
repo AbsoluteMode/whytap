@@ -139,7 +139,7 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
         case .notifications:
             return "bell.badge"
         case .integrations:
-            return "puzzlepiece.extension"
+            return "link"
         case .backup:
             return "externaldrive.badge.timemachine"
         case .other:

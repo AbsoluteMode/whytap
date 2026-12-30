@@ -12,12 +12,17 @@ struct ModelMenu: View {
     let onAddKey: () -> Void
     var onSelected: (@MainActor () async -> Void)? = nil
     var width: CGFloat? = nil
-    @State private var isPresented = false
+    @State private var picker = FeatureModelPopover()
     @FocusState private var focused: Bool
 
     var body: some View {
         Button {
-            isPresented.toggle()
+            let focus = $focused
+            picker.toggle {
+                FeatureModelPicker(viewModel: viewModel, feature: feature, onAddKey: onAddKey,
+                                   onSelected: onSelected, restoreFocus: { focus.wrappedValue = true },
+                                   dismiss: { [weak picker] action in picker?.dismiss(then: action) })
+            }
         } label: {
             MacPopupLabel(title: label, minWidth: width ?? 90, maxWidth: width ?? 300)
         }
@@ -26,30 +31,41 @@ struct ModelMenu: View {
         .help(label)
         .accessibilityLabel("Model for \(feature.title)")
         .accessibilityValue(label)
-        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+        .background(FeatureModelPopover.Anchor(picker: picker).allowsHitTesting(false))
+    }
+}
+
+/// Observe the catalog in the popover's own hosting controller so refreshes
+/// update the existing search field and results while the picker is open.
+@MainActor
+private struct FeatureModelPicker: View {
+    @ObservedObject var viewModel: APIAndModelsViewModel
+    let feature: AIFeature
+    let onAddKey: () -> Void
+    let onSelected: (@MainActor () async -> Void)?
+    let restoreFocus: () -> Void
+    let dismiss: (@escaping () -> Void) -> Void
+
+    var body: some View {
+        viewModel.withKeyLookupPass {
             ModelPicker(
                 sections: viewModel.sections(for: feature),
                 missingProviderHint: viewModel.missingProviderHint(for: feature),
                 onSelect: { account, model in
-                    close()
-                    Task {
-                        if await viewModel.select(model: model, account: account, for: feature) {
-                            await onSelected?()
+                    dismiss {
+                        restoreFocus()
+                        Task {
+                            if await viewModel.select(model: model, account: account, for: feature) {
+                                await onSelected?()
+                            }
                         }
                     }
                 },
                 onRefresh: { await viewModel.refreshModels() },
-                onAddKey: { close(); onAddKey() },
-                onClose: close
+                onAddKey: { dismiss(onAddKey) },
+                onClose: { dismiss(restoreFocus) }
             )
         }
-        .onChange(of: isPresented) { _, shown in
-            if !shown { focused = true }
-        }
-    }
-
-    private func close() {
-        isPresented = false
     }
 }
 

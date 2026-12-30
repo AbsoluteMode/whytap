@@ -165,6 +165,13 @@ Modifier glyphs and their VoiceOver pronunciations live on
   descriptions never name a remappable key in plain text (it would go stale
   after a rebind); they point to Hotkeys instead.
 
+## During onboarding
+
+Return advances through Meeting Notes and Whytap Agent. Those pages leave
+the recording and agent shortcuts with their usual handlers. In the To Do
+field, Return submits the task. Drop still uses the configured dictation
+shortcut in its practice field.
+
 ## Agent input
 
 Use the voice shortcut to talk to Whytap Agent. In Hold mode, press

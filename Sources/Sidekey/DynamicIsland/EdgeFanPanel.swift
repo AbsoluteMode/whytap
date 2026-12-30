@@ -1149,8 +1149,8 @@ private struct EdgeFanControl: View {
         .accessibilityHint(closesSearch ? "Escape"
             : shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
         .overlay {
-            if showLight && status.recording {
-                EdgeMeetingMeter(meeting: meeting, paused: status.recordingPaused, side: side)
+            if showLight && status.recording && status.recordingPaused {
+                EdgeMeetingPauseMark(side: side)
                     .transition(.opacity)
             }
         }

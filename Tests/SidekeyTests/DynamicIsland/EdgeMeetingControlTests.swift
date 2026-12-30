@@ -12,16 +12,25 @@ final class EdgeMeetingControlTests: XCTestCase {
     }
 
     func testStopRequiresOneCompleteClickAndNeverTogglesOrTakesFocus() throws {
+        try checkStop(from: .left, movingTo: .right)
+        try checkStop(from: .right, movingTo: .left)
+        // The horizontal edges share the same button rectangle.
+        try checkStop(from: .top, movingTo: .bottom)
+        try checkStop(from: .bottom, movingTo: .top)
+    }
+
+    private func checkStop(from side: IslandPosition, movingTo next: IslandPosition) throws {
         let controller = MeetingPillController(buffer: Buffer())
         let meeting = UUID()
         var stops = 0
-        let panel = EdgeMeetingControlPanel(protected: true) {
+        let panel = EdgeMeetingControlPanel(protected: true, meter: AppState.shared.meetingMeter) {
             stops += 1
             controller.stopRecording()
         }
         let target = CGRect(origin: CGPoint(x: -20000, y: -20000), size: EdgeRecordingReadout.size)
-        let button = CGPoint(x: EdgeRecordingReadout.button.midX, y: EdgeRecordingReadout.button.midY)
-        let time = CGPoint(x: 58, y: 16)
+        let rect = EdgeRecordingReadout.button(for: side)
+        let button = CGPoint(x: rect.midX, y: rect.midY)
+        let time = CGPoint(x: target.width - rect.midX, y: rect.midY)
 
         func mouse(_ type: NSEvent.EventType, _ location: CGPoint) throws {
             let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
@@ -31,16 +40,19 @@ final class EdgeMeetingControlTests: XCTestCase {
         }
         defer { panel.dismiss(); panel.close(); controller.hide() }
         controller.show(.recording(meetingId: meeting, audioLevel: 0.6, duration: 51))
-        panel.present(elapsed: "00:51", paused: false, at: target)
+        panel.present(elapsed: "00:51", paused: false, at: target, from: side)
         XCTAssertEqual(panel.frame, target)
+        XCTAssertEqual(panel.state.side, side)
         XCTAssertFalse(panel.canBecomeKey || panel.canBecomeMain || panel.isKeyWindow)
         XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
         XCTAssertFalse(panel.ignoresMouseEvents)
         XCTAssertEqual(panel.sharingType, .none)
         // The guard moves the panel and disables real clicks. Send only local test events.
         XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(panel))
-        for point in [time, .zero, CGPoint(x: 34, y: 16), CGPoint(x: 19, y: 30)] {
+        for point in [time, .zero, CGPoint(x: rect.minX - 1, y: rect.midY),
+                      CGPoint(x: rect.maxX + 1, y: rect.midY), CGPoint(x: rect.midX, y: rect.maxY + 1)] {
             try mouse(.leftMouseDown, point)
+            XCTAssertFalse(panel.state.pressed)
             try mouse(.leftMouseUp, point)
             try mouse(.leftMouseDown, point)
             try mouse(.leftMouseUp, button)
@@ -50,18 +62,32 @@ final class EdgeMeetingControlTests: XCTestCase {
         try mouse(.leftMouseDragged, time)
         XCTAssertFalse(panel.state.pressed)
         try mouse(.leftMouseUp, time)
+
+        // A release over the new Stop button must not complete a press on the old edge.
+        let stationary = panel.frame
         try mouse(.leftMouseDown, button)
-        panel.present(elapsed: "00:52", paused: false, at: target.offsetBy(dx: 10, dy: 20))
+        XCTAssertTrue(panel.state.pressed)
+        panel.present(elapsed: "00:51", paused: false, at: stationary, from: next)
+        XCTAssertEqual(panel.frame, stationary)
+        XCTAssertEqual(panel.state.side, next)
+        XCTAssertFalse(panel.state.pressed)
+        let moved = EdgeRecordingReadout.button(for: next)
+        try mouse(.leftMouseUp, CGPoint(x: moved.midX, y: moved.midY))
+        XCTAssertEqual(stops, 0)
+
+        panel.present(elapsed: "00:51", paused: false, at: stationary, from: side)
+        try mouse(.leftMouseDown, button)
+        panel.present(elapsed: "00:52", paused: false, at: target.offsetBy(dx: 10, dy: 20), from: side)
         try mouse(.leftMouseUp, button)
         XCTAssertEqual(stops, 0)
         controller.pause()
-        panel.present(elapsed: "00:52", paused: true, at: target)
+        panel.present(elapsed: "00:52", paused: true, at: target, from: side)
         XCTAssertTrue(panel.state.paused)
         controller.resume()
-        panel.present(elapsed: "00:53", paused: false, at: target)
+        panel.present(elapsed: "00:53", paused: false, at: target, from: side)
         XCTAssertFalse(panel.state.paused)
         try mouse(.leftMouseDown, button)
-        panel.present(elapsed: "00:54", paused: false, at: target)
+        panel.present(elapsed: "00:54", paused: false, at: target, from: side)
         XCTAssertEqual(panel.state.elapsed, "00:54")
         XCTAssertTrue(panel.state.pressed)
         try mouse(.leftMouseUp, button)
@@ -75,7 +101,7 @@ final class EdgeMeetingControlTests: XCTestCase {
         panel.dismiss()
         XCTAssertFalse(panel.isVisible)
         controller.show(.paused(meetingId: UUID(), audioLevel: 0, duration: 61))
-        panel.present(elapsed: "01:01", paused: true, at: target)
+        panel.present(elapsed: "01:01", paused: true, at: target, from: side)
         XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(panel))
         panel.state.stop() // The button's accessibility action uses the same guard.
         XCTAssertEqual(controller.state, .hidden)
@@ -106,7 +132,7 @@ final class EdgeMeetingControlTests: XCTestCase {
                                                  expandedBounds: expanded ? panel.menuBounds : nil)
                     let result = EdgeReadoutPlacement(EdgeFeedback(elapsed: "00:51"), layout: layout, area: area)
                     let control = try XCTUnwrap(result.meeting)
-                    let button = CGPoint(x: control.minX + EdgeRecordingReadout.button.midX, y: control.midY)
+                    let button = CGPoint(x: control.minX + EdgeRecordingReadout.button(for: side).midX, y: control.midY)
                     let search = panel.convertToScreen(panel.currentLayout.rect(.search, open: true))
                     let start = expanded ? CGPoint(x: search.midX, y: search.midY)
                                          : CGPoint(x: area.midX, y: button.y)
@@ -165,26 +191,31 @@ final class EdgeMeetingControlTests: XCTestCase {
         }
     }
 
-    func testVerticalMeterUsesBothEndsAndPreservesTheCentreAndOtherEdges() throws {
-        let middle = (0..<8).map { EdgeMeetingMeter.barCenter($0, count: 8, vertical: false) }
-        let vertical = (0..<10).map { EdgeMeetingMeter.barCenter($0, count: 10, vertical: true) }
-        XCTAssertEqual(Array(vertical[1...8]), middle)
-        XCTAssertEqual(vertical.first, -EdgeFanLayout.lightLength / 2 + 1)
-        XCTAssertEqual(vertical.last, EdgeFanLayout.lightLength / 2 - 1)
-        XCTAssertEqual(vertical, vertical.reversed().map { -$0 })
-
-        let state = AppState()
-        for _ in 0..<10 { state.updateMeetingRecordingState(audioLevel: 1, duration: 51, paused: false) }
-        for side in [IslandPosition.left, .right] {
-            let view = EdgeMeetingMeter(meeting: state, paused: false, side: side).background(.black)
-            let image = try FeaturesFixture.render(view, size: CGSize(width: 30, height: 30), dark: true, settle: 0.06)
-            let x = image.pixelsWide * (side == .right ? 11 : 19) / 30
-            for y in [0, image.pixelsHigh - 1] {
-                let signal = try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                let outside = try XCTUnwrap(image.colorAt(x: image.pixelsWide - x, y: y)?.usingColorSpace(.sRGB))
-                XCTAssertGreaterThan(signal.redComponent, 0.85)
-                XCTAssertLessThan(outside.redComponent, 0.1)
+    func testStopSymbolIsCenteredInItsHitTargetOnEveryEdge() throws {
+        let state = EdgeMeetingControlState()
+        state.enabled = true
+        state.elapsed = "12:48"
+        let meter = MeetingRecordingMeter()
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            state.side = side
+            let button = EdgeRecordingReadout.button(for: side)
+            XCTAssertEqual(button, CGRect(x: side == .left ? 3 : 59, y: 3, width: 28, height: 26))
+            let size = EdgeRecordingReadout.size
+            let view = EdgeRecordingReadout(state: state, meter: meter)
+            let image = try FeaturesFixture.render(view, size: size, dark: true, settle: 0.06)
+            let scale = CGFloat(image.pixelsWide) / size.width
+            // With no audio, only the Stop glyph should be red.
+            var symbol = CGRect.null
+            for y in 0..<image.pixelsHigh {
+                for x in 0..<image.pixelsWide {
+                    guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                          c.redComponent > 0.8, c.greenComponent < 0.6, c.blueComponent < 0.6 else { continue }
+                    symbol = symbol.union(CGRect(x: x, y: y, width: 1, height: 1))
+                }
             }
+            XCTAssertFalse(symbol.isNull, side.rawValue)
+            XCTAssertEqual(symbol.midX / scale, button.midX, accuracy: 1, side.rawValue)
+            XCTAssertEqual(size.height - symbol.midY / scale, button.midY, accuracy: 1, side.rawValue)
         }
     }
 }

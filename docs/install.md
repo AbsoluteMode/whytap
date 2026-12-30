@@ -123,14 +123,28 @@ changing this GitHub repository does not migrate those feeds.
 
 ## First launch
 
-The first launch on a Mac shows the island and opens setup. Whytap skips
-steps you have already completed. You can set up permissions and keys later
-in Settings.
+The tour shows four things you can do on your Mac. Use **Continue** to
+move on or go back with the arrow. The examples need no keys or permissions.
+Open `whytap://show/onboarding` to revisit the tour.
+
+1. **Type with your voice.** Watch Drop type a sample. If you already use
+   Drop, try your own shortcut in the field. **Set up Drop** connects it.
+2. **Meeting Notes.** Whytap detects meetings and offers to record.
+   Choose **Take notes** to start. When you leave, recording stops
+   automatically. A language model (LLM) turns the transcript into notes
+   with decisions and next steps. You can also keep just the transcript.
+3. **Whytap Agent.** Connect an LLM that can use tools. With access to Jira
+   and Git, the agent can answer project questions during a call, such as
+   “Did we merge the fix for APP-142?” You choose which tools it can access.
+4. **Your tools live in Edge.** Hover over the indicated light. To save a
+   task in your own To Do list, enter a title and click **Add**. **Overview**
+   opens [whytap.ai](https://whytap.ai/). Click **Finish** to close the tour.
+
+### Optional Drop setup
 
 1. **Language and speech.** Choose the language you speak or use automatic
    detection. On Apple Silicon, choosing **On this Mac** starts the download
-   of Parakeet Ultra (about 630 MB) for offline speech recognition. You can
-   also skip this step and click **Download** in Settings later.
+   of Parakeet Ultra (about 630 MB) for offline speech recognition.
    Ultra supports 25 European
    languages (Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian,
    Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian,
@@ -139,15 +153,10 @@ in Settings.
    ElevenLabs, OpenAI or your own server. Choose a provider or server on
    Intel or for a language outside the local model's list. Whytap stores
    provider keys in macOS Keychain.
-2. **Language model.** You can set up a model for Drop Smart cleanup,
-   Meeting Notes and Translate, or skip this step.
-3. **Permissions.** Allow Keyboard control and Microphone for Drop. Reopen
-   Whytap if macOS asks you to after changing a permission. Screen Recording
-   is optional. Meeting recording also asks for System Audio Recording.
-4. **Try Drop and finish.** Focus the sample field, hold **Space**, speak,
-   then release. The Tools step shows the tools available when you hover
-   over the island. The last step offers help at whytap.ai and a **Finish**
-   button.
+2. **Permissions.** Allow Keyboard control and Microphone for Drop. Reopen
+   Whytap if macOS asks you to after changing a permission.
+3. **Try Drop.** Back in the tour, hold **Space** in the field, speak and
+   release. Use your own shortcut if you changed it.
 
 Later you can change everything in **Settings → Keys & models** (keys, the On
 this Mac model, a model per feature) and **Settings → Permissions**. A feature

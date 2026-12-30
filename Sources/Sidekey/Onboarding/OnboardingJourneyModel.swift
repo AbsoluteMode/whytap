@@ -202,6 +202,21 @@ final class OnboardingJourneyModel: ObservableObject {
     }
     /// Where the shown step is kept for a relaunch; nil in tests and the preview.
     private let resumeDefaults: UserDefaults?
+    let taskActions: OnboardingTaskActions?
+    @Published private(set) var route: OnboardingTaskRoute? {
+        didSet {
+            guard let resumeDefaults, let route, let data = try? JSONEncoder().encode(route) else { return }
+            resumeDefaults.set(data, forKey: OnboardingLaunch.taskKey)
+        }
+    }
+    @Published private(set) var taskError: String?
+    /// Per-window only. Never copy practice content to defaults or the clipboard.
+    @Published private(set) var savedTask: String?
+    @Published private(set) var wasNewTask = false
+    @Published var taskDraft = ""
+    @Published private(set) var tourSpeechReady = false
+    var handlesDropSetup: Bool { route == nil || route?.goal == .dictate || step == .tryDrop }
+    var canDictate: Bool { !dropAccessMissing && (route == nil || tourSpeechReady) }
     @Published private(set) var progress: OnboardingProgress
     /// What each step's action did in this onboarding. On a key step it is
     /// the latest attempt; the route that holds is in `accepted`.
@@ -233,7 +248,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// Which way the last step change went, for the step transition.
     @Published private(set) var direction: OnboardingNavDirection = .forward
 
-    let start: OnboardingStart
+    private(set) var start: OnboardingStart
     let models: APIAndModelsViewModel
     let permissions: PermissionsSettingsViewModel
     let onDevice: OnDeviceSpeechModelController
@@ -304,7 +319,6 @@ final class OnboardingJourneyModel: ObservableObject {
     private var subscriptions: Set<AnyCancellable> = []
 
     var onFinish: () -> Void = {}
-    var openSettings: (SettingsWindowTab, AIFeature?) -> Void = { _, _ in }
 
     /// The speech providers of the speech key step (Drop runs on these), in
     /// their tab order. OpenAI joins them once the app can run its speech
@@ -335,6 +349,7 @@ final class OnboardingJourneyModel: ObservableObject {
         isPreview: Bool = false,
         offersOpenAISpeech: Bool? = nil,
         resumeDefaults: UserDefaults? = nil,
+        taskActions: OnboardingTaskActions? = nil,
         systemAudioProbe: (() async -> Void)? = nil,
         asksSystemAudio: Bool = PermissionsHelper.screenPaneNamesSystemAudio,
         tryQuiet: TimeInterval = OnboardingJourneyModel.tryQuiet
@@ -344,6 +359,9 @@ final class OnboardingJourneyModel: ObservableObject {
         self.asksSystemAudio = asksSystemAudio
         _systemAudioAsked = Published(initialValue: resumeDefaults?.bool(forKey: Self.systemAudioAskedKey) ?? false)
         self.resumeDefaults = resumeDefaults
+        self.taskActions = taskActions
+        let saved = resumeDefaults?.string(forKey: OnboardingLaunch.stepKey)
+        route = taskActions == nil ? nil : OnboardingLaunch.taskRoute(in: resumeDefaults, savedStep: saved)
         let openAI = offersOpenAISpeech ?? Self.offersOpenAISpeech
         speechProviders = OnboardingDropSpeech.keyProviders + (openAI ? [.openAI] : [])
         let models = models ?? APIAndModelsViewModel()
@@ -375,13 +393,14 @@ final class OnboardingJourneyModel: ObservableObject {
         var start = OnboardingStart()
         start.speechReady = dropSpeech.isReady
         start.llmReady = llm.map { $0.choice != nil || $0.isMixed } ?? false
-        start.languageChosen = preferences.selectedLanguage != nil
+        start.languageChosen = preferences.selectedLanguage != nil ||
+            (taskActions != nil && start.speechReady && saved != OnboardingStep.language.rawValue)
         start.keyboardGranted = permissions.keyboardUsable
         start.microphoneGranted = snapshot.microphoneGranted
         start.onDeviceSupported = supportsOnDevice
         self.start = start
+        tourSpeechReady = start.speechReady
         var progress = OnboardingProgress()
-        let saved = resumeDefaults?.string(forKey: OnboardingLaunch.stepKey)
         if saved == OnboardingStep.speechKey.rawValue { progress.source = .yourKey }
         progress.needsInputMonitoring = !permissions.settingsOnly && permissions.dropHotkeyStatus == .inputMonitoringRequired
         let pending = PendingOnboardingSpeech.resume(in: resumeDefaults, models: models, supported: supportsOnDevice)
@@ -409,7 +428,11 @@ final class OnboardingJourneyModel: ObservableObject {
 
     // MARK: - The way
 
-    var steps: [OnboardingStep] { OnboardingJourney.steps(start: start, progress: progress) }
+    var steps: [OnboardingStep] {
+        let dictation = OnboardingJourney.steps(start: start, progress: progress)
+        guard let route else { return dictation }
+        return route.steps(dictation: dictation)
+    }
     var fraction: Double { OnboardingJourney.fraction(at: step, in: steps) }
     var canGoBack: Bool { OnboardingJourney.previous(before: step, in: steps) != nil }
     /// The step's state for the way: a key step whose route holds is done,
@@ -463,6 +486,15 @@ final class OnboardingJourneyModel: ObservableObject {
 
     /// The progress bar: every step, with skipped and unnecessary ones hollow.
     var segments: [OnboardingSegment] {
+        if let route {
+            let pages = OnboardingTaskRoute.pages
+            let current = route.goal?.page ?? step
+            let index = pages.firstIndex(of: current) ?? 0
+            return pages.enumerated().map { offset, page in
+                OnboardingSegment(step: page, state: page == current ? .current :
+                                  offset < index ? .completed : .upcoming)
+            }
+        }
         let done = Set(OnboardingStep.allCases.filter { outcome($0).isDone })
         let passed = leftSteps.contains(step) && (done.contains(step) || step.isInformational)
         return OnboardingJourney.segments(start: start, progress: progress, current: step, done: done,
@@ -482,19 +514,33 @@ final class OnboardingJourneyModel: ObservableObject {
             _ = begin(kind)
             if case .working = latest(step) { outcomes[step] = .idle }
         }
+        if route?.goal != nil { return deferSetup() }
         next()
     }
 
     /// Only an interrupted setup from an older build can open the text model step.
     func restore(savedStep saved: String?) {
         progress.wantsLanguageModel = saved == OnboardingStep.llmKey.rawValue && !start.llmReady
-        step = OnboardingLaunch.resumedStep(saved: saved, on: steps)
+        let restored: OnboardingStep
+        if let goal = route?.goal, let saved = saved.flatMap(OnboardingStep.init(rawValue:)),
+           !steps.contains(saved) {
+            // A grant can remove the saved step on relaunch. The first item
+            // is the return page, never a reason to skip the remaining setup.
+            restored = OnboardingJourney.next(after: saved, in: Array(steps.dropFirst())) ?? goal.page
+        } else {
+            restored = OnboardingLaunch.resumedStep(saved: saved, on: steps)
+        }
+        if restored == route?.goal?.page { route = OnboardingTaskRoute() }
+        step = restored
         arrive(at: step)
     }
 
     /// Next, Set up later, Skip, Return or the pill: go on now.
     func next() {
-        guard let next = OnboardingJourney.next(after: step, in: steps) else { return finish() }
+        guard let next = OnboardingJourney.next(after: step, in: steps) else {
+            if route?.goal != nil { return deferSetup() }
+            return finish()
+        }
         show(next, direction: .forward)
     }
 
@@ -506,6 +552,7 @@ final class OnboardingJourneyModel: ObservableObject {
             return closeServerForm(kind)
         }
         guard let previous = OnboardingJourney.previous(before: step, in: steps) else { return }
+        if previous == route?.goal?.page { return deferSetup() }
         show(previous, direction: .backward)
     }
 
@@ -526,6 +573,7 @@ final class OnboardingJourneyModel: ObservableObject {
     }
 
     private func show(_ next: OnboardingStep, direction: OnboardingNavDirection) {
+        taskError = nil
         dwell.cancel()
         restartTask?.cancel()
         restartTask = nil
@@ -1398,6 +1446,10 @@ final class OnboardingJourneyModel: ObservableObject {
     /// A Drop press during the onboarding found a permission missing: the
     /// onboarding shows the first missing one instead of a repair window.
     func showPermissions() {
+        if route != nil, step == .tryDrop {
+            beginSetup(.dictate)
+            return
+        }
         progress.permissionsMissing = true
         permissions.refresh(restartRecoveryPolling: false)
         show(permissions.keyboardUsable ? .microphone : .keyboard, direction: .forward)
@@ -1418,6 +1470,7 @@ final class OnboardingJourneyModel: ObservableObject {
 
     func returnToAccess() {
         guard step == .tryDrop else { return }
+        if route != nil { return beginSetup(.dictate) }
         permissions.refresh(restartRecoveryPolling: false)
         guard let missing = missingAccess else { return }
         if !steps.contains(missing) { progress.permissionsMissing = true }
@@ -1434,6 +1487,7 @@ final class OnboardingJourneyModel: ObservableObject {
     }
 
     func noteDictated() {
+        guard step == .tryDrop else { return }
         tryCheck?.cancel()
         tryDropSeconds = voice.startedAt.map { max(0.1, Date().timeIntervalSince($0)) }
         succeed(.tryDrop, "That's Drop")
@@ -1507,5 +1561,144 @@ final class OnboardingJourneyModel: ObservableObject {
             parts.append("LLM: \(llm.account.kind.displayName) \(llm.model)")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Four pages and optional setup
+
+extension OnboardingJourneyModel {
+    // A transcript can be ready while its optional summary model is missing.
+    // The agent uses its own tool-capable model, independently of the shared LLM.
+    var notesModelReady: Bool { meetingModelReady(.meetingNotes) }
+
+    enum ConversationSetup { case connectLLM, setUp, ready }
+
+    func conversationSetup(for step: OnboardingStep) -> ConversationSetup {
+        switch step {
+        case .meetingSample:
+            guard notesModelReady else { return .connectLLM }
+            return meetingsReady ? .ready : .setUp
+        case .callSample:
+            guard models.agentModel.connected else { return .connectLLM }
+            return agentReady ? .ready : .setUp
+        default:
+            return .ready
+        }
+    }
+
+    var meetingsReady: Bool {
+        taskActions?.meetingsEnabled() == true &&
+            meetingModelsReady(transcriptOnly: models.currentRoute(for: .meetingNotes) == nil)
+    }
+
+    var agentReady: Bool {
+        taskActions?.agentEnabled() == true && models.agentModel.connected
+    }
+
+    /// Readiness may change in Settings or when a local download finishes.
+    /// Only refresh on activation and changes, never on each animation frame.
+    func refreshPractice() {
+        guard route != nil, step == .tryDrop else { return }
+        permissions.refresh(restartRecoveryPolling: false)
+        let ready = dropSpeech.isReady
+        if tourSpeechReady != ready { tourSpeechReady = ready }
+    }
+
+    func beginSetup(_ goal: OnboardingGoal) {
+        guard step == goal.page, route?.goal == nil, let taskActions else { return }
+        var path = OnboardingTaskRoute(goal: goal)
+        switch goal {
+        case .dictate:
+            refreshPractice()
+            start.speechReady = tourSpeechReady
+            start.languageChosen = language != nil || tourSpeechReady || outcome(.language).isDone
+            start.keyboardGranted = permissions.keyboardUsable
+            start.microphoneGranted = permissions.snapshot.microphoneGranted
+            progress.permissionsMissing = false
+            progress.needsInputMonitoring = !permissions.settingsOnly && permissions.dropHotkeyStatus == .inputMonitoringRequired
+        case .notes:
+            path.chooseOutput = models.currentRoute(for: .meetingNotes) == nil
+            path.needsSetup = !meetingModelsReady(transcriptOnly: false)
+        case .call:
+            path.needsSetup = !taskActions.agentEnabled() || !models.agentModel.connected
+            path.needsKeyboard = !permissions.keyboardUsable
+        }
+        route = path
+        next()
+    }
+
+    /// Returning from setup keeps its feature on screen. Continue is always
+    /// the only way to advance along the tour.
+    func deferSetup() {
+        guard let page = route?.goal?.page else { return }
+        route = OnboardingTaskRoute()
+        show(page, direction: .backward)
+        if page == .tryDrop { refreshPractice() }
+    }
+
+    func chooseMeetingOutput(transcriptOnly: Bool) {
+        guard step == .meetingOutput else { return }
+        let only = transcriptOnly && models.currentRoute(for: .meetingNotes) == nil
+        route?.transcriptOnly = only
+        route?.needsSetup = !meetingModelsReady(transcriptOnly: only)
+        next()
+    }
+
+    func meetingModelsReady(transcriptOnly: Bool) -> Bool {
+        meetingModelReady(.meetings) && (transcriptOnly || notesModelReady)
+    }
+
+    private func meetingModelReady(_ feature: AIFeature) -> Bool {
+        let snapshot = FeatureSetupSnapshot(models: [feature: models.currentModelStatus(for: feature)])
+        return FeatureCatalog.modelState(feature, snapshot: snapshot).isMet
+    }
+
+    var transcriptOnly: Bool {
+        route?.transcriptOnly == true && models.currentRoute(for: .meetingNotes) == nil
+    }
+
+    func confirmMeetingSetup() {
+        guard step == .meetingReady, let taskActions else { return }
+        guard meetingModelsReady(transcriptOnly: transcriptOnly) else {
+            route?.needsSetup = true
+            show(.meetingModels, direction: .backward)
+            return
+        }
+        if !taskActions.meetingsEnabled() { taskActions.enableMeetings() }
+        next()
+    }
+
+    func confirmAgentSetup() {
+        guard step == .agentSetup, let taskActions, models.agentModel.connected else { return }
+        if !taskActions.agentEnabled(), let failure = taskActions.enableAgent() {
+            taskError = failure
+            return
+        }
+        next()
+    }
+
+    func chooseCallContext(subtitles: Bool) {
+        guard step == .callContext || (step == .callSubtitles && !subtitles) else { return }
+        guard !subtitles || models.agentModel.settings.allowActions else { return }
+        // Leave the optional setup page through the choice that led to it.
+        let wasOnSubtitles = step == .callSubtitles
+        route?.subtitles = subtitles
+        route?.needsKeyboard = !permissions.keyboardUsable
+        if wasOnSubtitles {
+            show(route?.needsKeyboard == true ? .keyboard : .callQuestion, direction: .forward)
+        } else { next() }
+    }
+
+    func saveTask(_ text: String) {
+        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard step == .thanks, !title.isEmpty,
+              savedTask == nil, let taskActions else { return }
+        do {
+            wasNewTask = try taskActions.addTask(title)
+            savedTask = title
+            taskError = nil
+        } catch {
+            taskError = "Couldn’t save the task. Edit the title and try again."
+        }
     }
 }

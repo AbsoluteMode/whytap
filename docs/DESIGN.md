@@ -139,14 +139,19 @@ keycaps. The fan wraps into rows or columns as needed. All labels stay
 horizontal. Crossing a gap keeps the fan open and lets the app underneath
 receive the click.
 
-During a meeting, the recorder's recent audio levels extend inward from
-the resting light. Silence leaves the light steady. Show a pause mark
-instead of the waveform when paused. On the left and right edges, the
-waveform spans the full height of the light. Keep Stop and elapsed time
-together in a 90 × 32 pt panel, visible whether tools are open or closed.
-Reserve its position before placing notifications. Only the Stop button
-ends recording. Hide Record in the fan and search until recording ends,
-preserving the saved order and key assignments.
+During a meeting, keep the resting light red and free of meter ticks.
+On pause, show the amber light and pause mark. Keep Stop and elapsed time
+in a 90 × 32 pt panel whether tools are open or closed. Place Stop next
+to the light on side edges and on the right for top and bottom edges.
+Reserve the panel before placing notifications. Only Stop ends recording.
+Hide Record in the fan and search until recording ends, preserving the
+saved order and key assignments.
+
+Inside the panel, thin red strands enter from the screen edge and travel
+all the way out through the opposite side, even after the sound stops.
+Louder audio raises their brightness and amplitude. Faster accents speed
+up the highlights. Dim the strands under the digits. Hide them on pause
+and when Reduce Motion is on.
 
 Hover brightens a button and grows it by about 10% toward the desktop.
 Its neighbors stay still. The hit area includes the enlarged part.
@@ -205,12 +210,16 @@ Opening tools next to a completed answer moves that answer toward the
 center of the display.
 
 On meeting detection the existing Edge light signals a pending request.
-Keep the title and countdown together in a 290 × 52 pt dark ribbon.
-Place the seconds beside a thin bar under the title. Take notes is light
-and Skip is secondary. A reconnect offer widens to show the gap, Notes for
-a new meeting, Reconnect for the previous one and Skip. On narrow displays
-the buttons move below the countdown at their original size. A manual
-request while the feature is off asks to enable Meeting Notes.
+Center the title inside the 40 pt glass capsule. The water level behind
+the title is the only visible indication of the 20-second deadline. It
+falls from top to bottom. Keep the reflection soft behind the letters
+and let the waves settle at the rim. With Reduce Motion the water stays
+still between one-second steps.
+Place Take notes and Skip in one row 8 pt below the capsule, aligned to
+the same outer edges. The whole suggestion measures 164 × 84 pt. Allow
+176 pt for Enable Meeting Notes? and 236 pt for a reconnect offer with
+the gap above Notes, Reconnect and Skip. Hover highlights a choice
+without activating it or taking keyboard focus.
 
 An Adaptive Dictation offer is one 52 pt line on the same surface: what to
 do, the word or both words, the reason with a thin countdown under it, and
@@ -1166,8 +1175,8 @@ and its current value, then changes that value without losing context.
 - Use iOS inset groups within the existing macOS sidebar window. Groups describe
   related settings. In Keys & models, independently configured functions have
   separate contours and a 10 pt gap, so their setup states do not run together.
-- Keep the current tabs and navigation. Sidebar rows use text alone, following
-  the user's 2026-10-20 request to remove the colored icon tiles.
+- Keep the current tabs and navigation. Each sidebar row pairs its label
+  with a monochrome icon. The selected row uses a blue tint.
 - Use 14 pt group corners, 14 pt row insets and 12 pt vertical row padding.
   Shared dividers are one point, inset on both sides, with 2 pt breathing room
   above/below. Long descriptions wrap instead of shrinking the control.
@@ -1374,6 +1383,12 @@ GitHub, Help and Quit in that order below the list. Help opens [the Help Center]
 in the browser without changing the selected settings page. Keep Overview visible at 960 × 560 pt.
 Use the same title in search results, the destination and the Back button.
 Preserve existing links and the previous page when following a setup link.
+
+The sixteen Overview actions have distinct 22 pt icons. A neutral outline
+and one color accent identify each action across Overview, search, Shortcuts
+and the 26 pt feature header icon. Ask Whytap uses a ring with three blue
+bars. Use 18 pt icons in the sidebar and 14 pt icons for the footer links.
+The highlight sits behind the icon and label to preserve contrast.
 
 Highlight the full target on hover, with a stronger pressed state and a
 distinct keyboard focus ring. Disabled controls stay dim and ignore hover.
@@ -2363,33 +2378,32 @@ small outward arrow for HTML dashboards. Keep the remove target separate.
 
 ### Current flow — 2026-12-29
 
-Use one dark 520 × 440 pt window. Keep Back, the segmented progress rail
-and the step count in the header. Center the italic serif title, wire
-illustration and action. The rail adapts to the speech route and required
-permissions. The standard On this Mac path has six steps.
+Use one native 520 × 440 pt window with four pages. Keep the progress
+rail and the 46 pt footer in place. Continue and Finish use a single
+164 × 44 pt rose button with the glyph next to the label. Primary setup
+actions on the two call pages widen to fit longer labels. Highlight the
+whole button on hover. Darken on press and show a separate focus ring
+for the keyboard. Back returns to the previous feature.
 
-Start with the globe and a searchable language field. Once the field
-contains a full language name, show only distinct choices below it, such
-as regional variants. Follow with speech setup and the keyboard and
-microphone permissions. On macOS 27.3 and later, Keyboard control shows
-one instruction for the current grant. Guide the user to Override System
-Protections, Input Monitoring or a restart as needed. Microphone has one
-button below the wire illustration. Disable Allow Microphone while the
-system prompt is open and show Open System Settings after a denial.
+- **Type with your voice.** The key and waveform play one example on entry.
+  Keep the field clear for dictation. Try again clears a real take.
+- **Meeting Notes.** A sheet and a waveform accompany a short explanation
+  of detection, consent to record, automatic stop and the resulting notes.
+- **Whytap Agent.** Use one question about a Jira issue and a Git change to
+  explain how connected tools help during a call. The two information pages
+  offer LLM setup only when the corresponding model is missing. They require
+  no practice or connection to continue.
+- **Your tools live in Edge.** Mirror the saved position on a small Mac and
+  light the real Edge while the window is key. The To Do field is blank
+  until the user types. Confirm a save in place. Finish closes the window and
+  [Overview](https://whytap.ai/) opens the site.
 
-Try Drop shows the actual shortcut, a live waveform and a focused field.
-Clicking the keycap plays an English sample in the placeholder and keeps
-the field empty for a real take. Set up access returns to a missing
-permission. After insertion, leave the text visible until Continue or
-Try again. Try again clears the field and restores focus. Continue and
-Skip go straight to the Edge screen. Back returns to Try Drop.
-
-The last screen shows the current Edge light on a wire laptop. The
-pointer approaches the light twice and settles. Reduce Motion keeps
-the illustration still. A label beside the actual light helps locate it
-on the selected display. Use “You’re all set.” when Drop access is ready
-and “Finish setup later.” otherwise. Place Finish above a single
-[Overview](https://whytap.ai/) link.
+Reduce Motion shows completed examples without typing or automatic changes.
+Setup is a secondary action. Return to the same page after setup so the
+newly configured feature is available immediately. Keep the animated globe,
+search, speech choice, key and permission illustrations in Drop setup.
+An exact language match only appears once. Show the current keyboard
+permission action and one microphone button.
 
 ## Translate: target chips and loading fill — 2026-11-29
 

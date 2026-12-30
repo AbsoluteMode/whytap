@@ -511,7 +511,7 @@ struct IslandView: View {
     }
 
     private var visibleCaseDecision: ApprovalFeedback? {
-        // A meeting's live waveform is on the resting Edge, outside the compact row.
+        // The dedicated meeting timer owns the recording feedback.
         if appState.meetingRecordingActive { return nil }
         return appState.caseDecision
     }

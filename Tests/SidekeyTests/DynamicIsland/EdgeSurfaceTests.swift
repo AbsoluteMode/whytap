@@ -195,8 +195,11 @@ final class EdgeSurfaceTests: XCTestCase {
                     let frame = MeetingPillPanel.suggestionFrame(on: screen, ribbon: ribbon)
                     XCTAssertEqual(NSHostingView(rootView: view).fittingSize, frame.size)
                     XCTAssertTrue(area.contains(frame))
-                    if width == 360, ribbon.gapLabel != nil {
-                        XCTAssertEqual(frame.size, CGSize(width: 236, height: 92))
+                    XCTAssertEqual(frame.height, 84)
+                    switch ribbon {
+                    case .detected: XCTAssertEqual(frame.width, 164)
+                    case .enable: XCTAssertEqual(frame.width, 176)
+                    case .reconnect: XCTAssertEqual(frame.width, 236)
                     }
                     let live = EdgePopupLayout(anchor: anchor, voice: true)
                         .place(frame.size, in: area, kind: .request)
@@ -204,6 +207,36 @@ final class EdgeSurfaceTests: XCTestCase {
                     XCTAssertFalse(live.intersects(input.ring))
                     XCTAssertFalse(live.intersects(input.strip(width: input.maximumWidth)))
                 }
+            }
+        }
+    }
+
+    func testMeetingWaterFollowsRemainingTimeAndSettlesAtBothRims() {
+        let bounds = CGRect(x: 0, y: 0, width: EdgeMeetingRibbon.detected.size.width,
+                            height: EdgeMeetingRibbon.headingHeight)
+        for reduced in [true, false] {
+            for step in 0...100 {
+                let progress = Double(step) / 100
+                for rear in [true, false] {
+                    let wave = EdgeMeetingWave(progress: progress, reduced: reduced, rear: rear)
+                    let heights = (0..<40).map { wave.surface(at: Double($0) / 40) }
+                    XCTAssertTrue(heights.allSatisfy { (0...1).contains($0) })
+                    if !rear {
+                        XCTAssertEqual(heights.reduce(0, +) / 40, 1 - progress, accuracy: 0.0001)
+                    }
+                    if step == 100 { XCTAssertTrue(heights.allSatisfy { $0 == 0 }) }
+                    XCTAssertEqual(wave.path(in: bounds).isEmpty, step == 0)
+                }
+            }
+        }
+    }
+
+    func testReducedMotionLowersTheMeetingWaterWithoutMovingTheCrests() {
+        for rear in [true, false] {
+            let first = EdgeMeetingWave(progress: 0.65, reduced: true, rear: rear)
+            let next = EdgeMeetingWave(progress: 0.60, reduced: true, rear: rear)
+            for x in stride(from: 0.0, through: 1.0, by: 0.05) {
+                XCTAssertEqual(next.surface(at: x) - first.surface(at: x), 0.05, accuracy: 0.0001)
             }
         }
     }

@@ -42,6 +42,13 @@ final class MacSettingsThemeTests: XCTestCase {
             let field = try resolve(NSColor(MacSettingsTheme.fieldBg), in: appearance)
             XCTAssertGreaterThanOrEqual(contrast(border, field), 3)
             let blue = try resolve(NSColor(MacSettingsTheme.accent), in: appearance)
+            let selected = try resolve(NSColor(MacSettingsTheme.sidebarSelection), in: appearance)
+            let selectedText = try resolve(NSColor(MacSettingsTheme.sidebarSelectionText), in: appearance)
+            for amount: CGFloat in [0, 0.05, 0.10] {
+                let background = try XCTUnwrap(selected.blended(withFraction: amount, of: blue))
+                XCTAssertGreaterThanOrEqual(contrast(selectedText, background), 4.5,
+                                            "Selected sidebar label in \(name), overlay \(amount)")
+            }
             let modelHighlight = try XCTUnwrap(card.blended(withFraction: 0.15, of: blue))
             for foreground in [MacSettingsTheme.text, MacSettingsTheme.text2] {
                 XCTAssertGreaterThanOrEqual(contrast(try resolve(NSColor(foreground), in: appearance), modelHighlight), 4.5,

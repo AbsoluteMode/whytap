@@ -33,8 +33,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// The island tool whose icon the feature shows, so the list and the
-    /// island read as one thing.
+    /// The matching island tool supplies the fallback system symbol.
     var islandTool: HoverTool? {
         switch self {
         case .translateSubtitles: return .translate
@@ -50,15 +49,13 @@ enum AppFeature: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The feature's icon: its island tool's, or the one its shortcuts carry
-    /// in Hotkeys (Drop's mic, the Agent's sparkles, Record, Google's
-    /// magnifying glass); Hover, the tools' grid.
-    // WHY: .project-docs/decisions/2026-11-25-feature-icons.md
+    /// System symbol for surfaces without the Settings artwork.
+    // WHY: docs/decisions/2026-12-29-settings-icons.md
     var symbol: String {
         if let islandTool { return HoverToolRegistry.info(for: islandTool).sfSymbol }
         switch self {
         case .drop: return "mic"
-        case .agent: return "sparkles"
+        case .agent: return "waveform.circle"
         case .meetings: return "record.circle"
         case .googleSearch: return "magnifyingglass"
         case .layoutSwitch: return "arrow.left.arrow.right"

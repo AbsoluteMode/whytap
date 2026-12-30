@@ -43,10 +43,10 @@ struct SettingsProjectFooter: View {
             // One link per row: three in a row truncated their labels in the
             // narrow sidebar. WHY: .project-docs/decisions/2026-11-27-footer-links-vertical.md
             VStack(alignment: .leading, spacing: 0) {
-                SettingsFooterLink(title: "Whytap", destination: BuildConfig.websiteURL)
-                SettingsFooterLink(title: "GitHub", destination: BuildConfig.landingURL, brand: "github")
+                SettingsFooterLink(title: "Whytap", destination: BuildConfig.websiteURL, icon: .whytap)
+                SettingsFooterLink(title: "GitHub", destination: BuildConfig.landingURL, icon: .github)
                 // Help is last, as in most macOS apps and menus (owner, 2026-11-27).
-                SettingsFooterLink(title: "Help", destination: BuildConfig.helpCenterURL, symbol: "questionmark.circle")
+                SettingsFooterLink(title: "Help", destination: BuildConfig.helpCenterURL, icon: .help)
             }
             .padding(.horizontal, SettingsSidebarStyle.buttonHorizontalPadding - 6)
         }
@@ -108,12 +108,9 @@ private struct SettingsFooterUpdateButton: View {
 }
 
 private struct SettingsFooterLink: View {
-    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let destination: URL
-    var brand: String?
-    /// SF Symbol used instead of the brand mark / circle.
-    var symbol: String?
+    let icon: SettingsIcon
 
     var body: some View {
         Link(destination: destination) { label }
@@ -124,33 +121,14 @@ private struct SettingsFooterLink: View {
     }
 
     private var label: some View {
-        HStack(spacing: 5) {
-            icon
-                .frame(width: 12, height: 12)
-                .accessibilityHidden(true)
+        HStack(spacing: 6) {
+            SettingsIconView(icon: icon, size: 14, fallback: "link", renderingMode: .template)
             Text(title)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var icon: some View {
-        if let symbol {
-            Image(systemName: symbol)
-                .resizable()
-                .scaledToFit()
-        } else if let brand, let image = UsefulLinkIconAsset.image(named: brand) {
-            Image(nsImage: image)
-                .resizable()
-                .renderingMode(.template)
-                .scaledToFit()
-        } else {
-            Circle()
-                .strokeBorder(colorScheme == .dark ? Color.white : Color.black, lineWidth: 1.5)
-        }
     }
 }
 

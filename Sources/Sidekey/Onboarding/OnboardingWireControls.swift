@@ -1,9 +1,6 @@
 import SwiftUI
 
-// The controls and pieces the wire steps share (design pass screens 04 to
-// 09): the dark capsule with its white disc, the quiet link under it, the
-// serif title with its lede, strokes drawn on a figure, and the slow motion
-// every figure has.
+// Shared navigation, access status, secondary actions, titles and wire figures.
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 
 /// The capsule's colour: calm, listening, done or not yet.
@@ -37,82 +34,55 @@ enum OnboardingWireTone: Equatable {
     }
 }
 
-/// The disc at the capsule's end.
-enum OnboardingWireDisc: Equatable {
-    case arrow, check, finish, none
-}
-
-/// The dark capsule of the wire steps: a label and a white disc (Allow →,
-/// Continue →, Finish ✓), or a status with no disc. Never a spinner.
-struct OnboardingWirePill<Label: View>: View {
-    let tone: OnboardingWireTone
-    let disc: OnboardingWireDisc
-    var isDefault = false
-    var interactive = true
+/// Keep the label and the small direction glyph together as one click target.
+struct OnboardingNavigationButton: View {
+    var title = "Continue"
+    var symbol = "arrow.right"
+    var isDefault = true
     let action: () -> Void
-    @ViewBuilder var label: Label
-    @FocusState private var focused: Bool
-    @State private var hovered = false
-
-    private var lit: Bool { hovered && interactive }
 
     var body: some View {
-        let content = HStack(spacing: 14) {
-            label
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Text(title)
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(OnboardingFeedbackButtonStyle(shape: .primary))
+        .keyboardShortcut(isDefault ? .defaultAction : nil)
+        .frame(height: 46)
+    }
+}
+
+/// Waiting and Allowed are readouts, with no button or keyboard shortcut.
+struct OnboardingAccessStatus: View {
+    let allowed: Bool
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(allowed ? "Allowed" : "Waiting…")
                 .font(OnboardingTheme.sans(14.5, weight: .semibold))
                 .foregroundColor(OnboardingTheme.ink)
-                .lineLimit(1)
             Spacer(minLength: 0)
-            discView
+            if allowed {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(OnboardingWireframeInk.greenColor)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(OnboardingWireframeInk.greenColor.opacity(0.16)))
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.leading, 22)
-        .padding(.trailing, disc == .none ? 22 : 6)
+        .padding(.trailing, allowed ? 6 : 22)
         .frame(minWidth: 196)
         .frame(height: 46)
         .fixedSize()
-        .background(Capsule(style: .circular)
-            .fill(Color(red: 0.106, green: 0.106, blue: 0.122).opacity(lit ? 0.75 : 1)))
-        .background(Capsule(style: .circular).fill(Color.white.opacity(lit ? 0.06 : 0)))
-        .overlay(Capsule(style: .circular).strokeBorder(tone.border, lineWidth: 1))
-        .overlay(Capsule(style: .circular).strokeBorder(focused ? OnboardingTheme.accent : .clear, lineWidth: 2))
-        .contentShape(Capsule())
-        if interactive {
-            Button(action: action) { content }
-                .buttonStyle(.plain)
-                // A done capsule stays bright (a disabled button would dim it).
-                .focusEffectDisabled()
-                .focused($focused)
-                .onHover { hovered = $0 }
-                .keyboardShortcut(isDefault ? .defaultAction : nil)
-        } else {
-            content.accessibilityElement(children: .combine)
-        }
-    }
-
-    @ViewBuilder private var discView: some View {
-        switch disc {
-        case .none:
-            EmptyView()
-        case .check:
-            Image(systemName: "checkmark")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundColor(OnboardingWireframeInk.greenColor)
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(OnboardingWireframeInk.greenColor.opacity(0.16)))
-        case .arrow, .finish:
-            Image(systemName: disc == .finish ? "checkmark" : "arrow.right")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(.black)
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(Color.white.opacity(lit ? 0.88 : 0.96)))
-        }
-    }
-}
-
-extension OnboardingWirePill where Label == Text {
-    init(_ title: String, tone: OnboardingWireTone = .rest, disc: OnboardingWireDisc = .arrow, isDefault: Bool = false,
-         interactive: Bool = true, action: @escaping () -> Void) {
-        self.init(tone: tone, disc: disc, isDefault: isDefault, interactive: interactive, action: action) { Text(title) }
+        .background(Capsule().fill(Color(red: 0.106, green: 0.106, blue: 0.122)))
+        .overlay(Capsule().strokeBorder(allowed ? OnboardingWireTone.done.border : OnboardingWireTone.active.border))
+        .accessibilityElement(children: .combine)
     }
 }
 

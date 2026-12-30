@@ -21,27 +21,39 @@ enum EdgeMeetingRibbon {
         return minutes > 0 ? "after \(minutes)m \(remainder)s" : "after \(remainder)s"
     }
 
-    var headingWidth: CGFloat {
+    static let headingHeight: CGFloat = 40
+    static let spacing: CGFloat = 8
+    static let buttonHeight: CGFloat = 36
+    static let notesWidth: CGFloat = 60
+    static let skipWidth: CGFloat = 56
+
+    private var width: CGFloat {
         switch self {
-        case .enable: return 143
-        case .detected: return 110
-        case .reconnect:
-            let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
-            let width = ((gapLabel ?? "") as NSString).size(withAttributes: [.font: font]).width
-            return 110 + 8 + ceil(width)
+        case .detected: return 164
+        case .enable: return 176
+        case .reconnect: return 236
         }
     }
 
-    var size: CGSize {
-        // Outer insets, title-to-actions gap, primary, Skip and button gaps.
-        let actions: CGFloat = gapLabel == nil ? 92 + 4 + 44 : 53 + 4 + 91 + 4 + 44
-        return CGSize(width: 17 + headingWidth + 15 + actions + 8, height: 52)
-    }
+    var size: CGSize { size(fitting: .infinity) }
 
     func size(fitting availableWidth: CGFloat) -> CGSize {
-        guard size.width > availableWidth else { return size }
-        // Keep all three actions at their original size on a narrow display.
-        return CGSize(width: max(236, headingWidth + 32), height: 92)
+        CGSize(width: max(0, min(width, availableWidth)),
+               height: Self.headingHeight + Self.spacing + Self.buttonHeight)
+    }
+
+    // AppKit measures from the bottom of this borderless panel. Only use
+    // these bounds for hover. SwiftUI buttons still own every click.
+    func hover(at point: CGPoint, width: CGFloat) -> MeetingNudgeAction? {
+        guard (0..<Self.buttonHeight).contains(point.y), point.x >= 0, point.x < width else { return nil }
+        let skip = width - Self.skipWidth
+        if point.x >= skip { return .skip }
+        guard point.x < skip - Self.spacing else { return nil }
+        if case .reconnect = self {
+            if point.x < Self.notesWidth { return .takeNotes }
+            return point.x >= Self.notesWidth + Self.spacing ? .reconnect : nil
+        }
+        return .takeNotes
     }
 }
 
@@ -53,6 +65,7 @@ struct EdgeMeetingPrompt: View {
     let deadline: Date
     var ribbon: EdgeMeetingRibbon = .detected
     var maximumWidth: CGFloat = .infinity
+    var hovered: MeetingNudgeAction?
     let reduced: Bool
     let onAction: (MeetingNudgeAction) -> Void
 
@@ -62,45 +75,23 @@ struct EdgeMeetingPrompt: View {
     var body: some View {
         let gap = ribbon.gapLabel
         let size = ribbon.size(fitting: maximumWidth)
-        let stacked = size.height > ribbon.size.height
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(ribbon.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .tracking(-0.14)
-                    if let gap {
-                        Text(gap)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(.white.opacity(0.8))
-                    }
-                }
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.95)
-                .frame(height: 16)
-                EdgeMeetingCountdown(deadline: deadline, side: side, reduced: reduced)
-            }
-            .frame(width: stacked ? size.width - 32 : ribbon.headingWidth, alignment: .leading)
-            .padding(.horizontal, stacked ? 16 : 12)
-            .frame(height: 40)
-            .confirmationSurface(radius: 20)
+        VStack(spacing: EdgeMeetingRibbon.spacing) {
+            heading
+                .background { glassTint(height: EdgeMeetingRibbon.headingHeight) }
+                .confirmationSurface(radius: EdgeMeetingRibbon.headingHeight / 2)
 
-            HStack(spacing: 4) {
+            HStack(spacing: EdgeMeetingRibbon.spacing) {
                 if gap != nil {
-                    choice(.takeNotes, "Notes", width: 53)
+                    choice(.takeNotes, "Notes", width: EdgeMeetingRibbon.notesWidth)
                         .accessibilityHint("Start a new recording")
-                    choice(.reconnect, "Reconnect", width: 91, primary: true)
+                    choice(.reconnect, "Reconnect")
                         .accessibilityHint("Resume the previous recording")
                 } else {
-                    choice(.takeNotes, "Take notes", width: stacked ? size.width - 80 : 92, primary: true)
+                    choice(.takeNotes, "Take notes")
                 }
-                choice(.skip, "Skip", width: 44)
+                choice(.skip, "Skip", width: EdgeMeetingRibbon.skipWidth)
             }
         }
-        .padding(.trailing, stacked ? 0 : 8)
         .frame(width: size.width, height: size.height)
         .accessibilityElement(children: .contain)
         .background(MeetingNudgeKeyHandler { key in
@@ -121,15 +112,57 @@ struct EdgeMeetingPrompt: View {
         }
     }
 
-    private func choice(_ action: MeetingNudgeAction, _ label: String,
-                        width: CGFloat, primary: Bool = false) -> some View {
+    private var heading: some View {
+        let duration = MeetingsConfig.pillDecisionTimeoutSeconds
+        return TimelineView(.periodic(from: deadline.addingTimeInterval(-duration), by: 1)) { context in
+            let seconds = IslandMeetingCountdown.remainingSeconds(now: context.date, deadline: deadline)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(ribbon.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .tracking(-0.14)
+                if let gap = ribbon.gapLabel {
+                    Text(gap)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .monospacedDigit()
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.95)
+            .shadow(color: Color(red: 0.02, green: 0.035, blue: 0.12).opacity(0.26), radius: 1.5, y: 0.4)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity)
+            .frame(height: EdgeMeetingRibbon.headingHeight)
+            .background {
+                let progress = IslandMeetingCountdown.progress(now: context.date, deadline: deadline, duration: duration)
+                let animateUntil = reduced ? nil : deadline
+                EdgeMeetingFill(side: side, progress: progress, animateUntil: animateUntil)
+                    .id(animateUntil)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(seconds == 1 ? "1 second remaining" : "\(seconds) seconds remaining")
+        }
+    }
+
+    // Keep the labels readable over bright windows, including the part
+    // exposed as the fill drains. Leave the glass rim clear.
+    private func glassTint(height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+            .inset(by: 0.6)
+            .fill(Color(red: 0.06, green: 0.08, blue: 0.14).opacity(0.49))
+            .allowsHitTesting(false)
+    }
+
+    private func choice(_ action: MeetingNudgeAction, _ label: String, width: CGFloat? = nil) -> some View {
         Button { choose(action) } label: {
             Text(label)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
-                .frame(width: width, height: primary ? 36 : 34)
+                .frame(maxWidth: .infinity)
+                .frame(width: width, height: EdgeMeetingRibbon.buttonHeight)
+                .background { glassTint(height: EdgeMeetingRibbon.buttonHeight) }
         }
-        .buttonStyle(ConfirmationButtonStyle(radius: primary ? 18 : 17))
+        .buttonStyle(ConfirmationButtonStyle(radius: EdgeMeetingRibbon.buttonHeight / 2,
+                                             pointerInside: hovered == action))
     }
 
     private func choose(_ action: MeetingNudgeAction) {
@@ -143,38 +176,24 @@ struct EdgeMeetingPrompt: View {
     }
 }
 
-private struct EdgeMeetingCountdown: View {
-    let deadline: Date
+/// Drive just the water with one linear animation to the original deadline.
+/// Reduce Motion uses the accessible countdown's discrete steps instead.
+private struct EdgeMeetingFill: View {
     let side: IslandPosition
-    let reduced: Bool
+    let progress: Double
+    let animateUntil: Date?
+    @State private var draining = false
 
     var body: some View {
-        let duration = MeetingsConfig.pillDecisionTimeoutSeconds
-        TimelineView(.periodic(from: deadline.addingTimeInterval(-duration), by: 1)) { context in
-            let remaining = IslandMeetingCountdown.remainingSeconds(now: context.date, deadline: deadline)
-            let progress = IslandMeetingCountdown.progress(now: context.date, deadline: deadline, duration: duration)
-            HStack(spacing: 6) {
-                Capsule()
-                    .fill(.white.opacity(0.14))
-                    .overlay {
-                        Capsule()
-                            .fill(LinearGradient(colors: [Color(red: 0.58, green: 0.85, blue: 1),
-                                                          Color(red: 0.77, green: 0.71, blue: 1)],
-                                                 startPoint: .leading, endPoint: .trailing))
-                            .scaleEffect(x: progress, y: 1, anchor: side == .left ? .leading : .trailing)
-                            .animation(reduced ? nil : .easeOut(duration: 0.26), value: progress)
-                    }
-                    .frame(height: 2.5)
-                Text("\(remaining)s")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.83))
-                    .lineLimit(1)
-                    .frame(width: 24, alignment: .trailing)
+        let shape = RoundedRectangle(cornerRadius: EdgeMeetingRibbon.headingHeight / 2, style: .continuous)
+        EdgeMeetingWater(progress: draining ? 0 : progress, reduced: animateUntil == nil)
+            .scaleEffect(x: side == .left ? 1 : -1, y: 1)
+            .clipShape(shape.inset(by: 0.6))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                guard let animateUntil else { return }
+                withAnimation(.linear(duration: max(0, animateUntil.timeIntervalSinceNow))) { draining = true }
             }
-            .frame(height: 13)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Meeting suggestion expires in \(remaining) seconds")
-        }
     }
 }

@@ -318,11 +318,16 @@ final class EdgeFanTests: XCTestCase {
 
     func testRestingLightPaintsOnlyTheEdgeAndKeepsTheRecordingSignal() throws {
         let work = CGRect(x: 0, y: 0, width: 220, height: 126)
-        let state = AppState()
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(),
                                         dropProviderBrand: { nil }, agentProviderBrand: { nil })
         for side in sides {
             for recording in [false, true] {
+                let state = AppState()
+                if recording {
+                    for _ in 0..<IslandMeetingRecordingSlot.barCount {
+                        state.updateMeetingRecordingState(audioLevel: 1, duration: 51, paused: false)
+                    }
+                }
                 let model = EdgeFanModel()
                 model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5),
                                              slots: [], recording: recording, in: work)
@@ -345,15 +350,16 @@ final class EdgeFanTests: XCTestCase {
                 } else {
                     XCTAssertGreaterThan(center.greenComponent, 0.85, name)
                 }
-                // Sample just beyond the 3 pt outer radius, clear of the recording meter.
-                let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
-                let offset = inward * (recording ? 10 : 5)
-                let beside = try sample(light.midX + (side.horizontal ? 0 : offset),
-                                        light.midY + (side.horizontal ? offset : 0))
+                // Even at full volume no meter strokes may project inward from the light.
+                let inward: CGFloat = side == .left || side == .bottom ? 5 : -5
                 let background = try sample(work.midX, work.midY)
-                XCTAssertEqual(beside.redComponent, background.redComponent, accuracy: 0.01, name)
-                XCTAssertEqual(beside.greenComponent, background.greenComponent, accuracy: 0.01, name)
-                XCTAssertEqual(beside.blueComponent, background.blueComponent, accuracy: 0.01, name)
+                for offset in -14...14 {
+                    let beside = try sample(light.midX + (side.horizontal ? CGFloat(offset) : inward),
+                                            light.midY + (side.horizontal ? inward : CGFloat(offset)))
+                    XCTAssertEqual(beside.redComponent, background.redComponent, accuracy: 0.01, name)
+                    XCTAssertEqual(beside.greenComponent, background.greenComponent, accuracy: 0.01, name)
+                    XCTAssertEqual(beside.blueComponent, background.blueComponent, accuracy: 0.01, name)
+                }
             }
         }
     }

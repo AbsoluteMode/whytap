@@ -56,6 +56,7 @@ enum DropCancelRoute: Equatable {
 // Sources/SidekeyApp via `SidekeyAppMain.run()` → `AppDelegate.main()`.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let hoverRouting = WhytapHoverRouting()
     private var translationWindowController: TranslationWindowController?
     private var screenshotCoordinator: ScreenshotCoordinator?
     private var screenshotShortcut = ScreenshotShortcutGesture()
@@ -425,6 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // text fields. Accessory apps have no menu bar, so without this the
         // Settings → Keys & models API-key field (and any other field) can't paste.
         AppMainMenu.installIfNeeded()
+        hoverRouting.start()
 
         // Load the model on this Mac now if a feature runs on it, so the
         // first take does not wait for Core ML.
@@ -579,21 +581,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func presentOnboarding() {
+        presentOnboarding(replay: false)
+    }
+
+    private func presentOnboarding(replay: Bool) {
         if let existing = onboardingWindowController {
             existing.show()
             return
         }
-        let model = OnboardingJourneyModel(resumeDefaults: .standard)
-        model.openSettings = { [weak self] tab, feature in
-            self?.openSettingsWindow(tab: tab, feature: feature)
+        let tasks = OnboardingTaskActions(
+            meetingsEnabled: { UserPreferencesCache.shared.currentMeetingsEnabled },
+            enableMeetings: { UserPreferencesCache.shared.setMeetingsEnabled(true) },
+            agentEnabled: {
+                AgentOtherSection.isOn(enabled: UserPreferencesCache.shared.currentAgentEnabled,
+                                       activeProvider: AgentProviderStore.shared.activeProvider)
+            },
+            enableAgent: {
+                AgentOtherSection.turn(true, store: .shared) {
+                    UserPreferencesCache.shared.setAgentEnabled($0)
+                }?.message
+            },
+            addTask: { try OnboardingTaskActions.addTask($0, to: .shared) }
+        )
+        // A replay uses the live features, but never resets first-launch state.
+        let model = OnboardingJourneyModel(resumeDefaults: replay ? nil : .standard, taskActions: tasks)
+        // A system permission relaunch resumes setup. A tour opened from
+        // a link never owns the first-run bookmark.
+        let finishFirstLaunch = { [weak self] in
+            guard !replay, self?.isTerminating != true else { return }
+            OnboardingLaunch.finish(in: .standard)
         }
         let controller = OnboardingJourneyWindowController(model: model, inAppSwitcher: { [weak self] shown in
             self?.appSwitcherWindows.onboarding = shown
         }) { [weak self] in
-            // A quit (System Settings' Quit & Reopen after a privacy switch)
-            // is not the end of the onboarding: the relaunch continues it.
-            // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
-            if self?.isTerminating != true { OnboardingLaunch.finish(in: .standard) }
+            finishFirstLaunch()
             // Released after AppKit finishes closing the window.
             DispatchQueue.main.async { self?.onboardingWindowController = nil }
         }
@@ -663,6 +684,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         isTerminating = true
+        hoverRouting.stop()
         retireLiveEdit()
         dropEdit.reset()
         // A Drop paste may still be waiting for its target to read the
@@ -825,7 +847,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func explainMissingDropPermission() {
         publishDropHotkeyStatus()
         startPermissionRecoveryPollingIfNeeded()
-        if let onboarding = visibleOnboarding {
+        if let onboarding = visibleOnboarding, onboarding.model.handlesDropSetup {
             onboarding.model.showPermissions()
             onboarding.show()
             return
@@ -2070,6 +2092,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func show(_ destination: WhytapLinkDestination) {
         registerIslandHotkeyActivity()
         switch destination {
+        case .onboarding:
+            presentOnboarding(replay: true)
         case .hoverPanel(let panel):
             if panel == .tasks, TodoFloatingController.shared.reveal() { return }
             AppState.shared.programmaticHoverExpansion = true
@@ -3212,7 +3236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // a dead hotkey: open Keys & models on the failing feature's
                 // row, where its key and model are one click away.
                 if case StreamingSessionSetupError.byokMisconfigured(let routeError) = error {
-                    if let onboarding = visibleOnboarding {
+                    if let onboarding = visibleOnboarding, onboarding.model.handlesDropSetup {
                         // The try step says Drop is not set up yet (or still
                         // downloading) instead of Settings opening over it.
                         onboarding.model.noteDropSetupFailure(routeError.feature)

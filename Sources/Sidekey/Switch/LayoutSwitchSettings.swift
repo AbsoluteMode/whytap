@@ -242,7 +242,9 @@ struct ManualLayoutShortcut: View {
                       ? "Choose an unused key with Option, Control or Command. Check Confirmations in Shortcuts."
                       : inShortcuts ? "Type Helper saves this shortcut immediately."
                       : "Change the last word’s layout even when automatic switching is off.")) {
-            EmptyView()
+            if inShortcuts {
+                FeatureIcon(feature: .layoutSwitch, size: .row).frame(width: 24)
+            }
         } trailing: {
             HStack(spacing: 8) {
                 if !recording { LayoutSwitchKeys(keys: controller.flipKeycaps) }

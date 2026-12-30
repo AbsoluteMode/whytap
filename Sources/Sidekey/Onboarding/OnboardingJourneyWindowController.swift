@@ -107,6 +107,7 @@ final class OnboardingJourneyWindowController: NSWindowController, NSWindowDeleg
 
     func windowDidBecomeKey(_ notification: Notification) {
         guard !model.isPreview else { return }
+        model.refreshPractice()
         edgeHintSubscription = model.$step.map { $0 == .thanks }.removeDuplicates()
             .assign(to: \.showsOnboardingHint, on: model.edgePlacement)
     }

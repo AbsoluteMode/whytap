@@ -45,9 +45,10 @@ canvas. Google and builds without the shader keep the SwiftUI stroke stack.
 The live dictation feed retains its original energy scale. DictationMeter
 publishes one bounded history for each sample to the orb and onboarding.
 MeetingRecordingMeter tracks the waveform, full duration and displayed
-timer separately. Only transitions such as pause and resume invalidate
-AppState observers. Reduce Motion pauses the orb timeline while live levels
-still update the shader. Edge mounts only its boundary orb.
+timer separately. EdgeMeetingMeter reads the latest level inside the timer
+panel. Only transitions such as pause and resume invalidate AppState
+observers. Reduce Motion pauses the orb timeline while live levels still
+update the shader. Edge mounts only its boundary orb.
 
 ```
 Voice flow (Drop / dictation):
@@ -1236,9 +1237,13 @@ Meeting Notes:
   Silero VAD, a separate Core ML model downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
   the mic)
-       -> island nudge: Take notes / Skip (20s) -> MeetingRecorder (mic +
-          system audio, 16 kHz PCM16; the system-audio tap exists only while
-          recording, WHY: docs/decisions/2026-06-16-system-audio-tap-on-record-only.md)
+       -> EdgeMeetingPrompt shows Take notes and Skip below a centered title.
+          The water level behind the title falls over 20 seconds.
+          MeetingPillPanel accepts pointer movement without becoming key.
+          The panel and the SwiftUI prompt share EdgeMeetingRibbon sizing.
+       -> MeetingRecorder (mic + system audio, 16 kHz PCM16).
+          The system-audio tap exists only while
+          recording, WHY: docs/decisions/2026-06-16-system-audio-tap-on-record-only.md
        -> processing: BYOK processor only (routes of the meetings and
           meetingNotes features: Soniox file API with speaker-attributed
           turns and durable job/transcript checkpoint; ElevenLabs
@@ -2000,6 +2005,12 @@ Edge placement:
   EdgeFanScroll handles wheel and trackpad input. During a meeting,
   EdgeFanWindow filters out Record. EdgeMeetingControlPanel owns the
   separate timer and Stop button regardless of the scroll offset.
+  SwiftUI and AppKit share a side-dependent Stop rectangle. Moving the
+  panel or changing sides cancels a press. EdgeMeetingFlow moves each
+  phrase across the panel from the anchored edge. Level controls amplitude
+  and brightness, and the time between level rises controls speed. The
+  30 Hz timeline pauses after the last tail exits. Pause and Reduce Motion
+  unmount the meter. The resting Edge light never observes audio levels.
   EdgeFanSearch stores the query, selected tool and saved offset in memory.
   An idle hover prepares an empty native field during the 110 ms dwell.
   It stays detached until the fan opens. On a narrow top edge the editor
@@ -2092,9 +2103,13 @@ Edge placement:
   PrivacyPreferences updates existing and new auxiliary windows on local
   or synced changes, including deletion of the synced preference and
   approvals awaiting a decision.
-  EdgeMeetingPrompt uses the deadline of the current suggestion.
-  EdgeMeetingRibbon measures the choices for the selected screen, including
-  a second row on narrow displays. The view, nonactivating panel and popup
+  EdgeMeetingPrompt uses the suggestion deadline for the fill behind
+  the centered title and exposes the remaining time to VoiceOver.
+  EdgeMeetingFill animates EdgeMeetingWater once to that deadline.
+  Both waves and the reflection follow the same progress value. Reduce
+  Motion fixes the wave phase and updates the level once per second.
+  EdgeMeetingRibbon measures the heading and the row of choices below it
+  for the selected screen. The view, nonactivating panel and popup
   coordinator share those bounds. MeetingPillView checks
   the original suggestion again before dispatching a closing card's answer.
   EdgeSurfacePhase opens a detached card inside its final bounds.
@@ -2814,8 +2829,13 @@ leaving the panel or resigning key releases capture. Help, the Edge
 labels and application controls read the same named tool map.
 
 Settings follows macOS light/dark appearance while open. MacSettingsTheme owns
-dynamic SwiftUI/AppKit colors; the shell uses inset groups and text-only sidebar
-rows with a 140 ms background hover fade (immediate with Reduce Motion).
+dynamic SwiftUI/AppKit colors. Sidebar rows have a 140 ms background hover
+fade (immediate with Reduce Motion). SettingsPage.settingsIcon distinguishes
+the sixteen Overview actions and keeps the same artwork in search results,
+Shortcuts and feature headers. SettingsIconView selects a PDF from
+SettingsIcons/Light or SettingsIcons/Dark using the SwiftUI color scheme.
+SettingsIcon caches each image by file URL. Sidebar and footer icons follow
+their label tint. See docs/decisions/2026-12-29-settings-icons.md.
 MacSwitch adapts the supplied glass switch in SwiftUI with click/drag,
 keyboard and native Toggle accessibility, respecting Reduce Motion/Transparency.
 The island keeps its compact blue switch.
@@ -2828,18 +2848,29 @@ First run requires no sign-in. Whytap shows Edge immediately. The first
 GUI launch also opens the dark 520 × 440 pt window in Sources/Sidekey/Onboarding/
 (OnboardingJourneyWindowController and OnboardingJourneyModel). The header
 has Back (← or ⌘[ outside text fields), a step count and a segmented
-progress rail. A completed step reached by Back stays green and highlighted
-(OnboardingSegmentState.revisited). The rail includes conditional steps
-only when needed.
+progress rail. OnboardingTaskRoute.pages defines the four screens in
+order. Continue works on each example without visiting any setup. The
+optional setup pages use their originating feature as the Back destination.
+Completing setup returns to that same feature. The rail keeps four segments.
 
-The journey starts with the language globe. Drag, click a country or type
+OnboardingConversationStage explains Meeting Notes and Whytap Agent.
+Its illustrations use only the animation clock. The pages leave meeting
+and agent shortcuts with their normal handlers. A local model check
+controls the optional setup action on each page. Meeting summaries use
+FeatureCatalog.modelState for .meetingNotes independently of the speech
+route. AgentModelSettings.connected checks the agent’s tool-capable model.
+A configured model hides the LLM prompt even if the feature still needs
+enabling. Continue and Finish share OnboardingNavigationButton.
+Only Add or submitting the To Do field writes to PlannerStore. Its confirmation
+stays in the field. The tour has no actions that open other app windows.
+
+Optional Drop setup starts with the language globe. Drag, click a country or type
 a language. A complete language name appears once. English, Portuguese and
 Spanish offer variants stored in PrivacyPreferences.selectedLanguageVariant.
 Choose On this Mac or API keys where local speech is available. Only the
 key route needs the Speech key step. Next come Keyboard control, Microphone
 and, only if the shortcut needs it, Input Monitoring. Already configured
-steps are skipped. Try Drop appears when speech is ready or expected.
-The standard On this Mac path has six steps from language to Finish.
+steps are skipped. Drop is the first page even without a speech route.
 Configure a language model in Settings → Keys & models. Older builds’
 saved `smartEdit`, `toolbox` and `search` steps resume at `.thanks`.
 Web search, screen recording and system audio stay outside this flow.
@@ -2920,13 +2951,10 @@ on the standalone Input Monitoring step. Keyboard control and Microphone
 refresh their action when the user returns (OnboardingJourneyModel.recheckPermissions),
 unless the system microphone prompt is still open.
 
-Try Drop (OnboardingTryDropStage) shows the configured shortcut and gesture,
-the active mode and a real text field with "Your words will appear here."
-If access is missing, Set up access returns to the first missing grant.
-Skip moves on without a take. After insertion, Continue and Try again
-wait for a choice. Try again resets the attempt and focuses a fresh field.
-Clicking the keycap plays a local English example in the placeholder.
-It leaves the field empty for dictation and the step unconfirmed.
+OnboardingTryDropStage presents the active shortcut and types one local
+example on arrival. Only a configured Drop exposes its
+real focused text view. The animation writes to the placeholder and stops
+as soon as voice input starts. A real take stays visible until Try again.
 In the app Drop itself listens. The standalone preview listens for the
 person's Drop shortcut only in its own window
 (OnboardingDropStandIn, implemented by OnboardingPreviewKit's
@@ -2941,13 +2969,10 @@ ends with nothing in the field gets one calm line ("No speech heard - try
 again.", the text went to another field, or Drop's delivery failure) and a new
 take clears it.
 
-Continue or Skip on Try Drop opens the final step directly. Back returns
-to Try Drop.
-OnboardingFinishStage shows the current Edge placement on a laptop.
+OnboardingToolsStage shows the current Edge placement on a laptop.
 OnboardingJourneyWindowController shows OnboardingEdgeHint next to the
-actual light for the duration of the last step. Missing Drop access changes
-the title to "Finish setup later." [Overview](https://whytap.ai/) opens
-the site in the browser. Finish closes onboarding.
+actual light while the last screen is key. [Overview](https://whytap.ai/)
+opens the site in the browser. Finish closes onboarding.
 
 Skip / Set up later invalidate a running key or model check of that step (`OnboardingJourneyModel.skip`,
 `selectShared(stillWanted:)`), so no route changes after a skip.
@@ -2969,10 +2994,12 @@ or the former onboarding's key = ran before, never shown on update;
 sidekey.onboarding.pending.v1 brings it back after a quit until it is
 finished; neither key is in backups or sync. A first Drop press with the
 microphone never asked asks it and records nothing
-(DropHotkeyRecovery.startGate). To see it again on a Mac:
-`defaults delete com.rootwise.sidekey sidekey.permissions.firstLaunchPresented.v1`
-and relaunch; it starts at the first step not yet done (a set-up Mac goes
-straight to Try Drop). The preview uses the same conditional steps. A key press
+(DropHotkeyRecovery.startGate). The local `sidekey.onboarding.task.v1`
+bookmark keeps navigation choices only. It clears together with the step
+when the window closes. Older permission steps resume their setup.
+A retired chooser opens Drop and a retired tools page opens Edge. `whytap://show/onboarding` only shows the window. A replay
+has no first-launch defaults and a second link raises the existing window.
+The preview uses the same conditional steps. A key press
 nothing in the window takes is dropped without the alert sound
 (OnboardingJourneyWindow), and the Try Drop field takes Escape quietly. WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md,
 .project-docs/decisions/2026-11-21-first-launch-onboarding.md
@@ -4270,6 +4297,12 @@ is separate from the removed app-managed speech/LLM models. Guide:
   `CGEventTap` in `SpaceHoldMonitor` and the optional Brightness keys tap
   (`BrightnessKeyEventTap`), the optional Type Helper tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
   only while a prompt is queued; clicking remains available without the tap).
+  `WhytapHoverRouting` uses the existing grant for a mouse-move filter on
+  the active external process. It follows visible, mouse-enabled Whytap
+  windows, including Edge panels that switch hit testing as the cursor moves.
+  Only a duplicate move with a Whytap receiver is dropped. The filter stops
+  when the last interactive window disappears or Whytap becomes active.
+  WHY: `docs/decisions/2026-12-29-hover-through-windows.md`.
 - **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace,
   and for the Backspaces and Unicode key events Type Helper uses for corrections
   (`CGPreflightPostEventAccess` / `CGRequestPostEventAccess`, a separate TCC

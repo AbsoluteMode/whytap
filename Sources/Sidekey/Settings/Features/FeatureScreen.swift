@@ -134,7 +134,7 @@ struct FeatureScreenHeader: View {
             SettingsBackButton(title: selection.parentTitle, action: selection.returnToParent)
                 .padding(.leading, -9)
             FeatureVideoStrip(clip: page.clip, title: page == .outputLanguage ? "Translate" : page.title,
-                              shortcuts: shortcuts)
+                              shortcuts: shortcuts, page: page)
                 .id(page)
         }
     }
@@ -155,6 +155,7 @@ extension SettingsPage {
 struct FeatureVideoStrip: View {
     let clip: FeatureClip
     let title: String
+    let page: SettingsPage?
     let shortcuts: [FeatureVideoShortcut]
     let bundle: Bundle
     @Environment(\.isEnabled) private var isEnabled
@@ -162,13 +163,14 @@ struct FeatureVideoStrip: View {
     @FocusState private var focused: Bool
 
     init(info: FeatureInfo, shortcuts: [FeatureVideoShortcut] = [], bundle: Bundle = FeatureVideo.resourceBundle) {
-        self.init(clip: info.clips[0], shortcuts: shortcuts, bundle: bundle)
+        self.init(clip: info.clips[0], shortcuts: shortcuts, page: .feature(info.feature), bundle: bundle)
     }
 
     init(clip: FeatureClip, title: String? = nil, shortcuts: [FeatureVideoShortcut] = [],
-         bundle: Bundle = FeatureVideo.resourceBundle) {
+         page: SettingsPage? = nil, bundle: Bundle = FeatureVideo.resourceBundle) {
         self.clip = clip
         self.title = title ?? clip.name
+        self.page = page
         self.shortcuts = shortcuts
         self.bundle = bundle
     }
@@ -181,6 +183,10 @@ struct FeatureVideoStrip: View {
         let url = clip.video?.showsRetiredControls == true ? nil : clip.video?.url(in: bundle)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
+                if let page, let icon = page.settingsIcon {
+                    SettingsIconView(icon: icon, size: 26, fallback: page.symbol)
+                        .foregroundStyle(MacSettingsTheme.text2)
+                }
                 Text(title)
                     .font(.system(size: 25, weight: .bold, design: .rounded))
                     .foregroundStyle(MacSettingsTheme.text)

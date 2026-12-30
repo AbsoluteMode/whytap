@@ -51,7 +51,10 @@ bundles in LaunchServices. If the usual development bundle is running, the
 script assembles a separate candidate. New builds coordinate one running copy
 across production, beta and worktrees before starting providers or permissions.
 The second copy offers to activate the existing app; it never stops a recording.
-Settings shows the app name and display version, plus website and GitHub links.
+Both dev-run.sh and build-dmg.sh copy Resources/SettingsIcons into the app's
+Contents/Resources before signing. Keep the Light and Dark subdirectories
+intact so Settings can follow changes to the system appearance.
+Settings shows the app name and display version, plus website, GitHub and Help links.
 The compact footer omits channel, build number, source revision and bundle path;
 those diagnostics remain available from bundle metadata and the maintainer's
 current-build receipt.

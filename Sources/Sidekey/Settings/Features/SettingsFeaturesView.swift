@@ -286,9 +286,8 @@ struct IslandToolActions: View {
     }
 }
 
-/// A feature's icon: one monochrome symbol, the same weight everywhere, no
-/// coloured plate. The list rows and the feature's own header use it.
-// WHY: .project-docs/decisions/2026-11-25-feature-icons.md
+/// Keep a feature recognizable in the list, its header and its shortcut rows.
+// WHY: docs/decisions/2026-12-29-settings-icons.md
 struct FeatureIcon: View {
     enum Size { case row, header }
 
@@ -296,10 +295,7 @@ struct FeatureIcon: View {
     let size: Size
 
     var body: some View {
-        Image(systemName: feature.symbol)
-            .font(.system(size: size == .row ? 15 : 19, weight: .regular))
+        SettingsIconView(icon: feature.settingsIcon, size: size == .row ? 22 : 26, fallback: feature.symbol)
             .foregroundStyle(MacSettingsTheme.text2)
-            .frame(width: size == .row ? 22 : 26, height: size == .row ? 22 : 26)
-            .accessibilityHidden(true)
     }
 }

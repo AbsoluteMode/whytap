@@ -443,12 +443,13 @@ final class IslandNotificationPanel: NSPanel {
         let notification = notificationFrame
         if let frame = placement.meeting, let elapsed = feedback.elapsed {
             if meetingPanel == nil {
-                meetingPanel = EdgeMeetingControlPanel(protected: protected) {
+                meetingPanel = EdgeMeetingControlPanel(protected: protected, meter: AppState.shared.meetingMeter) {
                     guard AppState.shared.meetingRecordingActive else { return }
                     IslandPanel.shared.actions.stopMeetingRecording()
                 }
             }
-            meetingPanel?.present(elapsed: elapsed, paused: feedback.paused, at: frame)
+            meetingPanel?.present(elapsed: elapsed, paused: feedback.paused, at: frame,
+                                  from: placement.reserved.anchor.side)
         } else if meetingPanel?.isVisible == true {
             meetingPanel?.dismiss()
         }

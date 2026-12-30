@@ -39,7 +39,7 @@ public enum OnboardingPreview {
             registerFonts(in: resources.appendingPathComponent("Fonts", isDirectory: true))
             ProviderBrandIconAsset.setResourceDirectoryForTesting(resources.appendingPathComponent("UsefulLinkIcons", isDirectory: true))
         }
-        let session = OnboardingPreviewSession()
+        let session = OnboardingPreviewSession(showTour: true)
         let controller = OnboardingJourneyWindowController(model: session.model) {
             session.clear()
             NSApp.terminate(nil)
@@ -93,6 +93,9 @@ final class OnboardingPreviewSession {
     /// Granted permissions, as the fake system reports them.
     private final class System {
         var accessibility = false
+        var meetingsEnabled = false
+        var agentEnabled = false
+        var tasks = Set<String>()
         var microphone = false
         var screen = false
         /// macOS's microphone dialog was answered Don't Allow.
@@ -139,7 +142,7 @@ final class OnboardingPreviewSession {
     /// Tavily's answer). Tests pass a small value; the order of events stays.
     init(suiteName: String = OnboardingPreviewSession.suiteName,
          dwellWait: ((TimeInterval) async -> Void)? = nil,
-         pace: Double = 1) {
+         pace: Double = 1, showTour: Bool = false) {
         self.suiteName = suiteName
         let defaults = UserDefaults(suiteName: suiteName) ?? UserDefaults()
         defaults.removePersistentDomain(forName: suiteName)
@@ -159,12 +162,17 @@ final class OnboardingPreviewSession {
         let providers = OnboardingPreviewProviders(pace: pace)
         let speechModel = OnboardingPreviewSpeechModel(pace: pace)
         let readiness = OnDeviceSpeechReadiness { speechModel.isPresent }
+        let catalogs = ModelCatalogStore(fileURL: catalogURL, fetcher: providers)
+        let settings = AgentSettingsStore(defaults: defaults, routing: routing, catalogs: catalogs)
+        let agent = AgentModelSettings(store: AgentProviderStore(defaults: defaults), settings: settings,
+                                       keys: keys, probe: { .connected(sessionID: nil) })
         let models = APIAndModelsViewModel(
             routing: routing, keys: keys,
-            catalogs: ModelCatalogStore(fileURL: catalogURL, fetcher: providers),
+            catalogs: catalogs,
             checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults),
             keyChecker: providers, probe: providers, serverModelChecker: providers, endpoints: providers,
-            inputLanguage: { nil }, onDevice: readiness)
+            inputLanguage: { nil }, onDevice: readiness, agentSettings: settings, agentModel: agent,
+            subtitleEngine: .init(defaults: defaults))
 
         let system = System()
         system.pace = pace
@@ -213,6 +221,12 @@ final class OnboardingPreviewSession {
             isPreview: true,
             // OpenAI speech is shown here already; the app waits for its model.
             offersOpenAISpeech: true,
+            taskActions: showTour ? OnboardingTaskActions(
+                meetingsEnabled: { system.meetingsEnabled },
+                enableMeetings: { system.meetingsEnabled = true },
+                agentEnabled: { system.agentEnabled },
+                enableAgent: { system.agentEnabled = true; return nil },
+                addTask: { system.tasks.insert($0).inserted }) : nil,
             // Simulated like every other permission here: no Core Audio tap.
             systemAudioProbe: { await MainActor.run { system.askedSystemAudio = true } },
             tryQuiet: OnboardingJourneyModel.tryQuiet * pace)

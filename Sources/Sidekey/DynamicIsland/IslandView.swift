@@ -646,7 +646,7 @@ struct IslandView: View {
             return
         }
         guard let fan = edgePresentation.fan, fan.voice == nil else { return }
-        if target == .orb, !fan.hasRequest, !fan.drawerOpen, !fan.closesAnswer,
+        if target == .orb, !fan.hasRequest, !fan.drawerOpen,
            translationRing.close(fan.command) { return }
         if fan.drawerOpen {
             if target == .orb { dismissHoverMenu() }
@@ -655,7 +655,7 @@ struct IslandView: View {
         guard !fan.hasRequest || target == .closeAnswer else { return }
         if target == .closeAnswer {
             if canShareAnswer { cancelAgentFlow() }
-        } else if !fan.closesAnswer {
+        } else {
             performEdgeAction(.settings)
         }
     }

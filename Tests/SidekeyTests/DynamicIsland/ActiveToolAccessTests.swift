@@ -80,6 +80,151 @@ final class ActiveToolAccessTests: XCTestCase {
         }
     }
 
+    /// The × beside a finished answer closes it. The light stays Edge: it
+    /// opens tools and Settings, and only it can be dragged.
+    func testTheAnswerCloseNeverOpensToolsAndTheLightNeverClosesTheAnswer() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = HoverLayoutStore(defaults: defaults)
+        store.replaceEditableSlots(with: [.notes, .calendar], persist: false)
+        let panel = EdgeFanPanel(flow: IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil }),
+                                 store: store, appState: AppState(), placement: EdgeFanPreferences(defaults: defaults))
+        defer { panel.hideFan(); panel.close() }
+        var actions: [EdgeFanTarget] = []
+        panel.onAction = { actions.append($0) }
+        func send(_ type: NSEvent.EventType, at point: CGPoint) throws {
+            panel.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
+        }
+        func center(_ target: EdgeFanTarget) -> CGPoint {
+            let rect = panel.currentLayout.rect(target, open: false)
+            return CGPoint(x: rect.midX, y: rect.midY)
+        }
+        let screen = CGRect(x: -20000, y: -20000, width: 1200, height: 800)
+        for side in [IslandPosition.left, .right, .bottom, .top] {
+            let edge = EdgeAnchor(side: side, fraction: 0.93)
+            var status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false,
+                                       closesAnswer: true, showsAnswerEscape: true)
+            panel.present(anchor: edge, visible: screen, status: status)
+            for target in [EdgeFanTarget.closeAnswer, .orb] {
+                XCTAssertTrue(panel.route(panel.convertPoint(toScreen: center(target))))
+                XCTAssertFalse(panel.ignoresMouseEvents)
+                try send(.leftMouseDown, at: center(target))
+                try send(.leftMouseUp, at: center(target))
+                XCTAssertEqual(actions, [target], "\(side)")
+                XCTAssertFalse(panel.isExpanded)
+                actions.removeAll()
+            }
+            // A slip off the × cancels the press. It does not move Edge.
+            let away = CGPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
+            try send(.leftMouseDown, at: center(.closeAnswer))
+            try send(.leftMouseDragged, at: away)
+            try send(.leftMouseUp, at: away)
+            XCTAssertTrue(actions.isEmpty)
+            XCTAssertNil(panel.dragAnchor)
+            XCTAssertEqual(panel.currentAnchor, edge)
+            // A question takes the light. The answer can still be closed.
+            status.hasRequest = true
+            panel.present(anchor: edge, visible: screen, status: status)
+            XCTAssertFalse(panel.route(panel.convertPoint(toScreen: center(.orb))))
+            XCTAssertTrue(panel.ignoresMouseEvents)
+            try send(.leftMouseDown, at: center(.closeAnswer))
+            try send(.leftMouseUp, at: center(.closeAnswer))
+            XCTAssertEqual(actions, [.closeAnswer])
+            actions.removeAll()
+        }
+    }
+
+    /// Give the Agent a task, let the key go and carry on. The chip keeps the
+    /// Agent's colors until the result, also after a dictation and a tool.
+    // WHY: .project-docs/decisions/2026-12-30-edge-stays-beside-answer.md
+    func testAReleasedTaskKeepsTheAgentColorsUntilItsAnswer() async throws {
+        let state = AppState()
+        let response = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: response, dropProviderBrand: { nil },
+                                        dropCleanupBrand: { nil }, agentProviderBrand: { nil })
+        let bridge = IslandHoverHitBridge()
+        var presentation: EdgePresentation?
+        let view = IslandView(compactHeight: 38, edge: EdgeAnchor(side: .left, fraction: 0.93),
+                              onEdgeChange: { presentation = $0 }, appState: state, hoverHitBridge: bridge,
+                              actions: .noOp, agentFlow: flow, cancelAgentFlow: {})
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 940, height: 690),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        func settle() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(130))
+            host.layoutSubtreeIfNeeded()
+        }
+        func answer(_ text: String) async throws {
+            let id = UUID().uuidString
+            response.reset(keepingLiveCards: true)
+            await response.consume(AsyncStream { stream in
+                stream.yield(.started(turnId: id, requestId: id, sessionId: "live"))
+                stream.yield(.finalAnswer(text: text))
+                stream.yield(.done(sources: []))
+                stream.finish()
+            })
+            XCTAssertNotNil(response.saveLiveAnswer(session: "live", closing: []))
+        }
+        func work() {
+            state.agentPhase = .executing
+            flow.agentPhaseChanged(.executing, liveVoice: true)
+        }
+        // A typed task keeps the × as its Stop. The light beside it glows instead of the ring.
+        try await answer("The earlier result")
+        state.agentPhase = .executing
+        flow.agentPhaseChanged(.executing)
+        try await settle()
+        XCTAssertNil(presentation?.fan?.voice)
+        XCTAssertEqual(presentation?.fan?.closesAnswer, true)
+        XCTAssertEqual(presentation?.fan?.light, .working)
+        state.agentPhase = .idle
+        flow.agentPhaseChanged(.idle)
+        try await settle()
+        XCTAssertEqual(presentation?.fan?.light, .idle)
+        response.reset()
+        flow.refreshFromResponseStore()
+        for earlierAnswer in [false, true] {
+            if earlierAnswer { try await answer("The earlier result") }
+            work()
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.voice, .agentProcessing)
+            XCTAssertEqual(flow.answerPanelVisible, earlierAnswer)
+            state.phase = .recording
+            flow.dropPhaseChanged(.recording)
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.voice, .dropVoice, "A dictation shows itself while it lasts")
+            state.phase = .idle
+            flow.dropPhaseChanged(.idle)
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.voice, .agentProcessing, "The task is still running")
+            bridge.edgeActions.send(.tool(.clipboard))
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.drawerActivity, .agentProcessing)
+            bridge.dismissals.send()
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.voice, .agentProcessing)
+            XCTAssertEqual(flow.answerPanelVisible, earlierAnswer)
+            try await answer("Found it")
+            state.agentPhase = .idle
+            flow.agentPhaseChanged(.idle)
+            try await settle()
+            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertNil(presentation?.fan?.voice)
+            XCTAssertEqual(presentation?.fan?.closesAnswer, true)
+            XCTAssertEqual(presentation?.fan?.showsFullRing, false, "Edge rests beside the answer and its ×")
+            response.reset()
+            flow.refreshFromResponseStore()
+            try await settle()
+        }
+    }
+
     func testRenderActiveMenus() throws {
         guard let directory = FeaturesFixture.renderDirectory else { return }
         let area = CGRect(x: 0, y: 0, width: 430, height: 420)

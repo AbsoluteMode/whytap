@@ -351,16 +351,20 @@ final class EdgePopupTests: XCTestCase {
         }
     }
 
-    func testAnswerControlsAndDismissalShareOneDisc() {
+    func testAnswerCloseAndEdgeAreSeparateTargets() {
         let edge = EdgeAnchor(side: .right, fraction: 0.5)
         let layout = EdgeFanLayout(anchor: edge, slots: [.clipboard])
-        let full = layout.rect(.closeAnswer, open: true)
-        let point = CGPoint(x: full.midX, y: full.midY)
+        let close = layout.rect(.closeAnswer, open: false)
+        let point = CGPoint(x: close.midX, y: close.midY)
         XCTAssertNil(layout.target(at: point, open: false))
-        for open in [true, false] {
-            XCTAssertEqual(layout.target(at: point, open: open, closesAnswer: true), .closeAnswer)
+        XCTAssertEqual(layout.target(at: point, open: false, closesAnswer: true), .closeAnswer)
+        XCTAssertEqual(layout.target(at: point, open: true, closesAnswer: true), .orb, "Open tools own the ring")
+        XCTAssertNil(layout.target(at: CGPoint(x: close.minX + 0.5, y: close.minY + 0.5), open: false, closesAnswer: true),
+                     "The transparent corner belongs to the app underneath")
+        let light = layout.rect(.orb, open: false)
+        for x in [light.midX, layout.size.width] {
+            XCTAssertEqual(layout.target(at: CGPoint(x: x, y: light.midY), open: false, closesAnswer: true), .orb)
         }
-        XCTAssertEqual(layout.target(at: point, open: true), .orb)
         let hidden = CGRect(x: 0, y: 180, width: 140, height: 38)
         let card = CGRect(x: 0, y: 32, width: 292, height: 96)
         let frames = IslandPanelMouseEventPolicy.activeFrames(
@@ -379,7 +383,7 @@ final class EdgePopupTests: XCTestCase {
                     for height: CGFloat in [72, 210, 480] {
                         let reply = edge.answerFrame(CGSize(width: EdgeAnchor.answerWidth, height: height),
                                                      in: area, expanded: false, voice: true)
-                        var layout = EdgePopupLayout(anchor: edge, voice: true, answerRing: true, occupied: [reply])
+                        var layout = EdgePopupLayout(anchor: edge, voice: true, answerClose: true, occupied: [reply])
                         let input = edge.inputLayout(in: area)
                         let voice = [input.ring, input.strip(width: input.maximumWidth)]
                         XCTAssertFalse(voice.contains(where: reply.intersects), "\(edge) \(reply)")
@@ -442,14 +446,18 @@ final class EdgePopupTests: XCTestCase {
         let promptSize = CGSize(width: 310, height: ceil(NSHostingView(rootView: prompt).fittingSize.height))
         let pillSize = CGSize(width: ceil(NSHostingView(rootView: pill).fittingSize.width), height: 32)
         XCTAssertGreaterThan(replySize.height, 40)
-        for (index, side) in [IslandPosition.right, .right, .right, .top, .bottom, .left].enumerated() {
-            let speaking = index > 0
-            let busy = index > 1
+        for (index, side) in [IslandPosition.right, .right, .right, .top, .bottom, .left,
+                              .left, .top, .bottom, .left, .left].enumerated() {
+            // The last five show an answer beside the light: at rest, in a
+            // meeting and while a typed task is running.
+            let speaking = (1...5).contains(index)
+            let busy = (2...5).contains(index) || index == 9
             let area = CGRect(x: 0, y: 0, width: side.horizontal ? 850 : 580, height: side.horizontal ? 490 : 580)
             let edge = EdgeAnchor(side: side, fraction: 0.5)
             let model = EdgeFanModel()
             model.status = EdgeFanStatus(permitsHover: true, recording: busy, dimmed: false,
-                                          voice: speaking ? .dropVoice : nil, closesAnswer: true, showsAnswerEscape: !speaking)
+                                          voice: speaking ? .dropVoice : nil, activeAnswer: index == 10,
+                                          closesAnswer: true, showsAnswerEscape: !speaking)
             model.layout = EdgeFanLayout(anchor: edge, slots: [], in: area)
             if speaking {
                 flow.dropPhaseChanged(.recording)
@@ -457,7 +465,7 @@ final class EdgePopupTests: XCTestCase {
             }
             let fan = edge.fanFrame(in: area)
             let reply = edge.answerFrame(replySize, in: area, expanded: false, voice: speaking)
-            var layout = EdgePopupLayout(anchor: edge, voice: speaking, answerRing: true, occupied: [reply])
+            var layout = EdgePopupLayout(anchor: edge, voice: speaking, answerClose: true, occupied: [reply])
             let question = layout.place(promptSize, in: area, kind: .request)
             layout.occupied.append(question)
             let message = layout.place(pillSize, in: area)

@@ -1761,7 +1761,7 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         let requestSize = CGSize(width: island.width, height: promptHeight)
         func frames(_ edge: EdgeAnchor, height: CGFloat) -> (CGRect, CGRect, CGRect) {
             let answer = edge.answerFrame(CGSize(width: 310, height: height), in: area, expanded: false, voice: false)
-            var layout = EdgePopupLayout(anchor: edge, answerRing: height > 0, occupied: height > 0 ? [answer] : [])
+            var layout = EdgePopupLayout(anchor: edge, answerClose: height > 0, occupied: height > 0 ? [answer] : [])
             let prompt = layout.place(requestSize, in: area, kind: .request)
             layout.occupied.append(prompt)
             let meeting = layout.place(EdgeMeetingRibbon.detected.size, in: area, kind: .request)

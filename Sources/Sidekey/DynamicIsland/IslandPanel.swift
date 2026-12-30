@@ -512,6 +512,7 @@ final class IslandPanel: NSPanel {
                                       expanded: fan?.isExpanded == true,
                                      voice: presentation.fan?.voice != nil,
                                      answerRing: presentation.displayedFan?.showsFullRing == true,
+                                     answerClose: presentation.fan?.closesAnswer == true,
                                       expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil,
                                       dropSlot: fan?.currentLayout.dropSlot)
         if presentation.showsIsland {

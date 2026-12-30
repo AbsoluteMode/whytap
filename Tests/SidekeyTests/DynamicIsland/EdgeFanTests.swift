@@ -522,25 +522,91 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
-    func testAnswerCrossHasNoIdleVoiceRingWithOrWithoutEscape() throws {
+    func testAFinishedAnswerKeepsTheLightVisibleBesideItsClose() throws {
         let area = CGRect(x: 0, y: 0, width: 220, height: 126)
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
-        for showsEscape in [false, true] {
-            let model = EdgeFanModel()
-            model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: .right, fraction: 0.5), slots: [], in: area)
-            model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
-                                         closesAnswer: true, showsAnswerEscape: showsEscape)
-            let view = EdgeFanView(model: model, flow: flow, meeting: AppState()).background(Color.black)
-            let image = try FeaturesFixture.render(view, size: area.size, dark: true, settle: 0.08)
-            let target = model.layout.rect(.closeAnswer, open: true)
-            let scale = CGFloat(image.pixelsWide) / area.width
-            // The old white orb crossed these side points. A bare cross and the Esc key do not.
-            for x in [target.midX - 17, target.midX + 17] {
-                let pixel = try XCTUnwrap(image.colorAt(x: Int(scale * x),
-                    y: Int(scale * (area.maxY - target.midY)))?.usingColorSpace(.sRGB))
-                XCTAssertLessThan(pixel.redComponent, 0.5)
+        for side in sides {
+            for showsEscape in [false, true] {
+                let model = EdgeFanModel()
+                model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5), slots: [], in: area)
+                model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                             closesAnswer: true, showsAnswerEscape: showsEscape)
+                let view = EdgeFanView(model: model, flow: flow, meeting: AppState()).background(Color.black)
+                let image = try FeaturesFixture.render(view, size: area.size, dark: true, settle: 0.6)
+                let light = model.layout.rect(.orb, open: false)
+                let close = model.layout.rect(.closeAnswer, open: false)
+                func brightest(in rect: CGRect) throws -> CGFloat {
+                    let scale = CGFloat(image.pixelsWide) / area.width
+                    var value: CGFloat = 0
+                    for x in Int(scale * rect.minX)..<Int(scale * rect.maxX) {
+                        for y in Int(scale * (area.maxY - rect.maxY))..<Int(scale * (area.maxY - rect.minY)) {
+                            value = max(value, try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)).redComponent)
+                        }
+                    }
+                    return value
+                }
+                XCTAssertFalse(light.insetBy(dx: -4, dy: -4).intersects(close), "\(side)")
+                XCTAssertGreaterThan(try brightest(in: light), 0.6, "\(side)")
+                XCTAssertGreaterThan(try brightest(in: close.insetBy(dx: 10, dy: 8)), 0.6, "\(side)")
+                // The tools' white ring would cross the room between them.
+                let ring = model.layout.rect(.orb, open: true)
+                let mark = side.horizontal ? CGRect(x: ring.minX + 2, y: ring.midY - 2, width: 4, height: 4)
+                                           : CGRect(x: ring.midX - 2, y: ring.minY - 1, width: 4, height: 4)
+                XCTAssertLessThan(try brightest(in: mark), 0.5, "\(side)")
             }
         }
+    }
+
+    func testCloseStandsBetweenTheLightAndTheAnswerOnEverySide() {
+        let area = CGRect(x: -1440, y: 58, width: 1440, height: 812)
+        for side in sides {
+            for fraction: CGFloat in [0, 0.07, 0.5, 0.93, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let fan = EdgeFanLayout(anchor: edge, slots: [.clipboard, .notes, .settings], in: area)
+                let close = fan.rect(.closeAnswer, open: false).offsetBy(dx: fan.frame.minX, dy: fan.frame.minY)
+                let light = fan.rect(.orb, open: false).offsetBy(dx: fan.frame.minX, dy: fan.frame.minY)
+                XCTAssertTrue(area.contains(close), "\(edge)")
+                XCTAssertFalse(light.insetBy(dx: -8, dy: -8).intersects(close), "\(edge)")
+                for height: CGFloat in [44, 210, 480] {
+                    let size = CGSize(width: EdgeAnchor.answerWidth, height: height)
+                    let answer = edge.answerFrame(size, in: area, expanded: false, voice: false)
+                    XCTAssertFalse(answer.insetBy(dx: -7, dy: -7).intersects(close), "\(edge) \(height)")
+                    // A question or a message beside the answer leaves the × free as well.
+                    var cluster = EdgePopupLayout(anchor: edge, answerClose: true, occupied: [answer])
+                    for kind in [EdgePopupLayout.Kind.request, .notification, .status] {
+                        let card = cluster.place(CGSize(width: 290, height: 52), in: area, kind: kind)
+                        XCTAssertFalse(card.intersects(close), "\(edge) \(kind)")
+                        cluster.occupied.append(card)
+                    }
+                }
+            }
+        }
+    }
+
+    func testTheCloseGivesItsPlaceToToolsVoiceAndADrag() {
+        let model = EdgeFanModel()
+        let answer = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false, closesAnswer: true)
+        model.status = answer
+        XCTAssertTrue(model.showsAnswerClose)
+        XCTAssertFalse(answer.showsFullRing)
+        XCTAssertNil(answer.symbol(highlighted: true), "The light must not turn into a second ×")
+        model.status.hasRequest = true
+        XCTAssertTrue(model.showsAnswerClose, "A question leaves the answer closable")
+        model.status = answer
+        model.expanded = true
+        XCTAssertFalse(model.showsAnswerClose)
+        model.expanded = false
+        model.dragging = true
+        XCTAssertFalse(model.showsAnswerClose)
+        model.dragging = false
+        for mode in [VoiceOrbMode.agentVoice, .agentProcessing, .dropVoice, .dropProcessing] {
+            model.status.voice = mode
+            XCTAssertFalse(model.showsAnswerClose)
+        }
+        model.status.voice = nil
+        XCTAssertTrue(model.showsAnswerClose)
+        model.status.closesAnswer = false
+        XCTAssertFalse(model.showsAnswerClose)
     }
 
     func testAgentWingAndAdjacentAnswerFitAndMatchDrawerHitArea() {
@@ -687,12 +753,13 @@ final class EdgeFanTests: XCTestCase {
         XCTAssertTrue(flow.answerPanelVisible)
         XCTAssertEqual(current?.fan?.closesAnswer, true)
         XCTAssertEqual(current?.fan?.showsAnswerEscape, true)
-        XCTAssertEqual(current?.fan?.symbol(highlighted: false), "xmark")
-        XCTAssertEqual(current?.fan?.symbol(highlighted: true), "xmark")
+        XCTAssertNil(current?.fan?.symbol(highlighted: false))
+        XCTAssertNil(current?.fan?.symbol(highlighted: true), "Edge itself stays beside the ×")
+        XCTAssertEqual(current?.fan?.showsFullRing, false)
         state.hotkeyRecordingActive = true
         try await settle()
         XCTAssertEqual(current?.fan?.showsAnswerEscape, false)
-        XCTAssertEqual(current?.fan?.symbol(highlighted: false), "xmark")
+        XCTAssertEqual(current?.fan?.closesAnswer, true)
         state.hotkeyRecordingActive = false
         try await settle()
         XCTAssertEqual(current?.fan?.showsAnswerEscape, true)

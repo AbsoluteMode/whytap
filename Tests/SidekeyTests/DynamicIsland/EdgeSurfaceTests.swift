@@ -17,6 +17,13 @@ final class EdgeSurfaceTests: XCTestCase {
         XCTAssertEqual(asking.light, .waiting)
         let recording = EdgeFanStatus(permitsHover: true, recording: true, dimmed: false, hasRequest: true)
         XCTAssertEqual(recording.light, .recording)
+        var task = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false, activeAnswer: true, closesAnswer: true)
+        XCTAssertEqual(task.light, .working)
+        task.voice = .agentVoice
+        XCTAssertEqual(task.light, .idle, "The ring carries the voice")
+        task.voice = nil
+        task.hasRequest = true
+        XCTAssertEqual(task.light, .waiting)
         var paused = recording
         paused.recordingPaused = true
         XCTAssertEqual(paused.light, .paused)

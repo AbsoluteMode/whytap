@@ -1960,9 +1960,13 @@ Edge placement:
   owns dismissal. IslandHoverPanelMode.controls is the closed state with
   zero height. A shortcut checks the expansion policy before
   presenting its command, so no intermediate grid can appear. An outgoing
-  command retains its own contents while fading out. EdgeFanStatus exposes
-  the answer's Close action before hover. Its Esc hint uses the same
-  AppState.canCloseAnswerWithEscape decision as the keyboard handler.
+  command retains its own contents while fading out. EdgeFanStatus.closesAnswer
+  adds EdgeAnswerClose, a separate target between the light and the card
+  (EdgeFanTarget.closeAnswer), and leaves the light to Edge. EdgeFanModel
+  hides it while the ring, tools or a drag use that room. EdgePopupLayout
+  .answerClose keeps the card and its companions clear of both. The Esc hint
+  uses the same AppState.canCloseAnswerWithEscape decision as the keyboard
+  handler. WHY: .project-docs/decisions/2026-12-30-edge-stays-beside-answer.md
   Voice activity owns the ring during dictation.
   EdgeCloseLabel draws the close glyph and optional Esc key for the Edge
   fan, Case, Agent and failed Drop. Each controller keeps its own action.

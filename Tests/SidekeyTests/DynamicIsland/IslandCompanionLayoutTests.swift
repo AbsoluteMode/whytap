@@ -80,7 +80,7 @@ final class IslandCompanionLayoutTests: XCTestCase {
                 for height: CGFloat in [0, 155, 0] {
                     let answer = screen.edge.answerFrame(CGSize(width: 310, height: height),
                         in: screen.visibleFrame, expanded: false, voice: false)
-                    coordinator.follow(EdgePopupLayout(anchor: screen.edge, answerRing: height > 0,
+                    coordinator.follow(EdgePopupLayout(anchor: screen.edge, answerClose: height > 0,
                                                       occupied: height > 0 ? [answer] : []))
                     for mode in MeetingFileImportMode.allCases {
                         let box = drop.convertToScreen(view.box(mode).frame)
@@ -126,7 +126,7 @@ final class IslandCompanionLayoutTests: XCTestCase {
                     for height: CGFloat in [0, 155, 244, 0] {
                         let answer = edge.answerFrame(CGSize(width: 310, height: height),
                             in: screen.visibleFrame, expanded: false, voice: false)
-                        coordinator.follow(EdgePopupLayout(anchor: edge, answerRing: height > 0,
+                        coordinator.follow(EdgePopupLayout(anchor: edge, answerClose: height > 0,
                                                           occupied: height > 0 ? [answer] : []))
                         let frames = placement?.occupied ?? []
                         XCTAssertEqual(frames.count, (isUndo ? 3 : 2) + (height > 0 ? 1 : 0))

@@ -33,14 +33,14 @@ struct NotificationSourcesGroups: View {
                         }
                     }
                     MacRowSeparator()
-                    MacRow(title: "Tasks", subtitle: "Show status changes beside the collapsed widget and save them in Notify history") {
+                    MacRow(title: "To Do", subtitle: "Show status changes beside the collapsed widget and save them in Notify history") {
                         NotificationSourceIcon(glyph: .symbol(TaskStatusNotifications.logo),
                                                tint: Color(hexCSS: TaskStatusNotifications.tint), size: 28)
                             .accessibilityHidden(true)
                     } trailing: {
                         HStack(spacing: 10) {
                             NotificationSoundControl(settings: soundSettings, sourceID: TaskStatusNotifications.sourceID,
-                                                     sourceName: "Tasks")
+                                                     sourceName: "To Do")
                             MacSwitch(isOn: $taskNotifications.enabled, label: "Task status notifications")
                                 .accessibilityLabel("Enable task status notifications")
                         }

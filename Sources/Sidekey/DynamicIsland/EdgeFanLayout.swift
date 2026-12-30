@@ -577,7 +577,7 @@ struct EdgePresentation: Equatable {
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }
 
     func rowWidth(in width: CGFloat) -> CGFloat {
-        if update != nil { return IslandUpdateGeometry.width }
+        if let update { return update.width }
         if wide { return width }
         return IslandFrameLayout.rightSideWidth
     }
@@ -586,8 +586,8 @@ struct EdgePresentation: Equatable {
         let frame = frame.offsetBy(dx: approvalOffset, dy: 0)
         let width = rowWidth(in: frame.width)
         return CGRect(x: leading ? frame.minX : frame.maxX - width,
-                      y: update == nil ? frame.minY : frame.maxY - IslandUpdateGeometry.canvas.height,
-                      width: width, height: update == nil ? frame.height : IslandUpdateGeometry.height)
+                      y: frame.maxY - (update?.canvas.height ?? frame.height),
+                      width: width, height: update?.height ?? frame.height)
     }
 }
 

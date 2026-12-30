@@ -1,4 +1,6 @@
-# Tasks and Calendar
+# To Do and Calendar
+
+**To Do** was previously called **Tasks**. Both names still work in tool search.
 
 **Settings → Features → Tasks** shows its shortcut and opens it in Edge.
 
@@ -19,42 +21,26 @@ own calendar (Calendar on this Mac; Google or Outlook on the web for an account 
 The tools can also be added from Settings → Features → Hover; adding this
 feature does not change existing saved tool layouts or positional shortcuts.
 
-## Tasks and Whytap events
+## To Do
 
-Use the filter button next to **History** in either Tasks panel. Choose
-**All projects**, a project, or **No project**. You can combine that choice
-with **Needs your action**, **Ready for review** or **In progress**.
-A filled filter means a selection is active. Open it to see the checkmarks
-or choose **Reset filters** to see everything again. **History** follows
-the project selection.
+Enter a title in **Add a task** and press Return. Click the circle to
+finish a task or reopen it. Click its title to rename it. Return saves
+the change and Escape cancels it. Hover over a truncated title to read it in full.
 
-To create a project, choose **New project…**, type a name and press Return.
-**Cancel** takes you back. New tasks go into the selected project.
-**No project** includes earlier tasks and
-new tasks captured without a project, including tasks added from Meeting Notes.
+To Do shows top-level titles from all projects. Your existing projects, steps,
+statuses and service details remain available to integrations. Completing
+a task also completes its open steps. Reopening it restores those steps.
 
-To move a task, click its project. For an unassigned task, click the title to reveal the folder icon,
-or right-click it and choose **Move to Project…**. Pick a destination or
-enter a new name. The task keeps its steps, completed history and source.
-Choose **No project** to remove the assignment.
-
-In Meeting Notes, choose **Add to Tasks** on a task to save it locally. The
+In Meeting Notes, choose **Add to To Do** on a task to save it locally. The
 task becomes the title. Its assignee, deadline and comment appear in the
 summary when present, up to 1,000 characters in total. **✓ Added** stays
 visible when you reopen the meeting, even if you completed or renamed the
-task. Clicking **Add to Tasks** twice on the same card creates just one task,
+task. Clicking **Add to To Do** twice on the same card creates just one task,
 even across two windows. Nothing else from the meeting is added automatically.
 
-In Hover, type a task and press Return. Click its circle to complete or
-reopen it. Click a task from a service to see its details and the original
-link. **Ask agent** is no longer in the task row or menu. **Check my
-services** is still available in [Connectors](#checking-your-services).
-Completed rows move below active tasks for this opening; reopening Tasks hides
-them from the active list. **History** shows completed tasks with their local
-completion date and time; click one to reopen it. Older completed tasks show
-“Completion time unknown”. Hover a task to preview its project, source, full text and recent update without moving the list. Click the title to keep the details and actions open.
-A title brightens under the pointer. A solid underline marks keyboard
-focus when the pointer is elsewhere.
+Completed tasks move below active tasks until you close the list.
+Click the clock to open **History** and see completion times. Select
+a completed task there to reopen it. Older tasks may lack a recorded time.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;
 Back returns to the tools. If Edge cannot show Tasks immediately, it keeps
@@ -62,7 +48,7 @@ the draft for the next opening without creating a second window. Existing local 
 Whytap events retain their archive format. This change does not delete local
 content or existing calendar connections.
 
-## Keep Tasks above windows
+## Keep To Do above windows
 
 Drag the title or any empty space to pull the list out of Edge.
 The same areas move the detached panel.
@@ -70,14 +56,14 @@ With Keyboard Navigation enabled, focus the title and press Return or Space.
 Drag the title again to move the panel between displays. Move the pointer
 to an edge or corner. A short white handle lights up where you can drag to
 resize the panel. Resizing keeps the cursor and selection in your current
-editor. The panel fits the list as you add tasks, expand details
+editor. The panel fits the list as you add tasks, rename them
 or switch to History. Longer lists scroll at the height you chose.
-Checking a task, opening details, choosing a filter or collapsing the panel
-keeps keyboard input in your other app. Click a field to type in Tasks.
+Checking a task or collapsing the panel
+keeps keyboard input in your other app. Click a field to type in To Do.
 Saving the edit returns keyboard input to the other app. You can still
-use Tab and collapse the list from the keyboard while working in Tasks.
+use Tab and collapse the list from the keyboard while working in To Do.
 The list stays on that display across desktops and ordinary full-screen apps.
-Opening Tasks again brings the same panel forward.
+Opening To Do again brings the same panel forward.
 
 Pulling out the list closes the inline view. Edge stays available for other
 tools. Click × to close the panel without dismissing another tool. Next
@@ -85,7 +71,7 @@ time you open Tasks, it resumes in Edge.
 The draft, expanded task, edits and History view stay with
 the list. The panel remembers its width, height limit and location on this Mac.
 
-### Collapse Tasks
+### Collapse To Do
 
 In the floating window, click − beside × in the header. The outlined
 bubble counts tasks that need your action, the checkmark counts tasks
@@ -99,7 +85,7 @@ previous size and stays within the screen.
 While Tasks is collapsed, a status change shows one Notify banner
 beside Edge for three seconds. The new status appears above the
 task title. Changes appear in order while the counts update immediately.
-Click the banner to open Tasks with the new group first. Notify → History
+Click the banner to open To Do with the new group first. Notify → History
 keeps the original and new statuses.
 
 Use a status such as `Needs your action`, `Ready for review` or `In progress`.
@@ -107,10 +93,8 @@ You can add a colon and a short explanation. The counters cover active
 top-level tasks with a recognized status. A checkmark here means review
 is pending. Completing a task removes it from the counters.
 
-The counters cover your selected project across all statuses. Click a count
-to clear the status filter and put that group first. Click the arrow to
-restore the previous filters in the usual order. Both actions keep your
-draft and saved window size.
+Click a count to put that group first. Click the arrow to return
+to the usual order. Both actions keep your draft and saved window size.
 
 ## Adding tasks from agents and scripts
 
@@ -125,7 +109,7 @@ printf '%s\n' "First task" "Second task" | /Applications/Whytap.app/Contents/Hel
 ```
 
 Each call prints one JSON object. Exit code 0 means the tasks are saved:
-`delivery` is `app` when the running Whytap saved them (they appear in Tasks at
+`delivery` is `app` when the running Whytap saved them (they appear in To Do at
 once) or `file` when Whytap was closed and the helper wrote the planner file
 (they appear on the next launch). `tasks` lists each title with its ID and
 `added` or `existing`. An active sibling with the same title in the same project is reused,
@@ -157,10 +141,7 @@ $W todo set 1A2B3C4D --no-project
 
 ### Subtasks and statuses
 
-You can nest subtasks up to five levels deep in Tasks,
-and each task can carry a one-line status (up to 300 characters) shown under its
-title. Completing a task completes all its open subtasks; reopening it restores
-the ones completed with it.
+Scripts can store up to five levels of subtasks and a one-line status of up to 300 characters. The app shows the top-level title only.
 
 ```sh
 W=/Applications/Whytap.app/Contents/Helpers/whytap
@@ -177,16 +158,8 @@ IDs come from `todo list` (`id`, `parentID`, `depth`, `status`, `children`);
 a unique prefix of at least 8 characters works too. Repeating the same tree adds
 nothing new and refreshes the statuses it gives. Errors (`not_found`,
 `invalid_parent`, `too_deep`, `parent_completed`, `status_too_long`) change
-nothing. The list shows the task name, status and project when available.
-Tasks displays recognized labels in English in both panels, previews and notifications.
-For example, “На приёмке · Проверь переносы” appears as
-“Ready for review” in the list. Open the task to read “Проверь переносы”.
-Instructions and custom text keep their original language. The archive and
-integrations retain the original status.
-Click the title to read longer instructions and see the steps.
-The **+** button adds a step. The folder button opens the project list.
-Click the circle to complete a task. Use “+” on a subtask to add a deeper one.
-Right-click a row to edit its full status or title.
+nothing. The list shows only titles and completion circles.
+Use the helper or MCP to read and edit metadata and nested items.
 
 ### Tasks from your services
 
@@ -213,7 +186,7 @@ nothing. `todo list` returns these fields under `details`.
 
 ### Checking your services
 
-Settings → Features → Tasks → **Connectors** lets Tasks look into your services
+Settings → Features → To Do → **Connectors** lets To Do look into your services
 by itself. It is off until you switch on **Check my services**. The list shows
 the integrations of Claude Code or Codex, whichever you choose under **Checking**.
 Switch on the ones To-do should read. You can write a
@@ -231,7 +204,7 @@ second one. **Check now** runs it at once; the line beside it says when the last
 check ran and what it did.
 
 A check can only read. It may call the tools a service marks as read-only and
-the four Tasks tools; sending, answering, changing, deleting, files, shell
+the four To Do tools; sending, answering, changing, deleting, files, shell
 commands and the web are refused by the harness itself, and it never closes a
 task. A service with no read-only tools, one that needs sign-in or one that
 does not connect cannot be switched on (they sit behind "can’t be checked").
@@ -282,7 +255,7 @@ class, so it stays readable while the screen is locked; a file saved by Whytap 2
 moves to that class on its first read.
 Local tasks and events are not uploaded by calendar connections.
 Encrypted backups include the Planner archive, calendar account settings and saved
-OAuth credentials. The local content has its own Tasks & Calendar archive section;
+OAuth credentials. The local content has its own To Do & Calendar archive section;
 connection metadata travels with settings and sign-in travels with credentials.
 Token rotation alone does not create settings versions or full archive uploads;
 the next ordinary or manual backup captures the current refresh token. A restored

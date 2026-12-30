@@ -97,7 +97,7 @@ final class PlannerBackupTests: XCTestCase {
             try await ArtifactBackupEngine(environment: target.environment())
                 .stageRestore(from: archive, key: key, sections: [.planner])
             XCTFail("An authenticated but unreadable Planner must not be applied")
-        } catch { XCTAssertEqual(error as? ArtifactBackupError, .invalidContent("Tasks and Calendar")) }
+        } catch { XCTAssertEqual(error as? ArtifactBackupError, .invalidContent("To Do and Calendar")) }
         XCTAssertEqual(try Data(contentsOf: target.locations.plannerArchive), original)
     }
 
@@ -181,7 +181,7 @@ final class PlannerBackupTests: XCTestCase {
         XCTAssertTrue(BackupViewModel.isIdle, "A task draft must not prevent ordinary backup")
         await model.restoreSettingsDefaults(.other)
         XCTAssertFalse(model.needsRestart)
-        XCTAssertTrue(model.errorMessage?.contains("Tasks") == true)
+        XCTAssertTrue(model.errorMessage?.contains("To Do") == true)
         await model.stopAndWait()
     }
 

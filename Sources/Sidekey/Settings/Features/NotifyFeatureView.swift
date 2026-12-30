@@ -16,7 +16,7 @@ struct NotifyFeatureView: View {
     }
 
     static let about = "Receive cards from your chosen sources and keep the latest 500 events on this Mac. "
-        + "Task updates appear beside the collapsed Tasks widget. Other cards appear near the island."
+        + "Task updates appear beside the collapsed To Do widget. Other cards appear near the island."
 
     static let promptText = "Copy the prompt, paste it into your coding agent and say what you want to hear about. "
         + "It writes a small local script, and the source appears under Connected sources with its own switch and sound."

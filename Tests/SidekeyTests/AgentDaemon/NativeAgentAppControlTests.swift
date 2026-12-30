@@ -558,7 +558,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         e.planner.refreshFromDisk()
         XCTAssertEqual(e.planner.archive.tasks.map(\.node.title), ["Купить молоко"])
         XCTAssertNil(e.planner.archive.tasks.first?.node.status)
-        XCTAssertEqual(result.finalText, "Tasks + Купить молоко\n\nДобавил.")
+        XCTAssertEqual(result.finalText, "To Do + Купить молоко\n\nДобавил.")
     }
 
     // Regression (build queue ticket 368): todo_add reuses an active task with
@@ -580,8 +580,8 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertEqual(e.planner.archive.tasks.first?.node.id, original.id)
         XCTAssertEqual(e.planner.archive.tasks.first?.node.status, "ready")
         XCTAssertTrue(result.toolResults().first?.contains("\"result\":\"existing\"") == true)
-        XCTAssertTrue(result.labels.contains("Tasks: Review agent — ready"), "\(result.labels)")
-        XCTAssertEqual(result.finalText, "Tasks: Review agent — ready\n\nRecorded.")
+        XCTAssertTrue(result.labels.contains("To Do: Review agent — ready"), "\(result.labels)")
+        XCTAssertEqual(result.finalText, "To Do: Review agent — ready\n\nRecorded.")
     }
 
     func testRepeatedIdenticalTodoAddStaysQuiet() async throws {
@@ -597,7 +597,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         ])
         e.planner.refreshFromDisk()
         XCTAssertEqual(e.planner.archive.tasks.count, 2)
-        XCTAssertFalse(result.labels.contains { $0.hasPrefix("Tasks") }, "\(result.labels)")
+        XCTAssertFalse(result.labels.contains { $0.hasPrefix("To Do") }, "\(result.labels)")
         XCTAssertEqual(result.finalText, "Already there.", "A retry that changes nothing adds no line")
     }
 
@@ -610,7 +610,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 ["title": "Send it", "status": NSNull(), "children": NSNull()]]], id: "t"),
             final("Done.")
         ])
-        XCTAssertEqual(result.finalText, "Tasks + 1 added, 1 updated\n\nDone.")
+        XCTAssertEqual(result.finalText, "To Do + 1 added, 1 updated\n\nDone.")
     }
 
     func testClearingStatusAndKeepingParentUseEmptyStringAndNull() async throws {
@@ -628,7 +628,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertNil(node.status)
         XCTAssertNil(node.parentID)
         XCTAssertTrue(node.completed)
-        XCTAssertEqual(result.finalText, "Tasks: Отчёт ✓\n\nСделано.")
+        XCTAssertEqual(result.finalText, "To Do: Отчёт ✓\n\nСделано.")
     }
 
     func testListModelsAnswersFromTheAppCatalogWithoutAChange() async throws {

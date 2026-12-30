@@ -164,9 +164,9 @@ final class EdgeFanPanel: NSPanel {
     private var lastSearchPointer: CGPoint?
     var onAction: (EdgeFanTarget) -> Void = { _ in }
     var onLayoutChange: () -> Void = {}
-    var translationFrames: [CGRect] = [] {
+    var dropObstacles: [CGRect] = [] {
         didSet {
-            guard translationFrames != oldValue, model.status.showsDropStrip else { return }
+            guard dropObstacles != oldValue, model.status.showsDropStrip else { return }
             updateLayout(for: currentAnchor, status: model.status)
         }
     }
@@ -261,7 +261,7 @@ final class EdgeFanPanel: NSPanel {
                              in: workArea, mode: status.dropMode,
                              bindings: keys.configuration.edgeBindings(unavailable: keys.unavailableToolShortcuts),
                              offset: offset, search: model.search,
-                             dropAvoiding: status.showsDropStrip ? translationFrames : [])
+                             dropAvoiding: status.showsDropStrip ? dropObstacles : [])
     }
 
     private func updateLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int? = nil) {

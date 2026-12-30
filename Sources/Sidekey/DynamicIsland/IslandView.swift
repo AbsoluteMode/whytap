@@ -572,7 +572,8 @@ struct IslandView: View {
         let canOpen = !isHoverExpanded && (!active || standaloneAnswer || onEdge)
         let update = appState.updateAvailable.flatMap { pending -> IslandUpdateGeometry? in
             guard !agentSurfaceActive, !isCasePinned, appState.meetingImportStatus == nil else { return nil }
-            return IslandUpdateGeometry(stage: .init(pending.stage), mirrored: edge.side == .left)
+            let stage = IslandUpdateAvailablePillStage(pending.stage)
+            return IslandUpdateGeometry(stage: stage, mirrored: stage == .readyToInstall ? edge.side == .left : edge.opensRight)
         }
         let timer = appState.meetingRecordingActive
         let indicator = canOpen || tools ? nil : EdgeFanStatus(
@@ -1275,10 +1276,7 @@ struct IslandView: View {
             if let anchor = todoPreview.anchor, !agentFlow.answerPanelVisible,
                isHoverExpanded, hoverPanelMode == .tasks,
                let task = PlannerStore.shared.archive.tasks.first(where: { $0.id == anchor.taskID }) {
-                TodoHoverPreviewBubble(
-                    task: task,
-                    parentTitle: task.parentID.flatMap { id in PlannerStore.shared.archive.tasks.first { $0.id == id }?.title },
-                    subtasks: PlannerStore.shared.archive.tasks.filter { $0.parentID == task.id && !$0.completed }.count)
+                TodoHoverPreviewBubble(task: task)
                 .modifier(EdgePreviewPlacement(rowTop: anchor.rowFrame.minY, range: previewRange()))
                 .offset(x: edge.opensRight ? compactWidth + 8 : -(TodoHoverPreviewPolicy.bubbleWidth + 8
                     + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
@@ -1963,7 +1961,7 @@ private struct IslandCompactRow: View {
                 CaseDecisionMark(decision: decision, compactHeight: compactHeight)
             }
         }
-        .frame(width: showsUpdateAvailable ? IslandUpdateGeometry.width : IslandFrameLayout.rightSideWidth,
+        .frame(width: showsUpdateAvailable ? updateGeometry?.width : IslandFrameLayout.rightSideWidth,
                alignment: .center)
     }
 }

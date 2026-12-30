@@ -339,6 +339,6 @@ public enum PlannerTodoFile {
     }
 
     private static var unreadable: Failure {
-        Failure("planner_unreadable", "The task file can’t be read safely, so it was left unchanged. Open Tasks in Whytap and use Retry, or restore a backup.")
+        Failure("planner_unreadable", "The task file can’t be read safely, so it was left unchanged. Open To Do in Whytap and use Retry, or restore a backup.")
     }
 }

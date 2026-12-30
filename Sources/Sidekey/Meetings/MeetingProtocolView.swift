@@ -250,7 +250,7 @@ private struct TaskRow: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(MacSettingsTheme.green)
                 .frame(width: 84, height: 24)
-                .accessibilityLabel("Added to Tasks: \(task.task)")
+                .accessibilityLabel("Added to To Do: \(task.task)")
         } else {
             Button {
                 do {
@@ -259,17 +259,17 @@ private struct TaskRow: View {
                 } catch let error as PlannerTodoFile.Failure where error.code == "title_too_long" {
                     saveError = "Edit this task to fit \(PlannerTodoFile.maxTitleLength) characters."
                 } catch {
-                    saveError = "Couldn’t save to Tasks. Try again."
+                    saveError = "Couldn’t save to To Do. Try again."
                 }
             } label: {
-                Text("Add to Tasks")
+                Text("Add to To Do")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(MacSettingsTheme.accent)
                     .frame(width: 84, height: 24)
             }
             .buttonStyle(MacButtonInteractionStyle(outline: MacSettingsTheme.accent, focused: addFocused))
             .focused($addFocused)
-            .accessibilityLabel("Add to Tasks: \(task.task)")
+            .accessibilityLabel("Add to To Do: \(task.task)")
         }
     }
 

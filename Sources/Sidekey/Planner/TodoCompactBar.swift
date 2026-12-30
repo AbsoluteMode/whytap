@@ -142,7 +142,7 @@ final class TodoCompactButton: NSButton {
         title = ""
         target = self
         self.action = #selector(activate)
-        let description = group.map { "\($0.title): \(label). Show first in Tasks" } ?? "Show all Tasks in their usual order"
+        let description = group.map { "\($0.title): \(label). Show first in To Do" } ?? "Show all tasks in their usual order"
         toolTip = description
         setAccessibilityLabel(marked ? "Updated. " + description : description)
         setAccessibilityIdentifier("tasks.compact." + (group.map { String(describing: $0) } ?? "all"))
@@ -476,7 +476,7 @@ final class TodoCompactBar: NSView {
         for group in TodoCompactStatus.allCases {
             if let count = snapshot.counts[group] { add(group, String(count), 48 + CGFloat(String(count).count - 1) * 10) }
         }
-        if x == 0 { add(nil, snapshot.entries.isEmpty ? "No tasks" : "Tasks", 98) }
+        if x == 0 { add(nil, snapshot.entries.isEmpty ? "No tasks" : "To Do", 98) }
         else { add(nil, "", 29) }
         setFrameSize(CGSize(width: x, height: Self.height))
         if let focused {

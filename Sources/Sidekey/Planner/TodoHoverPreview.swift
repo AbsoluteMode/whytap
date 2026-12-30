@@ -6,7 +6,7 @@ import WhytapCaseKit
 // WHY: .project-docs/decisions/2026-11-03-todo-tree.md
 enum TodoHoverPreviewPolicy {
     static let bubbleWidth = HistoryHoverPreviewPolicy.bubbleWidth
-    static let titleFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+    static let titleFont = NSFont.systemFont(ofSize: 13, weight: .medium)
     static let statusFont = NSFont.systemFont(ofSize: 11.5)
 
     /// Lines `text` needs at `width`.
@@ -111,11 +111,9 @@ final class TodoHoverPreviewState: ObservableObject {
     }
 }
 
-/// Non-interactive. Clicking the title still opens the full history and actions.
+/// Only the full title of a truncated row belongs in the list preview.
 struct TodoHoverPreviewBubble: View {
     let task: PlannerTask
-    let parentTitle: String?
-    let subtasks: Int
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -130,37 +128,11 @@ struct TodoHoverPreviewBubble: View {
     }
 
     private var content: some View {
-        let preview = TodoTaskPreview(task: task, status: task.status, parent: parentTitle)
-        return VStack(alignment: .leading, spacing: 5) {
-            if let parentTitle {
-                Text("in \(parentTitle)").font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
-            }
-            Text(task.title)
-                .font(.system(size: 12, weight: .medium)).strikethrough(task.completed)
-                .foregroundStyle(.white.opacity(0.92))
-                .fixedSize(horizontal: false, vertical: true)
-            if let status = preview.displayStatus {
-                Text(status).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(.white.opacity(0.75))
-            }
-            if let attribution = preview.attribution {
-                Text(attribution).font(.system(size: 10.5, weight: .medium)).lineLimit(2)
-                    .foregroundStyle(.white.opacity(0.72))
-            }
-            if let summary = preview.summary {
-                Text(summary).font(.system(size: 11.5)).lineLimit(5).foregroundStyle(.white.opacity(0.88))
-            }
-            if let latest = preview.latest {
-                Text(latest).font(.system(size: 11)).lineLimit(3).foregroundStyle(.white.opacity(0.74))
-            }
-            if let host = preview.original {
-                Text(host).font(.system(size: 10)).lineLimit(1).foregroundStyle(.white.opacity(0.68))
-            }
-            if subtasks > 0 {
-                Text(subtasks == 1 ? "1 subtask" : "\(subtasks) subtasks")
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
-            }
-        }
-        .frame(width: TodoHoverPreviewPolicy.bubbleWidth - HistoryHoverPreviewPolicy.contentPadding * 2, alignment: .topLeading)
+        Text(task.title)
+            .font(.system(size: 12, weight: .medium)).strikethrough(task.completed)
+            .foregroundStyle(.white.opacity(0.92))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: TodoHoverPreviewPolicy.bubbleWidth - HistoryHoverPreviewPolicy.contentPadding * 2,
+                   alignment: .topLeading)
     }
 }

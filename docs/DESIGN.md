@@ -277,7 +277,7 @@ Duplicate terms keep the edit visible with the explanation by its field.
 Put the History back button and three tabs in one row. Keep up to five results between this row
 and the hints. Reserve a separate line for the paste target. Escape clears
 marks before dismissing the drawer. The calendar picker fits its connected accounts.
-In Tasks the input replaces Add a step while a subtask is being entered.
+To Do uses the whole title column for inline renaming.
 
 A card measures its own contents. A short brightness control and an empty
 task list take only the room they need. The recording timer, attached
@@ -836,25 +836,29 @@ popover dismissal or VoiceOver on the installed app; those remain acceptance.
 The interpretation that a family plus size is the useful search input follows
 the user's example; typo correction and model aliases are outside this change.
 
-## Update actions and first mouse — 2026-12-26
+## Update actions and first mouse — 2026-12-29
 
-The Edge update chip is an 88 × 38 pt capsule. Its 22 pt close button
-straddles the upper-right arc, mirrored on the left edge. Update begins
-the download. The close button means Not now before download and Later
-when a downloaded update is waiting. During an activity that defers restart,
-Restart is disabled and Later stays available. Stop remains separate.
+Show only `arrow.down.to.line` in a 32 pt Liquid Glass circle above the
+resting Edge light. On a side edge, use the space below if the circle
+cannot fit above. At the top and bottom, place it toward the center of the
+screen. Keep both controls clear of corners and active panels.
 
-Keep the capsule and disc visible with hover widgets hidden. Hover, keyboard
-focus and a press change the target's fill or outline in place. VoiceOver
+Hover or keyboard focus reveals a 22 pt × toward the screen interior, even
+with hover tools off. Keep the arrow still and × visible while the pointer
+crosses the gap. The gap and transparent corners pass clicks through.
+Activating the arrow starts the download. A passive spinner replaces it
+immediately. Reduce Motion uses a static glyph.
+
+If restart is deferred, keep the 88 × 38 pt Restart capsule with × (Later)
+on its upper corner. Later stays available while Restart is disabled.
+Stop remains separate. The five-second Updated confirmation retains its
+mint checkmark.
+
+Hover, focus and press affect only the target's fill or outline. VoiceOver
 announces the action, version and any live restart deferral. The nonactivating
-window captures measured down/up sequences so the first click works. The disc
-owns the overlap. Entering it from a pressed face cancels the press, as does
-leaving the control, changing stage or replacing the build. Transparent corners
-pass clicks to the app underneath. The existing spinner is passive and the
-five-second Updated confirmation retains its mint checkmark.
-The first click works alongside an open tool without enabling any of its
-disabled targets. The controller starts the spinner before Sparkle receives
-the first bytes. Reduce Motion still uses a static glyph.
+window captures measured down/up events so the first click works alongside
+an open tool. Leaving the target, changing stage or replacing the build
+cancels the press. On Restart, Later owns the overlap.
 
 The reproduced failure is at the native-dispatch seam and immediate feedback,
 not evidence that the exact physical user click was captured. Native offscreen
@@ -1539,10 +1543,10 @@ WHY: `.project-docs/decisions/2026-10-21-calendar-integrations.md`.
 
 ### Tasks and Calendar surfaces
 
-Tasks opens in Hover and can detach into its own panel. Calendar opens
+To Do opens in Hover and can detach into its own panel. Calendar opens
 the daily view in Hover. Both tools keep the existing local archive.
 The old combined window, month grid and editor sheets have been removed.
-See the Tasks list and inline Calendar sections for current interactions.
+See the To Do list and inline Calendar sections for current interactions.
 
 ## Notify history — 2026-12-19
 
@@ -1687,39 +1691,28 @@ Later query parts that start a key-name word add to a partial match; parts of th
 `docs/decisions/2026-10-21-case-search-project-ranking.md`.
 
 
-## Tasks list and statuses — 2026-12-25
+## To Do list — 2026-12-27
 
-- The island and detached panel share one monochrome list. Draw a 0.5 pt
-  separator between top-level tasks, starting at the title. Leave room
-  to drag the window between rows. Keep the row background clear.
-- Set the 13 pt semibold title beside the completion circle. The second
-  line holds the 11.5 pt status and the project selector. Omit missing fields.
-  A plain title can use both lines. Hover brightens the title and keyboard
-  focus underlines it. The folder and project name highlight together.
-- Use English status labels. “Ready for review” keeps the task open until
-  the user confirms it with the circle. Hover enlarges the circle inside
-  a fixed hit target.
-- Click the title to reveal the instruction, source, recent updates and steps.
-  An unassigned task reveals an outline folder to choose a project.
-  Further step levels indent by 14 pt. The plus button below the steps
-  adds a step. A source link appears alongside it when available.
-  Right-click to rename or edit status. Return saves and Escape cancels.
-- Hover previews show the full text without shifting the list. The island
-  uses its opaque charcoal bubble. The detached panel uses a native tooltip.
+Open To Do to capture a task or finish one. Give the title all available
+width beside the circle. Both hosts show one monochrome list of top-level
+titles, including tasks imported with a project, status, source or steps.
 
-## Tasks projects — 2026-12-24
+- Use a 13 pt medium title with up to two lines and a 32 pt minimum row.
+  Indent the half-point separator to the title. Keep the 3 pt gap draggable.
+- The circle completes or reopens a task. Brighten it on hover and keep
+  its hit area fixed. Click a title to rename it in place. Return saves
+  and Escape cancels. A truncated title shows its full text on hover.
+- The 32 pt field carries a plus and the prompt “Add a task”. Return adds.
+  Leave the title bar free for dragging between Back and the History icon.
+  History shows completion times and lets the user reopen a task.
 
-The filter button beside History opens the project and status menu.
-Changing the filters leaves assignments intact. The separate Move to project
-action opens the destination list and a field for creating a project.
-
-## Floating Tasks — 2026-12-16
+## Floating To Do — 2026-12-16
 
 Drag the existing title and the space beside it, between Back and History.
-Inset both Tasks and History by 8 pt inside the same full-width drag region.
+Inset both To Do and History by 8 pt inside the same full-width drag region.
 The hover, press and keyboard highlights never move the text. A four-point
 drag closes Hover immediately and moves the list without animation. A new
-pill entry can open Hover again. × closes quietly until the next Tasks call.
+pill entry can open Hover again. × closes quietly until the next To Do call.
 Clip the frame and host to the glass's 16 pt corners and omit the rectangular
 window shadow so activation cannot expose a second outline.
 Back becomes × in the same 32 × 24 pt slot. This keeps History and the input
@@ -1728,15 +1721,15 @@ and tree, a 310 × 210 pt minimum, and extra space for the scrolling rows.
 The detached panel only requests keyboard focus from an explicit click.
 A new drag keeps the last size. Keyboard detachment recalls the position too.
 
-## Compact To-do in hover — 2026-10-20
+## Compact To Do in hover — 2026-10-20
 
 The user chose one small list, with immediate capture and completion. First see
-active tasks and the input; History is secondary. This replaces only the To-do
+active tasks and the input; History is secondary. This replaces only the To Do
 catalog entry's former large-window direction.
 
 - Use the existing island width (including 310pt) and a 290pt content band inside
-  the shared glass drawer. The 26 pt header includes Back, Tasks, the filter
-  button and History. Rows scroll within the panel. History dates use 10 pt.
+  the shared glass drawer. The 26 pt header includes Back, To Do and History.
+  Rows scroll within the panel. History dates use 10 pt.
 - Input stays 32pt high and shows a caret on focus. Return adds. Empty
   input does nothing; invalid input or failed persistence keeps the draft.
   A successful Return scrolls the new row into view, including in a long list.

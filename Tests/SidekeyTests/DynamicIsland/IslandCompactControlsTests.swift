@@ -60,7 +60,7 @@ final class IslandCompactControlsTests: XCTestCase {
             bridge.setEnabled(false)
             bridge.setContext("fixture")
             var calls = [IslandHoverHitTargetID.UpdateAction]()
-            let geometry = IslandUpdateGeometry(stage: stage, mirrored: side == .left)
+            let geometry = IslandUpdateGeometry(stage: stage, mirrored: stage == .available ? anchor.opensRight : side == .left)
             let presentation = EdgePresentation(fan: nil, showsIsland: true, wide: false,
                                                 leading: anchor.opensRight, update: geometry)
             let row = presentation.row(in: CGRect(x: 50, y: 42, width: 328, height: 38))
@@ -75,8 +75,19 @@ final class IslandCompactControlsTests: XCTestCase {
             let first: IslandHoverHitTargetID.UpdateAction = stage == .available ? .download : .install
             let second: IslandHoverHitTargetID.UpdateAction = stage == .available ? .skip : .later
             let a = try XCTUnwrap(bridge.targetFrame(.init(update: first), in: window))
-            let b = try XCTUnwrap(bridge.targetFrame(.init(update: second), in: window))
             XCTAssertEqual(row, a)
+            if stage == .available {
+                XCTAssertNil(bridge.targetFrame(.init(update: second), in: window))
+                let hidden = geometry.close(in: a)
+                XCTAssertFalse(bridge.mouseDown(at: CGPoint(x: hidden.midX, y: hidden.midY),
+                    in: window, allowed: false, compact: .update))
+                bridge.setUpdateHover(.button(.download))
+                settle(window)
+                XCTAssertEqual(bridge.targetFrame(.init(update: first), in: window), a)
+                bridge.setUpdateHover(.gap)
+                settle(window)
+            }
+            let b = try XCTUnwrap(bridge.targetFrame(.init(update: second), in: window))
             XCTAssertEqual(geometry.close(in: a), b)
             let primary = CGPoint(x: a.midX, y: a.midY)
             let secondary = CGPoint(x: b.midX + (side == .left ? 5 : -5), y: b.midY - 3)
@@ -96,6 +107,12 @@ final class IslandCompactControlsTests: XCTestCase {
                 bridge.mouseUp(at: point, in: window, allowed: false, compact: .update)
             }
             XCTAssertEqual(calls, [first, second])
+            if stage == .available {
+                bridge.setUpdateHover(nil)
+                settle(window)
+                XCTAssertNil(bridge.targetFrame(.init(update: second), in: window))
+                XCTAssertEqual(bridge.targetFrame(.init(update: first), in: window), a)
+            }
         }
     }
 

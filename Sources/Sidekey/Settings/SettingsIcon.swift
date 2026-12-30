@@ -113,7 +113,6 @@ struct SettingsIconView: View {
                     .renderingMode(renderingMode)
                     .resizable()
                     .scaledToFit()
-                    .rotationEffect(.degrees(icon == .models ? -45 : 0))
             } else {
                 Image(systemName: fallback)
                     .font(.system(size: size * 0.72))

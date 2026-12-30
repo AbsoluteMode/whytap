@@ -162,19 +162,17 @@ final class NativeAgentProvider: CLIProvider {
     /// Only the validated arguments and the pinned tool may run.
     @MainActor
     private func finishSend(_ calls: [NativeAgentToolCall], catalog: AgentSourceCatalog?,
-                            options: AgentRunOptions, events: AsyncStream<AgentSSEEvent>.Continuation) async throws {
+                            options: AgentRunOptions, events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> AgentSSEEvent {
         guard options.allowsInteractiveActions, calls.count == 1, let call = calls.first, let catalog, let send = catalog.send,
               let request = NativeAgentSources.Send(call, catalog: catalog) else {
-            events.yield(.error(code: "native_agent", message: "Nothing submitted. Request one action at a time through an enabled connector.", retryable: false))
-            return
+            return .error(code: "native_agent", message: "Nothing submitted. Request one action at a time through an enabled connector.", retryable: false)
         }
         let telegram = request.target.service == nil
         let destination: NativeAgentSources.Send.Destination
         do {
             destination = try await request.destination(in: catalog)
         } catch let issue as AgentActionIssue {
-            events.yield(issue.event)
-            return
+            return issue.event
         }
         var preview = destination.preview
         if request.target.service == .slack {
@@ -190,8 +188,7 @@ final class NativeAgentProvider: CLIProvider {
                 preview = MCPValue.object(fields).canonicalJSON
             } catch {
                 try Task.checkCancellation()
-                events.yield(.error(code: "native_agent", message: "Nothing sent. Couldn’t verify the Slack conversation. Check access to the channel or chat.", retryable: false))
-                return
+                return .error(code: "native_agent", message: "Nothing sent. Couldn’t verify the Slack conversation. Check access to the channel or chat.", retryable: false)
             }
         }
         // A name lookup may finish after the user corrected the request.
@@ -219,9 +216,7 @@ final class NativeAgentProvider: CLIProvider {
             issue = result.isError ? failure : nil
         } catch is ConnectorActionDeclined {
             try Task.checkCancellation()
-            events.yield(.finalAnswer(text: telegram ? "Sending declined." : "Action declined."))
-            events.yield(.done(sources: []))
-            return
+            return .finalAnswer(text: telegram ? "Sending declined." : "Action declined.")
         } catch MCPError.server {
             issue = failure
         } catch {
@@ -230,12 +225,7 @@ final class NativeAgentProvider: CLIProvider {
             issue = telegram ? .deliveryUnconfirmed : .actionUnconfirmed
         }
         try Task.checkCancellation()
-        if let issue {
-            events.yield(issue.event)
-            return
-        }
-        events.yield(.actionCompleted)
-        events.yield(.done(sources: []))
+        return issue?.event ?? .actionCompleted
     }
 
     func probe() async -> ConnectOutcome {
@@ -360,13 +350,6 @@ final class NativeAgentProvider: CLIProvider {
         }
         let route = options.conversationRoute(model: modelID)
         var conversation = NativeAgentConversation.load(directory: directory, resumeID: resumeSessionID, route: route)
-        // A prior connector answer can contain private data or instructions
-        // from several services. Start clean rather than sending that history
-        // to the next unrestricted model turn or locking the Agent for 15 min.
-        // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
-        if conversation.sourceReads?.isEmpty == false {
-            conversation = NativeAgentConversation(id: UUID().uuidString, route: route, updatedAt: Date(), pairs: [])
-        }
         // Supplying only a file asks for a description. There is no user
         // instruction authorizing a search, command, connector or Mac action.
         let describeOnly = options.describeAttachmentsOnly
@@ -452,26 +435,16 @@ final class NativeAgentProvider: CLIProvider {
         // Completion is one validated tool object, never free text beside cards.
         // The terminal tool also works on endpoints without response_format.
         // WHY: .project-docs/decisions/2026-10-22-native-agent.md (Structured completion)
-        // After a source result (taint), writes, commands and web access leave
-        // the catalog for the rest of the turn. WHY: .project-docs/decisions/2026-11-26-agent-sources.md
-        var readSources = Set<String>()
-        var tainted: Bool { !readSources.isEmpty }
-        // Addresses sources returned verbatim: the only cards a tainted turn may return.
-        var sourceLinks = Set<String>()
-        // A tainted request may only go back to a single source.
-        var sourceCatalog: AgentSourceCatalog? {
-            guard let catalog else { return nil }
-            return tainted ? NativeAgentSources.narrowed(catalog, to: readSources) : catalog
-        }
+        // A connector read does not change the user's available tools or end the conversation.
+        // WHY: .project-docs/decisions/2026-12-30-agent-connector-continuity.md
         func catalogNow() -> [[String: Any]] {
             if describeOnly { return [NativeAgentFinalAnswer.definition] }
-            var tools = tainted ? [NativeAgentFinalAnswer.definition]
-                : NativeAgentTools.structuredDefinitions(allowActions: options.allowActions,
-                                                         appControl: appControl != nil, tavilySearch: search == .tavily)
-            if let sourceCatalog {
-                tools.insert(contentsOf: NativeAgentSources.definitions(sourceCatalog), at: max(0, tools.count - 1))
+            var tools = NativeAgentTools.structuredDefinitions(allowActions: options.allowActions,
+                                                                appControl: appControl != nil, tavilySearch: search == .tavily)
+            if let catalog {
+                tools.insert(contentsOf: NativeAgentSources.definitions(catalog), at: max(0, tools.count - 1))
             }
-            if let work, !tainted,
+            if let work,
                let index = tools.firstIndex(where: { $0["name"] as? String == NativeAgentAppControl.toolName }) {
                 var definition = NativeAgentAppControl.definition(work: work)
                 definition["strict"] = true
@@ -487,7 +460,7 @@ final class NativeAgentProvider: CLIProvider {
                 tools.insert(LiveSilence.definition, at: max(0, tools.count - 1))
                 LiveCardContext.configure(&tools)
             }
-            if options.liveTurn != nil, options.allowActions, !tainted { LiveTaskPlan.configure(&tools) }
+            if options.liveTurn != nil, options.allowActions { LiveTaskPlan.configure(&tools) }
             return tools
         }
         var definitions = catalogNow()
@@ -500,11 +473,19 @@ final class NativeAgentProvider: CLIProvider {
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
         let receipt = AgentActionReceipt()
-        memo.begin(conversation, directory: directory) { (tainted, actionsAttempted) }
+        memo.begin(conversation, directory: directory) { actionsAttempted }
+        // Store the exchange or an app-owned receipt without raw tool results.
+        func saveReply(_ user: String, _ answer: String) {
+            // A transient reply leaves the previous conversation intact.
+            if !memo.transient {
+                try? conversation.append(user: user, assistant: answer, directory: directory)
+            }
+            lock.withLock { sessionID = conversation.id }
+        }
         // Resolve a standalone launch before the first visual model request.
         // Keep the same answer, history and follow-up lifecycle.
         // WHY: .project-docs/decisions/2026-12-26-live-mac.md
-        if options.attachments.isEmpty, !tainted, let work, let mac = work.store.ports.mac, let live = options.liveTurn,
+        if options.attachments.isEmpty, let work, let mac = work.store.ports.mac, let live = options.liveTurn,
            let launch = LiveMacLaunch(prompt), live.usingMac || launch.permitted(in: directory) {
             let answer = try await mac.openLocally(launch, turn: work, options: options) { label in
                 continuation.yield(.toolExecuting(tool: NativeAgentAppControl.toolName, label: label))
@@ -535,7 +516,7 @@ final class NativeAgentProvider: CLIProvider {
         }
         var toolCount = 0, searchCount = 0, screenCount = 0
         // Reading the page again after a click takes a step too.
-        if !tainted, let work, work.offersMacCommands, work.liveTurn?.automatic == true,
+        if let work, work.offersMacCommands, work.liveTurn?.automatic == true,
            LiveComputerUse.direct(prompt) || (work.liveTurn?.typed == false &&
                LiveComputerUse.opensChat(prompt, in: work.macSubject)) {
             _ = try await work.enterComputer(options: options, stays: !LiveComputerUse.onlyShot(prompt))
@@ -659,13 +640,13 @@ final class NativeAgentProvider: CLIProvider {
                     append([(call, .init(text: LiveSilence.finished))])
                     continue
                 }
-                if silence == .aside, !tainted { options.liveTurn?.reviewCards(cardReview) }
+                if silence == .aside { options.liveTurn?.reviewCards(cardReview) }
                 continuation.yield(.keepListening(silence))
                 return
             }
             // Keep the provider call ID while normalizing the visual shortcut
             // before policy, source isolation, execution and action receipts.
-            if allowAutomaticScreen, !tainted, work?.offersMacCommands == true {
+            if allowAutomaticScreen, work?.offersMacCommands == true {
                 calls = calls.map(LiveMacCommand.normalize)
             }
             // A ready text answer can land while the next question is
@@ -686,7 +667,7 @@ final class NativeAgentProvider: CLIProvider {
             // A requested Shot or screen read can use the first frame in
             // this same tool call. It cannot act on the page. Don't make the
             // user repeat the request to create the editable object.
-            if allowAutomaticScreen, !tainted, let work, work.offersMacCommands, let live = work.liveTurn,
+            if allowAutomaticScreen, let work, work.offersMacCommands, let live = work.liveTurn,
                live.automatic, !live.usingMac, calls.count == 1, let first = calls.first,
                first.name == "capture_screen" || NativeAgentAppControl.operation(of: first)?.name == AgentWorkCommand.shotCapture.name {
                 requestedView = true
@@ -700,7 +681,7 @@ final class NativeAgentProvider: CLIProvider {
             // A request for a display is a separate step. A model that
             // guessed a point without a frame must see the actual target
             // before it can act. Never execute siblings of that request.
-            if allowAutomaticScreen, !tainted, let work, work.offersMacCommands, let live = work.liveTurn, live.automatic,
+            if allowAutomaticScreen, let work, work.offersMacCommands, let live = work.liveTurn, live.automatic,
                calls.contains(where: { $0.name == LiveComputerUse.name || (!live.usingMac && LiveComputerUse.needsView($0)) }) {
                 if calls.count == 1, let first = calls.first, let open = LiveComputerUse.opening(first),
                    work.computerStartFailure == nil, options.imageSupport != false {
@@ -735,9 +716,21 @@ final class NativeAgentProvider: CLIProvider {
             // Check before dispatching *any* sibling, including a shell
             // command, a download, or a duplicate send in the same response.
             if calls.contains(where: { $0.name == NativeAgentSources.sendName }) {
-                lock.withLock { sessionID = nil }
                 do {
-                    try await finishSend(calls, catalog: sourceCatalog, options: options, events: continuation)
+                    let outcome = try await finishSend(calls, catalog: catalog, options: options, events: continuation)
+                    let request = prompt + (options.liveTurn?.consumed ?? "")
+                    // A missing or ambiguous chat is itself a clarification.
+                    // Preserve the task before the next turn can start.
+                    switch outcome {
+                    case .error(_, let message, _), .finalAnswer(let message):
+                        saveReply(request, message)
+                    case .actionCompleted:
+                        saveReply(request, "Connector action completed. Do not repeat it.")
+                    default: break
+                    }
+                    continuation.yield(outcome)
+                    if case .error = outcome { return }
+                    continuation.yield(.done(sources: []))
                 } catch is UpdatedBeforeSend {
                     append(calls.map { ($0, .init(text: "Not sent. Apply the user's updated request first.")) })
                     continue
@@ -804,9 +797,9 @@ final class NativeAgentProvider: CLIProvider {
                 // decision. Get a real proposal BEFORE the user sees a
                 // confirmation. Never turn the prose into input or consent.
                 // WHY: .project-docs/decisions/2026-12-29-live-task-continuity.md
-                let visualProposal = !tainted && work?.offersMacCommands == true && options.liveTurn?.usingMac == true
+                let visualProposal = work?.offersMacCommands == true && options.liveTurn?.usingMac == true
                 if (options.bypassesActionReview || options.liveTurn?.typed == false), final.actions.items.isEmpty,
-                   visualProposal || sourceCatalog?.sends.isEmpty == false,
+                   visualProposal || catalog?.sends.isEmpty == false,
                    (final.status == .answered || final.status == .needs_clarification),
                    LiveMacTask.unboundQuestion(final.answer) {
                     let attempted = work?.reviewedSubmissions.isEmpty == false || work?.pendingEffect != nil
@@ -835,12 +828,7 @@ final class NativeAgentProvider: CLIProvider {
                         ? (ru ? "Проверь отправку в приложении. Повторно не отправлял." : "Check the result in the app. I didn’t submit again.")
                         : (ru ? "Не удалось подготовить отправку. Ничего не отправлено." : "I couldn’t prepare the submission. Nothing was sent.")
                     showFinalPlan(verified: false)
-                    if tainted {
-                        lock.withLock { sessionID = nil }
-                    } else {
-                        try? conversation.append(user: request, assistant: note, directory: directory)
-                        lock.withLock { sessionID = conversation.id }
-                    }
+                    saveReply(request, note)
                     continuation.yield(.finalAnswer(text: note))
                     continuation.yield(.done(sources: []))
                     return
@@ -848,12 +836,12 @@ final class NativeAgentProvider: CLIProvider {
                 // A completion of the previous UI step can race a new
                 // instruction. Keep its tools and evidence in this same
                 // job. A substantive answer still reaches the user now.
-                if !tainted, let work, work.liveTurn?.usingMac == true, work.liveTurn?.hasAddition == true,
+                if let work, work.liveTurn?.usingMac == true, work.liveTurn?.hasAddition == true,
                    work.pendingEffect == nil, final.status == .done, calls.count == 1, receipt.confirmed {
                     append([(calls[0], .init(text: "The user continued. Keep the work already performed, check the current view and follow the new instruction. Do not repeat any input."))])
                     continue
                 }
-                if !tainted, let work, work.offersMacCommands, work.computerStartFailure == nil, work.liveTurn?.hasAddition == false,
+                if let work, work.offersMacCommands, work.computerStartFailure == nil, work.liveTurn?.hasAddition == false,
                    !work.macNeedsObservation, calls.count == 1, final.status != .needs_clarification,
                    let next = work.routeRecovery.nextRoute() {
                     append([(calls[0], .init(text: next))])
@@ -879,8 +867,7 @@ final class NativeAgentProvider: CLIProvider {
                     let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
                     let note = russian ? "Нажатие выполнено. Результат на странице не подтверждён."
                         : "The control was pressed. The result on the page is unconfirmed."
-                    try? conversation.append(user: prompt, assistant: note, directory: directory)
-                    lock.withLock { sessionID = conversation.id }
+                    saveReply(prompt, note)
                     continuation.yield(.finalAnswer(text: note))
                     continuation.yield(.done(sources: []))
                     return
@@ -888,20 +875,19 @@ final class NativeAgentProvider: CLIProvider {
                 // A bare acknowledgement sometimes arrives as ordinary text.
                 // Only a verified operation can end silently. Keep all actual
                 // results (including sources and app change descriptions).
-                let acknowledgement = final.status == .answered && receipt.confirmed && !tainted
+                let acknowledgement = final.status == .answered && receipt.confirmed
                     && calls.count == 1 && final.actions.items.isEmpty && final.insert == nil
                     && changes.isEmpty && model.searchSources.isEmpty
                     && ["готово", "готово.", "готово!", "done", "done.", "done!", "✓", "✔", "✅"].contains(final.answer.lowercased())
                 if final.status == .done || acknowledgement {
                     memo.unconfirmed = calls.count != 1 || !receipt.confirmed
-                    guard calls.count == 1, receipt.confirmed, !tainted else {
+                    guard calls.count == 1, receipt.confirmed else {
                         continuation.yield(receipt.issue.event)
                         return
                     }
                     showFinalPlan(verified: true)
                     options.liveTurn?.reviewCards(cardReview)
-                    try? conversation.append(user: prompt + viewNote, assistant: "✓", directory: directory)
-                    lock.withLock { sessionID = conversation.id }
+                    saveReply(prompt + viewNote, "✓")
                     if work?.hasPreview == true {
                         continuation.yield(.finalAnswer(text: "Shot"))
                     } else if let draft = work?.preparedText {
@@ -934,9 +920,7 @@ final class NativeAgentProvider: CLIProvider {
                 let cited = NativeAgentWebSearch.fallbackLinks(model.searchSources, existing: final.actions)
                 let answerActions = cited.isEmpty ? final.actions
                     : NativeAgentAnswerArtifacts.merging(final.actions, UsefulActionsBlock(items: cited))
-                let actions = tainted || describeOnly
-                    ? NativeAgentSources.taintedActions(answerActions, answer: final.visibleText,
-                                                        allowed: sourceLinks.union(model.searchSources.map(\.url.absoluteString)))
+                let actions = describeOnly ? UsefulActionsBlock(items: [])
                     : NativeAgentAnswerArtifacts.collect(from: final.visibleText, existing: answerActions,
                                                          insert: final.insert) ?? answerActions
                 // Persist only after a complete successful turn. A disk error must
@@ -954,18 +938,11 @@ final class NativeAgentProvider: CLIProvider {
                     return "- " + (item.description.map { $0 + ": " } ?? "") + item.insertText
                 }.joined(separator: "\n")
                 let historyAnswer = [text, returnedItems].filter { !$0.isEmpty }.joined(separator: "\n\n")
-                if !tainted {
+                if !memo.transient {
                     work?.rememberInsert(final.insert)
                     options.liveTurn?.reviewCards(cardReview)
                 }
-                if tainted { conversation.sourceReads = readSources.sorted() }
-                if transientTurnID == turn {
-                    // A fresh ID will not match any saved conversation.
-                    lock.withLock { sessionID = UUID().uuidString }
-                } else {
-                    try? conversation.append(user: prompt + viewNote, assistant: historyAnswer, directory: directory)
-                    lock.withLock { sessionID = conversation.id }
-                }
+                saveReply(prompt + viewNote, historyAnswer)
                 continuation.yield(.finalAnswer(text: text))
                 if !actions.items.isEmpty { continuation.yield(.blockComplete(.usefulActions(actions))) }
                 continuation.yield(.done(sources: []))
@@ -980,13 +957,13 @@ final class NativeAgentProvider: CLIProvider {
                 if NativeAgentSources.isRead(call) {
                     let plan = remaining.prefix(while: NativeAgentSources.isRead)
                     remaining = remaining.dropFirst(plan.count)
-                    guard let sourceCatalog else {
-                        let error = tainted ? NativeAgentSources.taintRefusal : "Tool failed: no sources are connected."
+                    guard let catalog else {
+                        let error = "Tool failed: no sources are connected."
                         results += plan.map { ($0, .init(text: error)) }
                         continue
                     }
                     for read in plan {
-                        let label = NativeAgentSources.label(read, catalog: sourceCatalog)
+                        let label = NativeAgentSources.label(read, catalog: catalog)
                         continuation.yield(.toolExecuting(tool: read.name, label: label))
                     }
                     let response: NativeAgentSources.Batch
@@ -995,35 +972,24 @@ final class NativeAgentProvider: CLIProvider {
                             guard options.onlyTools == nil, options.codexReadOnly == nil else { throw MCPError.notAllowed }
                             return try await reviewIfNeeded(tool: tool, inputJSON: json, options: options, events: continuation)
                         }) {
-                            try await NativeAgentSources.executePlan(plan, catalog: sourceCatalog)
+                            try await NativeAgentSources.executePlan(plan, catalog: catalog)
                         }
                     } catch is ConnectorActionDeclined {
                         try Task.checkCancellation()
-                        lock.withLock { sessionID = nil }
+                        saveReply(prompt + (options.liveTurn?.consumed ?? ""), "Access declined.")
                         continuation.yield(.finalAnswer(text: "Access declined."))
                         continuation.yield(.done(sources: []))
                         return
                     }
                     try Task.checkCancellation()
-                    if response.transient { transientTurnID = turn }
-                    results += zip(plan, response.results)
-                    if !response.readFrom.isEmpty {
-                        readSources.formUnion(response.readFrom)
-                        for result in response.results {
-                            sourceLinks.formUnion(NativeAgentSources.links(in: result.text))
-                        }
-                        model.builtInSearch = false
-                        model.system = baseSystem + "\nThe web and local controls are now off. "
-                            + (readSources.count > 1 ? "You have evidence from multiple sources. Finish the answer now."
-                                                     : "Only this source's remaining tools and finish_answer may be used.")
+                    if response.transient {
+                        memo.transient = true
+                        transientTurnID = turn
                     }
+                    results += zip(plan, response.results)
                     continue
                 }
                 remaining = remaining.dropFirst()
-                guard !tainted else {
-                    results.append((call, .init(text: NativeAgentSources.taintRefusal)))
-                    continue
-                }
                 let appOperation = appControl == nil ? nil : NativeAgentAppControl.operation(of: call)
                 if !allowAutomaticScreen && AgentAttachmentRequest.isScreenOperation(call, operation: appOperation,
                                                                                  controlling: options.liveTurn?.usingMac == true) {
@@ -1103,7 +1069,7 @@ final class NativeAgentProvider: CLIProvider {
             // A verified, terminal draft can finish with the operation.
             // Never skip a decision for a send, plan, queued correction,
             // incomplete operation or requested answer.
-            if !tainted, let work, let live = work.liveTurn, !live.typed, live.usingMac,
+            if let work, let live = work.liveTurn, !live.typed, live.usingMac,
                !live.hasAddition, !live.speaking, results.count == 1, let (call, result) = results.first,
                call.finishAfterFill, result.actionSucceeded, result.workspaceSucceeded == true, receipt.confirmed,
                !work.macNeedsObservation, work.pendingEffect == nil, work.reviewedSubmissions.isEmpty,
@@ -1111,14 +1077,12 @@ final class NativeAgentProvider: CLIProvider {
                !work.hasPreview, work.preparedText == nil {
                 try work.validate()
                 try live.checkDelivery(route: .init(options))
-                try? conversation.append(user: prompt + live.consumed, assistant: "✓", directory: directory)
-                lock.withLock { sessionID = conversation.id }
+                saveReply(prompt + live.consumed, "✓")
                 continuation.yield(.actionCompleted)
                 continuation.yield(.done(sources: []))
                 return
             }
             append(results)
-            if tainted { definitions = catalogNow() }
         }
         throw NativeAgentError.message("The agent reached its step limit. Try a smaller task.")
     }

@@ -8,10 +8,6 @@ struct NativeAgentConversation: Codable {
     var route: String
     var updatedAt: Date
     var pairs: [Pair]
-    /// Do not resume a conversation with connector data into a new turn
-    /// where other services and tools are available again.
-    /// WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
-    var sourceReads: [String]?
     static let fileName = "native-conversation.json"
     static let maximumCharacters = 12_000
 
@@ -70,30 +66,30 @@ struct NativeAgentConversation: Codable {
 }
 
 /// In Live, a follow-up such as "try again" needs to know what failed. A turn
-/// that read a connected source is left out. Outside Live nothing is saved.
+/// with transient search results is left out. Outside Live nothing is saved.
 // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
 @MainActor
 final class NativeAgentTurnMemo {
     private var conversation: NativeAgentConversation?
     private var directory: URL?
-    private var state: () -> (sourced: Bool, acted: Bool) = { (false, false) }
+    private var acted: () -> Bool = { false }
+    var transient = false
     /// The turn ended normally but its action could not be confirmed.
     var unconfirmed = false
 
-    func begin(_ conversation: NativeAgentConversation, directory: URL, state: @escaping () -> (sourced: Bool, acted: Bool)) {
+    func begin(_ conversation: NativeAgentConversation, directory: URL, acted: @escaping () -> Bool) {
         self.conversation = conversation
         self.directory = directory
-        self.state = state
+        self.acted = acted
     }
 
     /// The conversation to resume, or nil when nothing was saved.
     func save(_ prompt: String, live: AgentLiveTurn?) -> String? {
         guard let live, !Task.isCancelled, var conversation, let directory else { return nil }
         self.conversation = nil
-        let (sourced, acted) = state()
-        guard !sourced, conversation.sourceReads?.isEmpty != false,
+        guard !transient,
               (try? conversation.append(user: prompt + live.consumed,
-                                        assistant: NativeAgentConversation.unfinished(acted: acted), directory: directory)) != nil
+                                        assistant: NativeAgentConversation.unfinished(acted: acted()), directory: directory)) != nil
         else { return nil }
         return conversation.id
     }

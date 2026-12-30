@@ -3169,8 +3169,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 stopStreamingSession()
             }
 
+            #if WHYTAP_OWNER_DROP_AUDIO
+            let sample = OwnerDropAudio.begin(session: session, target: autoPasteEngine.currentDropTarget().pid)
+            #endif
             let startedAt = Date()
             let result = await session.run()
+            #if WHYTAP_OWNER_DROP_AUDIO
+            if setupGeneration == streamingSetupGeneration, !Task.isCancelled, streamingStopRequested {
+                sample?.finish(session: session, result: result)
+            }
+            #endif
             await handleStreamingResult(result, startedAt: startedAt, generation: setupGeneration)
         }
     }

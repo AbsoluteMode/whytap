@@ -36,6 +36,12 @@ and new modes, and a source (hotkey, island, settings, app control or external).
 External means Whytap first observed a different preference on a read.
 The entry includes no keystrokes, text or audio.
 
+- A separately opted-in private maintainer build can save up to 100
+  completed ElevenLabs dictations in external editors for a local
+  [speech recognition comparison](decisions/2026-12-30-owner-drop-audio.md).
+  The original audio, transcript, input language and model stay in a private
+  folder outside Whytap backup and sync until manually removed. History
+  settings do not control these files. Distributed builds exclude this code.
 - Audio captured for dictation (Drop) and for meetings is processed in memory
   and, for meetings, staged as WAV chunks under `~/Library/Application
   Support/` only while the meeting is recorded and its note is created.

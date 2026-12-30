@@ -464,6 +464,12 @@ final class IslandPanel: NSPanel {
         return .unconfirmed
     }
 
+    // The composer can keep keyboard focus while Drop owns the ring.
+    // Reserve its actual windows before placing the transcript and popups.
+    private func syncDropObstacles() {
+        edgeFan?.dropObstacles = agentComposerPanel.occupiedFrames + EdgePopupCoordinator.shared.translationFrames
+    }
+
     private func syncEdgeFan() {
         let screen = IslandScreenResolver.currentDescriptor()
         defer { syncCompanions() }
@@ -482,10 +488,10 @@ final class IslandPanel: NSPanel {
             }
             self.syncCompanions()
         }
-        fan.translationFrames = EdgePopupCoordinator.shared.translationFrames
-        EdgePopupCoordinator.shared.onTranslationChange = { [weak fan] in
-            fan?.translationFrames = EdgePopupCoordinator.shared.translationFrames
-            fan?.onLayoutChange()
+        syncDropObstacles()
+        EdgePopupCoordinator.shared.onTranslationChange = { [weak self] in
+            self?.syncDropObstacles()
+            self?.edgeFan?.onLayoutChange()
         }
         fan.onAction = { [weak self] target in
             guard let self, self.isShown, self.edgePresentation?.fan != nil else { return }
@@ -520,7 +526,7 @@ final class IslandPanel: NSPanel {
                 cluster.occupied.append(hoverPanelHitZone(layout: layout).drawerFrame)
             }
         }
-        cluster.occupied += agentComposerPanel.attachmentFrames
+        cluster.occupied += agentComposerPanel.occupiedFrames
         if let hint = fan?.editHintBounds { cluster.occupied.append(hint) }
         EdgePopupCoordinator.shared.follow(cluster, feedback: presentation.feedback)
     }
@@ -1241,7 +1247,11 @@ final class IslandPanel: NSPanel {
             let placeholder = agentFlow.activeSourceIsGoogle
                 ? IslandAgentWingView.googleComposerPlaceholder
                 : (TodoAgentContext.shared.composerPlaceholder ?? IslandAgentWingView.composerPlaceholder)
-            agentComposerPanel.onAttachmentLayout = { [weak self] in self?.syncCompanions() }
+            agentComposerPanel.onLayoutChange = { [weak self] in
+                guard let self, self.edgeFan?.isVisible == true else { return }
+                self.syncDropObstacles()
+                self.syncCompanions()
+            }
             let submitFiles: (String, [AgentAttachment]) -> Void = { [weak self] text, files in
                 self?.agentSubmitText(text, files)
             }

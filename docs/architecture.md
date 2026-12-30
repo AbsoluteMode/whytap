@@ -2101,10 +2101,10 @@ Edge placement:
   The visible Edge ticker owns its measurement.
   The hidden row no longer mounts a second ticker or controls input focus.
   IslandAgentFlowStore.dropFace carries the current take independently
-  of the answer wing. If Translate or Subtitles already occupy the transcript strip, Drop
-  fits its viewport around their visible frames and keeps the ring and
-  editor still. The fan, popups and subtitle shortcut share that position
-  through recording and processing.
+  of the answer wing. Drop fits its viewport around the visible composer,
+  its attachment previews, Translate and Subtitles. The ring and focused
+  editor stay still. The fan, popups and subtitle shortcut reserve the
+  editor and the full transcript separately through recording and processing.
   The original host moves with the measured answer
   and only visible surfaces participate in pointer routing.
   EdgeEditLegend uses the verified Drop edit offer and actual Drop binding.

@@ -114,7 +114,10 @@ struct FeatureRouteResolver {
             }
             // The downloaded model is this account's credential. Without it
             // the route cannot run, and nothing is sent to a provider instead.
-            guard feature.modelUse(on: .onDevice) != nil, OnDeviceSpeechModel(rawValue: model) != nil else {
+            // Stored legacy IDs have already followed the local slot. An
+            // explicit pick of a hidden package must not pass validation.
+            guard !TinyASRSupport.isEnabled, !tinyASRReady(),
+                  feature.modelUse(on: .onDevice) != nil, OnDeviceSpeechModel(rawValue: model) != nil else {
                 throw FeatureRouteError.notSet(feature)
             }
             guard onDevice.isReady() else { throw FeatureRouteError.missingKey(feature) }

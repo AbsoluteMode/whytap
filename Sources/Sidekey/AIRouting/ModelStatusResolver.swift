@@ -224,16 +224,13 @@ struct ModelStatusResolver {
     }
 
     /// `only`: build just that account's section.
-    func sections(for feature: AIFeature, only: ProviderAccount? = nil,
-                  includeDropOnly: Bool = true) -> [PickerSection] {
+    func sections(for feature: AIFeature, only: ProviderAccount? = nil) -> [PickerSection] {
         let selected = routing.route(for: feature)
         let openRouterModels = Dictionary(
             (catalogs.snapshot(for: .openRouter)?.models ?? []).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first })
         var accounts = pickerAccounts()
-        let showTinyASR = includeDropOnly && TinyASRSupport.supports(feature) && tinyASRReady()
-        let hasParakeet = accounts.contains(.thisMac)
-        if showTinyASR && !hasParakeet { accounts.append(.thisMac) }
+        let showTinyASR = TinyASRSupport.supports(feature) && tinyASRReady()
         if let only { accounts = accounts.filter { $0 == only } }
         return accounts.compactMap { account in
             guard let use = feature.modelUse(on: account.kind) else { return nil }
@@ -245,8 +242,8 @@ struct ModelStatusResolver {
             func add(_ id: String) {
                 if account == .thisMac {
                     if id == TinyASRSupport.modelID {
-                        guard includeDropOnly && (showTinyASR || isSelected(id)) else { return }
-                    } else if !hasParakeet { return }
+                        guard showTinyASR || isSelected(id) else { return }
+                    } else if showTinyASR || TinyASRSupport.isEnabled { return }
                 }
                 if seen.insert(id).inserted { ids.append(id) }
             }
@@ -442,7 +439,7 @@ struct ModelStatusResolver {
         let kinds = AIProviderKind.allCases.filter { feature.modelUse(on: $0) != nil }
         let names = kinds.filter { $0 != .onDevice }.map(Self.phrase(for:))
         // The keyless way to start, where this Mac can run the model.
-        let download = kinds.contains(.onDevice) && OnDeviceSpeechModelStore.isSupportedHost
+        let download = kinds.contains(.onDevice) && OnDeviceSpeechModelStore.isSupportedHost && !TinyASRSupport.isEnabled
             ? ", or download the On this Mac model" : ""
         guard let last = names.last else { return nil }
         if names.count == 1 { return "Add a key for \(last)\(download)" }
@@ -459,8 +456,11 @@ struct ModelStatusResolver {
             return .notSupported(reason: "\(kind.displayName) can't serve \(feature.title)")
         }
         if account == .thisMac, model == TinyASRSupport.modelID {
-            guard TinyASRSupport.supports(feature) else { return .notSupported(reason: "TinyASR is only available for Drop") }
+            guard TinyASRSupport.supports(feature) else { return .notSupported(reason: "TinyASR is only available for speech") }
             return tinyASRReady() ? .verified : .notSupported(reason: "TinyASR is unavailable on this Mac")
+        }
+        if account == .thisMac, TinyASRSupport.isEnabled || tinyASRReady() {
+            return .notSupported(reason: "Choose TinyASR for speech on this Mac")
         }
         if let reason = ModelRegistry.knownUnsupportedReason(model, kind: kind, use: use) {
             return .notSupported(reason: reason)
@@ -512,7 +512,9 @@ struct ModelStatusResolver {
     /// unreadable Keychain item is a key problem, never "no key".
     private func credential(of account: ProviderAccount) -> Credential {
         // On this Mac has no key: its downloaded model is the credential.
-        if account == .thisMac { return onDevice.isReady() ? .present : .missing }
+        if account == .thisMac {
+            return tinyASRReady() || onDevice.isReady() ? .present : .missing
+        }
         guard let keychainAccount = account.keychainAccount(in: routing) else { return .missing }
         switch keys.lookup(account: keychainAccount) {
         case .key: return .present
@@ -630,7 +632,9 @@ struct ModelStatusResolver {
     private func hint(
         model: String, account: ProviderAccount, feature: AIFeature, use: ModelUse, listing: CatalogModel?
     ) -> String? {
-        if account == .thisMac && model == TinyASRSupport.modelID { return "English, Russian, Ukrainian" }
+        if account == .thisMac && model == TinyASRSupport.modelID {
+            return feature == .meetings ? "English, Russian, Ukrainian · without speakers" : "English, Russian, Ukrainian"
+        }
         switch feature {
         case .dropSmartCleanup, .dropEdit:
             return listing?.reasoning?.mandatory == true ? "always reasons, slower" : nil

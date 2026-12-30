@@ -31,6 +31,18 @@ enum RealtimeAdapterFactory {
             }
             return OpenAIRealtimeAdapter(apiKey: route.apiKey ?? "", url: url, model: route.model)
         case .thisMac:
+            if route.model == TinyASRSupport.modelID {
+                #if WHYTAP_OWNER_TINYASR && arch(arm64)
+                guard TinyASRSupport.supports(route.feature) else { throw FeatureRouteError.notSet(route.feature) }
+                // The resolver checked TinyASR's package. The default file
+                // check belongs to Parakeet, which need not be installed.
+                return OnDeviceStreamingAdapter(feature: route.feature, livePartials: route.feature != .meetings,
+                                                readiness: .ready, decoder: TinyASRDecoder.shared,
+                                                normalizeLanguage: TinyASRSupport.languageCode)
+                #else
+                throw FeatureRouteError.missingKey(route.feature)
+                #endif
+            }
             // Not a socket: the model on this Mac behind the adapter contract,
             // for Subtitles audio and Meetings. Drop, Agent voice and Voice
             // search get their own session from `TranscriptionSessionFactory`.

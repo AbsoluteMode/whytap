@@ -73,7 +73,7 @@ struct SharedModelRow: Equatable, Identifiable {
         if isMixed {
             parts.append("Mixed")
         } else if let choice {
-            parts.append("\(choiceTitle ?? choice.account.kind.displayName) · \(choice.model)")
+            parts.append("\(choiceTitle ?? choice.account.kind.displayName) · \(choice.modelDisplayName)")
         } else {
             return "Choose a model"
         }
@@ -141,12 +141,13 @@ struct SharedModelPlanner {
 
     /// The recorded-audio model that goes with a live speech pick.
     static func recordedCounterpart(of choice: FeatureRoute) -> String? {
-        guard !choice.isDropOnlyLocalModel else { return nil }
+        // Local speech uses one ID for both paths. A hidden or unavailable
+        // choice must never map just Meetings to another recognizer.
         switch choice.account.kind {
         case .elevenLabs: return ModelRegistry.elevenLabsRecordedModel(for: choice.model)
-        case .soniox, .deepgram, .onDevice:
+        case .soniox, .deepgram:
             return ModelRegistry.recommended(for: .meetings, kind: choice.account.kind)
-        case .openRouter, .openAI, .anthropic, .openAICompatible:
+        case .openRouter, .openAI, .anthropic, .openAICompatible, .onDevice:
             return nil
         }
     }
@@ -176,7 +177,7 @@ struct SharedModelPlanner {
         var candidates: [FeatureRoute] = []
         let leaders = [kind.pickerFeature] + features.filter { $0 != kind.pickerFeature && $0.mode != .recorded }
         for feature in leaders {
-            guard let current = route(feature), !current.isDropOnlyLocalModel else { continue }
+            guard let current = route(feature) else { continue }
             let base = FeatureRoute(account: current.account, model: current.model)
             if !candidates.contains(base) { candidates.append(base) }
         }

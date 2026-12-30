@@ -173,11 +173,20 @@ struct PendingOnboardingSpeech: Codable, Equatable {
             if let defaults, Self.read(defaults) == self { defaults.removeObject(forKey: Self.key) }
         }
         guard current() else { return nil }
-        if controller.status != .ready {
-            guard await controller.download(waitForPreparation: false) else { return current() ? false : nil }
+        // Preinstalled TinyASR needs no Parakeet package, including when
+        // resuming a pending local choice made before the app was updated.
+        let model: String
+        if models.usesTinyASR {
+            guard models.hasTinyASR else { return false }
+            model = TinyASRSupport.modelID
+        } else {
+            if controller.status != .ready {
+                guard await controller.download(waitForPreparation: false) else { return current() ? false : nil }
+            }
+            model = ModelRegistry.onDeviceSpeechModel
         }
         guard current(), unchanged(in: models) else { return nil }
-        return await models.selectShared(model: ModelRegistry.onDeviceSpeechModel, account: .thisMac,
+        return await models.selectShared(model: model, account: .thisMac,
                                          kind: .speech, replaceCustom: false,
                                          stillWanted: { current() && unchanged(in: models) })
     }

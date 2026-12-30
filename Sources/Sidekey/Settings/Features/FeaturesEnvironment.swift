@@ -208,7 +208,8 @@ extension FeatureSetupSnapshot {
             selectableModels: selectable,
             modelAlternatives: alternatives,
             subtitlesKeyPresent: models.audioTranslate.isActive,
-            onDevice: environment.supportsOnDevice ? .available(environment.onDevice.status) : .unsupported,
+            onDevice: environment.supportsOnDevice && (!models.usesTinyASR || models.hasTinyASR)
+                ? .available(models.hasTinyASR ? .ready : environment.onDevice.status) : .unsupported,
             keyboardReady: permissions.keyboardReady,
             keyboardNeedsRestart: permissions.keyboardNeedsRestart,
             keyboardSetup: permissions.settingsOnly ? permissions.keyboardSetup : nil,

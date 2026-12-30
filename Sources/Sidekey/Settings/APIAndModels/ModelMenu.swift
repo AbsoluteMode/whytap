@@ -204,7 +204,8 @@ enum ModelPickerSearch {
             section.options.compactMap { option -> (result: Result, rank: Int)? in
                 let modelTerms = tokens(option.model)
                 let model = modelTerms.joined()
-                let searchable = modelTerms + tokens(section.title)
+                let isTinyASR = section.account == .thisMac && option.model == TinyASRSupport.modelID
+                let searchable = modelTerms + tokens(section.title) + (isTinyASR ? ["telegram"] : [])
                 // Never invent a size by joining numeric version components:
                 // qwen 27 must not match qwen2.7-72b.
                 guard terms.allSatisfy({ term in searchable.contains { $0.contains(term) } }) else { return nil }

@@ -64,7 +64,7 @@ struct OnDeviceSpeechReadiness: Sendable {
     /// the developer downloaded cannot change what the tests see; tests that
     /// need it pass `.ready`.
     static let live = OnDeviceSpeechReadiness {
-        !isTestRun && OnDeviceSpeechModelStore.isSupportedHost
+        !isTestRun && !TinyASRSupport.isEnabled && OnDeviceSpeechModelStore.isSupportedHost
             && !OnDeviceSpeechModelStore.shared.snapshot.isDownloading
             && OnDeviceSpeechModelStore.modelFilesExist(.current)
     }

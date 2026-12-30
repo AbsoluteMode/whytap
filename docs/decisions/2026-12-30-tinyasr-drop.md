@@ -1,10 +1,17 @@
-# TinyASR for Drop on the owner's Mac
+# TinyASR as the local speech model on the owner's Mac
 
-The owner wants to try Telegram TinyASR in normal dictation and keep the
-other recognizers selectable. The individual Drop Fast and Drop Smart
-pickers can use the local route `thisMac/tinyasr-en-ru-uk`. Shared Speech,
-Meetings, Voice search and Agent voice keep their existing choices.
-Parakeet package upgrades and removal do not change this route.
+After trying TinyASR in Drop, the owner chose it as the only local speech
+model on this Mac. Models → Speech and all five individual speech pickers
+offer the same local choice. Drop Fast, Drop Smart, Agent voice (including
+Live), Voice search and Meetings accept it. Subtitles use their own translation
+engine. No external provider selection is changed.
+
+In the opted-in build, local Parakeet v3 and Ultra preferences resolve to
+TinyASR without rewriting synced preferences. No Parakeet upgrade, warm-up,
+download or removal runs. Existing packages stay on disk for comparison and
+rollback. If the TinyASR files are unavailable, the local route is unavailable.
+Other builds retain their existing local model and never interpret a saved
+TinyASR ID as a request to use a different model.
 
 The owner build links the arm64 TinyASR C API 10 archive at build time.
 This avoids a local HTTP service and changes to TLS trust. Both the
@@ -13,7 +20,7 @@ Only a composed local production build with the opt-in directory can
 link these files. The checkout, distribution builds and backups contain
 neither an archive nor weights.
 
-Local inputs for this trial
+## Local build inputs
 
 - Build `dkaraush/tinyasr` revision
   `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` with
@@ -33,6 +40,8 @@ The local session supplies a bounded preview and replays the complete
 take for the final pass, with beam width four and four threads. Auto uses
 TinyLID over English, Russian and Ukrainian. No custom vocabulary is
 sent to this decoder. Empty results on speech-level audio offer Retry.
-Retry uses the same local model. Smart cleanup and Edit keep their own
+Retry uses the same local model. Meetings decode phrases independently.
+One empty phrase does not interrupt the following speech. This local path
+does not identify speakers. Smart cleanup and Edit keep their own
 text routes. Enabling TinyASR never adds an ElevenLabs request to the
 comparison, whose collector only accepts original ElevenLabs takes.

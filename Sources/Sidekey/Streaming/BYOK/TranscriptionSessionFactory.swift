@@ -48,7 +48,7 @@ struct TranscriptionSessionFactory {
     func makeLive(audio: any StreamingAudioSourcing, language: String?) throws -> StreamingSessionRunning {
         let route = try resolveSpeech(feature: .agentVoice, language: language)
         if route.account == .thisMac {
-            return OnDeviceTranscriptionSession(audioEngine: audio, language: language, vocabulary: vocab.terms)
+            return try localSession(route, language: language, liveAudio: audio)
         }
         return DirectProviderStreamingSession(audioEngine: audio, adapter: try makeAdapter(route),
             language: language, terms: vocab.terms, resilient: false, requiresConfirmedInput: true)
@@ -67,23 +67,34 @@ struct TranscriptionSessionFactory {
         return try resolver.resolve(route, for: feature)
     }
 
+    // Live must use the same model as a regular Agent voice take, with
+    // the audio source supplied by the running Live session.
+    private func localSession(_ route: ResolvedRoute, language: String?,
+                              liveAudio: (any StreamingAudioSourcing)? = nil) throws -> StreamingSessionRunning {
+        if route.model == TinyASRSupport.modelID {
+            #if WHYTAP_OWNER_TINYASR && arch(arm64)
+            guard TinyASRSupport.supportsLanguage(language) else {
+                throw FeatureRouteError.invalidLanguageConfiguration(route.feature, .unsupportedTinyASRLanguage)
+            }
+            return OnDeviceTranscriptionSession(audioEngine: liveAudio ?? StreamingAudioEngine(),
+                                                decoder: TinyASRDecoder.shared, language: language)
+            #else
+            throw FeatureRouteError.missingKey(route.feature)
+            #endif
+        }
+        if let liveAudio {
+            return OnDeviceTranscriptionSession(audioEngine: liveAudio, language: language, vocabulary: vocab.terms)
+        }
+        return makeOnDeviceSession(language, vocab.terms)
+    }
+
     private func build(_ resolved: ResolvedRoute, feature: AIFeature, language: String?,
                        resilient: Bool, endsOnlyByStop: Bool) throws -> StreamingSessionRunning {
         // On this Mac: no adapter and no socket. The session keeps the take's
         // audio itself, so it never resolves `.degraded`.
-        if resolved.account == .thisMac, resolved.model == TinyASRSupport.modelID {
-            #if WHYTAP_OWNER_TINYASR && arch(arm64)
-            guard TinyASRSupport.supportsLanguage(language) else {
-                throw FeatureRouteError.invalidLanguageConfiguration(feature, .unsupportedTinyASRLanguage)
-            }
-            return OnDeviceTranscriptionSession(decoder: TinyASRDecoder.shared, language: language)
-            #else
-            throw FeatureRouteError.missingKey(feature)
-            #endif
-        }
         // WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md
         if resolved.account == .thisMac {
-            return makeOnDeviceSession(language, vocab.terms)
+            return try localSession(resolved, language: language)
         }
         let adapter = try makeAdapter(resolved)
         return DirectProviderStreamingSession(

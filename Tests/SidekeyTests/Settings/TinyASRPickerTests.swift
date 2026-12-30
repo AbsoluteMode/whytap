@@ -35,34 +35,64 @@ final class TinyASRPickerTests: XCTestCase {
         return (vm, routing)
     }
 
-    func testPickerOffersTinyASROnlyForIndividualDropRoutes() async throws {
+    func testTinyASRIsTheOnlyLocalChoiceInSharedAndIndividualSpeechMenus() async throws {
         let (vm, routing) = try fixture(parakeet: true)
         for feature in AIFeature.activeCases {
-            let results = ModelPickerSearch.results(in: vm.sections(for: feature), query: "TinyASR")
-            if feature == .dropFast || feature == .dropSmart {
+            let menu = vm.sections(for: feature).filter { $0.account == .thisMac }
+            if SharedModelKind.speech.features.contains(feature) {
+                XCTAssertEqual(menu.flatMap(\.options).map(\.model), [tiny.model])
+                let results = ModelPickerSearch.results(in: menu, query: "Telegram")
                 XCTAssertEqual(results.map(\.displayName), ["TinyASR"])
-                XCTAssertEqual(results.first?.option.model, tiny.model)
                 XCTAssertEqual(results.first?.option.state, .verified)
-                XCTAssertTrue(vm.sections(for: feature).flatMap(\.options).contains { $0.model == ModelRegistry.onDeviceSpeechModel })
+                let selected = await vm.select(model: tiny.model, account: .thisMac, for: feature)
+                XCTAssertTrue(selected)
+                XCTAssertEqual(vm.rows.first { $0.feature == feature }?.selectionLabel, "On this Mac · TinyASR")
+                XCTAssertEqual(vm.currentModelStatus(for: feature), .ok)
+                XCTAssertEqual(routing.route(for: feature), tiny)
             } else {
-                XCTAssertTrue(results.isEmpty)
+                XCTAssertTrue(menu.isEmpty)
             }
         }
-        let selected = await vm.select(model: tiny.model, account: .thisMac, for: .dropFast)
-        XCTAssertTrue(selected)
-        XCTAssertEqual(vm.rows.first { $0.feature == .dropFast }?.selectionLabel, "On this Mac · TinyASR")
-        XCTAssertEqual(vm.currentModelStatus(for: .dropFast), .ok)
-        XCTAssertEqual(routing.route(for: .dropFast), tiny)
-        XCTAssertNil(vm.sharedRow(.speech)?.choice)
-        XCTAssertFalse(vm.sharedSections(.speech).flatMap(\.options).contains { $0.model == tiny.model })
-        let shared = await vm.selectShared(model: tiny.model, account: .thisMac, kind: .speech, replaceCustom: true)
-        XCTAssertFalse(shared)
+        XCTAssertEqual(vm.sharedRow(.speech)?.label, "On this Mac · TinyASR")
+        XCTAssertEqual(vm.sharedSections(.speech).flatMap(\.options).map(\.model), [tiny.model])
         XCTAssertNil(SharedModelPlanner.recordedCounterpart(of: tiny))
-        XCTAssertNil(routing.route(for: .meetings))
-        XCTAssertNil(routing.route(for: .dropSmart))
-        let switched = await vm.select(model: ModelRegistry.onDeviceSpeechModel, account: .thisMac, for: .dropFast)
-        XCTAssertTrue(switched)
-        XCTAssertEqual(routing.route(for: .dropFast)?.model, ModelRegistry.onDeviceSpeechModel)
+        for legacy in OnDeviceSpeechModel.allCases {
+            XCTAssertNil(SharedModelPlanner.recordedCounterpart(of: FeatureRoute(account: .thisMac, model: legacy.rawValue)))
+            let selected = await vm.select(model: legacy.rawValue, account: .thisMac, for: .dropFast)
+            let shared = await vm.selectShared(model: legacy.rawValue, account: .thisMac, kind: .speech, replaceCustom: true)
+            XCTAssertFalse(selected)
+            XCTAssertFalse(shared)
+            XCTAssertEqual(routing.route(for: .dropFast), tiny)
+        }
+    }
+
+    func testSharedTinyASRAssignsOnlySpeechWithoutProbing() async throws {
+        let (vm, routing) = try fixture(parakeet: false)
+        let text = FeatureRoute(account: .openAI, model: "text")
+        routing.setRoute(text, for: .dropSmartCleanup)
+        let shared = await vm.selectShared(model: tiny.model, account: .thisMac, kind: .speech, replaceCustom: true)
+        XCTAssertTrue(shared)
+        for feature in SharedModelKind.speech.features { XCTAssertEqual(routing.route(for: feature), tiny) }
+        XCTAssertEqual(routing.route(for: .dropSmartCleanup), text)
+        XCTAssertEqual(vm.sharedRow(.speech)?.choice, tiny)
+        XCTAssertTrue(vm.sharedRow(.speech)?.custom.isEmpty == true)
+    }
+
+    func testNewLocalSetupAndLegacyRouteDoNotExposeOrOverwriteOtherProviders() throws {
+        let (vm, routing) = try fixture(parakeet: true)
+        let smart = FeatureRoute(account: .elevenLabs, model: "scribe_v3_live")
+        routing.setRoute(smart, for: .dropSmart)
+        XCTAssertTrue(vm.useOnDeviceModel(for: .dropFast))
+        XCTAssertEqual(routing.route(for: .dropFast), tiny)
+        XCTAssertEqual(routing.route(for: .dropSmart), smart)
+        XCTAssertNil(smart.localSpeechRoute(using: .parakeetUltra, tinyASROnly: true))
+        for package in OnDeviceSpeechModel.allCases {
+            let stored = FeatureRoute(account: .thisMac, model: package.rawValue)
+            XCTAssertEqual(stored.localSpeechRoute(using: .parakeetUltra, tinyASROnly: true), tiny)
+            XCTAssertEqual(stored.localSpeechRoute(using: package, tinyASROnly: false), stored)
+        }
+        let resolver = FeatureRouteResolver(routing: routing, onDevice: .ready, tinyASRReady: { true })
+        XCTAssertThrowsError(try resolver.resolve(FeatureRoute(account: .thisMac, model: "parakeet-ultra"), for: .dropSmart))
     }
 
     func testAppControlPicksTinyASRWithoutParakeetAndKeepsUnrelatedRoutes() async throws {
@@ -84,7 +114,7 @@ final class TinyASRPickerTests: XCTestCase {
         }
         let noParakeet = await pick(ModelRegistry.onDeviceSpeechModel, "dropFast")
         XCTAssertFalse(noParakeet.ok)
-        let noMeetings = await pick(tiny.model, "meetings")
+        let noMeetings = await pick("parakeet-ultra", "meetings")
         XCTAssertFalse(noMeetings.ok)
         let chosen = await pick(tiny.model, "dropFast")
         XCTAssertTrue(chosen.ok)
@@ -92,7 +122,7 @@ final class TinyASRPickerTests: XCTestCase {
         XCTAssertEqual(routing.route(for: .dropFast), tiny)
         XCTAssertEqual(routing.route(for: .dropSmart), previous)
         XCTAssertNil(routing.route(for: .meetings))
-        XCTAssertTrue(vm.sharedSections(.speech).isEmpty)
+        XCTAssertEqual(vm.sharedSections(.speech).flatMap(\.options).map(\.model), [tiny.model])
     }
 
     func testParakeetRemovalDoesNotClearTinyASRAndWrongLanguageShowsReason() async throws {
@@ -115,9 +145,9 @@ final class TinyASRPickerTests: XCTestCase {
         XCTAssertFalse(unavailable)
         XCTAssertEqual(routing.route(for: .dropFast), parakeet)
         let (ready, other) = try fixture(parakeet: true)
-        let invalid = await ready.select(model: tiny.model, account: .thisMac, for: .agentVoice)
+        let invalid = await ready.select(model: tiny.model, account: .thisMac, for: .meetingNotes)
         XCTAssertFalse(invalid)
-        XCTAssertNil(other.route(for: .agentVoice))
+        XCTAssertNil(other.route(for: .meetingNotes))
         XCTAssertEqual(FeatureRoute(account: .server(UUID()), model: tiny.model).modelDisplayName, tiny.model)
     }
 }

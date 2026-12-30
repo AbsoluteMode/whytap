@@ -16,9 +16,9 @@ struct KeyChip: Equatable, Identifiable {
 
 extension FeatureRoute {
     /// A server might publish the same model ID. Only the bundled decoder
-    /// has the local name and the per-Drop selection rules.
-    var isDropOnlyLocalModel: Bool { account == .thisMac && model == TinyASRSupport.modelID }
-    var modelDisplayName: String { isDropOnlyLocalModel ? "TinyASR" : model }
+    /// has the local name and language restrictions.
+    var isTinyASR: Bool { account == .thisMac && model == TinyASRSupport.modelID }
+    var modelDisplayName: String { isTinyASR ? "TinyASR" : model }
 }
 
 /// One feature's row in the Models block.
@@ -747,10 +747,10 @@ final class APIAndModelsViewModel: ObservableObject {
             // A download can finish while another provider's offer is open;
             // that offer is the user's current question and is left alone.
             if proposal == nil { proposeSetup(for: .thisMac) }
-        } else if featuresUsing(.thisMac).contains(where: { routing.route(for: $0)?.isDropOnlyLocalModel == true }) {
+        } else if featuresUsing(.thisMac).contains(where: { routing.route(for: $0)?.isTinyASR == true }) {
             // The download card removes Parakeet only. Never clear a
             // different decoder's selection, even if its files are offline.
-            for feature in featuresUsing(.thisMac) where routing.route(for: feature)?.isDropOnlyLocalModel != true {
+            for feature in featuresUsing(.thisMac) where routing.route(for: feature)?.isTinyASR != true {
                 routing.setRoute(nil, for: feature)
                 messages[feature] = nil
             }
@@ -762,6 +762,16 @@ final class APIAndModelsViewModel: ObservableObject {
         recompute()
     }
 
+    var hasTinyASR: Bool { tinyASRReady() }
+    var usesTinyASR: Bool { TinyASRSupport.isEnabled || hasTinyASR }
+
+    /// One choice for the local slot, even if older models remain on disk.
+    private func localRecommendation(for feature: AIFeature) -> String? {
+        if usesTinyASR { return hasTinyASR && TinyASRSupport.supports(feature) ? TinyASRSupport.modelID : nil }
+        guard onDevice.isReady() else { return nil }
+        return ModelRegistry.recommended(for: feature, kind: .onDevice)
+    }
+
     /// A feature's screen chose the model on this Mac for `feature`: assigned
     /// as the Assign window's Use does, without a probe and without offering
     /// it for other features. Nothing changes when the model is not on this
@@ -769,8 +779,7 @@ final class APIAndModelsViewModel: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     @discardableResult
     func useOnDeviceModel(for feature: AIFeature) -> Bool {
-        guard feature.isActive, onDevice.isReady(),
-              let model = ModelRegistry.recommended(for: feature, kind: .onDevice) else { return false }
+        guard feature.isActive, let model = localRecommendation(for: feature) else { return false }
         keyStatuses.set(.valid, for: .thisMac, at: now())
         routing.setRoute(FeatureRoute(account: .thisMac, model: model), for: feature)
         checks.clearRefusal(feature: feature, model: model)
@@ -814,7 +823,7 @@ final class APIAndModelsViewModel: ObservableObject {
     /// Whether the account has a saved key, without reading the secret or
     /// allowing a Keychain prompt: for naming saved keys before a choice.
     func hasSavedKey(_ account: ProviderAccount) -> Bool {
-        if account == .thisMac { return onDevice.isReady() }
+        if account == .thisMac { return hasTinyASR || onDevice.isReady() }
         guard let keychainAccount = account.keychainAccount(in: routing) else { return false }
         return keys.hasKey(account: keychainAccount)
     }
@@ -865,7 +874,7 @@ final class APIAndModelsViewModel: ObservableObject {
     }
 
     func sharedSections(_ kind: SharedModelKind) -> [PickerSection] {
-        resolver.sections(for: kind.pickerFeature, includeDropOnly: false)
+        resolver.sections(for: kind.pickerFeature)
     }
 
     /// Puts one model on every feature of `kind` it can serve: the same model,
@@ -882,8 +891,7 @@ final class APIAndModelsViewModel: ObservableObject {
     @discardableResult
     func selectShared(model: String, account: ProviderAccount, kind: SharedModelKind, replaceCustom: Bool,
                       stillWanted: @MainActor () -> Bool = { true }) async -> Bool {
-        guard !sharedChecking.contains(kind),
-              !FeatureRoute(account: account, model: model).isDropOnlyLocalModel else { return false }
+        guard !sharedChecking.contains(kind) else { return false }
         let planner = makePlanner()
         let before = planner.row(kind: kind, title: title(of:))
         let choice = FeatureRoute(account: account, model: model)
@@ -1085,8 +1093,9 @@ final class APIAndModelsViewModel: ObservableObject {
     func proposeSetup(for account: ProviderAccount) {
         let unset = AIFeature.activeCases.filter { resolver.status(for: $0) == .notSet }
         let items = unset.compactMap { feature in
-            ModelRegistry.recommended(for: feature, kind: account.kind)
-                .map { AssignItem(feature: feature, account: account, model: $0) }
+            let recommendation = account == .thisMac ? localRecommendation(for: feature)
+                : ModelRegistry.recommended(for: feature, kind: account.kind)
+            return recommendation.map { AssignItem(feature: feature, account: account, model: $0) }
         }
         proposal = items.isEmpty ? nil : AssignProposal(title: "Use \(title(of: account)) for", items: items)
     }
@@ -1348,7 +1357,7 @@ final class APIAndModelsViewModel: ObservableObject {
     }
 
     private func languageWarning(for route: FeatureRoute) -> String? {
-        if route.isDropOnlyLocalModel, !TinyASRSupport.supportsLanguage(inputLanguage()) {
+        if route.isTinyASR, !TinyASRSupport.supportsLanguage(inputLanguage()) {
             return SpeechLanguageConfigurationError.unsupportedTinyASRLanguage.localizedDescription
         }
         switch route.account {
@@ -1406,7 +1415,7 @@ final class APIAndModelsViewModel: ObservableObject {
 
     private func lookup(_ account: ProviderAccount) -> ProviderKeyStore.KeyLookup {
         // Its downloaded model stands in for a key; there is no secret.
-        if account == .thisMac { return onDevice.isReady() ? .key("") : .absent }
+        if account == .thisMac { return hasTinyASR || onDevice.isReady() ? .key("") : .absent }
         guard let keychainAccount = account.keychainAccount(in: routing) else { return .absent }
         return keys.lookup(account: keychainAccount)
     }

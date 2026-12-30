@@ -47,6 +47,13 @@ actor TinyASRDecoder: OnDeviceSpeechDecoding {
             text = ""
         }
         try Task.checkCancellation()
+        return text
+    }
+
+    /// Only an empty whole take needs Retry. An empty preview or a meeting
+    /// phrase (a cough, for example) must not end the rest of the stream.
+    func decodeFinal(samples: [Float], language: String?, terms: [String]) async throws -> String {
+        let text = try await decode(samples: samples, language: language)
         return try Self.checkedResult(text, samples: samples)
     }
 

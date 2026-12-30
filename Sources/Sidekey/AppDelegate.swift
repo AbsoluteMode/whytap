@@ -379,7 +379,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.openSettingsWindow(tab: .notes)
             self.ensureSettingsWindowController().selectNoteMeeting(id: id)
         }
+        LocalNotificationHub.shared.openLumi = { id in LumiController.shared.open(messageID: id) }
         NotifyScriptSupervisor.shared.start()
+        LumiController.shared.start()
         // WHY: .project-docs/decisions/2026-11-23-drop-learning-shelved.md
         ShelvedDropLearningData().expireCalibration()
         shelvedDropLearningTimer = Timer.scheduledTimer(withTimeInterval: 3_600, repeats: true) { _ in
@@ -698,6 +700,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ScreenBrightnessController.shared.shutdown()
         BrightnessKeys.shared.stop()
         LayoutSwitchController.shared.stop()
+        LumiController.shared.shutdown()
         NotifyScriptSupervisor.shared.stop()
         stopPermissionRecoveryPolling()
         permissionCaptureEndObserver?.cancel()
@@ -5157,6 +5160,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &islandIdleCancellables)
         // The panel rebinds this bridge whenever the agent replaces its store.
         IslandPanel.shared.onAgentFlowChange = recomputeBusy
+        LumiController.shared.$isOpen.removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { _ in recomputeBusy() }
+            .store(in: &islandIdleCancellables)
         LocalNotificationHub.shared.objectWillChange
             .receive(on: RunLoop.main)
             .sink { _ in DispatchQueue.main.async(execute: recomputeBusy) }
@@ -5220,7 +5227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             justUpdatedVisible: appState.justUpdatedVersion != nil,
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
-            notificationActive: LocalNotificationHub.shared.current != nil,
+            notificationActive: LocalNotificationHub.shared.current != nil || LumiController.shared.isOpen,
             caseDecisionVisible: appState.caseDecision != nil || appState.casePin != nil,
             caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
                 || appState.adaptiveCardAttached

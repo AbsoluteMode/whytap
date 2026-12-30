@@ -116,7 +116,7 @@ enum SettingsPage: Hashable {
         case .edgeShortcuts: return "show in edge toolbox pin reorder tools порядок скрыть закрепить"
         case .words: return "vocab filler words dictionary adaptive dictation replace replacement словарь паразиты замена адаптивная"
         case .tab(.hotkeys): return "hotkeys keyboard сочетания клавиши хоткеи"
-        case .tab(.other): return "screen screenshot protection privacy sharing защита общие"
+        case .tab(.other): return "assistant lumi screen screenshot protection privacy sharing защита общие"
         case .tab(.apiAndModels): return "provider download local on device models by feature advanced модели провайдеры"
         case .tab(.permissions): return "accessibility screen recording keyboard microphone input monitoring system audio access доступ микрофон разрешения"
         case .tab(.backup): return "backup sync restore резервная копия"

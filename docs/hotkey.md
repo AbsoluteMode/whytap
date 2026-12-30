@@ -60,6 +60,9 @@ Agent and Case approval prompts take priority over the Type Helper question.
 | Open Edge and focus search. Press again to close | Unassigned |
 | History in Edge · mark or unmark the focused entry | <kbd>⌘</kbd> <kbd>Return</kbd> or <kbd>⌘</kbd> <kbd>Enter</kbd> on the keypad |
 | History in Edge · paste the marked entries or the focused entry | <kbd>Return</kbd> or keypad <kbd>Enter</kbd> |
+| Send a message to Lumi | <kbd>Return</kbd> while editing the message |
+| Insert a line in Lumi | <kbd>⇧</kbd> <kbd>Return</kbd> |
+| Close the Lumi chat and keep the draft | <kbd>Esc</kbd> in the chat |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
 | Undo the last Type Helper correction while Edge shows the Backspace icon. Undoing a removed space keeps the punctuation you typed. | <kbd>⌫</kbd> |

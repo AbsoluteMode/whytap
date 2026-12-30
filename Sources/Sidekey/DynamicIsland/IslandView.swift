@@ -271,6 +271,7 @@ struct IslandView: View {
     @State private var measuredEdgeContent: EdgeContentHeight?
     @State private var edgeDrawerSession = 0
     @ObservedObject private var translationRing = EdgeTranslationRing.shared
+    @State private var lumi = EdgeLumiState()
     @State private var edgeLaunch: HoverTool?
     @State private var edgeLaunchGeneration = 0
     /// The drawer was opened by an explicit request (Settings -> Features
@@ -553,6 +554,7 @@ struct IslandView: View {
             || appState.justUpdatedVersion != nil
         let active = isHoverExpanded || busy || visibleCaseDecision != nil
         let standaloneAnswer = canShareAnswer && !isHoverExpanded
+        let answerOwnsClose = standaloneAnswer && (!lumi.isOpen || working)
         let dictating = orbMode == .dropVoice || orbMode == .dropProcessing
         let agentVoice = !answerOwnsWing && (islandState == .listening
             || appState.agentPhase == .transcribing || agentFlow.agentActing)
@@ -568,18 +570,19 @@ struct IslandView: View {
         let timer = appState.meetingRecordingActive
         let indicator = canOpen || tools ? nil : EdgeFanStatus(
             permitsHover: false, recording: timer, dimmed: false, voice: orbMode.isActive ? orbMode : nil,
-            hasRequest: request, indicatorOnly: true, recordingPaused: appState.meetingRecordingPaused)
+            hasRequest: request, indicatorOnly: true, recordingPaused: appState.meetingRecordingPaused, lumi: lumi)
         return EdgePresentation(
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: tools ? nil : inputMode, drawerActivity: tools ? inputMode : nil,
-                                         activeAnswer: working && canShareAnswer, closesAnswer: standaloneAnswer,
-                                         showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
+                                         activeAnswer: working && canShareAnswer, closesAnswer: answerOwnsClose,
+                                         showsAnswerEscape: answerOwnsClose && inputMode == nil && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
                                          recordingPaused: appState.meetingRecordingPaused,
                                          drawerOpen: tools, command: tools ? hoverPanelMode.edgeTool
                                             : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch ?? translationRing.command),
-                                         dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
+                                         dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint,
+                                         lumi: lumi) : nil,
             showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
@@ -644,6 +647,10 @@ struct IslandView: View {
             return
         }
         guard let fan = edgePresentation.fan, fan.voice == nil else { return }
+        if target == .orb, fan.showsLumiOrb {
+            LumiController.shared.close()
+            return
+        }
         if target == .orb, !fan.hasRequest, !fan.drawerOpen, !fan.closesAnswer,
            translationRing.close(fan.command) { return }
         if fan.drawerOpen {
@@ -665,6 +672,10 @@ struct IslandView: View {
         showEdgeLaunch(nil)
         switch target {
         case .orb, .closeAnswer, .search: return
+        case .lumi:
+            guard LumiController.shared.enabled else { return }
+            LumiController.shared.open()
+            return
         case .add:
             destination = .edgeShortcuts
         case .hotkey(let tool):
@@ -835,6 +846,15 @@ struct IslandView: View {
             onEdgeChange(presentation)
         }
         .onReceive(hoverHitBridge.edgeActions, perform: openEdgeTarget)
+        .onReceive(LumiController.shared.$enabled.combineLatest(
+            LumiController.shared.$unreadCount, LumiController.shared.$isOpen
+        )) { enabled, unreadCount, isOpen in
+            let next = EdgeLumiState(enabled: enabled, unreadCount: enabled ? unreadCount : 0,
+                                     isOpen: enabled && isOpen)
+            guard lumi != next else { return }
+            if next.isOpen && !lumi.isOpen && isHoverExpanded && !isCasePinned { dismissHoverMenu() }
+            lumi = next
+        }
         // The separate Edge composer owns focus even when there is no compact
         // row. Don't mount a second, invisible recording ticker just for this.
         .onChange(of: visibleWing == .composing && !isCasePinned, initial: true) { _, wantsFocus in

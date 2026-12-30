@@ -2,6 +2,19 @@ import AppKit
 import Combine
 import SwiftUI
 
+/// Only this snapshot reaches Edge. Drafts and streaming chat text must not
+/// invalidate the fan, and opening the Notify archive does not acknowledge a chat.
+struct EdgeLumiState: Equatable {
+    var enabled = false
+    var unreadCount = 0
+    var isOpen = false
+
+    var placement: EdgeLumiPlacement {
+        guard enabled else { return .hidden }
+        return unreadCount > 0 ? .first : .last
+    }
+}
+
 struct EdgeFanStatus: Equatable {
     let permitsHover: Bool
     let recording: Bool
@@ -18,6 +31,7 @@ struct EdgeFanStatus: Equatable {
     var command: HoverTool?
     var dropMode: TranscriptionMode = .fast
     var editHint: EdgeEditHint?
+    var lumi = EdgeLumiState()
 
     // The text composer owns the ring and its keyboard. A live readout
     // can yield the same space to tools without changing the underlying turn.
@@ -29,7 +43,12 @@ struct EdgeFanStatus: Equatable {
         return hasRequest ? .waiting : .idle
     }
 
-    var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
+    var showsLumiOrb: Bool {
+        lumi.enabled && lumi.isOpen && !recording && !hasRequest && !indicatorOnly
+            && !drawerOpen && !closesAnswer && command == nil && !working && voice == nil
+    }
+
+    var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil || showsLumiOrb }
 
     var closesTranslation: Bool { command == .translate || command == .subtitles }
 
@@ -225,10 +244,13 @@ final class EdgeFanPanel: NSPanel {
     private func makeLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int,
                             selection: [HoverTool]) -> EdgeFanLayout {
         let keys = HotkeyPreferences.shared
+        // Keep the current page under the pointer while unread counts change.
+        // A new opening takes the new rank, including during a drag preview.
+        let lumi = model.expanded ? model.layout.window.lumi : status.lumi.placement
         return EdgeFanLayout(anchor: anchor, slots: selection, recording: status.recording,
                              in: workArea, mode: status.dropMode,
                              bindings: keys.configuration.edgeBindings(unavailable: keys.unavailableToolShortcuts),
-                             offset: offset, search: model.search)
+                             offset: offset, search: model.search, lumi: lumi)
     }
 
     private func updateLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int? = nil) {
@@ -253,14 +275,19 @@ final class EdgeFanPanel: NSPanel {
             return
         }
         deferredPresentation = nil
-        if status.indicatorOnly != model.status.indicatorOnly { collapse() }
+        if status.indicatorOnly != model.status.indicatorOnly || status.lumi.isOpen != model.status.lumi.isOpen
+            || status.lumi.enabled != model.status.lumi.enabled
+            || status.showsLumiOrb != model.status.showsLumiOrb {
+            collapse()
+        }
         if self.anchor != anchor || workArea != visible || model.status.recording != status.recording {
             collapse()
             self.anchor = anchor
             workArea = visible
             updateLayout(for: anchor, status: status)
             suppressUntilExit = false
-        } else if model.status.dropMode != status.dropMode {
+        } else if model.status.dropMode != status.dropMode
+                    || (!model.expanded && status.lumi.placement != model.layout.window.lumi) {
             updateLayout(for: anchor, status: status)
         }
         // A press on Translate must never become a click on Subtitles if
@@ -342,6 +369,7 @@ final class EdgeFanPanel: NSPanel {
             }
             return
         }
+        if target == .lumi && (!model.expanded || !model.status.lumi.enabled) { return }
         if target == .add && !model.expanded { return }
         if case .tool(let tool) = target, (!model.expanded || tool.isComingSoon) { return }
         if target == .tool(.translate) {
@@ -392,7 +420,8 @@ final class EdgeFanPanel: NSPanel {
         if model.hovered != nil { model.hovered = nil }
         model.scrollDirection = 0
         keepsSearchOpen = true
-        search.setQuery(value, recording: model.status.recording || model.status.working)
+        search.setQuery(value, recording: model.status.recording || model.status.working,
+                        includesLumi: model.status.lumi.enabled)
         model.search = search
         updateLayout(for: currentAnchor, status: model.status,
                      offset: search.matches == nil ? search.savedOffset : 0)
@@ -406,8 +435,8 @@ final class EdgeFanPanel: NSPanel {
             else if !search.query.isEmpty { editQuery("") }
             else { closeSearch() }
         case .activate:
-            if let tool = search.selected, start == nil, model.layout.tools.contains(tool) {
-                activate(.tool(tool))
+            if let target = search.selectedTarget, start == nil, model.layout.window.commands.contains(target) {
+                activate(target)
             }
         case .previous, .next:
             guard start == nil else { return }
@@ -476,15 +505,16 @@ final class EdgeFanPanel: NSPanel {
             lastSearchPointer = model.search == nil ? nil : cursor
             if target != model.hovered {
                 model.hovered = target
-                if case .tool(let tool) = target, model.layout.window.filtering,
-                   model.search?.selected != tool, !tool.isComingSoon {
-                    model.search?.select(tool)
+                if let target, model.layout.window.filtering, target.selectable,
+                   model.search?.selectedTarget != target {
+                    model.search?.selectTarget(target)
                 }
             }
         }
         let ignore = target == nil
         if ignoresMouseEvents != ignore { ignoresMouseEvents = ignore }
-        if (target == .orb || target == .closeAnswer) && !model.expanded && model.status.permitsHover && !suppressUntilExit
+        if (target == .orb || target == .closeAnswer) && !model.expanded && model.status.permitsHover
+            && !model.status.showsLumiOrb && !suppressUntilExit
             && NSEvent.pressedMouseButtons == 0 {
             if pendingOpen == nil {
                 pendingOpen = Task { @MainActor [weak self] in
@@ -522,7 +552,7 @@ final class EdgeFanPanel: NSPanel {
         // shortcut must still respect the ring's current owner.
         guard isVisible, start == nil, !trackingMenu, !appState.hotkeyRecordingActive,
               model.status.acceptsTools,
-              !model.status.hasRequest, !model.status.drawerOpen,
+              !model.status.hasRequest, !model.status.drawerOpen, !model.status.showsLumiOrb,
               fromShortcut || (model.status.permitsHover && !model.expanded) else { return }
         pendingOpen?.cancel()
         pendingOpen = nil
@@ -534,7 +564,7 @@ final class EdgeFanPanel: NSPanel {
             return
         }
         openedByShortcut = fromShortcut
-        if !model.expanded && model.layout.window.offset != 0 {
+        if !model.expanded && (model.layout.window.offset != 0 || model.layout.window.lumi != model.status.lumi.placement) {
             updateLayout(for: currentAnchor, status: model.status, offset: 0)
         }
         model.expanded = true
@@ -752,7 +782,7 @@ final class EdgeFanPanel: NSPanel {
                 return
             }
             if pendingLift != nil { return }
-            if !model.hasQuery, model.pressed == .orb || model.pressed == .closeAnswer,
+            if !model.hasQuery, !model.status.showsLumiOrb, model.pressed == .orb || model.pressed == .closeAnswer,
                dragging || hypot(cursor.x - start.x, cursor.y - start.y) >= 5 {
                 if !dragging {
                     dragging = true
@@ -912,7 +942,7 @@ struct EdgeFanView: View {
         EdgeFanControl(target: target, model: model, meeting: meeting, status: model.status,
                        expanded: model.expanded, layout: model.layout, displayed: model.displayed,
                        hovered: model.hovered == target, pressed: model.pressed == target,
-                       selected: model.search?.selected.map(EdgeFanTarget.tool) == target,
+                       selected: model.search?.selectedTarget == target,
                        hasQuery: model.hasQuery, lift: model.lift,
                        drawerWorking: model.status.drawerOpen && IslandState.from(
                            phase: meeting.phase, agentPhase: meeting.agentPhase) != .idle)
@@ -945,12 +975,16 @@ private struct EdgeFanControl: View {
         let center = target == .orb || target == .closeAnswer
         let side = layout.anchor.side
         let iconFirst = side != .right
-        let tool: HoverTool? = { if case .tool(let value) = target { return value }; return nil }()
+        let tool = target.toolValue
         let voiceControl = center && status.voice != nil
+        let lumiOrb = center && status.showsLumiOrb
+        let lumiUnread = status.lumi.placement == .first
         // During review the ring reports microphone/work state. It has
         // no action, but must not pick up a disabled button's double fade.
         let indicator = voiceControl && status.hasRequest && !expanded
-        let title = voiceControl ? (expanded ? "Close tools" : "Open tools")
+        let title: String? = lumiOrb ? "Close Lumi chat"
+            : target == .lumi ? EdgeLumiLabel.spokenTitle(unread: status.lumi.unreadCount)
+            : voiceControl ? (expanded ? "Close tools" : "Open tools")
             : tool.flatMap { layout.labels[$0]?.title }
         let disabled = tool?.isComingSoon == true || (status.hasRequest && !closing && !passive)
             || (tool == .meetingRecord && status.working)
@@ -978,7 +1012,12 @@ private struct EdgeFanControl: View {
             model.activate(target)
         } label: {
             ZStack {
-                if center {
+                if lumiOrb {
+                    LumiOrb()
+                        .frame(width: size.width, height: size.height)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                } else if center {
                     EdgeRing(mode: status.voice ?? status.drawerActivity ?? .idle, diameter: size.width, meter: meeting.dictationMeter)
                         .allowsHitTesting(false)
                         .modifier(EdgeContentVisibility(hidden: closeOnly))
@@ -994,6 +1033,8 @@ private struct EdgeFanControl: View {
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: glyph)
                             .accessibilityHidden(true)
                     }
+                } else if target == .lumi {
+                    EdgeLumiLabel(unread: status.lumi.unreadCount, iconFirst: iconFirst, large: large)
                 } else if target == .add {
                     Image(systemName: "plus")
                         .font(.system(size: large ? 16 : 14, weight: .semibold))
@@ -1015,7 +1056,9 @@ private struct EdgeFanControl: View {
             .frame(width: size.width, height: size.height)
             .foregroundStyle(.white)
             .background {
-                if closeOnly {
+                if lumiOrb {
+                    Circle().fill(.black)
+                } else if closeOnly {
                     // Fit the chip inside the original 48 pt pointer and drag target.
                     EdgePanelSurface(radius: 13)
                         .frame(width: 38, height: 44)
@@ -1036,6 +1079,9 @@ private struct EdgeFanControl: View {
                 if lifted {
                     shape.strokeBorder(.white.opacity(0.58), lineWidth: 1)
                 }
+                if target == .lumi && lumiUnread {
+                    shape.strokeBorder(EdgeLumiLabel.rim, lineWidth: 1)
+                }
                 if target == .add && layout.window.maxOffset > 0 {
                     EdgeFanScrollMark(layout: layout)
                 }
@@ -1048,6 +1094,7 @@ private struct EdgeFanControl: View {
         // The waiting light is a passive indicator. Keep it independent
         // of the disabled button's automatic tint and interaction state.
         .modifier(EdgeLightReveal(horizontal: side.horizontal, state: status.light,
+                                  lumiUnread: lumiUnread, allowsGlow: !status.lumi.isOpen && !status.indicatorOnly,
                                   highlighted: highlighted, pressed: down, opaque: reduceTransparency,
                                   progress: showLight ? 0 : 1))
         .allowsHitTesting(!status.indicatorOnly && !passive && !disabled)
@@ -1087,7 +1134,7 @@ private struct EdgeFanControl: View {
                 if layout.window.offset < layout.window.maxOffset { Button("Next commands") { model.scroll(1) } }
             }
         }
-        .opacity(indicator ? 1 : disabled && !showLight ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
+        .opacity(indicator || lumiOrb ? 1 : disabled && !showLight ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(reduceMotion ? 1 : lifted ? 1.035 : center && down ? 0.96 : 1)
         .shadow(color: .black.opacity(center && !closeOnly ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
@@ -1099,6 +1146,43 @@ private struct EdgeFanControl: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: lifted)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: highlighted)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: down)
+    }
+}
+
+private struct EdgeLumiLabel: View {
+    let unread: Int
+    let iconFirst: Bool
+    let large: Bool
+    static let colors = [Color(hexCSS: "#A085FF"), Color(hexCSS: "#D5AEFF"), Color(hexCSS: "#F799D9")]
+    static let rim = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+
+    static func spokenTitle(unread: Int) -> String {
+        guard unread > 0 else { return "Open Lumi chat" }
+        return unread == 1 ? "Lumi, 1 unread message" : "Lumi, \(unread) unread messages"
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if iconFirst { icon } else { badge }
+            Text("Lumi").font(.system(size: large ? 13 : 12, weight: .medium))
+            if iconFirst { badge } else { icon }
+        }
+        .lineLimit(1)
+    }
+
+    private var icon: some View {
+        LumiOrb().frame(width: large ? 22 : 20, height: large ? 22 : 20)
+    }
+
+    @ViewBuilder private var badge: some View {
+        if unread > 0 {
+            Text(unread > 99 ? "99+" : String(unread))
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.black)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 16, minHeight: 16)
+                .background(Color(hexCSS: "#D6BFFF"), in: Capsule())
+        }
     }
 }
 
@@ -1120,7 +1204,7 @@ struct EdgeFanScrollMark: View {
         let window = layout.window
         let horizontal = layout.anchor.side.horizontal && !inSearch
         let length: CGFloat = horizontal ? 22 : 18
-        let thumb = max(5, length * CGFloat(window.tools.count) / CGFloat(window.allTools.count))
+        let thumb = max(5, length * CGFloat(window.commands.count) / CGFloat(window.allCommands.count))
         let progress = CGFloat(window.offset) / CGFloat(max(1, window.maxOffset))
         let shift = (progress - 0.5) * (length - thumb)
         return Capsule().fill(ink.opacity(0.17))
@@ -1142,6 +1226,8 @@ struct EdgeFanScrollMark: View {
 private struct EdgeLightReveal: ViewModifier, Animatable {
     let horizontal: Bool
     let state: EdgeLightState
+    let lumiUnread: Bool
+    let allowsGlow: Bool
     let highlighted: Bool
     let pressed: Bool
     let opaque: Bool
@@ -1179,7 +1265,8 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
         let colors: [Color]
         switch state {
         case .idle:
-            colors = [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
+            colors = lumiUnread && allowsGlow ? EdgeLumiLabel.colors
+                : [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
         case .waiting:
             colors = [Color(red: 0.45, green: 0.86, blue: 1), .white, Color(red: 0.69, green: 0.55, blue: 1)]
         case .recording:
@@ -1208,6 +1295,16 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
             light.scaleEffect(x: 1 + amount * (horizontal ? 0.36 : 0.16),
                               y: 1 + amount * (horizontal ? 0.16 : 0.36))
                 .brightness(0.14 * amount)
+        } keyframes: { _ in
+            CubicKeyframe(1, duration: 0.14)
+            CubicKeyframe(0, duration: 0.36)
+        }
+        .keyframeAnimator(initialValue: CGFloat.zero, trigger: lumiUnread) { light, pulse in
+            // The count can grow without re-triggering this first-unread signal.
+            let amount = !reduceMotion && lumiUnread && allowsGlow && state == .idle ? pulse * (1 - t) : 0
+            light.scaleEffect(x: 1 + amount * (horizontal ? 0.12 : 0.22),
+                              y: 1 + amount * (horizontal ? 0.22 : 0.12))
+                .brightness(0.24 * amount)
         } keyframes: { _ in
             CubicKeyframe(1, duration: 0.14)
             CubicKeyframe(0, duration: 0.36)

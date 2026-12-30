@@ -6,6 +6,7 @@ set -euo pipefail
 
 output="${1:?expected the bundle Resources directory}"
 source_dir="$(cd "$(dirname "$0")/../Resources" && pwd)"
+cp "$source_dir/Lumi.png" "$output/Lumi.png"
 if ! xcrun -sdk macosx metal -v >/dev/null 2>&1; then
     echo "Metal toolchain unavailable. Using the SwiftUI ring fallback." >&2
     exit 0

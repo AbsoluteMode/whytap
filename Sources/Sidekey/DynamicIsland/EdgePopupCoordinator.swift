@@ -30,6 +30,16 @@ final class EdgePopupCoordinator {
     private var followRevision: UInt = 0
     private var hostScreen: IslandScreenDescriptor?
     private(set) var translationFrames: [CGRect] = []
+    private var lumiFrame: CGRect?
+
+    /// The floating conversation owns its frame and close hint. Only reserve
+    /// that geometry here, so laying it out never collides with itself.
+    func reserveLumi(_ frame: CGRect?) {
+        guard lumiFrame != frame else { return }
+        lumiFrame = frame
+        arrange()
+    }
+
     /// Captions can sit anywhere. Let their return button yield to an
     /// expanded menu, voice strip or prompt without moving those surfaces.
     @Published private(set) var subtitleObstacles: [CGRect] = []
@@ -92,13 +102,14 @@ final class EdgePopupCoordinator {
         // A prompt may precede the first host frame, or outlive a hidden
         // host. Use the current display, keeping only live reservations.
         let host = hostScreen == display ? layout : nil
-        guard host != nil || !entries.isEmpty || !translationFrames.isEmpty else {
+        guard host != nil || !entries.isEmpty || !translationFrames.isEmpty || lumiFrame != nil else {
             if !subtitleObstacles.isEmpty { subtitleObstacles = [] }
             publish(nil, EdgeFeedback())
             return
         }
         var layout = host ?? EdgePopupLayout(anchor: display.edge)
         let area = display.visibleFrame
+        if let lumiFrame { layout.occupied.append(lumiFrame) }
         var obstacles: [CGRect] = []
         if !translationFrames.isEmpty {
             obstacles = layout.occupied

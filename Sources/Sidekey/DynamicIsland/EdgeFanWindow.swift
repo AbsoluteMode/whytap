@@ -1,5 +1,10 @@
 import Foundation
 
+/// Transient chat command. It never enters the owner's saved tool order.
+enum EdgeLumiPlacement: Equatable {
+    case hidden, first, last
+}
+
 // WHY: docs/decisions/2026-12-23-edge-commands.md
 /// A sliding window over the owner's shortcuts. The plus button is separate.
 /// A recording has a separate Stop control. Hide Record in the fan and
@@ -9,6 +14,8 @@ struct EdgeFanWindow: Equatable {
     let selection: [HoverTool]
     let savedTools: [HoverTool]
     let allTools: [HoverTool]
+    let allCommands: [EdgeFanTarget]
+    let lumi: EdgeLumiPlacement
     let offset: Int
     let maxOffset: Int
     let filtering: Bool
@@ -17,24 +24,37 @@ struct EdgeFanWindow: Equatable {
         recording ? tools.filter { $0 != .meetingRecord } : tools
     }
 
-    init(selection: [HoverTool], recording: Bool, offset: Int, matches: [HoverTool]? = nil) {
+    init(selection: [HoverTool], recording: Bool, offset: Int, matches: [HoverTool]? = nil,
+         lumi: EdgeLumiPlacement = .hidden, lumiMatch: Int? = nil) {
         self.selection = selection
+        self.lumi = lumi
         filtering = matches != nil
         savedTools = Self.available(selection, recording: recording)
         allTools = matches.map { Self.available($0, recording: recording) } ?? savedTools
-        maxOffset = max(0, allTools.count - Self.limit)
+        var commands = allTools.map(EdgeFanTarget.tool)
+        if lumi != .hidden {
+            if !filtering { commands.insert(.lumi, at: lumi == .first ? 0 : commands.count) }
+            else if let lumiMatch { commands.insert(.lumi, at: min(commands.count, max(0, lumiMatch))) }
+        }
+        allCommands = commands
+        maxOffset = max(0, commands.count - Self.limit)
         self.offset = min(maxOffset, max(0, offset))
     }
 
     var tools: [HoverTool] { tools(at: offset) }
+    var commands: [EdgeFanTarget] { commands(at: offset) }
 
     func tools(at start: Int) -> [HoverTool] {
-        let offset = min(max(0, start), maxOffset)
-        return Array(allTools.dropFirst(offset).prefix(Self.limit))
+        commands(at: start).compactMap(\.toolValue)
     }
 
-    func offsetRevealing(_ tool: HoverTool) -> Int {
-        guard let index = allTools.firstIndex(of: tool) else { return offset }
+    func commands(at start: Int) -> [EdgeFanTarget] {
+        let offset = min(max(0, start), maxOffset)
+        return Array(allCommands.dropFirst(offset).prefix(Self.limit))
+    }
+
+    func offsetRevealing(_ command: EdgeFanTarget) -> Int {
+        guard let index = allCommands.firstIndex(of: command) else { return offset }
         return max(index - Self.limit + 1, min(index, offset))
     }
 

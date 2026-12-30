@@ -234,8 +234,12 @@ struct NotifyHoverPanel: View {
     }
     private func historyRowLabel(_ event: LocalNotificationEvent) -> some View {
         HStack(spacing: 8) {
-            NotificationSourceIcon(glyph: IslandNotificationPill.resolvedGlyph(for: event),
-                                   tint: IslandNotificationPill.resolvedTint(for: event), size: 22)
+            if event.lumiMessageID != nil {
+                LumiOrb().frame(width: 22, height: 22)
+            } else {
+                NotificationSourceIcon(glyph: IslandNotificationPill.resolvedGlyph(for: event),
+                                       tint: IslandNotificationPill.resolvedTint(for: event), size: 22)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                 if !event.body.isEmpty {

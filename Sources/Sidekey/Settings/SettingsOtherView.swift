@@ -67,6 +67,8 @@ struct SettingsOtherView: View {
                         MacRowSeparator()
                         EdgeDisplayRow(displayPicker: displayPicker)
                         MacRowSeparator()
+                        LumiSettingsRow()
+                        MacRowSeparator()
                         ScreenshotProtectionRow(privacyPreferences: privacyPreferences,
                                                 screenshotProtectionChanged: screenshotProtectionChanged)
                     }
@@ -86,6 +88,21 @@ struct SettingsOtherView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 22)
             .frame(maxWidth: .infinity, alignment: .top)
+        }
+    }
+}
+
+@MainActor
+private struct LumiSettingsRow: View {
+    @ObservedObject private var lumi = LumiController.shared
+
+    var body: some View {
+        MacRow(title: "Assistant",
+               subtitle: "Lumi checks Calendar and Tasks on this Mac. Chat uses your Agent model.") {
+            LumiOrb().frame(width: 22, height: 22)
+        } trailing: {
+            MacSwitch(isOn: Binding(get: { lumi.enabled }, set: { lumi.setEnabled($0) }),
+                      size: .compact, label: "Assistant")
         }
     }
 }

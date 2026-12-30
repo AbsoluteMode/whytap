@@ -1586,6 +1586,39 @@ Case secrets manager:
   The broker's decrypted vault cache outlives the panel's idle lock. WHY:
   docs/decisions/2026-10-19-case-secrets-broker.md
 
+Lumi chat (Settings → General → Assistant):
+  LumiController owns the per-Mac switch, independent of Agent shortcuts.
+  It is off by default. LumiSignals compares the current local planner and
+  visible, authorised EventKit calendars with an in-memory baseline on changes
+  and once a minute. It checks today and tomorrow. First sync is silent.
+  A new overlap with a known commitment or the last completed subtask under
+  an in-progress parent can produce one message. Busy periods defer delivery
+  until a new read. A visible source, a resolved change or a duplicate vetoes
+  the message. A new enabling always starts with a fresh baseline.
+
+  LumiConversation owns up to 500 separate local messages. Only visible
+  messages in the key chat window become read. A draft keeps its original
+  context across incoming messages and closing the panel. Only the first
+  unread item outside chat requests a neutral Notify card. An internal UUID
+  opens the corresponding message. Reading Notify leaves chat state alone.
+  Opening the chat, locking, or turning off Assistant retracts outstanding
+  Lumi cards. The switch also cancels checks and active replies.
+
+  EdgeLumiPlacement is a transient command after Search with unread messages,
+  otherwise after saved commands. The open fan keeps its current layout.
+  LumiPanel is a nonactivating window reserved with EdgePopupCoordinator.
+  During a quiet chat, LumiOrb replaces the Edge light. Its center is clear.
+  The close hint is 8 pt above the left side of the chat. Escape is local
+  and pauses the existing Agent answer interceptor while the chat is open.
+  The shared shader packaging script copies Resources/Lumi.png even when
+  Metal compilation is unavailable.
+
+  LumiResponder makes a separate text-only NativeAgentModel request using
+  only the current native Agent route. It uses no AgentController session,
+  external actions, selection, microphone or implicit connector tools.
+  Calendar availability and source follow-ups run locally via LumiSignals.
+  See docs/decisions/2026-12-30-lumi.md and docs/privacy.md.
+
 Edge tools and command surfaces:
   EdgeFanWindow exposes a moving window of up to five tool identities.
   EdgeFanLayout measures labels and shortcuts and keeps the add control

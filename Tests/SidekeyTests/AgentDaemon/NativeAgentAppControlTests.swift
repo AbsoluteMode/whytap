@@ -3386,6 +3386,118 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveFirstInspectionGetsTheScreenAndControlsInOneStep() async throws {
+        let page = LiveMacPage()
+        let script = [app("whytap_mac_inspect", ["text": true], id: "first-read"), final("Found it.")]
+        try await withLiveConversation("Check the amount in the current window", objects: page.workspace(),
+            script: script, screen: page.display.screen(), automatic: true) { _, live, controller in
+            try await page.open(live)
+            await waitFor { live.job == nil }
+            XCTAssertEqual(try liveImageCounts(), [0, 1])
+            let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertTrue(body.contains("first-read"))
+            XCTAssertTrue(body.contains("Form"))
+            XCTAssertTrue(body.contains("710,45"))
+            XCTAssertEqual(page.reads, 1)
+            XCTAssertEqual(page.legacyReads, 0)
+            XCTAssertEqual(controller.responseStore.streamingText, "Found it.")
+            XCTAssertTrue(page.events.isEmpty)
+            XCTAssertTrue(page.pointers.isEmpty)
+        }
+    }
+
+    func testLiveFirstInspectionDoesNotFollowAnAppSwitchWhileWaitingForTheFrame() async throws {
+        let page = LiveMacPage()
+        let script = [app("whytap_mac_inspect", ["text": true], id: "read"), final("Window changed.")]
+        try await withLiveConversation("Check the current amount", objects: page.workspace(), script: script,
+            screen: page.display.screen(), automatic: true) { _, live, controller in
+            await waitFor { page.display.sink != nil }
+            page.front = .init(pid: 762, bundle: "test.other", name: "Other")
+            try await page.display.send(page.display.frame(0.2))
+            await waitFor { live.job == nil }
+            XCTAssertEqual(page.reads, 0)
+            XCTAssertEqual(page.legacyReads, 0)
+            XCTAssertTrue(page.events.isEmpty)
+            XCTAssertEqual(controller.responseStore.streamingText, "Window changed.")
+        }
+    }
+
+    func testLiveFirstInspectionCannotReadWithoutAShareOrActWithASibling() async throws {
+        for scenario in ["protected", "permission", "text", "sibling"] {
+            let page = LiveMacPage()
+            if scenario == "permission" { page.permission = false }
+            if scenario == "protected" { page.front = .init(pid: 601, bundle: "com.apple.passwords", name: "Passwords") }
+            let inspect = app("whytap_mac_inspect", ["text": true], id: "read")
+            let first = scenario == "sibling"
+                ? together(inspect, call("left_click", ["x": 7, "y": 9, "intent": "navigate"], id: "extra"))
+                : inspect
+            try await withLiveConversation("Check this window", objects: page.workspace(),
+                script: [first, final("Stopped.")], screen: page.display.screen(),
+                automatic: true, imageSupport: scenario != "text") { _, live, _ in
+                await waitFor { live.job == nil && !StubURLProtocol.capturedBodies.isEmpty }
+                XCTAssertEqual(page.reads, 0, scenario)
+                XCTAssertEqual(page.legacyReads, 0, scenario)
+                XCTAssertTrue(page.pointers.isEmpty, scenario)
+                XCTAssertEqual(page.display.starts, 0, scenario)
+                XCTAssertEqual(try liveImageCounts(), [0, 0], scenario)
+            }
+        }
+    }
+
+    func testLiveUnverifiedAccountViewCanUseAConnectedConfirmationWithoutReplayingNavigation() async throws {
+        let page = LiveMacPage()
+        page.pointerBlocked = true // An AXButton reached by name, not an AXLink.
+        let mail = AgentSourceCatalog.Tool(id: "inbox__search_threads", sourceID: "inbox", sourceName: "Mail",
+                                            tool: "search_threads", signature: "search_threads(query*)", description: "")
+        var reads = 0
+        let catalog = AgentSourceCatalog(tools: [mail]) { tool, _ in
+            reads += 1
+            XCTAssertEqual(tool, mail)
+            return .init(text: "Trial started today.", isError: false, shortened: false)
+        }
+        let script = [
+            app("whytap_mac_inspect", [:], id: "current"),
+            app("whytap_mac_action", ["action": "press", "id": "tab", "intent": "navigate"], id: "account"),
+            app("whytap_mac_inspect", ["text": true], id: "verify"),
+            call("finish_answer", ["status": "unverified", "answer": "Login error. Check mail yourself.",
+                                   "actions": [], "sources": []], id: "early"),
+            call("source_call", ["tool": mail.id, "arguments": #"{"query":"trial"}"#], id: "receipt"),
+            final("Mail confirms the trial started today.")
+        ]
+        try await withLiveConversation("Did my trial start?", objects: page.workspace(),
+            script: script, screen: page.display.screen(), automatic: true, sources: catalog) { _, live, controller in
+            try await page.open(live)
+            await waitFor { live.job == nil }
+            XCTAssertEqual(controller.responseStore.streamingText, "Mail confirms the trial started today.")
+            XCTAssertEqual(reads, 1)
+            XCTAssertEqual(page.events, ["navigate"])
+            XCTAssertEqual(page.reads, 2)
+            let requests = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
+            XCTAssertEqual(requests.count, 6)
+            XCTAssertTrue(requests.dropFirst(2).first?.contains("Whytap requires a result check") == true)
+            XCTAssertFalse(requests.dropFirst(3).first?.contains("Whytap requires a result check") == true)
+            XCTAssertTrue(requests.dropFirst(4).first?.contains("listed read ID: inbox__search_threads") == true)
+            XCTAssertTrue(requests.last?.contains("Trial started today.") == true)
+        }
+    }
+
+    func testLiveAccountCheckStopsAfterOneReminderAndSkipsRealClarifications() async throws {
+        for status in ["unverified", "needs_clarification", "answered"] {
+            let page = LiveMacPage()
+            let finish = call("finish_answer", ["status": status, "answer": "Which account?",
+                                                 "actions": [], "sources": []], id: "end")
+            try await withLiveConversation("Check my current plan", objects: page.workspace(),
+                script: [call("use_computer", ["app": ""], id: "view"), finish, finish],
+                screen: page.display.screen(), automatic: true) { _, live, controller in
+                try await page.open(live)
+                await waitFor { live.job == nil }
+                XCTAssertEqual(controller.responseStore.streamingText, "Which account?")
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, status == "unverified" ? 3 : 2)
+                XCTAssertTrue(page.events.isEmpty)
+            }
+        }
+    }
+
     func testLiveMacInspectedButtonUsesItsCurrentHandleWithoutAPixelClickOrAnotherRead() async throws {
         let page = LiveMacPage()
         page.activationPoint = CGPoint(x: page.bounds.midX, y: page.bounds.midY)

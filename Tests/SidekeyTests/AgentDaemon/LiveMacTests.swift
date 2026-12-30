@@ -1007,6 +1007,19 @@ final class LiveMacTests: XCTestCase {
         XCTAssertFalse(expired.actionSucceeded)
     }
 
+    func testEmptyFilterResultSuggestsChangingTheQueryInsteadOfWaiting() async throws {
+        let page = LiveMacPage()
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        page.loadingReads.insert(1)
+        work.pendingMac = page.front
+        let answer = await work.execute(.macInspect, ["match": .string("Billing")])
+        XCTAssertTrue(answer.text.contains("remove match"))
+        XCTAssertFalse(answer.text.contains("still be loading"))
+        XCTAssertEqual(page.reads, 1)
+        XCTAssertTrue(page.events.isEmpty)
+    }
+
     func testLoadingPageSuggestsANewInspectionAndKeepsPriorExactValue() async throws {
         let page = LiveMacPage()
         let (live, work) = try await open(page)

@@ -49,6 +49,16 @@ enum LiveComputerUse {
             #"|(?:see|look at) (?:what(?:'s| is) on )?my screen)\b"#
         ].joined()
         if user.range(of: looking, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        // A direct request to explain the current display. Keep this
+        // anchored so a quotation or a question about a screen won't share it.
+        let explain = [
+            #"^(?:(?:а|вот|так|ну)[, ]+){0,2}(?:(?:ты )?можешь (?:мне )?(?:объяснить|показать)|объясни(?:те)?|покажи(?:те)?) "#,
+            #"(?:мне )?на мо[её]м экране[, ]+что (?:значит|означает|написано|происходит)\b"#,
+            #"|^(?:can you |could you |please )?explain what (?:this means|is happening|you see) on my screen[.!? ]*$"#
+        ].joined()
+        if user.range(of: explain, options: [.regularExpression, .caseInsensitive]) != nil,
+           user.range(of: #"\b(?:не|нет|без|стоп|отмена|не надо|передумал)\b"#,
+                      options: [.regularExpression, .caseInsensitive]) == nil { return true }
         // Skip the routing call only for a standalone request. Keep questions
         // about scrolling, quotations and corrections with the full Agent.
         let scroll = [

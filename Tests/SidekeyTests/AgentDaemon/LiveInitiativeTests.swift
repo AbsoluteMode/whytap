@@ -13,7 +13,7 @@ final class LiveInitiativeTests: XCTestCase {
             var recovery = LiveInitiative.Recovery()
             recovery.missed("no_window")
             recovery.missed(reason)
-            XCTAssertNil(recovery.nextRoute(), reason)
+            XCTAssertNil(recovery.nextRoute(unverifiedView: true), reason)
         }
         var recovery = LiveInitiative.Recovery()
         recovery.missed("window_changed")
@@ -24,6 +24,28 @@ final class LiveInitiativeTests: XCTestCase {
         XCTAssertNil(recovery.nextRoute())
         XCTAssertTrue(LiveComputerUse.direct("User request:\nТы можешь сам нажать ?"))
         XCTAssertFalse(LiveComputerUse.direct("User request:\nТы можешь сам нажать или нет? Не нажимай."))
+    }
+
+    func testUnverifiedViewGetsOneEvidenceCheckButNotAfterAWriteOrLookup() {
+        var recovery = LiveInitiative.Recovery()
+        XCTAssertNil(recovery.nextRoute())
+        XCTAssertNotNil(recovery.nextRoute(unverifiedView: true))
+        recovery.missed("app_match")
+        XCTAssertNil(recovery.nextRoute(unverifiedView: true))
+
+        var completed = LiveInitiative.Recovery()
+        completed.missed("window_changed")
+        completed.endLookup()
+        completed.reset()
+        completed.missed("no_window")
+        XCTAssertNil(completed.nextRoute(unverifiedView: true))
+
+        var connected = LiveInitiative.Recovery()
+        connected.missed("no_window")
+        connected.consultedSource()
+        XCTAssertNil(connected.nextRoute(unverifiedView: true))
+        connected.missed("app_match")
+        XCTAssertNotNil(connected.nextRoute())
     }
 
     private var root: URL!
@@ -194,11 +216,17 @@ final class LiveInitiativeTests: XCTestCase {
     func testAskingToLookAtTheScreenStartsWithTheView() {
         for words in ["А смотри, бро, вот ты видишь на моем экране? Мне кодекс говорит, что надо сделать.",
                       "Видишь у меня на экране ошибку?", "Посмотри, пожалуйста, на мой экран", "Can you see my screen?",
-                      "Look at what's on my screen and help"] {
+                      "Look at what's on my screen and help",
+                      "А вот можешь объяснить мне на моём экране, что значит Save as draft?",
+                      "Can you explain what this means on my screen?"] {
             XCTAssertTrue(LiveComputerUse.direct("User request:\n" + words), words)
         }
         for words in ["Не смотри на экран", "Как записать экран?", "Он написал «посмотри на мой экран»", "Экран погас",
-                      "Do not look at my screen", "Какой экран лучше купить?"] {
+                      "Do not look at my screen", "Какой экран лучше купить?",
+                      "Он сказал «объясни мне на моём экране, что значит ошибка»",
+                      "Не объясняй на моём экране, что значит ошибка",
+                      "Объясни на моём экране, что значит ошибка. Нет, без снимка.",
+                      "Explain what this means on my screen without looking at it"] {
             XCTAssertFalse(LiveComputerUse.direct("User request:\n" + words), words)
         }
     }

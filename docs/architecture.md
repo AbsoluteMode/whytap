@@ -3740,7 +3740,13 @@ Outside Computer Use, control actions require review unless Bypass is enabled.
 System Settings uses the same window and field checks as other apps.
 A named use_computer call can switch apps inside the current share.
 LiveInitiative.Recovery can return an early completion to the model once
-after a definite miss. It never replays the failed command.
+after a definite miss or an unverified fact in the current view. It offers
+enabled connector search IDs and never replays the failed command.
+A single initial whytap_mac_inspect can start the share and read the
+current window in one step. Filtered reads check labels and requested
+values before asking Accessibility for available actions. LiveScreenRequest
+signals any pending result check on the next image.
+WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
 LiveMacContext retains exact field values and the frame shown to the
 model during this share. For left_click, right_click, scroll, fill_field and text_pc,
 Whytap prepares a one-use window reference while the model processes

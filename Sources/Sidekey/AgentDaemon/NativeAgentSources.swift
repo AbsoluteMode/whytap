@@ -149,6 +149,18 @@ enum NativeAgentSources {
         return result
     }
 
+    /// Point back to the actual read IDs even when a long tool catalog
+    /// has crowded their descriptions out. Never suggest a send or download.
+    static func searchHint(_ catalog: AgentSourceCatalog?) -> String {
+        guard let catalog else { return "" }
+        let searches = catalog.tools.filter {
+            ConnectorAction(name: $0.tool) == nil && $0.tool.localizedCaseInsensitiveContains("search")
+        }
+        guard !searches.isEmpty else { return "" }
+        let ids = searches.prefix(12).map(\.id).joined(separator: ", ")
+        return " For relevant, permitted searches use source_call with a listed read ID: " + ids + "."
+    }
+
     /// The prompt section. Descriptions come from the servers: untrusted.
     static func prompt(_ catalog: AgentSourceCatalog) -> String {
         var lines: [String] = []
@@ -184,6 +196,8 @@ enum NativeAgentSources {
         access, report the available capabilities. Do not claim a live read succeeded without a result.
         Combine connected sources with Whytap and other available tools as needed for the user's task.
         Use source_call for an individual read and source_batch for independent reads across services.
+        When a search returns no matches, try a shorter query or another relevant enabled source.
+        Never work around an access refusal. Stop when you have enough evidence.
         Share only what the user requested with the intended destination. Keep private data out of web queries.
         When the user answers your clarification, continue the original task with the corrected details.
         Look up missing content again as needed. Do not resubmit a completed action on a clarification.

@@ -206,7 +206,9 @@ struct AgentMacAccess {
                 if view.controls.contains(where: { !$0.label.isEmpty && $0.actions.contains(.press) }) {
                     guidance.append("If the next requested control is listed with press, use whytap_mac_action with its id and intent directly. No coordinate click or second lookup needed.")
                 }
-                if view.truncated || view.controls.isEmpty {
+                if match != nil && view.controls.isEmpty {
+                    guidance.append("No visible control matched this filter. Check the image, remove match or use a shorter label in the UI language. Use text:true for requested page values. Do not repeat the same filter.")
+                } else if view.truncated || view.controls.isEmpty {
                     let repeated = prior?.app == app && prior?.title == view.title &&
                         prior?.controls.map(\.label) == view.controls.map(\.label)
                     guidance.append(repeated

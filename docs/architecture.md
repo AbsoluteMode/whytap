@@ -1969,7 +1969,9 @@ Edge placement:
   EdgeFanStatus.voice empty so the ring folds into the light. light and
   secondLight choose what the strip shows: a meeting always has the first
   place and shares it in halves with a question or the Agent's work.
-  EdgeFanStatus.activity gives the open ring the same work.
+  AgentLiveSession.usingMac drives AppState.agentUsingMac. Only an executing
+  task with Computer Use active turns the working strip blue. The open ring
+  keeps its usual colors.
   WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
   Voice activity owns the ring during dictation.
   EdgeCloseLabel draws the close glyph and optional Esc key for the Edge
@@ -3509,9 +3511,11 @@ Confirmation requires a clean exit and a new zero-byte regular file at that
 path. Agent errors never offer to replay the command. A standalone error
 has one rounded border inside the answer panel. The message wraps and
 scrolls under the fixed title only when it exceeds the available height.
-AskResponseStore waits for done, then AgentController saves
-✓ in History. The standalone check described above is a legacy presentation.
-Current Agent turns finish quietly. A receipt alone opens no card or wing.
+AskResponseStore waits for done. AgentController saves ✓ in History
+and requests one 1.6-second check on Edge. If voice input is still open,
+the check waits for release. Cancelling or starting a new turn clears it.
+A retained reply keeps its close button and the check uses EdgeFeedback.
+A checklist shows its own completed steps. A receipt alone opens no card.
 WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
 NativeAgentAnswerArtifacts also turns ordinary final HTTP(S) links and returned
 absolute/tilde paths into the same keyboard-action cards if the model omits

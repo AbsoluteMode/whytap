@@ -54,20 +54,18 @@ struct AgentPanelRequest: Equatable, Sendable {
         }
     }
 
-    func reply(_ outcome: Outcome) -> String {
+    func reply(_ outcome: Outcome) -> AgentSSEEvent {
         switch outcome {
         case .shown:
-            if destination == .agent { return russian ? "Открыл настройки Agent." : "Opened Agent settings." }
-            if destination == .caseVault { return russian ? "Открыл панель Case." : "Opened the Case panel." }
-            return russian ? "Открыл \(destination.rawValue)." : "Opened \(destination.rawValue)."
+            return .actionCompleted
         case .busy:
-            return russian ? "Whytap сейчас занят." : "Whytap is busy."
+            return .finalAnswer(text: russian ? "Whytap сейчас занят." : "Whytap is busy.")
         case .declined:
-            return russian ? "Действие не разрешено." : "Action declined or disabled."
+            return .finalAnswer(text: russian ? "Действие не разрешено." : "Action declined or disabled.")
         case .unavailable:
-            return russian ? "Панель недоступна." : "Panel unavailable."
+            return .finalAnswer(text: russian ? "Панель недоступна." : "Panel unavailable.")
         case .unconfirmed:
-            return russian ? "Не удалось подтвердить открытие." : "Couldn’t confirm the panel opened."
+            return .finalAnswer(text: russian ? "Не удалось подтвердить открытие." : "Couldn’t confirm the panel opened.")
         }
     }
 }

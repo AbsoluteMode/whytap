@@ -111,7 +111,7 @@ final class AgentPanelNavigationTests: XCTestCase {
             usageSink: { _ in XCTFail("No model usage") }, diagnosticsSink: { _ in })
         var options = AgentRunOptions(model: "fixture")
         options.panelRequest = try XCTUnwrap(AgentPanelRequest("Open Case"))
-        func check(_ answer: String) async {
+        func check(_ reply: AgentSSEEvent) async {
             var events: [AgentSSEEvent] = []
             for await event in provider.run(prompt: "", resumeSessionID: nil, options: options) {
                 events.append(event)
@@ -119,27 +119,27 @@ final class AgentPanelNavigationTests: XCTestCase {
                     provider.respondToPermission(requestId: id, decision: .deny(message: "No"))
                 }
             }
-            XCTAssertEqual(events, [.finalAnswer(text: answer), .done(sources: [])])
+            XCTAssertEqual(events, [reply, .done(sources: [])])
             XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
         }
         XCTAssertNil(NativeAgentAppControl.tool(named: "whytap_show_panel"))
-        await check("Opened the Case panel.")
+        await check(.actionCompleted)
         response = .busy
-        await check("Whytap is busy.")
+        await check(.finalAnswer(text: "Whytap is busy."))
         response = .unconfirmed
-        await check("Couldn’t confirm the panel opened.")
+        await check(.finalAnswer(text: "Couldn’t confirm the panel opened."))
         options.bypassMode = true
         options.allowActions = false
-        await check("Action declined or disabled.")
+        await check(.finalAnswer(text: "Action declined or disabled."))
         options.allowActions = true
         options.onlyTools = []
-        await check("Action declined or disabled.")
+        await check(.finalAnswer(text: "Action declined or disabled."))
         options.onlyTools = nil
         options.codexReadOnly = .init(chosen: [], off: [])
-        await check("Action declined or disabled.")
+        await check(.finalAnswer(text: "Action declined or disabled."))
         options.codexReadOnly = nil
         registered = false
-        await check("Panel unavailable.")
+        await check(.finalAnswer(text: "Panel unavailable."))
         XCTAssertEqual(targets, [.caseVault, .caseVault, .caseVault])
     }
 

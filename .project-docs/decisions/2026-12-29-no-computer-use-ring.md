@@ -2,7 +2,7 @@
 id: no-computer-use-ring
 type: decision
 title: Show no blue ring for Computer Use
-summary: The Agent keeps its own colors while it controls the Mac, and the light rests as usual after the reply.
+summary: The Orb keeps its own colors during Computer Use and the light rests as usual after the reply.
 status: confirmed
 tags: [agent, computer-use, edge]
 canonical_for: [agent-computer-use-indicator]
@@ -30,8 +30,9 @@ to 60 seconds while Computer Use waited for the next phrase.
 
 ## Decision and rationale
 
-Remove both. The Agent keeps its usual colors while it works. After the reply
-the light rests as it does at any other time.
+Remove both. The Orb keeps its usual colors. The later
+[working light decision](2026-12-30-edge-light-priorities.md) uses blue
+only on the strip during Computer Use. After the reply the light rests as usual.
 Do not bring the ring back in another color or size.
 
 The user finds the ring in the way. Work itself stays visible: the moving

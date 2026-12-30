@@ -115,6 +115,9 @@ struct EdgeFeedbackView: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            if feedback.actionCompleted {
+                ActionResultMark(.completed).frame(width: 24, height: 28)
+            }
             if feedback.smartOnly {
                 Label("Output language needs Smart mode", systemImage: "globe")
                     .font(.system(size: 11, weight: .medium))

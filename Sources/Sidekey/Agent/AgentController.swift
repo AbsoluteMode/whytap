@@ -1054,9 +1054,6 @@ final class AgentController: ObservableObject {
     // A held command uses the normal Agent ring and transcript. A follow-up
     // during execution must not replace the current task's progress or answer.
     func displayLiveInput(_ phase: AgentLiveSession.Phase) {
-        // Waiting for a follow-up adds nothing on screen. The light rests as usual.
-        // WHY: .project-docs/decisions/2026-12-29-no-computer-use-ring.md
-        if phase == .standby { os_log("live_computer standby", log: Self.log, type: .default) }
         guard liveTurn == nil, !textInputActive, let liveSession else { return }
         if case .problem(let message) = phase {
             islandAgentFlow?.sttFailed(message: message, keepingAnswer: responseStore.streamCompleted)
@@ -1090,7 +1087,7 @@ final class AgentController: ObservableObject {
             setAgentPhase(.idle)
             state = .idle
         }
-        if responseStore.streamCompleted, phase == .off || phase == .standby {
+        if responseStore.streamCompleted, phase == .off {
             islandAgentFlow?.refreshFromResponseStore()
         }
     }
@@ -1373,7 +1370,6 @@ final class AgentController: ObservableObject {
         prepareNewTurn()
         // No agent telemetry: nothing about a turn leaves the machine — only
         // audio goes through the user's STT path.
-        liveSession?.endStandby()
         if let liveSession, liveSession.active {
             liveSession.beginTyping()
         } else {
@@ -1717,10 +1713,9 @@ final class AgentController: ObservableObject {
                 os_log("live_close source=gesture outcome=ignored", log: Self.log, type: .default)
                 return
             }
-            // A finished reply has no authority over the next phrase or
-            // the verified window. Escape still cancels an executing job.
-            let waiting = liveSession.phase == .standby && liveTurn == nil && liveSession.job == nil
-            if source == .island || source == .answerShortcut || (source == .escape && waiting),
+            // A finished reply has no authority over the running task.
+            // Escape still cancels it.
+            if source == .island || source == .answerShortcut,
                responseStore.showsOnlySavedLiveAnswers {
                 os_log("live_close source=%{public}@ outcome=dismiss", log: Self.log, type: .default, source.rawValue)
                 dismissLiveCards(Set(responseStore.liveCards.map(\.id)))

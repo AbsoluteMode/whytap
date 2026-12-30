@@ -215,8 +215,8 @@ The **Agent voice** choice under **Advanced** controls speech recognition.
   passes on any remaining words once. The Orb keeps moving while the Agent
   works, even beside an earlier reply or a checklist. You can close an
   earlier reply with **⌥Q** by default and let the next task finish.
-  When the task finishes, Computer Use stays ready for a follow-up in the
-  same app for up to 60 seconds. Use the voice shortcut again to speak.
+  When the task finishes, the Agent is done and no longer sees the screen.
+  Use the voice shortcut again to speak.
 - Tap **Right Command** to type. Return submits and Escape cancels.
   Opening the field during a task interrupts pending work.
 
@@ -272,8 +272,7 @@ using the app's name. The Agent can bring it forward and check its window in
 one step. Simply asking to open an app does not start screen sharing.
 If you say “Use Computer Use and open the browser”, Whytap can open
 and check its window locally. A completed checklist row shows the verified
-app, for example **Computer Use · Dia**. Keep holding or press again to
-say what to do there. Closing the answer leaves Computer Use ready.
+app, for example **Computer Use · Dia**. Keep holding to say what to do there.
 The Agent knows which app is in front when you speak.
 With instructions open in one app, say “Help me do this in the browser”. It
 keeps the text of the window it leaves and works through the steps. It asks
@@ -326,10 +325,10 @@ appears. A speech recognition error or misleading page can affect a step.
 3. Keep holding to add “Use the December invoice” or ask to submit the form.
    Say “Wait” to interrupt pending work. An action already performed cannot
    be undone this way.
-4. Computer Use stays on for your next request in the same app, also after
-   you release the key. Nothing on screen marks this. Each phrase includes a
-   current picture of the display. It ends when you say “stop”, switch to
-   another app, open the text field or say nothing for 60 seconds.
+4. While you hold the key, Computer Use stays on for your next request in the
+   same app. Each phrase includes a current picture of the display. Release
+   the key and the Agent finishes the task, then stops seeing the screen.
+   “Stop”, another app, the text field or 60 seconds of silence end it earlier.
 
 The Agent can show a short checklist under the request. A blue circle
 marks the current step. Completed steps keep their names and get a check

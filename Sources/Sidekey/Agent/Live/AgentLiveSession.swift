@@ -12,8 +12,6 @@ final class AgentLiveSession: ObservableObject {
 
     enum Phase: Equatable {
         case off, connecting, listening, hearing, transcribing, working, review, typing, muted, problem(String)
-        /// The key is up and nothing runs. Computer Use waits for a follow-up.
-        case standby
     }
 
     struct Ports {
@@ -106,9 +104,10 @@ final class AgentLiveSession: ObservableObject {
     private var retryMac = false
     private(set) var retryRequiresHold = false
     fileprivate var automaticShare: UUID?
-    // Computer Use stays on between requests in the same app, so a follow-up
-    // starts with the current view instead of asking for it again.
-    // WHY: .project-docs/decisions/2026-12-28-agent-live-speed.md
+    // While the voice input is open, Computer Use stays on between requests in
+    // the same app, so a follow-up starts with the current view.
+    // Releasing the key lets the task finish and then closes the display.
+    // WHY: .project-docs/decisions/2026-12-30-release-ends-computer-use.md
     private var computerApp: AgentMacAccess.App?
     private var computerSilence: Task<Void, Never>?
     private var leavingComputer = false
@@ -257,7 +256,7 @@ final class AgentLiveSession: ObservableObject {
     // WHY: .project-docs/decisions/2026-12-27-dictate-during-reply.md
     private func yieldMicrophone() {
         // The composer already closed the microphone and keeps its own text.
-        guard !typing, phase != .standby else { return }
+        guard !typing else { return }
         guard job != nil || !draining.isEmpty || endingHold else { stop(); return }
         // After key-up only packets the user already spoke are left to drain.
         guard microphoneID != nil, !endingHold else { return }
@@ -796,11 +795,6 @@ final class AgentLiveSession: ObservableObject {
         return automaticShare == nil ? .init(share: nil, frames: [], app: snapshot.app) : snapshot
     }
 
-    /// The composer reads the selection itself and starts its own request.
-    func endStandby() {
-        if phase == .standby { stop(reason: .composer) }
-    }
-
     func toggleScreen() {
         guard active else { return }
         if screen.state.engaged {
@@ -913,9 +907,7 @@ final class AgentLiveSession: ObservableObject {
         else if !draining.isEmpty { phase = .transcribing }
         else if reviewing { phase = .review }
         else if job != nil { phase = .working }
-        else if pushToTalk && !held && !endingHold {
-            if automaticShare != nil { phase = .standby } else { stop() }
-        }
+        else if pushToTalk && !held && !endingHold { stop() }
         else { phase = muted ? .muted : .listening }
     }
 

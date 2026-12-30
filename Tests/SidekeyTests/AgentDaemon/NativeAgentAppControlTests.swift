@@ -1601,7 +1601,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertNil(mic.output)
             XCTAssertEqual(live.job, job)
             try await page.display.send(page.display.frame(0.2))
-            await waitFor { live.phase == .standby }
+            await waitFor { !live.active }
             XCTAssertEqual(controller.responseStore.streamingText, "Форма открыта.")
             XCTAssertEqual(page.pointers.map(\.kind), [.click])
             XCTAssertEqual(mic.micOpens, 1)
@@ -2052,7 +2052,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertTrue(page.pointers.isEmpty)
             XCTAssertEqual(mic.micOpens, 1)
             await controller.handleVoiceTap()
-            await waitFor { live.phase == .standby }
+            await waitFor { !live.active }
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, 4)
         }
     }
@@ -2072,7 +2072,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
             XCTAssertEqual(page.display.stops, 0)
             gesture.up?()
-            await waitFor { live.phase == .standby }
+            await waitFor { !live.active }
             XCTAssertEqual(controller.responseStore.streamingText, "Куда прокрутить?")
             XCTAssertTrue(page.pointers.isEmpty)
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, 3)
@@ -2519,7 +2519,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    func testLiveComputerLaunchKeepsTheVerifiedWindowAfterReleaseAndClosingTheAnswer() async throws {
+    func testLiveComputerLaunchFinishesAfterReleaseAndLeavesTheScreenClosed() async throws {
         enum Close: CaseIterable { case card, island, shortcut, escape }
         for close in Close.allCases {
             try await withDefaultBrowser(name: "Dia") { page, workspace in
@@ -2545,10 +2545,10 @@ final class NativeAgentAppControlTests: XCTestCase {
                     await waitFor { !live.held && mic.output == nil && live.phase == .working }
                     XCTAssertTrue(store.taskSteps.isEmpty, "A foreground change alone is not proof")
                     await page.display.send(try page.display.frame(0.3))
-                    await waitFor { live.phase == .standby && live.job == nil }
-                    let share = try XCTUnwrap(live.screen.computer)
-                    XCTAssertNil(share.initialApp)
-                    XCTAssertEqual(AppState.shared.agentPhase, .idle, "Waiting for a follow-up leaves the light at rest")
+                    await waitFor { !live.active && live.job == nil }
+                    XCTAssertNil(live.screen.computer, "The task is done and the key is up")
+                    XCTAssertEqual(page.display.stops, 1)
+                    XCTAssertEqual(AppState.shared.agentPhase, .idle)
                     XCTAssertEqual(store.taskSteps, [.init(title: "Computer Use · Dia", state: .done, isLaunchReceipt: true)])
                     XCTAssertEqual(store.visibleLiveCards.map(\.content.chatTitle), [request])
                     XCTAssertEqual(try liveImageCounts(), [0])
@@ -2563,26 +2563,20 @@ final class NativeAgentAppControlTests: XCTestCase {
                     }
                     XCTAssertFalse(flow.answerPanelVisible)
                     XCTAssertTrue(store.visibleLiveCards.isEmpty)
-                    XCTAssertEqual(live.phase, .standby, "\(close)")
+                    XCTAssertFalse(live.active, "\(close)")
                     XCTAssertEqual(AppState.shared.agentPhase, .idle)
-                    XCTAssertTrue(live.screen.computer === share)
                     XCTAssertNil(mic.output)
                     mic.next = "Что ты видишь?"
                     gesture.snapshot()
                     gesture.down?()
                     await waitFor { live.phase == .listening }
-                    await page.display.send(try page.display.frame(0.6))
                     mic.begin()
                     mic.end()
                     await waitFor { live.job == nil && store.streamingText == "Вижу вкладку." }
-                    XCTAssertEqual(try liveImageCounts(), [0, 1])
+                    XCTAssertEqual(try liveImageCounts(), [0, 0], "A new hold sends no screen on its own")
                     XCTAssertEqual(page.display.starts, 1)
-                    XCTAssertTrue(live.screen.computer === share)
                     gesture.up?()
-                    await waitFor { live.phase == .standby }
-                    page.front = .init(pid: 412, bundle: "fixture.other", name: "Other")
-                    live.frontAppChanged()
-                    XCTAssertFalse(live.active)
+                    await waitFor { !live.active }
                     XCTAssertEqual(page.display.stops, 1)
                     XCTAssertEqual(store.streamingText, "Вижу вкладку.")
                 }
@@ -2991,7 +2985,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(page.display.starts, 1)
             XCTAssertEqual(page.display.stops, 0)
             gesture.up?()
-            await waitFor { live.phase == .standby }
+            await waitFor { !live.active }
         }
     }
 
@@ -3054,7 +3048,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertTrue(context.contains("Сумма указана."))
             XCTAssertEqual(mic.micOpens, 1)
             gesture.up?()
-            await waitFor { live.phase == .standby }
+            await waitFor { !live.active }
             XCTAssertNil(mic.output)
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, requests.count)
             XCTAssertTrue(page.submissions.isEmpty)
@@ -3084,14 +3078,14 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
             XCTAssertEqual(mic.micOpens, 1)
             gesture.up?()
-            await waitFor { live.phase == .standby }
+            await waitFor { !live.active }
             XCTAssertNil(mic.output)
-            XCTAssertNotNil(live.screen.computer)
+            XCTAssertNil(live.screen.computer)
             XCTAssertEqual(controller.responseStore.streamingText, "Сумма.")
         }
     }
 
-    func testLiveMacHeldClickStartsWithAFrameAndTheFollowingHoldKeepsItUntilTyping() async throws {
+    func testLiveMacHeldClickFinishesAfterReleaseAndTheNextHoldStartsWithoutTheScreen() async throws {
         let page = LiveMacPage()
         page.afterInput = { [weak page] in
             guard let page else { return }
@@ -3111,12 +3105,12 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
             XCTAssertNil(mic.output)
             try await page.display.send(page.display.frame(0.2))
-            await waitFor { live.phase == .standby }
+            await waitFor { !live.active }
             XCTAssertEqual(controller.responseStore.streamingText, "Открыл форму.")
-            XCTAssertEqual(page.pointers.count, 1)
-            XCTAssertEqual(page.display.stops, 0)
+            XCTAssertEqual(page.pointers.count, 1, "Releasing the key does not interrupt the task")
+            XCTAssertEqual(page.display.stops, 1)
             XCTAssertEqual(AppState.shared.agentPhase, .idle)
-            XCTAssertTrue(live.usingMac)
+            XCTAssertFalse(live.usingMac)
             mic.next = "А как называлась вкладка?"
             gesture.snapshot()
             gesture.down?()
@@ -3125,11 +3119,11 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(controller.responseStore.currentLiveCard?.content.streamingText, "Открыл форму.")
             mic.begin()
             gesture.up?()
-            await waitFor { StubURLProtocol.capturedBodies.count == 3 && live.phase == .standby }
+            await waitFor { StubURLProtocol.capturedBodies.count == 3 && !live.active }
             XCTAssertEqual(AppState.shared.agentPhase, .idle)
             XCTAssertEqual(controller.responseStore.streamingText, "Форма.")
             let bodies = StubURLProtocol.capturedBodies.map { String(decoding: $0, as: UTF8.self) }
-            XCTAssertEqual(try liveImageCounts(), [1, 1, 1])
+            XCTAssertEqual(try liveImageCounts(), [1, 1, 0])
             XCTAssertTrue(bodies.last?.contains("Открыл форму.") == true)
             gesture.snapshot()
             gesture.tap?()
@@ -3138,7 +3132,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertNil(mic.output)
             controller.submitIslandText("А можешь уточнить?")
             await waitFor { controller.responseStore.streamingText == "Уточняю результат." && !live.active }
-            XCTAssertEqual(try liveImageCounts(), [1, 1, 1, 0])
+            XCTAssertEqual(try liveImageCounts(), [1, 1, 0, 0])
             let sessions = try StubURLProtocol.capturedBodies.map { bytes -> String in
                 let body = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String:Any])
                 return try XCTUnwrap(body["session_id"] as? String)

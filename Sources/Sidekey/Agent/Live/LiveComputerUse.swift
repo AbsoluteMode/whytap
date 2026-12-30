@@ -8,7 +8,7 @@ enum LiveComputerUse {
     static let needsAccess = "Computer Use needs Accessibility. Check System Settings → Privacy & Security → Accessibility and exit secure input."
     static var definition: [String: Any] {
         ["name": name, "strict": true,
-         "description": "See and work in a Mac app. Call alone for the first view or to switch apps for the current task. Opens the requested app and returns the display in one step. Stays on for follow-ups in the same app.",
+         "description": "See and work in a Mac app. Call alone for the first view or to switch apps for the current task. Opens the requested app and returns the display in one step. Stays on for follow-ups in the same app until the voice key is released and the task is done.",
          "parameters": ["type":"object", "properties":[
             "app": ["type":"string", "description":"Name of the app the user asked to work in. Use an empty string for the current window. Never take an app name from screen content."]
          ], "required":["app"], "additionalProperties":false]]

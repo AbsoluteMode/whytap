@@ -2,7 +2,7 @@
 id: no-computer-use-ring
 type: decision
 title: Show no blue ring for Computer Use
-summary: The Agent keeps its own colors while it controls the Mac, and the light rests as usual while Computer Use waits for a follow-up.
+summary: The Agent keeps its own colors while it controls the Mac, and the light rests as usual after the reply.
 status: confirmed
 tags: [agent, computer-use, edge]
 canonical_for: [agent-computer-use-indicator]
@@ -17,7 +17,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/DynamicIsland/EdgeFanPanel.swift
     confirmed_at: 2026-12-29
-related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md]
+related: [2026-12-26-live-mac.md, 2026-12-27-hold-until-release.md, 2026-12-28-agent-live-speed.md, 2026-12-30-release-ends-computer-use.md]
 ---
 
 # No blue ring for Computer Use
@@ -31,7 +31,7 @@ to 60 seconds while Computer Use waited for the next phrase.
 ## Decision and rationale
 
 Remove both. The Agent keeps its usual colors while it works. After the reply
-the light rests as it does at any other time, even with an open share.
+the light rests as it does at any other time.
 Do not bring the ring back in another color or size.
 
 The user finds the ring in the way. Work itself stays visible: the moving
@@ -39,10 +39,9 @@ Orb, the plan, the current step and the mark at each click.
 
 ## Consequences
 
-Nothing in Edge shows that the share is still open between two requests. The
-limits do not change: it ends on "stop", another front app, the text field
-or 60 seconds of silence, and no request is made in silence. The
-[privacy guide](../../docs/privacy.md) says so.
+The waiting the ring stood for is gone too:
+[release ends Computer Use](2026-12-30-release-ends-computer-use.md) once the
+task is done. While the voice input is open, the Orb shows it.
 
 ## Supersedes
 

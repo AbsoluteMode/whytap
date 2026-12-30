@@ -3626,11 +3626,13 @@ With Computer Use allowed, a direct UI instruction or the use_computer
 tool can attach the display during this same job. AgentLiveSession verifies
 the setting, route, target app and permissions. NativeAgentProvider keeps
 the conversation ID, object scope, tool results and additional utterances.
-A correction disarms stale tool proposals. An automatic share stays for
-follow-ups in the same app. It ends on stop, another front app, typing or
-60 seconds of silence (Ports.computerSilence). With the key up the session
-waits in the standby phase without a microphone or any mark in Edge. An
-explicit local launch into Computer Use shows one checklist step after
+A correction disarms stale tool proposals. While the voice input is open, an
+automatic share stays for follow-ups in the same app. It ends on stop,
+another front app, typing or 60 seconds of silence (Ports.computerSilence).
+With the key up the running job keeps it. AgentLiveSession.rest() stops the
+session as soon as no job is left.
+WHY: .project-docs/decisions/2026-12-30-release-ends-computer-use.md
+An explicit local launch into Computer Use shows one checklist step after
 the first frame and window binding agree. No model call is needed.
 A single Shot or screen
 read ends its share with the answer. Further gestures can resume the same

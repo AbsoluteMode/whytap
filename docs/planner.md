@@ -2,7 +2,7 @@
 
 **To Do** was previously called **Tasks**. Both names still work in tool search.
 
-**Settings → Features → Tasks** shows its shortcut and opens it in Edge.
+**Settings → Overview → To Do** shows its shortcut and opens it in Edge.
 
 Find **Tasks** in Edge search to open a compact list.
 Your projects, history and shortcuts stay in place. The command line still uses `whytap todo`, and the MCP tools keep their `whytap_todo_*` names.
@@ -18,7 +18,7 @@ description and attendees as they fit; hovering a block that cuts anything shows
 a bubble beside Hover with every detail (time, calendar, location, meeting link,
 description, attendees). Every ticked calendar is shown. Clicking one joins its meeting link, or opens it in its
 own calendar (Calendar on this Mac; Google or Outlook on the web for an account connected directly by an earlier build).
-The tools can also be added from Settings → Features → Hover; adding this
+The tools can also be added from Settings → Overview → Edge tools; adding this
 feature does not change existing saved tool layouts or positional shortcuts.
 
 ## To Do
@@ -186,8 +186,8 @@ nothing. `todo list` returns these fields under `details`.
 
 ### Checking your services
 
-Settings → Features → To Do → **Connectors** lets To Do look into your services
-by itself. It is off until you switch on **Check my services**. The list shows
+Open **Settings → Integrations → To Do** and turn on **Check my services**
+to look for tasks automatically. This is off by default. The list shows
 the integrations of Claude Code or Codex, whichever you choose under **Checking**.
 Switch on the ones To-do should read. You can write a
 rule for each in plain words, for example "mail that asks me to answer or
@@ -268,8 +268,10 @@ Planner support preserve connections already configured on the target Mac.
 
 Calendar opens on **today** in Edge. Use **Connect** or, once connected,
 the calendar icon at the top right to open the Calendars page. The same choice is in
-Settings → Features → Calendar → Calendars. It does not create a Whytap account. Previous/next day and Today stay in the panel;
-opening Calendar again always returns to today. Hover an event whose block cuts
+**Settings → Integrations → Calendars**. This controls the calendar in Edge.
+The [Agent’s Google Calendar connector](agent.md#connectors) has separate access.
+Previous/next day and Today stay in the panel.
+Opening Calendar again always returns to today. Hover an event whose block cuts
 something for its full details; clicking it joins the meeting or opens the
 original. A meeting/original link opens only when explicitly clicked.
 Attendees come from Calendar on this Mac and Microsoft, stay in memory and are
@@ -337,8 +339,9 @@ unrelated identifiers cannot be matched.
 **Direct connections (earlier builds, no longer offered).** Google, Outlook and
 Zoom sign-in stays in the code but has no button: Google requires OAuth
 verification and Microsoft shows an unverified publisher. Accounts already
-connected keep working, are listed in Settings → Features → Calendar under **Connected
-directly** with Disconnect, and an expired sign-in points to Internet Accounts.
+connected keep working. To disconnect one, open **Settings → Integrations →
+Calendars** and find it under **Connected directly**. If a sign-in expires,
+Whytap points you to Internet Accounts.
 
 **Google:** connected directly to Google Calendar API using a Desktop OAuth
 client, `https://www.googleapis.com/auth/calendar.calendarlist.readonly` and

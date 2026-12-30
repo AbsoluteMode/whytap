@@ -459,6 +459,8 @@ final class TodoConnectorsTests: XCTestCase {
                                         read: { _ in [self.gmail(), calendar, slack,
                                                  HarnessIntegration(name: "jira", state: .needsSignIn, origin: .user)] })
         await model.load()
+        // Use a fresh synthetic catalog so mounting the enabled list never starts a real CLI.
+        model.settings.updateClaudeCatalog(.init(models: [], cliVersion: nil))
         for scheme in [ColorScheme.dark, .light] {
             let host = NSHostingView(rootView: TodoConnectorsSection(model: model, copyText: { _ in })
                 .padding(24).frame(width: 620)

@@ -102,6 +102,14 @@ struct FeatureScreens: View {
     let feature: AppFeature
     let context: FeatureScreenContext
 
+    private func integrationLink(_ section: IntegrationSection, detail: String) -> some View {
+        MacCard {
+            SettingsLink(title: section.searchTitle, symbol: section.symbol, detail: detail) {
+                context.selection.follow(.integration(section))
+            }
+        }
+    }
+
     var body: some View {
         switch feature {
         case .agent:
@@ -110,6 +118,9 @@ struct FeatureScreens: View {
                     AgentFeatureSettings(settings: context.environment.agentSettings,
                                          models: context.models, onAddKey: context.selection.showAPIKeys,
                                          showModel: !context.snapshot.agentOn || context.snapshot.agentModelReady)
+                    if AgentSourcesGate.isEnabled {
+                        integrationLink(.connectors, detail: "Choose which services Ask Whytap can use.")
+                    }
                 }
                 // The setup action can originate on this very screen, above the model picker.
                 .onReceive(context.selection.$focusedFeature) { target in
@@ -184,7 +195,7 @@ struct FeatureScreens: View {
                         context.environment.openHoverPanel(.calendar)
                     },
                 ])
-                SettingsCalendarIntegrationsView(connections: context.environment.calendarConnections)
+                integrationLink(.calendars, detail: "Manage calendars shown in Edge.")
             }
         case .todo:
             FeatureScreenView(feature: feature, context: context) {
@@ -193,10 +204,7 @@ struct FeatureScreens: View {
                     .init(title: "Your tasks", subtitle: "Opens To Do in the island.",
                           button: "Open To Do") { context.environment.openHoverPanel(.tasks) },
                 ])
-                SettingsDisclosure(title: "Connect task services") {
-                    TodoConnectorsSection(model: context.environment.todoConnectors,
-                                          copyText: context.environment.copyText)
-                }
+                integrationLink(.todo, detail: "Choose which services to check for new tasks.")
                 MacCard {
                     SettingsLink(title: "Notifications", symbol: "bell", detail: "Choose a sound for task updates.") {
                         context.selection.follow(.feature(.notify))
@@ -209,8 +217,9 @@ struct FeatureScreens: View {
                     context.environment.openHoverPanel(.caseVault)
                 }
                 MacCard {
-                    SettingsLink(title: "Connected apps", symbol: "link") {
-                        context.selection.follow(.tab(.integrations))
+                    SettingsLink(title: "Plugins", symbol: IntegrationSection.plugins.symbol,
+                                 detail: "Manage access to Whytap for Claude Code and Codex.") {
+                        context.selection.follow(.integration(.plugins))
                     }
                     MacRowSeparator()
                     SettingsLink(title: "API keys & servers", symbol: "key.horizontal",

@@ -27,17 +27,26 @@ struct AgentSourcesSection: View {
 
     If the Whytap plugin is unavailable, pass the same JSON object on standard input to /Applications/Whytap.app/Contents/Helpers/whytap app propose-connector -
 
-    Tell me what you proposed and how to review it in Whytap → Settings → Features → Agent → Connectors. I’ll enter any credentials there. New connectors start with read-only access. If I asked to send messages or files, show me how to choose Ask before sending (Read and send in Bypass mode). Give me a question to test the connection.
+    Tell me what you proposed and how to review it in Whytap → Settings → Integrations → Connectors. I’ll enter any credentials there. New connectors start with read-only access. If I asked to send messages or files, show me how to choose Ask before sending (Read and send in Bypass mode). Give me a question to test the connection.
     """
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                MacGroupTitle(title: "Connectors")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ask Whytap")
+                        .font(.system(size: 15, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Connect " + IntegrationSection.serviceNames + " or a custom MCP server.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(MacSettingsTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
                 MacButton(title: "Add connector…", style: .primary) { adding = true }
                     .fixedSize()
-                    .padding(.bottom, 7)
             }
+            .padding(.bottom, 12)
             MacCard {
                 ForEach(controller.proposals) { proposal in
                     MacRow(title: proposal.name) {
@@ -105,6 +114,7 @@ struct AgentConnectorReviewSheet: View {
     let proposal: AgentConnectorProposal
     let close: () -> Void
     @State private var connecting = false
+    @State private var problem: String?
 
     static func warning(for transport: SourceTransport) -> String {
         switch transport {
@@ -118,7 +128,7 @@ struct AgentConnectorReviewSheet: View {
     }
 
     var body: some View {
-        let pending = controller.proposals.contains { $0.id == proposal.id }
+        let pending = controller.isEnabled && controller.proposals.contains { $0.id == proposal.id }
         VStack(alignment: .leading, spacing: 14) {
             Text("Review connector")
                 .font(.system(size: 17, weight: .semibold)).foregroundStyle(MacSettingsTheme.text)
@@ -139,10 +149,10 @@ struct AgentConnectorReviewSheet: View {
                       title: "Read-only access by default",
                       text: Self.warning(for: proposal.draft.transport))
                 .fixedSize(horizontal: false, vertical: true)
-            if !connecting, let error = controller.error {
-                Text(error).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.red)
-            } else if !connecting && !pending {
+            if !connecting && !pending {
                 Text("This request is no longer available.").foregroundStyle(MacSettingsTheme.text2)
+            } else if !connecting, let problem {
+                Text(problem).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.red)
             }
             HStack {
                 if connecting {
@@ -161,9 +171,11 @@ struct AgentConnectorReviewSheet: View {
                     .help(connecting || !pending ? "Close this window." : "Keep this request for later review.")
                 if !connecting && pending {
                     ConfirmationActionButton(title: "Connect") {
+                        problem = nil
                         connecting = true
                         Task {
-                            if await controller.acceptProposal(proposal.id) != nil { close() }
+                            let added = await controller.acceptProposal(proposal.id) { problem = $0 }
+                            if added != nil { close() }
                             connecting = false
                         }
                     }

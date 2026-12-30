@@ -44,15 +44,15 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
 
     /// The common actions come first. Links keep their existing raw identifiers.
     // WHY: .project-docs/decisions/2026-12-28-settings-overview.md
-    static let sidebarCases: [SettingsWindowTab] = [.features, .hotkeys, .other, .apiAndModels, .permissions]
+    // WHY: .project-docs/decisions/2026-12-30-settings-integrations.md
+    static let sidebarCases: [SettingsWindowTab] = [.features, .hotkeys, .other, .integrations, .apiAndModels, .permissions]
 
-    /// Meetings and former tabs belong to Features. Integrations and Backup
-    /// belong to General.
+    /// Meetings and former tabs belong to Features. Backup belongs to General.
     var sidebarHome: SettingsWindowTab {
         switch self {
         case .notes, .toolbox, .agentMode, .notifications: return .features
-        case .integrations, .backup: return .other
-        case .features, .apiAndModels, .hotkeys, .permissions, .other: return self
+        case .backup: return .other
+        case .features, .apiAndModels, .hotkeys, .permissions, .integrations, .other: return self
         }
     }
 
@@ -89,7 +89,7 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
         case .notifications:
             return "Notify"
         case .integrations:
-            return "Connected apps"
+            return "Integrations"
         case .backup:
             return "Backup & sync"
         // The raw id stays `other` for links (and the landing's catalog
@@ -139,7 +139,7 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
         case .notifications:
             return "bell.badge"
         case .integrations:
-            return "puzzlepiece.extension"
+            return "link"
         case .backup:
             return "externaldrive.badge.timemachine"
         case .other:

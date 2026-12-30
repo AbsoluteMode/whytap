@@ -125,14 +125,17 @@ The entry includes no keystrokes, text or audio.
 - A coding tool with the Whytap plugin (Claude Code, Codex) reads your meeting
   notes and transcripts only after you answer Yes to Whytap's question for
   that tool, once per Mac. What it reads goes to that tool's model provider
-  under its own policy. Turning the tool's switch on in Settings ->
-  Integrations -> Coding tools is the same Yes (it also adds Whytap's MCP
-  server to the tool); off is No. The files themselves are ordinary files in your user account.
+  under its own policy. Turning the tool on in
+  **Settings → Integrations → Plugins → Coding tools** gives the same permission
+  and adds Whytap's MCP server to the tool. Turning it off revokes access to
+  meetings and leaves the server entry in place. The files themselves are
+  ordinary files in your user account.
 - Whycode (only a build signed with its Developer ID) can read the words of a
   Drop take while you dictate into Whycode itself, to show them in its own
   field, after you answer Yes to Whytap's question once. It never gets words
   dictated into other apps, meetings or Case. The words stay on this Mac
-  between the two apps; turn it off in Settings -> Integrations -> Coding tools.
+  between the two apps. Turn it off in **Settings → Integrations → Plugins**
+  under **Coding tools**.
 - API keys you enter in Settings → Keys & models ("Your key") are stored in the
   macOS Keychain under the app's own service name (`com.rootwise.sidekey`).
   Key values are never shown again after saving and are never written to
@@ -274,7 +277,7 @@ source controls are in Notify. [Script contract](customization/notifications.md)
 | Your key: speech (Soniox, Deepgram, ElevenLabs, OpenAI, or a self-hosted endpoint speaking the OpenAI Realtime protocol) and text (OpenRouter, OpenAI, Anthropic or a custom OpenAI-compatible endpoint) | the provider or endpoint chosen for that feature in Keys & models, with your key (a custom endpoint may need none). Each feature's data goes only to its own provider, including its recovery path; nothing moves to another provider | while the feature's route is in use |
 | Agent (off by default) | Whytap Agent sends your request, Agent memory, recent conversation and tool results (including file contents, web pages or a requested screenshot) directly to your selected provider (OpenAI, Anthropic or OpenRouter) or custom server. A custom server receives only its own key, if configured. Whytap normally asks before file edits and commands. Reading, requested screen captures and some local changes such as adding a to-do can run without a card. [Bypass mode](agent.md#bypass-mode) skips the usual Agent cards. Calculations and counts without attachments make no model request. | When you submit a request |
 | [Agent attachments](agent.md#attachments) | The selected Agent provider or custom server receives extracted text and prepared images. The file name and path stay local. The same request may need several model calls. The attachment itself stays out of conversation history and diagnostics. The saved answer can quote the attachment. | Only after you submit the Agent request. Removing a preview or closing the field discards the local draft. |
-| To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Features → To-do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |
+| To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Integrations → To Do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |
 | To-do asks a service itself (part of the check above) | the service's own MCP server, started or reached exactly as your harness does it: one read-only tool call asking for new items. To do that Whytap reads the server's command, environment and headers from the harness; they may hold a token and are kept in memory only, never written or logged. Nothing goes to a model until an item is new or changed | at the service's pace (1–60 minutes) while Check my services is on |
 | Agent connectors | A query to a server or search provider can include details from other services. Enabled actions send their destination and content to that connector, without a review in Bypass mode. The selected model provider can receive connector names, tool descriptions and parameters, and results including excerpts from connected folders. A local server may contact its service. | On setup or recheck for tool classification and test reads, when asking the Agent, and when performing an action |
 | Agent model mark | public image files on OpenRouter for the displayed model author; no API key, cookies, audio, prompt or reply. Bundled marks appear immediately; a small local cache is disposable | asynchronously when the voice mark is shown, at most weekly per cached author; failures retain usable artwork |
@@ -322,10 +325,12 @@ Data-use policies depend on the selected provider and its account settings.
   at stop.
 - Post Event (part of Accessibility on current macOS): the synthetic
   Command-V used to paste.
-- Calendars: only after **Allow access to calendars** in Calendar or Settings ->
-  Features -> Calendar. macOS requires full event access to read the Mac's calendars;
-  Whytap only reads events. Google, Outlook and other accounts come from System
-  Settings -> Internet Accounts; Whytap no longer offers direct provider sign-in.
+- Calendar access starts when you choose **Allow access to calendars** in
+  Calendar or **Settings → Integrations → Calendars**. macOS requires full
+  event access to read the Mac's calendars.
+  Whytap only reads events. Add Google, Outlook and other accounts in
+  **System Settings → Internet Accounts**. The [Google Calendar connector](agent.md#connectors)
+  for Whytap Agent requests access separately.
 
 Type Helper (Settings → Features → Type Helper, off by default) uses the
 keys you press to correct keyboard layouts, common typos and punctuation.

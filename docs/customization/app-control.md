@@ -120,8 +120,8 @@ role that can read only the reporting views.
    and `secretEnv` arrays, `url` for a Streamable HTTP server over HTTPS with
    an optional `secretHeaders` array, or `folder` for an absolute directory path. Pass
    only variable or header names. Keep secret values out of the proposal.
-3. Tell the user to review the request in **Settings → Features → Agent →
-   Connectors**. The proposal stays in memory until reviewed or the app
+3. Tell the user to review the request in **Settings → Integrations → Connectors**.
+   The proposal stays in memory until reviewed or the app
    quits. The user reviews the requested data and the command, address or
    folder before connecting. They enter credentials in Whytap. Every new
    connector starts in **Read only**.
@@ -323,8 +323,9 @@ first. When Claude Code or Codex starts the plugin's server and Whytap is
 running, the island asks whether to give that app access to Whytap.
 Press **Y** to connect or **N** to decline, without Option. Whytap remembers
 both answers on this Mac. After a refusal, the tools return `access_denied`. If
-Whytap was closed, the question appears with the first meeting request. Whytap remembers a separate answer for each
-coding app. Change an answer in **Settings → General → Integrations → Coding tools**. Turning a tool off holds after a restart even when the
+Whytap was closed, the question appears with the first meeting request.
+To change an answer, open **Settings → Integrations → Plugins** and find
+the app under **Coding tools**. Turning a tool off holds after a restart even when the
 Keychain could not save it at that moment; Settings says so until it is
 saved. If Whytap cannot confirm a stored Yes at launch, it asks again.
 
@@ -378,8 +379,8 @@ direct parent, by Apple-vouched Team ID and signing identifier, so an ad-hoc
 signed build, another certificate or a script in that app's terminal gets
 `unsupported_client`. Whytap then asks once in the island ("Let Whycode show
 your dictation?"; VoiceOver reads what that means), with the same Yes/No card
-as for meetings; the answer is listed in **Settings → General → Integrations → Coding tools** with what it allows. That Yes opens this tool only: meetings, Vocab and
-Filler writes and Case stay closed to it.
+as for meetings. Review or change this answer in **Settings → Integrations →
+Plugins**, under **Coding tools**. This permission covers only live dictation.
 
 Arguments: `{ "showsLiveText": bool }` (optional). The reply:
 
@@ -587,6 +588,15 @@ retrying. A selected model applies to subsequent operations; selection alone
 does not prove a real dictation or provider request succeeded.
 
 ## Install in an agent host
+
+In **Settings → Integrations → Plugins**, turn on Claude Code or Codex under
+**Coding tools**. Whytap adds its MCP server to the app and grants
+[access to meetings, Vocab, Filler and the connector list](#meetings-and-access).
+Turning the switch off revokes that access and leaves the server entry in place.
+To grant access to saved keys, choose **Case → Open Case** on the Plugins
+page, then [Connect](#which-client-can-use-what).
+
+### Manual installation
 
 The repository marketplace is `.agents/plugins/marketplace.json`, pointing
 to `plugins/whytap`. It follows the [official plugin packaging format](https://developers.openai.com/plugins/build/plugins)

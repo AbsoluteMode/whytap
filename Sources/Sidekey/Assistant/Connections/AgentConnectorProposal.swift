@@ -89,12 +89,12 @@ extension SourcesController {
             // A CLI client may retry after a timeout. No existing connection
             // or previously submitted request is revealed by this response.
             guard proposals.count < 16 || proposals.contains(where: { $0.matches(proposal) }) else {
-                return .failure("busy", "Review pending connectors in Settings → Features → Agent → Connectors first.")
+                return .failure("busy", "Review pending connectors in Settings → Integrations → Connectors first.")
             }
             enqueueProposal(proposal)
             return .success(.object([
                 "status": .string("pending_review"),
-                "next": .string("Review in Settings → Features → Agent → Connectors before quitting Whytap. Enter any required values there. Connect grants read access. Nothing has connected yet.")
+                "next": .string("Review in Settings → Integrations → Connectors before quitting Whytap. Enter any required values there. Connect grants read access. Nothing has connected yet.")
             ]))
         case "connectors_list":
             loadIfNeeded()

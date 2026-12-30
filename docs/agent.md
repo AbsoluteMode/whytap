@@ -44,13 +44,13 @@ can include them. Voice still uses your selected speech model.
 
 ## Connect
 
-1. In **Settings → Keys & models → API keys**, add your OpenAI, Anthropic or
+1. In **Settings → Models & keys → API keys**, add your OpenAI, Anthropic or
    OpenRouter key, or add an **LLM** under **Custom server**. If your model
    is already there, go straight to step 2.
-2. In **Settings → Keys & models → Models → Advanced → Agent LLM**, pick
+2. In **Settings → Models & keys → Models → Advanced → Agent LLM**, pick
    a provider and a model that supports tools. You can also edit this choice
-   in **Features → Agent**. Selecting a model can send a test request to the provider.
-3. Turn on **Agent** in **Settings → Features → Agent**. It is off by default.
+   in **Overview → Ask Whytap**. Selecting a model can send a test request to the provider.
+3. Turn on **Agent** in **Settings → Overview → Ask Whytap**. It is off by default.
    For spoken requests, choose a **Speech** model. Use **Advanced → Agent voice**
    to choose a separate speech model for the Agent.
 
@@ -75,7 +75,7 @@ it keeps your model and settings.
 **Reasoning → Auto** asks for the least reasoning the model supports.
 Pick a level to use it throughout each request, including tool calls.
 Where available, the **Priority** switch in Agent LLM controls the same
-setting as **Speed → Priority** in Features → Agent. It requests faster
+setting as **Speed → Priority** in Overview → Ask Whytap. It requests faster
 processing at a higher price and starts off. Whytap remembers these choices
 for each provider and model on this Mac. OpenRouter offers this menu
 with **Provider → Auto** when it lists a working Priority endpoint.
@@ -83,12 +83,12 @@ You can also pin an OpenRouter provider. A pin takes precedence over
 Priority. Direct Anthropic accounts use their provider's automatic service tier.
 
 **Allow file edits and commands** is on by default. Turn it off in
-**Settings → Features → Agent** to limit the Agent to reading, searching and
+**Settings → Overview → Ask Whytap** to limit the Agent to reading, searching and
 answering. It can still see the screen when your question requires it.
 
 ## Connectors
 
-Open **Settings → Features → Agent → Connectors** to see what the Agent can
+Open **Settings → Integrations → Connectors** to see what the Agent can
 search. Choose **Add connector** and select a service. Whytap needs its
 own access even if you are signed in elsewhere. **Back** returns one level.
 **Cancel** closes the service list. Escape follows the visible button.
@@ -121,6 +121,11 @@ Slack requires permission to install an internal app in your workspace.
 label. Before sending, Whytap shows the Slack destination name and ID.
 For Notion or Linear, right-click the service and choose **Connect with
 account label** to name the connection. The Agent can see these labels.
+
+The Google Calendar connector lets the Agent look up events. To show a
+calendar in Edge, use [Integrations → Calendars](planner.md#unified-calendar).
+The GitHub connector reads repositories. Connect a [backup account](backup.md)
+separately under **Integrations → GitHub Backup**.
 
 Choose **Custom MCP server** to enter a command or server address.
 Local commands run with your Mac permissions. Check the command before
@@ -185,8 +190,9 @@ Whytap Agent uses the built-in Whytap plugin
 and its commands for To-do, meetings, settings, models, Edge tools, hotkeys,
 vocabulary, fillers and Case projects. No separate plugin setup is needed.
 The usual app access controls still apply. The Agent uses its own tools.
-[To-do connectors](planner.md) and [external coding tools](customization/app-control.md)
-keep their separate connections.
+In **Settings → Integrations**, [To Do](planner.md#checking-your-services)
+checks services for tasks and [Plugins](customization/app-control.md#meetings-and-access)
+controls which apps can use Whytap. Both have their own access settings.
 
 With **Allow file edits and commands** enabled, ask “Open Edge”, “Open Case”,
 “Open History”, “Open Tasks”, “Open Display” or “Open Settings”. You can also
@@ -268,7 +274,7 @@ opened in the background.
 ### Computer Use
 
 Turn on **Allow file edits and commands** and **Computer Use** in
-**Settings → Features → Agent**. Computer Use starts off on a new Mac.
+**Settings → Overview → Ask Whytap**. Computer Use starts off on a new Mac.
 Pick a model in **Computer Use model** below the switch. The list shows only
 models that can see the screen and use tools, from providers whose key you
 added. It also shows the models you added on your own server: Whytap can't
@@ -435,7 +441,7 @@ settings normally ask.
 
 ### Bypass mode
 
-**Settings → Features → Agent → Bypass mode** is off by default. The switch
+**Settings → Overview → Ask Whytap → Bypass mode** is off by default. The switch
 appears when **Allow file edits and commands** is on. With Bypass enabled,
 the Agent acts without asking for confirmation. This includes submitting forms,
 sending messages, publishing, paying, deleting, editing files and running
@@ -461,9 +467,9 @@ have. It cannot issue a new provider credential.
 
 Links and returned file or folder paths appear as action cards with keyboard
 shortcuts to select, insert and open them, even when the model returns them as
-ordinary text. Those shortcuts are changed on Settings → Features → Agent (and in
-Hotkeys). These cards wait for you to activate them. **Escape** closes
-the answer.
+ordinary text. Change these shortcuts in **Settings → Overview → Ask Whytap**
+or **Settings → Shortcuts**. These cards wait for you to activate them.
+**Escape** closes the answer.
 
 ## Web search
 

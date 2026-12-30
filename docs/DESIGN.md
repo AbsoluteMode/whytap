@@ -1378,8 +1378,8 @@ installed app. Older-macOS fallback needs device acceptance.
 ## Settings navigation
 
 The 220 pt sidebar starts with **Find a setting** (⌘F), then Overview,
-Shortcuts, General, Models & keys and Permissions. Pin the version, Whytap,
-GitHub, Help and Quit in that order below the list. Help opens [the Help Center](https://whytap.ai/help/)
+Shortcuts, General, Integrations, Models & keys and Permissions. Pin the version,
+Whytap, GitHub, Help and Quit in that order below the list. Help opens [the Help Center](https://whytap.ai/help/)
 in the browser without changing the selected settings page. Keep Overview visible at 960 × 560 pt.
 Use the same title in search results, the destination and the Back button.
 Preserve existing links and the previous page when following a setup link.
@@ -1394,7 +1394,14 @@ Highlight the full target on hover, with a stronger pressed state and a
 distinct keyboard focus ring. Disabled controls stay dim and ignore hover.
 The segmented controls also support left and right arrows.
 
-See the [Settings decision](../.project-docs/decisions/2026-12-28-settings-overview.md).
+Open **Integrations** on **Connectors** for services the Agent can use.
+Put apps that use Whytap under **Plugins**. Keep **Calendars**, **To Do**
+and **GitHub Backup** separate so a person can see which feature gets
+access. A feature link or search result opens the relevant section.
+When the user switches sections, Back still returns to the page they came from.
+
+See the [Settings](../.project-docs/decisions/2026-12-28-settings-overview.md)
+and [Integrations](../.project-docs/decisions/2026-12-30-settings-integrations.md) decisions.
 
 ## Case and persistent hover menus — 2026-10-20
 

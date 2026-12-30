@@ -70,6 +70,7 @@ extension SettingsPage {
         case .edgeShortcuts: .edgeTools
         case .tab(let tab): tab.sidebarIcon
         case .models: .models
+        case .integration: nil
         case .help: .help
         case .words: nil
         }

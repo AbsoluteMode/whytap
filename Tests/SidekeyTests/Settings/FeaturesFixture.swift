@@ -159,6 +159,20 @@ struct FeaturesFixture {
         environment.filler = FillerTermsStore(defaults: defaults)
         environment.edgePlacement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         environment.calendarConnections = calendars
+        environment.agentSources = SourcesController(
+            enabled: true, directory: files.appendingPathComponent("agent"),
+            keys: ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) }),
+            classifier: nil, environment: .init(resolve: { _ in XCTFail("Unexpected connector launch"); return nil },
+                                               base: { [:] }))
+        environment.agentSettings = AgentSettingsStore(defaults: defaults, routing: routing)
+        environment.backup = BackupViewModel(defaults: defaults, keyStore: MemoryTokenStore(),
+                                              githubTokenStore: MemoryTokenStore(), pendingKeyStore: MemoryTokenStore())
+        let tasks = TodoConnectorsStore(defaults: defaults)
+        environment.todoConnectors = TodoConnectorsModel(store: tasks, runner: TodoCheckRunner(store: tasks),
+                                                         settings: environment.agentSettings, read: { _ in
+            XCTFail("A disabled task integration must not load services")
+            return []
+        })
         if let layoutSwitch {
             environment.layoutSwitch = layoutSwitch
             environment.switchOn = { layoutSwitch.isEnabled }

@@ -67,7 +67,7 @@ Knowledge workers — разработчики, продакт-менеджер�
 ## Что уже работает
 
 - Во время диктовки и голосового запроса агенту нити орба сильнее изгибаются на громких звуках. Частые акценты ускоряют волну, в паузах она замедляется. При обработке запроса кольцо вращается независимо от голоса.
-- To-do — компактный локальный список в hover: ввод + Enter. Нажатие на кружок завершает задачу, повторное возвращает её. Статус сохраняется сразу. В Hover и отделённой панели заголовок зачёркивается по строкам на месте, затем задача плавно опускается под активные задачи того же уровня. При включённом Reduce Motion обе фазы мгновенные. Завершённые задачи остаются до закрытия, затем доступны в History с датой и временем завершения. Длинный текст раскрывается нативной подсказкой при наведении; черновик сохраняется при закрытии. Calendar выпущен 22.11.2026 (`CalendarAvailability.shipped = true`, `.project-docs/decisions/2026-11-22-calendar-release.md`); тот же переключатель может снова закрыть его плашкой Soon. Calendar открывается внутри Hover на текущем дне. Повестка, полные подробности события (пузырь при наведении на блок, который что-то обрезает; блоки показывают название, время, описание и участников по мере высоты; Google/Outlook через Календарь macOS получают свой логотип), страница Calendars (кнопка Connect, после подключения — Calendars) остаются внутри Hover; повторное открытие возвращает сегодня. С 23.11.2026 календари подключаются одним путём — доступом к календарям macOS (EventKit): одна кнопка разрешения, а Google, Outlook/Exchange и другие аккаунты добавляются в System Settings → Internet Accounts и появляются сами; у каждого календаря галочка «показывать» (`.project-docs/decisions/2026-11-23-calendar-macos-only.md`). Прямые входы Google/Outlook/Zoom из интерфейса убраны (код сохранён); уже подключённые напрямую аккаунты продолжают работать. Аккаунта Whytap нет, события доступны только для чтения. См. [Tasks и Calendar](planner.md). Для задач из сервисов действуют те же правила, что и для введённых вручную. Список можно вытащить за заголовок из острова и оставить поверх окон на обычных и полноэкранных рабочих столах. Панель меняет размер, перемещается между экранами и запоминает геометрию. При отрыве Hover сворачивается до нового наведения. Крестик закрывает панель. При следующем вызове To-do откроется в острове с тем же черновиком и состоянием. В строке задачи и контекстном меню больше нет Ask agent. В Settings → Features → To-do → Connectors пользователь включает проверку своих сервисов (по умолчанию выключена): выбирает харнесс проверки (Claude Code или Codex, отдельно от Agent) и его интеграции, пишет правило словами для каждой, задаёт частоту (5/15/30/60 минут) и модель. Проверка идёт одним запросом к выбранному харнессу на все выбранные сервисы, только читает (инструменты, которые сервис помечает как read-only, и свои инструменты To-do), добавляет задачи с источником и дополняет историю уже существующих; сама задачи не закрывает. Сервис, до которого Whytap может дотянуться сам (локальный MCP-сервер или удалённый со своими заголовками), опрашивается без модели: харнесс один раз подбирает читающий инструмент и аргументы, дальше Whytap сам вызывает его с частотой коннектора (1/5/15/30/60 минут) и зовёт модель, только когда появилось новое или изменившееся. Коннекторы claude.ai доступны только харнессу и проверяются моделью по общему интервалу. Свой сервис добавляется через промпт «Add your own».
+- To-do — компактный локальный список в hover: ввод + Enter. Нажатие на кружок завершает задачу, повторное возвращает её. Статус сохраняется сразу. В Hover и отделённой панели заголовок зачёркивается по строкам на месте, затем задача плавно опускается под активные задачи того же уровня. При включённом Reduce Motion обе фазы мгновенные. Завершённые задачи остаются до закрытия, затем доступны в History с датой и временем завершения. Длинный текст раскрывается нативной подсказкой при наведении; черновик сохраняется при закрытии. Calendar выпущен 22.11.2026 (`CalendarAvailability.shipped = true`, `.project-docs/decisions/2026-11-22-calendar-release.md`); тот же переключатель может снова закрыть его плашкой Soon. Calendar открывается внутри Hover на текущем дне. Повестка, полные подробности события (пузырь при наведении на блок, который что-то обрезает; блоки показывают название, время, описание и участников по мере высоты; Google/Outlook через Календарь macOS получают свой логотип), страница Calendars (кнопка Connect, после подключения — Calendars) остаются внутри Hover; повторное открытие возвращает сегодня. С 23.11.2026 календари подключаются одним путём — доступом к календарям macOS (EventKit): одна кнопка разрешения, а Google, Outlook/Exchange и другие аккаунты добавляются в System Settings → Internet Accounts и появляются сами; у каждого календаря галочка «показывать» (`.project-docs/decisions/2026-11-23-calendar-macos-only.md`). Прямые входы Google/Outlook/Zoom из интерфейса убраны (код сохранён); уже подключённые напрямую аккаунты продолжают работать. Аккаунта Whytap нет, события доступны только для чтения. См. [Tasks и Calendar](planner.md). Для задач из сервисов действуют те же правила, что и для введённых вручную. Список можно вытащить за заголовок из острова и оставить поверх окон на обычных и полноэкранных рабочих столах. Панель меняет размер, перемещается между экранами и запоминает геометрию. При отрыве Hover сворачивается до нового наведения. Крестик закрывает панель. При следующем вызове To-do откроется в острове с тем же черновиком и состоянием. В строке задачи и контекстном меню больше нет Ask agent. В Settings → Integrations → To Do пользователь включает проверку своих сервисов (по умолчанию выключена): выбирает харнесс проверки (Claude Code или Codex, отдельно от Agent) и его интеграции, пишет правило словами для каждой, задаёт частоту (5/15/30/60 минут) и модель. Проверка идёт одним запросом к выбранному харнессу на все выбранные сервисы, только читает (инструменты, которые сервис помечает как read-only, и свои инструменты To-do), добавляет задачи с источником и дополняет историю уже существующих; сама задачи не закрывает. Сервис, до которого Whytap может дотянуться сам (локальный MCP-сервер или удалённый со своими заголовками), опрашивается без модели: харнесс один раз подбирает читающий инструмент и аргументы, дальше Whytap сам вызывает его с частотой коннектора (1/5/15/30/60 минут) и зовёт модель, только когда появилось новое или изменившееся. Коннекторы claude.ai доступны только харнессу и проверяются моделью по общему интервалу. Свой сервис добавляется через промпт «Add your own».
 - В To Do видны кружок и название задачи. Нажатие на название позволяет переименовать задачу на месте. Return сохраняет, Escape отменяет. Кружок завершает задачу или возвращает её в список. Кнопка с часами открывает History. Проекты, статусы и шаги сохраняются для интеграций. При наведении на обрезанное название виден полный текст.
 
 - Отделённая панель To-do подстраивается по высоте под задачи или историю.
@@ -154,7 +154,7 @@ Knowledge workers — разработчики, продакт-менеджер�
 - Whytap Agent также работает с LLM, которую пользователь добавил в Keys & models → API keys → Custom server. Модель должна поддерживать вызов инструментов через OpenAI-совместимый API Chat Completions.
 - Agent flow: Right Cmd tap/hold → Whytap Agent → выбранная пользователем модель OpenRouter, OpenAI или Anthropic, ответ в острове. Agent выключен по умолчанию; после включения «Allow file edits and commands» включён и даёт модели `write_file` и `run_command` с правами пользователя — это не песочница (`docs/agent.md`)
 - Встроенный Agent обрабатывает короткие самостоятельные команды на русском и английском без вызова модели. Можно посмотреть задачи, сочетания клавиш, проекты и имена ключей Case. Для добавления ключа достаточно назвать проект. Пользователь сам вводит значение в Case и подтверждает каждый ключ. После сохранения проект остаётся открытым для следующего ключа. Вопросы об отсутствующих параметрах видны без служебного заголовка.
-- [Agent connectors](agent.md#connectors) in Settings → Features → Agent show connection status, access and pending proposals from Claude Code or Codex. The user reviews the setup and chooses access per connector. New connections start in **Read only**. **Off** keeps the configuration. Compatible Telegram servers also offer **Ask before sending**. Bypass mode labels this option **Read and send** and skips confirmation for enabled actions. The Agent can combine results from several services, continue with other enabled tools and remember a clarification across requests. Results go to the selected Agent model. Details can reach another service or web search during the task.
+- [Agent connectors](agent.md#connectors) in Settings → Integrations → Connectors show connection status, access and pending proposals from Claude Code or Codex. The user reviews the setup and chooses access per connector. New connections start in **Read only**. **Off** keeps the configuration. Compatible Telegram servers also offer **Ask before sending**. Bypass mode labels this option **Read and send** and skips confirmation for enabled actions. The Agent can combine results from several services, continue with other enabled tools and remember a clarification across requests. Results go to the selected Agent model. Details can reach another service or web search during the task.
 - Whytap Agent handles direct panel requests in English and Russian with actions enabled. “Open Tasks” shows the existing panel, including a detached one. “Open Edge” keeps search open on repeat. Case, History, Display and Settings use the usual app UI. See [Agent](agent.md#whytap-plugin-and-screen).
 - Meeting Notes: always-on детектор → запись (mic + system audio) → BYOK-процессор (Soniox, Deepgram или ElevenLabs размечают спикеров; свой сервер и On this Mac — без спикеров; саммари — LLM пользователя) → notes window
 - В Edge при открытии History в фокусе верхняя запись. ↑ и ↓ перемещают
@@ -379,10 +379,21 @@ Case Protect, если оно было позже. Для строк Cursor бе
 
 ## Integrations
 
+**Settings → Integrations** открывается из боковой панели. По умолчанию
+выбраны [Connectors](agent.md#connectors). Здесь пользователь добавляет
+сервисы для Ask Whytap, проверяет предложения от Claude Code и Codex
+и выбирает права для каждого подключения. В [To Do](planner.md#checking-your-services)
+он отдельно настраивает проверку сервисов для поиска задач.
+
+Страницы Ask Whytap, Calendar, To Do и Case ведут в соответствующие разделы
+Integrations. Ссылка из Case открывает Plugins. Чтобы настроить доступ к проектам
+и ключам, в Plugins выберите **Case → Open Case**, затем [Connect](customization/app-control.md#which-client-can-use-what).
+При переходе по ссылке кнопка «Назад» возвращает на исходную страницу.
+
 В шапке Calendar кнопка Connect после подключения меняется на значок календаря.
 Он открывает выбор календарей. Кнопка «Назад» возвращает на выбранный день.
 
-Settings → Features → Calendar → Calendars (до 26.11.2026 — Settings → Integrations): карточка «Calendars on this Mac» с одной
+В **Settings → Integrations → Calendars** показана карточка «Calendars on this Mac» с одной
 кнопкой Allow access (или Open Privacy Settings / Disconnect), календарями по
 аккаунтам с галочками и кнопкой Open Internet Accounts. Если есть аккаунты,
 подключённые напрямую прежними сборками, ниже карточка «Connected directly» с
@@ -390,17 +401,18 @@ Disconnect и советом перенести аккаунт в Internet Accou
 Outlook и Zoom со статусами проверки больше нет. Системный запрос доступа к Календарю macOS появляется только после Allow access, не при запуске. Если доступ не дан, отозван или ограничен «Add Events Only», Settings и страница Connect подсказывают включить Whytap в System Settings → Privacy & Security → Calendars (кнопка Open Privacy Settings). После отказа на Connect ничего не подключено: включить доступ и снова нажать Connect (второго запроса не будет). У сохранённого подключения с выключенным доступом события пропадают, строка Apple показывает Access off и ведёт в System Settings, подключение сохраняется и оживает само. Calendar и Settings читают текущий статус при открытии и при возврате в Whytap. Уже подключённые аккаунты можно отключить. Вход сериализован между Settings и
 Hover; пока он идёт, восстановление копии и перезапуск для обновления отложены.
 
-Settings → Integrations: подключение GitHub через существующий CLI login или
-access token; проверка приватного Whytap-Backup (существующий Exodia-Backup
-продолжает использоваться). Само подключение не отправляет
-пользовательские данные.
+В **Settings → Integrations → GitHub Backup** можно подключить GitHub
+для резервных копий через GitHub CLI или токен. Whytap проверяет приватный
+репозиторий Whytap-Backup или продолжает использовать существующий Exodia-Backup.
+При подключении данные пользователя не загружаются. Доступ агента к репозиториям
+настраивается отдельно в Connectors.
 
-Settings → Integrations → Coding tools: всегда видны Claude Code и Codex, по
-одному тумблеру. Включил — Whytap прописывает свой MCP-сервер в инструмент (как
-Case → Connect и Connect в онбординге) и даёт ему доступ; подпись «Connected».
+В **Settings → Integrations → Plugins** группа **Coding tools** всегда
+показывает Claude Code и Codex. При включении переключателя Whytap добавляет
+свой MCP-сервер в выбранное приложение, даёт ему доступ и показывает «Connected».
 Whytap находит Codex Desktop по встроенной командной утилите в ChatGPT.app
 или Codex.app. Устанавливать её отдельно не требуется. При выключении
-тумблера доступ к встречам, Vocab и Filler закрывается. Для сохранённой записи
+переключателя доступ к встречам, списку коннекторов, Vocab и Filler закрывается. Для сохранённой записи
 MCP остаётся подпись «Whytap plugin installed». Права на ключи выдаются
 отдельно через Case → Connect. Тумблер показывает действующий ответ: уже данный Yes
 всегда можно выключить, даже если инструмента больше нет на Mac или его запись
@@ -416,8 +428,9 @@ MCP пропала, и подпись говорит, чего не хватае
 
 ## Backup
 
-Settings → Backup показывает короткий статус синхронизации,
-ссылку на копии в GitHub Releases и основные действия; если подключения нет, ведёт в Integrations.
+В **Settings → General → Backup & sync** видны статус синхронизации,
+ссылка на копии в GitHub Releases и основные действия. Если GitHub ещё
+не подключён, **Connect GitHub** открывает **Integrations → GitHub Backup**.
 Короткое пояснение описывает восстановление ключей, паролей и настроек,
 локальное шифрование и хранение в приватном репозитории: GitHub не может читать секреты.
 
@@ -723,7 +736,8 @@ Edge остаётся у ближайшего края. Отпустите кн�
 положение, или нажмите Esc для отмены.
 
 Звуки настраиваются по источникам в Notifications. General объединяет настройки
-этого Mac, защиту от снимков, резервные копии и подключения. Прежние пути
+этого Mac, защиту от снимков и резервные копии. Подключения собраны в
+[Integrations](#integrations). Прежние пути
 Features, Hover и Hotkeys ниже соответствуют Overview, Edge tools и Shortcuts.
 
 **Dictate text** открывает выбор режима, хоткей, живую пробу и настройки
@@ -771,12 +785,11 @@ Replace. Неизменённые слова на оба счётчика не �
 сочетание клавиш и кнопку открытия инструмента в Edge.
 На экране Display настраиваются Hold brightness, Extra и Brightness keys. В
 «What it needs» необязательный Keyboard control — только для Brightness keys.
-Calendar: карточка Calendars (перенесена из General → Integrations), статус Not
-set up, пока не показан ни один календарь. History своих настроек не имеет.
-Экран Agent показывает и хоткеи ссылок в ответе (Paste the chosen link, Open the
-chosen link, Next link, Previous link), раньше они были только в Hotkeys. В
-Integrations остались GitHub и Coding tools (доступ Claude Code и Codex к MCP
-Whytap). Из раскрытой строки Hover можно открыть настройки инструмента.
+Из Calendar можно перейти к выбору календарей в Integrations. Пока не виден
+ни один календарь, статус Calendar остаётся Not set up.
+History своих настроек не имеет. Экран Agent показывает и хоткеи ссылок в
+ответе (Paste the chosen link, Open the chosen link, Next link, Previous link),
+раньше они были только в Hotkeys. Из раскрытой строки Hover можно открыть настройки инструмента.
 Vocab, Filler и языки ведут на Drop, Record и Notes — на Meeting Notes.
 
 **Settings → Features → Hover** показывает тот же порядок команд, что и

@@ -824,7 +824,7 @@ Agent flow (native Whytap runtime):
   screenshots are not written into this new history. The system prompt is one
   app-owned source, supplied once per request; this is not an empty context on
   every question. Old project catalogs/indexes/workspaces remain unused on disk.
-  Settings -> Features -> Agent -> Connectors (AgentSourcesSection) lists
+  Settings → Integrations → Connectors (AgentSourcesSection) lists
   connection status, access per connector and pending setup requests.
   The external plugin accepts
   whytap_connector_propose, also available via `whytap app propose-connector -`.
@@ -2552,9 +2552,9 @@ reread every key on the main thread mid-animation, and `show` always
 recomputes it once before the first frame (keys can change with no
 notification, e.g. a credential-only Settings Sync round)
 (.project-docs/decisions/2026-11-27-settings-models-recompute-while-hidden.md).
-The sidebar lists Overview, Shortcuts, General, Models & keys and Permissions.
-Meeting notes opens saved notes. General opens Backup & sync and Connected
-apps. Help is in the footer. Each keeps its identifier and link, its
+The sidebar lists Overview, Shortcuts, General, Integrations, Models & keys
+and Permissions. Meeting notes opens saved notes. General opens Backup & sync.
+Help is in the footer. Each keeps its identifier and link, its
 sidebarHome row stays selected, and SettingsBackBar above it leads back
 (SettingsWindowSelection.backLink). SettingsBackButton shows the destination
 in SettingsBackBar, FeatureScreenHeader, meeting History and NotesTopBar.
@@ -2564,6 +2564,16 @@ Like agentMode, the notifications id stays only
 for links and What's new, and opens the Notify screen
 (SettingsWindowTab.featureScreen). WHY:
 .project-docs/decisions/2026-11-26-notifications-in-notify.md
+
+SettingsIntegrationsView hosts the existing connection editors. The sidebar
+and whytap://settings/integrations open Connectors when AgentSourcesGate
+allows it. SettingsPage.integration routes search and feature links to a
+specific IntegrationSection. Ask Whytap opens Connectors, Case opens Plugins,
+Calendar opens Calendars, To Do opens task services and Backup & sync opens
+GitHub Backup. Changing sections preserves the original Back destination.
+Plugins links back to the Case feature page. Case project permissions
+remain in the vault. WHY:
+.project-docs/decisions/2026-12-30-settings-integrations.md
 
 DropFeatureView edits the real shortcut, recording behavior, processing
 mode, languages, audio and optional voice edits. OnboardingTryField accepts
@@ -2588,9 +2598,9 @@ out of the initial reading order. The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):
 the switch (FeatureSwitchModel) writes the same flag as Other and the island
 through FeaturesEnvironment.setAgent/setMeetings/setGoogle. Turning on
-the Agent requires a configured Agent model. The Agent screen includes Connectors,
-Allow file edits and commands and things to ask. Its shortcuts include the four keys of the
-links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
+the Agent requires a configured Agent model. Ask Whytap links to Connectors
+and includes Allow file edits and commands and things to ask. Its shortcuts
+include the four keys of the links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
 and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode opens
 the Agent screen (SettingsWindowTab.agentMode resolves to Overview).
@@ -2781,9 +2791,9 @@ brightness) and Calendar (calendar, tool calendar) were island tiles only and
 are features with screens too: their Open shortcut and a "Use it" row that
 opens the island panel. Display's settings are DisplayBrightnessSettings
 (Hold brightness, Extra, Brightness keys) and it lists Keyboard control as optional,
-for Brightness keys. Calendar's screen holds SettingsCalendarIntegrationsView
-(moved out of Integrations, which keeps GitHub and Coding tools) and is Ready
-once it shows a calendar (FeatureSetupSnapshot.calendarConnected: macAccess is
+for Brightness keys. Calendar links to SettingsCalendarIntegrationsView
+under Integrations → Calendars and is Ready once it shows a calendar
+(FeatureSetupSnapshot.calendarConnected: macAccess is
 ready, the same check as the Calendars card, or an account an earlier build
 connected; never while CalendarAvailability is closed), otherwise quietly Not
 set up. Saved access not checked yet, taken back or with no calendars is not
@@ -3158,7 +3168,7 @@ WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The
 switch stays: false closes Calendar again as "Soon" (tile, search row
-and the Calendars card on Settings -> Features -> Calendar show a Soon badge and are inert; HoverSlotRouter
+and the Calendars card in Settings → Integrations → Calendars show a Soon badge and are inert; HoverSlotRouter
 returns .comingSoon; CalendarConnections refuses connect/enable/refresh so macOS
 is never asked; saved shortcuts register no key; stored connections are kept).
 New surfaces, onboarding included, check CalendarAvailability.isOpen /
@@ -3181,8 +3191,7 @@ toward the hidden-calendar limit; inactive direct-connection entries make room. 
 saved or refused Apple connection when Calendar or Settings opens and when the
 app becomes active, so neither shows a stale answer.
 Since 2026-11-23 Calendar on this Mac is the only way to connect: Hover's
-Calendars page and Settings -> Features -> Calendar -> Calendars (Integrations
-until 2026-11-26) show
+Calendars page and Settings → Integrations → Calendars show
 CalendarConnections.macAccess (notAsked / refused / loading / noCalendars /
 ready), one Allow access button, the Mac's calendars grouped by EventKit source
 (macCalendarGroups) with a tick each (hiddenFeeds, apple: feeds only; Whytap's
@@ -3222,7 +3231,7 @@ The day switcher stays in Hover. After connection, a calendar icon replaces
 Connect in the header. Its tooltip and VoiceOver label read “Choose calendars”.
 The Calendars page shows the access state, the Mac's calendars with ticks, and
 connection errors and Retry. Allow access starts the macOS permission prompt
-directly, using the same CalendarConnectionFlow as Settings → Features → Calendar. No
+directly, using the same CalendarConnectionFlow as Settings → Integrations → Calendars. No
 intermediate form, account-name field, Advanced app setup or Whytap account is
 shown.
 Unavailability/errors stay inline; progress and Cancel remain on the Connect list. CalendarConnectionFlow keeps permission work alive
@@ -3270,7 +3279,7 @@ history refuses it (a longer thread is another task). The list omits these detai
 TodoAgentContext.shared rejects attachments and leaves the Agent
 composer closed. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
-Checking services in To Do (Settings → Features → To Do → Connectors,
+Checking services in To Do (Settings → Integrations → To Do,
 TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
 the interval (5/15/30/60 minutes), the Claude Code model and the chosen
 integrations with a plain-words rule each (UserDefaults `todo.connectors.*`).
@@ -3438,7 +3447,7 @@ denies after a relaunch; if the seal cannot be written it is removed. Settings s
 while an answer is unsaved, and a different one when a No reached neither
 place, until that No is saved or reversed. A tool that acts on the screen
 (whytap_meeting_open) rechecks consent through HarnessConsent.stillAllowed
-with no suspension before the action. Settings -> Integrations -> Coding tools always
+with no suspension before the action. Settings → Integrations → Plugins → Coding tools always
 lists Claude Code and Codex (CodingToolsAccess, presence read through
 CaseClientSetup.presence: installed, and CaseClientConnector.whytapEntry
 compares the `whytap` entry with what Connect writes for this app's helper:
@@ -4023,8 +4032,9 @@ bundle id, keychain service and feed), see `Sources/Sidekey/BuildConfig.swift`.
 
 ## User artifact backup
 
-Settings → Integrations connects GitHub using an existing CLI login or an access
-token. Settings → Backup shows its synchronization status, a GitHub Releases link and Back up /
+Settings → Integrations → GitHub Backup connects GitHub using an existing CLI
+login or an access token. Settings → General → Backup & sync shows its
+synchronization status, a GitHub Releases link and Back up /
 Restore backup. Back up always includes all supported user data and stored keys,
 except meeting audio and the History database (see below), uploads and verifies ciphertext, then displays the recovery code without a
 paste-back step. Restore takes only that code and stages every included section
@@ -4105,7 +4115,7 @@ data remain included. Names alone never exclude a directory and links are not
 followed. WHY:
 `.project-docs/decisions/2026-10-21-backup-tagged-caches.md`.
 
-Settings sync (Settings -> Backup -> Sync settings between Macs, off by
+Settings sync (Settings → General → Backup & sync → Sync settings between Macs, off by
 default) keeps preferences and provider keys the same on Macs sharing one
 recovery code. SettingsSyncService keeps one document sealed with the backup
 key (AES-GCM, readable key ID) at whytap-sync/settings.v1.json

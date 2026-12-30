@@ -563,10 +563,12 @@ final class EdgeFanTests: XCTestCase {
                     let status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
                                                voice: mode, indicatorOnly: true)
                     let surface = EdgePresentation(fan: nil, showsIsland: true, wide: false,
-                                                   leading: false, indicator: status)
+                                                   leading: anchor.opensRight, indicator: status)
                     let layout = EdgeCommandLayout(anchor: anchor, in: area, compact: anchor.compactFrame(in: area),
                         presentation: surface, bandHeight: 198, wingWidth: 0, answerSize: .zero)
-                    XCTAssertEqual(layout.row, IslandCasePin.closeFrame(in: layout.compact))
+                    XCTAssertEqual(layout.row.width, IslandFrameLayout.rightSideWidth)
+                    XCTAssertEqual(anchor.opensRight ? layout.row.minX : layout.row.maxX,
+                                   anchor.opensRight ? layout.drawer.minX : layout.drawer.maxX)
                     XCTAssertTrue(area.contains(layout.drawer))
                     XCTAssertTrue(area.contains(layout.row))
                     XCTAssertFalse(clearance.intersects(layout.row))

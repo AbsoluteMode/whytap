@@ -1059,8 +1059,9 @@ final class IslandPanel: NSPanel {
             return true
         }
         let compact = convertFromScreen(currentLayout().compactFrame)
-        let inside = edgePresentation?.showsRow != false
-            && IslandCasePin.closeFrame(in: compact).contains(event.locationInWindow)
+        let inside = edgePresentation.map {
+            $0.showsRow && $0.row(in: compact).contains(event.locationInWindow)
+        } ?? false
         switch event.type {
         case .leftMouseDown where inside:
             caseClosePress = casePinID

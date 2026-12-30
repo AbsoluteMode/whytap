@@ -675,8 +675,12 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
     }
 
     func testEdgePinKeepsOneCloseTargetWhileOnlyTheBoundaryShowsVoice() async throws {
+        try await checkPinnedClose(at: EdgeAnchor(side: .left, fraction: 0.84))
+        try await checkPinnedClose(at: EdgeAnchor(side: .right, fraction: 0.5))
+    }
+
+    private func checkPinnedClose(at anchor: EdgeAnchor) async throws {
         let state = AppState()
-        let anchor = EdgeAnchor(side: .right, fraction: 0.5)
         let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 1), width: hostWidth, height: 360,
                                              island: state, edge: anchor)
         defer { fixture.close() }
@@ -684,23 +688,23 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             return XCTFail("No isolated window")
         }
         let compact = CGRect(x: IslandHoverPanelHitZone.leftHostReservation(compactWidth: 310), y: 0, width: 310, height: 38)
-        let close = IslandCasePin.closeFrame(in: compact)
+        let (close, unused) = compact.divided(atDistance: IslandFrameLayout.rightSideWidth,
+                                             from: anchor.opensRight ? .minXEdge : .maxXEdge)
         // Open a fresh pin for each side of the same button.
         for x in [close.midX - 10, close.midX + 16] {
             XCTAssertTrue(state.acceptCaseDraft(.init(projectID: serversID, name: "TEST_KEY", description: nil)))
             fixture.settle(0.50)
             let pin = try XCTUnwrap(state.casePin?.id)
-            // The former left orb slot must stay dark both at rest and during dictation.
-            let formerOrb = Int(close.minX - IslandFrameLayout.leftSideWidth / 2)
-            for offset in [-8, 8] {
-                XCTAssertLessThan(try fixture.background(x: formerOrb + offset, y: Int(close.midY)), 0.25)
-            }
+            XCTAssertEqual(fixture.band.presentation?.row(in: compact), close)
+            XCTAssertGreaterThan(try fixture.brightestInk(in: close), 0.5)
+            XCTAssertLessThan(try fixture.brightestInk(in: unused), 0.25)
+            try fixture.saveImage("case-pin-\(anchor.side.rawValue)",
+                                  crop: CGRect(x: compact.minX, y: 0, width: compact.width, height: 360))
             try fixture.hover(true, x: x, y: close.midY, regions: 1)
             state.phase = .recording
             fixture.settle(0.25)
-            for offset in [-8, 8] {
-                XCTAssertLessThan(try fixture.background(x: formerOrb + offset, y: Int(close.midY)), 0.25)
-            }
+            XCTAssertEqual(fixture.band.presentation?.row(in: compact), close)
+            XCTAssertLessThan(try fixture.brightestInk(in: unused), 0.25)
             XCTAssertEqual(state.casePin?.id, pin)
             state.phase = .idle
             fixture.settle(0.25)
@@ -1485,6 +1489,7 @@ private final class PanelFixture {
     final class Band {
         var height: CGFloat = 0
         var expanded = false
+        var presentation: EdgePresentation?
     }
     let band = Band()
     let service: CaseVaultService
@@ -1525,7 +1530,7 @@ private final class PanelFixture {
             // widths. Full-size hosts include both transparent margins.
             let fullHost = width >= IslandHoverPanelHitZone.hostWidth(compactWidth: 310)
             content = AnyView(IslandView(compactHeight: fullHost ? 38 : 32, compactWidth: fullHost ? 310 : width,
-                                         edge: edge, appState: island,
+                                         edge: edge, onEdgeChange: { [band] in band.presentation = $0 }, appState: island,
                                          onHoverChange: { [band] in band.expanded = $0 },
                                          onKeyboardFocusRequest: { if $0 && island.casePin != nil { XCTFail("No focus grab on a pin") } },
                                          hoverHitBridge: bridge,

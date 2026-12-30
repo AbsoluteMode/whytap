@@ -600,7 +600,7 @@ struct IslandView: View {
                                          dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
             showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && !onEdge),
             wide: false,
-            leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
+            leading: edge.opensRight && (isCasePinned || !agentSurfaceActive),
             indicator: indicator, update: update,
             markOnly: !isHoverExpanded && (agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil)),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
@@ -1014,6 +1014,7 @@ struct IslandView: View {
     private var islandStackContent: some View {
         let presentation = edgePresentation
         let rowWidth = presentation.rowWidth(in: compactWidth)
+        let rowAlignment: Alignment = presentation.leading ? .leading : .trailing
         return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 IslandCompactRow(
@@ -1060,14 +1061,14 @@ struct IslandView: View {
                     }
                     pillHovering = next
                 }
-                .frame(width: compactWidth, alignment: presentation.leading ? .leading : .trailing)
+                .frame(width: compactWidth, alignment: rowAlignment)
                 .overlay(alignment: .leading) {
                     // Keep the agent surface over the same hit zones as the compact row.
                     ZStack(alignment: .topLeading) {
                         if let pin = appState.casePin {
                             IslandCaseCloseButton(height: compactHeight, close: { appState.closeCasePin(pin.id) },
                                                   pressed: appState.caseClosePressed)
-                                .offset(x: compactWidth - IslandFrameLayout.rightSideWidth)
+                                .frame(width: compactWidth, alignment: rowAlignment)
                                 .transition(.identity)
                         } else if visibleWing != .hidden && presentation.showsRow {
                             IslandAgentWingView(

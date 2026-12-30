@@ -859,10 +859,16 @@ feature expenses without a permanent model-level grid or scattered period contro
 
 - One existing bgCard surface, 14 pt corners, shared underlined tabs and quiet
   separators. No extra metric cards, chart, entrance or number animation.
-- Period choices are Today, Last 7 days, This month and inclusive Custom dates.
-  Each entry into Costs starts at This month. Local-calendar date labels stay
-  beside the table header. Invalid dates, loading,
-  empty history and a recoverable storage error have explicit states.
+- Period choices are Today, Yesterday, Last 7 days, This month, Last month and
+  inclusive Custom dates. Each visit starts at This month with all providers.
+  When several providers appear, a second menu filters the table locally.
+  It stays available across periods while a filter is active. A period with
+  calls only from other providers offers Show all providers. On narrow panes
+  the menus stack. The date label shows a single date for a one-day period.
+  Total shows the number of tracked calls. Feature rows show call and
+  model counts. Each model lists its own call count.
+  Invalid dates, loading, empty history and a recoverable storage error
+  have explicit states.
 - System typography: 15 pt heading, 13 pt feature/value rows, 11.5 pt secondary
   labels. Aligned numeric columns use monospaced digits; colors reuse adaptive
   MacSettingsTheme tokens. Estimates and incomplete totals use visible secondary
@@ -902,9 +908,9 @@ feature expenses without a permanent model-level grid or scattered period contro
   with dollars or inferred from a plan.
 
 Update 2026-10-21: one feature table remains the cost surface. Soniox exact
-request prices replace estimates when available; API delay/failure retains ≈
-values. ElevenLabs uses recorded minutes and cached model credit/minute rates;
-the separate workspace usage block is removed to follow the user's chosen
+request prices replace estimates when available. API delays and failures
+retain estimates. ElevenLabs uses recorded minutes and cached model credit/minute rates.
+The separate workspace usage block is removed to follow the user's chosen
 calculation policy. Rates are learned from credit/minute statistics, retained
 across outages and never converted from USD. A new model without a rate stays
 unavailable. Price checking leaves history visible, shows a small header spinner
@@ -1142,8 +1148,8 @@ and its current value, then changes that value without losing context.
 - Use iOS inset groups within the existing macOS sidebar window. Groups describe
   related settings. In Keys & models, independently configured functions have
   separate contours and a 10 pt gap, so their setup states do not run together.
-- Keep the current tabs and navigation. Sidebar rows use text alone, following
-  the user's 2026-10-20 request to remove the colored icon tiles.
+- Keep the current tabs and navigation. Each sidebar row pairs its label
+  with a monochrome icon. The selected row uses a blue tint.
 - Use 14 pt group corners, 14 pt row insets and 12 pt vertical row padding.
   Shared dividers are one point, inset on both sides, with 2 pt breathing room
   above/below. Long descriptions wrap instead of shrinking the control.
@@ -1348,6 +1354,12 @@ GitHub, Help and Quit in that order below the list. Help opens [the Help Center]
 in the browser without changing the selected settings page. Keep Overview visible at 960 × 560 pt.
 Use the same title in search results, the destination and the Back button.
 Preserve existing links and the previous page when following a setup link.
+
+The sixteen Overview actions have distinct 22 pt icons. A neutral outline
+and one color accent identify each action across Overview, search, Shortcuts
+and the 26 pt feature header icon. Ask Whytap uses a ring with three blue
+bars. Use 18 pt icons in the sidebar and 14 pt icons for the footer links.
+The highlight sits behind the icon and label to preserve contrast.
 
 Highlight the full target on hover, with a stronger pressed state and a
 distinct keyboard focus ring. Disabled controls stay dim and ignore hover.

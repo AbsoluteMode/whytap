@@ -68,7 +68,8 @@ struct SettingsSearchResults: View {
         ForEach(results, id: \.self) { item in
             Button { open(item) } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: item.symbol).frame(width: 17).accessibilityHidden(true)
+                    SettingsIconView(icon: item.settingsIcon, size: SettingsSidebarStyle.iconSize,
+                                     fallback: item.symbol)
                     Text(item.title).fixedSize(horizontal: false, vertical: true)
                     if item == .help {
                         Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)

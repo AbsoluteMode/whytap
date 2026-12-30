@@ -45,7 +45,7 @@ final class ToolHotkeyRenderTests: XCTestCase {
     private func row(_ tool: HoverTool, shortcut: HotkeyShortcut?, conflict: Bool = false,
                      recording: Bool = false, unavailable: Bool = false) -> some View {
         let info = HoverToolRegistry.info(for: tool)
-        return HotkeySettingRow(iconName: info.sfSymbol,
+        return HotkeySettingRow(icon: .tool(tool),
             title: tool == .meetingRecord ? "Record (additional shortcut)" : info.title,
             detail: info.description, gesture: .tap, allowsGestureSwitch: false,
             shortcutContents: shortcut?.contents ?? [], isRecording: recording,

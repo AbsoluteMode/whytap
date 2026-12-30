@@ -38,6 +38,19 @@ final class SonioxUsagePricesTests: XCTestCase {
         XCTAssertEqual(SonioxUsagePrices.match([event("request-a", job: true)], entries: entries).count, 1)
     }
 
+    func test_legacy_job_without_a_client_reference_matches_only_its_uuid_and_model() throws {
+        for missing: Any? in [nil, NSNull()] {
+            var legacy = row("job", amount: "0")
+            legacy["client_reference_id"] = missing
+            let entries = try SonioxUsagePrices.parse(page([legacy])).entries
+            let matches = SonioxUsagePrices.match([event("job", job: true), event("job"),
+                event("job", model: "other", job: true)], entries: entries)
+            XCTAssertEqual(matches.map(\.id), ["soniox-job:job"])
+            XCTAssertEqual(matches.first?.amount, 0)
+            XCTAssertEqual(matches.first?.basis, .reported)
+        }
+    }
+
     func test_ambiguous_and_invalid_prices_leave_estimates_while_reported_zero_is_valid() throws {
         for amount: Any in [true, -1, "NaN", "Infinity", "-0.01", NSNull()] {
             XCTAssertTrue(try SonioxUsagePrices.parse(page([row(amount: amount)])).entries.isEmpty)

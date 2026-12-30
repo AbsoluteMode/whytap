@@ -75,9 +75,10 @@ struct AIUsageEvent: Equatable, Sendable {
             rate = perMinute * 60
         } else { rate = nil }
         let duration = seconds.isFinite ? max(0, seconds) : 0
+        // A missing audio measurement cannot establish that the call was free.
+        let amount = duration > 0 ? rate.map { duration / 3600 * $0 } : nil
         return Self(id: id, createdAt: date, context: context, currency: context.currency,
-                    amount: rate.map { duration / 3600 * $0 },
-                    basis: rate == nil ? .unavailable : .estimated, audioSeconds: duration)
+                    amount: amount, basis: amount == nil ? .unavailable : .estimated, audioSeconds: duration)
     }
 }
 

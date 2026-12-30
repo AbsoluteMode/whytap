@@ -55,10 +55,20 @@ final class AIUsageTests: XCTestCase {
         XCTAssertEqual(AIUsagePrice(events: rows[0].events).text, "$0.75\n\(120.formatted()) credits")
         let voiceOnly = AIUsageCostRow.grouped([event(0.25, feature: .agentVoice, account: .soniox, model: "stt-rt-v5")])
         XCTAssertEqual(voiceOnly.map(\.title), ["Agent"])
-        // Every feature the journal can name lands in exactly one row.
-        for feature in AIFeature.activeCases {
-            XCTAssertEqual(AIUsageCostRow.grouped([event(0.01, feature: feature)]).count, 1, "\(feature)")
-        }
+    }
+
+    func test_every_journal_event_contributes_to_exactly_one_feature_including_retired_routes() {
+        let events = AIFeature.allCases.map { event(0.01, feature: $0) }
+        let rows = AIUsageCostRow.grouped(events)
+        XCTAssertEqual(rows.flatMap(\.events).map(\.id).sorted(), events.map(\.id).sorted())
+        let historic = AIUsageCostRow.grouped([
+            event(0.02, feature: .dropSmartDecision),
+            event(nil, feature: .retiredMeetingText),
+            event(12, feature: .retiredMeetingAudio, account: .elevenLabs)
+        ])
+        XCTAssertEqual(historic.map(\.title), ["Drop Smart", "Meetings"])
+        XCTAssertEqual(historic.map { AIUsagePrice(events: $0.events).text },
+                       ["$0.02", "USD unavailable. 1 unpriced call\n12 credits"])
     }
 
     func test_partial_unknown_cost_and_small_nonzero_cost_are_not_free() {
@@ -113,8 +123,146 @@ final class AIUsageTests: XCTestCase {
     @MainActor func test_each_costs_visit_defaults_to_this_month() {
         let model = AIUsageCostsViewModel(store: AIUsageStore(url: storeURL()))
         XCTAssertEqual(model.period, .month)
-        model.period = .custom; model.beginVisit()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        model.period = .custom
+        model.provider = .current(.elevenLabs)
+        model.beginVisit(now: now)
         XCTAssertEqual(model.period, .month)
+        XCTAssertNil(model.provider)
+        XCTAssertEqual(model.start, Calendar.current.dateInterval(of: .month, for: now)?.start)
+        XCTAssertEqual(model.end, now)
+    }
+
+    @MainActor func test_provider_filter_changes_the_total_features_and_models_without_another_lookup() async throws {
+        let store = AIUsageStore(url: storeURL())
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = event(0.25, model: "shared", at: now)
+        let second = event(nil, model: "shared", at: now)
+        let credits = event(36, feature: .dropSmart, account: .elevenLabs, model: "shared", at: now)
+        let previous = event(1, feature: .translation, at: now.addingTimeInterval(-30))
+        for call in [first, second, credits, previous] { try await store.insert(call) }
+        var lookups = 0
+        let model = AIUsageCostsViewModel(store: store) { events in
+            lookups += 1
+            return .init(events: events, elevenLabsRateUnavailable: true)
+        }
+        await model.load(DateInterval(start: now, duration: 1))
+        XCTAssertEqual(model.providers, [.current(.elevenLabs), .current(.openRouter)])
+        XCTAssertEqual(model.rows.map(\.summary), ["3 calls · 2 models"])
+        model.provider = .current(.openRouter)
+        XCTAssertEqual(model.rows.map(\.summary), ["2 calls · 1 model"])
+        XCTAssertEqual(model.rows.first?.models.first?.provider, "OpenRouter")
+        XCTAssertEqual(AIUsagePrice(events: model.pricedEvents).text, "$0.25. 1 unpriced call")
+        XCTAssertNil(model.pricingMessage)
+        model.provider = .current(.elevenLabs)
+        XCTAssertEqual(model.rows.map(\.summary), ["1 call · 1 model"])
+        XCTAssertEqual(model.pricedEvents, [credits])
+        XCTAssertNotNil(model.pricingMessage)
+        XCTAssertEqual(lookups, 1)
+        await model.load(DateInterval(start: previous.createdAt, duration: 1))
+        XCTAssertTrue(model.rows.isEmpty)
+        XCTAssertTrue(model.pricedEvents.isEmpty)
+        XCTAssertEqual(model.provider, .current(.elevenLabs), "Keep the chosen filter when comparing periods")
+        model.provider = nil
+        XCTAssertEqual(model.rows.map(\.title), ["Translation"])
+        XCTAssertEqual(model.pricedEvents, [previous])
+        XCTAssertEqual(lookups, 2)
+    }
+
+    @MainActor func test_provider_filter_keeps_historical_google_and_separates_tiers_of_one_model() async throws {
+        let store = AIUsageStore(url: storeURL())
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let google = try XCTUnwrap(AIUsageContext(feature: .translation, storedAccountID: "google",
+                                                 model: "gemini-4-live-translate"))
+        let legacy = AIUsageEvent(createdAt: now, context: google, currency: .usd,
+                                  amount: 0.03, basis: .estimated, audioSeconds: 60)
+        try await store.insert(legacy)
+        for tier in [LLMServiceTier.standard, .priority] {
+            var call = event(0.02, feature: .dropEdit, model: "fixture", at: now)
+            call.id = tier.eventPrefix + UUID().uuidString
+            try await store.insert(call)
+        }
+
+        let model = AIUsageCostsViewModel(store: store) { .init(events: $0) }
+        await model.load(DateInterval(start: now, duration: 1))
+        XCTAssertEqual(model.providers.map(\.displayName), ["Google", "OpenRouter"])
+        model.provider = model.providers.first
+        XCTAssertEqual(model.pricedEvents, [legacy])
+        XCTAssertEqual(model.rows.first?.models.first?.provider, "Google")
+        model.provider = .current(.openRouter)
+        XCTAssertEqual(model.rows.map(\.title), ["Edit"])
+        XCTAssertEqual(model.rows.map(\.summary), ["2 calls · 1 model"])
+        XCTAssertEqual(model.rows.first?.models.map(\.provider), ["OpenRouter · Priority", "OpenRouter · Standard"])
+        XCTAssertEqual(AIUsagePrice(events: model.pricedEvents).text, "$0.04")
+    }
+
+    @MainActor func test_invalid_dates_clear_a_previous_price_warning() async throws {
+        let store = AIUsageStore(url: storeURL())
+        let call = event(0.25)
+        try await store.insert(call)
+        let model = AIUsageCostsViewModel(store: store) { .init(events: $0, sonioxUnavailable: true) }
+        await model.load(DateInterval(start: call.createdAt.addingTimeInterval(-1), duration: 2))
+        XCTAssertNotNil(model.pricingMessage)
+        await model.load(nil)
+        XCTAssertTrue(model.rows.isEmpty)
+        XCTAssertNil(model.loadedInterval)
+        XCTAssertNil(model.pricingMessage)
+        XCTAssertFalse(model.failed || model.loading || model.pricingLoading)
+    }
+
+    @MainActor func test_delayed_prices_cannot_replace_a_newer_period() async throws {
+        let store = AIUsageStore(url: storeURL())
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let earlier = event(0.5, at: now.addingTimeInterval(-60))
+        let current = event(1, feature: .translation, at: now)
+        try await store.insert(earlier)
+        try await store.insert(current)
+        let started = expectation(description: "Checking the earlier period")
+        let gate = AsyncStream<Void>.makeStream()
+        let model = AIUsageCostsViewModel(store: store) { events in
+            if events.first?.id == earlier.id {
+                started.fulfill()
+                for await _ in gate.stream { break }
+                return .init(events: events, sonioxUnavailable: true)
+            }
+            return .init(events: events)
+        }
+        let pending = Task { await model.load(DateInterval(start: earlier.createdAt, duration: 60)) }
+        await fulfillment(of: [started], timeout: 3)
+        XCTAssertEqual(model.pricedEvents, [earlier])
+        XCTAssertTrue(model.pricingLoading)
+        let latest = DateInterval(start: now, duration: 60)
+        await model.load(latest)
+        gate.continuation.finish()
+        await pending.value
+        XCTAssertEqual(model.loadedInterval, latest)
+        XCTAssertEqual(model.pricedEvents, [current])
+        XCTAssertEqual(model.rows.map(\.title), ["Translation"])
+        XCTAssertNil(model.pricingMessage)
+        XCTAssertFalse(model.loading || model.pricingLoading)
+    }
+
+    @MainActor func test_price_save_failure_keeps_readable_history_visible_and_refresh_recovers() async throws {
+        let store = AIUsageStore(url: storeURL())
+        let call = event(nil, at: Date(timeIntervalSince1970: 1_800_000_000))
+        try await store.insert(call)
+        let interval = DateInterval(start: call.createdAt, duration: 60)
+        var amount = -1.0
+        let model = AIUsageCostsViewModel(store: store) { events in
+            .init(events: events.map {
+                AIUsageEvent(id: $0.id, createdAt: $0.createdAt, context: $0.context,
+                             currency: $0.currency, amount: amount, basis: .reported)
+            })
+        }
+        await model.load(interval)
+        XCTAssertFalse(model.failed)
+        XCTAssertNotNil(model.pricingMessage)
+        XCTAssertEqual(model.rows.first?.events, [call])
+        amount = 0.67
+        await model.load(interval)
+        XCTAssertNil(model.pricingMessage)
+        XCTAssertEqual(model.pricedEvents.first?.amount, amount)
+        XCTAssertEqual(model.rows.first?.events.count, 1)
     }
 
     func test_invalid_amounts_and_currency_are_rejected() async throws {
@@ -138,6 +286,38 @@ final class AIUsageTests: XCTestCase {
         XCTAssertNil(AIUsagePeriod.custom.interval(now: now, start: now, end: today.start.addingTimeInterval(-86400), calendar: calendar))
     }
 
+    func test_period_boundaries_when_the_clock_jumps_at_local_midnight() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Santiago"))
+        let iso = ISO8601DateFormatter()
+        let now = try XCTUnwrap(iso.date(from: "2026-09-06T12:00:00Z"))
+        let nextDay = try XCTUnwrap(iso.date(from: "2026-09-07T03:00:00Z"))
+        for period in [AIUsagePeriod.today, .week, .month, .custom] {
+            let interval = try XCTUnwrap(period.interval(now: now, start: now, end: now, calendar: calendar))
+            XCTAssertEqual(interval.end, nextDay, period.title)
+            if period == .week {
+                XCTAssertEqual(interval.start, iso.date(from: "2026-08-31T04:00:00Z"))
+            }
+        }
+    }
+
+    func test_previous_day_and_month_handle_leap_years_and_year_boundaries() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let iso = ISO8601DateFormatter()
+        let now = try XCTUnwrap(iso.date(from: "2024-02-29T16:00:00Z"))  // March 1 in Tokyo
+        let yesterday = try XCTUnwrap(AIUsagePeriod.yesterday.interval(now: now, start: now, end: now, calendar: calendar))
+        let february = try XCTUnwrap(AIUsagePeriod.lastMonth.interval(now: now, start: now, end: now, calendar: calendar))
+        XCTAssertEqual(yesterday.start, iso.date(from: "2024-02-28T15:00:00Z"))
+        XCTAssertEqual(yesterday.end, iso.date(from: "2024-02-29T15:00:00Z"))
+        XCTAssertEqual(february.start, iso.date(from: "2024-01-31T15:00:00Z"))
+        XCTAssertEqual(february.end, yesterday.end)
+        let january = try XCTUnwrap(iso.date(from: "2026-01-31T00:00:00Z"))
+        let december = try XCTUnwrap(AIUsagePeriod.lastMonth.interval(now: january, start: now, end: now, calendar: calendar))
+        XCTAssertEqual(december.start, iso.date(from: "2025-11-30T15:00:00Z"))
+        XCTAssertEqual(december.end, iso.date(from: "2025-12-31T15:00:00Z"))
+    }
+
     func test_audio_estimates_use_actual_transmitted_model_and_never_guess_elevenlabs_credits() {
         let context = AIUsageContext(feature: .dropFast, account: .soniox, model: "stt-rt-v5")
         let estimate = AIUsageEvent.speech(context, seconds: 3600)
@@ -148,6 +328,26 @@ final class AIUsageTests: XCTestCase {
         XCTAssertEqual(credits.currency, .elevenLabsCredits)
         XCTAssertEqual(credits.basis, .unavailable)
         XCTAssertNil(AIUsageEvent.speech(.init(feature: .dropFast, account: .soniox, model: "new-unpriced-model"), seconds: 60).amount)
+    }
+
+    func test_missing_duration_is_unpriced_even_with_an_hourly_rate() {
+        let context = AIUsageContext(feature: .dropFast, account: .soniox, model: "stt-rt-v6")
+        for duration in [0, -1, Double.nan, .infinity] {
+            let event = AIUsageEvent.speech(context, seconds: duration)
+            XCTAssertEqual(event.audioSeconds, 0)
+            XCTAssertNil(event.amount)
+            XCTAssertEqual(event.basis, .unavailable)
+        }
+    }
+
+    func test_legacy_speech_estimates_without_duration_do_not_hide_reported_zeros() {
+        for account in [ProviderAccount.soniox, .openAI] {
+            let context = AIUsageContext(feature: .dropFast, account: account, model: "speech")
+            let legacy = AIUsageEvent(context: context, currency: .usd, amount: 0, basis: .estimated)
+            let reported = AIUsageEvent(context: context, currency: .usd, amount: 0, basis: .reported)
+            XCTAssertEqual(AIUsagePrice(events: [legacy]).text, "USD unavailable. 1 unpriced call")
+            XCTAssertEqual(AIUsagePrice(events: [legacy, reported]).text, "$0.00. 1 unpriced call")
+        }
     }
 
     func test_wav_duration_uses_audio_chunk_and_rejects_invalid_headers() {

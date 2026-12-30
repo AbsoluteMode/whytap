@@ -16,7 +16,7 @@ actor SonioxUsagePrices {
 
     struct Entry: Equatable {
         let id: String
-        let reference: String
+        let reference: String?
         let model: String
         let amount: Double
     }
@@ -80,12 +80,16 @@ actor SonioxUsagePrices {
               let rows = object["usage_logs"] as? [[String: Any]] else { throw SonioxUsagePriceError.invalidResponse }
         var entries: [Entry] = []
         for row in rows {
+            // Older jobs are identified by UUID and may have no client reference.
+            let reference = row["client_reference_id"]
+            if let reference, !(reference is NSNull) {
+                guard let value = reference as? String, value.count <= 256 else { continue }
+            }
             guard row["request_scope"] as? String == "api",
                   let id = row["uuid"] as? String, !id.isEmpty, id.count <= 256,
-                  let reference = row["client_reference_id"] as? String, reference.count <= 256,
                   let model = row["model"] as? String, !model.isEmpty,
                   let amount = AIUsageNumber.decimal(row["cost_usd"]) else { continue }
-            entries.append(Entry(id: id, reference: reference, model: model, amount: amount))
+            entries.append(Entry(id: id, reference: reference as? String, model: model, amount: amount))
         }
         let cursor: String?
         if let value = object["next_page_cursor"], !(value is NSNull) {

@@ -1895,8 +1895,11 @@ updates terms and dates in both places through one PR and reports changes to
 the maintainer; new offers are proposed, not added. WHY:
 .project-docs/decisions/2026-11-21-free-api-report.md
 
-Model selection uses ModelPicker: a searchable native popover sharing the 30 pt
-MacPopupLabel. Name/size terms match in any order (`qwen 27`, `qwen27`), ignoring
+ModelPicker uses a searchable native popover and the 30 pt MacPopupLabel.
+For individual features, FeatureModelPopover closes without animation and
+waits for AppKit's close notification before returning focus or applying the
+choice. The button can then resize or become disabled without disrupting
+the dismissal. Name/size terms match in any order (`qwen 27`, `qwen27`), ignoring
 case/separators. Search never changes routes; explicit picks retain verification.
 Known catalog dates appear under model IDs: Anthropic Released, OpenAI Created,
 OpenRouter Added to OpenRouter. Unknown/epoch dates stay hidden.

@@ -74,6 +74,7 @@ struct DropEditTarget {
     private(set) var textBlock: (() -> TextBlock?)?
     let scroll = DropEditScroll()
     let recipient: AutoPasteEngine.RememberedTarget
+    var offerDiagnostics: DropEditDiagnostics?
     private(set) var field: Field
     private(set) var text: String
     private(set) var range: NSRange
@@ -603,13 +604,20 @@ struct DropEditTarget {
 }
 
 extension DropEditTarget.Field {
-    static func focusedField(pid: pid_t, requireWindow: Bool = false) -> Self? {
+    static func focusedField(pid: pid_t, requireWindow: Bool = false,
+                             diagnostics: DropEditDiagnostics? = nil) -> Self? {
         guard pid > 0, pid != getpid(), !IsSecureEventInputEnabled(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            diagnostics?.missedCapture(.focus)
+            return nil
+        }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.075)
         guard let object = read(app, kAXFocusedUIElementAttribute),
-              CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
+              CFGetTypeID(object) == AXUIElementGetTypeID() else {
+            diagnostics?.missedCapture(.inaccessible)
+            return nil
+        }
         let element = object as! AXUIElement
         let window = read(app, kAXFocusedWindowAttribute)
         if requireWindow {
@@ -618,7 +626,7 @@ extension DropEditTarget.Field {
                   AXUIElementGetPid(window as! AXUIElement, &owner) == .success, owner == pid
             else { return nil }
         }
-        return editor(element, pid: pid) {
+        return editor(element, pid: pid, diagnostics: diagnostics) {
             guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
             else { return false }
             guard let current = sameFocus(app, kAXFocusedUIElementAttribute, element) else { return nil }
@@ -651,16 +659,26 @@ extension DropEditTarget.Field {
         return CFEqual(current, expected)
     }
 
-    static func editor(_ element: AXUIElement, pid: pid_t, focused: @escaping () -> Bool?) -> Self? {
+    static func editor(_ element: AXUIElement, pid: pid_t, diagnostics: DropEditDiagnostics? = nil,
+                       focused: @escaping () -> Bool?) -> Self? {
         AXUIElementSetMessagingTimeout(element, 0.075)
         var owner: pid_t = 0
         var writable = DarwinBoolean(false)
         guard AXUIElementGetPid(element, &owner) == .success, owner == pid,
-              let role = read(element, kAXRoleAttribute) as? String,
-              [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role),
-              read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
+              let role = read(element, kAXRoleAttribute) as? String else {
+            diagnostics?.missedCapture(.inaccessible)
+            return nil
+        }
+        guard [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role) else {
+            diagnostics?.missedCapture(.notTextRole)
+            return nil
+        }
+        guard read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
               AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &writable) == .success,
-              writable.boolValue else { return nil }
+              writable.boolValue else {
+            diagnostics?.missedCapture(.notEditable)
+            return nil
+        }
         func parameter(_ range: NSRange) -> AXValue? {
             var raw = CFRange(location: range.location, length: range.length)
             return AXValueCreate(.cfRange, &raw)

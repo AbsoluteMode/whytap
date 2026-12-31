@@ -1405,12 +1405,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func editTarget(for text: String, formatting: SmartFormattingProfile,
                             recipient: AutoPasteEngine.RememberedTarget?) -> DropEditTarget? {
-        guard DropEditPreferences.shared.isEnabled, !autoPasteEngine.hasLocalDropTarget,
-              AIRoutingStore.shared.route(for: .dropEdit) != nil, let recipient,
-              let field = DropEditTarget.Field.focusedField(pid: recipient.pid) else { return nil }
+        guard DropEditPreferences.shared.isEnabled else { return nil }
+        let trace = DropEditDiagnostics(turnID: dropTurnTrace?.turnId)
+        guard !autoPasteEngine.hasLocalDropTarget else { trace.missedCapture(.local); return nil }
+        guard AIRoutingStore.shared.route(for: .dropEdit) != nil else { trace.missedCapture(.noRoute); return nil }
+        guard let recipient else { trace.missedCapture(.noRecipient); return nil }
+        guard let field = DropEditTarget.Field.focusedField(pid: recipient.pid, diagnostics: trace) else { return nil }
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
-        return DropEditTarget(recipient: recipient, field: field, text: plain,
-                              continuation: dropEdit.continuation)
+        guard var target = DropEditTarget(recipient: recipient, field: field, text: plain,
+                                          continuation: dropEdit.continuation) else {
+            trace.missedCapture(.range)
+            return nil
+        }
+        target.offerDiagnostics = trace
+        return target
     }
 
     private func offerDropEdit(_ target: DropEditTarget, turnID: String = "unavailable") {

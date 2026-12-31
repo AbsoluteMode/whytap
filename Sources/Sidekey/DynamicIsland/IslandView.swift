@@ -1388,6 +1388,9 @@ struct IslandView: View {
             onHoverChange(isHoverExpanded)
             onHoverPanelBandHeightChange(activeHoverPanelHeight)
         }
+        .onChange(of: agentFlow.editHintState, initial: true) { _, state in
+            if let state { DropEditDiagnostics.edge(state) }
+        }
         .onChange(of: suppressesEditHint, initial: true) { _, suppressed in
             agentFlow.setEditHintSuppressed(suppressed)
         }

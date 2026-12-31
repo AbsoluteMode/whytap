@@ -724,8 +724,9 @@ Agent flow (native Whytap runtime):
   broker scope apply. Local answers use the normal conversation and history.
   Clarification status stays internal. Only the question appears in Edge.
   WHY: .project-docs/decisions/2026-12-26-agent-local-requests.md
-  The answer starts with the result and keeps requested detail, uncertainty
-  and anything that changes the next step. No line quota or automatic table.
+  Agent answers start with the result. One fact can stand alone. Keep
+  requested details, failures and material uncertainty. A confirmed app
+  change appears once when the entire answer only acknowledges it.
   WHY: docs/decisions/2026-12-31-agent-answer-value.md
   Final answers use compact Markdown. Comparisons adapt to the
   available width, and completed answers open with the conclusion at the top.

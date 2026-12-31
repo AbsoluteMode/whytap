@@ -260,8 +260,9 @@ final class NativeAgentTests: XCTestCase {
         let guidance = AgentAnswerMarkdownPrompt.guidance
         XCTAssertTrue(NativeAgentProvider.systemPrompt.contains(guidance))
         let text = guidance.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        for rule in ["Lead with the answer", "Keep requested details, failures and material uncertainty",
-                     "understands, decides or does"] {
+        for rule in ["Lead with the answer in plain words", "Give a single fact on its own",
+                     "Keep requested details, failures and material uncertainty",
+                     "Skip unasked-for background, tangents and recaps"] {
             XCTAssertTrue(text.contains(rule), rule)
         }
 

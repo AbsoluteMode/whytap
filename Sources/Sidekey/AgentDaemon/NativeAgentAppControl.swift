@@ -323,6 +323,26 @@ enum NativeAgentAppControl {
         return change
     }
 
+    /// Compare the whole reply with one saved change. A list summary can be
+    /// several names joined by ", " or a count, neither denotes one term.
+    static func repeatsChange(_ answer: String, change: String) -> Bool {
+        if answer == change || answer == markdownLiteral(change) { return true }
+        let fields = change.split(separator: " ", maxSplits: 2)
+        guard fields.count == 3, fields[0] == "Vocab" || fields[0] == "Filler",
+              fields[1] == "+" || fields[1] == "−",
+              !fields[2].contains(", "), !fields[2].hasSuffix(" terms") else { return false }
+        let list = fields[0], term = fields[2]
+        let sentence = answer.hasSuffix(".") ? String(answer.dropLast()) : answer
+        for name in [String(term), "`\(term)`", "«\(term)»"] {
+            if fields[1] == "+" {
+                if sentence == "Добавил \(name) в \(list)" || sentence == "Added \(name) to \(list)" { return true }
+            } else if sentence == "Удалил \(name) из \(list)" || sentence == "Removed \(name) from \(list)" {
+                return true
+            }
+        }
+        return false
+    }
+
     /// A change line as Markdown that renders exactly as saved: the answer
     /// is Markdown, and `__init__` or `scribe_v3_live` would lose underscores.
     nonisolated static func markdownLiteral(_ line: String) -> String {

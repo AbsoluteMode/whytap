@@ -903,11 +903,11 @@ final class NativeAgentProvider: CLIProvider {
                 // A bare acknowledgement sometimes arrives as ordinary text.
                 // Only a verified operation can end silently. Keep all actual
                 // results (including sources and app change descriptions).
-                let acknowledgement = final.status == .answered && receipt.confirmed
-                    && calls.count <= 1 && final.actions.items.isEmpty && final.insert == nil
-                    && changes.isEmpty && model.searchSources.isEmpty
-                    && ["готово", "готово.", "готово!", "done", "done.", "done!", "✓", "✔", "✅"].contains(final.answer.lowercased())
-                if final.status == .done || acknowledgement {
+                let confirmed = final.status == .answered && receipt.confirmed && calls.count <= 1
+                    && final.actions.items.isEmpty && final.insert == nil && model.searchSources.isEmpty
+                let acknowledgement = confirmed && ["готово", "готово.", "готово!", "done", "done.", "done!", "✓", "✔", "✅"]
+                    .contains(final.answer.lowercased())
+                if final.status == .done || (acknowledgement && changes.isEmpty) {
                     // Direct Anthropic can finish with plain end_turn text and no
                     // tool call. A structured done still requires one final call.
                     guard receipt.confirmed, calls.count == 1 || acknowledgement else {
@@ -943,8 +943,6 @@ final class NativeAgentProvider: CLIProvider {
                     continue
                 }
                 showFinalPlan(verified: false)
-                // App-owned lines are literal text inside the Markdown answer.
-                let text = (changes.map(NativeAgentAppControl.markdownLiteral) + [final.visibleText]).joined(separator: "\n\n")
                 // Built-in search cited pages but the model listed no sources:
                 // show the provider's citations, as Tavily results would be.
                 let cited = NativeAgentWebSearch.fallbackLinks(model.searchSources, existing: final.actions)
@@ -953,6 +951,14 @@ final class NativeAgentProvider: CLIProvider {
                 let actions = describeOnly ? UsefulActionsBlock(items: [])
                     : NativeAgentAnswerArtifacts.collect(from: final.visibleText, existing: answerActions,
                                                          insert: final.insert) ?? answerActions
+                // A verified change remains visible even if the entire reply just confirms it.
+                // Include plain Anthropic replies (no terminal tool call).
+                let duplicate = confirmed && changes.count == 1 && actions.items.isEmpty
+                    && work?.preparedText == nil && work?.hasPreview != true
+                    && (acknowledgement || NativeAgentAppControl.repeatsChange(final.answer, change: changes[0]))
+                var lines = changes.map(NativeAgentAppControl.markdownLiteral)
+                if !duplicate { lines.append(final.visibleText) }
+                let text = lines.joined(separator: "\n\n")
                 // Persist only after a complete successful turn. A disk error must
                 // not hide a valid answer or repeat any actions.
                 // Returned card destinations are part of the answer too: the
@@ -1169,7 +1175,7 @@ final class NativeAgentProvider: CLIProvider {
     Writing
     For a draft, translation or rewrite, put only the finished text in both answer and insert_text.
     Preserve meaning. No labels, quotes, invented promises or unsolicited alternatives.
-    Give requested options as separate lines in answer.
+    Two phrasings for late delivery → answer "Sorry your delivery is late.\\nI apologize for the delay.", insert_text "". Vary wording only.
     """
 
     private static func label(_ tool: String) -> String {

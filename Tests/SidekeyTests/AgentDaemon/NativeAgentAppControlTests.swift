@@ -535,7 +535,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("Готово.")
         ])
         XCTAssertEqual(e.routing.route(for: .dropSmartCleanup)?.model, "candidate-text")
-        XCTAssertEqual(result.finalText, "Drop Smart cleanup → candidate-text\n\nГотово.")
+        XCTAssertEqual(result.finalText, "Drop Smart cleanup → candidate-text")
         XCTAssertTrue(result.labels.contains("Reading Whytap settings"))
         XCTAssertTrue(result.labels.contains("Drop Smart cleanup → candidate-text"), "\(result.labels)")
         XCTAssertEqual(result.events.last, .done(sources: []))
@@ -610,7 +610,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 ["title": "Send it", "status": NSNull(), "children": NSNull()]]], id: "t"),
             final("Done.")
         ])
-        XCTAssertEqual(result.finalText, "To Do + 1 added, 1 updated\n\nDone.")
+        XCTAssertEqual(result.finalText, "To Do + 1 added, 1 updated")
     }
 
     func testClearingStatusAndKeepingParentUseEmptyStringAndNull() async throws {
@@ -801,7 +801,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         ])
         XCTAssertEqual(e.layout.edgeTools.suffix(2), [.screenshot, .settings])
         XCTAssertEqual(e.hotkeys.toolShortcuts[.screenshot], combo("option+f"))
-        XCTAssertEqual(result.finalText, "Toolbox + Shot · ⌥F (no longer types “ƒ” in text fields)\n\nГотово.")
+        XCTAssertEqual(result.finalText, "Toolbox + Shot · ⌥F (no longer types “ƒ” in text fields)")
         XCTAssertEqual(result.labels.last { $0.hasPrefix("Toolbox") }, "Toolbox + Shot · ⌥F (no longer types “ƒ” in text fields)")
         XCTAssertTrue(result.toolResults()[2].contains(#""typesInTextFields":"ƒ""#), result.toolResults()[2])
         // What lets the model map the words: the tool description and prompt.
@@ -850,7 +850,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         ])
         XCTAssertEqual(e.layout.edgeTools, [.inputLang, .notes, .meetingRecord, .hotkeys, .monitor, .screenshot, .settings])
         XCTAssertEqual(e.hotkeys.toolShortcuts[.screenshot], combo("option+s"))
-        XCTAssertEqual(result.finalText, "Toolbox + Shot · ⌥S (no longer types “ß” in text fields)\n\nГотово.")
+        XCTAssertEqual(result.finalText, "Toolbox + Shot · ⌥S (no longer types “ß” in text fields)")
         XCTAssertTrue(result.labels.contains("Reading Whytap tools"), "\(result.labels)")
         XCTAssertTrue(result.labels.contains("Toolbox + Shot"), "\(result.labels)")
         XCTAssertTrue(result.labels.contains("Toolbox + Shot · ⌥S (no longer types “ß” in text fields)"), "\(result.labels)")
@@ -883,7 +883,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("Готово.")
         ])
         XCTAssertEqual(e.layout.edgeTools, [.monitor, .inputLang, .notes, .meetingRecord, .hotkeys, .settings])
-        XCTAssertEqual(result.finalText, "Toolbox: Dash → place 1\n\nГотово.")
+        XCTAssertEqual(result.finalText, "Toolbox: Dash → place 1")
     }
 
     /// Keys another action owns are refused, never taken over.
@@ -5511,6 +5511,53 @@ final class NativeAgentAppControlTests: XCTestCase {
 
     // MARK: Vocab
 
+    func testConfirmedListChangeShowsOnlyTheSavedLineForAnExactAcknowledgement() async throws {
+        for (operation, reply, line) in [
+            ("vocab_add", "Добавил `brim` в Vocab.", "Vocab + brim"),
+            ("vocab_add", "Vocab + brim", "Vocab + brim"),
+            ("filler_add", "Added brim to Filler.", "Filler + brim"),
+            ("vocab_remove", "Removed `brim` from Vocab.", "Vocab − brim"),
+            ("filler_remove", "Удалил brim из Filler.", "Filler − brim")
+        ] {
+            let e = try env()
+            if operation == "vocab_remove" { e.vocabulary.setTerms(["brim"]) }
+            if operation == "filler_remove" { _ = e.fillers.add("brim") }
+            let result = try await turn(e, "Change brim", [
+                app("whytap_" + operation, ["terms": ["brim"]], id: "word"), final(reply)
+            ])
+            XCTAssertEqual(result.finalText, line, reply)
+            XCTAssertEqual(result.bodies.count, 2)
+            XCTAssertFalse(result.events.contains(.actionCompleted))
+        }
+    }
+
+    func testChangeDoesNotHideDetailsMismatchesOrOtherResults() async throws {
+        let change = app("whytap_vocab_add", ["terms": ["brim"]], id: "word")
+        let echo = "Добавил `brim` в Vocab."
+        for reply in [echo + " Повторная запись уже была.", "Добавил Brim в Vocab.",
+                      "Добавил brim в Filler.", "Удалил brim из Vocab.", "Готово. Проверь написание."] {
+            let result = try await turn(env(), "Add brim to Vocab", [change, final(reply)])
+            XCTAssertEqual(result.finalText, "Vocab + brim\n\n" + reply)
+        }
+
+        for extra: [String: Any] in [
+            ["status": "unverified"], ["status": "needs_clarification"], ["insert_text": echo],
+            ["sources": [["title": "Guide", "url": "https://example.com/guide"]]],
+            ["actions": [["type": "copy", "text": "brim", "description": "Copy"]]]
+        ] {
+            var fields: [String: Any] = ["status": "answered", "answer": echo, "sources": [], "actions": []]
+            fields.merge(extra) { _, new in new }
+            let result = try await turn(env(), "Add brim to Vocab", [change, call("finish_answer", fields, id: "final")])
+            XCTAssertEqual(result.finalText, "Vocab + brim\n\n" + echo)
+        }
+        let partial = try await turn(env(), "Change two lists", [
+            change, app("whytap_filler_add", ["terms": [""]], id: "invalid"), final(echo)
+        ])
+        XCTAssertEqual(partial.finalText, "Vocab + brim\n\n" + echo)
+        let ordinary = try await turn(env(), "Repeat my sentence", [final(echo)])
+        XCTAssertEqual(ordinary.finalText, echo)
+    }
+
     /// Build 1732: "добавь whytap в vocab" got instructions and a copy card.
     /// The Agent adds it itself; the island's Vocab editor and the next
     /// dictation's request see it.
@@ -5522,7 +5569,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_vocab_add", ["terms": ["whytap"]], id: "v"),
             final("Добавил whytap в Vocab.")
         ])
-        XCTAssertEqual(result.finalText, "Vocab + whytap\n\nДобавил whytap в Vocab.")
+        XCTAssertEqual(result.finalText, "Vocab + whytap")
         XCTAssertTrue(result.labels.contains("Vocab + whytap"), "\(result.labels)")
         XCTAssertEqual(VocabularyCache(defaults: e.defaults).terms, ["whytap"])
         XCTAssertEqual(editor.terms, ["whytap"], "an open island editor reloads it")
@@ -5543,7 +5590,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 "input": ["operation": "whytap_vocab_add", "arguments": json(["terms": ["whytap"]])]]]],
             ["stop_reason": "end_turn", "content": [["type": "text", "text": "Добавил whytap в Vocab."]]]
         ], options: AgentRunOptions(model: "claude-sonnet-5-5", allowActions: true, bypassMode: true, openCodeProvider: .anthropic))
-        XCTAssertEqual(result.finalText, "Vocab + whytap\n\nДобавил whytap в Vocab.")
+        XCTAssertEqual(result.finalText, "Vocab + whytap")
         XCTAssertEqual(e.vocabulary.terms, ["whytap"])
         XCTAssertEqual(result.bodies.count, 2)
         for body in result.bodies {
@@ -5577,7 +5624,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("Готово.")
         ])
         XCTAssertEqual(e.vocabulary.terms, ["Deepgram", "Soniox", "Whytap"])
-        XCTAssertEqual(result.finalText, "Vocab + Soniox, Whytap\n\nГотово.")
+        XCTAssertEqual(result.finalText, "Vocab + Soniox, Whytap")
     }
 
     /// Scripts that need joiners stay one word (Persian U+200C); a real line
@@ -5651,7 +5698,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_filler_add", ["terms": ["ну"]], id: "f"),
             final("Добавил «ну» в Filler.")
         ])
-        XCTAssertEqual(result.finalText, "Filler + ну\n\nДобавил «ну» в Filler.")
+        XCTAssertEqual(result.finalText, "Filler + ну")
         XCTAssertTrue(result.labels.contains("Filler + ну"), "\(result.labels)")
         XCTAssertEqual(FillerTermsStore(defaults: e.defaults).terms(), ["ну"])
         XCTAssertEqual(editor.terms, ["ну"], "an open Filler editor reloads it")

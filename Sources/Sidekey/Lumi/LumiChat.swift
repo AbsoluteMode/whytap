@@ -35,7 +35,6 @@ struct LumiChat: View {
     @ObservedObject var controller: LumiController
     let input: LumiTextView
     let side: IslandPosition
-    @State private var hovering = false
     @State private var atEnd = true
     @State private var ready = false
     @State private var frames: [UUID: CGRect] = [:]
@@ -57,14 +56,14 @@ struct LumiChat: View {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
                     EdgeCloseLabel.escape
                 }
-                .foregroundStyle(.white.opacity(hovering ? 1 : 0.78))
+                .foregroundStyle(.white.opacity(0.88))
                 .padding(.horizontal, 8).frame(height: LumiLayout.hintHeight)
-                .background(Color(hexCSS: hovering ? "#2D2E35" : "#141519"), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color(hexCSS: "#141519"), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
                 .contentShape(Rectangle())
             }
             .accessibilityLabel("Close Lumi chat").accessibilityHint("Escape")
-            .buttonStyle(.plain).onHover { hovering = $0 }
+            .buttonStyle(LumiButtonStyle(radius: 10))
             VStack(spacing: 0) {
                 Text("Lumi").font(.system(size: 15, weight: .semibold))
                     .frame(maxWidth: .infinity).frame(height: 46)
@@ -181,7 +180,7 @@ struct LumiChat: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(accent).padding(.horizontal, 12).padding(.vertical, 6)
                             .background(surface, in: Capsule())
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(LumiButtonStyle(radius: 16))
                     }
                 }
             }
@@ -260,7 +259,9 @@ struct LumiChat: View {
                         Text(verbatim: parent.text).lineLimit(1).foregroundStyle(muted)
                     }.padding(.leading, 8).overlay(alignment: .leading) { accent.frame(width: 2) }
                     Spacer(minLength: 5)
-                    Button("Cancel") { controller.cancelReply() }.buttonStyle(.plain)
+                    Button { controller.cancelReply() } label: {
+                        Text("Cancel").padding(.horizontal, 6).padding(.vertical, 5)
+                    }.buttonStyle(LumiButtonStyle(radius: 6))
                 }.font(.system(size: 12)).padding(.horizontal, 14).padding(.top, 10)
             }
             HStack(alignment: .bottom, spacing: 6) {
@@ -279,7 +280,7 @@ struct LumiChat: View {
                             .frame(width: 29, height: 29).background(accent, in: Circle())
                     }
                     .disabled(!controller.canSend).accessibilityLabel("Send message")
-                    .buttonStyle(.plain).padding(.bottom, 6)
+                    .buttonStyle(LumiButtonStyle(radius: 15)).padding(.bottom, 6)
                 }
             }.padding(.trailing, 8)
             if controller.draft.utf8.count > 16_384 {
@@ -289,5 +290,25 @@ struct LumiChat: View {
         .background(surface, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
+    }
+}
+
+private struct LumiButtonStyle: ButtonStyle {
+    let radius: CGFloat
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        let highlight = enabled && hovered && !configuration.isPressed
+        configuration.label
+            .contentShape(shape)
+            .overlay(shape.fill(.white.opacity(highlight ? 0.16 : 0)).allowsHitTesting(false))
+            .overlay(shape.strokeBorder(.white.opacity(enabled && focused ? 1 : 0), lineWidth: 2)
+                .allowsHitTesting(false))
+            .opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.4)
+            .onHover { hovered = enabled && $0 }
+            .onChange(of: enabled) { _, value in if !value { hovered = false } }
     }
 }

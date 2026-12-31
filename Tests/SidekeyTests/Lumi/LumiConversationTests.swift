@@ -33,6 +33,37 @@ final class LumiConversationTests: XCTestCase {
         XCTAssertTrue(thread.context(for: "route", endingAt: reply.id).isEmpty)
     }
 
+    func testLongReplyChainKeepsItsLocalSourceAndUnansweredQuestionsStayPrivate() {
+        var chat = LumiConversation()
+        let source = LumiSignal(key: "calendar", text: "Overlap")
+        var row = LumiMessage(.lumi, source.text, signal: source)
+        chat.append(row)
+        for _ in 0..<20 {
+            row = LumiMessage(.lumi, "Reply", replyTo: row.id)
+            chat.append(row)
+        }
+        XCTAssertEqual(chat.signal(for: row.id), source)
+        let localQuestion = LumiMessage(.user, "When am I free?")
+        chat.append(localQuestion)
+        chat.confirmLocal(localQuestion.id, source: row.id)
+        XCTAssertEqual(chat.signal(for: localQuestion.id), source)
+        let newTopic = LumiMessage(.user, "New topic", replyTo: row.id)
+        chat.append(newTopic)
+        let modelReply = LumiMessage(.lumi, "General answer", replyTo: newTopic.id)
+        chat.append(modelReply)
+        XCTAssertNil(chat.signal(for: modelReply.id))
+        XCTAssertTrue(chat.context(for: "model", endingAt: modelReply.id).isEmpty)
+        let cancelled = LumiMessage(.user, "Cancelled")
+        chat.append(cancelled)
+        XCTAssertTrue(chat.context(for: "model", endingAt: cancelled.id).isEmpty)
+        let question = LumiMessage(.user, "Next")
+        chat.append(question)
+        chat.confirmSend(question.id, on: "model")
+        let answer = LumiMessage(.lumi, "Done", replyTo: question.id, routeID: "model")
+        chat.append(answer)
+        XCTAssertEqual(chat.context(for: "model", endingAt: answer.id).map(\.text), ["Next", "Done"])
+    }
+
     func testContextStopsAtLocalDataAndChangedModels() {
         var thread = LumiConversation()
         thread.append(LumiMessage(.user, "First", routeID: "a"))

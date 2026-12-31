@@ -1594,11 +1594,15 @@ Lumi chat (Settings → General → Assistant):
   A new overlap with a known commitment or the last completed subtask under
   an in-progress parent can produce one message. Busy periods defer delivery
   until a new read. A visible source, a resolved change or a duplicate vetoes
-  the message. A new enabling always starts with a fresh baseline.
+  the message. Tasks checks which rows are visible when the planner publishes
+  the change, before the scan delay. A hidden draft and a background floating
+  list do not block unrelated reminders. Re-enabling starts a fresh baseline.
 
   LumiConversation owns up to 500 separate local messages. Only visible
   messages in the key chat window become read. A draft keeps its original
-  context across incoming messages and closing the panel. Only the first
+  context across incoming messages and closing the panel. A failed send
+  restores the draft and quote unless the user has edited either one.
+  Only completed chat exchanges can enter later model requests. Only the first
   unread item outside chat requests a neutral Notify card. An internal UUID
   opens the corresponding message. Reading Notify leaves chat state alone.
   Opening the chat, locking, or turning off Assistant retracts outstanding
@@ -1616,7 +1620,9 @@ Lumi chat (Settings → General → Assistant):
   LumiResponder makes a separate text-only NativeAgentModel request using
   only the current native Agent route. It uses no AgentController session,
   external actions, selection, microphone or implicit connector tools.
-  Calendar availability and source follow-ups run locally via LumiSignals.
+  LumiSignals handles short calendar availability and source follow-ups
+  locally, including queries about a named meeting in the overlap. A
+  reference to the source stays with the local question and reply.
   See docs/decisions/2026-12-30-lumi.md and docs/privacy.md.
 
 Edge tools and command surfaces:

@@ -9,7 +9,8 @@ struct LumiMessage: Codable, Identifiable, Equatable, Sendable {
     let date: Date
     let replyTo: UUID?
     let signal: LumiSignal?
-    let routeID: String?
+    private(set) var routeID: String?
+    fileprivate var localSource: UUID?
     var readAt: Date?
     var unread: Bool { author != .user && readAt == nil }
 
@@ -23,6 +24,11 @@ struct LumiMessage: Codable, Identifiable, Equatable, Sendable {
         self.signal = signal
         self.routeID = routeID
         readAt = author == .user ? date : nil
+    }
+
+    fileprivate mutating func confirmSend(on route: String) {
+        guard author == .user, routeID == nil else { return }
+        routeID = route
     }
 }
 
@@ -53,13 +59,28 @@ struct LumiConversation: Codable, Equatable, Sendable {
         }
     }
 
+    /// A question enters automatic context only when its reply arrives.
+    /// Cancellation, failed requests and local replies keep a nil route.
+    mutating func confirmSend(_ id: UUID, on route: String) {
+        guard let index = messages.lastIndex(where: { $0.id == id }) else { return }
+        messages[index].confirmSend(on: route)
+    }
+
+    mutating func confirmLocal(_ id: UUID, source: UUID?) {
+        guard let index = messages.lastIndex(where: { $0.id == id }) else { return }
+        messages[index].localSource = source
+    }
+
     /// Follow the selected thread, never an unrelated alert received while typing.
     func signal(for target: UUID?) -> LumiSignal? {
-        var cursor = message(target)
-        for _ in 0..<12 {
-            guard let row = cursor else { return nil }
+        var cursor = target
+        for row in messages.reversed() where row.id == cursor {
             if let signal = row.signal { return signal }
-            cursor = message(row.replyTo)
+            // Local replies point directly to their source. A model reply
+            // points to the user question and starts a different topic.
+            if row.author == .user && row.id != target && row.localSource == nil { return nil }
+            cursor = row.localSource ?? row.replyTo
+            if cursor == nil { break }
         }
         return nil
     }

@@ -982,10 +982,11 @@ private struct EdgeFanControl: View {
         // During review the ring reports microphone/work state. It has
         // no action, but must not pick up a disabled button's double fade.
         let indicator = voiceControl && status.hasRequest && !expanded
-        let title: String? = lumiOrb ? "Close Lumi chat"
-            : target == .lumi ? EdgeLumiLabel.spokenTitle(unread: status.lumi.unreadCount)
-            : voiceControl ? (expanded ? "Close tools" : "Open tools")
-            : tool.flatMap { layout.labels[$0]?.title }
+        let title: String?
+        if lumiOrb { title = "Close Lumi chat" }
+        else if target == .lumi { title = EdgeLumiLabel.spokenTitle(unread: status.lumi.unreadCount) }
+        else if voiceControl { title = expanded ? "Close tools" : "Open tools" }
+        else { title = tool.flatMap { layout.labels[$0]?.title } }
         let disabled = tool?.isComingSoon == true || (status.hasRequest && !closing && !passive)
             || (tool == .meetingRecord && status.working)
         let active = status.command
@@ -1257,6 +1258,7 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
     }
 
     private func light(at t: CGFloat) -> some View {
+        let reduceMotion = self.reduceMotion
         let depth = EdgeFanLayout.lightWidth + (40 - EdgeFanLayout.lightWidth) * t
         let length = EdgeFanLayout.lightLength + (40 - EdgeFanLayout.lightLength) * t
         let width = horizontal ? length : depth

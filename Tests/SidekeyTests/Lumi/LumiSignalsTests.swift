@@ -127,6 +127,69 @@ final class LumiSignalsTests: XCTestCase {
     }
 
     @MainActor
+    func testNamedMeetingFollowUpStaysLocalEvenWhenTheCalendarChanged() async throws {
+        var schedule = conflict
+        schedule.events[0] = meeting("Встреча с Иваном", 16)
+        let alert = try XCTUnwrap(schedule.conflicts.first?.signal(now: at(12), calendar: calendar))
+        let service = LumiSignals(read: { _ in schedule }, watch: { _ in {} }, now: { self.at(11) })
+        service.start { _ in XCTFail("Baseline must be silent"); return true }
+        defer { service.stop() }
+        let question = "А когда я свободен после встречи с Иваном?"
+        let answer = await service.reply(to: question, about: alert)
+        XCTAssertEqual(answer, schedule.answer(about: alert, availability: true, now: at(11), calendar: .current))
+        let existing = await service.reply(to: "When am I free after that?", about: alert)
+        XCTAssertEqual(existing, answer)
+        schedule.events.removeAll()
+        let stale = await service.reply(to: question, about: alert)
+        XCTAssertTrue(stale?.contains("couldn’t match") == true)
+    }
+
+    @MainActor
+    func testTaskFilterAndClosedDraftDoNotConsumeUnseenChanges() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let planner = PlannerStore(url: directory.appendingPathComponent("test.json"))
+        let panel = TodoHoverModel(store: planner)
+        let first = PlannerTask(title: "One", status: "In progress", project: try planner.createProject("A"))
+        let second = PlannerTask(title: "Two", status: "In progress", project: try planner.createProject("B"))
+        for task in [first, second] { XCTAssertTrue(planner.saveTask(task)) }
+        var next = [first, second]
+        for task in [first, second] {
+            for _ in 0..<2 {
+                next.append(PlannerTask(title: "Done", completed: true, completedAt: at(10),
+                                        parentID: task.id, project: task.project))
+            }
+        }
+        panel.begin()
+        panel.applyFilters(project: .named("A"), status: .work)
+        panel.materialized = [first.id, second.id]
+        XCTAssertEqual(LumiSignals.visibleTasks(in: panel), [first.id])
+        XCTAssertEqual(LumiSignals.visibleCompletions(next, in: panel).count, 1)
+        panel.draft = "Retained input"
+        panel.end()
+        XCTAssertEqual(panel.draft, "Retained input")
+        XCTAssertTrue(LumiSignals.visibleCompletions(next, in: panel).isEmpty)
+    }
+
+    func testFastDismissalDoesNotReplayVisibleChecklistChangesOrSuppressHiddenOnes() throws {
+        let a = UUID(), b = UUID(), hidden = UUID(), x = UUID(), y = UUID()
+        var changes = LumiSignalChanges()
+        func scan(_ complete: Bool) -> LumiSchedule {
+            LumiSchedule(checklists: [a, b, hidden].map {
+                .init(id: $0, title: "Test", children: [x, y], open: complete ? [] : [x], latestCompletion: at(10))
+            })
+        }
+        XCTAssertTrue(changes.update(scan(false), through: at(48), now: at(10), calendar: calendar).isEmpty)
+        let completed = scan(true)
+        for item in completed.checklists.prefix(2) { changes.observed([try XCTUnwrap(item.signal?.key)]) }
+        changes.observed([])
+        let actual = changes.update(completed, through: at(48), now: at(10, 1), calendar: calendar)
+        XCTAssertEqual(actual.compactMap(\.taskID), [hidden])
+        changes.delivered(try XCTUnwrap(actual.first?.key))
+        XCTAssertTrue(changes.update(completed, through: at(48), now: at(10, 2), calendar: calendar).isEmpty)
+    }
+
+    @MainActor
     func testReplyReadsAgainAndStoppingDiscardsAnOutstandingRead() async throws {
         var schedule = conflict
         let alert = try XCTUnwrap(schedule.conflicts.first?.signal(now: at(12), calendar: calendar))

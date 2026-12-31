@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class LumiSignals {
     typealias Read = @MainActor (DateInterval) async -> LumiSchedule?
-    typealias Watch = @MainActor (@escaping @MainActor () -> Void) -> () -> Void
+    typealias Watch = @MainActor (@escaping @MainActor (Set<String>) -> Void) -> () -> Void
 
     private let read: Read
     private let watch: Watch
@@ -30,8 +30,9 @@ final class LumiSignals {
         stop()
         let id = UUID()
         run = id
-        cancelWatch = watch { [weak self] in
+        cancelWatch = watch { [weak self] visible in
             guard let self, self.run == id else { return }
+            self.changes.observed(visible)
             self.schedule(id, delay: true, deliver: deliver)
         }
         schedule(id, delay: false, deliver: deliver)
@@ -72,6 +73,7 @@ final class LumiSignals {
     func reply(to text: String, about signal: LumiSignal) async -> String? {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
         let availability: Bool
+        var meetingPrefix: String?
         switch words {
         case "after", "after that", "and after", "what about after", "what about afterwards",
              "when am i free", "when am i free after that", "when is the next opening", "when s the next opening",
@@ -82,7 +84,12 @@ final class LumiSignals {
              "почему", "откуда", "откуда знаешь", "откуда ты знаешь", "а откуда ты знаешь":
             guard signal.taskID != nil || signal.conflictAt != nil else { return nil }
             availability = false
-        default: return nil
+        default:
+            // Asking about availability after a named meeting is still a
+            // local calendar follow-up. Never send its name as a fallback.
+            guard signal.conflictAt != nil, let prefix = Self.afterMeeting.first(where: words.hasPrefix) else { return nil }
+            meetingPrefix = prefix
+            availability = true
         }
         let calendar = Calendar.current
         guard let id = run, !Task.isCancelled,
@@ -91,6 +98,23 @@ final class LumiSignals {
         let fresh = await read(day)
         guard !Task.isCancelled, run == id else { return nil }
         guard let fresh else { return "I couldn’t check that again just now." }
+        if let prefix = meetingPrefix {
+            let requested = String(words.dropFirst(prefix.count))
+            let stated = ["встречи с ", "встречи ", "the meeting with ", "meeting with ", "the "]
+            let name = stated.first(where: requested.hasPrefix).map { String(requested.dropFirst($0.count)) } ?? requested
+            guard !name.isEmpty, let overlap = fresh.conflicts.first(where: { $0.key == signal.key }),
+                  [overlap.first, overlap.second].contains(where: { event in
+                      let title = event.title.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+                      return " \(title) ".contains(" \(name) ")
+                  }) else {
+                return "I couldn’t match that meeting to this overlap."
+            }
+        }
         return fresh.answer(about: signal, availability: availability, now: now(), calendar: calendar)
     }
+
+    private static let afterMeeting = [
+        "when am i free after ", "когда я свободен после ", "а когда я свободен после ",
+        "когда я свободна после ", "а когда я свободна после ", "когда свободно после ", "а когда свободно после "
+    ]
 }

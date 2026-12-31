@@ -23,26 +23,50 @@ extension LumiSignals {
                                                start: event.start, end: event.end, canAlert: !event.allDay))
                 }
             }
-            let children = Dictionary(grouping: archive.tasks, by: \.parentID)
-            for task in children[nil] ?? [] where !task.completed && TodoCompactStatus.classify(task.status) == .work {
-                guard let subtasks = children[task.id], subtasks.count >= 2 else { continue }
-                result.checklists.append(.init(id: task.id, title: task.title,
-                    children: Set(subtasks.map(\.id)), open: Set(subtasks.filter { !$0.completed }.map(\.id)),
-                    latestCompletion: subtasks.compactMap(\.completedAt).max()))
-            }
+            result.checklists = Self.checklists(in: archive.tasks)
             return result
         }, watch: { changed in
             let connections = CalendarConnections.shared
+            // @Published sends the new value synchronously. Snapshot what
+            // was visible before Tasks closes or the two-second delay elapses.
+            let tasks = PlannerStore.shared.$archive.dropFirst().sink { archive in
+                changed(Self.visibleCompletions(archive.tasks, in: .shared))
+            }
             let updates = Publishers.MergeMany([
-                PlannerStore.shared.$archive.dropFirst().map { _ in () }.eraseToAnyPublisher(),
                 connections.$appleEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
                 connections.$hiddenFeeds.dropFirst().map { _ in () }.eraseToAnyPublisher(),
                 NotificationCenter.default.publisher(for: .EKEventStoreChanged).map { _ in () }.eraseToAnyPublisher(),
                 Timer.publish(every: 60, tolerance: 5, on: .main, in: .common).autoconnect()
                     .map { _ in () }.eraseToAnyPublisher()
-            ]).receive(on: DispatchQueue.main).sink { changed() }
-            return { updates.cancel() }
+            ]).receive(on: DispatchQueue.main).sink { changed([]) }
+            return { tasks.cancel(); updates.cancel() }
         })
+    }
+
+    static func visibleTasks(in panel: TodoHoverModel) -> Set<UUID> {
+        guard panel.visible, !panel.materialized.isEmpty else { return [] }
+        // A retained draft, a different project, or an offscreen checklist
+        // is not evidence the person saw the change.
+        return panel.materialized.intersection(panel.rows.map(\.id))
+    }
+
+    static func visibleCompletions(_ tasks: [PlannerTask], in panel: TodoHoverModel) -> Set<String> {
+        let ids = visibleTasks(in: panel)
+        guard !ids.isEmpty else { return [] }
+        return Set(checklists(in: tasks).compactMap { list in
+            ids.contains(list.id) || !ids.isDisjoint(with: list.children) ? list.signal?.key : nil
+        })
+    }
+
+    private static func checklists(in tasks: [PlannerTask]) -> [LumiSchedule.Checklist] {
+        let children = Dictionary(grouping: tasks, by: \.parentID)
+        return (children[nil] ?? []).compactMap { task in
+            guard !task.completed, TodoCompactStatus.classify(task.status) == .work,
+                  let subtasks = children[task.id], subtasks.count >= 2 else { return nil }
+            return .init(id: task.id, title: task.title, children: Set(subtasks.map(\.id)),
+                         open: Set(subtasks.filter { !$0.completed }.map(\.id)),
+                         latestCompletion: subtasks.compactMap(\.completedAt).max())
+        }
     }
 }
 
@@ -58,7 +82,7 @@ private struct LumiCalendarAccess: Equatable {
         hidden = connections.hiddenFeeds
         apple = CalendarAvailability.isOpen && connections.appleEnabled
             && AppleCalendarAccess.canRead(AppleCalendarAccess.eventKit.status())
-        local = CalendarAvailability.isOpen && (!connections.appleEnabled || apple)
+        local = CalendarAvailability.isOpen
     }
 }
 

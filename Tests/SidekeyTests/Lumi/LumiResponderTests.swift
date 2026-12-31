@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -25,6 +26,71 @@ final class LumiResponderTests: XCTestCase {
         let responder = LumiResponder(connection: connection, settings: settings, routing: routing,
                                       keys: keys, configuration: configuration, usageSink: { _ in })
         return (responder, connection, routing, keys)
+    }
+
+    private func privateChat(_ rows: [LumiMessage]) throws -> LumiController {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let archive = LumiArchive(url: dir.appendingPathComponent("test.json"))
+        var chat = LumiConversation()
+        for row in rows { chat.append(row) }
+        return LumiController(archive: archive, conversation: chat, responder: try fixture().0)
+    }
+
+    func testUnavailableModelRecoversDraftUnlessTheUserAlreadyEditedIt() async throws {
+        for replacement in [nil, "New typing", ""] {
+            let original = LumiMessage(.lumi, "What day?")
+            let chat = try privateChat([original])
+            defer { chat.shutdown() }
+            chat.reply(to: original.id)
+            chat.draft = "  Tomorrow "
+            chat.send()
+            XCTAssertTrue(chat.thinking)
+            if let replacement {
+                chat.draft = "New typing"
+                chat.draft = replacement
+            }
+            for _ in 0..<100 where chat.thinking { try await Task.sleep(for: .milliseconds(2)) }
+            XCTAssertFalse(chat.thinking)
+            XCTAssertEqual(chat.draft, replacement ?? "  Tomorrow ")
+            XCTAssertEqual(chat.quote, replacement == nil ? original.id : nil)
+            XCTAssertEqual(chat.conversation.messages.last?.author, .notice)
+            XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
+        }
+    }
+
+    func testChatInputAndHintFitOffscreenWithAQuotedMessage() async throws {
+        let alert = LumiMessage(.lumi, "Design review and Weekly planning overlap today at 11:00.")
+        let chat = try privateChat([alert])
+        defer { chat.shutdown() }
+        chat.reply(to: alert.id)
+        chat.draft = "When am I free after that?"
+        let input = LumiTextView(frame: .zero)
+        let view = LumiChat(controller: chat, input: input, side: .left)
+            .transaction { $0.disablesAnimations = true }
+        let host = NSHostingView(rootView: view)
+        let frame = CGRect(x: -20_000, y: -20_000, width: 396, height: 428)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        host.sizingOptions = []
+        host.frame = CGRect(origin: .zero, size: frame.size)
+        window.contentView = host
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+        try await Task.sleep(for: .milliseconds(160))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(input.string, chat.draft)
+        let editor = try XCTUnwrap(input.enclosingScrollView)
+        XCTAssertGreaterThan(editor.bounds.width, 240)
+        XCTAssertTrue(host.bounds.contains(host.convert(editor.bounds, from: editor)))
+        XCTAssertFalse(window.isKeyWindow)
+        if let path = ProcessInfo.processInfo.environment["WHYTAP_LUMI_CAPTURE"] {
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
+        }
     }
 
     func testOnlyExplicitConnectionAndDedicatedAgentRouteCanSend() async throws {

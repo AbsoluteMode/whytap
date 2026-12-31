@@ -7,7 +7,7 @@ final class LumiController: ObservableObject {
     private static let preference = "sidekey.lumi.enabled"
     nonisolated static let sourceID = "builtin.lumi"
 
-    @Published private(set) var enabled = UserDefaults.standard.bool(forKey: LumiController.preference)
+    @Published private(set) var enabled: Bool
     @Published private(set) var unreadCount = 0
     @Published private(set) var isOpen = false
     @Published private(set) var conversation = LumiConversation()
@@ -19,6 +19,7 @@ final class LumiController: ObservableObject {
     @Published private(set) var quote: UUID?
     @Published var draft = "" {
         didSet {
+            if oldValue != draft { failedDraft = nil }
             if draft.isEmpty { draftContext = nil }
             else if oldValue.isEmpty { draftContext = conversation.messages.last?.id }
         }
@@ -27,6 +28,7 @@ final class LumiController: ObservableObject {
     var scrollAnchor: UUID?
     private var draftContext: UUID?
     private var explicitReply = false
+    private var failedDraft: (text: String, context: UUID?, quote: UUID?, explicit: Bool)?
     private var panel: LumiPanel?
     var panelFrame: CGRect? { panel?.frame }
     var canSend: Bool {
@@ -41,11 +43,25 @@ final class LumiController: ObservableObject {
     private var paused: Set<String> = []
     private var loaded = false
     private let writer = DispatchQueue(label: "Whytap.Lumi.history", qos: .utility)
-    private let archive = LumiArchive(url: FileManager.default.urls(for: .applicationSupportDirectory,
-        in: .userDomainMask)[0].appendingPathComponent(BuildConfig.bundleID)
-        .appendingPathComponent("Lumi/conversation.json"))
+    private let archive: LumiArchive
 
-    private init() {}
+    private init() {
+        enabled = UserDefaults.standard.bool(forKey: Self.preference)
+        archive = LumiArchive(url: FileManager.default.urls(for: .applicationSupportDirectory,
+            in: .userDomainMask)[0].appendingPathComponent(BuildConfig.bundleID)
+            .appendingPathComponent("Lumi/conversation.json"))
+    }
+
+    // An isolated, already loaded chat with no workspace observers or
+    // account defaults. The owner supplies its own storage and transport.
+    init(archive: LumiArchive, conversation: LumiConversation, responder: LumiResponder) {
+        enabled = true
+        self.archive = archive
+        self.conversation = conversation
+        self.responder = responder
+        loaded = true
+        unreadCount = conversation.unreadCount
+    }
 
     func start() {
         guard observers.isEmpty else { return }
@@ -89,8 +105,9 @@ final class LumiController: ObservableObject {
         signals.stop()
         responding?.cancel()
         responding = nil
+        failedDraft = nil
         thinking = false
-        cancelBanners()
+        if !observers.isEmpty { cancelBanners() }
     }
 
     func shutdown() {
@@ -129,7 +146,9 @@ final class LumiController: ObservableObject {
             guard let self, self.enabled else { return false }
             if self.conversation.messages.contains(where: { $0.signal?.key == signal.key }) { return true }
             // A change already visible in its own tool needs no later reminder.
-            if signal.taskID != nil ? AppState.shared.todoActive : AppState.shared.calendarHoverActive { return true }
+            if let taskID = signal.taskID {
+                if LumiSignals.visibleTasks(in: .shared).contains(taskID) { return true }
+            } else if AppState.shared.calendarHoverActive { return true }
             guard self.canInterrupt, !self.thinking else { return false }
             self.append(LumiMessage(.lumi, signal.text, signal: signal))
             return true
@@ -138,10 +157,12 @@ final class LumiController: ObservableObject {
 
     private var canInterrupt: Bool {
         let app = AppState.shared
+        let tasks = TodoHoverModel.shared
+        let usingTasks = tasks.visible && (!tasks.detached || TodoFloatingController.shared.panel?.isKeyWindow == true)
         return paused.isEmpty && app.phase == .idle && app.agentPhase == .idle && !app.agentLiveActive
             && !app.meetingRecordingActive && !app.meetingSuggestionActive && !app.agentApprovalActive
             && !app.caseApprovalActive && !app.screenshotActive && !app.hotkeyRecordingActive
-            && !app.calendarHoverActive && !app.todoActive && !app.calendarConnectionActive
+            && !app.calendarHoverActive && !usingTasks && !app.calendarConnectionActive
     }
 
     func open(messageID: UUID? = nil) {
@@ -197,12 +218,14 @@ final class LumiController: ObservableObject {
     }
 
     func cancelReply() {
+        failedDraft = nil
         explicitReply = false
         quote = nil
         draftContext = draft.isEmpty ? nil : conversation.messages.last?.id
     }
 
     func reply(to id: UUID) {
+        failedDraft = nil
         explicitReply = true
         quote = id
         panel?.focusEditor()
@@ -215,41 +238,62 @@ final class LumiController: ObservableObject {
         let signal = conversation.signal(for: target)
         let route = responder.routeID
         let reference = quote ?? (deferred.isEmpty ? nil : draftContext)
-        let question = LumiMessage(.user, text, replyTo: reference, routeID: signal == nil ? route : nil)
+        let question = LumiMessage(.user, text, replyTo: reference)
+        let pending = (draft, draftContext, quote, explicitReply)
         draft = ""
         cancelReply()
+        failedDraft = pending
         append(question)
         thinking = true
         responding = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
-            defer { if !Task.isCancelled { self.thinking = false; self.responding = nil } }
+            defer {
+                if !Task.isCancelled {
+                    self.failedDraft = nil
+                    self.thinking = false
+                    self.responding = nil
+                }
+            }
             if let signal, let answer = await self.signals.reply(to: text, about: signal) {
                 guard !Task.isCancelled, self.enabled else { return }
                 // Keep the local source reachable for another follow-up.
+                self.conversation.confirmLocal(question.id, source: target)
                 self.append(LumiMessage(.lumi, answer, replyTo: target))
                 return
             }
             do {
                 try Task.checkCancellation()
                 guard route == self.responder.routeID else {
-                    self.append(LumiMessage(.notice, "The model changed. Please send your message again."))
+                    self.failed("The model changed. Please send your message again.", question: question.id)
                     return
                 }
                 let context = self.conversation.context(for: route, endingAt: target)
                 let answer = try await self.responder.reply(to: text, history: context)
                 guard !Task.isCancelled, self.enabled else { return }
+                if signal == nil, let route { self.conversation.confirmSend(question.id, on: route) }
                 self.append(LumiMessage(.lumi, String(decoding: answer.utf8.prefix(24_576), as: UTF8.self),
                                         replyTo: question.id, routeID: signal == nil ? route : nil))
             } catch {
                 guard !Task.isCancelled, self.enabled else { return }
                 let reason = (error as? LocalizedError)?.errorDescription ?? "Lumi couldn’t get a reply."
-                self.append(LumiMessage(.notice, reason, replyTo: question.id))
+                self.failed(reason, question: question.id)
             }
         }
     }
 
+    private func failed(_ reason: String, question: UUID) {
+        append(LumiMessage(.notice, reason, replyTo: question))
+        // New typing, Reply and Cancel invalidate this snapshot, even if
+        // the person subsequently deletes their new draft.
+        guard let pending = failedDraft else { return }
+        draft = pending.text
+        draftContext = pending.context
+        quote = pending.quote
+        explicitReply = pending.explicit
+    }
+
     private func append(_ row: LumiMessage) {
-        let notify = !isOpen && unreadCount == 0 && row.author == .lumi && canInterrupt
+        let notify = !observers.isEmpty && !isOpen && unreadCount == 0 && row.author == .lumi && canInterrupt
         if row.unread && isOpen && !draft.isEmpty { deferred.insert(row.id) }
         guard conversation.append(row) else { return }
         persist()

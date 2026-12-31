@@ -137,6 +137,11 @@ struct LumiSignalChanges {
     private var knownEvents = Set<String>()
     private var outstanding: [UUID: Set<UUID>] = [:]
     private var deferred = Set<String>()
+    private var seenBeforeScan = Set<String>()
+
+    mutating func observed(_ keys: Set<String>) {
+        seenBeforeScan.formUnion(keys)
+    }
 
     mutating func update(_ schedule: LumiSchedule, through end: Date, now: Date,
                          calendar: Calendar) -> [LumiSignal] {
@@ -153,7 +158,7 @@ struct LumiSignalChanges {
             }
         }
         for list in schedule.checklists {
-            guard let signal = list.signal, let date = list.latestCompletion,
+            guard let signal = list.signal, !seenBeforeScan.contains(signal.key), let date = list.latestCompletion,
                   (0...1800).contains(now.timeIntervalSince(date)) else { continue }
             let previous = outstanding[list.id] ?? []
             // Deleting or moving the remaining child is not completing it.
@@ -167,6 +172,7 @@ struct LumiSignalChanges {
         knownEvents = Set(schedule.events.map(\.id))
         outstanding = schedule.checklists.reduce(into: [:]) { $0[$1.id] = $1.open }
         deferred = Set(candidates.map(\.key))
+        seenBeforeScan.removeAll()
         return candidates
     }
 

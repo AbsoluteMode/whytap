@@ -75,8 +75,9 @@ Sending a normal chat message sends its text and up to ten recent turns
 (8,000 characters of context) on that same model route to your selected
 native Agent provider or server. If you type private details they are part
 of that message. Automatic context stops at local alerts, local replies,
-errors and provider changes. No tools, screen contents or selected text are
-attached. The chat panel requests macOS capture protection. Avoid opening
+failed or cancelled questions, and provider changes. No tools, screen
+contents or selected text are attached. The chat panel requests macOS
+capture protection. Avoid opening
 sensitive conversations during a screen share.
 
 ## What stays on the device

@@ -12,8 +12,11 @@ final class FeatureEdgeAccessTests: XCTestCase {
         let environment = fixture.environment
         let rule = DropReplacement(heard: "why tap", wanted: "Whytap")
         XCTAssertEqual(environment.replacements.add(rule), .added)
-        let view = AdaptiveWordsSettings(environment: environment)
-            .frame(width: 640, height: 168, alignment: .top)
+        let view = VStack(spacing: 12) {
+            AdaptiveWordsSettings(environment: environment)
+            SavedReplacements(store: environment.replacements)
+        }
+        .frame(width: 640, height: 168, alignment: .top)
         let panel = try IsolatedSettingsPanel(view)
         defer { panel.close() }
 
@@ -21,9 +24,8 @@ final class FeatureEdgeAccessTests: XCTestCase {
         try panel.click(x: 610, fromTop: 34)
         XCTAssertFalse(environment.adaptive.isEnabled)
         XCTAssertEqual(environment.replacements.replacements(), [rule])
-        try panel.click(x: 200, fromTop: 91)
         try panel.capture("saved-replacements")
-        try panel.click(x: 592, fromTop: 138)
+        try panel.click(x: 592, fromTop: 132)
         XCTAssertEqual(environment.replacements.replacements(), [])
         XCTAssertFalse(environment.adaptive.isEnabled)
     }

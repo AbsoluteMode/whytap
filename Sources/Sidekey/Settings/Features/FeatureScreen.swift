@@ -413,7 +413,7 @@ struct FeatureExamplesGroup: View {
     let examples: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        SettingsSection(title: title) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
                       alignment: .leading, spacing: 8) {
                 ForEach(examples, id: \.self) { example in
@@ -463,7 +463,7 @@ struct FeatureScreenView<Settings: View>: View {
             checks
             if feature == .meetings {
                 MeetingPractice()
-                SettingsDisclosure(title: "Recording shortcut") {
+                SettingsSection(title: "Recording shortcut") {
                     FeatureShortcutsGroup(hotkeys: keys, preferences: context.environment.hotkeys)
                 }
             } else if !keys.isEmpty {
@@ -478,14 +478,12 @@ struct FeatureScreenView<Settings: View>: View {
             settings
             checks.configuredModels
             if feature == .agent {
-                SettingsDisclosure(title: "Answer shortcuts") {
+                SettingsSection(title: "Answer shortcuts") {
                     FeatureShortcutsGroup(hotkeys: Array(keys.dropFirst(2)), preferences: context.environment.hotkeys)
                 }
             }
             if !info.examples.isEmpty, feature != .layoutSwitch {
-                SettingsDisclosure(title: info.examplesTitle) {
-                    FeatureExamplesGroup(title: info.examplesTitle, examples: info.examples)
-                }
+                FeatureExamplesGroup(title: info.examplesTitle, examples: info.examples)
             }
         }
     }

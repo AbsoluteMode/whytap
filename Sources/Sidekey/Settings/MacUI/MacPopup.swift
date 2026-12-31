@@ -29,6 +29,7 @@ struct MacMenu<Content: View>: View {
     var appearance: MacPopupAppearance = .settings
     var showsFeedback = false
     var leadingBrand: TranscriptionProviderBrand? = nil
+    var onFocus: (() -> Void)? = nil
     @ViewBuilder var content: Content
     @FocusState private var focused: Bool
 
@@ -36,6 +37,7 @@ struct MacMenu<Content: View>: View {
         if showsFeedback {
             menu.buttonStyle(APIModelFeedbackStyle(cornerRadius: MacPopupMetrics.radius, focused: focused))
                 .focused($focused)
+                .onChange(of: focused) { _, active in if active { onFocus?() } }
         } else {
             menu.buttonStyle(.plain)
         }

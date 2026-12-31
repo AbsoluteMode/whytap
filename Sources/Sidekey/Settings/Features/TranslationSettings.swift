@@ -36,10 +36,11 @@ struct TranslationSettings: View {
                 if page.problems(in: context.snapshot).isEmpty {
                     IslandToolActions(rows: [actions.rows[1]])
                 }
-                SettingsDisclosure(title: "How to hear the call") {
+                SettingsSection(title: "How to hear the call") {
                     Text("Play the call or video on this Mac. When macOS asks, allow system audio recording. Subtitles use the sound from your Mac’s apps.")
                         .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
                 }
             default:
                 checks.configuredModels
@@ -47,10 +48,11 @@ struct TranslationSettings: View {
                 if page.problems(in: context.snapshot).isEmpty {
                     IslandToolActions(rows: [actions.rows[0]])
                 }
-                SettingsDisclosure(title: "How to translate a selection") {
+                SettingsSection(title: "How to translate a selection") {
                     Text("Copy the selected text. Open Translate from Edge or with its shortcut, then paste the text and choose a language.")
                         .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
                 }
                 MacCard {
                     SettingsLink(title: "Translate live audio", symbol: "captions.bubble",

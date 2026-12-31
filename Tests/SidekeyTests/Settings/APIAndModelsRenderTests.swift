@@ -173,7 +173,7 @@ final class APIAndModelsRenderTests: XCTestCase {
                     size: NSSize(width: 720, height: 460), dark: dark,
                     to: directory.appendingPathComponent("agent-\(state)-\(dark ? "dark" : "light").png"))
                 try await render(
-                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: agentGroup.id),
+                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(.agent)),
                     size: NSSize(width: dark ? 580 : 720, height: 1100), dark: dark,
                     to: directory.appendingPathComponent("agent-advanced-\(state)-\(dark ? "dark" : "light").png"))
                 XCTAssertEqual(routing.state, saved)
@@ -225,11 +225,9 @@ final class APIAndModelsRenderTests: XCTestCase {
         XCTAssertFalse(vm.rows.contains { $0.feature == .dropSmartDecision })
         for dark in [false, true] {
             for width in [600.0, 900.0] {
-                try await render(APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil),
-                    initiallyExpandedGroup: "Edit"), size: NSSize(width: width, height: 850), dark: dark,
+                try await render(APIAndModelsView(viewModel: vm, focusedFeature: .constant(.dropEdit)), size: NSSize(width: width, height: 850), dark: dark,
                     to: directory.appendingPathComponent("drop-edit-\(dark ? "dark" : "light")-\(Int(width)).png"))
-                try await render(APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil),
-                    initiallyExpandedGroup: "Drop Smart"), size: NSSize(width: width, height: 850), dark: dark,
+                try await render(APIAndModelsView(viewModel: vm, focusedFeature: .constant(.dropSmart)), size: NSSize(width: width, height: 850), dark: dark,
                     to: directory.appendingPathComponent("decision-smart-\(dark ? "dark" : "light")-\(Int(width)).png"))
             }
             try await render(ModelPicker(sections: sections, missingProviderHint: nil,
@@ -283,7 +281,7 @@ final class APIAndModelsRenderTests: XCTestCase {
             XCTAssertEqual(group.audioTranslate?.isActive, state == "with-key")
             for dark in [false, true] {
                 try await render(
-                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: "Subtitles"),
+                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(.subtitlesAudio)),
                     size: NSSize(width: 720, height: 1_250), dark: dark,
                     to: directory.appendingPathComponent("audio-translate-\(state)-\(dark ? "dark" : "light").png"))
             }
@@ -365,12 +363,10 @@ final class APIAndModelsRenderTests: XCTestCase {
                         size: NSSize(width: width, height: 1100), dark: dark,
                         to: directory.appendingPathComponent("key-form-\(label)-\(dark ? "dark" : "light")-\(Int(width)).png"))
                 }
-                for expanded in [nil, "Drop Smart", "Agent", "Subtitles"] as [String?] {
-                    let state = ["Subtitles": "subtitles-expanded", "Agent": "agent-expanded"][expanded ?? ""]
-                        ?? (expanded == nil ? "collapsed" : "expanded")
+                for target in [nil, .dropSmart, .agent, .subtitlesAudio] as [AIFeature?] {
+                    let state = target?.rawValue ?? "top"
                     try await render(
-                        APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil),
-                                         initiallyExpandedGroup: expanded),
+                        APIAndModelsView(viewModel: vm, focusedFeature: .constant(target)),
                         size: NSSize(width: width, height: 980), dark: dark,
                         to: directory.appendingPathComponent("models-\(state)-\(dark ? "dark" : "light")-\(Int(width)).png")
                     )

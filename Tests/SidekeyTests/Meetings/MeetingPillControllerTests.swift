@@ -411,6 +411,27 @@ final class MeetingPillControllerTests: XCTestCase {
         XCTAssertTrue(AppState.shared.meetingRecordingLevels.isEmpty)
     }
 
+    func testOnlyMeterTicksChangeTintAndANewMeetingStartsFresh() {
+        let controller = makeController(buffer: StubBuffer())
+        let meter = AppState.shared.meetingMeter
+        defer { controller.hide() }
+        controller.show(.recording(meetingId: UUID(), audioLevel: 0, duration: 0))
+        controller.updateAudioLevel(.init(mic: 0, system: 0.8))
+        controller.updateAudioLevel(.init(mic: 0.8, system: 0))
+        XCTAssertEqual(meter.tint, 0.6)
+        controller.updateLiveState(audioLevel: 0.8, duration: 1)
+        XCTAssertEqual(meter.tint, 0.6)
+        controller.show(.recording(meetingId: UUID(), audioLevel: 0, duration: 0))
+        XCTAssertNil(meter.tint)
+        controller.updateAudioLevel(.init(mic: 0.7, system: 0.7))
+        XCTAssertEqual(meter.tint, 0.5)
+        controller.pause()
+        controller.updateAudioLevel(.init(mic: 0, system: 0.7))
+        controller.resume()
+        XCTAssertNil(meter.tint)
+        XCTAssertEqual(meter.levels.last, IslandMeetingRecordingSlot.minimumVisibleLevel)
+    }
+
     func testMeterTicksKeepEverySampleWithoutInvalidatingTheWholeApp() {
         let controller = makeController(buffer: StubBuffer())
         let state = AppState.shared

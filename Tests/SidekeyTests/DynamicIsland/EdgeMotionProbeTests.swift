@@ -114,6 +114,39 @@ final class EdgeMotionProbeTests: XCTestCase {
         }
     }
 
+    func testRenderMeetingTints() async throws {
+        guard let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_TINT_RENDER_DIR"] else { return }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let control = EdgeMeetingControlState()
+        control.enabled = true
+        control.elapsed = "12:34"
+        let inputs: [MeetingRecorderAudioLevel] = [
+            .init(mic: 0.7, system: 0), .init(mic: 0.7, system: 0.7), .init(mic: 0, system: 0.7)
+        ]
+        let meters = inputs.map { _ in AppState() }
+        let scene = HStack(spacing: 22) {
+            ForEach(inputs.indices, id: \.self) { index in
+                EdgeRecordingReadout(state: control, meter: meters[index].meetingMeter)
+            }
+        }
+        .scaleEffect(3)
+        .frame(width: 1062, height: 204)
+        .background(Color(white: 0.055))
+        let window = try host(scene, size: CGSize(width: 1062, height: 204))
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        for (state, level) in zip(meters, inputs) {
+            state.meetingMeter.updateTint(level)
+            state.updateMeetingRecordingState(audioLevel: level.peak, duration: 754, paused: false)
+        }
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            control.side = side
+            try await Task.sleep(for: .milliseconds(side == .left ? 1350 : 160))
+            let png = try XCTUnwrap(sample(window).representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent("tint-\(side.rawValue).png"))
+        }
+    }
+
     /// Test input only. Capture the production views' backing store offscreen,
     /// without recording, microphone access, screenshots or a live cursor.
     func testRenderMeetingOnEdge() async throws {
@@ -162,6 +195,7 @@ final class EdgeMotionProbeTests: XCTestCase {
         let samples = [0.59, 0.34, 0.14, 0.60, 0.39, 0.23, 0.59, 0.95, 0.41, 0.26, 0.88, 0.66,
                        0.22, 0.32, 0.12, 0.18, 0.35, 0.82, 0.39, 0.12, 0.09, 0.06, 0.2, 0.1]
         for level in samples.prefix(10) {
+            meeting.meetingMeter.updateTint(.init(mic: level, system: 0))
             meeting.updateMeetingRecordingState(audioLevel: level, duration: 51, paused: false)
         }
         show(recording: true, open: false)
@@ -204,7 +238,9 @@ final class EdgeMotionProbeTests: XCTestCase {
             }
             if tick >= 16 && tick < 157 {
                 let elapsed = 51 + Double(tick - 16) / 30
-                meeting.updateMeetingRecordingState(audioLevel: samples[tick % samples.count], duration: elapsed, paused: false)
+                let level = samples[tick % samples.count]
+                meeting.meetingMeter.updateTint(.init(mic: level, system: 0))
+                meeting.updateMeetingRecordingState(audioLevel: level, duration: elapsed, paused: false)
                 control.elapsed = IslandMeetingRecordingSlot.formattedElapsed(elapsed)
             }
             await Task.yield()

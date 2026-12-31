@@ -8,7 +8,10 @@ struct EdgeMeetingMeter: View {
     @State private var flow = EdgeMeetingFlow()
 
     var body: some View {
-        let strength = EdgeMeetingFlow.strength(meter.levels.last, floor: IslandMeetingRecordingSlot.minimumVisibleLevel)
+        // Below the release threshold only an existing tail may travel.
+        // A quiet open mic must not sustain the last system-colored wave.
+        let strength = EdgeMeetingFlow.strength(meter.tint == nil ? nil : meter.levels.last,
+                                                floor: IslandMeetingRecordingSlot.minimumVisibleLevel)
         let idle = strength <= EdgeMeetingFlow.noiseGate && flow.pulses.isEmpty
         let timerX = EdgeRecordingReadout.timerX(for: side)
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: idle)) { tick in
@@ -32,21 +35,48 @@ struct EdgeMeetingMeter: View {
             }
             .transaction { $0.animation = nil }
             .onChange(of: tick.date, initial: true) { _, _ in
-                if !idle { flow.advance(strength: strength, at: ProcessInfo.processInfo.systemUptime) }
+                if !idle {
+                    flow.advance(strength: strength, at: ProcessInfo.processInfo.systemUptime, tint: meter.tint)
+                }
             }
         }
     }
 }
 
-private extension EdgeMeetingFlow.Pulse {
-    static let glow = Gradient(stops: [
-        .init(color: Color(red: 1, green: 0.77, blue: 0.5), location: 0),
-        .init(color: Color(red: 1, green: 0.31, blue: 0.12).opacity(0.56), location: 0.18),
-        .init(color: Color.red.opacity(0.14), location: 0.55),
-        .init(color: .clear, location: 1)
-    ])
+/// Blend through pink at equal levels. Compute the palette once per
+/// pulse and keep the highlights nearly white at every hue.
+private struct MeetingInk {
+    let red, green, blue: Double
+    let glow: Gradient
 
+    init(_ tint: Double) {
+        let coral = max(0, 1 - 2 * tint)
+        let violet = max(0, 2 * tint - 1)
+        let pink = 1 - coral - violet
+        func mix(_ a: Double, _ b: Double, _ c: Double) -> Double { coral * a + pink * b + violet * c }
+        red = mix(0.98, 0.965, 0.57)
+        green = mix(0.106, 0.15, 0.245)
+        blue = mix(0.15, 0.515, 0.985)
+        let center = Color(red: 1, green: 0.85, blue: mix(0.72, 0.90, 1))
+        let halo = Color(red: mix(1, 1, 0.78), green: mix(0.34, 0.33, 0.41), blue: mix(0.215, 0.61, 1))
+        let base = Color(red: red, green: green, blue: blue)
+        glow = Gradient(stops: [
+            .init(color: center, location: 0),
+            .init(color: halo.opacity(0.56), location: 0.18),
+            .init(color: base.opacity(0.14), location: 0.55),
+            .init(color: .clear, location: 1)
+        ])
+    }
+
+    func color(_ heat: Double) -> Color {
+        let w = heat * heat
+        return Color(red: red + (1 - red) * heat, green: green + (0.94 - green) * w, blue: blue + (0.95 - blue) * w)
+    }
+}
+
+private extension EdgeMeetingFlow.Pulse {
     func draw(in context: GraphicsContext, size: CGSize, side: IslandPosition) {
+        let palette = MeetingInk(tint)
         for strand in Self.strands.indices {
             let speed = 1 + 0.08 * abs(sin(Double(strand) * 2.4 + seed))
             let head = front * speed
@@ -76,8 +106,7 @@ private extension EdgeMeetingFlow.Pulse {
                 let distance = abs((tip - u).remainder(dividingBy: period))
                 let heat = max(0, 1 - distance / 0.09)
                 let edge = min(1, (u - tail) / fade, (head - u) / (fade * 0.66))
-                let color = Color(red: 0.92 + 0.08 * heat, green: 0.08 + 0.85 * heat * heat,
-                                  blue: 0.16 + 0.63 * heat * heat)
+                let color = palette.color(heat)
                 stops.append(.init(color: color.opacity(max(0, edge)), location: CGFloat(fraction)))
             }
             let ink = GraphicsContext.Shading.linearGradient(Gradient(stops: stops),
@@ -96,7 +125,7 @@ private extension EdgeMeetingFlow.Pulse {
                 let spot = CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12)
                 layer.opacity = gain * min(1, (glint - tail) / fade)
                 layer.fill(Path(ellipseIn: spot),
-                           with: .radialGradient(Self.glow, center: center, startRadius: 0, endRadius: 6))
+                           with: .radialGradient(palette.glow, center: center, startRadius: 0, endRadius: 6))
                 glint -= period
             }
         }

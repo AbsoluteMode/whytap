@@ -816,6 +816,19 @@ final class MeetingRecorderTests: XCTestCase {
         )
     }
 
+    func testMeterExpiresEachSourceIndependentlyAndClearsOldSamplesOnReturn() {
+        let start = ContinuousClock.now
+        var mic = MeetingMeterWindow(), system = MeetingMeterWindow()
+        mic.append([1], at: start)
+        system.append([1], at: start + .milliseconds(100))
+        mic.append([], at: start + .milliseconds(130))
+        XCTAssertEqual(mic.level(at: start + .milliseconds(149)), 1)
+        XCTAssertEqual(mic.level(at: start + .milliseconds(150)), 0)
+        XCTAssertEqual(system.level(at: start + .milliseconds(150)), 1)
+        system.append([0], at: start + .milliseconds(250))
+        XCTAssertEqual(system.level(at: start + .milliseconds(250)), 0)
+    }
+
     func test_audio_level_stream_reacts_to_mic_only_samples_without_system_audio() async throws {
         let mic = StubMicSource()
         let sys = StubSystemSource()
@@ -834,7 +847,7 @@ final class MeetingRecorderTests: XCTestCase {
         var detectedLevel: MeetingRecorderAudioLevel?
         let collector = Task {
             for await level in recorder.audioLevelStream {
-                if level > 0.05 {
+                if level.peak > 0.05 {
                     await MainActor.run {
                         detectedLevel = level
                         expectation.fulfill()
@@ -853,6 +866,7 @@ final class MeetingRecorderTests: XCTestCase {
 
         _ = await recorder.stop(reason: .user)
 
+        XCTAssertEqual(detectedLevel?.system, 0)
         XCTAssertNotNil(
             detectedLevel,
             "Meeting recording waveform should react to the user's mic even when system audio is silent."
@@ -877,7 +891,7 @@ final class MeetingRecorderTests: XCTestCase {
         var detectedLevel: MeetingRecorderAudioLevel?
         let collector = Task {
             for await level in recorder.audioLevelStream {
-                if level > 0 {
+                if level.peak > 0 {
                     await MainActor.run {
                         detectedLevel = level
                         expectation.fulfill()
@@ -897,7 +911,7 @@ final class MeetingRecorderTests: XCTestCase {
         _ = await recorder.stop(reason: .user)
 
         XCTAssertGreaterThan(
-            detectedLevel ?? 0,
+            detectedLevel?.peak ?? 0,
             0.40,
             "Quiet but real mic speech should use the same dBFS meter curve as Drop/streaming."
         )
@@ -921,13 +935,9 @@ final class MeetingRecorderTests: XCTestCase {
         var observedLevels: [MeetingRecorderAudioLevel] = []
         let collector = Task {
             for await level in recorder.audioLevelStream {
-                await MainActor.run {
-                    observedLevels.append(level)
-                }
-                if await MainActor.run(body: { observedLevels.count >= 4 }) {
-                    await MainActor.run {
-                        expectation.fulfill()
-                    }
+                observedLevels.append(level)
+                if observedLevels.count >= 4 {
+                    expectation.fulfill()
                     return
                 }
             }
@@ -935,16 +945,25 @@ final class MeetingRecorderTests: XCTestCase {
 
         try await recorder.start(prerecordSnapshot: Data(), meetingId: UUID())
 
-        mic.feed([Float](repeating: 0.8, count: 1_024))
-        sys.feed([Float](repeating: 0, count: 4_096))
-
-        await fulfillment(of: [expectation], timeout: 10)  // returns once four levels arrived
+        // Keep both sources live. A single mic buffer now expires after 150 ms,
+        // which can be shorter than four ticks under load.
+        let producer = Task {
+            let speech = [Float](repeating: 0.8, count: 1_024)
+            let silence = [Float](repeating: 0, count: 4_096)
+            while !Task.isCancelled {
+                mic.feed(speech)
+                sys.feed(silence)
+                try? await Task.sleep(for: .milliseconds(32))
+            }
+        }
+        await fulfillment(of: [expectation], timeout: 10)
+        producer.cancel()
         collector.cancel()
 
         _ = await recorder.stop(reason: .user)
-
+        XCTAssertEqual(observedLevels.last?.system, 0)
         XCTAssertGreaterThan(
-            observedLevels.last ?? 0,
+            observedLevels.last?.peak ?? 0,
             0.05,
             "Meeting recording waveform should still react to the user's mic when the system stream emits silence."
         )

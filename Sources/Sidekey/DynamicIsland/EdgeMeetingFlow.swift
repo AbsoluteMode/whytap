@@ -1,5 +1,23 @@
 import Foundation
 
+/// Both sources use the same normalized dB scale. Separate attack and
+/// release thresholds keep background noise from switching colors at 30 Hz.
+struct EdgeMeetingTint {
+    private var micOn = false
+    private var systemOn = false
+    private(set) var mix: Double?
+
+    mutating func update(_ level: MeetingRecorderAudioLevel) {
+        micOn = level.mic >= (micOn ? 0.16 : 0.22)
+        systemOn = level.system >= (systemOn ? 0.16 : 0.22)
+        guard micOn || systemOn else { mix = nil; return }
+        let target = !micOn ? 1.0 : !systemOn ? 0.0 : level.system / (level.mic + level.system)
+        let old = mix ?? target
+        let next = old + 0.4 * (target - old)
+        mix = abs(next - target) < 0.005 ? target : next
+    }
+}
+
 /// Distances are in panel lengths. The leading and trailing ends of each
 /// phrase share a clock, even after the recorder has fallen silent.
 struct EdgeMeetingFlow {
@@ -7,6 +25,7 @@ struct EdgeMeetingFlow {
         var front: Double = 0
         var back: Double = -0.06
         var energy: Double
+        var tint: Double = 0
         let seed: Double
     }
 
@@ -29,7 +48,7 @@ struct EdgeMeetingFlow {
         return min(1, (level - floor) / (0.75 - floor))
     }
 
-    mutating func advance(strength: Double, at time: TimeInterval) {
+    mutating func advance(strength: Double, at time: TimeInterval, tint: Double? = nil) {
         guard time.isFinite else { return }
         let delta = time - (lastTime ?? (time - 1 / 30))
         guard delta > 0 else { return }
@@ -54,6 +73,8 @@ struct EdgeMeetingFlow {
         for i in pulses.indices {
             pulses[i].front += distance
             if emitting && i == pulses.count - 1 {
+                // A trailing phrase keeps its own color as it leaves the panel.
+                if let tint { pulses[i].tint = tint }
                 let energy = pulses[i].energy
                 pulses[i].energy += (level - energy) * (1 - exp(-dt / (level > energy ? 0.08 : 0.23)))
             } else {

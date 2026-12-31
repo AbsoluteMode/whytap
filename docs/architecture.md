@@ -2293,6 +2293,10 @@ terminals, code editors, password managers and remote desktops
 (`quietApps`). After an automatic layout switch, the island shows the
 new keyboard language in the Drop
 Mode status slot. Replacement happens only at a space, never on Return.
+When another app launches or quits in the background, Switch rechecks
+competing switchers. It keeps the word and its undo only if the same known
+process remains in front and keyboard routing is unchanged. Activation
+and key-window changes still clear the word.
 When a Whytap window has the keyboard, including a nonactivating island
 panel above another app, the tap leaves all typing to AppKit.
 

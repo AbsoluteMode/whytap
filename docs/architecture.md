@@ -455,6 +455,10 @@ Edit after Drop:
   audio, or a sentence that has stayed complete for 350 ms while its
   successor changes. With sustained noise, unchanged words qualify after
   700 ms. Case, spacing and trailing punctuation do not restart the timer.
+  For a missing Edit hint, the local log distinguishes pre-paste capture
+  refusals and changes to eligibility on the confirmed field. Edge records
+  when other controls take priority and when the legend view appears or
+  disappears. These signals reuse existing checks and contain no text.
   Recording continues during inference. A temporary retraction blocks the
   write but retains the request if those words return. A stable correction
   supersedes it. Only a confirmed change advances the draft. A failed

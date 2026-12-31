@@ -33,11 +33,9 @@ struct LumiSchedule: Sendable {
         let open: Set<UUID>
         let latestCompletion: Date?
 
-        var signal: LumiSignal? {
+        var key: String? {
             guard children.count >= 2, open.isEmpty, let latestCompletion else { return nil }
-            let key = "checklist/\(id)/\(latestCompletion.timeIntervalSince1970)"
-            return LumiSignal(key: key, text: "All \(children.count) subtasks for “\(label(title))” are done. The main task is still in progress.",
-                              taskID: id)
+            return "checklist/\(id)/\(latestCompletion.timeIntervalSince1970)"
         }
     }
 
@@ -50,17 +48,8 @@ struct LumiSchedule: Sendable {
             let ids = [first.id, second.id].sorted().joined(separator: "/")
             return "overlap/\(ids)/\(start.timeIntervalSince1970)"
         }
-
-        func signal(now: Date, calendar: Calendar) -> LumiSignal {
-            let day = calendar.isDate(start, inSameDayAs: now) ? "today" : "tomorrow"
-            let when = time(start, calendar: calendar)
-            let text = "“\(label(first.title))” and “\(label(second.title))” overlap \(day) at \(when)."
-            return LumiSignal(key: key, text: text, conflictAt: start)
-        }
     }
 
-    /// A new calendar or a different visibility setting starts a new baseline.
-    var calendars: Set<String> = []
     var events: [Event] = []
     var checklists: [Checklist] = []
 
@@ -69,8 +58,7 @@ struct LumiSchedule: Sendable {
             $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start
         }
         var result: [Conflict] = []
-        // One actionable interruption per time slot, even if a sync presents
-        // multiple copies of a meeting or three meetings collide.
+        // Match the original one-overlap-per-slot key in the chat archive.
         var reported = Set<Date>()
         for (index, first) in meetings.enumerated() {
             for second in meetings.dropFirst(index + 1) {
@@ -86,7 +74,7 @@ struct LumiSchedule: Sendable {
 
     func answer(about signal: LumiSignal, availability: Bool, now: Date, calendar: Calendar) -> String {
         if let id = signal.taskID {
-            guard let list = checklists.first(where: { $0.id == id }), list.signal?.key == signal.key else {
+            guard let list = checklists.first(where: { $0.id == id }), list.key == signal.key else {
                 return "That checklist has changed since I last checked."
             }
             return "I checked Tasks. All \(list.children.count) subtasks are complete and “\(Self.label(list.title))” is still marked In progress."
@@ -125,58 +113,5 @@ struct LumiSchedule: Sendable {
 
     private static func time(_ date: Date, calendar: Calendar) -> String {
         String(format: "%02d:%02d", calendar.component(.hour, from: date), calendar.component(.minute, from: date))
-    }
-}
-
-/// Only keys and task IDs survive between checks. Rejected deliveries keep
-/// their place until the next read, never the old message or its evidence.
-struct LumiSignalChanges {
-    private var coverageEnd: Date?
-    private var calendars: Set<String> = []
-    private var occupiedSlots = Set<Date>()
-    private var knownEvents = Set<String>()
-    private var outstanding: [UUID: Set<UUID>] = [:]
-    private var deferred = Set<String>()
-    private var seenBeforeScan = Set<String>()
-
-    mutating func observed(_ keys: Set<String>) {
-        seenBeforeScan.formUnion(keys)
-    }
-
-    mutating func update(_ schedule: LumiSchedule, through end: Date, now: Date,
-                         calendar: Calendar) -> [LumiSignal] {
-        let overlaps = schedule.conflicts
-        var candidates: [LumiSignal] = []
-        if let coverageEnd, calendars == schedule.calendars {
-            for conflict in overlaps where conflict.start < coverageEnd && conflict.start > now.addingTimeInterval(120) {
-                // New feeds and batch imports may populate in waves. Require a
-                // previously observed commitment. A mirrored event with a new
-                // identifier cannot make an existing overlap newly important.
-                guard knownEvents.contains(conflict.first.id) || knownEvents.contains(conflict.second.id),
-                      !occupiedSlots.contains(conflict.start) || deferred.contains(conflict.key) else { continue }
-                candidates.append(conflict.signal(now: now, calendar: calendar))
-            }
-        }
-        for list in schedule.checklists {
-            guard let signal = list.signal, !seenBeforeScan.contains(signal.key), let date = list.latestCompletion,
-                  (0...1800).contains(now.timeIntervalSince(date)) else { continue }
-            let previous = outstanding[list.id] ?? []
-            // Deleting or moving the remaining child is not completing it.
-            if deferred.contains(signal.key) || (!previous.isEmpty && previous.isSubset(of: list.children)) {
-                candidates.append(signal)
-            }
-        }
-        coverageEnd = end
-        calendars = schedule.calendars
-        occupiedSlots = Set(overlaps.map(\.start))
-        knownEvents = Set(schedule.events.map(\.id))
-        outstanding = schedule.checklists.reduce(into: [:]) { $0[$1.id] = $1.open }
-        deferred = Set(candidates.map(\.key))
-        seenBeforeScan.removeAll()
-        return candidates
-    }
-
-    mutating func delivered(_ key: String) {
-        deferred.remove(key)
     }
 }

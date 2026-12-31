@@ -55,29 +55,29 @@ Ordinary Fast dictation makes no request to a text model.
 
 ## Lumi
 
-**Assistant** in General is off by default. Enabling it checks Whytap Tasks,
-local calendar entries and visible Apple calendars that are already enabled
-and readable. It requests no new access. These checks and short follow-ups
-about the reported overlap or checklist run on the Mac. They do not call an
-AI provider. The pilot does not poll direct Google or Microsoft accounts,
-read other applications, or use location.
+Lumi is off by default. Turn it on in the Agent settings under Ask Whytap.
+Lumi replies when you send a message. It does not monitor calendar or task
+changes. A short follow-up to an old calendar or task message can recheck
+its source locally using existing access. Calendar checks cover local entries
+and enabled, visible Apple calendars you already allow Whytap to read.
+They do not refresh Google or Microsoft accounts or request new permissions.
 
-Lumi keeps the latest 500 chat messages, including alert text with event or
+Lumi keeps the latest 500 chat messages, including any older event or
 task titles, source references, model route identifiers, reply links and read
 times, in Application Support under the app's bundle ID in
 `Lumi/conversation.json`. This is a private local file, without additional
 app-level encryption. It is outside Whytap backup and sync. Drafts live in
 memory until quit. Notify stores only a neutral message and local message ID.
-Turning off Assistant keeps history. To remove it, quit Whytap and delete
+Turning off Lumi keeps history. To remove it, quit Whytap and delete
 the chat file. Clear the Lumi group in Notify separately.
 
 Sending a normal chat message sends its text and up to ten recent turns
 (8,000 characters of context) on that same model route to your selected
-native Agent provider or server. If you type private details they are part
-of that message. Automatic context stops at local alerts, local replies,
-failed or cancelled questions, and provider changes. No tools, screen
-contents or selected text are attached. The chat panel requests macOS
-capture protection. Avoid opening
+native Agent provider or server. Multiple parts of a reply count as one
+turn. If you type private details they are part of that message.
+Automatic context stops at local alerts, local replies, failed or cancelled
+questions and provider changes. No tools, screen contents or selected text
+are attached. The chat panel requests macOS capture protection. Avoid opening
 sensitive conversations during a screen share.
 
 ## What stays on the device

@@ -39,16 +39,13 @@ struct LumiChat: View {
     @State private var ready = false
     @State private var frames: [UUID: CGRect] = [:]
     @State private var highlighted: UUID?
+    @State private var hovered: UUID?
+    @State private var inputHovered = false
     @State private var swept = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let accent = Color(hexCSS: "#D4BEFF")
     private let muted = Color(hexCSS: "#B3B3C1")
     private let surface = Color(hexCSS: "#24252B")
-    private var rows: [LumiMessage] {
-        let rows = controller.conversation.messages
-        return controller.deferred.isEmpty ? rows : rows.filter { !controller.deferred.contains($0.id) }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: LumiLayout.hintGap) {
             Button { controller.close() } label: {
@@ -65,9 +62,12 @@ struct LumiChat: View {
             .accessibilityLabel("Close Lumi chat").accessibilityHint("Escape")
             .buttonStyle(LumiButtonStyle(radius: 10))
             VStack(spacing: 0) {
-                Text("Lumi").font(.system(size: 15, weight: .semibold))
-                    .frame(maxWidth: .infinity).frame(height: 46)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 8) {
+                    LumiOrb().frame(width: 24, height: 24)
+                    Text("Lumi").font(.system(size: 15, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .frame(maxWidth: .infinity).frame(height: 46)
                 Rectangle().fill(.white.opacity(0.11)).frame(height: 1)
                 history
                 if let error = controller.storageError {
@@ -113,17 +113,20 @@ struct LumiChat: View {
     private var history: some View {
         GeometryReader { viewport in
             ScrollViewReader { proxy in
-                let messages = rows
+                let messages = controller.conversation.messages
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(messages.enumerated()), id: \.element.id) { index, row in
+                            let grouped = index > 0 && row.continues(messages[index - 1])
+                            let hasNext = index + 1 < messages.count && messages[index + 1].continues(row)
                             VStack(spacing: 10) {
                                 if index == 0 || row.date.timeIntervalSince(messages[index - 1].date) > 900 {
                                     Text(Self.timestamp(row.date)).font(.system(size: 11)).foregroundStyle(muted)
                                         .padding(.top, 5)
                                 }
-                                bubble(row, width: viewport.size.width)
+                                bubble(row, width: viewport.size.width, grouped: grouped, hasNext: hasNext)
                             }
+                            .padding(.top, index == 0 ? 0 : (grouped ? 4 : 12))
                             .background(GeometryReader { geo in
                                 Color.clear.preference(key: LumiMessageFrames.self,
                                     value: [row.id: geo.frame(in: .named("lumi-history"))])
@@ -131,8 +134,13 @@ struct LumiChat: View {
                             .id(row.id)
                         }
                         if controller.thinking || controller.loading {
-                            ProgressView().controlSize(.small).accessibilityLabel(controller.loading ? "Loading" : "Lumi is typing")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            HStack(spacing: 7) {
+                                ProgressView().controlSize(.small)
+                                Text(controller.loading ? "Loading…" : "Lumi is typing…")
+                                    .font(.system(size: 12)).foregroundStyle(muted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 10)
                         }
                         Color.clear.frame(height: 1).id("latest")
                     }
@@ -147,7 +155,7 @@ struct LumiChat: View {
                 }
                 .onChange(of: messages.last?.id) { _, _ in
                     guard ready, let last = messages.last else { return }
-                    if last.author == .user || (atEnd && controller.draft.isEmpty) {
+                    if last.author == .user || atEnd {
                         proxy.scrollTo("latest", anchor: .bottom)
                     }
                 }
@@ -168,7 +176,7 @@ struct LumiChat: View {
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if ready, controller.unreadCount > 0, let first = controller.conversation.firstUnread {
-                        let earlier = !controller.deferred.contains(first) && (atEnd || (frames[first]?.maxY ?? 1) < 1)
+                        let earlier = atEnd || (frames[first]?.maxY ?? 1) < 1
                         Button {
                             controller.reveal(first)
                             jump(first, proxy)
@@ -228,10 +236,11 @@ struct LumiChat: View {
         return format.string(from: date)
     }
 
-    private func bubble(_ row: LumiMessage, width: CGFloat) -> some View {
+    private func bubble(_ row: LumiMessage, width: CGFloat, grouped: Bool, hasNext: Bool) -> some View {
         let own = row.author == .user
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 15, bottomLeadingRadius: own ? 15 : 5,
-                                           bottomTrailingRadius: own ? 5 : 15, topTrailingRadius: 15)
+        let shape = UnevenRoundedRectangle(topLeadingRadius: grouped ? 5 : 16,
+                                           bottomLeadingRadius: hasNext ? 5 : 16,
+                                           bottomTrailingRadius: own ? 6 : 16, topTrailingRadius: 16)
         return VStack(alignment: .leading, spacing: 5) {
             if own, let parent = controller.conversation.message(row.replyTo) {
                 Text(verbatim: parent.text).font(.system(size: 12)).foregroundStyle(muted).lineLimit(2)
@@ -242,16 +251,22 @@ struct LumiChat: View {
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(own ? Color(hexCSS: "#303137") : Color.white.opacity(0.04), in: shape)
-        .overlay(shape.strokeBorder(highlighted == row.id ? accent : .white.opacity(own ? 0 : 0.14), lineWidth: 0.8))
-        .frame(maxWidth: max(1, (width - 36) * 0.88), alignment: own ? .trailing : .leading)
+        .background(own ? Color(hexCSS: "#514276") : Color(hexCSS: "#292931"), in: shape)
+        .overlay(shape.strokeBorder(highlighted == row.id ? accent : .white.opacity(hovered == row.id ? 0.36 : 0.08),
+                                    lineWidth: 0.8).allowsHitTesting(false))
+        .contentShape(shape)
+        .onHover { inside in
+            if inside { hovered = row.id } else if hovered == row.id { hovered = nil }
+        }
         .contextMenu { Button("Reply") { controller.reply(to: row.id) } }
         .accessibilityAction(named: "Reply") { controller.reply(to: row.id) }
+        .frame(maxWidth: max(1, (width - 36) * 0.88), alignment: own ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: own ? .trailing : .leading)
     }
 
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let field = RoundedRectangle(cornerRadius: 20, style: .circular)
+        return VStack(alignment: .leading, spacing: 0) {
             if let parent = controller.conversation.message(controller.quote) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -269,10 +284,11 @@ struct LumiChat: View {
                     .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
                     .overlay(alignment: .leading) {
                         if controller.draft.isEmpty {
-                            Text("Message").foregroundStyle(muted).font(.system(size: 14)).allowsHitTesting(false)
+                            Text("Message Lumi").foregroundStyle(muted).font(.system(size: 14)).allowsHitTesting(false)
                         }
                     }
                     .padding(.vertical, 12).padding(.leading, 14)
+                    .onHover { inputHovered = $0 }
                 if !controller.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button { controller.send() } label: {
                         Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold))
@@ -287,8 +303,9 @@ struct LumiChat: View {
                 Text("Please shorten your message.").font(.system(size: 12)).padding([.leading, .bottom], 12)
             }
         }
-        .background(surface, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
+        .background(surface, in: field)
+        .overlay(field.strokeBorder(.white.opacity(inputHovered ? 0.38 : 0.2), lineWidth: 1)
+            .allowsHitTesting(false))
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
     }
 }

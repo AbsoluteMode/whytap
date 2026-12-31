@@ -8,8 +8,8 @@ enum LumiLayout {
     /// AppKit coordinates include the hint above the conversation. The chat
     /// itself stays centered on the orb until it reaches the visible work area.
     static func frame(in area: CGRect, orb: CGRect, side: IslandPosition, avoiding obstacles: [CGRect]) -> CGRect {
-        let margin: CGFloat = 10
-        let bounds = area.insetBy(dx: margin, dy: margin)
+        let margin = EdgeInputLayout.gap
+        let bounds = area.insetBy(dx: 10, dy: 10)
         var space = bounds
         switch side {
         case .left: space.origin.x = orb.maxX + margin; space.size.width = bounds.maxX - space.minX

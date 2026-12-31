@@ -2,6 +2,13 @@ import Foundation
 import XCTest
 @testable import Sidekey
 
+private extension LumiSignals {
+    func reply(to text: String, about signal: LumiSignal) async -> String? {
+        guard let query = Self.query(to: text, about: signal) else { return nil }
+        return await reply(query)
+    }
+}
+
 final class LumiSignalsTests: XCTestCase {
     private var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
@@ -21,70 +28,7 @@ final class LumiSignalsTests: XCTestCase {
     }
 
     private var conflict: LumiSchedule {
-        LumiSchedule(calendars: ["work"], events: [meeting("Demo", 16), meeting("Call", 16), meeting("Review", 18)])
-    }
-
-    func testFirstReadAndNewlyVisibleCalendarsAreSilent() {
-        var changes = LumiSignalChanges()
-        XCTAssertEqual(changes.update(conflict, through: at(24), now: at(10), calendar: calendar), [])
-        var changed = conflict
-        changed.calendars.insert("personal")
-        changed.events.append(meeting("Lunch", 18))
-        XCTAssertEqual(changes.update(changed, through: at(24), now: at(10), calendar: calendar), [])
-        changed.events += [meeting("Overnight", 25), meeting("Call", 25)]
-        XCTAssertEqual(changes.update(changed, through: at(48), now: at(11), calendar: calendar), [])
-    }
-
-    func testMovedMeetingNotifiesOnceAndCorrectionsStayQuiet() throws {
-        var changes = LumiSignalChanges()
-        var initial = conflict
-        initial.events[0] = meeting("Demo", 15)
-        XCTAssertTrue(changes.update(initial, through: at(48), now: at(10), calendar: calendar).isEmpty)
-        let alert = try XCTUnwrap(changes.update(conflict, through: at(48), now: at(10), calendar: calendar).first)
-        XCTAssertTrue(alert.text.contains("16:00"))
-        XCTAssertEqual(try JSONDecoder().decode(LumiSignal.self, from: JSONEncoder().encode(alert)), alert)
-        changes.delivered(alert.key)
-        var renamed = conflict
-        renamed.events[0] = .init(id: "Demo", title: "New name", start: at(16), end: at(16, 30))
-        renamed.events.reverse()
-        XCTAssertTrue(changes.update(renamed, through: at(48), now: at(11), calendar: calendar).isEmpty)
-        XCTAssertTrue(changes.update(initial, through: at(48), now: at(12), calendar: calendar).isEmpty)
-    }
-
-    func testBusyRetryRequiresLiveConflictAndTimeToAct() {
-        var changes = LumiSignalChanges()
-        let noConflict = LumiSchedule(calendars: ["work"], events: [meeting("Call", 16)])
-        _ = changes.update(noConflict, through: at(48), now: at(10), calendar: calendar)
-        let first = changes.update(conflict, through: at(48), now: at(11), calendar: calendar)
-        XCTAssertEqual(first.count, 1)
-        XCTAssertEqual(changes.update(conflict, through: at(48), now: at(12), calendar: calendar), first)
-        XCTAssertEqual(changes.update(noConflict, through: at(48), now: at(13), calendar: calendar), [])
-        XCTAssertEqual(changes.update(conflict, through: at(48), now: at(14), calendar: calendar), first)
-        XCTAssertEqual(changes.update(conflict, through: at(48), now: at(15, 59), calendar: calendar), [])
-    }
-
-    func testBatchImportMirrorsAndRestoredAccessAreQuiet() {
-        var changes = LumiSignalChanges()
-        func check(_ schedule: LumiSchedule) -> [LumiSignal] {
-            changes.update(schedule, through: at(48), now: at(10), calendar: calendar)
-        }
-        XCTAssertTrue(check(LumiSchedule()).isEmpty)
-        XCTAssertTrue(check(LumiSchedule(calendars: ["work"])).isEmpty)
-        XCTAssertTrue(check(conflict).isEmpty)
-        var mirrored = conflict
-        mirrored.events.insert(.init(id: "A", title: "Demo", start: at(16), end: at(16, 30)), at: 0)
-        XCTAssertTrue(check(mirrored).isEmpty)
-        XCTAssertTrue(check(LumiSchedule()).isEmpty)
-        XCTAssertTrue(check(conflict).isEmpty)
-    }
-
-    func testAccessRevokedDuringDeferralAndOldFilterIsNotReused() {
-        var changes = LumiSignalChanges()
-        let initial = LumiSchedule(calendars: ["work"], events: [meeting("Call", 16)])
-        _ = changes.update(initial, through: at(48), now: at(10), calendar: calendar)
-        XCTAssertEqual(changes.update(conflict, through: at(48), now: at(11), calendar: calendar).count, 1)
-        XCTAssertTrue(changes.update(LumiSchedule(), through: at(48), now: at(12), calendar: calendar).isEmpty)
-        XCTAssertTrue(changes.update(conflict, through: at(48), now: at(13), calendar: calendar).isEmpty)
+        LumiSchedule(events: [meeting("Demo", 16), meeting("Call", 16), meeting("Review", 18)])
     }
 
     func testAdjacentMeetingsCopiesAndNonBlockingAlerts() {
@@ -98,7 +42,7 @@ final class LumiSignalsTests: XCTestCase {
 
     func testAvailabilityUsesLatestBusyIntervalsAndNoStaleAnswer() throws {
         var schedule = conflict
-        let alert = try XCTUnwrap(schedule.conflicts.first?.signal(now: at(12), calendar: calendar))
+        let alert = try XCTUnwrap(schedule.conflicts.first.map { LumiSignal(key: $0.key, text: "Overlap", conflictAt: $0.start) })
         func answer() -> String {
             schedule.answer(about: alert, availability: true, now: at(12), calendar: calendar)
         }
@@ -109,31 +53,15 @@ final class LumiSignalsTests: XCTestCase {
         XCTAssertTrue(answer().contains("can’t verify"))
     }
 
-    func testChecklistOnlyWhenLastChildCompletesAndParentStillOpen() {
-        let id = UUID(), a = UUID(), b = UUID(), c = UUID()
-        func list(_ children: Set<UUID>, open: Set<UUID>) -> LumiSchedule {
-            LumiSchedule(checklists: [.init(id: id, title: "Release", children: children, open: open, latestCompletion: at(10))])
-        }
-        var changes = LumiSignalChanges()
-        func check(_ schedule: LumiSchedule) -> [LumiSignal] {
-            changes.update(schedule, through: at(48), now: at(10, 5), calendar: calendar)
-        }
-        XCTAssertTrue(check(list([a, b, c], open: [b])).isEmpty)
-        XCTAssertTrue(check(list([a, c], open: [])).isEmpty)
-        XCTAssertTrue(check(list([a, b, c], open: [b])).isEmpty)
-        XCTAssertEqual(check(list([a, b, c], open: [])).first?.taskID, id)
-        XCTAssertTrue(check(LumiSchedule()).isEmpty)
-        XCTAssertTrue(check(list([a, b, c], open: [])).isEmpty)
-    }
-
     @MainActor
     func testNamedMeetingFollowUpStaysLocalEvenWhenTheCalendarChanged() async throws {
         var schedule = conflict
         schedule.events[0] = meeting("Встреча с Иваном", 16)
-        let alert = try XCTUnwrap(schedule.conflicts.first?.signal(now: at(12), calendar: calendar))
-        let service = LumiSignals(read: { _ in schedule }, watch: { _ in {} }, now: { self.at(11) })
-        service.start { _ in XCTFail("Baseline must be silent"); return true }
-        defer { service.stop() }
+        let alert = try XCTUnwrap(schedule.conflicts.first.map { LumiSignal(key: $0.key, text: "Overlap", conflictAt: $0.start) })
+        let service = LumiSignals(read: { _, id in
+            XCTAssertNil(id)
+            return schedule
+        }, now: { self.at(11) })
         let question = "А когда я свободен после встречи с Иваном?"
         let answer = await service.reply(to: question, about: alert)
         XCTAssertEqual(answer, schedule.answer(about: alert, availability: true, now: at(11), calendar: .current))
@@ -145,73 +73,46 @@ final class LumiSignalsTests: XCTestCase {
     }
 
     @MainActor
-    func testTaskFilterAndClosedDraftDoNotConsumeUnseenChanges() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let planner = PlannerStore(url: directory.appendingPathComponent("test.json"))
-        let panel = TodoHoverModel(store: planner)
-        let first = PlannerTask(title: "One", status: "In progress", project: try planner.createProject("A"))
-        let second = PlannerTask(title: "Two", status: "In progress", project: try planner.createProject("B"))
-        for task in [first, second] { XCTAssertTrue(planner.saveTask(task)) }
-        var next = [first, second]
-        for task in [first, second] {
-            for _ in 0..<2 {
-                next.append(PlannerTask(title: "Done", completed: true, completedAt: at(10),
-                                        parentID: task.id, project: task.project))
-            }
-        }
-        panel.begin()
-        panel.applyFilters(project: .named("A"), status: .work)
-        panel.materialized = [first.id, second.id]
-        XCTAssertEqual(LumiSignals.visibleTasks(in: panel), [first.id])
-        XCTAssertEqual(LumiSignals.visibleCompletions(next, in: panel).count, 1)
-        panel.draft = "Retained input"
-        panel.end()
-        XCTAssertEqual(panel.draft, "Retained input")
-        XCTAssertTrue(LumiSignals.visibleCompletions(next, in: panel).isEmpty)
-    }
-
-    func testFastDismissalDoesNotReplayVisibleChecklistChangesOrSuppressHiddenOnes() throws {
-        let a = UUID(), b = UUID(), hidden = UUID(), x = UUID(), y = UUID()
-        var changes = LumiSignalChanges()
-        func scan(_ complete: Bool) -> LumiSchedule {
-            LumiSchedule(checklists: [a, b, hidden].map {
-                .init(id: $0, title: "Test", children: [x, y], open: complete ? [] : [x], latestCompletion: at(10))
-            })
-        }
-        XCTAssertTrue(changes.update(scan(false), through: at(48), now: at(10), calendar: calendar).isEmpty)
-        let completed = scan(true)
-        for item in completed.checklists.prefix(2) { changes.observed([try XCTUnwrap(item.signal?.key)]) }
-        changes.observed([])
-        let actual = changes.update(completed, through: at(48), now: at(10, 1), calendar: calendar)
-        XCTAssertEqual(actual.compactMap(\.taskID), [hidden])
-        changes.delivered(try XCTUnwrap(actual.first?.key))
-        XCTAssertTrue(changes.update(completed, through: at(48), now: at(10, 2), calendar: calendar).isEmpty)
+    func testOnlyAnExplicitRequestReadsTheReferencedSource() async throws {
+        let taskID = UUID()
+        var requests: [UUID?] = []
+        var work = LumiSchedule.Checklist(id: taskID, title: "Demo", children: [UUID(), UUID()],
+                                         open: [], latestCompletion: at(9))
+        let saved = LumiSignal(key: try XCTUnwrap(work.key), text: "Saved", taskID: taskID)
+        let service = LumiSignals(read: { _, id in
+            requests.append(id)
+            return LumiSchedule(checklists: [work])
+        }, now: { self.at(11) })
+        await Task.yield()
+        let unrelated = await service.reply(to: "Explain a word", about: saved)
+        XCTAssertNil(unrelated)
+        XCTAssertTrue(requests.isEmpty)
+        let first = await service.reply(to: "Why?", about: saved)
+        XCTAssertTrue(first?.contains("Demo") == true)
+        work = .init(id: taskID, title: "Demo", children: work.children, open: work.children, latestCompletion: nil)
+        let second = await service.reply(to: "Why?", about: saved)
+        XCTAssertTrue(second?.contains("changed") == true)
+        XCTAssertEqual(requests, [taskID, taskID])
     }
 
     @MainActor
-    func testReplyReadsAgainAndStoppingDiscardsAnOutstandingRead() async throws {
+    func testReplyReadsAgainAndCancellationDiscardsAnOutstandingRead() async throws {
         var schedule = conflict
-        let alert = try XCTUnwrap(schedule.conflicts.first?.signal(now: at(12), calendar: calendar))
-        var stopRead = false
-        var stopped = false
-        weak var running: LumiSignals?
-        let service = LumiSignals(read: { _ in
-            if stopRead { running?.stop() }
+        let overlap = try XCTUnwrap(schedule.conflicts.first)
+        let alert = LumiSignal(key: overlap.key, text: "Overlap", conflictAt: overlap.start)
+        var cancel = false
+        let service = LumiSignals(read: { _, id in
+            XCTAssertNil(id)
+            if cancel { withUnsafeCurrentTask { $0?.cancel() } }
             return schedule
-        }, watch: { _ in { stopped = true } }, now: { self.at(11) })
-        running = service
-        service.start { _ in XCTFail("Baseline must be silent"); return true }
+        }, now: { self.at(11) })
         schedule.events.removeAll()
         let answer = await service.reply(to: "а после?", about: alert)
         XCTAssertTrue(answer?.contains("can’t verify") == true)
         let action = await service.reply(to: "Move it to after lunch", about: alert)
         XCTAssertNil(action)
-        stopRead = true
-        let interrupted = await service.reply(to: "When am I free?", about: alert)
+        cancel = true
+        let interrupted = await Task { await service.reply(to: "When am I free?", about: alert) }.value
         XCTAssertNil(interrupted)
-        XCTAssertTrue(stopped)
-        let disabled = await service.reply(to: "Why?", about: alert)
-        XCTAssertNil(disabled)
     }
 }

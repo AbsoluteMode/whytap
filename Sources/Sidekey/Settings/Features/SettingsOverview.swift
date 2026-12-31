@@ -97,7 +97,7 @@ enum SettingsPage: Hashable {
     private var aliases: String {
         switch self {
         case .feature(.drop): return "drop voice dictation fast smart edit auto stop speech диктовка голос распознавание"
-        case .feature(.agent): return "agent connectors computer use chat помощник агент"
+        case .feature(.agent): return "agent lumi assistant люми ассистент connectors computer use chat помощник агент"
         case .feature(.googleSearch): return "voice search web гугл поиск"
         case .feature(.meetings): return "record transcript summary call протокол запись встреча встречи"
         case .feature(.translateSubtitles): return "translate text перевод переводчик"
@@ -116,7 +116,7 @@ enum SettingsPage: Hashable {
         case .edgeShortcuts: return "show in edge toolbox pin reorder tools порядок скрыть закрепить"
         case .words: return "vocab filler words dictionary adaptive dictation replace replacement словарь паразиты замена адаптивная"
         case .tab(.hotkeys): return "hotkeys keyboard сочетания клавиши хоткеи"
-        case .tab(.other): return "assistant lumi screen screenshot protection privacy sharing защита общие"
+        case .tab(.other): return "screen screenshot protection privacy sharing защита общие"
         case .tab(.apiAndModels): return "provider download local on device models by feature advanced модели провайдеры"
         case .tab(.permissions): return "accessibility screen recording keyboard microphone input monitoring system audio access доступ микрофон разрешения"
         case .tab(.backup): return "backup sync restore резервная копия"

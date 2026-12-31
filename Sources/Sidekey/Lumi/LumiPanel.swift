@@ -2,8 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// A separate, non-activating window. A signal can update the conversation,
-/// but only a deliberate click on Lumi can create this panel.
+/// A reply can arrive with the panel closed. Only the user reopens it.
 @MainActor
 final class LumiPanel: NSPanel {
     private weak var controller: LumiController?

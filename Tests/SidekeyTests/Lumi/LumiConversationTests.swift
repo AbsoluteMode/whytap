@@ -43,9 +43,8 @@ final class LumiConversationTests: XCTestCase {
             chat.append(row)
         }
         XCTAssertEqual(chat.signal(for: row.id), source)
-        let localQuestion = LumiMessage(.user, "When am I free?")
+        let localQuestion = LumiMessage(.user, "When am I free?", localSource: row.id)
         chat.append(localQuestion)
-        chat.confirmLocal(localQuestion.id, source: row.id)
         XCTAssertEqual(chat.signal(for: localQuestion.id), source)
         let newTopic = LumiMessage(.user, "New topic", replyTo: row.id)
         chat.append(newTopic)
@@ -123,6 +122,13 @@ final class LumiConversationTests: XCTestCase {
                     let frame = LumiLayout.frame(in: bounds, orb: orb, side: side, avoiding: [])
                     XCTAssertTrue(bounds.contains(frame))
                     XCTAssertFalse(orb.intersects(frame))
+                    let gap: CGFloat = switch side {
+                    case .left: frame.minX - orb.maxX
+                    case .right: orb.minX - frame.maxX
+                    case .top: orb.minY - frame.maxY
+                    case .bottom: frame.minY - orb.maxY
+                    }
+                    XCTAssertEqual(gap, EdgeInputLayout.gap)
                     XCTAssertEqual(LumiLayout.headerSpace - LumiLayout.hintHeight, 8)
                     XCTAssertGreaterThanOrEqual(frame.width, 250)
                 }

@@ -1586,27 +1586,26 @@ Case secrets manager:
   The broker's decrypted vault cache outlives the panel's idle lock. WHY:
   docs/decisions/2026-10-19-case-secrets-broker.md
 
-Lumi chat (Settings → General → Assistant):
-  LumiController owns the per-Mac switch, independent of Agent shortcuts.
-  It is off by default. LumiSignals compares the current local planner and
-  visible, authorised EventKit calendars with an in-memory baseline on changes
-  and once a minute. It checks today and tomorrow. First sync is silent.
-  A new overlap with a known commitment or the last completed subtask under
-  an in-progress parent can produce one message. Busy periods defer delivery
-  until a new read. A visible source, a resolved change or a duplicate vetoes
-  the message. Tasks checks which rows are visible when the planner publishes
-  the change, before the scan delay. A hidden draft and a background floating
-  list do not block unrelated reminders. Re-enabling starts a fresh baseline.
+Lumi chat (Ask Whytap → Lumi in Agent settings):
+  LumiController owns a per-Mac switch, off by default and independent of
+  Agent shortcuts. Only sending a message starts a reply. Enabling Lumi
+  restores the conversation without subscribing to Calendar or Tasks.
 
   LumiConversation owns up to 500 separate local messages. Only visible
-  messages in the key chat window become read. A draft keeps its original
-  context across incoming messages and closing the panel. A failed send
-  restores the draft and quote unless the user has edited either one.
-  Only completed chat exchanges can enter later model requests. Only the first
-  unread item outside chat requests a neutral Notify card. An internal UUID
-  opens the corresponding message. Reading Notify leaves chat state alone.
-  Opening the chat, locking, or turning off Assistant retracts outstanding
-  Lumi cards. The switch also cancels checks and active replies.
+  messages in the key chat window become read. Drafts survive closing the
+  panel. A failed send restores the draft and quote unless the user has
+  edited either one. A new draft automatically follows the completed answer
+  unless the user explicitly selected a message. Only completed exchanges
+  on the same model route can enter later requests.
+
+  LumiResponder splits one model response at explicit standalone delimiters
+  outside code fences. LumiController publishes the resulting messages in
+  order as a batch, each linked to the question. Later requests treat them
+  as one turn. An explicit Reply can target a specific part. Only the first
+  unread reply outside chat requests a neutral Notify card. Its internal
+  UUID opens the first part. Reading Notify leaves chat state alone.
+  Opening the chat, locking, or turning off Lumi retracts outstanding
+  Lumi cards. Turning off Lumi also cancels active replies.
 
   EdgeLumiPlacement is a transient command after Search with unread messages,
   otherwise after saved commands. The open fan keeps its current layout.
@@ -1620,9 +1619,9 @@ Lumi chat (Settings → General → Assistant):
   LumiResponder makes a separate text-only NativeAgentModel request using
   only the current native Agent route. It uses no AgentController session,
   external actions, selection, microphone or implicit connector tools.
-  LumiSignals handles short calendar availability and source follow-ups
-  locally, including queries about a named meeting in the overlap. A
-  reference to the source stays with the local question and reply.
+  LumiSignals handles supported follow-ups to archived local calendar and
+  task messages on demand. The question retains the local source before the
+  read starts, including on cancellation. No source text goes to the model.
   See docs/decisions/2026-12-30-lumi.md and docs/privacy.md.
 
 Edge tools and command surfaces:

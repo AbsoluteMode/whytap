@@ -109,12 +109,55 @@ final class LumiResponder {
         return pairs.reversed()
     }
 
+    /// Split only at an explicit turn boundary from this one completion.
+    /// Ordinary paragraphs, quoted messages, lists and code stay together.
+    private static let separator = "[[LUMI_NEXT]]"
+
+    static func messages(in response: String) -> [String] {
+        let bounded = String(decoding: response.utf8.prefix(24_576), as: UTF8.self)
+        var messages: [String] = []
+        var lines: [String] = []
+        var fence: String?
+        func commit() {
+            let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { messages.append(text) }
+            lines.removeAll(keepingCapacity: true)
+        }
+        for line in bounded.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+            let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let end = fence {
+                if value.hasPrefix(end), value.allSatisfy({ $0 == end.first }) { fence = nil }
+            } else if value == separator {
+                commit()
+                continue
+            } else if value.hasPrefix("```") || value.hasPrefix("~~~") {
+                fence = String(value.prefix(while: { $0 == value.first }))
+            }
+            lines.append(line)
+        }
+        commit()
+        // An errant model can fit hundreds of separators in one response.
+        // Retain its text without evicting the conversation or the question.
+        let maxBubbles = 8
+        if messages.count > maxBubbles {
+            let tail = messages.dropFirst(maxBubbles - 1).joined(separator: "\n\n")
+            messages.replaceSubrange((maxBubbles - 1)..., with: [tail])
+        }
+        return messages
+    }
+
     private static let instructions = """
-    You are Lumi, the personal chat assistant in Whytap. Reply in the language of the user's latest message.
-    Be warm, concise and direct. Start with the answer. Use plain text, usually one or two sentences.
-    Use the recent conversation to understand follow-ups. Ask one short question if the reference is unclear.
-    You have only the messages in this conversation. No tools are available in this reply.
-    Never claim to have checked an app, scheduled a reminder, sent anything or performed an action.
+    You're Lumi, the assistant in this private Whytap chat. Reply in the user's language.
+    Talk naturally, like a thoughtful person texting back. Match their tone and use the conversation
+    to understand follow-ups. Get straight to their point. Skip stock greetings and canned offers.
+    One short message is often enough. If a separate thought belongs in its own chat bubble,
+    put \(separator) alone on a line between messages, for example a quick answer followed by
+    a useful detail. Keep a single thought, a list, or code together. Use plain text.
+    Respond only to what they asked. Ask one short question when needed.
+    Use only this conversation for personal details. Never invent calendar entries, availability,
+    tasks or other private information. Say when you lack the information to answer.
+    You have no tools here. Never claim to have checked an app, set a reminder, sent a message
+    elsewhere or done anything on their behalf.
     """
 
     private enum Failure: LocalizedError {

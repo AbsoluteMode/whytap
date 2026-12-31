@@ -1,6 +1,6 @@
 import Foundation
 
-/// An incoming message does not require a preceding user question.
+/// A single user question can have several consecutive reply bubbles.
 struct LumiMessage: Codable, Identifiable, Equatable, Sendable {
     enum Author: String, Codable, Sendable { case user, lumi, notice }
     let id: UUID
@@ -10,12 +10,12 @@ struct LumiMessage: Codable, Identifiable, Equatable, Sendable {
     let replyTo: UUID?
     let signal: LumiSignal?
     private(set) var routeID: String?
-    fileprivate var localSource: UUID?
+    fileprivate let localSource: UUID?
     var readAt: Date?
     var unread: Bool { author != .user && readAt == nil }
 
     init(_ author: Author, _ text: String, date: Date = Date(), replyTo: UUID? = nil,
-         signal: LumiSignal? = nil, routeID: String? = nil) {
+         signal: LumiSignal? = nil, routeID: String? = nil, localSource: UUID? = nil) {
         id = UUID()
         self.author = author
         self.text = text
@@ -23,7 +23,14 @@ struct LumiMessage: Codable, Identifiable, Equatable, Sendable {
         self.replyTo = replyTo
         self.signal = signal
         self.routeID = routeID
+        self.localSource = localSource
         readAt = author == .user ? date : nil
+    }
+
+    func continues(_ previous: LumiMessage) -> Bool {
+        author == .lumi && previous.author == .lumi && replyTo != nil
+            && replyTo == previous.replyTo && routeID == previous.routeID
+            && signal == nil && previous.signal == nil
     }
 
     fileprivate mutating func confirmSend(on route: String) {
@@ -66,18 +73,13 @@ struct LumiConversation: Codable, Equatable, Sendable {
         messages[index].confirmSend(on: route)
     }
 
-    mutating func confirmLocal(_ id: UUID, source: UUID?) {
-        guard let index = messages.lastIndex(where: { $0.id == id }) else { return }
-        messages[index].localSource = source
-    }
-
     /// Follow the selected thread, never an unrelated alert received while typing.
     func signal(for target: UUID?) -> LumiSignal? {
         var cursor = target
         for row in messages.reversed() where row.id == cursor {
             if let signal = row.signal { return signal }
-            // Local replies point directly to their source. A model reply
-            // points to the user question and starts a different topic.
+            // Follow archived direct links and newer local question links.
+            // A model reply does not inherit the previous local source.
             if row.author == .user && row.id != target && row.localSource == nil { return nil }
             cursor = row.localSource ?? row.replyTo
             if cursor == nil { break }
@@ -85,17 +87,29 @@ struct LumiConversation: Codable, Equatable, Sendable {
         return nil
     }
 
+    /// A banner opens the first unread bubble. This is still the latest
+    /// answer, so opening it must not silently quote only its first line.
+    func isLatestReply(_ id: UUID?) -> Bool {
+        guard let selected = message(id), let last = messages.last else { return false }
+        return selected.id == last.id || last.continues(selected)
+    }
+
     /// Calendar, Tasks, errors and conversations on another route are local boundaries.
     func context(for route: String?, endingAt target: UUID?) -> [LumiTurn] {
         guard let route, let target, let end = messages.firstIndex(where: { $0.id == target }) else { return [] }
         var turns = [LumiTurn]()
         var budget = 8_000
-        for row in messages[...end].reversed().prefix(10) {
+        var cursor = end
+        while cursor >= 0, turns.count < 10, budget > 0 {
+            let row = messages[cursor]
             guard row.author != .notice, row.signal == nil, row.routeID == route else { break }
-            let excerpt = String(row.text.prefix(budget))
+            let last = cursor
+            while cursor > 0, row.continues(messages[cursor - 1]) { cursor -= 1 }
+            let text = messages[cursor...last].map(\.text).joined(separator: "\n\n")
+            let excerpt = String(text.prefix(budget))
             turns.append(LumiTurn(isUser: row.author == .user, text: excerpt))
             budget -= excerpt.count
-            if budget == 0 { break }
+            cursor -= 1
         }
         return turns.reversed()
     }

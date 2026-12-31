@@ -122,6 +122,21 @@ struct AgentModelSection: View {
     }
 }
 
+@MainActor
+private struct LumiSettingsRow: View {
+    @ObservedObject private var lumi = LumiController.shared
+
+    var body: some View {
+        MacRow(title: "Lumi",
+               subtitle: "Chat from Edge using your Agent model. Lumi only replies when you ask.") {
+            LumiOrb().frame(width: 22, height: 22)
+        } trailing: {
+            MacSwitch(isOn: Binding(get: { lumi.enabled }, set: { lumi.setEnabled($0) }),
+                      size: .compact, label: "Lumi")
+        }
+    }
+}
+
 /// Whytap Agent's model and action permissions.
 // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
@@ -143,6 +158,8 @@ struct AgentFeatureSettings: View {
             }
             MacGroupTitle(title: "Settings")
             MacCard {
+                LumiSettingsRow()
+                MacRowSeparator()
                 let hint = settings.bypassMode ? AgentOtherSection.actionsBypassedSubtitle : AgentOtherSection.actionsSubtitle
                 MacRow(title: AgentOtherSection.actionsTitle, subtitle: hint) {
                     MacSwitch(isOn: $settings.allowActions, label: AgentOtherSection.actionsTitle)

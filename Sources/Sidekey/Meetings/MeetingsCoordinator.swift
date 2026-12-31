@@ -915,13 +915,10 @@ final class MeetingsCoordinator {
         // Subscribe to the recorder's audio level stream and forward to
         // the pill so the waveform reacts to real audio.
         let levelStream = recorder.audioLevelStream
-        recorderAudioLevelTask = Task { [weak self] in
+        recorderAudioLevelTask = Task { [weak self, weak recorder] in
             for await level in levelStream {
-                guard let self else { return }
-                await MainActor.run {
-                    let duration = self.currentRecorderDuration()
-                    self.pill?.updateLiveState(audioLevel: level, duration: duration)
-                }
+                guard !Task.isCancelled, let self, let recorder, self.activeRecorder === recorder else { return }
+                self.pill?.updateAudioLevel(level)
             }
         }
 
@@ -955,8 +952,7 @@ final class MeetingsCoordinator {
     }
 
     /// Read the recorder's current pill-visible duration without crossing
-    /// the actor boundary — used by the audio level forwarder to keep
-    /// the duration field in lockstep with the latest audio level emission.
+    /// the actor boundary when restoring the paused state.
     private func currentRecorderDuration() -> TimeInterval {
         guard let pill else { return 0 }
         switch pill.state {

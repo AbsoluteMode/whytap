@@ -136,7 +136,9 @@ Reserve the panel before placing notifications. Only Stop ends recording.
 Hide Record in the fan and search until recording ends, preserving the
 saved order and key assignments.
 
-Inside the panel, thin red strands enter from the screen edge and travel
+Inside the panel, thin strands glow coral for the microphone and violet
+for system audio. Blend through pink as the balance shifts. Keep the
+highlights pale. The strands enter from the screen edge and travel
 all the way out through the opposite side, even after the sound stops.
 Louder audio raises their brightness and amplitude. Faster accents speed
 up the highlights. Dim the strands under the digits. Hide them on pause

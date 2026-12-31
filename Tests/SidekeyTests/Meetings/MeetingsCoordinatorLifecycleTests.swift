@@ -47,6 +47,37 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         super.tearDown()
     }
 
+    func testMeterFollowsFreshSourcesAcrossPauseAndStop() async throws {
+        let env = try await startActiveRecording()
+        defer { env.teardown() }
+        let meter = AppState.shared.meetingMeter
+        let samples = [Float](repeating: 0.2, count: 1024)
+        func waitForTint(_ expected: Double?) async {
+            await waitFor(condition: { meter.tint == expected }, timeout: 1)
+            XCTAssertEqual(meter.tint, expected)
+        }
+
+        env.sys.feed(samples)
+        await waitForTint(1)
+        XCTAssertEqual(meter.levels.last, Double(AudioMeter.normalize(samples: samples)))
+        await waitForTint(nil)
+        XCTAssertEqual(meter.levels.last, IslandMeetingRecordingSlot.minimumVisibleLevel)
+        env.mic.feed(samples)
+        await waitForTint(0)
+        env.pill.pause()
+        await waitFor(condition: { env.recorder.isPaused }, timeout: 1)
+        XCTAssertNil(meter.tint)
+        env.sys.feed(samples)
+        env.pill.resume()
+        await waitFor(condition: { !env.recorder.isPaused }, timeout: 1)
+        XCTAssertNil(meter.tint)
+        env.sys.feed(samples)
+        await waitForTint(1)
+        env.pill.stopRecording()
+        await waitFor(condition: { !env.coordinator.isRecording }, timeout: 1)
+        XCTAssertNil(meter.tint)
+    }
+
     func test_islandStopStillFinalizesRecordingAfterTurningMeetingNotesOff() async throws {
         var capabilityOn = true
         let env = try await startActiveRecording(meetingsEnabled: { capabilityOn })
@@ -1093,7 +1124,7 @@ private final class GatedMicSource: MicSourcing, @unchecked Sendable {
 }
 
 /// System audio source stub — vends an `AsyncStream` the recorder
-/// drains. Test never feeds samples; we only care about lifecycle.
+/// drains. All samples come from tests.
 private final class LifecycleStubSystemSource: SystemAudioBufferStreaming, @unchecked Sendable {
     private let stream: AsyncStream<[Float]>
     private let continuation: AsyncStream<[Float]>.Continuation
@@ -1105,6 +1136,7 @@ private final class LifecycleStubSystemSource: SystemAudioBufferStreaming, @unch
     }
 
     func audioBufferStream() -> AsyncStream<[Float]> { stream }
+    nonisolated func feed(_ samples: [Float]) { continuation.yield(samples) }
 
     nonisolated func finishStream() {
         continuation.finish()

@@ -46,10 +46,43 @@ protocol MicSourcing: AnyObject, Sendable {
     func stop() async
 }
 
-/// Snapshot of state the recorder publishes to UI on the audio-level
-/// stream. Plain `Double` instead of `Float` so SwiftUI bindings stay
-/// platform-default and bridging is straightforward.
-typealias MeetingRecorderAudioLevel = Double
+/// One reading per recorder tick. Wave height still uses the stronger source.
+struct MeetingRecorderAudioLevel: Sendable, Equatable {
+    let mic: Double
+    let system: Double
+    var peak: Double { max(mic, system) }
+    static let silent = Self(mic: 0, system: 0)
+}
+
+/// A muted source can stop delivering buffers altogether. Expire just its
+/// meter window, including when the next buffer arrives after a long gap.
+struct MeetingMeterWindow {
+    private var samples: [Float] = []
+    private var lastUpdate: ContinuousClock.Instant?
+    private static let capacity = 1024
+
+    private func fresh(at time: ContinuousClock.Instant) -> Bool {
+        guard let lastUpdate else { return false }
+        return time - lastUpdate < .milliseconds(150)
+    }
+
+    mutating func append(_ buffer: [Float], at time: ContinuousClock.Instant = .now) {
+        guard !buffer.isEmpty else { return }
+        if !fresh(at: time) { samples.removeAll(keepingCapacity: true) }
+        lastUpdate = time
+        samples.reserveCapacity(min(Self.capacity, samples.count + buffer.count))
+        for sample in buffer {
+            samples.append(max(-1.0, min(1.0, sample)))
+        }
+        if samples.count > Self.capacity {
+            samples.removeFirst(samples.count - Self.capacity)
+        }
+    }
+
+    func level(at time: ContinuousClock.Instant) -> Double {
+        fresh(at: time) ? Double(AudioMeter.normalize(samples: samples)) : 0
+    }
+}
 
 // MARK: - MeetingRecorder
 
@@ -200,7 +233,7 @@ final class MeetingRecorder: MeetingRecording {
         self.finalizedStream = finStream
         self.finalizedContinuation = finCont
 
-        let (lvlStream, lvlCont) = AsyncStream<MeetingRecorderAudioLevel>.makeStream()
+        let (lvlStream, lvlCont) = AsyncStream<MeetingRecorderAudioLevel>.makeStream(bufferingPolicy: .bufferingNewest(1))
         self.audioLevelStream = lvlStream
         self.audioLevelContinuation = lvlCont
 
@@ -325,7 +358,7 @@ final class MeetingRecorder: MeetingRecording {
         // Force an immediate 0-level emission so the waveform visibly
         // dims; production observers can also key off `isPaused` if
         // they want a different visual.
-        audioLevelContinuation.yield(0)
+        audioLevelContinuation.yield(.silent)
         durationContinuation.yield(pausedElapsed)
 
         os_log("recorder paused (elapsed: %{public}.2f)", log: Self.log, type: .info, pausedElapsed)
@@ -475,12 +508,10 @@ final class MeetingRecorder: MeetingRecording {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: intervalNs)
                 guard let self else { return }
-                if await self.isPaused { continue }
-                let writer = await self.writer
-                let level = await writer?.currentLevel() ?? 0
-                await MainActor.run {
-                    self.audioLevelContinuation.yield(MeetingRecorderAudioLevel(level))
-                }
+                guard !self.isPaused, let writer = self.writer else { continue }
+                let level = await writer.currentLevel()
+                guard !Task.isCancelled, !self.isPaused else { continue }
+                self.audioLevelContinuation.yield(level)
             }
         }
         durationEmitTask = Task { [weak self] in
@@ -643,10 +674,8 @@ private actor ChunkWriter {
     /// The windows are intentionally separate: the system stream can
     /// emit silence continuously, and a shared window would let those
     /// zeros erase the user's mic level before the next UI tick.
-    private var micRMSWindow: [Float] = []
-    private var systemRMSWindow: [Float] = []
-    private static let rmsWindowSampleCount = 1024
-
+    private var micRMSWindow = MeetingMeterWindow()
+    private var systemRMSWindow = MeetingMeterWindow()
 
     /// URLs of chunks written so far (rotation + finalize all push here).
     private var writtenChunks: [URL] = []
@@ -735,7 +764,7 @@ private actor ChunkWriter {
     func appendMicSamples(_ samples: [Float]) {
         guard !isPaused else { return }
         guard !samples.isEmpty else { return }
-        appendMeteringSamples(samples, into: &micRMSWindow)
+        micRMSWindow.append(samples)
         micQueue.append(contentsOf: samples)
         drainAlignedPairs()
     }
@@ -751,7 +780,7 @@ private actor ChunkWriter {
     func appendSystemSamples(_ samples: [Float]) {
         guard !isPaused else { return }
         guard !samples.isEmpty else { return }
-        appendMeteringSamples(samples, into: &systemRMSWindow)
+        systemRMSWindow.append(samples)
         systemQueue.append(contentsOf: samples)
         drainAlignedPairs()
     }
@@ -761,8 +790,8 @@ private actor ChunkWriter {
     func beginPause() {
         isPaused = true
         flushTail()
-        micRMSWindow.removeAll()
-        systemRMSWindow.removeAll()
+        micRMSWindow = MeetingMeterWindow()
+        systemRMSWindow = MeetingMeterWindow()
     }
 
     /// Leave the paused state so the append entry points start accepting
@@ -780,12 +809,9 @@ private actor ChunkWriter {
     /// scaled to [0…1] with the same meter curve the Drop and streaming
     /// flows use. Pure-Swift helper that lets the recorder publish without
     /// re-deriving audio power in the MainActor hot path.
-    func currentLevel() -> Double {
-        max(normalizedLevel(for: micRMSWindow), normalizedLevel(for: systemRMSWindow))
-    }
-
-    private func normalizedLevel(for samples: [Float]) -> Double {
-        Double(AudioMeter.normalize(samples: samples))
+    func currentLevel() -> MeetingRecorderAudioLevel {
+        let time = ContinuousClock.now
+        return MeetingRecorderAudioLevel(mic: micRMSWindow.level(at: time), system: systemRMSWindow.level(at: time))
     }
 
     /// Stop accepting samples, flush the current chunk (if any), return
@@ -873,16 +899,6 @@ private actor ChunkWriter {
     private nonisolated static func pcm16(_ sample: Float) -> Int16 {
         let clamped = max(-1.0, min(1.0, sample))
         return Int16(clamped * Float(Int16.max))
-    }
-
-    private func appendMeteringSamples(_ samples: [Float], into window: inout [Float]) {
-        window.reserveCapacity(min(Self.rmsWindowSampleCount, window.count + samples.count))
-        for sample in samples {
-            window.append(max(-1.0, min(1.0, sample)))
-        }
-        if window.count > Self.rmsWindowSampleCount {
-            window.removeFirst(window.count - Self.rmsWindowSampleCount)
-        }
     }
 
     // MARK: - File I/O

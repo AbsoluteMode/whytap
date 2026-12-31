@@ -41,6 +41,16 @@ final class DictationMeter: ObservableObject {
 /// island reads its formatted timer, and only a mounted meter reads levels.
 @Observable @MainActor
 final class MeetingRecordingMeter {
+    @ObservationIgnored private var blend = EdgeMeetingTint()
+    private(set) var tint: Double?
+
+    // A handoff can change the color without changing the peak. In silence
+    // repeated ticks must not wake the timer or its paused timeline.
+    func updateTint(_ level: MeetingRecorderAudioLevel) {
+        blend.update(level)
+        if tint != blend.mix { tint = blend.mix }
+    }
+
     fileprivate(set) var levels: [Double] = []
     fileprivate(set) var duration: TimeInterval = 0
     private(set) var elapsed = IslandMeetingRecordingSlot.formattedElapsed(0)
@@ -294,6 +304,7 @@ final class AppState: ObservableObject {
     ) {
         if !meetingRecordingActive { meetingRecordingActive = true }
         if meetingRecordingPaused != paused { meetingRecordingPaused = paused }
+        if paused { meetingMeter.updateTint(.silent) }
         meetingMeter.setDuration(max(0, duration))
         let next = IslandMeetingRecordingSlot.appendingLevel(
             to: meetingRecordingLevels,
@@ -305,6 +316,7 @@ final class AppState: ObservableObject {
     func clearMeetingRecordingState() {
         if meetingRecordingActive { meetingRecordingActive = false }
         if meetingRecordingPaused { meetingRecordingPaused = false }
+        meetingMeter.updateTint(.silent)
         meetingMeter.setDuration(0)
         if !meetingMeter.levels.isEmpty { meetingMeter.levels = [] }
     }

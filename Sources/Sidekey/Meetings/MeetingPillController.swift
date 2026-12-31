@@ -136,6 +136,7 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
     /// without scheduling.
     func show(_ newState: MeetingPillState) {
         generation &+= 1
+        if case .recording = newState { AppState.shared.meetingMeter.updateTint(.silent) }
         setState(newState)
 
         if case .suggesting(let meetingId, _) = newState {
@@ -186,7 +187,7 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
     /// `.resume(meetingId)` and transitions back to `.recording`. No-op
     /// when not in `.paused`.
     func resume() {
-        guard case .paused(let meetingId, let audioLevel, let duration) = state else { return }
+        guard case .paused(let meetingId, _, let duration) = state else { return }
         os_log(
             "pill resumed (meetingId: %{public}@)",
             log: Self.log, type: .info,
@@ -194,7 +195,7 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
         )
         eventsContinuation.yield(.resume(meetingId: meetingId))
         generation &+= 1
-        setState(.recording(meetingId: meetingId, audioLevel: audioLevel, duration: duration))
+        setState(.recording(meetingId: meetingId, audioLevel: 0, duration: duration))
     }
 
     /// Stop button code path on the recording / paused pill. Emits
@@ -216,6 +217,13 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
         eventsContinuation.yield(.stop(meetingId: meetingId))
         generation &+= 1
         setState(.hidden)
+    }
+
+    /// Only real meter ticks advance the color. Timer updates reuse the last peak.
+    func updateAudioLevel(_ level: MeetingRecorderAudioLevel) {
+        guard case .recording(let id, _, let duration) = state else { return }
+        AppState.shared.meetingMeter.updateTint(level)
+        setState(.recording(meetingId: id, audioLevel: level.peak, duration: duration))
     }
 
     /// Push a fresh `(audioLevel, duration)` snapshot into the current

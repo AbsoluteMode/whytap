@@ -1196,6 +1196,12 @@ Translation tools:
   .project-docs/decisions/2026-10-20-translation-tools.md
 
 Meeting Notes:
+  The recording timer uses both normalized levels from the same 30 Hz
+  recorder tick. The stronger source drives the wave. EdgeMeetingTint
+  blends the microphone and system colors by their relative levels.
+  The meter forgets a source after 150 ms without a nonempty buffer.
+  This visual cue includes any system audio. It does not identify people
+  or affect the recording mix.
   The Recent meetings screen groups the five newest recordings by local day.
   MeetingListModel applies the limit before grouping. Its sidebar source asks
   MeetingsStore to check only those five for an untouched no-speech result

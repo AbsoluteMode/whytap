@@ -3,6 +3,40 @@ import XCTest
 @testable import Sidekey
 
 final class EdgeMeetingFlowTests: XCTestCase {
+    func testTintIgnoresNoiseAndBlendsOnlyActiveSources() throws {
+        var tint = EdgeMeetingTint()
+        tint.update(.init(mic: 0.19, system: 0.21))
+        XCTAssertNil(tint.mix)
+        tint.update(.init(mic: 0.6, system: 0))
+        tint.update(.init(mic: 0.19, system: 0.19))
+        XCTAssertEqual(tint.mix, 0)
+        for (mic, system, target) in [(0.6, 0.6, 0.5), (0.75, 0.25, 0.25), (0, 0.6, 1), (0.6, 0, 0)] {
+            var previous = try XCTUnwrap(tint.mix)
+            for frame in 1...12 {
+                tint.update(.init(mic: mic, system: system))
+                let value = try XCTUnwrap(tint.mix)
+                XCTAssertLessThanOrEqual(abs(value - target), abs(previous - target))
+                XCTAssertLessThanOrEqual(abs(value - previous), 0.4)
+                if frame == 6 { XCTAssertEqual(value, target, accuracy: 0.05) }
+                previous = value
+            }
+            XCTAssertEqual(previous, target)
+        }
+        tint.update(.silent)
+        XCTAssertNil(tint.mix)
+        tint.update(.init(mic: 0, system: 0.6))
+        XCTAssertEqual(tint.mix, 1)
+    }
+
+    func testOutgoingPulseKeepsItsColorWhileTheNextPhraseStarts() {
+        var flow = EdgeMeetingFlow()
+        flow.advance(strength: 0.7, at: 0, tint: 0.5)
+        flow.advance(strength: 0.7, at: 0.04, tint: 1)
+        flow.advance(strength: 0, at: 0.08)
+        flow.advance(strength: 0.7, at: 0.12, tint: 0)
+        XCTAssertEqual(flow.pulses.map(\.tint), [1, 0])
+    }
+
     func testSilenceAndInvalidSamplesStayStill() throws {
         var flow = EdgeMeetingFlow()
         for level: Double? in [nil, .nan, .infinity, -.infinity, -1, 0, 0.1] {

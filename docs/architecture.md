@@ -494,6 +494,11 @@ Edit after Drop:
   a repeat. Usage, errors and model refusals belong to Edit.
   DropEditRequest validates edit, append or both. It applies unique,
   non-overlapping replacements locally and filters only new speech.
+  For a standalone spoken term correction, a single verified term pair
+  can cover every matching word in the current draft at Stop. The model
+  chooses the action and spelling. Only fixed phase and rejection labels
+  accompany the decision counts in local diagnostics.
+  WHY: docs/decisions/2026-12-30-edit-repeated-terms.md
   DropEditSpeech repairs repeated Cyrillic starts and comma-delimited
   hesitation sounds in the new speech before the request. Fast append,
   Fast both validation and Smart pass use the same repaired words. The

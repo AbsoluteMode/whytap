@@ -1961,7 +1961,7 @@ extension DropEditTests {
             case "Замени среду на пятницу": return #"["edit",[["среду","пятницу"]],""]"#
             case "Нет, лучше в четверг": return #"["edit",[["пятницу","четверг"]],""]"#
             case "И время на шесть вечера": return #"["edit",[["15:00","18:00"]],""]"#
-            default: XCTFail(input.speech); throw DropEditRequest.Failure.invalid
+            default: XCTFail(input.speech); throw DropEditRequest.Failure.invalid(.envelope)
             }
         }
         live.receive("Замени среду на", now: 0)
@@ -2085,7 +2085,7 @@ extension DropEditTests {
     }
 
     func testLiveFailureOrWaitGetsOneFinalReviewWithoutLoopingOnAnotherFailure() async throws {
-        for failure in [DropEditRequest.Failure.invalid, .waiting] {
+        for failure in [DropEditRequest.Failure.invalid(.envelope), .waiting] {
             let editor = Editor()
             let session = DropEditSession(enabled: { true })
             defer { session.reset() }
@@ -2304,7 +2304,7 @@ extension DropEditTests {
             case "В пятницу": return #"["edit",[["среду","пятницу"]],""]"#
             case "Да, так хорошо": return #"["none",[],""]"#
             case "Принесу макеты": return #"["append",[],""]"#
-            default: XCTFail(input.speech); throw DropEditRequest.Failure.invalid
+            default: XCTFail(input.speech); throw DropEditRequest.Failure.invalid(.envelope)
             }
         }
         live.receive("В пятницу", now: 0)
@@ -3186,7 +3186,7 @@ extension DropEditTests {
             calls += 1
             if input.recordingEnded { return #"["none",[],""]"# }
             if calls == 1 { return await withCheckedContinuation { pending = $0 } }
-            throw DropEditRequest.Failure.invalid
+            throw DropEditRequest.Failure.invalid(.envelope)
         }
         let words = "Перенеси встречу на пятницу"
         live.receive(words, now: 0)
@@ -3457,7 +3457,7 @@ extension DropEditTests {
             let editor = Editor()
             let live = try liveTake(editor, session, editor.engine()) { _ in
                 XCTFail("No authorized request for \(change)")
-                throw DropEditRequest.Failure.invalid
+                throw DropEditRequest.Failure.invalid(.envelope)
             }
             let claimed = await session.claim()
             let context = try XCTUnwrap(claimed)
@@ -4311,5 +4311,92 @@ extension DropEditTests {
         XCTAssertEqual(next?.priorAttempts, [])
         XCTAssertEqual(editor.value, "Blue\nGreen")
         await engine.waitForPendingRestore()
+    }
+}
+
+extension DropEditTests {
+    func testSpokenTermReviewAfterAcknowledgementChangesOnlyTheLastVerifiedTakeOnce() async throws {
+        for mode in [TranscriptionMode.smart, .fast] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            let prefix = "📎 banner. "
+            let suffix = " banner."
+            editor.value = prefix + suffix
+            editor.range = NSRange(location: prefix.utf16.count, length: 0)
+            let target = try editor.drop("banner здесь, banner там.")
+            session.offer(target) { self.repeatRoute }
+            session.begin(recipient: editor.app, at: .now)
+            var phases = [Bool]()
+            let partial = "Не банер, а пик"
+            let full = "Не бан-нер, а пин."
+            let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                    mode: { mode }, isCurrent: { true }) { input, _, selected in
+                phases.append(input.recordingEnded)
+                XCTAssertEqual(input.previous, "banner здесь, banner там.")
+                if input.recordingEnded {
+                    XCTAssertEqual(input.precedingCommand, partial)
+                    XCTAssertEqual(input.speech, full)
+                }
+                let request = DropEditRequest(previous: input.previous, speech: input.speech, mode: selected,
+                                              outputLanguage: nil, formatting: .plain, live: true,
+                                              recordingEnded: input.recordingEnded,
+                                              precedingCommand: input.precedingCommand, original: input.original)
+                let reply = phases.count == 1 ? #"["none",[],""]"# : #"["edit",[["banner","pin"]],""]"#
+                return try await request.decode(reply, fillerTerms: [])
+            }
+            live.receive(partial, now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            live.receive(full, now: 0.5)
+            await live.sample(level: 0, now: 1.3)?.value
+            XCTAssertEqual(editor.pastes, 0)
+            await live.finish(transcript: full)
+            await live.finish(transcript: full)
+            XCTAssertEqual(phases, [false, false, true])
+            XCTAssertEqual(editor.pastes, 1)
+            XCTAssertEqual(editor.value, prefix + "pin здесь, pin там." + suffix)
+            let closed = await session.closeRecording()
+            XCTAssertTrue(session.finishLive(try XCTUnwrap(closed)))
+            session.begin(recipient: editor.app, at: .now)
+            let next = await session.claim()
+            XCTAssertEqual(next?.priorAttempts, [full])
+            XCTAssertEqual(next?.target.previousDictation, "pin здесь, pin там.")
+            await engine.waitForPendingRestore()
+        }
+    }
+}
+
+extension DropEditTests {
+    func testTermCorrectionCannotPostAfterCancelFocusLossOrManualChange() async throws {
+        for interruption in ["cancel", "focus", "edit"] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            let target = try editor.drop("banner. banner")
+            session.offer(target) { self.repeatRoute }
+            session.begin(recipient: editor.app, at: .now)
+            var active = true
+            var requested = false
+            let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                    mode: { .smart }, isCurrent: { active }) { input, _, mode in
+                requested = true
+                let request = DropEditRequest(previous: input.previous, speech: input.speech, mode: mode,
+                                              outputLanguage: nil, formatting: .plain, live: true, recordingEnded: true)
+                let answer = try await request.decode(#"["edit",[["banner","pin"]],""]"#, fillerTerms: [])
+                switch interruption {
+                case "cancel": active = false
+                case "focus": editor.focused = false
+                default: editor.value = "📌 banner. banned."
+                }
+                return answer
+            }
+            await live.finish(transcript: "Не бан-нер, а пин.")
+            XCTAssertTrue(requested)
+            XCTAssertEqual(editor.pastes, 0)
+            XCTAssertEqual(editor.value, interruption == "edit" ? "📌 banner. banned." : "📌 banner. banner.")
+            await engine.waitForPendingRestore()
+        }
     }
 }

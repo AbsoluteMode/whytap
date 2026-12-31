@@ -117,6 +117,7 @@ struct PostProcessor {
             mode: mode, correctionOnly: request.correctionOnly,
             previousCount: previous.count, speechCount: request.speech.count
         )
+        event.phase = live ? (recordingEnded ? .final : .preview) : .single
         // An incomplete live instruction has no Edit decision to record.
         var waiting = false
         defer { if !waiting { diagnostics(event) } }
@@ -125,9 +126,12 @@ struct PostProcessor {
         let result = try await complete(expectedRoute: expectedRoute,
                                         finalEditCheck: recordingEnded ? recheckField : nil,
                                         messages: { _ in messages }) { reply in
-            event.status = .rejected
             do {
                 return try await request.decode(reply, fillerTerms: fillerTerms) { event.action = $0 }
+            } catch DropEditRequest.Failure.invalid(let reason) {
+                event.status = .rejected
+                event.rejection = reason
+                throw DropEditRequest.Failure.invalid(reason)
             } catch DropEditRequest.Failure.waiting {
                 waiting = true
                 throw DropEditRequest.Failure.waiting

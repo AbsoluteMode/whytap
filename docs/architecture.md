@@ -441,6 +441,11 @@ Edit after Drop:
   identify the empty last group before Edit can use the new line.
   Keep a final placeholder break outside the replacement range.
   WHY: docs/decisions/2026-12-29-drop-empty-line.md
+  Adjacent blank lines keep the original caret between their breaks.
+  In CodeMirror, bind the empty line before paste. A complete single
+  text node with matching marker and character counts can then be
+  selected by its exact endpoints, leaving adjacent breaks in place.
+  WHY: docs/decisions/2026-12-30-drop-codemirror-line.md
   Never rebind a pending answer or Retry to text typed later.
   WHY: docs/decisions/2026-12-22-drop-manual-continuation.md
   Retry retains the transcript and any prepared result until the first

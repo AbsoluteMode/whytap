@@ -5,10 +5,63 @@ extension DropEditTarget.Field {
     // offset. Only the selected marker in the empty final group proves
     // that typing will land on the next line.
     // WHY: docs/decisions/2026-12-29-drop-empty-line.md
-    static func paragraphCaret(_ raw: NSRange, count: Int, isInEmptyLastGroup: () -> Bool) -> NSRange {
+    static func paragraphCaret(_ raw: NSRange, count: Int, read: (NSRange) -> String?,
+                               isInEmptyLastGroup: () -> Bool) -> NSRange {
         guard raw.length == 0, count > 1, raw.location == count - 1,
               isInEmptyLastGroup() else { return raw }
+        // With adjacent blank lines Chromium already counts the preceding
+        // break. The last <br> is a placeholder after the raw caret. Keep it
+        // outside the draft so the original insertion can verify its removal.
+        if read(NSRange(location: count - 2, length: 2)) == "\n\n" { return raw }
         return NSRange(location: count, length: 0)
+    }
+
+    /// A blank CodeMirror line can follow any mix of literal breaks
+    /// and paragraph boundaries. Pin both starts before paste. Never derive
+    /// either from the size or contents of the incoming dictation.
+    // WHY: docs/decisions/2026-12-30-drop-codemirror-line.md
+    struct CodeMirrorLine {
+        let logicalStart: Int
+        let markerStart: Int
+        let outsideCharacters: Int
+        let outsideMarkers: Int
+        let groupIndex: Int
+        let groupCount: Int
+
+        init(caret: Int, count: Int, markers: Int, index: Int, groups: Int) {
+            logicalStart = index == groups - 1 ? count : caret
+            markerStart = caret
+            outsideCharacters = count
+            outsideMarkers = markers - 1
+            groupIndex = index
+            groupCount = groups
+        }
+
+        // A range was observed but was not proved to belong to this line.
+        // nil is reserved for a missing AX response during Escape handling.
+        static let unmapped = NSRange(location: NSNotFound, length: 0)
+
+        func selection(_ raw: NSRange, count: Int, markers: Int, leaf: Int,
+                       caretAtEnd: Bool, wholeLeaf: Bool) -> NSRange? {
+            guard leaf > 0, leaf == count - outsideCharacters, leaf == markers - outsideMarkers else { return nil }
+            if caretAtEnd, raw == NSRange(location: markerStart + leaf, length: 0) {
+                return NSRange(location: logicalStart + leaf, length: 0)
+            }
+            guard wholeLeaf, raw == NSRange(location: markerStart, length: leaf) else { return nil }
+            return NSRange(location: logicalStart, length: leaf)
+        }
+
+        func permits(_ requested: NSRange, from current: NSRange) -> Bool {
+            let span = requested.length == 0 ? current : requested
+            let caret = requested.length == 0 ? requested : current
+            return span.location == logicalStart && span.length > 0
+                && caret == NSRange(location: NSMaxRange(span), length: 0)
+        }
+
+        func native(_ range: NSRange) -> NSRange? {
+            guard range.location >= logicalStart else { return nil }
+            return NSRange(location: markerStart + (range.location - logicalStart), length: range.length)
+        }
     }
 
     struct Fragment {

@@ -677,6 +677,8 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
     func testEdgePinKeepsOneCloseTargetWhileOnlyTheBoundaryShowsVoice() async throws {
         try await checkPinnedClose(at: EdgeAnchor(side: .left, fraction: 0.84))
         try await checkPinnedClose(at: EdgeAnchor(side: .right, fraction: 0.5))
+        try await checkPinnedClose(at: EdgeAnchor(side: .top, fraction: 0.4))
+        try await checkPinnedClose(at: EdgeAnchor(side: .bottom, fraction: 0.8))
     }
 
     private func checkPinnedClose(at anchor: EdgeAnchor) async throws {
@@ -689,7 +691,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         }
         let compact = CGRect(x: IslandHoverPanelHitZone.leftHostReservation(compactWidth: 310), y: 0, width: 310, height: 38)
         let (close, unused) = compact.divided(atDistance: IslandFrameLayout.rightSideWidth,
-                                             from: anchor.opensRight ? .minXEdge : .maxXEdge)
+                                             from: .minXEdge)
         // Open a fresh pin for each side of the same button.
         for x in [close.midX - 10, close.midX + 16] {
             XCTAssertTrue(state.acceptCaseDraft(.init(projectID: serversID, name: "TEST_KEY", description: nil)))

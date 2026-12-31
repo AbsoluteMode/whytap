@@ -204,10 +204,10 @@ final class EdgeFanTests: XCTestCase {
                     XCTAssertEqual(hovered.minY + hovered.height * side.surfaceAnchor.y,
                                    layoutRect.minY + layoutRect.height * side.surfaceAnchor.y, accuracy: 0.001)
                     if side.horizontal {
-                        XCTAssertEqual(side == .top ? center.y - idle.maxY : idle.maxY - 32 - center.y, 29)
+                        XCTAssertEqual(side == .top ? center.y - idle.maxY : idle.maxY - 32 - center.y, 18)
                         if fraction == 0.5 { XCTAssertEqual(idle.midX, center.x) }
                     } else {
-                        XCTAssertEqual(side == .right ? center.x - idle.maxX : idle.minX - center.x, 29)
+                        XCTAssertEqual(side == .right ? center.x - idle.maxX : idle.minX - center.x, 18)
                         XCTAssertEqual(idle.maxY - 16, center.y)
                     }
                     for layout in [EdgePopupLayout(anchor: edge), EdgePopupLayout(anchor: edge, voice: true),
@@ -531,7 +531,7 @@ final class EdgeFanTests: XCTestCase {
             result.indicator = light
             XCTAssertEqual(row(), check)
             result.markOnly = false
-            XCTAssertEqual(result.boundaryInset, 64, "Interactive rows keep room for the voice ring")
+            XCTAssertEqual(row(), check, "Interactive rows sit beside the light too")
         }
     }
 
@@ -551,7 +551,7 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
-    func testAuxiliaryRowsClearTheVoiceOrbWithoutMovingWhenSpeechStarts() {
+    func testPinnedEditorClearsTheVoiceOrbWithoutMovingWhenSpeechStarts() {
         let area = CGRect(x: -1460, y: -700, width: 1440, height: 868)
         for side in sides {
             for fraction: CGFloat in [0, 0.5, 1] {
@@ -563,12 +563,11 @@ final class EdgeFanTests: XCTestCase {
                     let status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
                                                voice: mode, indicatorOnly: true)
                     let surface = EdgePresentation(fan: nil, showsIsland: true, wide: false,
-                                                   leading: anchor.opensRight, indicator: status)
+                                                   leading: true, indicator: status, pinnedEditor: true)
                     let layout = EdgeCommandLayout(anchor: anchor, in: area, compact: anchor.compactFrame(in: area),
                         presentation: surface, bandHeight: 198, wingWidth: 0, answerSize: .zero)
                     XCTAssertEqual(layout.row.width, IslandFrameLayout.rightSideWidth)
-                    XCTAssertEqual(anchor.opensRight ? layout.row.minX : layout.row.maxX,
-                                   anchor.opensRight ? layout.drawer.minX : layout.drawer.maxX)
+                    XCTAssertEqual(layout.row.minX, layout.drawer.minX)
                     XCTAssertTrue(area.contains(layout.drawer))
                     XCTAssertTrue(area.contains(layout.row))
                     XCTAssertFalse(clearance.intersects(layout.row))
@@ -689,7 +688,8 @@ final class EdgeFanTests: XCTestCase {
                                     width: EdgeAnchor.answerWidth, height: IslandFrameLayout.agentAnswerZoneHeight)
                 XCTAssertTrue(visible.contains(answer))
                 XCTAssertFalse(answer.intersects(drawer))
-                XCTAssertEqual(min(abs(drawer.minX - answer.maxX), abs(answer.minX - drawer.maxX)), 8)
+                let footprint = edge.answerFootprint(answer)
+                XCTAssertEqual(min(abs(drawer.minX - footprint.maxX), abs(footprint.minX - drawer.maxX)), 8)
                 let row = EdgePresentation(fan: nil, showsIsland: true, wide: false, leading: edge.opensRight)
                 XCTAssertEqual(row.row(in: pill).width, IslandFrameLayout.rightSideWidth)
                 XCTAssertTrue(pill.contains(row.row(in: pill)))

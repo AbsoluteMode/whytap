@@ -657,7 +657,7 @@ final class TranslationTests: XCTestCase {
         XCTAssertFalse(panel.styleMask.contains(.titled), "Subtitles have no title bar or window buttons")
         XCTAssertFalse(panel.hasShadow, "The caption box draws its own shadow")
         XCTAssertEqual(panel.frame.size, EdgeTranslationLayout.captionSize(setup: true))
-        let ring = controller.edgePanels.anchor.inputLayout(in: screen).ring
+        let ring = controller.edgePanels.anchor.renderedCommandRing(in: screen)
         XCTAssertEqual(panel.frame.midY, ring.midY, accuracy: 0.5)
         XCTAssertEqual(panel.frame.maxX - SubtitleOverlayFrame.margin + EdgeInputLayout.gap, ring.minX, accuracy: 0.5)
         controller.resize(for: .text)

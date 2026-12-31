@@ -254,6 +254,14 @@ A brief amber bolt marks Fast. Two small stars glint in sequence around
 the Smart symbol. Keep the effect inside the selected segment so both
 labels stay readable. Reduce Motion shows the final selection immediately.
 
+Leave 12 pt between the painted Edge light or ring and the nearest
+component. At rest the light reaches 6 pt into the work area, so the
+component starts 18 pt in. Reserve the visible voice ring during speech.
+Keep each component’s × on its left, including the hover target beside
+each reply. The separate chip that closes all replies stays by the light.
+Allow room for the ×, open tools, other windows and the screen corners.
+Keep a manually positioned translation panel where the user left it.
+
 A 12 pt gap separates the active ring and the input capsule. Agent text has
 a 248 × 36 pt field with a centered line, a matching placeholder and
 horizontal scrolling. Live speech grows inward up to 360 pt wide and leaves
@@ -853,14 +861,14 @@ resting Edge light. On a side edge, use the space below if the circle
 cannot fit above. At the top and bottom, place it toward the center of the
 screen. Keep both controls clear of corners and active panels.
 
-Hover or keyboard focus reveals a 22 pt × toward the screen interior, even
+Hover or keyboard focus reveals a 22 pt × to the left of the arrow, even
 with hover tools off. Keep the arrow still and × visible while the pointer
 crosses the gap. The gap and transparent corners pass clicks through.
 Activating the arrow starts the download. A passive spinner replaces it
 immediately. Reduce Motion uses a static glyph.
 
 If restart is deferred, keep the 88 × 38 pt Restart capsule with × (Later)
-on its upper corner. Later stays available while Restart is disabled.
+on its upper left corner. Later stays available while Restart is disabled.
 Stop remains separate. The five-second Updated confirmation retains its
 mint checkmark.
 
@@ -1693,9 +1701,9 @@ Project editing and Case in Settings keep their inline editors.
 In the island, + and the key pencil pin the selected project, clear the
 search filter and replace the project list with that project's keys. The editor
 stays mounted above the list when focus moves to another app. Save or Cancel
-returns to + Key in the same project. Esc and × share a single 70 pt
-control for closing the pin. The activity indicator stays at the screen
-boundary. The editor reserves its active size and an 8 pt gap
+returns to + Key in the same project. The × and Esc key share a single
+70 pt control above the left edge of the pinned editor. The activity indicator stays at the screen
+boundary. The editor reserves its active size and a 12 pt gap
 so recording can start and stop without moving the form or its close target.
 A vault lock discards the draft and removes the pin.
 
@@ -2354,7 +2362,9 @@ The persistent “Couldn't deliver” face keeps Retry and adds a separate × bu
 Close returns Drop to idle and discards only that failed take's in-memory retry
 payload and paste target; saved history is untouched. A stale Close is ignored
 once Retry or a fresh recording has started.
-Use the shared plain × with its full 22 pt target. Measure the message
+Place the 22 pt × on the left and Retry on the right. When a previous
+answer is open, keep the error by the light, below the answer at the
+bottom of the screen. Measure the message
 and the fixed Retry and Close controls with 12 pt insets and 8 pt gaps.
 Keep the leading inset at the 290 pt cap. Tighten the text before
 truncating it. The complete message remains available on hover.

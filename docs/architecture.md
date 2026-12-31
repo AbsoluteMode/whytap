@@ -1540,7 +1540,7 @@ Case secrets manager:
   key. AppKit handles text entry and native Buttons retain keyboard and
   accessibility actions. Cancel discards the draft and keeps the project
   open for another key. Escape or the close button closes the pin. The
-  button sits above the end of the panel nearest Edge. AppKit uses the
+  button sits above the left edge of the panel. AppKit uses the
   same EdgePresentation row for the first click.
   Once a pinned project has keys, Connect and the registered clients stay
   below its scrolling list while no form is active. The access editor takes
@@ -1985,8 +1985,14 @@ Edge placement:
   fan, Case, Agent and failed Drop. Each controller keeps its own action.
   EdgePresentation.displayedFan can supply a passive boundary indicator
   while an auxiliary row owns input.
-  EdgeCommandLayout reserves the voice footprint through recording and
-  processing so the pinned editor stays under the pointer.
+  EdgeCommandLayout and EdgePopupLayout leave 12 pt from the visible
+  light, command ring or voice ring. Only the pinned Case editor keeps
+  the voice footprint while idle so recording cannot move the form.
+  EdgePresentation.rowOffset moves the Retry face and its AppKit targets
+  together, below an answer when Edge is at the bottom. Each answer’s
+  external close target reserves space on the left. Approval prompts
+  use the close control in their row.
+  WHY: .project-docs/decisions/2026-12-30-edge-component-spacing.md
   UsefulActionRow keeps typed actions and legacy links aligned while
   UsefulLinksRollingHintView cycles the selected item's shortcuts.
   EdgeShortcutLabel keeps the latest measurement for each catalog title
@@ -3726,7 +3732,7 @@ static text. LiveMacContext keeps it until the share ends and
 NativeAgentProvider adds it as untrusted window text, outside saved history.
 LiveMacIntent classifies send, publish, pay, delete and other irreversible
 steps even when Bypass skips the card. EdgePresentation places the review
-close control and its hit area on the same side as Edge. AgentAnswerSelection
+close control and its hit area above the left of the card. AgentAnswerSelection
 gives a clicked reply's field editor access to ⌘A and ⌘C while the card is
 visible, independently of the recording row. Showing a reply never takes focus.
 WHY: .project-docs/decisions/2026-12-28-agent-initiative.md

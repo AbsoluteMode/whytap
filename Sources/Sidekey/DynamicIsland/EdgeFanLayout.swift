@@ -161,7 +161,7 @@ struct EdgeAnchor: Equatable {
         let inset: CGFloat = 30
         let proposedX = side.horizontal ? orb.x - width / 2
             : (side == .left ? area.minX + inset : area.maxX - width - inset)
-        let margin = min(Self.answerWidth + 8, max(0, area.width - width - inset * 2))
+        let margin = min(Self.answerWidth + 8 + IslandFrameLayout.answerCloseReach, max(0, area.width - width - inset * 2))
         let x = max(area.minX + (opensRight ? inset : margin),
                     min(proposedX, area.maxX - width - (opensRight ? margin : inset)))
         let topLimit = area.maxY - (side == .top ? inset : 12)
@@ -170,23 +170,23 @@ struct EdgeAnchor: Equatable {
         return CGRect(x: x, y: top - height, width: width, height: height)
     }
 
-    // The existing island host reserves 300 pt on either side. An explicit
+    // The host reserves room for the answer and its left close button. A
     // drawer can share it with a completed answer, keeping both clickable.
     static let answerWidth = min(IslandFrameLayout.leftNotificationWidth,
                                  IslandFrameLayout.rightAgentZoneWidth) - 8
 
     func answerOffset(compactWidth: CGFloat) -> CGFloat {
-        opensRight ? Self.answerWidth + 8 : -(compactWidth + 8)
+        opensRight ? Self.answerWidth + 8 + IslandFrameLayout.answerCloseReach : -(compactWidth + 8)
     }
 
     func wingOffset(_ width: CGFloat) -> CGFloat { opensRight ? 0 : -width }
 
-    /// The close target sits outside the card on the side away from Edge.
+    /// The close target sits outside the card on the left.
     /// Reserve its reach before moving the host, even while the pointer is away.
     func answerFootprint(_ card: CGRect) -> CGRect {
         guard !card.isNull else { return card }
         let reach = IslandFrameLayout.answerCloseReach
-        return CGRect(x: opensRight ? card.minX : card.minX - reach, y: card.minY,
+        return CGRect(x: card.minX - reach, y: card.minY,
                       width: card.width + reach, height: card.height)
     }
 
@@ -216,7 +216,9 @@ struct EdgeFanLayout: Equatable {
     /// Between the halves when a meeting shares the light.
     static let lightGap: CGFloat = 2
     static let triggerRadius: CGFloat = 17
-    static let passiveInset = triggerRadius + 1
+    // WHY: .project-docs/decisions/2026-12-30-edge-component-spacing.md
+    static let lightDepth = lightInset + lightWidth / 2
+    static let passiveInset = max(triggerRadius + 1, lightDepth + EdgeInputLayout.gap)
     static let toolRadius: CGFloat = 10
     static let buttonHeight: CGFloat = 32
     static let magnification: CGFloat = 1.10
@@ -470,8 +472,7 @@ struct EdgeFanLayout: Equatable {
             // Where the voice ring opens, clear of the light and its levels.
             // WHY: .project-docs/decisions/2026-12-30-edge-stays-beside-answer.md
             let close = Self.closeSize
-            let inset = side.horizontal ? 16 + close.height / 2
-                : EdgeInputLayout.margin + EdgeInputLayout.diameter - close.width / 2
+            let inset = Self.passiveInset + (side.horizontal ? close.height : close.width) / 2
             let x = side.horizontal ? axis : (side == .left ? inset : size.width - inset)
             let y = side.horizontal ? (side == .top ? size.height - inset : inset) : axis
             return CGRect(x: x - close.width / 2, y: y - close.height / 2, width: close.width, height: close.height)
@@ -561,26 +562,29 @@ struct EdgePresentation: Equatable {
     var indicator: EdgeFanStatus?
     var update: IslandUpdateGeometry?
     var displayedFan: EdgeFanStatus? { fan ?? indicator }
-    var markBesideLight: Bool {
-        markOnly && showsRow && indicator?.showsFullRing == false
+    var rowBesideLight: Bool {
+        showsRow && !pinnedEditor && indicator?.showsFullRing == false
     }
 
-    // Reserve the voice frame even while the resting light is showing.
-    // Starting a recording must not move the key editor under the pointer.
+    // Only the pinned key editor must keep its location during recording.
+    var pinnedEditor = false
     var boundaryInset: CGFloat {
-        if markBesideLight { return EdgeFanLayout.passiveInset }
-        if indicator != nil {
-            return EdgeInputLayout.margin + EdgeInputLayout.diameter + IslandFrameLayout.agentWingGap
+        if let indicator {
+            return pinnedEditor || indicator.showsFullRing
+                ? EdgeInputLayout.margin + EdgeCommandLayout.ringInset : EdgeFanLayout.passiveInset
         }
         return fan != nil ? EdgeCommandLayout.ringInset : EdgeCommandLayout.outerInset
     }
     var markOnly = false
     var feedback = EdgeFeedback()
-    // The approval row shares the trailing origin of the answer. Move the
-    // whole control over the left edge of that card when Edge opens right.
-    var approvalOnLeft = false
-    var approvalOffset: CGFloat {
-        approvalOnLeft ? IslandFrameLayout.rightSideWidth - EdgeAnchor.answerWidth : 0
+    // SwiftUI coordinates. At the bottom, Retry moves below the answer
+    // inside the same host. AppKit inverts only the vertical coordinate.
+    var rowOffset: CGSize = .zero
+    // Approval prompts use only the close action in their row.
+    var reservesCardClose = true
+
+    func answerFootprint(_ card: CGRect, at anchor: EdgeAnchor) -> CGRect {
+        reservesCardClose ? anchor.answerFootprint(card) : card
     }
     var showsRow: Bool { showsIsland && fan == nil }
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }
@@ -592,7 +596,7 @@ struct EdgePresentation: Equatable {
     }
 
     func row(in frame: CGRect) -> CGRect {
-        let frame = frame.offsetBy(dx: approvalOffset, dy: 0)
+        let frame = frame.offsetBy(dx: rowOffset.width, dy: -rowOffset.height)
         let width = rowWidth(in: frame.width)
         return CGRect(x: leading ? frame.minX : frame.maxX - width,
                       y: frame.maxY - (update?.canvas.height ?? frame.height),
@@ -628,7 +632,8 @@ struct EdgePopupLayout: Equatable {
     var expanded = false
     var voice = false
     var answerRing = false
-    /// Keep the card at the same distance with the ring and with the × there.
+    /// A passive indicator paints the voice ring without the transcript lane.
+    var indicatorVoice = false
     var answerClose = false
     var occupied: [CGRect] = []
     var expandedBounds: CGRect?
@@ -653,12 +658,20 @@ struct EdgePopupLayout: Equatable {
         return result
     }
 
+    private func boundaryDepth(hitZone: Bool) -> CGFloat {
+        if voice || indicatorVoice { return EdgeInputLayout.diameter + EdgeInputLayout.margin }
+        if answerClose {
+            let close = EdgeFanLayout.closeSize
+            return EdgeFanLayout.passiveInset + (anchor.side.horizontal ? close.height : close.width)
+        }
+        if answerRing { return EdgeInputLayout.diameter }
+        return hitZone ? EdgeFanLayout.passiveInset : EdgeFanLayout.lightDepth
+    }
+
     func boundary(in area: CGRect, hitZone: Bool = true) -> CGRect {
-        if voice { return anchor.inputLayout(in: area).ring }
+        if voice || indicatorVoice { return anchor.inputLayout(in: area).ring }
         let origin = anchor.orbCenter(in: area)
-        let light = hitZone ? EdgeFanLayout.passiveInset : EdgeFanLayout.lightInset + EdgeFanLayout.lightWidth / 2
-        let depth = answerClose ? EdgeInputLayout.diameter + EdgeInputLayout.margin
-            : (answerRing ? EdgeInputLayout.diameter : light)
+        let depth = boundaryDepth(hitZone: hitZone)
         let span = answerClose || answerRing ? EdgeInputLayout.diameter : EdgeFanLayout.lightLength
         switch anchor.side {
         case .left: return CGRect(x: origin.x, y: origin.y - span / 2, width: depth, height: span)
@@ -684,8 +697,7 @@ struct EdgePopupLayout: Equatable {
         // WHY: docs/decisions/2026-12-24-edge-panel-motion.md
         let input = anchor.inputLayout(in: area)
         let hasInput = voice && !expanded
-        let distance = hasInput || answerClose ? EdgeInputLayout.diameter + EdgeInputLayout.margin
-                                : (answerRing ? EdgeInputLayout.diameter : EdgeFanLayout.triggerRadius)
+        let distance = boundaryDepth(hitZone: false)
         let x = origin.x + (side.horizontal ? 0 : inward * (distance + EdgeInputLayout.gap + size.width / 2))
         let y = origin.y + (side.horizontal ? inward * (distance + EdgeInputLayout.gap + size.height / 2) : 0)
         var base = CGRect(x: x - size.width / 2, y: y - size.height / 2,
@@ -697,13 +709,14 @@ struct EdgePopupLayout: Equatable {
                 // Compact feedback and Notify can share the input ring's row.
                 base.origin.y = input.ring.midY - size.height / 2
                 let right = kind == .status ? anchor.opensRight : !anchor.opensRight
-                base.origin.x = right ? origin.x + 42 : origin.x - 42 - size.width
+                base.origin.x = right ? input.ring.maxX + EdgeInputLayout.gap
+                                      : input.ring.minX - EdgeInputLayout.gap - size.width
             }
         } else if side.horizontal {
             blocked.append(CGRect(x: area.minX, y: side == .top ? origin.y - distance : origin.y,
                                   width: area.width, height: distance))
         } else {
-            let span = answerRing || answerClose ? EdgeInputLayout.diameter : 2 * distance
+            let span = answerRing || answerClose || indicatorVoice ? EdgeInputLayout.diameter : 2 * EdgeFanLayout.triggerRadius
             blocked.append(CGRect(x: side == .left ? origin.x : origin.x - distance,
                                   y: origin.y - span / 2, width: distance, height: span))
         }
@@ -719,7 +732,7 @@ struct EdgePopupLayout: Equatable {
         }
         // Let a compact control use the rest of the edge if a full-width
         // gutter is the only thing keeping it from fitting.
-        if let free = Self.freeFrame(near: base, in: bounds, avoiding: blocked) { return free }
+        if let free = Self.freeFrame(near: base, in: bounds, avoiding: blocked, ring: boundary(in: area)) { return free }
         var visible = obstacles(in: area)
         if let notification { visible.append(notification) }
         return Self.nearest(to: base, in: area, avoiding: visible, ring: boundary(in: area))

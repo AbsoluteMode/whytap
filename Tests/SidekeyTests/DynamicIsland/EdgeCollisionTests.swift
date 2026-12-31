@@ -39,9 +39,20 @@ final class EdgeCollisionTests: XCTestCase {
             let edge = EdgeAnchor(side: side, fraction: 0.5)
             let size = CGSize(width: EdgeAnchor.answerWidth, height: 180)
             let card = edge.answerFrame(size, in: area, expanded: false, voice: false)
-            let frame = CGRect(x: edge.opensRight ? card.maxX + 12 : card.minX - 472,
+            // A full text editor cannot fit between a left Edge and its
+            // answer. Also exercise an obstacle touching just that close.
+            if side == .left {
+                let obstacle = CGRect(x: card.minX - 28, y: card.maxY - 24, width: 20, height: 20)
+                XCTAssertTrue(area.contains(obstacle))
+                XCTAssertFalse(card.intersects(obstacle))
+                XCTAssertTrue(edge.answerFootprint(card).intersects(obstacle))
+                let moved = edge.answerFrame(size, in: area, expanded: false, voice: false, occupied: [obstacle])
+                XCTAssertFalse(edge.answerFootprint(moved).intersects(obstacle))
+            }
+            let frame = CGRect(x: max(area.minX + 68, card.minX - 472),
                                y: min(card.maxY - 76, area.maxY - 84), width: 460, height: 84)
-            XCTAssertFalse(card.intersects(frame))
+            XCTAssertTrue(area.contains(frame))
+            if side != .left { XCTAssertFalse(card.intersects(frame)) }
             XCTAssertTrue(edge.answerFootprint(card).intersects(frame))
             for first in [true, false] {
                 let popups = coordinator(edge, area)

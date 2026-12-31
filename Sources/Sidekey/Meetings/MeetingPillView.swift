@@ -61,7 +61,7 @@ final class MeetingPillPanel: NSPanel {
     static let windowLevel: NSWindow.Level = .screenSaver
 
     static func edgeWidth(on screen: IslandScreenDescriptor) -> CGFloat {
-        let inset = screen.edge.side.horizontal ? 10 : EdgeFanLayout.triggerRadius + EdgeInputLayout.gap
+        let inset = screen.edge.side.horizontal ? 10 : EdgeFanLayout.passiveInset
         return screen.visibleFrame.width - 10 - inset
     }
 

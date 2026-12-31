@@ -233,7 +233,7 @@ final class EdgeCommandTests: XCTestCase {
                                 XCTAssertFalse(layout.drawer.intersects(layout.answer), detail)
                                 XCTAssertFalse(ring.intersects(layout.answer), detail)
                                 let reach = IslandFrameLayout.answerCloseReach
-                                let close = CGRect(x: edge.opensRight ? layout.answer.maxX : layout.answer.minX - reach,
+                                let close = CGRect(x: layout.answer.minX - reach,
                                                    y: layout.answer.maxY - 24, width: reach, height: 24)
                                 XCTAssertTrue(area.contains(close), detail)
                                 XCTAssertFalse(close.intersects(layout.drawer) || close.intersects(ring), detail)

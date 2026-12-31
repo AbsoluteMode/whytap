@@ -57,7 +57,7 @@ final class SubtitleOverlayCloseTests: XCTestCase {
         let close = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .close, in: panel))
         let start = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .session, in: panel))
         XCTAssertGreaterThanOrEqual(close.width, 28, "× has a 28 pt target")
-        XCTAssertFalse(close.intersects(start))
+        XCTAssertLessThan(close.maxX, start.minX)
         // A press that leaves the button does nothing.
         let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: close.midX, y: close.midY),
                                                     modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,

@@ -12,14 +12,13 @@ struct IslandAgentHitZones {
     let wingWidth: CGFloat
     let wingGap: CGFloat
     let answerSize: CGSize
-    var approvalOffset: CGFloat = 0
+    var rowOffset: CGSize = .zero
 
-    /// Only the extension beyond the compact row. A review moves its
-    /// controls and hit area together to the user's Edge.
+    /// The extension beyond the compact row moves with its visible face.
     var wingRect: CGRect {
         CGRect(
-            x: boundsSize.width - rightAgentZoneWidth + approvalOffset,
-            y: boundsSize.height - compactSize.height,
+            x: boundsSize.width - rightAgentZoneWidth + rowOffset.width,
+            y: boundsSize.height - compactSize.height - rowOffset.height,
             width: wingWidth,
             height: compactSize.height
         )
@@ -29,7 +28,7 @@ struct IslandAgentHitZones {
     var answerRect: CGRect {
         return CGRect(
             x: boundsSize.width - rightAgentZoneWidth - answerSize.width,
-            y: boundsSize.height - compactSize.height - wingGap - answerSize.height,
+            y: boundsSize.height - (rowOffset.height > 0 ? 0 : compactSize.height + wingGap) - answerSize.height,
             width: answerSize.width,
             height: answerSize.height
         )
@@ -38,7 +37,7 @@ struct IslandAgentHitZones {
     /// The non-activating window handles the first click on the ✕ above
     /// the card. Measure from the rendered wing, including its review offset.
     var answerCloseHotspot: CGRect {
-        // The close controls ([Esc] [✕]) now live in the WING (the
+        // The close controls ([✕] [Esc]) now live in the WING (the
         // `.answerControls` face), not over the card — so the whole cluster is
         // the dismiss target: a click anywhere on it cancels the flow. The
         // cluster sits in the compact-row band; its right edge is the controls
@@ -153,7 +152,7 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
     /// wing/answer rects are hittable — when idle the reserved zone is empty
     /// and transparent.
     var agentWingWidth: CGFloat = 0
-    var approvalOffset: CGFloat = 0
+    var rowOffset: CGSize = .zero
     var agentAnswerSize: CGSize = .zero
     var edge: EdgeAnchor = .defaultPosition
     var commandInset: CGFloat {
@@ -193,7 +192,7 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
                 rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
                 wingWidth: agentWingWidth,
                 wingGap: IslandFrameLayout.agentWingGap,
-                answerSize: agentAnswerSize, approvalOffset: approvalOffset
+                answerSize: agentAnswerSize, rowOffset: rowOffset
             )
             if agentWingWidth > 0, zones.wingRect.contains(point) { return true }
             if agentAnswerSize != .zero, zones.answerRect.offsetBy(dx: answerOffset, dy: 0).contains(point) { return true }
@@ -214,7 +213,7 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
         let compactRect = IslandHoverPanelHitZone.compact(in: bounds, size: compactSize)
         if let presentation = updatePresentation, let update = presentation.update {
             if update.action(at: point, in: presentation.row(in: compactRect)) != nil { return true }
-        } else if compactRect.contains(point) { return true }
+        } else if compactRect.offsetBy(dx: rowOffset.width, dy: -rowOffset.height).contains(point) { return true }
         if leftZoneWidth > 0 {
             let notificationRect = CGRect(x: compactRect.minX - leftZoneWidth, y: compactRect.minY,
                                           width: compactSize.width + leftZoneWidth, height: compactSize.height)
@@ -522,9 +521,10 @@ final class IslandPanel: NSPanel {
         let fan = edgeFan?.isVisible == true ? edgeFan : nil
         var cluster = EdgePopupLayout(anchor: fan?.currentAnchor ?? EdgeFanPreferences.shared.edge,
                                       expanded: fan?.isExpanded == true,
-                                     voice: presentation.fan?.voice != nil,
-                                     answerRing: presentation.displayedFan?.showsFullRing == true,
-                                     answerClose: presentation.fan?.closesAnswer == true,
+                                      voice: presentation.fan?.voice != nil,
+                                      answerRing: presentation.displayedFan?.showsFullRing == true,
+                                      indicatorVoice: presentation.indicator?.voice != nil,
+                                      answerClose: presentation.fan?.closesAnswer == true,
                                       expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil,
                                       dropSlot: fan?.currentLayout.dropSlot)
         if presentation.showsIsland {
@@ -533,7 +533,7 @@ final class IslandPanel: NSPanel {
             cluster.occupied = agentSurfaceScreenFrames()
             if let card = agentAnswerScreenFrame() {
                 // Keep Notify and requests off the × beside the card.
-                cluster.occupied.append(cluster.anchor.answerFootprint(card))
+                cluster.occupied.append(presentation.answerFootprint(card, at: cluster.anchor))
             }
             if presentation.showsRow {
                 cluster.occupied.append(presentation.update?.footprint(in: row) ?? row)
@@ -1188,7 +1188,7 @@ final class IslandPanel: NSPanel {
                 rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
                 wingWidth: host.agentWingWidth,
                 wingGap: IslandFrameLayout.agentWingGap,
-                answerSize: host.agentAnswerSize, approvalOffset: host.approvalOffset
+                answerSize: host.agentAnswerSize, rowOffset: host.rowOffset
             )
             if agentFlow.answerControlsActive, zones.answerCloseHotspot.contains(event.locationInWindow) {
                 agentCancelFlow()
@@ -1554,10 +1554,11 @@ final class IslandPanel: NSPanel {
                     || self.edgePresentation?.displayedFan?.showsDropStrip != presentation.displayedFan?.showsDropStrip
                     || (self.edgePresentation?.fan?.voice != nil) != (presentation.fan?.voice != nil)
                     || self.edgePresentation?.leading != presentation.leading
-                    || self.edgePresentation?.approvalOffset != presentation.approvalOffset
+                    || self.edgePresentation?.rowOffset != presentation.rowOffset
+                    || self.edgePresentation?.reservesCardClose != presentation.reservesCardClose
                     || self.edgePresentation?.showsIsland != presentation.showsIsland
                 self.edgePresentation = presentation
-                self.host?.approvalOffset = presentation.approvalOffset
+                self.host?.rowOffset = presentation.rowOffset
                 defer { self.agentPanelChanges.send() }
                 self.host?.updatePresentation = presentation.update == nil ? nil : presentation
                 if moved {
@@ -2005,7 +2006,7 @@ final class IslandPanel: NSPanel {
             rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
             wingWidth: host.agentWingWidth,
             wingGap: IslandFrameLayout.agentWingGap,
-            answerSize: host.agentAnswerSize, approvalOffset: host.approvalOffset
+            answerSize: host.agentAnswerSize, rowOffset: host.rowOffset
         )
         var rects: [NSRect] = []
         if host.agentWingWidth > 0 && edgePresentation?.showsRow != false {
@@ -2023,7 +2024,7 @@ final class IslandPanel: NSPanel {
             rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
             wingWidth: host.agentWingWidth,
             wingGap: IslandFrameLayout.agentWingGap,
-            answerSize: host.agentAnswerSize, approvalOffset: host.approvalOffset
+            answerSize: host.agentAnswerSize, rowOffset: host.rowOffset
         )
         return zones.answerRect.offsetBy(dx: frame.minX + host.answerOffset, dy: frame.minY)
     }

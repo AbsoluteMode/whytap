@@ -25,8 +25,8 @@ struct EdgeCloseLabel: View {
                 }
             } else {
                 HStack(spacing: 7) {
-                    if showsEscape { keycap }
                     cross
+                    if showsEscape { keycap }
                 }
             }
         }

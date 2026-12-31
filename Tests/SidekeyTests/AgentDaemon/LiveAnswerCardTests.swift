@@ -450,7 +450,7 @@ final class LiveAnswerCardTests: XCTestCase {
             .environment(\.islandAnswerHitBridge, bridge)
             .transaction { $0.disablesAnimations = true }
         let room = IslandFrameLayout.answerCloseReach
-        let host = NSHostingView(rootView: view.padding(.trailing, room))
+        let host = NSHostingView(rootView: view.padding(.leading, room))
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 292 + room, height: 440),
                               styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -484,11 +484,11 @@ final class LiveAnswerCardTests: XCTestCase {
             try await settle()
             let target = try XCTUnwrap(frame(card))
             XCTAssertFalse(area.intersects(target), "The × stands outside the card")
-            XCTAssertEqual(target.minX - area.maxX, AnswerCloseGeometry.gap, accuracy: 0.5)
+            XCTAssertEqual(area.minX - target.maxX, AnswerCloseGeometry.gap, accuracy: 0.5)
             XCTAssertEqual(target.maxY, area.maxY, accuracy: 0.5)
             XCTAssertGreaterThanOrEqual(target.width, 22)
             // The card reports an exit while the pointer is still on its way.
-            XCTAssertNil(bridge.routeAnswerClose(at: CGPoint(x: area.maxX + 3, y: target.minY - 40), in: window))
+            XCTAssertNil(bridge.routeAnswerClose(at: CGPoint(x: area.minX - 3, y: target.minY - 40), in: window))
             region.setHovered(false)
             try await settle()
             XCTAssertEqual(frame(card), target, "The × must wait for the pointer")

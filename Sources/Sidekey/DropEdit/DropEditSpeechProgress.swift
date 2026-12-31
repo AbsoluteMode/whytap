@@ -63,6 +63,28 @@ enum DropEditSpeechProgress: Equatable {
         return addition.prefix(matched)
     }
 
+    /// History only. A recognizer may re-punctuate an earlier sentence
+    /// before adding the next one. This boundary never authorizes a write.
+    static func historyRemainder(applied: String, current: String) -> String? {
+        let old = applied.split(whereSeparator: \.isWhitespace)
+        let words = current.split(whereSeparator: \.isWhitespace)
+        guard !old.isEmpty, words.count > old.count,
+              let end = words[old.count - 1].last, ".!?。！？".contains(end),
+              let last = words.last else { return nil }
+        func plainWord(_ token: Substring) -> Substring? {
+            let stem = token.last.map(sentenceMarks.contains) == true ? token.dropLast() : token
+            guard !stem.isEmpty, stem.allSatisfy(\.isLetter) else { return nil }
+            return stem
+        }
+        for (before, after) in zip(old, words) where before.lowercased() != after.lowercased() {
+            guard let a = plainWord(before), let b = plainWord(after),
+                  a.lowercased() == b.lowercased() else { return nil }
+        }
+        let next = words[old.count]
+        guard !next.allSatisfy(sentenceMarks.contains) else { return nil }
+        return String(current[next.startIndex..<last.endIndex])
+    }
+
     static func delta(applied: String, current: String) -> DropEditSpeechProgress {
         guard current != applied else { return .unchanged }
         let words = current.split(whereSeparator: \.isWhitespace)

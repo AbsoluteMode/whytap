@@ -103,19 +103,21 @@ struct PostProcessor {
         expectedRoute: DropEditRequest.Route, targetApp: String? = nil, language: String? = nil,
         outputLanguage: String? = nil, formatting: SmartFormattingProfile = .plain,
         live: Bool = false, recordingEnded: Bool = false, precedingCommand: String? = nil,
-        original: String? = nil, recheckField: @escaping LLMRequestCheck = {},
+        original: String? = nil, priorAttempts: [String] = [], recheckField: @escaping LLMRequestCheck = {},
         diagnostics: (DropEditDiagnostics.Decision) -> Void = { _ in }
     ) async throws -> DropEditRequest.Result {
         let request = DropEditRequest(
             previous: previous, speech: rawText, mode: mode,
             outputLanguage: mode == .smart ? outputLanguage : nil,
             formatting: mode == .smart ? formatting : .plain,
-            live: live, recordingEnded: recordingEnded, precedingCommand: precedingCommand, original: original
+            live: live, recordingEnded: recordingEnded, precedingCommand: precedingCommand, original: original,
+            priorAttempts: priorAttempts
         )
         var event = DropEditDiagnostics.Decision(
             mode: mode, correctionOnly: request.correctionOnly,
             previousCount: previous.count, speechCount: request.speech.count
         )
+        event.phase = live ? (recordingEnded ? .final : .preview) : .single
         // An incomplete live instruction has no Edit decision to record.
         var waiting = false
         defer { if !waiting { diagnostics(event) } }
@@ -124,9 +126,12 @@ struct PostProcessor {
         let result = try await complete(expectedRoute: expectedRoute,
                                         finalEditCheck: recordingEnded ? recheckField : nil,
                                         messages: { _ in messages }) { reply in
-            event.status = .rejected
             do {
                 return try await request.decode(reply, fillerTerms: fillerTerms) { event.action = $0 }
+            } catch DropEditRequest.Failure.invalid(let reason) {
+                event.status = .rejected
+                event.rejection = reason
+                throw DropEditRequest.Failure.invalid(reason)
             } catch DropEditRequest.Failure.waiting {
                 waiting = true
                 throw DropEditRequest.Failure.waiting

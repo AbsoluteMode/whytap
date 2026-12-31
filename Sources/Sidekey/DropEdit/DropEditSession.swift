@@ -22,6 +22,11 @@ final class DropEditSession {
         fileprivate var liveRange: DropEditTarget?
         fileprivate(set) var closed = false
         fileprivate(set) var lastLiveAction: DropEditRequest.Action?
+        fileprivate var lastAppendWords: Int?
+        // Earlier takes are hints only. Only the current take advances liveSpeech.
+        // WHY: docs/decisions/2026-12-30-edit-clarifications.md
+        fileprivate(set) var priorAttempts: [String] = []
+        var finalAttempt: (speech: String, waiting: Bool)?
         var liveSpeech = ""
         var liveMode: TranscriptionMode?
         var continuationOnly = true
@@ -74,21 +79,18 @@ final class DropEditSession {
             guard !mayHavePosted, !isNewDraft,
                   !take.rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             if let blockedEdit, let verifiedResult {
-                recordOnce(take, result: verifiedResult, recorder: recorder)
-                if let words = blockedEdit.remaining, remainingHistoryID == nil {
-                    remainingHistoryID = recorder?.recordID(rawTranscript: words, formattedText: words,
+                let savedDraft = recordOnce(take, result: verifiedResult, recorder: recorder)
+                var remaining = blockedEdit.remaining
+                if remaining == nil, continuationOnly, lastLiveAction == .append {
+                    remaining = DropEditSpeechProgress.historyRemainder(applied: liveSpeech, current: take.rawText)
+                }
+                if savedDraft, let remaining, remainingHistoryID == nil {
+                    remainingHistoryID = recorder?.recordID(rawTranscript: remaining, formattedText: remaining,
                                                             targetApp: take.targetApp)
                 }
-                let linkedID = blockedEdit.remaining == nil ? historyID : remainingHistoryID
-                let saved = blockedEdit.remaining == nil
-                    ? "Review the last verified draft in History → Drop."
-                    : "Find the remaining words in History → Drop."
-                return LocalNotificationEvent(
-                    id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
-                    title: "Couldn’t finish the edit",
-                    body: linkedID != nil ? saved : "Check your draft before continuing.",
-                    link: nil, timestamp: Date(), dropHistoryID: linkedID
-                )
+                let linkedID = remaining == nil ? historyID : remainingHistoryID
+                return DropEditRecovery.partialNotice(historyID: linkedID, added: lastAppendWords,
+                                                      remaining: remaining.map(Self.wordCount))
             }
             // An acknowledgement alone stays silent. A later blocked edit
             // still has its own undelivered speech.
@@ -104,6 +106,12 @@ final class DropEditSession {
                 body: historyID != nil ? "Find your dictation in History → Drop." : "The draft was left unchanged.",
                 link: nil, timestamp: Date(), dropHistoryID: historyID
             )
+        }
+
+        fileprivate static func wordCount(_ text: String) -> Int {
+            text.split(whereSeparator: \.isWhitespace).count { token in
+                token.contains { $0.isLetter || $0.isNumber }
+            }
         }
 
         fileprivate func saveIfAbandoned() {
@@ -316,7 +324,8 @@ final class DropEditSession {
                 watcher?.cancel()
                 glow.hide()
                 context.target = observed.target
-                if !context.isNewDraft { track(context) }
+                if context.isNewDraft { context.priorAttempts = [] }
+                else { track(context) }
                 return .ready
             }
             let candidate = last == .empty
@@ -407,6 +416,7 @@ final class DropEditSession {
                 watcher?.cancel()
                 glow.hide()
                 context.target = insertion
+                context.priorAttempts = []
                 return nil
             }
         }
@@ -468,8 +478,14 @@ final class DropEditSession {
         if let result {
             if context.liveOriginal == nil { context.liveOriginal = before }
             context.lastLiveAction = result.action
+            context.lastAppendWords = nil
+            if append, updated.text.utf16.starts(with: before.text.utf16) {
+                let added = (updated.text as NSString).substring(from: before.text.utf16.count)
+                context.lastAppendWords = Context.wordCount(added)
+            }
             let next = before.nextOffer(after: result, updated: updated)
             if next.range.location != before.range.location {
+                context.priorAttempts = []
                 context.reviewOriginal = next.previousDictation
             } else if context.reviewOriginal == nil {
                 context.reviewOriginal = before.previousDictation
@@ -483,18 +499,33 @@ final class DropEditSession {
             context.reviewOriginal = nil
             context.liveRange = nil
             context.lastLiveAction = nil
+            context.lastAppendWords = nil
         }
         guard revision == token, active === context else { return false }
         if result != nil, enabled() { track(context, replacing: before.text) }
         return true
     }
 
-    func finishLive(_ context: Context) -> Bool {
-        guard active === context, context.liveOriginal != nil, enabled(), !context.writing,
-              !context.mayHavePosted, context.blockedEdit == nil, context.pending == nil,
+    func finishLive(_ context: Context, savedInterruption: Bool = false) -> Bool {
+        guard active === context, enabled(), !context.writing, !context.isNewDraft,
+              !context.mayHavePosted, context.pending == nil else { return false }
+        if savedInterruption {
+            guard context.closed, context.finalAttempt?.waiting == true else { return false }
+        } else if context.blockedEdit != nil {
+            return false
+        }
+        let unchanged = context.liveOriginal == nil
+        guard !unchanged || (context.closed && context.finalAttempt != nil),
               context.target.matches() else { return false }
         watcher?.cancel()
         glow.endLiveTracking()
+        if unchanged {
+            // A final wait or unchanged answer can be a misheard correction.
+            // Offer the same verified range without reporting a new write.
+            active = nil
+            armNext(context, target: context.target)
+            return true
+        }
         let accepted = DropEditRequest.Result(action: .edit, text: context.target.previousDictation,
                                               chunk: nil, formatting: .plain)
         return complete(context, result: accepted, updated: context.target)
@@ -537,8 +568,21 @@ final class DropEditSession {
         context.pending = nil
         active = nil
         let next = context.target.nextOffer(after: result, updated: updated)
-        arm(next.recipient, Task { Context(target: next, route: context.route) })
+        armNext(context, target: next)
         return true
+    }
+
+    private func armNext(_ context: Context, target: DropEditTarget) {
+        let next = Context(target: target, route: context.route)
+        // Never take words across a manual insertion or a narrowed range.
+        // A long take stays in History under the usual policy, never clipped
+        // into a misleading fragment for a subsequent request.
+        let start = (context.liveOriginal ?? context.target).range.location
+        if !context.isNewDraft, start == target.range.location,
+           let attempt = context.finalAttempt?.speech, attempt.utf16.count <= 512 {
+            next.priorAttempts = Array(context.priorAttempts.suffix(2)) + [attempt]
+        }
+        arm(target.recipient, Task { next })
     }
 
     /// Keep a failed repeat's speech until abandonment or a successful Retry,

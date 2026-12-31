@@ -55,3 +55,24 @@ extension DropEditSpeechProgressTests {
         XCTAssertNil(DropEditSpeechProgress.joined(phrase, window: "четверга на пятницу"))
     }
 }
+
+extension DropEditSpeechProgressTests {
+    func testHistoryOnlyRemainderAcceptsPunctuationWithoutAuthorizingLiveAppend() {
+        let applied = "On Monday we meet. Then we travel."
+        let current = "On Monday, we meet. Then we travel. Bring  two maps!"
+        XCTAssertEqual(DropEditSpeechProgress.delta(applied: applied, current: current), .revised)
+        XCTAssertEqual(DropEditSpeechProgress.historyRemainder(applied: applied, current: current), "Bring  two maps!")
+        for (before, after) in [
+            ("On Monday we meet.", "On Tuesday we meet. Stay."),
+            ("On Monday we meet.", "On Monday, we meet and stay."),
+            ("Pay 3.14 now.", "Pay 314 now. Stay."),
+            ("Use C++ today.", "Use C today. Stay."),
+            ("Go to a.b.", "Go to ab. Stay."),
+            ("On Monday we meet.", "On Monday, we meet."),
+            ("On Monday we meet.", "On Monday, we meet. ..."),
+            ("", "Stay.")
+        ] {
+            XCTAssertNil(DropEditSpeechProgress.historyRemainder(applied: before, current: after), before)
+        }
+    }
+}

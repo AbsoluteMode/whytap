@@ -1960,7 +1960,7 @@ extension DropEditTests {
             case "Замени среду на пятницу": return #"["edit",[["среду","пятницу"]],""]"#
             case "Нет, лучше в четверг": return #"["edit",[["пятницу","четверг"]],""]"#
             case "И время на шесть вечера": return #"["edit",[["15:00","18:00"]],""]"#
-            default: XCTFail(input.speech); throw DropEditRequest.Failure.invalid
+            default: XCTFail(input.speech); throw DropEditRequest.Failure.invalid(.envelope)
             }
         }
         live.receive("Замени среду на", now: 0)
@@ -2084,7 +2084,7 @@ extension DropEditTests {
     }
 
     func testLiveFailureOrWaitGetsOneFinalReviewWithoutLoopingOnAnotherFailure() async throws {
-        for failure in [DropEditRequest.Failure.invalid, .waiting] {
+        for failure in [DropEditRequest.Failure.invalid(.envelope), .waiting] {
             let editor = Editor()
             let session = DropEditSession(enabled: { true })
             defer { session.reset() }
@@ -2303,7 +2303,7 @@ extension DropEditTests {
             case "В пятницу": return #"["edit",[["среду","пятницу"]],""]"#
             case "Да, так хорошо": return #"["none",[],""]"#
             case "Принесу макеты": return #"["append",[],""]"#
-            default: XCTFail(input.speech); throw DropEditRequest.Failure.invalid
+            default: XCTFail(input.speech); throw DropEditRequest.Failure.invalid(.envelope)
             }
         }
         live.receive("В пятницу", now: 0)
@@ -3185,7 +3185,7 @@ extension DropEditTests {
             calls += 1
             if input.recordingEnded { return #"["none",[],""]"# }
             if calls == 1 { return await withCheckedContinuation { pending = $0 } }
-            throw DropEditRequest.Failure.invalid
+            throw DropEditRequest.Failure.invalid(.envelope)
         }
         let words = "Перенеси встречу на пятницу"
         live.receive(words, now: 0)
@@ -3456,7 +3456,7 @@ extension DropEditTests {
             let editor = Editor()
             let live = try liveTake(editor, session, editor.engine()) { _ in
                 XCTFail("No authorized request for \(change)")
-                throw DropEditRequest.Failure.invalid
+                throw DropEditRequest.Failure.invalid(.envelope)
             }
             let claimed = await session.claim()
             let context = try XCTUnwrap(claimed)
@@ -3586,6 +3586,13 @@ extension DropEditTests {
                     XCTAssertEqual(rows.map(\.rawTranscript), acknowledged ? [rest] : [rest, raw])
                     XCTAssertEqual(rows.map(\.formattedText), acknowledged ? [rest] : [rest, "Встреча в четверг в 15:00"])
                     XCTAssertFalse(session.finishLive(context))
+                    XCTAssertEqual(session.finishLive(context, savedInterruption: true), wait)
+                    if wait {
+                        session.begin(recipient: editor.app, at: .now)
+                        let next = await session.claim()
+                        XCTAssertEqual(next?.priorAttempts, [raw])
+                        XCTAssertEqual(next?.liveSpeech, "")
+                    }
                     XCTAssertEqual(requests.map(\.speech), finalOnly ? [first, raw] : [first, rest, raw])
                     XCTAssertEqual(requests.map(\.recordingEnded), finalOnly ? [false, true] : [false, false, true])
                     XCTAssertEqual(editor.pastes, acknowledged ? 0 : 1)
@@ -3879,6 +3886,7 @@ extension DropEditTests {
             notices.append(try XCTUnwrap(context.interruptedNotice(for: take, recorder: recorder)))
             await engine.waitForPendingRestore()
         }
+        notices.append(DropEditRecovery.partialNotice(historyID: 1, added: 11, remaining: 13))
         notices.append(DropEditRecovery.unavailableNotice())
         for side in [IslandPosition.right, .left, .top, .bottom] {
             for hovered in [false, true] {
@@ -4144,6 +4152,395 @@ extension DropEditTests {
                 XCTAssertNil(notice, scenario)
             }
             await engine.waitForPendingRestore()
+        }
+    }
+}
+
+extension DropEditTests {
+    /// Start a separate recording on the last offer. Only the fake provider
+    /// knows the answer. The session must supply the earlier speech itself.
+    private func recordAttempt(_ words: String, in editor: Editor, session: DropEditSession,
+                               engine: AutoPasteEngine, expecting prior: [String],
+                               reply: String?, separator: String? = nil) async throws -> DropEditSession.Context {
+        session.begin(recipient: editor.app, at: .now)
+        let claimed = await session.claim()
+        let context = try XCTUnwrap(claimed)
+        if let separator {
+            editor.paste(separator)
+            let ready = await session.prepare(context)
+            XCTAssertEqual(ready, .ready)
+        }
+        var calls = 0
+        let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                mode: { .fast }, isCurrent: { true }) { input, current, mode in
+            calls += 1
+            XCTAssertTrue(current === context)
+            XCTAssertEqual(current.priorAttempts, prior)
+            XCTAssertEqual(input.speech, words)
+            XCTAssertNil(input.precedingCommand)
+            XCTAssertTrue(input.recordingEnded)
+            guard let reply else { throw URLError(.timedOut) }
+            let request = DropEditRequest(previous: input.previous, speech: input.speech, mode: mode,
+                                          outputLanguage: nil, formatting: .plain, live: true,
+                                          recordingEnded: true, original: input.original,
+                                          priorAttempts: current.priorAttempts)
+            return try await request.decode(reply, fillerTerms: [])
+        }
+        await live.finish(transcript: words)
+        await live.finish(transcript: words)
+        XCTAssertEqual(calls, 1)
+        let closed = await session.closeRecording()
+        XCTAssertTrue(closed === context)
+        return context
+    }
+
+    func testSeparateAttemptsKeepTheSpokenAppendAndCorrectionOnlyOnTheirDraft() async throws {
+        let editor = Editor()
+        let engine = editor.engine()
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let first = try editor.drop("Install Moon Kit")
+        session.offer(first) { self.repeatRoute }
+        let appended = try await recordAttempt("Mung kit", in: editor, session: session, engine: engine,
+                                               expecting: [], reply: #"["append",[],""]"#)
+        XCTAssertTrue(session.finishLive(appended))
+        XCTAssertEqual(editor.value, "📌 Install Moon Kit Mung kit.")
+        let fixed = try await recordAttempt("Moon as in lunar", in: editor, session: session, engine: engine,
+                                            expecting: ["Mung kit"],
+                                            reply: #"["edit",[["Moon Kit Mung kit","MoonKit"]],""]"#)
+        XCTAssertTrue(session.finishLive(fixed))
+        session.begin(recipient: editor.app, at: .now)
+        let next = await session.claim()
+        XCTAssertEqual(next?.priorAttempts, ["Mung kit", "Moon as in lunar"])
+        XCTAssertEqual(next?.target.previousDictation, "Install MoonKit")
+        XCTAssertEqual(editor.pastes, 2)
+        let fresh = try editor.drop("Another draft")
+        session.offer(fresh) { self.repeatRoute }
+        session.begin(recipient: editor.app, at: .now)
+        let newDraft = await session.claim()
+        XCTAssertEqual(newDraft?.priorAttempts, [])
+        await engine.waitForPendingRestore()
+    }
+
+    func testUnchangedAttemptsCanBeClarifiedButNeverReplayOrOutliveTheOffer() async throws {
+        for reply in [#"["wait",[],""]"#, #"["none",[],""]"#] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let first = try editor.drop("Open Light House")
+            session.offer(first) { self.repeatRoute }
+            let unchanged = try await recordAttempt("Light hows", in: editor, session: session, engine: engine,
+                                                    expecting: [], reply: reply)
+            XCTAssertTrue(session.finishLive(unchanged))
+            XCTAssertEqual(editor.pastes, 0)
+            let clarified = try await recordAttempt("One word", in: editor, session: session, engine: engine,
+                                                    expecting: ["Light hows"],
+                                                    reply: #"["edit",[["Light House","Lighthouse"]],""]"#)
+            XCTAssertTrue(session.finishLive(clarified))
+            XCTAssertEqual(editor.value, "📌 Open Lighthouse.")
+            XCTAssertEqual(editor.pastes, 1)
+            session.begin(recipient: editor.app, at: ContinuousClock.now.advanced(by: .seconds(11)))
+            let expired = await session.claim()
+            XCTAssertNil(expired)
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testAttemptHistoryKeepsThreeCompleteTakesAndDropsOversizedContext() async throws {
+        let editor = Editor()
+        let engine = editor.engine()
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let first = try editor.drop("Use a marker")
+        session.offer(first) { self.repeatRoute }
+        let limit = String(repeating: "🟢", count: 256)
+        let words = ["Color", "Column", "Colum", limit]
+        for (index, speech) in words.enumerated() {
+            let unchanged = try await recordAttempt(speech, in: editor, session: session, engine: engine,
+                                                    expecting: Array(words.prefix(index)), reply: #"["none",[],""]"#)
+            XCTAssertTrue(session.finishLive(unchanged))
+        }
+        let fixed = try await recordAttempt(limit + "!", in: editor, session: session, engine: engine,
+                                            expecting: ["Column", "Colum", limit],
+                                            reply: #"["edit",[["marker","pen"]],""]"#)
+        XCTAssertTrue(session.finishLive(fixed))
+        session.begin(recipient: editor.app, at: .now)
+        let next = await session.claim()
+        XCTAssertEqual(next?.priorAttempts, [])
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+
+    func testAttemptCannotContinueAfterProviderFailureOrChangedField() async throws {
+        for changed in [false, true] {
+            let editor = Editor()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let first = try editor.drop("The river")
+            session.offer(first) { self.repeatRoute }
+            let closed = try await recordAttempt("Riva", in: editor, session: session, engine: editor.engine(),
+                                                 expecting: [], reply: changed ? #"["wait",[],""]"# : nil)
+            if changed { editor.value = editor.value.replacingOccurrences(of: "river", with: "rider") }
+            XCTAssertFalse(session.finishLive(closed))
+            session.begin(recipient: editor.app, at: .now)
+            let next = await session.claim()
+            XCTAssertNil(next)
+            XCTAssertEqual(editor.pastes, 0)
+        }
+    }
+
+    func testTypedSeparatorStartsANewAttemptHistoryWithTheNewRange() async throws {
+        let editor = Editor()
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        let engine = editor.engine()
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let first = try editor.drop("Orange")
+        session.offer(first) { self.repeatRoute }
+        let fixed = try await recordAttempt("Make it blue", in: editor, session: session, engine: engine,
+                                            expecting: [], reply: #"["edit",[["Orange","Blue"]],""]"#)
+        XCTAssertTrue(session.finishLive(fixed))
+        let second = try await recordAttempt("Green", in: editor, session: session, engine: engine,
+                                             expecting: ["Make it blue"], reply: #"["append",[],""]"#, separator: "\n")
+        XCTAssertTrue(session.finishLive(second))
+        session.begin(recipient: editor.app, at: .now)
+        let next = await session.claim()
+        XCTAssertEqual(next?.target.previousDictation, "Green")
+        XCTAssertEqual(next?.priorAttempts, [])
+        XCTAssertEqual(editor.value, "Blue\nGreen")
+        await engine.waitForPendingRestore()
+    }
+}
+
+extension DropEditTests {
+    func testSpokenTermReviewAfterAcknowledgementChangesOnlyTheLastVerifiedTakeOnce() async throws {
+        for mode in [TranscriptionMode.smart, .fast] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            let prefix = "📎 banner. "
+            let suffix = " banner."
+            editor.value = prefix + suffix
+            editor.range = NSRange(location: prefix.utf16.count, length: 0)
+            let target = try editor.drop("banner здесь, banner там.")
+            session.offer(target) { self.repeatRoute }
+            session.begin(recipient: editor.app, at: .now)
+            var phases = [Bool]()
+            let partial = "Не банер, а пик"
+            let full = "Не бан-нер, а пин."
+            let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                    mode: { mode }, isCurrent: { true }) { input, _, selected in
+                phases.append(input.recordingEnded)
+                XCTAssertEqual(input.previous, "banner здесь, banner там.")
+                if input.recordingEnded {
+                    XCTAssertEqual(input.precedingCommand, partial)
+                    XCTAssertEqual(input.speech, full)
+                }
+                let request = DropEditRequest(previous: input.previous, speech: input.speech, mode: selected,
+                                              outputLanguage: nil, formatting: .plain, live: true,
+                                              recordingEnded: input.recordingEnded,
+                                              precedingCommand: input.precedingCommand, original: input.original)
+                let reply = phases.count == 1 ? #"["none",[],""]"# : #"["edit",[["banner","pin"]],""]"#
+                return try await request.decode(reply, fillerTerms: [])
+            }
+            live.receive(partial, now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            live.receive(full, now: 0.5)
+            await live.sample(level: 0, now: 1.3)?.value
+            XCTAssertEqual(editor.pastes, 0)
+            await live.finish(transcript: full)
+            await live.finish(transcript: full)
+            XCTAssertEqual(phases, [false, false, true])
+            XCTAssertEqual(editor.pastes, 1)
+            XCTAssertEqual(editor.value, prefix + "pin здесь, pin там." + suffix)
+            let closed = await session.closeRecording()
+            XCTAssertTrue(session.finishLive(try XCTUnwrap(closed)))
+            session.begin(recipient: editor.app, at: .now)
+            let next = await session.claim()
+            XCTAssertEqual(next?.priorAttempts, [full])
+            XCTAssertEqual(next?.target.previousDictation, "pin здесь, pin там.")
+            await engine.waitForPendingRestore()
+        }
+    }
+}
+
+extension DropEditTests {
+    func testTermCorrectionCannotPostAfterCancelFocusLossOrManualChange() async throws {
+        for interruption in ["cancel", "focus", "edit"] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            let target = try editor.drop("banner. banner")
+            session.offer(target) { self.repeatRoute }
+            session.begin(recipient: editor.app, at: .now)
+            var active = true
+            var requested = false
+            let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                    mode: { .smart }, isCurrent: { active }) { input, _, mode in
+                requested = true
+                let request = DropEditRequest(previous: input.previous, speech: input.speech, mode: mode,
+                                              outputLanguage: nil, formatting: .plain, live: true, recordingEnded: true)
+                let answer = try await request.decode(#"["edit",[["banner","pin"]],""]"#, fillerTerms: [])
+                switch interruption {
+                case "cancel": active = false
+                case "focus": editor.focused = false
+                default: editor.value = "📌 banner. banned."
+                }
+                return answer
+            }
+            await live.finish(transcript: "Не бан-нер, а пин.")
+            XCTAssertTrue(requested)
+            XCTAssertEqual(editor.pastes, 0)
+            XCTAssertEqual(editor.value, interruption == "edit" ? "📌 banner. banned." : "📌 banner. banner.")
+            await engine.waitForPendingRestore()
+        }
+    }
+}
+
+extension DropEditTests {
+    private final class FailingEditStore: HistoryStore, @unchecked Sendable {
+        let failAt: Int
+        var writes = 0
+        var saved: [String] = []
+        init(failAt: Int) { self.failAt = failAt }
+        func insertDropEntry(createdAt: Date, rawTranscript: String, formattedText: String,
+                             targetApp: String?) throws -> Int64 {
+            writes += 1
+            if writes == failAt { throw CocoaError(.fileWriteUnknown) }
+            saved.append(formattedText)
+            return Int64(saved.count)
+        }
+        func insertAgentEntry(createdAt: Date, queryText: String, queryMode: HistoryQueryMode,
+                              responseMarkdown: String, toolNames: [String]) throws -> Int64 {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        func latestAgentEntries(limit: Int) throws -> [AgentHistoryEntry] { [] }
+        func latestDropEntries(limit: Int) throws -> [DropHistoryEntry] { [] }
+    }
+
+    func testPartialEditAfterTwoConfirmedAppendsLinksOnlyTheUnappliedSpeech() async throws {
+        for change in ["none", "punctuation", "word", "command"] {
+            let editor = Editor()
+            editor.value = ""
+            editor.range = NSRange(location: 0, length: 0)
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let engine = editor.engine()
+            let draft = try editor.drop("Our trip.")
+            session.offer(draft) { self.repeatRoute }
+            session.begin(recipient: editor.app, at: .now)
+            let first = "We left early."
+            let second = "After breakfast we walked along the river to the old bridge."
+            let tail = change == "command" ? "Remove the first sentence." :
+                "The return trip took an hour because we stopped to photograph the birds."
+            let preview = first + " " + second
+            let revised: String
+            switch change {
+            case "word": revised = preview.replacingOccurrences(of: "early", with: "late")
+            case "none": revised = preview
+            default: revised = preview.replacingOccurrences(of: "breakfast", with: "breakfast,")
+            }
+            let final = revised + " " + tail
+            let confirmed = draft.text + " " + preview
+            var calls = 0
+            let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                    mode: { .smart }, isCurrent: { true }) { input, _, mode in
+                calls += 1
+                let request = DropEditRequest(previous: input.previous, speech: input.speech, mode: mode,
+                                              outputLanguage: nil, formatting: .plain, live: true,
+                                              recordingEnded: input.recordingEnded,
+                                              precedingCommand: input.precedingCommand, original: input.original)
+                if input.recordingEnded {
+                    XCTAssertEqual(input.previous, confirmed)
+                    XCTAssertEqual(input.precedingCommand, preview)
+                    XCTAssertEqual(input.speech, final)
+                    return try await request.decode(#"["unknown",[],"untrusted"]"#, fillerTerms: [])
+                }
+                return try await request.decode(#"["append",[],"\#(input.speech)"]"#, fillerTerms: [])
+            }
+            live.receive(first, now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            await engine.waitForPendingRestore()
+            live.receive(preview, now: 1)
+            await live.sample(level: 0, now: 1.4)?.value
+            await engine.waitForPendingRestore()
+            XCTAssertEqual(editor.value, confirmed)
+            await live.finish(transcript: final)
+            await live.finish(transcript: final)
+            let closed = await session.closeRecording()
+            let context = try XCTUnwrap(closed)
+            let take = DropProcessingRetry(rawText: final, targetApp: "Test", targetPID: editor.app.pid, mode: .smart)
+            let store = try SQLiteHistoryStore(path: ":memory:")
+            let recorder = DropHistoryRecorder(store: store)
+            let notice = try XCTUnwrap(context.interruptedNotice(for: take, recorder: recorder))
+            let id = try XCTUnwrap(notice.dropHistoryID)
+            XCTAssertEqual(context.interruptedNotice(for: take, recorder: recorder)?.dropHistoryID, id)
+            let rows = try store.latestDropEntries(limit: 4)
+            XCTAssertEqual(rows.last?.rawTranscript, final)
+            XCTAssertEqual(rows.last?.formattedText, confirmed)
+            XCTAssertEqual(rows.count, change == "word" ? 1 : 2, change)
+            guard case .drop(let card) = HistoryStripFeed(store: store).dropCards(startingWith: id).first
+            else { return XCTFail("The recovery link must open a saved Drop") }
+            XCTAssertEqual(card.formattedText, change == "word" ? confirmed : tail, change)
+            XCTAssertTrue(notice.title.contains("incomplete"))
+            XCTAssertTrue(notice.body.contains("11 words"))
+            XCTAssertTrue(notice.body.contains("History"))
+            if change == "punctuation" {
+                XCTAssertTrue(notice.title.contains("13 words left"))
+                XCTAssertTrue(notice.body.contains("13 words"))
+            }
+            let compact = notice.compactBody ?? notice.body
+            XCTAssertTrue(compact.contains("11 words"))
+            for (copy, size) in [(notice.title, 10.5), (compact, 9.5)] {
+                let font = NSFont.systemFont(ofSize: size, weight: .semibold)
+                XCTAssertLessThanOrEqual((copy as NSString).size(withAttributes: [.font: font]).width,
+                                         IslandNotificationPill.textColumnMaxWidth)
+            }
+            let metadata = notice.title + notice.body + compact
+            XCTAssertFalse(metadata.contains("river"))
+            XCTAssertFalse(metadata.contains("birds"))
+            XCTAssertFalse(metadata.contains("Remove"))
+            XCTAssertFalse(session.finishLive(context, savedInterruption: true))
+            XCTAssertEqual(calls, 3)
+            XCTAssertEqual(editor.value, confirmed)
+            XCTAssertEqual(editor.pastes, 2)
+        }
+    }
+
+    func testPartialEditHistoryRetrySavesBothRowsExactlyOnce() async throws {
+        for failAt in [1, 2] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            let live = try liveTake(editor, session, engine) { input in
+                input.recordingEnded ? "invalid" : #"["append",[],""]"#
+            }
+            live.receive("First.", now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            await engine.waitForPendingRestore()
+            let final = "First. Last."
+            await live.finish(transcript: final)
+            let closed = await session.closeRecording()
+            let context = try XCTUnwrap(closed)
+            let store = FailingEditStore(failAt: failAt)
+            let recorder = DropHistoryRecorder(store: store)
+            let take = DropProcessingRetry(rawText: final, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+            let failed = try XCTUnwrap(context.interruptedNotice(for: take, recorder: recorder))
+            XCTAssertNil(failed.dropHistoryID)
+            XCTAssertFalse(failed.canActivate)
+            XCTAssertEqual(store.writes, failAt)
+            for _ in 0..<2 {
+                let saved = try XCTUnwrap(context.interruptedNotice(for: take, recorder: recorder))
+                XCTAssertEqual(saved.dropHistoryID, 2)
+            }
+            XCTAssertEqual(store.saved, [context.target.text, "Last."])
+            XCTAssertEqual(store.writes, 3)
+            XCTAssertEqual(editor.pastes, 1)
         }
     }
 }

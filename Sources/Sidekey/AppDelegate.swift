@@ -3639,7 +3639,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 language: PrivacyPreferences.shared.selectedLanguage?.code,
                 outputLanguage: self.outputLanguageCodeForDrop(mode: mode), formatting: formatting,
                 live: true, recordingEnded: input.recordingEnded, precedingCommand: input.precedingCommand,
-                original: input.original, recheckField: {
+                original: input.original, priorAttempts: context.priorAttempts, recheckField: {
                     guard !context.closed else { throw CancellationError() }
                     try checkField()
                 }, diagnostics: context.diagnostics.decision
@@ -3835,14 +3835,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if let notice = context.interruptedNotice(for: take, recorder: dropHistoryRecorder) {
-            dropEdit.reset()
             guard notice.dropHistoryID != nil else {
+                dropEdit.reset()
                 DropTake.shared.pendingRetry = .editHistory(take, context: context)
                 AppState.shared.dropDeliveryFailureMessage = DropEditRecovery.historyFailureMessage
                 failDropTurnTelemetry(reason: "edit_history_failed")
                 AppState.shared.phase = .deliveryFailed
                 return
             }
+            if !dropEdit.finishLive(context, savedInterruption: true) { dropEdit.reset() }
             discardPendingRetry()
             if let action = context.lastLiveAction, let blocked = context.blockedEdit {
                 context.diagnostics.delivery(.partial, action: action, newDraft: false, cached: blocked.cached)

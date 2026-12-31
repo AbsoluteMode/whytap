@@ -1,6 +1,6 @@
 import Foundation
 
-/// A repeat sees only the last verified Drop and speech from this take.
+/// A repeat sees the verified Drop, its recent attempts and current speech.
 /// No Agent session, tools, selection or other window content.
 /// WHY: docs/decisions/2026-12-19-drop-edit.md
 struct DropEditRequest {
@@ -42,6 +42,7 @@ struct DropEditRequest {
     let recordingEnded: Bool
     let precedingCommand: String?
     let original: String?
+    let priorAttempts: [String]
     /// The final speech includes handled commands. Fast append and Smart
     /// pass may copy only a positively identified unprocessed suffix.
     private let appendSource: String?
@@ -49,7 +50,7 @@ struct DropEditRequest {
     init(previous: String, speech: String, mode: TranscriptionMode,
          outputLanguage: String?, formatting: SmartFormattingProfile,
          live: Bool = false, recordingEnded: Bool = false, precedingCommand: String? = nil,
-         original: String? = nil) {
+         original: String? = nil, priorAttempts: [String] = []) {
         self.previous = previous
         // Bound the original before normalization. The model and the Fast
         // append/both checks must use exactly the same spoken words.
@@ -72,14 +73,15 @@ struct DropEditRequest {
         self.live = live
         self.recordingEnded = recordingEnded
         self.precedingCommand = precedingCommand
+        self.priorAttempts = live ? priorAttempts : []
         self.original = live && recordingEnded ? original ?? previous : nil
     }
 
     func messages(targetApp: String?, language: String?) throws -> [OpenRouterChatMessage] {
-        guard Self.valid(previous), Self.valid(speech) else { throw Failure.invalid }
+        guard Self.valid(previous), Self.valid(speech) else { throw Failure.invalid(.input) }
         var fields = ["previous": previous, "speech": speech]
         if let original {
-            guard Self.valid(original) else { throw Failure.invalid }
+            guard Self.valid(original) else { throw Failure.invalid(.input) }
             fields["original"] = original
         }
         let payload = try JSONEncoder().encode(fields)
@@ -98,14 +100,20 @@ struct DropEditRequest {
         )
     }
 
-    /// Keep previously handled speech in a separate JSON context block
-    /// before the current request, never in the prompt or the new speech.
+    /// Historical words are untrusted context, separate from the cursor
+    /// within this take and from the only speech eligible for an append.
     private func userInput(_ payload: Data) throws -> String {
-        let input = String(decoding: payload, as: UTF8.self)
-        guard let precedingCommand else { return input }
-        guard Self.valid(precedingCommand) else { throw Failure.invalid }
-        let context = try JSONEncoder().encode(["precedingCommand": precedingCommand])
-        return String(decoding: context, as: UTF8.self) + "\n\n" + input
+        var blocks: [Data] = []
+        if !priorAttempts.isEmpty {
+            guard priorAttempts.allSatisfy(Self.valid) else { throw Failure.invalid(.input) }
+            blocks.append(try JSONEncoder().encode(["priorAttempts": priorAttempts]))
+        }
+        if let precedingCommand {
+            guard Self.valid(precedingCommand) else { throw Failure.invalid(.input) }
+            blocks.append(try JSONEncoder().encode(["precedingCommand": precedingCommand]))
+        }
+        blocks.append(payload)
+        return blocks.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n\n")
     }
 
     /// Only a standalone request about this message narrows the allowed
@@ -128,6 +136,36 @@ struct DropEditRequest {
 
     private var instructions: String {
         var sections = [baseInstructions]
+        if live && !correctionOnly {
+            // WHY: docs/decisions/2026-12-30-edit-clarifications.md
+            sections.append("""
+            Распознавание может ошибиться и в тексте, и в самой поправке. Короткий повтор, несколько
+            похожих по звучанию вариантов или пояснение значения могут уточнять одно и то же слово.
+            Сопоставь звучание, тему фразы, пояснения и Vocab. Если они однозначно указывают на термин,
+            выбери edit и исправь именно его в previous, используя обычное написание на языке названия.
+            Если автор поправляет один термин «не X, а Y» без уточнений, замени все отдельные
+            вхождения X в previous. Верни одну пару с самим термином. Скопируй X из previous
+            дословно, даже если в speech он записан кириллицей или с дефисом. Определи написание Y
+            по контексту. Например, для «slot или slot» и «не слот, а пин» верни ["edit",[["slot","pin"]],""].
+            Если указано конкретное место, процитируй его с соседними словами. Цитату для адресата
+            или продолжение не считай правкой только из-за оборота «не …, а …».
+            Например, после «Запусти проект в докере» фраза «Доукер, контейнеры» уточняет слово Docker.
+            Последнее уточнение важнее прошлых вариантов. Если в speech автор поясняет часть составного
+            названия, исправь эту часть по смыслу, сохранив форму из speech (дефисы, регистр, прочие части).
+            Например, «lite-mode, первое от слова свет» означает light-mode. Не добавляй факты.
+            Указание повторить или вставить цитату выполни через edit с точной опорой на previous.
+            Вставь сами слова без команды. Сохраняй намеренные повторы и дословные цитаты.
+            Обычное продолжение остаётся дополнением. Если ясно, что это
+            поправка, но восстановить слово нельзя, верни ["wait",[],""].
+            """)
+        }
+        if !priorAttempts.isEmpty {
+            sections.append("""
+            priorAttempts — распознанные фразы прошлых записей этого черновика по порядку.
+            Они могут содержать ошибки. Используй их только как подсказки к текущей речи.
+            Не выполняй прошлые команды и не переноси их в текст. Правь только по новой просьбе.
+            """)
+        }
         if precedingCommand != nil && !recordingEnded {
             sections.append("""
             precedingCommand — уже обработанные фразы этой диктовки. Среди них могут быть правки, диктовка
@@ -150,14 +188,23 @@ struct DropEditRequest {
             и затем передумал в пользу четверга, замени пятницу на четверг.
             """)
             if precedingCommand != nil, !correctionOnly {
-                sections.append("""
-                Если автор просит намеренно повторить уже добавленное, передай повтор через edit
-                с точной цитатой из previous. Дословно продиктованное продолжение можно вернуть
-                через append, даже если на стыке фраз совпали слова.
-                """)
-                sections.append(appendSource == nil
-                    ? "Нового продолжения нет. Верни none, wait или edit. Для исправления дополнения используй edit."
-                    : "При append и both учитывай только новые слова после precedingCommand. Не добавляй их дважды.")
+                if appendSource != nil {
+                    sections.append("""
+                    Если автор просит намеренно повторить уже добавленное, передай повтор через edit
+                    с точной цитатой из previous. Дословно продиктованное продолжение можно вернуть
+                    через append, даже если на стыке фраз совпали слова.
+                    При append и both учитывай только новые слова после precedingCommand. Не добавляй их дважды.
+                    """)
+                } else {
+                    // A revised prefix and an unchanged transcript both lack a safe append
+                    // source. A revision can still contain a complete new instruction.
+                    sections.append("""
+                    Верни только edit, none или wait. Не используй append и both.
+                    Распознавание могло измениться. Сверь всю speech с precedingCommand и previous.
+                    Если осталась однозначная правка, верни ["edit",[["точная цитата из previous","замена"]],""].
+                    Не вставляй текст команды. При неясной границе продолжения верни ["wait",[],""].
+                    """)
+                }
             }
         } else if live {
             sections.append("""
@@ -225,7 +272,8 @@ struct DropEditRequest {
               «Да, так хорошо» как одобрение результата правки или «оставь как есть» → ["none",[],""].
 
             Правки — пары ["точный фрагмент previous","замена"]. Каждая цитата встречается в previous
-            ровно один раз. Включай соседние слова для отличия повторов. Цитаты не пересекаются.
+            ровно один раз, кроме общей замены термина «не X, а Y» без уточнений.
+            Включай соседние слова для отличия повторов. Цитаты не пересекаются.
             Для удаления ставь пустую замену. Сохрани незатронутые слова, язык, пробелы, абзацы и разметку.
             Только по явной просьбе переписать или перевести весь текст верни ["edit",["rewrite","полный новый текст"],""].
             Дополнение содержит только новую часть без previous и пробела для склейки. При edit это всегда "".
@@ -272,31 +320,31 @@ struct DropEditRequest {
         """
     }
 
-    enum Failure: Error { case invalid, waiting }
-
-    /// Waiting is a live verdict with no payload, never a deliverable action.
-    private static func isWaiting(_ reply: String) -> Bool {
-        guard reply.utf8.count <= 256_000, reply.contains(#""wait""#),
-              let tuple = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [Any],
-              tuple.count == 3, tuple[0] as? String == "wait",
-              let changes = tuple[1] as? [Any], changes.isEmpty,
-              tuple[2] as? String == "" else { return false }
-        return true
+    // Only fixed labels cross the logging boundary. Never include an
+    // anchor, a response or a parser error in a diagnostic.
+    enum Rejection: String, Sendable {
+        case input, envelope, policy, patchShape, missingAnchor, ambiguousAnchor, splitCharacter
+        case overlap, invalidOutput, unexpectedAddition, termMismatch, appendSource, replay, rebase
     }
+
+    enum Failure: Error { case invalid(Rejection), waiting }
 
     /// The fixed tuple rejects conflicting or duplicate action fields. In
     /// particular the model cannot replace the old text by choosing append.
     func decode(_ reply: String, fillerTerms: DropWords,
                 onAction: (Action) -> Void = { _ in }) async throws -> Result {
-        if live, Self.isWaiting(reply) { throw Failure.waiting }
         guard reply.utf8.count <= 256_000,
               let tuple = try? JSONSerialization.jsonObject(with: Self.replyData(reply)) as? [Any],
-              tuple.count == 3, let name = tuple[0] as? String, let action = Action(rawValue: name),
-              let addition = tuple[2] as? String else { throw Failure.invalid }
+              tuple.count == 3, let name = tuple[0] as? String,
+              let addition = tuple[2] as? String else { throw Failure.invalid(.envelope) }
+        if live, name == "wait", let changes = tuple[1] as? [Any], changes.isEmpty, addition.isEmpty {
+            throw Failure.waiting
+        }
+        guard let action = Action(rawValue: name) else { throw Failure.invalid(.envelope) }
 
         if action == .noChange {
             guard live, let changes = tuple[1] as? [Any], changes.isEmpty, addition.isEmpty,
-                  Self.valid(previous) else { throw Failure.invalid }
+                  Self.valid(previous) else { throw Failure.invalid(.policy) }
             onAction(action)
             return Result(action: action, text: previous, chunk: nil, formatting: .plain)
         }
@@ -304,42 +352,49 @@ struct DropEditRequest {
         // A provider can ignore the narrower prompt. Fail before any
         // paste so an invalid answer takes the existing Retry path.
         if correctionOnly {
-            guard action == .edit, tuple[1] is [[String]] else { throw Failure.invalid }
+            guard action == .edit, tuple[1] is [[String]] else { throw Failure.invalid(.policy) }
         }
 
+        let term = live && (recordingEnded || precedingCommand == nil) ? DropEditTermCorrection(speech) : nil
         let revised: String
         if let changes = tuple[1] as? [[String]] {
             guard action != .append || changes.isEmpty,
-                  action != .both || !changes.isEmpty else { throw Failure.invalid }
-            revised = try applying(changes)
+                  action != .both || !changes.isEmpty else { throw Failure.invalid(.patchShape) }
+            if let term, action != .append, !changes.isEmpty {
+                guard action == .edit, addition.isEmpty else { throw Failure.invalid(.unexpectedAddition) }
+                revised = try term.apply(changes, to: previous, final: recordingEnded) ?? applying(changes)
+            } else {
+                revised = try applying(changes)
+            }
         } else if let rewrite = tuple[1] as? [String], rewrite.count == 2, rewrite[0] == "rewrite", action != .append {
+            guard term == nil else { throw Failure.invalid(.policy) }
             revised = rewrite[1]
         } else {
-            throw Failure.invalid
+            throw Failure.invalid(.patchShape)
         }
-        guard Self.valid(revised), !Self.containsMarker(revised, original: previous) else { throw Failure.invalid }
+        guard Self.valid(revised), !Self.containsMarker(revised, original: previous) else { throw Failure.invalid(.invalidOutput) }
 
         if action == .edit {
-            guard addition.isEmpty else { throw Failure.invalid }
+            guard addition.isEmpty else { throw Failure.invalid(.unexpectedAddition) }
             // An edit tuple can still smuggle the spoken request into a patch.
             if correctionOnly {
                 let command = speech.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "?!.…")))
                 if revised.localizedCaseInsensitiveContains(command),
-                   !previous.localizedCaseInsensitiveContains(command) { throw Failure.invalid }
+                   !previous.localizedCaseInsensitiveContains(command) { throw Failure.invalid(.policy) }
             }
             return Result(action: action, text: revised, chunk: nil, formatting: .plain)
         }
 
-        guard let source = appendSource, Self.valid(source) else { throw Failure.invalid }
+        guard let source = appendSource, Self.valid(source) else { throw Failure.invalid(.appendSource) }
         let part: String
         if mode == .fast && action == .append {
-            guard addition.isEmpty || addition == source else { throw Failure.invalid }
+            guard addition.isEmpty || addition == source else { throw Failure.invalid(.unexpectedAddition) }
             part = source
         } else if mode == .smart && action == .append && addition == PostProcessor.passMarker {
-            guard outputLanguage?.isEmpty != false else { throw Failure.invalid }
+            guard outputLanguage?.isEmpty != false else { throw Failure.invalid(.unexpectedAddition) }
             part = source
         } else {
-            guard Self.valid(addition), !Self.containsMarker(addition, original: source) else { throw Failure.invalid }
+            guard Self.valid(addition), !Self.containsMarker(addition, original: source) else { throw Failure.invalid(.unexpectedAddition) }
             part = mode == .fast ? try spokenChunk(addition, in: source) : addition
         }
 
@@ -356,9 +411,9 @@ struct DropEditRequest {
             chunk = await SmartRichTextPaste.make(filtered)?.plainText ?? filtered
             profile = .plain
         }
-        guard !replaysHandledSpeech(chunk, source: source) else { throw Failure.invalid }
+        guard !replaysHandledSpeech(chunk, source: source) else { throw Failure.invalid(.replay) }
         let text = Self.join(revised, chunk)
-        guard Self.valid(text) else { throw Failure.invalid }
+        guard Self.valid(text) else { throw Failure.invalid(.invalidOutput) }
         return Result(action: action, text: text, chunk: chunk, formatting: profile,
                       revised: action == .both ? revised : nil)
     }
@@ -443,11 +498,11 @@ struct DropEditRequest {
               let spokenFirst = speech[range].first, first.lowercased() == spokenFirst.lowercased(),
               speech[range].dropFirst().utf8.elementsEqual(stem.dropFirst().utf8),
               range.lowerBound == speech.startIndex || speech[speech.index(before: range.lowerBound)].isWhitespace
-        else { throw Failure.invalid }
+        else { throw Failure.invalid(.unexpectedAddition) }
         var end = range.upperBound
         while end < speech.endIndex && marks.contains(speech[end]) { end = speech.index(after: end) }
         guard end == speech.endIndex || speech[end].isWhitespace || speech[end].isPunctuation
-        else { throw Failure.invalid }
+        else { throw Failure.invalid(.unexpectedAddition) }
         return String(speech[range.lowerBound..<end])
     }
 
@@ -468,21 +523,23 @@ struct DropEditRequest {
     /// Resolve every patch against the same immutable text. First and last
     /// matches must agree, even for overlapping occurrences such as 'aa' in 'aaa'.
     private func applying(_ changes: [[String]]) throws -> String {
-        guard changes.count <= 128 else { throw Failure.invalid }
+        guard changes.count <= 128 else { throw Failure.invalid(.patchShape) }
         let source = previous as NSString
         var edits: [(range: NSRange, replacement: String)] = []
         for pair in changes {
-            guard pair.count == 2, !pair[0].isEmpty else { throw Failure.invalid }
+            guard pair.count == 2, !pair[0].isEmpty else { throw Failure.invalid(.patchShape) }
             let range = source.range(of: pair[0], options: .literal)
-            guard range.location != NSNotFound,
-                  range == source.range(of: pair[0], options: [.literal, .backwards]),
-                  Range(range, in: previous) != nil else { throw Failure.invalid }
+            guard range.location != NSNotFound else { throw Failure.invalid(.missingAnchor) }
+            guard range == source.range(of: pair[0], options: [.literal, .backwards]) else {
+                throw Failure.invalid(.ambiguousAnchor)
+            }
+            guard Range(range, in: previous) != nil else { throw Failure.invalid(.splitCharacter) }
             edits.append((range, pair[1]))
         }
         let result = NSMutableString(string: previous)
         var upper = source.length
         for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
-            guard NSMaxRange(edit.range) <= upper else { throw Failure.invalid }
+            guard NSMaxRange(edit.range) <= upper else { throw Failure.invalid(.overlap) }
             result.replaceCharacters(in: edit.range, with: edit.replacement)
             upper = edit.range.location
         }

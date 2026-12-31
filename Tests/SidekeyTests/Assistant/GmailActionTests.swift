@@ -81,7 +81,7 @@ final class GmailActionTests: XCTestCase {
         let calls = wire.requests
         XCTAssertEqual(calls.compactMap { $0["method"]?.string }, ["server/discover", "tools/list", "tools/call", "tools/call"])
         XCTAssertEqual(wire.version, "2026-07-28")
-        for request in calls.dropFirst() {
+        for request in calls {
             XCTAssertEqual(request["params"]?["_meta"]?["io.modelcontextprotocol/protocolVersion"], .string("2026-07-28"))
             XCTAssertEqual(request["params"]?["_meta"]?["io.modelcontextprotocol/clientCapabilities"]?["elicitation"]?["form"],
                            .object([:]))
@@ -169,6 +169,8 @@ final class GmailActionTests: XCTestCase {
         let wire = Wire(results: [MCPValue(any: ["resultType": "complete", "content": [["type": "text", "text": "event"]]])])
         let answer = try await call(wire, send: false, calendar: true, tool: "list_events")
         XCTAssertEqual(answer.text, "event")
+        XCTAssertEqual(wire.requests.first?["method"], .string("server/discover"))
+        XCTAssertEqual(wire.requests.first?["params"]?["_meta"], GmailApproval.metadata)
         let write = Wire(results: [Self.sent])
         do { _ = try await call(write, calendar: true); XCTFail() }
         catch let error as MCPError { XCTAssertEqual(error, .notAllowed) }

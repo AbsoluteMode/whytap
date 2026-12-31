@@ -181,7 +181,9 @@ actor MCPClient {
         if workspace {
             guard gmail != googleCalendar else { throw MCPError.notAllowed }
             transport.setProtocolVersion(GmailApproval.version)
-            let discovery = try await request("server/discover", params: .object([:]), deadline: deadline)
+            // Workspace requires the client's protocol and capabilities on the first request too.
+            let discovery = try await request("server/discover", params: .object(["_meta": GmailApproval.metadata]),
+                                              deadline: deadline)
             guard discovery.object != nil else { throw MCPError.invalidResponse }
             protocolVersion = GmailApproval.version
             serverName = discovery["_meta"]?["io.modelcontextprotocol/serverInfo"]?["name"]?.string.map { mask.text($0) }

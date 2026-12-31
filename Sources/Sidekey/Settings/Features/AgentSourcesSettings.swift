@@ -244,7 +244,15 @@ struct SourceRow: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(record.name), \(status.text)")
+        .accessibilityLabel("\(record.name), \(statusText)")
+    }
+
+    var statusText: String {
+        // Before the first successful tools/list, the Agent has no tool to trigger a check.
+        if status == .notChecked, record.neverConnected, record.service == .gmail || record.service == .googleCalendar {
+            return "To finish connecting, choose Check again from the … menu."
+        }
+        return status.text
     }
 
     private var subtitle: String? {
@@ -256,7 +264,7 @@ struct SourceRow: View {
             return "Remove and re-add to sign in."
         }
         if needsValue { return origin + "Credentials required" }
-        return origin + status.text
+        return origin + statusText
     }
 
     private var actions: some View {

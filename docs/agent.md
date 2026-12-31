@@ -72,6 +72,11 @@ it in the picker. When Google asks, choose the account that created this
 client. A different account can cause a `client_user_mismatch` error.
 Keep the file private.
 
+If you signed in to Gmail or Google Calendar but the Agent has no tools
+for that account, open **…** on its connector row and choose **Check again**.
+Whytap reuses the saved sign-in and requests the tool list without reading
+messages or events.
+
 Slack requires permission to install an internal app in your workspace.
 **Details** shows the redirect address, permissions and optional account
 label. Before sending, Whytap shows the Slack destination name and ID.

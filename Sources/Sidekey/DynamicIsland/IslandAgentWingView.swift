@@ -296,7 +296,7 @@ struct IslandAgentWingView: View {
                         }
                         if !resultOnly && showsEscape, let frame {
                             EdgeCloseLabel.escape
-                                .offset(x: -21)
+                                .offset(x: 21)
                                 .opacity(1 - frame.controls)
                                 .allowsHitTesting(false)
                         }

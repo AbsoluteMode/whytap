@@ -3,7 +3,7 @@ import CoreGraphics
 /// The host is larger than its contents. Only place what can actually be seen,
 /// then move the host and all its event regions by the same amount.
 struct EdgeCommandLayout {
-    static let ringInset: CGFloat = 56
+    static let ringInset = EdgeInputLayout.diameter + EdgeInputLayout.gap
     static let outerInset: CGFloat = 10
 
     // When the reply extends past a short tool, bottom-anchored commands share
@@ -39,11 +39,12 @@ struct EdgeCommandLayout {
         if !row.isNull { row.size.width += wingWidth }
         let answer = answerSize == .zero ? CGRect.null : CGRect(
             x: compact.maxX - answerSize.width + (expanded ? anchor.answerOffset(compactWidth: compact.width) : 0),
-            y: compact.minY - IslandFrameLayout.agentWingGap - answerSize.height,
+            y: (presentation.rowOffset.height > 0 ? compact.maxY : compact.minY - IslandFrameLayout.agentWingGap)
+                - answerSize.height,
             width: answerSize.width, height: answerSize.height)
         let footprint = row.isNull ? row : presentation.update?.footprint(in: row) ?? row
-        let group = drawer.union(footprint).union(anchor.answerFootprint(answer))
-        let primary = !drawer.isNull ? drawer : (!row.isNull ? row : answer)
+        let group = drawer.union(footprint).union(presentation.answerFootprint(answer, at: anchor))
+        let primary = !drawer.isNull ? drawer : (!footprint.isNull ? footprint : answer)
         var offset: CGPoint
         if group.isNull {
             offset = .zero
@@ -104,22 +105,22 @@ struct EdgeCommandLayout {
     }
 
     // Keep the download button and spinner in the same place. Reserve the
-    // inward close button even when hidden, so hovering never moves the icon.
+    // left close button even when hidden, so hovering never moves the icon.
     private static func iconOffset(anchor: EdgeAnchor, in area: CGRect, row: CGRect,
                                    footprint: CGRect, occupied: [CGRect]) -> CGPoint {
         let orb = anchor.orbCenter(in: area)
         let side = anchor.side
         let inset = EdgeFanLayout.lightInset - EdgeFanLayout.lightWidth / 2
         let bounds = area.insetBy(dx: inset, dy: inset)
-        let trigger = EdgeFanLayout.triggerRadius + 1
-        let gap = EdgeFanLayout.lightLength / 2 + IslandFrameLayout.agentWingGap
+        let trigger = EdgeFanLayout.passiveInset
+        let gap = EdgeFanLayout.lightLength / 2 + EdgeInputLayout.gap
         let x: CGFloat
         let y: CGFloat
         if side.horizontal {
             x = orb.x - row.midX
             y = side == .top ? orb.y - trigger - row.maxY : orb.y + trigger - row.minY
         } else {
-            x = side == .left ? bounds.minX - row.minX : bounds.maxX - row.maxX
+            x = side == .left ? bounds.minX - footprint.minX : bounds.maxX - footprint.maxX
             let fitsAbove = orb.y + gap + row.height <= bounds.maxY
             y = fitsAbove ? orb.y + gap - row.minY : orb.y - gap - row.maxY
         }

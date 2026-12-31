@@ -48,6 +48,8 @@ struct IslandDeliveryFailureView: View {
 
     private var content: some View {
         HStack(spacing: Self.spacing) {
+            DeliveryFailureAction(label: "Dismiss failed dictation", symbol: "xmark",
+                width: Self.closeWidth, hitBridge: hitBridge, hitAction: .dismiss, action: onDismiss)
             Text(message)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.7))
@@ -61,13 +63,9 @@ struct IslandDeliveryFailureView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             DeliveryFailureAction(label: "Retry delivery", symbol: "arrow.clockwise",
                 width: Self.retryWidth, hitBridge: hitBridge, hitAction: .retry, action: onRetry)
-            DeliveryFailureAction(label: "Dismiss failed dictation", symbol: "xmark",
-                width: Self.closeWidth, hitBridge: hitBridge, hitAction: .dismiss, action: onDismiss)
         }
         // A long message reaches its cap before either action loses space.
-        .padding(.leading, Self.faceWidth(message: message) < IslandFrameLayout.agentWingDeliveryFailedWidth
-                  ? Self.horizontalPadding : 0)
-        .padding(.trailing, Self.horizontalPadding)
+        .padding(.horizontal, Self.horizontalPadding)
         .frame(width: Self.faceWidth(message: message), height: height)
         .accessibilityElement(children: .contain)
     }

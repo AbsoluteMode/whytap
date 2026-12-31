@@ -573,7 +573,7 @@ struct IslandView: View {
         let update = appState.updateAvailable.flatMap { pending -> IslandUpdateGeometry? in
             guard !agentSurfaceActive, !isCasePinned, appState.meetingImportStatus == nil else { return nil }
             let stage = IslandUpdateAvailablePillStage(pending.stage)
-            return IslandUpdateGeometry(stage: stage, mirrored: stage == .readyToInstall ? edge.side == .left : edge.opensRight)
+            return IslandUpdateGeometry(stage: stage)
         }
         let timer = appState.meetingRecordingActive
         let computerUse = appState.agentPhase == .executing && appState.agentUsingMac
@@ -600,16 +600,39 @@ struct IslandView: View {
                                          dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
             showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && !onEdge),
             wide: false,
-            leading: edge.opensRight && (isCasePinned || !agentSurfaceActive),
-            indicator: indicator, update: update,
+            leading: isCasePinned || (edge.opensRight && !agentSurfaceActive),
+            indicator: indicator, update: update, pinnedEditor: isCasePinned,
             markOnly: !isHoverExpanded && (agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil)),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? appState.meetingMeter.elapsed : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang,
                                    actionCompleted: agentFlow.showsActionCompletion && !checkInWing),
-            approvalOnLeft: edge.opensRight && !isCasePinned && visibleWing == .answerControls
-                && agentFlow.responseStoreForViews.displayedPermission != nil
+            rowOffset: rowOffsetForAnswer,
+            reservesCardClose: reservesCardClose
         )
+    }
+
+    private var reservesCardClose: Bool {
+        let response = agentFlow.responseStoreForViews
+        return response.displayedPermission == nil && response.approvalFeedback == nil
+    }
+
+    private var rowOffsetForAnswer: CGSize {
+        guard !isCasePinned, agentFlow.answerPanelVisible else { return .zero }
+        let left = IslandFrameLayout.rightSideWidth - EdgeAnchor.answerWidth
+        switch visibleWing {
+        case .answerControls: return CGSize(width: left, height: 0)
+        case .deliveryFailed:
+            // Put Retry on the near side even when a tall answer is open.
+            let x: CGFloat = switch edge.side {
+            case .left: left - (reservesCardClose ? IslandFrameLayout.answerCloseReach : 0)
+            case .right: -activeWingExtension
+            case .top, .bottom: ((left - activeWingExtension) / 2).rounded()
+            }
+            let y = edge.side == .bottom ? appState.agentAnswerCardHeight + IslandFrameLayout.agentWingGap : 0
+            return CGSize(width: x, height: y)
+        default: return .zero
+        }
     }
 
     private var canShareAnswer: Bool {
@@ -974,8 +997,7 @@ struct IslandView: View {
         IslandAgentAnswerPanelView(
             responseStore: agentFlow.responseStoreForViews,
             linksSelection: agentLinksSelection,
-            panelWidth: EdgeAnchor.answerWidth,
-            closeEdge: edge.opensRight ? .trailing : .leading
+            panelWidth: EdgeAnchor.answerWidth
         )
         .environment(\.islandAnswerHitBridge, hoverHitBridge)
         // Measure the rendered card height (before the layout paddings) and
@@ -990,7 +1012,7 @@ struct IslandView: View {
                     }
             }
         )
-        .padding(.top, compactHeight + IslandFrameLayout.agentWingGap)
+        .padding(.top, rowOffsetForAnswer.height > 0 ? 0 : compactHeight + IslandFrameLayout.agentWingGap)
         // Match the AppKit answer rectangle and the active tool offset.
         .padding(.trailing, IslandFrameLayout.rightAgentZoneWidth)
         .offset(x: isHoverExpanded ? edge.answerOffset(compactWidth: compactWidth) : 0)
@@ -1119,8 +1141,9 @@ struct IslandView: View {
                     .allowsHitTesting(isCasePinned || visibleWing != .hidden)
                 }
 
-                .modifier(EdgeCompactReveal(side: edge.side, presentation: presentation, compactWidth: compactWidth))
-                .offset(x: presentation.approvalOffset)
+                .modifier(EdgeCompactReveal(side: edge.side, presentation: presentation,
+                                            compactWidth: compactWidth, wingWidth: activeWingExtension))
+                .offset(presentation.rowOffset)
                 .allowsHitTesting(presentation.showsRow)
                 .accessibilityHidden(!presentation.showsRow)
 

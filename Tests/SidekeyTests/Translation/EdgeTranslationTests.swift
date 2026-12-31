@@ -2,6 +2,13 @@ import AppKit
 import XCTest
 @testable import Sidekey
 
+extension EdgeAnchor {
+    @MainActor func renderedCommandRing(in area: CGRect) -> CGRect {
+        let fan = EdgeFanLayout(anchor: self, slots: [], in: area)
+        return fan.rect(.orb, open: true).offsetBy(dx: fan.frame.minX, dy: fan.frame.minY)
+    }
+}
+
 @MainActor
 final class EdgeTranslationTests: XCTestCase {
     func testEdgeAnswerLeavesAFullLineWhenResizedToTheIdleHeight() {
@@ -22,7 +29,7 @@ final class EdgeTranslationTests: XCTestCase {
             for side in [IslandPosition.left, .right, .bottom, .top] {
                 for fraction: CGFloat in [0, 0.1, 0.5, 0.9, 1] {
                     let anchor = EdgeAnchor(side: side, fraction: fraction)
-                    let ring = anchor.inputLayout(in: area).ring
+                    let ring = anchor.renderedCommandRing(in: area)
                     for first in TranslationWindowController.Mode.allCases {
                         var other: CGRect?
                         for mode in [first, first == .text ? .subtitles : .text] {
@@ -33,6 +40,17 @@ final class EdgeTranslationTests: XCTestCase {
                                 anchor: anchor, other: other)
                             XCTAssertTrue(area.contains(frame))
                             XCTAssertFalse(frame.intersects(ring))
+                            if other == nil {
+                                let margin = mode == .subtitles ? SubtitleOverlayFrame.margin : 0
+                                let visible = frame.insetBy(dx: margin, dy: margin)
+                                let gap: CGFloat = switch side {
+                                case .left: visible.minX - ring.maxX
+                                case .right: ring.minX - visible.maxX
+                                case .top: ring.minY - visible.maxY
+                                case .bottom: visible.minY - ring.maxY
+                                }
+                                XCTAssertEqual(gap, 12)
+                            }
                             XCTAssertEqual(frame.size, size)
                             if let other {
                                 XCTAssertFalse(other.intersects(frame))

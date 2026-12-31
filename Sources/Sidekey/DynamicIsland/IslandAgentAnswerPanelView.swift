@@ -19,7 +19,7 @@ struct IslandAgentAnswerPanelView: View {
     /// the notch) rather than the old fixed 336pt trailing card.
     var panelWidth: CGFloat = IslandFrameLayout.agentAnswerPanelWidth
     /// The side away from the light, where nothing else of Whytap stands.
-    var closeEdge: HorizontalEdge = .trailing
+    var closeEdge: HorizontalEdge = .leading
 
     /// Resolves which `UsefulLinksBlock` the panel should attach the
     /// selection chip to: the LAST one in the rendered block list. A turn

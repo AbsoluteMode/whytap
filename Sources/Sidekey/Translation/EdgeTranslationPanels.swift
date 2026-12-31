@@ -37,7 +37,7 @@ enum EdgeTranslationLayout {
         }
         let ring = anchor.inputLayout(in: area).ring
         var bounds = area.insetBy(dx: 10 - margin, dy: 10 - margin)
-        let inset = EdgeInputLayout.margin + EdgeInputLayout.diameter + gap - 10
+        let inset = EdgeCommandLayout.ringInset - EdgeCommandLayout.outerInset
         let vertical = !anchor.side.horizontal
         switch anchor.side {
         case .left:   bounds.origin.x += inset; bounds.size.width -= inset

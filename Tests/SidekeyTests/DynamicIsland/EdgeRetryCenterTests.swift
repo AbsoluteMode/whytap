@@ -31,7 +31,7 @@ final class EdgeRetryCenterTests: XCTestCase {
         window.contentView = host
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
         XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
-        for (index, message) in ["Couldn't paste — app not in front", "Whytap has focus", "Refocus the field"].enumerated() {
+        for (index, message) in ["Smart failed", "Couldn't paste — app not in front", String(repeating: "Long error ", count: 8)].enumerated() {
             state.phase = .recording
             flow.dropPhaseChanged(.recording)
             try await Task.sleep(for: .milliseconds(260))
@@ -48,7 +48,10 @@ final class EdgeRetryCenterTests: XCTestCase {
                     XCTAssertFalse(retry.intersects(close))
                     XCTAssertEqual(close.width, IslandDeliveryFailureView.closeWidth, accuracy: 0.5)
                     XCTAssertEqual(retry.width, IslandDeliveryFailureView.retryWidth, accuracy: 0.5)
-                    let gap = CGPoint(x: (retry.maxX + close.minX) / 2, y: retry.midY)
+                    XCTAssertLessThan(close.maxX, retry.minX)
+                    XCTAssertEqual(close.minX - rect.minX, 12, accuracy: 0.5)
+                    XCTAssertEqual(rect.maxX - retry.maxX, 12, accuracy: 0.5)
+                    let gap = CGPoint(x: close.maxX + 4, y: retry.midY)
                     XCTAssertFalse(bridge.mouseDown(at: gap, in: window, allowed: true))
                     func click(_ target: CGRect) {
                         let point = CGPoint(x: target.midX, y: target.midY)

@@ -435,10 +435,14 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         let (controller, _, defaults) = try await overlay()
         self.controller = controller
         let panel = controller.subtitleWindow
+        // overlay() ordered the fixture in directly. Reopen it through the
+        // controller so it reads the saved frame before reserving the arrow.
+        panel.orderOut(nil)
         SubtitleOverlayFrame.save(start, among: controller.displays(), to: defaults)
         controller.show(.subtitles)
         defer { controller.dismiss(.subtitles) }
         settle()
+        XCTAssertEqual(panel.frame, start)
         XCTAssertNil(controller.returnPanel)
         let width = try XCTUnwrap(controller.scroll.geometry.viewport).width
         controller.scroll.scroll(by: 80)
@@ -466,6 +470,30 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         XCTAssertFalse(button.isVisible || button.isKeyWindow || panel.isKeyWindow)
         XCTAssertNil(button.parent)
         XCTAssertEqual(panel.frame, start)
+    }
+
+    func testAutomaticRightEdgeKeepsReturnInsideWhenTheRingOccupiesTheOutsideSlot() async throws {
+        let (controller, _, _) = try await overlay()
+        self.controller = controller
+        let panel = controller.subtitleWindow
+        panel.orderOut(nil)
+        controller.show(.subtitles)
+        defer { controller.dismiss(.subtitles) }
+        settle()
+        let initial = panel.frame
+        XCTAssertEqual(display.maxX - initial.maxX + SubtitleOverlayFrame.margin, 60)
+        controller.scroll.scroll(by: 80)
+        settle()
+        XCTAssertFalse(controller.scroll.isFollowing)
+        XCTAssertTrue(controller.subtitlePresentation.subtitleReturnInside)
+        XCTAssertNil(controller.returnPanel)
+        let target = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .latest, in: panel))
+        let point = panel.convertPoint(toScreen: NSPoint(x: target.midX, y: target.midY))
+        panel.sendEvent(mouse(.leftMouseDown, panel, screen: point))
+        panel.sendEvent(mouse(.leftMouseUp, panel, screen: point))
+        XCTAssertTrue(controller.scroll.isFollowing)
+        XCTAssertEqual(panel.frame, initial)
+        XCTAssertFalse(panel.isKeyWindow)
     }
 
     func testSubtitleReturnTracksDragResizeAndDisplayAndCancelsAStalePress() async throws {

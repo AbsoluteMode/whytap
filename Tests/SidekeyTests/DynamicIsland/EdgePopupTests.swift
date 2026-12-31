@@ -12,9 +12,10 @@ final class EdgePopupTests: XCTestCase {
                 let edge = EdgeAnchor(side: side, fraction: fraction)
                 let center = edge.orbCenter(in: area)
                 let cluster = EdgePopupLayout(anchor: edge)
-                func check(_ rect: CGRect, margin: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
+                func check(_ rect: CGRect, margin: CGFloat, leading: CGFloat = 0,
+                           file: StaticString = #filePath, line: UInt = #line) {
                     let half = (side.horizontal ? rect.width : rect.height) / 2
-                    let low = (side.horizontal ? area.minX : area.minY) + margin + half
+                    let low = (side.horizontal ? area.minX : area.minY) + margin + leading + half
                     let high = (side.horizontal ? area.maxX : area.maxY) - margin - half
                     let ideal = side.horizontal ? center.x : center.y
                     XCTAssertTrue(area.contains(rect), file: file, line: line)
@@ -25,7 +26,8 @@ final class EdgePopupTests: XCTestCase {
                 for request in EdgePopupCoordinator.Request.allCases {
                     check(cluster.place(card, in: area, kind: request.kind), margin: side.horizontal ? 10 : 3)
                 }
-                check(edge.answerFrame(card, in: area, expanded: false, voice: false), margin: side.horizontal ? 10 : 3)
+                check(edge.answerFrame(card, in: area, expanded: false, voice: false), margin: side.horizontal ? 10 : 3,
+                      leading: side.horizontal ? IslandFrameLayout.answerCloseReach : 0)
                 for mode in IslandHoverPanelMode.allCases where mode != .controls {
                     let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
                                              drawerOpen: true, command: mode.edgeTool)

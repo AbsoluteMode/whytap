@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class EdgeAgentReviewTests: XCTestCase {
-    func testCloseControlIsOnTheEdgeSideOfTheSpokenQuestion() async throws {
+    func testCloseControlIsAboveTheLeftSideOfTheSpokenQuestion() async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -57,15 +57,16 @@ final class EdgeAgentReviewTests: XCTestCase {
                 wingWidth: IslandFrameLayout.agentWingExtension(faceWidth: flow.visibleWingWidth),
                 wingGap: IslandFrameLayout.agentWingGap,
                 answerSize: CGSize(width: EdgeAnchor.answerWidth, height: 100),
-                approvalOffset: presentation.approvalOffset
+                rowOffset: presentation.rowOffset
             )
             let row = presentation.row(in: frame)
             XCTAssertEqual(zones.answerRect.maxX, frame.maxX)
-            XCTAssertEqual(row.minX, edge.opensRight ? zones.answerRect.minX : frame.maxX - row.width)
+            XCTAssertEqual(row.minX, zones.answerRect.minX)
             XCTAssertEqual(row.maxX, zones.wingRect.minX)
+            XCTAssertEqual(presentation.answerFootprint(zones.answerRect, at: edge), zones.answerRect)
             let hotspot = zones.answerCloseHotspot
             XCTAssertFalse(hotspot.intersects(zones.answerRect))
-            XCTAssertFalse(hotspot.contains(CGPoint(x: edge.opensRight ? frame.maxX - 30 : frame.minX + 30, y: hotspot.midY)))
+            XCTAssertFalse(hotspot.contains(CGPoint(x: frame.maxX - 30, y: hotspot.midY)))
             let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: frame))
             host.cacheDisplay(in: frame, to: image)
             var glyphs = CGRect.null
@@ -77,7 +78,7 @@ final class EdgeAgentReviewTests: XCTestCase {
                 }
             }
             XCTAssertFalse(glyphs.isNull)
-            XCTAssertEqual(glyphs.midX < CGFloat(image.pixelsWide) / 2, edge.opensRight, side.rawValue)
+            XCTAssertLessThan(glyphs.midX, CGFloat(image.pixelsWide) / 2, side.rawValue)
             let scale = CGFloat(image.pixelsWide) / frame.width
             XCTAssertTrue(hotspot.contains(CGPoint(x: frame.minX + glyphs.midX / scale, y: hotspot.midY)))
             if let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {

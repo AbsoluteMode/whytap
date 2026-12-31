@@ -962,6 +962,13 @@ struct EdgeFanView: View {
         }
         .frame(width: model.layout.size.width, height: model.layout.size.height, alignment: .topLeading)
         .clipped()
+        // A passive message can take over the same space as a voice
+        // ring. Retire that ring before the new actions accept a click.
+        .transaction(value: model.status.showsFullRing) { transaction in
+            guard model.status.indicatorOnly, !model.status.showsFullRing else { return }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         .transaction(value: model.status.command) { transaction in
             // The full ring appears with the focused field, including on hotkey open.
             guard model.status.command == .translate else { return }

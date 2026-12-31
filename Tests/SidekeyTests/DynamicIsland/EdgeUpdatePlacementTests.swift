@@ -10,7 +10,7 @@ final class EdgeUpdatePlacementTests: XCTestCase {
     private func place(_ anchor: EdgeAnchor, in screen: CGRect,
                        stage: IslandUpdateAvailablePillStage = .available,
                        occupied: [CGRect] = [], voice: Bool = false) -> (face: CGRect, footprint: CGRect) {
-        let update = IslandUpdateGeometry(stage: stage, mirrored: anchor.opensRight)
+        let update = IslandUpdateGeometry(stage: stage)
         let indicator = EdgeFanStatus(permitsHover: false, recording: true, dimmed: false,
                                       voice: voice ? .dropVoice : nil, indicatorOnly: true)
         let presentation = EdgePresentation(fan: nil, showsIsland: true, wide: false,
@@ -30,11 +30,11 @@ final class EdgeUpdatePlacementTests: XCTestCase {
                 let face = place(anchor, in: area).face
                 XCTAssertEqual(face.size, CGSize(width: 32, height: 32))
                 if side.horizontal {
-                    XCTAssertEqual(face.midX, light.midX)
+                    XCTAssertEqual(face.midX, max(area.minX + 45, light.midX))
                     XCTAssertEqual(side == .top ? light.minY - face.maxY : face.minY - light.maxY, 12)
                 } else {
-                    XCTAssertEqual(side == .left ? face.minX : face.maxX, side == .left ? light.minX : light.maxX)
-                    XCTAssertEqual(fraction == 1 ? light.minY - face.maxY : face.minY - light.maxY, 8)
+                    XCTAssertEqual(side == .left ? face.minX - 27 : face.maxX, side == .left ? light.minX : light.maxX)
+                    XCTAssertEqual(fraction == 1 ? light.minY - face.maxY : face.minY - light.maxY, 12)
                 }
             }
         }
@@ -49,7 +49,7 @@ final class EdgeUpdatePlacementTests: XCTestCase {
                 let spinner = place(anchor, in: small, stage: .downloading)
                 XCTAssertEqual(icon.face, spinner.face)
                 XCTAssertEqual(icon.footprint, spinner.footprint)
-                let close = IslandUpdateGeometry(stage: .available, mirrored: anchor.opensRight).close(in: icon.face)
+                let close = IslandUpdateGeometry(stage: .available).close(in: icon.face)
                 XCTAssertTrue(icon.footprint.contains(close))
                 XCTAssertTrue(small.contains(icon.footprint))
                 let stack = EdgePopupLayout(anchor: anchor, occupied: [icon.footprint])

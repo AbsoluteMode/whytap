@@ -111,7 +111,7 @@ final class TranslationPaletteTests: XCTestCase {
         XCTAssertEqual(initial.size, EdgeTranslationLayout.editorSize)
         XCTAssertEqual(initial.height, 84)
         XCTAssertFalse(window.hasShadow)
-        let ring = anchor.inputLayout(in: controller.islandScreen()).ring
+        let ring = anchor.renderedCommandRing(in: controller.islandScreen())
         XCTAssertEqual(initial.midY, ring.midY, accuracy: 1)
         XCTAssertEqual(initial.maxX + EdgeInputLayout.gap, ring.minX, accuracy: 1)
         await replace(paragraph)
@@ -197,7 +197,7 @@ final class TranslationPaletteTests: XCTestCase {
         let lines = (1...15).map { "Строка \($0) из 15" }.joined(separator: "\n")
         func attachedCenter(in screen: NSRect) -> NSPoint {
             let anchor = controller.edgePanels.anchor
-            let ring = anchor.inputLayout(in: screen).ring
+            let ring = anchor.renderedCommandRing(in: screen)
             return NSPoint(x: ring.minX - EdgeInputLayout.gap - window.frame.width / 2, y: ring.midY)
         }
         let positions: [(String, NSRect, NSPoint)] = [

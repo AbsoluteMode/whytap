@@ -10,7 +10,7 @@ struct LiveAnswerStack: View {
     @ObservedObject var usefulLinksSelectionState: UsefulLinksSelectionState
     let contentMaxWidth: CGFloat
     let contentMaxHeight: CGFloat
-    var closeEdge: HorizontalEdge = .trailing
+    var closeEdge: HorizontalEdge = .leading
     private static let gap: CGFloat = 8
     // Crossing one answer on the way to the other should not open it.
     private static let openDelay = Duration.milliseconds(110)

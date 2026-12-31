@@ -61,6 +61,7 @@ struct EdgeCompactReveal: ViewModifier {
     let side: IslandPosition
     let presentation: EdgePresentation
     let compactWidth: CGFloat
+    var wingWidth: CGFloat = 0
     @State private var hadRing = false
     @Environment(\.accessibilityReduceMotion) private var reduced
 
@@ -68,22 +69,23 @@ struct EdgeCompactReveal: ViewModifier {
     // Scale from the visible capsule's edge in either position.
     var anchor: UnitPoint {
         var point = side.surfaceAnchor
-        if presentation.markBesideLight && compactWidth > 0 {
-            let fraction = presentation.rowWidth(in: compactWidth) / compactWidth
-            point.x = (presentation.leading ? 0 : 1 - fraction) + point.x * fraction
+        if presentation.rowBesideLight && compactWidth > 0 {
+            let width = presentation.rowWidth(in: compactWidth)
+            let start = presentation.leading ? 0 : compactWidth - width
+            point.x = (start + point.x * (width + wingWidth)) / compactWidth
         }
         return point
     }
 
     @ViewBuilder func body(content: Content) -> some View {
-        // The outgoing voice ring and label occupy the mark's new frame
+        // The outgoing voice ring and label occupy the row's new frame
         // until EdgeFanView finishes collapsing them.
         let visible = presentation.showsRow
-        let waits = hadRing && presentation.markBesideLight
+        let waits = hadRing && presentation.markOnly && presentation.rowBesideLight
         let arrival = waits ? EdgeSurfacePhase.arrival.delay(0.26) : EdgeSurfacePhase.arrival
         content
             .modifier(EdgeSurfacePhase(side: side, progress: visible ? 1 : 0,
-                                       anchor: presentation.markBesideLight ? anchor : nil))
+                                       anchor: presentation.rowBesideLight ? anchor : nil))
             .animation(visible && !reduced ? arrival : nil, value: visible)
             .onChange(of: presentation.displayedFan?.showsFullRing == true, initial: true) { _, open in
                 hadRing = open

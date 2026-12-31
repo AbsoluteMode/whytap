@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/DynamicIsland/ActiveToolAccessTests.swift
     confirmed_at: 2026-12-30
-related: [2026-12-30-edge-light-priorities.md, 2026-12-27-hold-until-release.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-30-release-ends-computer-use.md]
+related: [2026-12-30-edge-component-spacing.md, 2026-12-30-edge-light-priorities.md, 2026-12-27-hold-until-release.md, 2026-12-29-agent-reviews-visible-answers.md, 2026-12-30-release-ends-computer-use.md]
 ---
 
 # Edge stays visible beside a finished answer
@@ -44,8 +44,8 @@ and after the answer.
   and cannot be dragged.
 - The chip stands where the voice ring opens. It gives way to the ring, to
   open tools and to a drag, and returns afterwards.
-- The card keeps one distance from the edge, 68 pt, with the ring and with
-  the ×. Finishing a task does not move it sideways.
+- The original card inset was 68 pt. The later [spacing decision](2026-12-30-edge-component-spacing.md)
+  measures from the visible ring or chip and includes the card’s own ×.
 - A question from Whytap makes the light passive. The answer can still close.
 - The light shows the Agent's colors while a task runs. See
   [what the light shows](2026-12-30-edge-light-priorities.md).

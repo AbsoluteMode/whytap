@@ -31,10 +31,10 @@ final class IslandDeliveryFailureViewTests: XCTestCase {
         let window = fixture(host: host, width: width)
         defer { window.close() }
         settle(host)
-        let close = host.convert(NSPoint(x: width - 23, y: 16), to: nil)
-        let retry = host.convert(NSPoint(x: width - 12 - 22 - 8 - IslandDeliveryFailureView.retryWidth / 2, y: 16), to: nil)
-        let text = host.convert(NSPoint(x: 25, y: 16), to: nil)
-        let gap = host.convert(NSPoint(x: width - 12 - 22 - 4, y: 16), to: nil)
+        let close = host.convert(NSPoint(x: 23, y: 16), to: nil)
+        let retry = host.convert(NSPoint(x: width - 12 - IslandDeliveryFailureView.retryWidth / 2, y: 16), to: nil)
+        let text = host.convert(NSPoint(x: 52, y: 16), to: nil)
+        let gap = host.convert(NSPoint(x: 38, y: 16), to: nil)
         for point in [text, gap] { XCTAssertFalse(bridge.mouseDown(at: point, in: window, allowed: true)) }
         XCTAssertTrue(bridge.mouseDown(at: retry, in: window, allowed: true))
         bridge.mouseUp(at: retry, in: window, allowed: true)
@@ -65,7 +65,7 @@ final class IslandDeliveryFailureViewTests: XCTestCase {
         let window = fixture(host: host, width: width)
         defer { window.close() }
         settle(host)
-        let close = host.convert(NSPoint(x: width - 23, y: 16), to: nil)
+        let close = host.convert(NSPoint(x: 23, y: 16), to: nil)
         XCTAssertTrue(bridge.mouseDown(at: close, in: window, allowed: true))
         host.rootView = content(visible: false, disabled: false)
         settle(host)
@@ -95,7 +95,7 @@ final class IslandDeliveryFailureViewTests: XCTestCase {
                 settle(host)
                 for state in ["rest", "retry", "close"] {
                     if state != "rest" {
-                        let x = state == "close" ? width - 23 : width - 42 - IslandDeliveryFailureView.retryWidth / 2
+                        let x = state == "close" ? 23 : width - 12 - IslandDeliveryFailureView.retryWidth / 2
                         let captured = bridge.mouseDown(at: host.convert(NSPoint(x: x, y: 16), to: nil), in: window, allowed: true)
                         XCTAssertEqual(captured, !disabled)
                         settle(host)

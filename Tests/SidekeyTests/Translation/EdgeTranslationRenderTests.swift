@@ -124,7 +124,7 @@ final class EdgeTranslationRenderTests: XCTestCase {
                                         agentProviderBrand: { nil })
         XCTAssertTrue(area.contains(captions) && area.contains(palette))
         if !editorOnly { XCTAssertFalse(captions.intersects(palette)) }
-        let ring = edge.inputLayout(in: area).ring
+        let ring = edge.renderedCommandRing(in: area)
         XCTAssertFalse(ring.intersects(captions) || ring.intersects(palette))
         let scene = ZStack(alignment: .topLeading) {
             wallpaper(light: light)

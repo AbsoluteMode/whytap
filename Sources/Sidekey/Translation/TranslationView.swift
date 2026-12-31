@@ -730,17 +730,17 @@ struct TranslationView: View {
     private var subtitleControls: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
+                if !embedded { closeButton }
                 languagePair
                 Spacer(minLength: edge ? 0 : 6)
                 sessionButton
-                if !embedded { closeButton }
             }
             VStack(alignment: .leading, spacing: 6) {
                 languagePair
                 HStack {
+                    if !embedded { closeButton }
                     Spacer(minLength: 0)
                     sessionButton
-                    if !embedded { closeButton }
                 }
             }
         }

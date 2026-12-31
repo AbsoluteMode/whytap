@@ -465,6 +465,65 @@ final class SwitchSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testReturningToCodexAfterWhytapRecoversWithoutAnotherFocusNotification() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.local, frontPID: 11, for: NSWindow.didBecomeKeyNotification)
+        // At resign time AppKit can still report the outgoing window. No second
+        // activation follows when the app under a panel stayed in front.
+        controller.updateDestination(.local, frontPID: 11, for: NSWindow.didResignKeyNotification)
+        XCTAssertFalse(desk.session.followsKeys)
+        controller.pollLayout(0) { ("com.openai.codex", 11, false) }
+        desk.type("привет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет ")
+        XCTAssertEqual(desk.layout, 1)
+        XCTAssertTrue(controller.diagnostics().contains("focusRecovered 1"))
+    }
+
+    @MainActor
+    func testFocusPollLeavesLocalInputAndOtherSwitchersAlone() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.local, frontPID: 11, for: NSWindow.didBecomeKeyNotification)
+        let revision = desk.session.focusRevision
+        controller.pollLayout(0) { ("com.openai.codex", 11, true) }
+        controller.pollLayout(0) { (nil, nil, false) }
+        controller.pollLayout(0) { (nil, 11, false) }
+        controller.pollLayout(0) { ("com.openai.codex", getpid(), false) }
+        XCTAssertEqual(desk.session.destination, .local)
+        XCTAssertEqual(desk.session.focusRevision, revision)
+        controller.updateDestination(.paused, frontPID: 11, other: "Punto Switcher",
+                                     for: NSWorkspace.didLaunchApplicationNotification)
+        controller.pollLayout(0) {
+            XCTFail("A competing switcher owns input")
+            return ("com.openai.codex", 11, false)
+        }
+        XCTAssertEqual(controller.state, .pausedBy("Punto Switcher"))
+        XCTAssertFalse(desk.session.followsKeys)
+    }
+
+    @MainActor
+    func testFocusRecoveryRespectsQuietAppsAndProtectsAnUnfinishedWord() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.local, frontPID: 11, for: NSWindow.didResignKeyNotification)
+        controller.pollLayout(0) { ("com.apple.Terminal", 12, false) }
+        XCTAssertEqual(desk.session.destination, .quiet)
+        XCTAssertFalse(desk.session.followsKeys)
+
+        controller.updateDestination(.paused, frontPID: 12, for: NSWorkspace.didActivateApplicationNotification)
+        controller.pollLayout(0) { ("com.openai.codex", 11, false) }
+        desk.type("прив", keysOf: 1)
+        controller.pollLayout(0) {
+            XCTFail("Normal external typing needs no extra focus query")
+            return ("com.openai.codex", 11, false)
+        }
+        desk.type("ет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет ")
+        XCTAssertTrue(controller.diagnostics().contains("focusRecovered 2"))
+    }
+
+    @MainActor
     func testBackgroundAppLaunchAndExitKeepTheWordAndItsUndo() {
         let desk = Desk(layout: 0)
         let controller = makeController(for: desk)

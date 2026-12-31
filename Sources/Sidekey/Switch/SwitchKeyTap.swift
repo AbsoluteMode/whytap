@@ -211,6 +211,11 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         }
     }
     guard session.core.followsKeys else {
+        // A skipped key must not consume the first panel check after Whytap
+        // hands input back. Quiet apps still use the ordinary check cadence.
+        if session.core.destination == .local || session.core.destination == .paused {
+            session.owner.mayHaveMoved()
+        }
         session.lock.unlock()
         return unchanged
     }

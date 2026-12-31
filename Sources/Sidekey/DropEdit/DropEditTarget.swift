@@ -791,11 +791,16 @@ extension DropEditTarget.Field {
         // Chromium can put the caret on the paragraph boundary, leaving
         // the text child at zero. Use the editor offset only when the child
         // accounts for every character. The marker contains no text.
-        func markerLength(_ node: AXUIElement) -> Int? {
+        func markerRange(_ node: AXUIElement) -> AXTextMarkerRange? {
             var marker: CFTypeRef?
-            var length: CFTypeRef?
             guard AXUIElementCopyParameterizedAttributeValue(element, "AXTextMarkerRangeForUIElement" as CFString,
                                                              node, &marker) == .success, let marker,
+                  CFGetTypeID(marker) == AXTextMarkerRangeGetTypeID() else { return nil }
+            return (marker as! AXTextMarkerRange)
+        }
+        func markerLength(_ node: AXUIElement) -> Int? {
+            var length: CFTypeRef?
+            guard let marker = markerRange(node),
                   AXUIElementCopyParameterizedAttributeValue(element, "AXLengthForTextMarkerRange" as CFString,
                                                              marker, &length) == .success else { return nil }
             return (length as? NSNumber)?.intValue
@@ -829,50 +834,119 @@ extension DropEditTarget.Field {
             }
             return Paragraphs(lengths: lengths, characters: count, markers: markers)
         }
-        func inEmptyLastGroup(_ count: Int) -> Bool {
+        func groups() -> [AXUIElement]? {
             var size = 0
             var values: CFArray?
+            guard AXUIElementGetAttributeValueCount(element, kAXChildrenAttribute as CFString, &size) == .success,
+                  (2...48).contains(size),
+                  AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, 0, size, &values) == .success,
+                  let groups = values as? [AXUIElement], groups.count == size else { return nil }
+            return groups
+        }
+        func emptyGroup(at offset: Int) -> (index: Int, count: Int)? {
             var owner: pid_t = 0
             var node: CFTypeRef?
             var index: CFTypeRef?
-            guard AXUIElementGetAttributeValueCount(element, kAXChildrenAttribute as CFString, &size) == .success,
-                  (2...48).contains(size), markerLength(element) == count,
-                  AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, size - 1, 1, &values) == .success,
-                  let group = (values as? [AXUIElement])?.first,
-                  AXUIElementGetPid(group, &owner) == .success, owner == pid,
-                  read(group, kAXRoleAttribute) as? String == kAXGroupRole, markerLength(group) == 1,
-                  string(element, NSRange(location: count - 1, length: 1)) == "\n",
-                  let selected = read(element, "AXSelectedTextMarkerRange"),
-                  CFGetTypeID(selected) == AXTextMarkerRangeGetTypeID() else { return false }
+            guard let selected = read(element, "AXSelectedTextMarkerRange"),
+                  CFGetTypeID(selected) == AXTextMarkerRangeGetTypeID() else { return nil }
             let selectedRange = selected as! AXTextMarkerRange
             let start = AXTextMarkerRangeCopyStartMarker(selectedRange)
             guard CFEqual(start, AXTextMarkerRangeCopyEndMarker(selectedRange)),
                   AXUIElementCopyParameterizedAttributeValue(element, "AXUIElementForTextMarker" as CFString,
-                                                             start, &node) == .success, let node, CFEqual(group, node),
+                                                             start, &node) == .success, let node,
                   AXUIElementCopyParameterizedAttributeValue(element, "AXIndexForTextMarker" as CFString,
-                                                             start, &index) == .success else { return false }
-            return (index as? NSNumber)?.intValue == 0
+                                                             start, &index) == .success,
+                  (index as? NSNumber)?.intValue == 0,
+                  let groups = groups(), let i = groups.firstIndex(where: { CFEqual($0, node) }),
+                  AXUIElementGetPid(groups[i], &owner) == .success, owner == pid,
+                  read(groups[i], kAXRoleAttribute) as? String == kAXGroupRole, markerLength(groups[i]) == 1,
+                  string(element, NSRange(location: offset, length: 1)) == "\n" else { return nil }
+            return (i, groups.count)
         }
+        // A whole leaf gives us unambiguous endpoints even where the
+        // native offset also describes a position in an adjacent paragraph.
+        func lineSelection(_ line: CodeMirrorLine, raw: NSRange, count: Int) -> (NSRange, AXTextMarkerRange)? {
+            var owner: pid_t = 0
+            guard let markers = markerLength(element), let groups = groups(), groups.count == line.groupCount else { return nil }
+            let group = groups[line.groupIndex]
+            guard AXUIElementGetPid(group, &owner) == .success, owner == pid,
+                  read(group, kAXRoleAttribute) as? String == kAXGroupRole,
+                  let children = read(group, kAXChildrenAttribute) as? [AXUIElement], children.count == 1,
+                  let leaf = children.first, read(leaf, kAXRoleAttribute) as? String == kAXStaticTextRole,
+                  let size = markerLength(leaf), markerLength(group) == size,
+                  let span = markerRange(leaf), let selection = read(element, "AXSelectedTextMarkerRange"),
+                  CFGetTypeID(selection) == AXTextMarkerRangeGetTypeID() else { return nil }
+            let selected = selection as! AXTextMarkerRange
+            let end = AXTextMarkerRangeCopyEndMarker(span)
+            let atEnd = CFEqual(AXTextMarkerRangeCopyStartMarker(selected), end)
+                && CFEqual(AXTextMarkerRangeCopyEndMarker(selected), end)
+            guard let range = line.selection(raw, count: count, markers: markers, leaf: size,
+                                            caretAtEnd: atEnd, wholeLeaf: CFEqual(selected, span)) else { return nil }
+            return (range, span)
+        }
+        var initial = true
+        var line: CodeMirrorLine?
         // Refresh the mapping on each selection read. Re-prove it at the
         // native selection boundary. A read of a suffix never needs a prefix.
         var offsets: Paragraphs?
         let terminal = role == kAXTextAreaRole &&
             NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.Terminal"
         return Self(selection: {
-            guard let raw = selection(element), raw.location >= 0, raw.length >= 0,
+            guard let raw = selection(element) else { return nil }
+            guard raw.location >= 0, raw.length >= 0,
                   raw.location <= Int(Int32.max), raw.length <= Int(Int32.max),
-                  let count = (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue else { return nil }
+                  let count = (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue,
+                  count >= 0, count <= Int(Int32.max) else {
+                // A failed size read must not hide an observed selection from Escape.
+                return line == nil ? nil : CodeMirrorLine.unmapped
+            }
+            if let line {
+                if count == line.outsideCharacters, raw == NSRange(location: line.markerStart, length: 0),
+                   let group = emptyGroup(at: raw.location), group.index == line.groupIndex,
+                   group.count == line.groupCount, markerLength(element) == line.outsideMarkers + 1 {
+                    return NSRange(location: line.logicalStart, length: 0)
+                }
+                return lineSelection(line, raw: raw, count: count)?.0 ?? CodeMirrorLine.unmapped
+            }
+            defer { initial = false }
+            if initial, raw.length == 0, raw.location > 0, raw.location < count,
+               (read(element, "AXDOMClassList") as? [String])?.contains("cm-content") == true,
+               let group = emptyGroup(at: raw.location), let markers = markerLength(element),
+               markers <= count, markers > raw.location,
+               (group.index == group.count - 1) == (markers == raw.location + 1),
+               let pair = string(element, NSRange(location: raw.location - 1, length: 2)),
+               pair.utf16.count == 2, pair.last == "\n", pair != "\n\n" {
+                let origin = CodeMirrorLine(caret: raw.location, count: count, markers: markers,
+                                            index: group.index, groups: group.count)
+                line = origin
+                return NSRange(location: origin.logicalStart, length: 0)
+            }
             offsets = NSMaxRange(raw) < count ? paragraphs(count) : nil
             if let offsets { return offsets.logical(raw) }
-            return Self.paragraphCaret(raw, count: count) { inEmptyLastGroup(count) }
+            return Self.paragraphCaret(raw, count: count, read: { string(element, $0) }) {
+                guard markerLength(element) == count, let group = emptyGroup(at: raw.location) else { return false }
+                return group.index == group.count - 1
+            }
         }, count: {
             (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
         }, text: { range in
+            if let line { return line.native(range).flatMap { string(element, $0) } }
             guard let offsets else { return string(element, range) }
             return offsets.string(range) { string(element, $0) }
         }, select: { range in
             var raw = range
-            if let offsets {
+            if let line {
+                guard let count = read(element, kAXNumberOfCharactersAttribute) as? Int,
+                      let current = selection(element),
+                      let (confirmed, span) = lineSelection(line, raw: current, count: count),
+                      line.permits(range, from: confirmed), focused() == true else { return false }
+                // A numeric range can include the next line break even if
+                // AX reports the exact requested length. Use the leaf itself.
+                let end = AXTextMarkerRangeCopyEndMarker(span)
+                let target = range.length == 0 ? AXTextMarkerRangeCreate(nil, end, end) : span
+                let result = AXUIElementSetAttributeValue(element, "AXSelectedTextMarkerRange" as CFString, target)
+                return result == .success || result == .cannotComplete
+            } else if let offsets {
                 guard let count = (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue,
                       offsets == paragraphs(count), let native = offsets.native(range) else { return false }
                 raw = native

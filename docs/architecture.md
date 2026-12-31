@@ -2299,6 +2299,13 @@ process remains in front and keyboard routing is unchanged. Activation
 and key-window changes still clear the word.
 When a Whytap window has the keyboard, including a nonactivating island
 panel above another app, the tap leaves all typing to AppKit.
+If a window still appears to own the keyboard as it resigns, Type Helper
+rechecks on the next main queue turn. The existing layout poll also
+rechecks a blocked route while Type Helper is working. It can restore
+external input only for a known foreground app after Whytap gives up the
+keyboard. The normal exclusions still apply. Diagnostics include the route
+and the recovery count.
+WHY: docs/decisions/2026-12-31-switch-focus-recovery.md
 
 **Local editing.** Only ordinary
 editors that opt in via `switchLayoutOnTyping()` or their own `keyDown`

@@ -145,6 +145,7 @@ final class LayoutSwitchController: ObservableObject {
     private var feedback = TypeHelperFeedback()
     private var observers: [NSObjectProtocol] = []
     private var lastFrontPID: pid_t?
+    private var focusRecoveries = 0
 
     init(defaults: UserDefaults = .standard,
          tap: SwitchKeyTapping? = nil,
@@ -424,11 +425,18 @@ final class LayoutSwitchController: ObservableObject {
     static let diagnosticsKey = "sidekey.debug.layoutSwitchDiagnostics"
     var diagnosticsOn: Bool { defaults.bool(forKey: Self.diagnosticsKey) }
 
-    /// The app of the panel that has the keyboard over the one in front.
-    private var panelName: String? {
+    /// The route and any panel that has the keyboard over the app in front.
+    private var keyboardRoute: [String] {
         var panel: SwitchPanel?
-        tap.withSession { panel = $0.panel }
-        return panel.map { NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier ?? "-" }
+        var route: SwitchSession.Destination?
+        tap.withSession { panel = $0.panel; route = $0.destination }
+        guard let route else { return [] }
+        var parts = ["route \(route)", "focusRecovered \(focusRecoveries)"]
+        if let panel {
+            let name = NSRunningApplication(processIdentifier: panel.pid)?.bundleIdentifier ?? "-"
+            parts.append("over the front \(name)")
+        }
+        return parts
     }
 
     /// Where key presses ended, as counts: "events 120 · keys 98 · spaces 17 · retyped 3".
@@ -442,7 +450,7 @@ final class LayoutSwitchController: ObservableObject {
         let order = ["keys", "spaces", "retyped", "polled", "eventDisagrees", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot", "panel"]
             + SwitchSession.Rejection.allCases.map(\.step)
         let parts = order.compactMap { name in counts[name].map { "\(name) \($0)" } }
-            + (panelName.map { ["over the front \($0)"] } ?? [])
+            + keyboardRoute
         let line = (["state \(state)", "events \(tap.eventCount)"] + parts
             + ["core \(active)", "layout \(SwitchSystemLayouts.currentID() ?? "-")", "pair \(pair.map(\.id).joined(separator: "+"))",
                "front \(front)"]).joined(separator: " · ")
@@ -496,6 +504,7 @@ final class LayoutSwitchController: ObservableObject {
         // Until focus is resolved, no event (including a key in a secret field)
         // should reach the new session.
         session.destination = .paused
+        focusRecoveries = 0
         let started = tap.start(
             session: session,
             select: { [weak self] index in self?.select(index) },
@@ -548,10 +557,33 @@ final class LayoutSwitchController: ObservableObject {
         return pair.firstIndex { $0.id == id }
     }
 
-    private func pollLayout() {
+    typealias Focus = (front: String?, pid: pid_t?, ownsKeyboard: Bool)
+
+    func pollLayout(_ index: Int?, focus: () -> Focus) {
         guard state == .working || isPausedByOther else { return }
-        let index = currentLayoutIndex
-        updateContext { $0.syncSystemLayout(index) }
+        var blocked = false
+        updateContext { session in
+            session.syncSystemLayout(index)
+            blocked = session.destination == .local || session.destination == .paused
+        }
+        // A resign notification can still name our outgoing window. In that
+        // route the tap skips every external key, including its owner check.
+        // WHY: docs/decisions/2026-12-31-switch-focus-recovery.md
+        guard blocked, state == .working else { return }
+        let current = focus()
+        guard !current.ownsKeyboard, let front = current.front, !front.isEmpty,
+              let pid = current.pid, pid > 0, pid != getpid() else { return }
+        let next = Self.destination(front: front, ownsKeyboard: false, otherSwitcher: false)
+        guard next == .external || next == .quiet else { return }
+        focusRecoveries += 1
+        updateDestination(next, frontPID: pid, for: nil)
+    }
+
+    private func pollLayout() {
+        pollLayout(currentLayoutIndex) {
+            guard !IsSecureEventInputEnabled() else { return (nil, nil, false) }
+            return Self.currentFocus()
+        }
     }
 
     /// With the debug switch on, the counts are refreshed every few seconds.
@@ -644,17 +676,24 @@ final class LayoutSwitchController: ObservableObject {
         return false
     }
 
+    private static func currentFocus() -> Focus {
+        let front = NSWorkspace.shared.frontmostApplication
+        return (front?.bundleIdentifier, front?.processIdentifier, DropLocalEditor.keyWindow != nil)
+    }
+
     /// Another app came to the front, started or quit.
     private func updatePause(for notification: Notification.Name? = nil) {
         guard isEnabled, state == .working || isPausedByOther else { return }
         let other = Self.otherSwitcher(among: NSWorkspace.shared.runningApplications.map {
             (bundleID: $0.bundleIdentifier, name: $0.localizedName)
         })
-        let front = NSWorkspace.shared.frontmostApplication
-        let destination = Self.destination(front: front?.bundleIdentifier,
-                                           ownsKeyboard: NSApp.keyWindow != nil || DropLocalEditor.keyWindow != nil,
+        let focus = Self.currentFocus()
+        let destination = Self.destination(front: focus.front, ownsKeyboard: NSApp.keyWindow != nil || focus.ownsKeyboard,
                                            otherSwitcher: other != nil)
-        updateDestination(destination, frontPID: front?.processIdentifier, other: other, for: notification)
+        updateDestination(destination, frontPID: focus.pid, other: other, for: notification)
+        if notification == NSWindow.didResignKeyNotification, destination == .local || destination == .paused {
+            DispatchQueue.main.async { [weak self] in self?.pollLayout() }
+        }
     }
 
     func updateDestination(_ destination: SwitchSession.Destination, frontPID: pid_t?,

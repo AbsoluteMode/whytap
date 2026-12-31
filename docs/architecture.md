@@ -263,6 +263,8 @@ Voice flow (Drop / dictation):
             only during Smart processing. Insertion hides the Drop readout.
             The take keeps hover priority until delivery ends. WHY:
             .project-docs/decisions/2026-10-19-strict-drop-modes.md
+       Built-in Smart, Edit and Vocab instructions are in English. The
+       message keeps its language unless the user requests translation.
        Smart edits for the recipient. Keep facts, constraints, tone and
        uncertainty that affect meaning or action. Omit abandoned alternatives
        and private deliberation. Keep a cancellation of an earlier agreement.

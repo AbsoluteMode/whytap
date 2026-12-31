@@ -10,8 +10,15 @@ Smart uses short pairs of dictation and intended output to distinguish a
 discarded request from the cancellation of an earlier instruction. A normal
 reply can pass the original through. A translation always needs full text.
 
+English instructions apply to all input languages. With a nonempty Vocab,
+Smart and Edit get spelling guidance and a separate JSON list in the same
+request. A matching sound alone is insufficient. A product name can sound
+like an ordinary word in the language of the message.
+
 Edit shares its patch rules across Fast and Smart. Instructions depend on
 the current recording, prior attempts and whether new speech can be added.
+Send the original and current drafts before the new speech. Varying JSON
+key order during replay changed which words the model treated as edits.
 Only a Smart continuation needs prose instructions. Reusing the standalone
 prompt gave the model two output formats. In replay it sometimes appended
 a pass marker to a complete patch. For ordinary final Smart continuations

@@ -132,8 +132,9 @@ final class PostProcessorOpenRouterTests: XCTestCase {
             XCTAssertEqual(client.lastMessages.map(\.role), ["system", "user"])
             XCTAssertEqual(client.lastMessages.last?.content, ordinary.last?.content)
             let prompt = try XCTUnwrap(client.lastMessages.first?.content)
-            XCTAssertTrue(prompt.contains("Qwen4 («квен четыре»)"))
-            XCTAssertTrue(prompt.contains("размер и суффикс модели"))
+            XCTAssertTrue(prompt.contains("Distinguish Qwen3 from Qwen4"))
+            XCTAssertTrue(prompt.contains("model size and suffix"))
+            XCTAssertNil(prompt.range(of: #"\p{Cyrillic}"#, options: .regularExpression))
             XCTAssertTrue(prompt.hasPrefix(PostProcessor.writingRules + "\n\n" + PostProcessor.terminology))
             XCTAssertTrue(prompt.contains(PostProcessor.passMarker))
             XCTAssertTrue(prompt.hasSuffix(try XCTUnwrap(SmartFormattingProfile.commonMark.instructions)))
@@ -179,7 +180,7 @@ final class PostProcessorOpenRouterTests: XCTestCase {
         XCTAssertEqual(client.lastEndpoint?.baseURL.absoluteString, "http://localhost:8001/v1")
         XCTAssertEqual(client.lastMessages.map(\.role), ["system", "user"])
         XCTAssertEqual(client.lastMessages.first?.content, expected.first?.content)
-        XCTAssertFalse(try XCTUnwrap(client.lastMessages.first?.content).contains("Qwen4 («квен четыре»)"))
+        XCTAssertFalse(try XCTUnwrap(client.lastMessages.first?.content).contains("Distinguish Qwen3 from Qwen4"))
     }
 
     func testServerRouteProcessesDirectlyWithoutRequiredKey() async throws {

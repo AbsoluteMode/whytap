@@ -4385,6 +4385,19 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testBuiltInAgentInstructionsUseEnglishExamples() {
+        let sections = [
+            "base": NativeAgentProvider.systemPrompt,
+            "controls": NativeAgentAppControl.instructions,
+            "initiative": LiveInitiative.instructions,
+            "silence": LiveSilence.instructions,
+            "plan": LiveTaskPlan.instructions
+        ]
+        for (name, block) in sections {
+            XCTAssertNil(block.range(of: #"\p{Cyrillic}"#, options: .regularExpression), name)
+        }
+    }
+
     /// "Write to X when they will join" asks X that question. The words reach
     /// the person after the key is up, once, with a card or with Bypass.
     // WHY: .project-docs/decisions/2026-12-28-agent-initiative.md
@@ -4424,7 +4437,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 XCTAssertEqual(history.rows.map(\.status), [.done], "bypass \(bypass)")
                 XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
                 let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)
-                XCTAssertTrue(body.contains("Когда подключишься?"), "The rule reaches the model with the request")
+                XCTAssertTrue(body.contains("When will you join?"), "The rule reaches the model with the request")
                 XCTAssertTrue(body.contains("When the content is given and the rest is an event to wait for, send nothing."))
             }
         }

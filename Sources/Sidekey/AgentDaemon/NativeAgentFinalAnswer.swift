@@ -34,9 +34,9 @@ struct NativeAgentFinalAnswer {
                 "parameters": object([
                     "status": ["type": "string", "enum": Status.allCases.map(\.rawValue),
                                "description": "Use answered for a normal answer. Use unverified when evidence cannot confirm the requested fact; needs_clarification when essential user information is missing. Use done only after verified action-only success with empty answer, insert_text, sources and actions."],
-                    "answer": ["type": "string", "description": "Empty for done only. Give the direct answer, requested details and material uncertainty. For a single phrase, give only that phrase."],
+                    "answer": ["type": "string", "description": "Direct answer. For a single rewrite, message or translation return only the new text, identical to insert_text. For requested options, one short line each. Empty for done only."],
                     "sources": ["type": "array", "items": source, "description": "Supporting public HTTP(S) links with short titles; empty when no sources are needed."],
-                    insertField: ["type": "string", "description": "Ready-to-paste result or command, without commentary or fences. Replaces the selection in the original field. Empty when nothing should be pasted."],
+                    insertField: ["type": "string", "description": "Exact draft, rewritten or translated result from answer, or one verified setup command without fences. Empty for questions, multiple options and clipboard actions."],
                     "actions": ["type": "array", "items": ["anyOf": [path, copy]],
                                 "description": "Verified absolute paths, or further commands and snippets beyond insert_text, with short descriptions; empty when none are needed."]
                 ])]

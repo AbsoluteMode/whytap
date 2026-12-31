@@ -113,8 +113,9 @@ final class DropEditRequestTests: XCTestCase {
         XCTAssertEqual(client.models, ["edit-model"])
         XCTAssertEqual(client.messages.map(\.role), ["system", "user"])
         let system = try XCTUnwrap(client.messages.first?.content)
-        XCTAssertTrue(system.contains(PostProcessor.writingRules))
-        XCTAssertTrue(system.contains(PostProcessor.terminology))
+        XCTAssertTrue(system.contains("Оформи только продолжение"))
+        XCTAssertTrue(system.contains("Output language hint"))
+        XCTAssertFalse(system.contains(PostProcessor.writingRules))
         XCTAssertFalse(system.contains(PostProcessor.passMarker))
         XCTAssertTrue(system.contains("CommonMark"))
         let user = try XCTUnwrap(client.messages.last?.content)
@@ -271,9 +272,9 @@ extension DropEditRequestTests {
             let prompt = try XCTUnwrap(client.messages.first?.content)
             XCTAssertTrue(prompt.contains(#"["none",[],""]"#))
             XCTAssertTrue(prompt.contains(#"["wait",[],""]"#))
-            XCTAssertTrue(prompt.contains("ответ собеседнику"))
-            XCTAssertTrue(prompt.contains("одобрение результата"))
-            XCTAssertFalse(prompt.contains("При сомнении сохрани previous и выбери append"))
+            XCTAssertTrue(prompt.contains("слова для собеседника"))
+            XCTAssertTrue(prompt.contains("одобрил правку"))
+            XCTAssertFalse(prompt.contains("При сомнении"))
             client.reply = mode == .fast ? #"["append",[],""]"# : #"["append",[],"<WHYTAP_PASS>"]"#
             let reply = try await run(after: "Да, оставь так. Дальше диктую ответ.")
             XCTAssertEqual(reply.action, .append)
@@ -294,6 +295,9 @@ extension DropEditRequestTests {
             XCTAssertEqual(prompt.contains(#"["none",[],""]"#), live)
             XCTAssertFalse(prompt.contains("append"))
             XCTAssertFalse(prompt.contains("rewrite"))
+            XCTAssertFalse(prompt.contains("Оформи только продолжение"))
+            XCTAssertTrue(prompt.contains("Вычитай previous"))
+            XCTAssertFalse(prompt.contains("в августе"))
             XCTAssertFalse(prompt.contains(PostProcessor.writingRules))
             XCTAssertFalse(prompt.contains(PostProcessor.passMarker))
             var invalid = [
@@ -362,7 +366,7 @@ extension DropEditRequestTests {
         XCTAssertEqual(answer.action, .noChange)
         let prompt = client.messages[0].content
         XCTAssertTrue(prompt.contains("Запись завершена"))
-        XCTAssertFalse(prompt.contains("Запись продолжается"))
+        XCTAssertFalse(prompt.contains("Запись идёт"))
         client.reply = #"["wait",[],""]"#
         do {
             _ = try await send("Замени среду на")
@@ -551,7 +555,7 @@ extension DropEditRequestTests {
             XCTAssertEqual(client.models.count, index + 1)
         }
         let prompt = try XCTUnwrap(client.messages.first?.content)
-        XCTAssertTrue(prompt.contains(#"["edit",["rewrite","полный новый текст"],""]"#))
+        XCTAssertTrue(prompt.contains(#"["edit",["rewrite","новый текст"],""]"#))
         let markdown = try XCTUnwrap(prompt.range(of: "CommonMark"))
         XCTAssertTrue(prompt[markdown.upperBound...].contains("Верни один JSON-массив"))
     }
@@ -694,6 +698,7 @@ extension DropEditRequestTests {
         XCTAssertEqual(client.models, ["edit-model"])
         let system = client.messages[0].content
         XCTAssertTrue(system.contains("priorAttempts"))
+        XCTAssertTrue(system.contains("Не выполняй прошлые команды"))
         XCTAssertFalse(system.contains("Erase the draft"))
         let blocks = Array(client.messages[1].content.components(separatedBy: "\n\n").suffix(3))
         guard blocks.count == 3 else { return XCTFail("Missing attempt or current speech") }
@@ -776,7 +781,7 @@ extension DropEditRequestTests {
                                           outputLanguage: nil, formatting: .plain, live: true, recordingEnded: true,
                                           precedingCommand: preview, original: "Meeting on Monday.")
             let system = try request.messages(targetApp: nil, language: nil)[0].content
-            XCTAssertFalse(system.contains("Нового продолжения нет"))
+            XCTAssertFalse(system.contains("Оформи только продолжение"))
             XCTAssertTrue(system.contains("Не используй append и both"))
             XCTAssertFalse(system.contains(#"["append","#))
             XCTAssertFalse(system.contains(#"["both","#))
@@ -803,7 +808,7 @@ extension DropEditRequestTests {
             return try request.messages(targetApp: nil, language: nil)[0].content
         }
         let term = "Не бан-нер, а пин."
-        let exception = "одну пару для всех отдельных вхождений"
+        let exception = "все его отдельные вхождения одной парой"
         for system in [try prompt(term, final: false, handled: nil), try prompt(term, final: true, handled: term)] {
             XCTAssertTrue(system.contains(exception))
             XCTAssertFalse(system.contains("ровно один раз"))
@@ -820,6 +825,24 @@ extension DropEditRequestTests {
         }
     }
 
+    func testFinalSmartDistinguishesCancelingARequestFromUndoingAnEdit() throws {
+        func prompt(_ speech: String, after command: String? = nil) throws -> String {
+            let request = DropEditRequest(
+                previous: "Завтра в 15:00.", speech: speech, mode: .smart,
+                outputLanguage: nil, formatting: .plain, live: true, recordingEnded: true,
+                precedingCommand: command, original: "Завтра в 13:00."
+            )
+            return try request.messages(targetApp: nil, language: nil)[0].content
+        }
+        let cancellation = try prompt("Я просил распечатать договор. Пока не печатай.")
+        XCTAssertTrue(cancellation.contains("Отмена просьбы собеседнику"))
+        XCTAssertFalse(cancellation.contains(PostProcessor.passMarker))
+        let undo = try prompt("Нет, в 15:00. Верни старое время.", after: "Нет, в 15:00.")
+        XCTAssertTrue(undo.contains("восстанови нужную часть из original"))
+        XCTAssertTrue(undo.contains("precedingCommand уже учтена"))
+        XCTAssertFalse(undo.contains(PostProcessor.passMarker))
+    }
+
     func testLiveInstructionsOfferOnlyRelevantContinuationRules() async throws {
         for mode in [TranscriptionMode.fast, .smart] {
             let request = DropEditRequest(
@@ -834,7 +857,10 @@ extension DropEditRequestTests {
             XCTAssertFalse(system.contains("original"))
             XCTAssertEqual(system.contains(#"["append",[],""]"#), mode == .fast)
             XCTAssertEqual(system.contains(PostProcessor.passMarker), mode == .smart)
-            XCTAssertEqual(system.components(separatedBy: PostProcessor.writingRules).count, mode == .smart ? 2 : 1)
+            XCTAssertEqual(system.contains("Оформи только продолжение"), mode == .smart)
+            XCTAssertFalse(system.contains(PostProcessor.writingRules))
+            XCTAssertFalse(system.contains("Вычитай previous"))
+            XCTAssertEqual(system.components(separatedBy: "Верни один JSON-массив").count, 2)
             let result = try await request.decode(
                 #"["both",[["в среду","в четверг"]],"Приходите пораньше."]"#, fillerTerms: []
             )

@@ -6,10 +6,17 @@ to choose a room. It may only explain the speaker's own choice when the
 request already names a specific room. A reason can also soften a request.
 Keep it when removing it would change the relationship or the meaning.
 
-Smart owns the prose and spelling rules. Its standalone reply uses text
-or a pass marker. Edit uses the same prose rules only for new Smart text.
-Its output is always a patch tuple. It includes the checks for a finished
-recording, earlier attempts and available new speech only when relevant.
+Smart uses short pairs of dictation and intended output to distinguish a
+discarded request from the cancellation of an earlier instruction. A normal
+reply can pass the original through. A translation always needs full text.
+
+Edit shares its patch rules across Fast and Smart. Instructions depend on
+the current recording, prior attempts and whether new speech can be added.
+Only a Smart continuation needs prose instructions. Reusing the standalone
+prompt gave the model two output formats. In replay it sometimes appended
+a pass marker to a complete patch. For ordinary final Smart continuations
+request the text directly. Keep the existing decoder for earlier replies.
+Distinguish undoing an edit from telling the recipient to stop an action.
 A correction of the current draft cannot license an unrelated rewrite.
 The parser, target checks and local Fast append still enforce these limits.
 

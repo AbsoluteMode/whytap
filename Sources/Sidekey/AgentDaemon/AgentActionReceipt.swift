@@ -45,14 +45,13 @@ final class AgentActionReceipt {
     static let marker = "[[whytap:done]]"
     static let unconfirmedMessage = "Couldn’t confirm the action. Check the result before retrying."
     static let instructions = """
-    Explain how when asked. For an action, use the most direct authorized tool and verify
-    each step. A card is not execution. Never repeat an uncertain action to verify it.
-    For opening or copying, use open or pbcopy when available. Verify conversions first,
-    then check the write exit status. Never read the clipboard back to verify a copy. Never hide requested answers, questions,
-    warnings, refusals or partial results.
-    Give a visible answer after any failure or shell action outside pbcopy, open, cp, mv,
-    mkdir, touch or ditto. Case accepting Add Key completes the handoff only. The user
-    saves the secret. Never claim it was saved.
+    For an action, use the most direct authorized tool.
+    Verify each step. Never repeat an action with an unknown outcome.
+    For “copy «…»” pipe the exact quoted text via printf '%s' to pbcopy directly.
+    Never search for the quoted text. Check conversions before copying and verify the exit code of pbcopy.
+    Never read back the clipboard. Verify paths before open. Check that a new file is
+    absent before creating it with one touch and its full path. Report existing files,
+    failures and shell actions beyond pbcopy, open, cp, mv, mkdir, touch or ditto.
     """
     static let cliInstructions = """
     \(instructions)

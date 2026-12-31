@@ -70,8 +70,12 @@ final class NativeAgentInsertCardTests: XCTestCase {
             .first { $0["name"] as? String == "finish_answer" })
         let schema = try XCTUnwrap(finish["parameters"] as? [String: Any])
         XCTAssertTrue((schema["required"] as? [String] ?? []).contains(NativeAgentFinalAnswer.insertField))
-        let system = String(decoding: StubURLProtocol.capturedBodies[0], as: UTF8.self)
-        XCTAssertTrue(system.contains("finish_answer.insert_text is the first card, Insert"))
+        let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
+        let system = try XCTUnwrap(messages.first?["content"] as? String)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(system.contains("draft, translation or rewrite"))
+        XCTAssertTrue(system.contains("both answer and insert_text"))
+        XCTAssertTrue(system.contains("Leave insert_text empty for questions"))
     }
 
     func testHowToUpdateQuestionPutsTheCommandBeforeLinks() async throws {

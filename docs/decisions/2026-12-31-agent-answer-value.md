@@ -5,9 +5,11 @@ text. A line target and a fixed item count for tables gave the model a
 reason to add structure even to a short answer.
 
 Start with the result. Keep requested detail, evidence that changes a
-decision, and limitations that affect what the user can do. Compare items
-in a table only when that makes the answer easier to use. The terminal
-tool describes the same rule as the system prompt.
+decision, and limitations that affect what the user can do. Leave the
+choice of layout to the model. The terminal tool defines the fields.
+A single requested draft appears in both the answer and Insert. A request
+to copy a literal instead needs the exact text on the clipboard. Without
+that distinction a test request to copy a meeting time triggered a search.
 
 For a requested action, prefer the available authorized operation. A card
 can make the next user action convenient. It does not prove that a file

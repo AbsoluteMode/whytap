@@ -238,10 +238,9 @@ Voice flow (Drop / dictation):
             should pass; fillers, repeats, errors and wrong names still edit.
             For ordinary Smart dictation on a custom server with model ID
             `Qwen4-35B-A3B` (case-insensitive), PostProcessor adds guidance on
-            exact model names, literal quotes and self-corrections. It selects
-            the prompt using the resolved request route. Output-language
-            translation and Edit repeats keep their existing instructions.
-            Translation cannot pass. Failed, empty, malformed or cancelled
+            exact model names and sizes. It selects the prompt
+            using the resolved request route. A target language selects a
+            separate full-text translation instruction with no pass option. Failed, empty, malformed or cancelled
             responses retain strict Retry behavior. The separate Jev/OpenAI
             Decision stage and settings row are removed; migration4 retires only
             that route, preserving all other model/provider choices and keys.
@@ -267,7 +266,9 @@ Voice flow (Drop / dictation):
        Smart edits for the recipient. Keep facts, constraints, tone and
        uncertainty that affect meaning or action. Omit abandoned alternatives
        and private deliberation. Keep a cancellation of an earlier agreement.
-       In Edit these prose rules apply only to a new Smart continuation.
+       Edit shares patch rules across Fast and Smart. Only new Smart
+       text needs prose instructions. Final Smart continuations distinguish
+       an undo in the draft from a cancellation addressed to its reader.
        See docs/decisions/2026-12-31-dictation-prompt-value.md.
        Nested requests stay requests. Cleanup keeps the speaker's voice and
        does not change selected routes. WHY:

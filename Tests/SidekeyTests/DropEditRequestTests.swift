@@ -726,3 +726,38 @@ extension DropEditRequestTests {
         XCTAssertEqual(client.models, ["edit-model"])
     }
 }
+
+extension DropEditRequestTests {
+    func testRejectionsCarryOnlyFixedReasonsAndTheDecisionPhase() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let route = await processor.repeatRoute()
+        let examples: [(String, DropEditRequest.Rejection)] = [
+            ("not JSON", .envelope),
+            (#"["edit",[["old"]],""]"#, .patchShape),
+            (#"["edit",[["wrong","new"]],""]"#, .missingAnchor),
+            (#"["edit",[["old","new"]],""]"#, .ambiguousAnchor),
+            (#"["edit",[["old ","new"],[" old","new"]],""]"#, .overlap),
+            (#"["edit",[],"extra"]"#, .unexpectedAddition),
+            (#"["edit",[["old old",""]],""]"#, .invalidOutput)
+        ]
+        var events = [DropEditDiagnostics.Decision]()
+        for (index, item) in examples.enumerated() {
+            client.reply = item.0
+            do {
+                _ = try await processor.processRepeat(
+                    "Change one", previous: "old old", mode: .smart, fillerTerms: [],
+                    expectedRoute: XCTUnwrap(route), live: true, recordingEnded: index != 0,
+                    diagnostics: { events.append($0) })
+                XCTFail("Invalid Edit response passed")
+            } catch DropEditRequest.Failure.invalid(let rejection) {
+                XCTAssertEqual(rejection, item.1)
+            }
+        }
+        XCTAssertEqual(events.compactMap(\.rejection), examples.map { $0.1 })
+        XCTAssertTrue(events.allSatisfy { $0.status == .rejected && $0.outputCount == 0 })
+        XCTAssertEqual(events.first?.phase, .preview)
+        XCTAssertTrue(events.dropFirst().allSatisfy { $0.phase == .final })
+        XCTAssertEqual(client.models.count, examples.count)
+    }
+}

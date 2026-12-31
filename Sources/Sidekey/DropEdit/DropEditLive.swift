@@ -28,7 +28,7 @@ final class DropEditLive {
             // entire take as a fresh continuation would paste that command.
             if rebased && answer.action == .append {
                 guard continuationOnly, answer.text.utf16.starts(with: previous.utf16) else {
-                    throw DropEditRequest.Failure.invalid
+                    throw DropEditRequest.Failure.invalid(.rebase)
                 }
                 // The recognizer corrected an earlier continuation. Replace
                 // its already visible version instead of adding it twice.

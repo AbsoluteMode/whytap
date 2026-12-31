@@ -761,3 +761,27 @@ extension DropEditRequestTests {
         XCTAssertEqual(client.models.count, examples.count)
     }
 }
+
+extension DropEditRequestTests {
+    func testChangedPrefixDoesNotClaimThereAreNoNewWordsOrPermitAnAppend() async throws {
+        let preview = "Before lunch we made a list."
+        let final = "Before lunch, we made a list. Move the meeting to Friday."
+        for mode in [TranscriptionMode.fast, .smart] {
+            let request = DropEditRequest(previous: "Meeting on Monday. " + preview, speech: final, mode: mode,
+                                          outputLanguage: nil, formatting: .plain, live: true, recordingEnded: true,
+                                          precedingCommand: preview, original: "Meeting on Monday.")
+            let system = try request.messages(targetApp: nil, language: nil)[0].content
+            XCTAssertFalse(system.contains("Нового продолжения нет"))
+            XCTAssertTrue(system.contains("Не используй append и both"))
+            XCTAssertFalse(system.contains("через append, даже если"))
+            for bad in [#"["append",[],"Move the meeting to Friday."]"#, #"["both",[["Monday","Friday"]],"Extra."]"#] {
+                do {
+                    _ = try await request.decode(bad, fillerTerms: [])
+                    XCTFail("A changed prefix cannot license an append")
+                } catch DropEditRequest.Failure.invalid(.appendSource) {}
+            }
+            let patch = try await request.decode(#"["edit",[["Monday","Friday"]],""]"#, fillerTerms: [])
+            XCTAssertEqual(patch.text, "Meeting on Friday. " + preview)
+        }
+    }
+}

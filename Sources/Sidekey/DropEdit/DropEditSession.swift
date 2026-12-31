@@ -22,6 +22,7 @@ final class DropEditSession {
         fileprivate var liveRange: DropEditTarget?
         fileprivate(set) var closed = false
         fileprivate(set) var lastLiveAction: DropEditRequest.Action?
+        fileprivate var lastAppendWords: Int?
         // Earlier takes are hints only. Only the current take advances liveSpeech.
         // WHY: docs/decisions/2026-12-30-edit-clarifications.md
         fileprivate(set) var priorAttempts: [String] = []
@@ -78,21 +79,18 @@ final class DropEditSession {
             guard !mayHavePosted, !isNewDraft,
                   !take.rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             if let blockedEdit, let verifiedResult {
-                recordOnce(take, result: verifiedResult, recorder: recorder)
-                if let words = blockedEdit.remaining, remainingHistoryID == nil {
-                    remainingHistoryID = recorder?.recordID(rawTranscript: words, formattedText: words,
+                let savedDraft = recordOnce(take, result: verifiedResult, recorder: recorder)
+                var remaining = blockedEdit.remaining
+                if remaining == nil, continuationOnly, lastLiveAction == .append {
+                    remaining = DropEditSpeechProgress.historyRemainder(applied: liveSpeech, current: take.rawText)
+                }
+                if savedDraft, let remaining, remainingHistoryID == nil {
+                    remainingHistoryID = recorder?.recordID(rawTranscript: remaining, formattedText: remaining,
                                                             targetApp: take.targetApp)
                 }
-                let linkedID = blockedEdit.remaining == nil ? historyID : remainingHistoryID
-                let saved = blockedEdit.remaining == nil
-                    ? "Review the last verified draft in History → Drop."
-                    : "Find the remaining words in History → Drop."
-                return LocalNotificationEvent(
-                    id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
-                    title: "Couldn’t finish the edit",
-                    body: linkedID != nil ? saved : "Check your draft before continuing.",
-                    link: nil, timestamp: Date(), dropHistoryID: linkedID
-                )
+                let linkedID = remaining == nil ? historyID : remainingHistoryID
+                return DropEditRecovery.partialNotice(historyID: linkedID, added: lastAppendWords,
+                                                      remaining: remaining.map(Self.wordCount))
             }
             // An acknowledgement alone stays silent. A later blocked edit
             // still has its own undelivered speech.
@@ -108,6 +106,12 @@ final class DropEditSession {
                 body: historyID != nil ? "Find your dictation in History → Drop." : "The draft was left unchanged.",
                 link: nil, timestamp: Date(), dropHistoryID: historyID
             )
+        }
+
+        fileprivate static func wordCount(_ text: String) -> Int {
+            text.split(whereSeparator: \.isWhitespace).count { token in
+                token.contains { $0.isLetter || $0.isNumber }
+            }
         }
 
         fileprivate func saveIfAbandoned() {
@@ -474,6 +478,11 @@ final class DropEditSession {
         if let result {
             if context.liveOriginal == nil { context.liveOriginal = before }
             context.lastLiveAction = result.action
+            context.lastAppendWords = nil
+            if append, updated.text.utf16.starts(with: before.text.utf16) {
+                let added = (updated.text as NSString).substring(from: before.text.utf16.count)
+                context.lastAppendWords = Context.wordCount(added)
+            }
             let next = before.nextOffer(after: result, updated: updated)
             if next.range.location != before.range.location {
                 context.priorAttempts = []
@@ -490,6 +499,7 @@ final class DropEditSession {
             context.reviewOriginal = nil
             context.liveRange = nil
             context.lastLiveAction = nil
+            context.lastAppendWords = nil
         }
         guard revision == token, active === context else { return false }
         if result != nil, enabled() { track(context, replacing: before.text) }

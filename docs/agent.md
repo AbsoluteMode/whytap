@@ -6,6 +6,12 @@ provider or custom server you select. Your provider may charge for requests.
 Press **Escape** to stop a request. Check the result before repeating an
 interrupted action.
 
+When a missing fact could change the answer, the Agent is instructed to check
+it first using an enabled source. For example, it can check a connected
+calendar before recommending a meeting time. If a detail remains uncertain,
+it should say what it assumed or ask for the essential detail. General
+questions that need no extra context get a direct answer.
+
 ## Attachments
 
 Paste an image, drop files on the Agent field or choose **Attach File…**

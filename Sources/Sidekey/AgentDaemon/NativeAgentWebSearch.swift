@@ -83,17 +83,17 @@ enum NativeAgentWebSearch: Equatable {
     var promptLine: String {
         switch self {
         case .builtIn:
-            return "Web search: use the built-in web_search tool for current external facts; the provider runs it. "
+            return "Web search: use the built-in web_search tool for missing current public facts. "
                 + "Put the URLs that support the answer into finish_answer.sources."
         case .tavily:
-            return "Web search: call the web_search function (Tavily) for current external facts, then put the URLs "
+            return "Web search: call the web_search function (Tavily) for missing current public facts, then put the URLs "
                 + "that support the answer into finish_answer.sources."
         case .none:
-            return "Web search is off for this model. If the request needs current facts, answer in one line "
-                + "that web search is off for this model. Never present recent facts as checked."
+            return "Web search is off for this model. If a missing public fact requires web search, answer in one line "
+                + "that web search is off for this model. Never present guesses as checked."
         case .refused:
-            return "Web search is unavailable for this request. If the request needs current facts, answer in one line "
-                + "that web search is unavailable for this model right now. Never present recent facts as checked."
+            return "Web search is unavailable for this request. If a missing public fact requires web search, answer in one line "
+                + "that web search is unavailable for this model right now. Never present guesses as checked."
         }
     }
 

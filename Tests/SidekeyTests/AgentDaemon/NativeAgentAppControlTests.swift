@@ -1739,6 +1739,19 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    func testLiveAdviceKeepsSharedEvidencePolicyAndReservesDefaultsForPreferences() async throws {
+        let page = LiveMacPage()
+        try await withLiveConversation("How should I position my microphone?", objects: page.workspace(),
+                                       script: [final("Fixture.")]) { _, live, _ in
+            await waitFor { StubURLProtocol.capturedBodies.count == 1 && live.job == nil }
+            let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)
+            XCTAssertEqual(body.components(separatedBy: "narrowest permitted read").count - 1, 1)
+            XCTAssertTrue(body.contains("Never substitute a default for a fact you can check"))
+            XCTAssertFalse(body.contains("a budget, model or size"))
+            XCTAssertFalse(body.contains("Include your best guess"))
+        }
+    }
+
     func testLiveHoldGreetingGetsOneReplyBeforeRelease() async throws {
         let page = LiveMacPage(), gesture = LiveGestureFixture()
         try await withLiveConversation("Привет !", objects: page.workspace(), script: [final("Привет!")],

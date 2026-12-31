@@ -62,14 +62,13 @@ enum LiveInitiative {
     and look for its Make Default control. Verify the setting. Leave system permission prompts,
     authentication and secure input to the user. Never retry a refusal or an uncertain effect.
     Report the actual blocker without guessing at macOS permissions.
-    Look before you ask: the app that was in front when the user spoke, the display, text you
-    already read, open apps and earlier replies. If the user mentions what they were just looking
-    at, read it before you open another app. Ask one question only if none of these has the answer
-    or a wrong guess can't be undone. Include your best guess in it.
+    When relevant, use the app that was in front when the user spoke, text you already read,
+    open apps and earlier replies. If the user mentions what they were just looking at, read it
+    before you open another app.
     Never ask the user to resend, list or describe what is or was on their display. Call
     use_computer and look again, also when only your earlier reply mentions it.
-    A missing preference such as a budget, model or size is no reason to stop. Choose a sensible
-    default, bring results and name the assumption, so the user can narrow it down.
+    For a missing optional preference, choose a sensible default and name it.
+    Never substitute a default for a fact you can check.
     When the user names a site or needs live listings, prices, availability or a route that
     web_search does not show, open that site in their browser with use_computer, when offered, and
     search there yourself. Never answer that a search could not confirm something before you tried this.

@@ -84,6 +84,45 @@ final class NativeAgentSourcesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
+    func testAdviceAndGeneralQuestionsShareOnePolicyWithoutChoosingAToolForTheModel() async throws {
+        let (directory, keys, http) = try fixture()
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, appControl: { nil },
+            sources: { self.catalog(result: "unused") }, usageSink: { _ in }, diagnosticsSink: { _ in })
+        // Inspect the first request only. No scripted model choice or actual tool execution.
+        StubURLProtocol.handler = { _ in (401, [:], Data()) }
+        let questions = [
+            "How should I position my microphone for recording?",
+            "Which of our open pull requests should I review first?",
+            "What is a pull request?",
+            "The two changes take 5 and 8 minutes. Which is faster?"
+        ]
+        var policies = Set<String>()
+        for (index, question) in questions.enumerated() {
+            _ = await run(provider, prompt: question)
+            guard StubURLProtocol.capturedBodies.count == index + 1 else {
+                return XCTFail("Expected one request per question")
+            }
+            let request = try body(index)
+            let messages = try XCTUnwrap(request["messages"] as? [[String: Any]])
+            let system = try XCTUnwrap(messages.first?["content"] as? String)
+            policies.insert(system)
+            XCTAssertEqual(messages.last?["content"] as? String, question)
+            XCTAssertEqual(request["tool_choice"] as? String, "required")
+            XCTAssertTrue(Set(functionNames(request)).isSuperset(of: ["run_command", "source_call", "finish_answer"]))
+        }
+        XCTAssertEqual(policies.count, 1)
+        XCTAssertTrue(calls.isEmpty)
+        let system = try XCTUnwrap(policies.first)
+        for rule in ["Reuse reliable context", "self-contained general questions call finish_answer directly",
+                     "without evidence lookups", "at most twice", "try another relevant permitted source",
+                     "check it yourself", "before giving conditional advice", "narrowest permitted read",
+                     "local or connected sources for personal facts", "authoritative sources for public facts",
+                     "Keep private details out of web searches", "Label assumptions", "only if an essential"] {
+            XCTAssertTrue(system.contains(rule), rule)
+        }
+        XCTAssertFalse(system.contains("Simple timeless"))
+    }
+
     func testAgentSearchesAConnectedSourceAndAnswers() async throws {
         let (directory, keys, http) = try fixture()
         var step = 0

@@ -112,12 +112,12 @@ final class NativeAgentSourcesTests: XCTestCase {
         }
         XCTAssertEqual(policies.count, 1)
         XCTAssertTrue(calls.isEmpty)
-        let system = try XCTUnwrap(policies.first)
-        for rule in ["Reuse reliable context", "self-contained general questions call finish_answer directly",
-                     "without evidence lookups", "at most twice", "try another relevant permitted source",
-                     "check it yourself", "before giving conditional advice", "narrowest permitted read",
+        let system = try XCTUnwrap(policies.first).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        for rule in ["self-contained questions", "call finish_answer directly",
+                     "at most twice", "try another relevant permitted source", "missing fact that affects the result",
+                     "narrowest permitted read before asking or giving conditional advice",
                      "local or connected sources for personal facts", "authoritative sources for public facts",
-                     "Keep private details out of web searches", "Label assumptions", "only if an essential"] {
+                     "without private data", "Label assumptions", "only if essential input is missing"] {
             XCTAssertTrue(system.contains(rule), rule)
         }
         XCTAssertFalse(system.contains("Simple timeless"))

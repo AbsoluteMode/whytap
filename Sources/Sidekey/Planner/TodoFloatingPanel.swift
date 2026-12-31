@@ -21,6 +21,20 @@ enum TodoPanelGeometry {
         return pointer.flatMap { p in screens.first { $0.contains(p) } } ?? best
     }
 
+    /// Keep a manually chosen position exactly when clear. Try scrolling
+    /// a shorter list or narrowing it only if the full window cannot fit.
+    static func clearFrame(_ frame: CGRect, minimum: CGSize, in screen: CGRect, avoiding obstacles: [CGRect]) -> CGRect? {
+        if screen.contains(frame), !obstacles.contains(where: frame.intersects) { return frame }
+        // Tight placements must remain clear when AppKit snaps to points.
+        let blocked = obstacles.filter { screen.intersects($0) }.map(\.integral)
+        for size in [frame.size, CGSize(width: frame.width, height: minimum.height),
+                     CGSize(width: minimum.width, height: frame.height), minimum] {
+            let base = CGRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height)
+            if let free = EdgePopupLayout.freeFrame(near: base, in: screen, avoiding: blocked) { return free }
+        }
+        return nil
+    }
+
     static func fitted(_ frame: CGRect, screens: [CGRect], pointer: CGPoint? = nil) -> CGRect {
         guard let screen = display(for: frame, screens: screens, pointer: pointer) else { return frame }
         let w = min(screen.width, max(frame.width, minimum.width))
@@ -213,11 +227,11 @@ final class TodoFloatingPanel: NSPanel {
     // remains visible in another app. Even a SwiftUI button's host can
     // request key status. Only a text edit opens a keyboard session.
     private var acceptsKeyboard = false
-    override var canBecomeKey: Bool { acceptsKeyboard }
+    override var canBecomeKey: Bool { acceptsKeyboard && alphaValue > 0 }
     override func performClose(_ sender: Any?) { dock() }
 
     func beginTextEntry() {
-        guard !(contentView is TodoCompactBar) else { return }
+        guard alphaValue > 0, !(contentView is TodoCompactBar) else { return }
         acceptsKeyboard = true
         if isVisible && !isKeyWindow { makeKey() }
     }
@@ -349,7 +363,7 @@ private final class TodoPanelHost<Content: View>: NSHostingView<Content> {
 final class TodoFloatingController: NSObject, NSWindowDelegate {
     static let shared = TodoFloatingController(model: .shared, defaults: .standard,
                                                screenshotProtected: { PrivacyPreferences.shared.screenshotProtectionEnabled },
-                                               taskNotifications: .shared)
+                                               taskNotifications: .shared, popups: .shared)
     static let frameKey = "todo.detachedFrame"
     private(set) var panel: TodoFloatingPanel?
     private let model: TodoHoverModel
@@ -362,18 +376,25 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     private var heightLimit: CGFloat = TodoHoverView.contentHeight
     private var nativeResizeStart: CGFloat?
     private var fitting = false
+    private let popups: EdgePopupCoordinator?
+    // Edge can temporarily displace or shorten either host. Never persist
+    // that adjustment as a drag, resize or the point for the next launch.
+    private var preferredFrame: CGRect?
+    private var reflowing = false
     private var expanded: (host: NSView, frame: CGRect, minimum: CGSize, maximum: CGSize)?
     private var compactUpdates: AnyCancellable?
     private let taskNotifications: TaskStatusNotifications?
 
     init(model: TodoHoverModel, defaults: UserDefaults, screenshotProtected: @escaping () -> Bool,
          taskNotifications: TaskStatusNotifications? = nil,
+         popups: EdgePopupCoordinator? = nil,
          screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) },
          present: @escaping @MainActor (NSWindow) -> Void = { $0.orderFrontRegardless() }) {
         self.model = model
         self.defaults = defaults
         self.screenshotProtected = screenshotProtected
         self.taskNotifications = taskNotifications
+        self.popups = popups
         self.screens = screens
         self.present = present
         super.init()
@@ -394,7 +415,14 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         }
         let size = saved?.size ?? frame.size
         let initial = CGRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height)
-        let target = moving ? initial : (saved ?? initial)
+        var target = moving ? initial : (saved ?? initial)
+        // A keyboard lift has no drag to take the new panel out of the
+        // drawer's footprint. Keep the grab point unchanged for a drag.
+        if popups != nil, !moving, saved == nil,
+           let screen = TodoPanelGeometry.display(for: initial, screens: screens()) {
+            let fitted = TodoPanelGeometry.fitted(initial, screens: [screen])
+            target = EdgePopupLayout.freeFrame(near: fitted, in: screen, avoiding: [frame]) ?? fitted
+        }
         let window = TodoFloatingPanel(frame: TodoPanelGeometry.fitted(target, screens: screens()), screens: screens)
         panel = window
         measurement = .init()
@@ -433,6 +461,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         // Fit before presenting. A saved height may be much taller than the
         // current list, especially after closing a panel near the screen edge.
         host.layoutSubtreeIfNeeded()
+        popups?.reflowTasks = { [weak self] blocked in self?.reflow(avoiding: blocked) }
         fitContent(top: target.maxY)
         host.addTrackingArea(NSTrackingArea(rect: .zero,
             options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: window.resizeHint))
@@ -453,13 +482,14 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         if !keyboard { panel.endTextEntry() }
         panel.cancelResize()
         remember()
-        expanded = (host, panel.frame, panel.minSize, panel.maxSize)
+        expanded = (host, preferredFrame ?? panel.frame, panel.minSize, panel.maxSize)
         model.resetCompletion()
         let bar = TodoCompactBar(snapshot: model.compactSnapshot) { [weak self] group in
             self?.expand(first: group)
         }
         bar.move = { [weak self, weak bar] corner, pointer, finished in
             guard let self, let bar, self.panel?.contentView === bar else { return }
+            self.moving = !finished
             self.fitCompact(bar, corner: corner, pointer: pointer)
             if finished, let frame = self.expanded?.frame {
                 self.saveFrame(TodoPanelGeometry.fitted(frame, screens: self.screens(), pointer: pointer))
@@ -504,7 +534,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         // where the strip fits but the full panel will need to shift inward.
         self.expanded?.frame.origin = CGPoint(x: target.minX, y: target.maxY - expanded.frame.height)
         panel.minSize = .zero
-        panel.setFrame(target, display: true)
+        apply(target, to: panel)
         panel.updateCorners()
     }
 
@@ -525,17 +555,20 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         saved.host.frame = CGRect(origin: .zero, size: frame.size)
         saved.host.layoutSubtreeIfNeeded()
         expanded = nil
+        preferredFrame = nil
         fitContent(pointer: anchor, top: frame.maxY)
         panel.updateCorners()
     }
 
     func move(to frame: CGRect) {
+        preferredFrame = nil
         moving = true
         guard let panel else { return }
         // A first measurement can arrive while the user is still pulling
         // the title out of Hover. Keep the grab point and fitted height.
         panel.setFrame(CGRect(x: frame.minX, y: frame.maxY - panel.frame.height,
                               width: panel.frame.width, height: panel.frame.height), display: true)
+        popups?.refreshTasks()
     }
 
     func settle(pointer: CGPoint? = nil) {
@@ -549,7 +582,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         guard expanded == nil, let panel, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
         fitting = true
         defer { fitting = false }
-        var target = panel.frame
+        var target = preferredFrame ?? panel.frame
         if measurement.rows > 0 {
             let maximum = ceil(measurement.controls + measurement.rows)
             // Leave room for a two-line title or a History row with its date.
@@ -563,10 +596,49 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
             if maximum != panel.maxSize.height { panel.maxSize.height = maximum }
         }
         if !moving { target = TodoPanelGeometry.fitted(target, screens: screens(), pointer: pointer) }
-        if target != panel.frame { panel.setFrame(target, display: true) }
+        apply(target, to: panel)
+    }
+
+    private func apply(_ target: CGRect, to panel: TodoFloatingPanel) {
+        if let popups, !moving {
+            preferredFrame = target
+            popups.refreshTasks()
+        } else {
+            if target != panel.frame { panel.setFrame(target, display: true) }
+            popups?.refreshTasks()
+        }
+    }
+
+    private func reflow(avoiding blocked: [CGRect]) -> CGRect? {
+        guard let panel else { return nil }
+        let desired = preferredFrame ?? panel.frame
+        guard !moving, !reflowing, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil,
+              let screen = TodoPanelGeometry.display(for: desired, screens: screens()) else {
+            return panel.alphaValue > 0 ? panel.frame : nil
+        }
+        reflowing = true
+        defer { reflowing = false }
+        let minimum = expanded == nil ? panel.minSize : desired.size
+        guard let frame = TodoPanelGeometry.clearFrame(desired, minimum: minimum, in: screen, avoiding: blocked) else {
+            // Preserve the model and its draft when even one row cannot fit.
+            if panel.alphaValue > 0 {
+                panel.endTextEntry()
+                if panel.isKeyWindow { panel.resignKey() }
+                panel.ignoresMouseEvents = true
+                panel.alphaValue = 0
+            }
+            return nil
+        }
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        if panel.alphaValue == 0 {
+            panel.ignoresMouseEvents = false
+            panel.alphaValue = 1
+        }
+        return panel.frame
     }
 
     private func finishResize(from startHeight: CGFloat) {
+        preferredFrame = nil
         if let panel, panel.frame.height != startHeight { heightLimit = panel.frame.height }
         settle()
     }
@@ -579,6 +651,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     func windowDidMove(_ notification: Notification) { remember() }
     func windowDidResize(_ notification: Notification) {
         panel?.updateCorners()
+        if panel?.resize != nil || nativeResizeStart != nil { popups?.refreshTasks() }
         remember()
     }
     func windowWillStartLiveResize(_ notification: Notification) { nativeResizeStart = panel?.frame.height }
@@ -589,8 +662,9 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     }
 
     private func remember() {
-        guard expanded == nil, let panel, !moving, !fitting, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
-        saveFrame(panel.frame)
+        guard expanded == nil, let panel, !moving, !fitting, !reflowing,
+              panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
+        saveFrame(preferredFrame ?? panel.frame)
     }
 
     private func saveFrame(_ frame: CGRect) {
@@ -616,6 +690,9 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         expanded = nil
         panel.contentView = nil
         self.panel = nil
+        preferredFrame = nil
+        popups?.reflowTasks = nil
+        popups?.refreshTasks()
         model.returnToIsland()
     }
 }

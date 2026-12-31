@@ -276,8 +276,8 @@ final class IslandHoverHitBridge: ObservableObject {
     private var liftPoint: CGPoint?
     @Published private(set) var pressedID: IslandHoverHitTargetID?
     // Isolate mouse movement from the rest of the observed island.
-    let updateHover = CurrentValueSubject<IslandHoverHitTargetID.UpdateAction?, Never>(nil)
-    func setUpdateHover(_ action: IslandHoverHitTargetID.UpdateAction?) {
+    let updateHover = CurrentValueSubject<IslandUpdateHover?, Never>(nil)
+    func setUpdateHover(_ action: IslandUpdateHover?) {
         if updateHover.value != action { updateHover.send(action) }
     }
     /// The answer whose × the pointer is on, or on its way to. The × stands

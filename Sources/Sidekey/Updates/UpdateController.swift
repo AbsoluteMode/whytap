@@ -593,7 +593,7 @@ final class UpdateController: NSObject, ObservableObject {
             return "Ready. Close Calendar, then choose Restart."
         }
         if appState.todoActive {
-            return "Ready. Finish or clear your task draft and close Tasks, then choose Restart."
+            return "Ready. Finish or clear your task draft and close To Do, then choose Restart."
         }
         if appState.agentLiveActive || appState.agentPhase != .idle {
             return "Ready. Finish the agent activity, then choose Restart."

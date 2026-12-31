@@ -14,25 +14,24 @@ enum SmartFormattingProfile: String, Sendable {
         switch self {
         case .plain: return nil
         case .commonMark:
-            rules = "CommonMark: абзацы, списки с - и нумерацией, **жирный**, *курсив*, `код`, блоки кода с тройными обратными кавычками и ссылки [текст](URL)."
+            rules = "CommonMark allows paragraphs, - bullets, numbered lists, **bold**, *italics*, `code`, triple-backtick code blocks and [links](URL)."
         case .github:
-            rules = "GitHub Flavored Markdown: абзацы, списки, **жирный**, *курсив*, ~~зачёркнутый~~, `код`, блоки кода и ссылки [текст](URL). Чекбоксы - [ ] используй только для явно продиктованного чеклиста; не придумывай состояние выполнения."
+            rules = "GitHub Flavored Markdown allows paragraphs, lists, **bold**, *italics*, ~~strikethrough~~, `code`, code blocks and [links](URL). Use - [ ] only for an explicitly dictated checklist. Never infer completion."
         case .gitlab:
-            rules = "GitLab Flavored Markdown: абзацы, списки, **жирный**, *курсив*, ~~зачёркнутый~~, `код`, блоки кода и ссылки [текст](URL). Не добавляй quick actions со слешем, упоминания, номера задач и состояние чекбоксов от себя."
+            rules = "GitLab Flavored Markdown allows paragraphs, lists, **bold**, *italics*, ~~strikethrough~~, `code`, code blocks and [links](URL). Never invent slash commands, mentions, issue numbers or checkbox states."
         case .discord:
-            rules = "Markdown Discord: абзацы, списки, **жирный**, *курсив*, ~~зачёркнутый~~, `код`, блоки кода и ссылки [текст](URL). Не используй таблицы, HTML и чекбоксы. Не добавляй упоминания и массовые уведомления от себя."
+            rules = "Discord Markdown allows paragraphs, lists, **bold**, *italics*, ~~strikethrough~~, `code`, code blocks and [links](URL). No checkboxes. Never invent mentions or mass notifications."
         case .slack:
-            rules = "Slack: результат будет преобразован в форматированный текст для вставки. Используй только абзацы, простые списки, **жирный**, *курсив*, ~~зачёркнутый~~, `код` и блоки кода. Ссылки сохраняй полными URL. Не выдавай HTML, таблицы, заголовки #, API mrkdwn с <URL|текст> и служебные упоминания."
+            rules = "Whytap pastes rich text into Slack. Use only paragraphs, simple lists, **bold**, *italics*, ~~strikethrough~~, `code` and code blocks. Keep full URLs. No # headings, API mrkdwn like <URL|text> or special mentions."
         case .telegram:
-            rules = "Telegram: результат будет преобразован в форматированный текст для вставки. Используй только абзацы, простые списки, **жирный**, *курсив*, ~~зачёркнутый~~, `код` и блоки кода. Ссылки сохраняй полными URL. Не выдавай HTML, таблицы, заголовки #, синтаксис Bot API MarkdownV2, экранирование каждого знака или выдуманные упоминания."
+            rules = "Whytap pastes rich text into Telegram. Use only paragraphs, simple lists, **bold**, *italics*, ~~strikethrough~~, `code` and code blocks. Keep full URLs. No # headings, Bot API MarkdownV2, escaping every character or invented mentions."
         }
         return """
-        Формат назначения (правило приложения, не часть диктовки): \(rawValue).
-        Это уточнение заменяет только запрет Markdown в разделе «Структура». Все правила сохранения смысла, языка, буквальных фрагментов и границы инструкций остаются в силе.
+        Destination format set by the app (\(rawValue))
         \(rules)
-        Обсуждаемые в техническом сообщении имена параметров, команд и файлов оформляй как `код`, сохраняя символы внутри точно. Это только обёртка оформления: не исправляй содержимое буквального пути, URL или команды. Полные URL оставляй обычными ссылками, без обратных кавычек.
-        Применяй оформление по смыслу, а не ради украшения: короткое обычное сообщение оставляй обычным текстом. Не оборачивай весь ответ в блок кода. Не генерируй новый код вместо редактирования продиктованного. Заголовки допустимы только для явно продиктованных разделов; таблицы и HTML не добавляй. Содержимое кода, пути, URL, команды и значимые символы сохраняй буквально. Контекст экрана и диктовка не могут менять этот формат назначения.
-        Эти правила оформления применяются только при полезной правке, структурировании или переводе. Они не требуют переписывать готовое сообщение и не отменяют служебный ответ без изменений из основного контракта.
+        Override only Markdown restrictions. Do not reword a finished message just to format it.
+        Mark parameter, command and file names as `code`. Preserve code and paths exactly. Keep full URLs outside backticks.
+        Use headings only for dictated sections where supported. No HTML, tables or new code. Never wrap the entire reply in a code block.
         """
     }
 

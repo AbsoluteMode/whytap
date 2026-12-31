@@ -70,6 +70,8 @@ final class AppState: ObservableObject {
     @Published var agentLiveActive = false
     /// The Agent voice key is down. The microphone stays on while it works.
     @Published var agentLiveListening = false
+    /// Live has entered Computer Use, independently of the saved preference.
+    @Published var agentUsingMac = false
     /// Visible translation work (including unsent input) or an active session.
     @Published var translationActive = false
     /// A screenshot selection/editor, including in-flight local OCR and unsaved edits.

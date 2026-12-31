@@ -226,7 +226,7 @@ final class TodoTreeHoverTests: XCTestCase {
 
     func testOffscreenTreeFixtures() async throws {
         guard let output = ProcessInfo.processInfo.environment["WHYTap_TODO_RENDER_DIR"] else {
-            throw XCTSkip("Set WHYTap_TODO_RENDER_DIR for synthetic offscreen To-do tree fixtures")
+            throw XCTSkip("Set WHYTap_TODO_RENDER_DIR for synthetic offscreen To Do tree fixtures")
         }
         _ = NSApplication.shared
         let destination = URL(fileURLWithPath: output)
@@ -367,7 +367,7 @@ final class TodoHoverPreviewTests: XCTestCase {
     }
 
     private func renderPreview(_ task: PlannerTask, backdrop: Color, scheme: ColorScheme) async throws -> NSBitmapImageRep {
-        let host = NSHostingView(rootView: TodoHoverPreviewBubble(task: task, parentTitle: "Созвон со Светой 3 ноября", subtasks: 2)
+        let host = NSHostingView(rootView: TodoHoverPreviewBubble(task: task)
             .padding(10).background(backdrop).environment(\.colorScheme, scheme))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: host.fittingSize),

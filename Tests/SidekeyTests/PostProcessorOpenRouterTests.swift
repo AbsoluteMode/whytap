@@ -49,7 +49,7 @@ final class PostProcessorOpenRouterTests: XCTestCase {
         XCTAssertEqual(openRouter.lastEndpoint?.sendsOpenRouterHeaders, true)
         XCTAssertEqual(openRouter.lastModel, "openrouter/auto")
         XCTAssertEqual(openRouter.lastMessages.first?.role, "system")
-        XCTAssertEqual(openRouter.lastMessages.first?.content, PostProcessor.systemPrompt)
+        XCTAssertEqual(openRouter.lastMessages.first?.content, PostProcessor.translationPrompt)
         let userMessage = try XCTUnwrap(openRouter.lastMessages.last?.content)
         XCTAssertEqual(
             userMessage,
@@ -132,14 +132,17 @@ final class PostProcessorOpenRouterTests: XCTestCase {
             XCTAssertEqual(client.lastMessages.map(\.role), ["system", "user"])
             XCTAssertEqual(client.lastMessages.last?.content, ordinary.last?.content)
             let prompt = try XCTUnwrap(client.lastMessages.first?.content)
-            XCTAssertTrue(prompt.contains("Qwen4 («квен четыре»)"))
-            XCTAssertTrue(prompt.contains("Пример сохранения цитаты и самопоправки"))
+            XCTAssertTrue(prompt.contains("Distinguish Qwen3 from Qwen4"))
+            XCTAssertTrue(prompt.contains("model size and suffix"))
+            XCTAssertNil(prompt.range(of: #"\p{Cyrillic}"#, options: .regularExpression))
+            XCTAssertTrue(prompt.hasPrefix(PostProcessor.writingRules + "\n\n" + PostProcessor.terminology))
             XCTAssertTrue(prompt.contains(PostProcessor.passMarker))
             XCTAssertTrue(prompt.hasSuffix(try XCTUnwrap(SmartFormattingProfile.commonMark.instructions)))
         }
 
         _ = try await processor.process(speech, outputLanguage: "en", transcriptionMode: "smart")
-        XCTAssertEqual(client.lastMessages.first?.content, PostProcessor.systemPrompt)
+        XCTAssertEqual(client.lastMessages.first?.content, PostProcessor.translationPrompt)
+        XCTAssertFalse(try XCTUnwrap(client.lastMessages.first?.content).contains(PostProcessor.passMarker))
         _ = try await processor.process(speech, transcriptionMode: "fast")
         XCTAssertEqual(client.lastMessages.first?.content, PostProcessor.systemPrompt)
 
@@ -177,7 +180,7 @@ final class PostProcessorOpenRouterTests: XCTestCase {
         XCTAssertEqual(client.lastEndpoint?.baseURL.absoluteString, "http://localhost:8001/v1")
         XCTAssertEqual(client.lastMessages.map(\.role), ["system", "user"])
         XCTAssertEqual(client.lastMessages.first?.content, expected.first?.content)
-        XCTAssertFalse(try XCTUnwrap(client.lastMessages.first?.content).contains("Qwen4 («квен четыре»)"))
+        XCTAssertFalse(try XCTUnwrap(client.lastMessages.first?.content).contains("Distinguish Qwen3 from Qwen4"))
     }
 
     func testServerRouteProcessesDirectlyWithoutRequiredKey() async throws {

@@ -190,8 +190,8 @@ struct FeatureScreens: View {
             FeatureScreenView(feature: feature, context: context) {
                 TaskPractice()
                 IslandToolActions(rows: [
-                    .init(title: "Your tasks", subtitle: "Opens Tasks in the island.",
-                          button: "Open Tasks") { context.environment.openHoverPanel(.tasks) },
+                    .init(title: "Your tasks", subtitle: "Opens To Do in the island.",
+                          button: "Open To Do") { context.environment.openHoverPanel(.tasks) },
                 ])
                 SettingsDisclosure(title: "Connect task services") {
                     TodoConnectorsSection(model: context.environment.todoConnectors,

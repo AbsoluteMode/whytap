@@ -84,6 +84,27 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertFalse(response.actionCompleted)
     }
 
+    func testAnActionFinishingDuringDropKeepsTheTranscriptAndShowsOneCheck() async throws {
+        let (flow, response) = makeStore()
+        await drainMain()
+        await response.consume(AsyncStream { stream in
+            stream.yield(.actionCompleted)
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        flow.dropPhaseChanged(.recording)
+        flow.dropTranscriptUpdated("Morning")
+        flow.showActionCompletion(autoDismissDelay: .milliseconds(50))
+        XCTAssertEqual(flow.wing, .recording(transcript: "Morning"))
+        XCTAssertTrue(flow.showsActionCompletion)
+        XCTAssertFalse(flow.showsPassiveResult)
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertFalse(flow.showsActionCompletion)
+        flow.dropPhaseChanged(.idle)
+        flow.refreshFromResponseStore()
+        XCTAssertEqual(flow.wing, .hidden)
+    }
+
     func testCompletedActionWingRendersAtCompactWidth() throws {
         let width = IslandFrameLayout.agentWingInCapsuleWidth
         let height = IslandFrameLayout.defaultCompactHeight

@@ -3516,6 +3516,12 @@ and requests one 1.6-second check on Edge. If voice input is still open,
 the check waits for release. Cancelling or starting a new turn clears it.
 A retained reply keeps its close button and the check uses EdgeFeedback.
 A checklist shows its own completed steps. A receipt alone opens no card.
+For a single verified native app change, AgentActionDetail carries the
+saved value and HoverTool icon with the check. EdgeFeedback places the
+detail beside the check when space permits and includes the check inline
+when the wing is occupied. History retains the escaped change line.
+Only empty completions and exact acknowledgements qualify. Requests for
+details, mixed outcomes, additional actions and warnings keep their text.
 WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
 NativeAgentAnswerArtifacts also turns ordinary final HTTP(S) links and returned
 absolute/tilde paths into the same keyboard-action cards if the model omits
@@ -3798,7 +3804,7 @@ WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md
   An optional field's null
 that its schema does not accept means not given; the controller validates the
 rest. Each confirmed write becomes one app-owned line, built from the saved
-value, shown as the step label and above the answer ("Drop Smart cleanup →
+value, shown as the step label and above any visible answer ("Drop Smart cleanup →
 model"); todo_add's status saved on a reused task too, identical repeats stay
 quiet. Meetings need no harness prompt (the user is at this Mac) and stay
 untrusted content. No key values, clipboard or commands; the prompt paragraph

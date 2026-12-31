@@ -472,6 +472,7 @@ final class NativeAgentProvider: CLIProvider {
         var accepted = false
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
+        var actionDetail: AgentActionDetail?
         let receipt = AgentActionReceipt()
         memo.begin(conversation, directory: directory) { actionsAttempted }
         // Store the exchange or an app-owned receipt without raw tool results.
@@ -873,13 +874,30 @@ final class NativeAgentProvider: CLIProvider {
                     continuation.yield(.done(sources: []))
                     return
                 }
-                // A bare acknowledgement sometimes arrives as ordinary text.
-                // Only a verified operation can end silently. Keep all actual
-                // results (including sources and app change descriptions).
-                let acknowledgement = final.status == .answered && receipt.confirmed
+                // Only a verified write can replace an answer. Keep mixed outcomes,
+                // explicit questions, source cards and any useful explanation visible.
+                // WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
+                let compact = changes.isEmpty || (receipt.successfulActions == 1
+                    && actionDetail?.requestsAnswer(prompt) == false
+                    && work?.hasPreview != true && work?.preparedText == nil)
+                let acknowledgement = final.status == .answered && receipt.confirmed && compact
                     && calls.count <= 1 && final.actions.items.isEmpty && final.insert == nil
-                    && changes.isEmpty && model.searchSources.isEmpty
-                    && ["готово", "готово.", "готово!", "done", "done.", "done!", "✓", "✔", "✅"].contains(final.answer.lowercased())
+                    && model.searchSources.isEmpty
+                    && AgentActionDetail.isAcknowledgement(final.answer, detail: actionDetail)
+                // The user is still speaking. Answer the whole thought once
+                // instead of cutting in with a reply to its first half.
+                // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
+                if !changes.isEmpty || (final.status != .done && !acknowledgement),
+                   step + 1 < stepLimit, calls.count < 2, let live = options.liveTurn, try await live.hearOut() {
+                    heldAnswer = proposed
+                    if calls.isEmpty {
+                        // An Anthropic text-only answer has no tool ID.
+                        model.messages.append(["role": "user", "content": "Whytap protocol: " + LiveSilence.notShown])
+                    } else {
+                        append(calls.map { ($0, .init(text: LiveSilence.notShown)) })
+                    }
+                    continue
+                }
                 if final.status == .done || acknowledgement {
                     // Direct Anthropic can finish with plain end_turn text and no
                     // tool call. A structured done still requires one final call.
@@ -890,30 +908,25 @@ final class NativeAgentProvider: CLIProvider {
                     }
                     showFinalPlan(verified: true)
                     options.liveTurn?.reviewCards(cardReview)
-                    saveReply(prompt + viewNote, "✓")
+                    let showChanges = !compact && !changes.isEmpty
+                    let history = showChanges
+                        ? changes.map(NativeAgentAppControl.markdownLiteral).joined(separator: "\n\n")
+                        : (actionDetail?.history ?? "✓")
+                    saveReply(prompt + viewNote, history)
+                    let prefix = showChanges ? history + "\n\n" : ""
                     if work?.hasPreview == true {
-                        continuation.yield(.finalAnswer(text: "Shot"))
+                        continuation.yield(.finalAnswer(text: prefix + "Shot"))
                     } else if let draft = work?.preparedText {
-                        continuation.yield(.finalAnswer(text: draft))
+                        continuation.yield(.finalAnswer(text: prefix + draft))
                         continuation.yield(.blockComplete(.usefulActions(.init(items: [.copy(text: draft, description: nil)]))))
+                    } else if showChanges {
+                        continuation.yield(.finalAnswer(text: history))
                     } else {
+                        if let actionDetail { continuation.yield(.actionDetail(actionDetail)) }
                         continuation.yield(.actionCompleted)
                     }
                     continuation.yield(.done(sources: []))
                     return
-                }
-                // The user is still speaking. Answer the whole thought once
-                // instead of cutting in with a reply to its first half.
-                // WHY: .project-docs/decisions/2026-12-30-agent-hears-the-user-out.md
-                if step + 1 < stepLimit, calls.count < 2, let live = options.liveTurn, try await live.hearOut() {
-                    heldAnswer = proposed
-                    if calls.isEmpty {
-                        // An Anthropic text-only answer has no tool ID.
-                        model.messages.append(["role": "user", "content": "Whytap protocol: " + LiveSilence.notShown])
-                    } else {
-                        append(calls.map { ($0, .init(text: LiveSilence.notShown)) })
-                    }
-                    continue
                 }
                 showFinalPlan(verified: false)
                 // App-owned lines are literal text inside the Markdown answer.
@@ -1044,6 +1057,8 @@ final class NativeAgentProvider: CLIProvider {
                 else if screenCount > 2 && (call.name == "capture_screen" || newShot) { result = .init(text: "Screen capture limit reached for this request.") }
                 else { result = await tools.execute(call) }
                 if let change = result.change {
+                    // One compact detail must never stand for a sequence of different changes.
+                    actionDetail = changes.isEmpty ? result.actionDetail : nil
                     let line = NativeAgentAppControl.record(change, into: &changes)
                     continuation.yield(.toolExecuting(tool: call.name, label: line))
                 }

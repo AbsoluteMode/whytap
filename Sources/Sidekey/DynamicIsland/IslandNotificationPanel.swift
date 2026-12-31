@@ -106,6 +106,37 @@ struct NotifyPanelRoot: View {
     }
 }
 
+/// The wing owns the check when it is free. The saved value stays in the
+/// passive readout so the compact wing and any open controls keep their size.
+struct AgentActionDetailView: View {
+    let detail: AgentActionDetail
+
+    private nonisolated static let icon: CGFloat = 15
+    private nonisolated static let gap: CGFloat = 6
+    private nonisolated static let fontSize: CGFloat = 12
+
+    nonisolated static func width(for label: String) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: fontSize, weight: .medium)
+        let text = ceil((label as NSString).size(withAttributes: [.font: font]).width)
+        return icon + gap + min(170, text + 2)
+    }
+
+    var body: some View {
+        HStack(spacing: Self.gap) {
+            Image(systemName: detail.symbol)
+                .resizable().scaledToFit()
+                .frame(width: Self.icon, height: Self.icon)
+            Text(verbatim: detail.label)
+                .font(.system(size: Self.fontSize, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .frame(width: Self.width(for: detail.label), alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: detail.line))
+    }
+}
+
 /// Mode and keyboard changes never take clicks. The meeting control uses
 /// a separate, tightly sized nonactivating panel.
 struct EdgeFeedbackView: View {
@@ -117,6 +148,9 @@ struct EdgeFeedbackView: View {
         HStack(spacing: 8) {
             if feedback.actionCompleted {
                 ActionResultMark(.completed).frame(width: 24, height: 28)
+            }
+            if let detail = feedback.actionDetail {
+                AgentActionDetailView(detail: detail)
             }
             if feedback.smartOnly {
                 Label("Output language needs Smart mode", systemImage: "globe")

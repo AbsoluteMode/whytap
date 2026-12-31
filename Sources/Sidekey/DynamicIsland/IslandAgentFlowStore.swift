@@ -512,6 +512,7 @@ final class IslandAgentFlowStore: ObservableObject {
     @Published private var completionTask: Task<Void, Never>?
 
     var showsActionCompletion: Bool { completionTask != nil }
+    var actionDetail: AgentActionDetail? { showsActionCompletion ? responseStore.actionDetail : nil }
 
     private var canShowActionCompletion: Bool {
         phase == .idle && heldTranscript == nil && responseStore.actionCompleted

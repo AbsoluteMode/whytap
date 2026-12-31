@@ -6,8 +6,14 @@ summary: A request for an action alone can finish without opening the answer pan
 status: confirmed
 tags: [agent, island, actions]
 canonical_for: [agent-action-completion]
-verified_at: 2026-12-30
+verified_at: 2026-12-31
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-31 the user requested an icon for the completed action and a single check. A vocabulary change should show the saved word.
+    confirmed_at: 2026-12-31
+  - type: repository
+    reference: Sources/Sidekey/Agent/AgentActionDetail.swift
+    confirmed_at: 2026-12-31
   - type: user-confirmed
     reference: On 2026-12-30 the user asked for the check to appear consistently when the Agent simply completed the requested task.
     confirmed_at: 2026-12-30
@@ -68,8 +74,14 @@ is open until a later action succeeds. It is not a failure by itself.
 Voice and text share the same completion event. When a verified action
 has no other result, the native Agent also treats a bare English or Russian
 “Done” or check mark as an acknowledgement. Keep any extra text, source, card,
-draft, screenshot or change description. An answer without an action
-still displays the original text.
+draft or screenshot. An answer without an action still displays the original text.
+
+For one verified app change, the saved value and its tool icon can carry
+the entire result. Repeating that value above a second acknowledgement
+made a simple vocabulary edit open a full reply. Show the icon and value
+with the single completion check and keep the change in History. An exact
+echo can use this path too. A request for details, mixed outcomes, another
+action or an ambiguous result keeps the visible reply.
 
 After [action approval](2026-12-13-agent-accept.md), the native shell can
 check an empty file directly. A guard may skip a write and exit successfully.

@@ -2029,7 +2029,7 @@ final class AgentController: ObservableObject {
             if let chatStackStore, let rowId = activeRowId {
                 var blocks = responseStore.blocks
                 let hasText = blocks.contains { if case .textAnswer = $0 { return true }; return false }
-                let answer = responseStore.actionCompleted ? "✓"
+                let answer = responseStore.actionCompleted ? (responseStore.actionDetail?.history ?? "✓")
                     : (responseStore.streamingText.isEmpty ? responseStore.summary : responseStore.streamingText)
                 // Native finalAnswer is rendered in the text pill, separately
                 // from action blocks. Persist both parts of the visible answer.

@@ -20,6 +20,7 @@ struct NativeAgentToolResult {
     var actions: UsefulActionsBlock? = nil
     /// App-owned line for a confirmed Whytap change ("Drop Smart → model").
     var change: String? = nil
+    var actionDetail: AgentActionDetail? = nil
     /// Set from a write, UI handoff or process status, independently of output text.
     var actionSucceeded = false
     var createdFile: Bool?

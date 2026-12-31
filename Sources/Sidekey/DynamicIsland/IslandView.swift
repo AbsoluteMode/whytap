@@ -605,6 +605,7 @@ struct IslandView: View {
             markOnly: !isHoverExpanded && (agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil)),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? appState.meetingMeter.elapsed : nil,
+                                   actionDetail: agentFlow.actionDetail,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang,
                                    actionCompleted: agentFlow.showsActionCompletion && !checkInWing),
             approvalOnLeft: edge.opensRight && !isCasePinned && visibleWing == .answerControls

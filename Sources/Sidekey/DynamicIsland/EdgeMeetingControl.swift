@@ -26,7 +26,21 @@ struct EdgeReadoutPlacement {
     }
 
     func status(in area: CGRect, avoiding notification: CGRect?) -> CGRect? {
-        transient.size.map { reserved.place($0, in: area, avoiding: notification, kind: .status) }
+        guard let size = transient.size else { return nil }
+        // Align only this receipt with its own check. A notification, timer
+        // or other control always keeps its existing place.
+        if let mark = reserved.actionCheck, transient.actionDetail != nil, !transient.actionCompleted,
+           transient.mode == nil, transient.keyboard == nil, !transient.smartOnly {
+            let x = mark.midX <= area.midX ? mark.maxX + EdgeInputLayout.gap
+                : mark.minX - EdgeInputLayout.gap - size.width
+            let frame = CGRect(x: x, y: mark.midY - size.height / 2, width: size.width, height: size.height)
+            let occupied = reserved.obstacles(in: area) + [notification].compactMap { $0 }
+            if area.insetBy(dx: 10, dy: 3).contains(frame),
+               !occupied.contains(where: { $0.insetBy(dx: -8, dy: -8).intersects(frame) }) {
+                return frame
+            }
+        }
+        return reserved.place(size, in: area, avoiding: notification, kind: .status)
     }
 }
 

@@ -537,6 +537,9 @@ final class IslandPanel: NSPanel {
             }
             if presentation.showsRow {
                 cluster.occupied.append(presentation.update?.footprint(in: row) ?? row)
+                if presentation.markOnly, presentation.feedback.actionDetail != nil, !presentation.feedback.actionCompleted {
+                    cluster.actionCheck = row
+                }
             }
             if host?.acceptsExpandedHitTesting == true {
                 cluster.occupied.append(hoverPanelHitZone(layout: layout).drawerFrame)

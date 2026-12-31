@@ -138,6 +138,9 @@ final class NativeAgentAppControlTests: XCTestCase {
         var finalText: String? {
             events.compactMap { if case .finalAnswer(let text) = $0 { return text }; return nil }.last
         }
+        var actionDetail: AgentActionDetail? {
+            events.compactMap { if case .actionDetail(let detail) = $0 { return detail }; return nil }.last
+        }
         var labels: [String] {
             events.compactMap { if case .toolExecuting(_, let label) = $0 { return label }; return nil }
         }
@@ -535,7 +538,10 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("Готово.")
         ])
         XCTAssertEqual(e.routing.route(for: .dropSmartCleanup)?.model, "candidate-text")
-        XCTAssertEqual(result.finalText, "Drop Smart cleanup → candidate-text\n\nГотово.")
+        XCTAssertNil(result.finalText)
+        XCTAssertEqual(result.actionDetail?.line, "Drop Smart cleanup → candidate-text")
+        XCTAssertEqual(result.actionDetail?.tool, .settings)
+        XCTAssertTrue(result.events.contains(.actionCompleted))
         XCTAssertTrue(result.labels.contains("Reading Whytap settings"))
         XCTAssertTrue(result.labels.contains("Drop Smart cleanup → candidate-text"), "\(result.labels)")
         XCTAssertEqual(result.events.last, .done(sources: []))
@@ -558,7 +564,9 @@ final class NativeAgentAppControlTests: XCTestCase {
         e.planner.refreshFromDisk()
         XCTAssertEqual(e.planner.archive.tasks.map(\.node.title), ["Купить молоко"])
         XCTAssertNil(e.planner.archive.tasks.first?.node.status)
-        XCTAssertEqual(result.finalText, "To Do + Купить молоко\n\nДобавил.")
+        XCTAssertNil(result.finalText)
+        XCTAssertEqual(result.actionDetail, .init(tool: .tasks, line: "To Do + Купить молоко", label: "+ Купить молоко"))
+        XCTAssertTrue(result.events.contains(.actionCompleted))
     }
 
     // Regression (build queue ticket 368): todo_add reuses an active task with
@@ -883,7 +891,9 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("Готово.")
         ])
         XCTAssertEqual(e.layout.edgeTools, [.monitor, .inputLang, .notes, .meetingRecord, .hotkeys, .settings])
-        XCTAssertEqual(result.finalText, "Toolbox: Dash → place 1\n\nГотово.")
+        XCTAssertNil(result.finalText)
+        XCTAssertEqual(result.actionDetail?.tool, .monitor)
+        XCTAssertEqual(result.actionDetail?.line, "Toolbox: Dash → place 1")
     }
 
     /// Keys another action owns are refused, never taken over.
@@ -5264,6 +5274,149 @@ final class NativeAgentAppControlTests: XCTestCase {
 
     // MARK: Vocab
 
+    func testConfirmedActionDropsOnlyTheRedundantEcho() async throws {
+        let e = try env()
+        let result = try await turn(e, "User request:\nдобавь в vocab Quokka", [
+            app("whytap_vocab_add", ["terms": ["Quokka"]], id: "v"),
+            final("Добавил `Quokka` в Vocab.")
+        ])
+        XCTAssertEqual(e.vocabulary.terms, ["Quokka"])
+        XCTAssertNil(result.finalText)
+        XCTAssertTrue(result.events.contains(.actionCompleted))
+        XCTAssertTrue(result.labels.contains("Vocab + Quokka"))
+        XCTAssertEqual(result.actionDetail, .init(tool: .vocab, line: "Vocab + Quokka", label: "+ Quokka"))
+        XCTAssertEqual(result.bodies.count, 2)
+    }
+
+    func testSavedTermsKeepTheirSpellingAndCanAlsoBeQuestionWords() async throws {
+        for (operation, word, prompt) in [
+            ("vocab", "lumi", "добавь в vocab lumi"),
+            ("vocab", "Why", "Add Why to Vocab"),
+            ("filler", "что", "Добавь «что» в Filler")
+        ] {
+            let e = try env()
+            let answer = word == "lumi" ? "Добавил `lumi` в Vocab." : "Done."
+            let result = try await turn(e, prompt, [
+                app("whytap_\(operation)_add", ["terms": [word]], id: "v"), final(answer)
+            ])
+            XCTAssertNil(result.finalText)
+            XCTAssertEqual(result.actionDetail?.label, "+ " + word)
+            XCTAssertTrue(result.events.contains(.actionCompleted))
+            XCTAssertEqual(result.actionDetail?.requestsAnswer(prompt + " и скажи, что добавил"), true)
+        }
+        let detail = AgentActionDetail(tool: .tasks, line: "To Do + milk", label: "+ milk")
+        XCTAssertFalse(detail.requestsAnswer("Add milk to my to-do list"))
+        XCTAssertTrue(detail.requestsAnswer("Add milk to my to-do list and list all items"))
+    }
+
+    func testSingleDetailNeverStandsForTwoActionsOrReplacesAnArtifact() async throws {
+        let prior = AgentWorkspace.installed
+        defer { AgentWorkspace.installed = prior }
+        let add = app("whytap_vocab_add", ["terms": ["Quokka"]], id: "v")
+        let show = app("whytap_show", ["feature": "settings"], id: "show")
+        var shown = 0
+        for steps in [[add, show], [show, add]] {
+            AgentWorkspace.installed = AgentWorkspace(ports: .init(feature: { _, _, _ in
+                shown += 1
+                return .init(data: ["visible": .bool(true)], performed: true)
+            }))
+            let result = try await turn(env(), "Add Quokka to Vocab and open settings", steps + [final("Done.")])
+            XCTAssertEqual(result.finalText, "Vocab + Quokka\n\nDone.")
+            XCTAssertFalse(result.events.contains(.actionCompleted))
+        }
+        XCTAssertEqual(shown, 2)
+        AgentWorkspace.installed = AgentWorkspace(ports: .init(capture: { _ in try AgentFixture.screen() }))
+        let done = call("finish_answer", ["status": "done", "answer": "", "insert_text": "",
+                                          "actions": [], "sources": []], id: "ok")
+        let preview = try await turn(env(), "Add Quokka to Vocab and take a screenshot", [
+            add, app("whytap_shot_capture", ["read": "text"], id: "s"), done
+        ])
+        XCTAssertEqual(preview.finalText, "Vocab + Quokka\n\nShot")
+        XCTAssertFalse(preview.events.contains(.actionCompleted))
+        AgentWorkspace.installed = AgentWorkspace(ports: .init())
+        let draft = try await turn(env(), "Add Quokka to Vocab and prepare a draft", [
+            add, app("whytap_draft", ["text": "Draft"], id: "draft"), done
+        ])
+        XCTAssertEqual(draft.finalText, "Vocab + Quokka\n\nDraft")
+        XCTAssertTrue(draft.events.contains(.blockComplete(.usefulActions(.init(items: [.copy(text: "Draft", description: nil)])))))
+    }
+
+    func testActionWithARequestedAnswerExplanationOrCardIsNeverJustACheck() async throws {
+        let add = app("whytap_vocab_add", ["terms": ["Quokka"]], id: "v")
+        let card = call("finish_answer", ["status": "answered", "answer": "Done.", "insert_text": "Quokka",
+                                         "actions": [], "sources": []], id: "finish")
+        for (request, reply) in [
+            ("Добавь Quokka в Vocab и скажи, сколько слов", final("Готово.")),
+            ("Добавь Quokka в Vocab и скажи, сколько слов", final("В словаре одно слово.")),
+            ("Добавь Quokka в Vocab", final("Добавил Quokka в Vocab. Лимит ещё не исчерпан.")),
+            ("Add Quokka to Vocab and show the spelling", final("Added Quokka to Vocab.")),
+            ("Add Quokka to Vocab", card)
+        ] {
+            let result = try await turn(env(), request, [add, reply])
+            XCTAssertNotNil(result.finalText, request)
+            XCTAssertNil(result.actionDetail)
+            XCTAssertFalse(result.events.contains(.actionCompleted))
+        }
+    }
+
+    func testNoCheckForPartialOrFailedActionEvenAfterAConfirmedWrite() async throws {
+        let e = try env()
+        e.vocabulary.setTerms(["Existing"])
+        let mixed = try await turn(e, "Добавь два слова", [
+            app("whytap_vocab_add", ["terms": ["Quokka", "Existing"]], id: "first"),
+            final("Готово.")
+        ])
+        XCTAssertEqual(mixed.finalText, "Vocab + Quokka\n\nГотово.")
+        XCTAssertFalse(mixed.events.contains(.actionCompleted))
+        let partial = try await turn(e, "Добавь слова в Vocab и Filler", [
+            app("whytap_vocab_add", ["terms": ["Wombat"]], id: "next"),
+            app("whytap_filler_add", ["terms": ["  "]], id: "invalid"),
+            final("Готово.")
+        ])
+        XCTAssertFalse(partial.events.contains(.actionCompleted))
+        XCTAssertNil(partial.actionDetail)
+        XCTAssertNotNil(partial.finalText)
+    }
+
+    func testSavedWordAndCheckFollowReleaseWithNoAnswerCard() async throws {
+        for early in [false, true] {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let history = ChatStackStore(store: try SQLiteHistoryStore(path: dir.appendingPathComponent("history.sqlite").path))
+            let gesture = LiveGestureFixture()
+            let gate = DispatchSemaphore(value: early ? 0 : 1)
+            defer { gate.signal() }
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+            let done = call("finish_answer", ["status": "done", "answer": "", "insert_text": "",
+                                              "actions": [], "sources": []], id: "ok")
+            let steps = [app("whytap_vocab_add", ["terms": ["Quokka"]], id: "v"),
+                         early ? done : final("Added Quokka to Vocab.")]
+            try await withLiveConversation("Add Quokka to Vocab", objects: AgentWorkspace(ports: .init()), script: steps,
+                input: .hold, bypassMode: true, gesture: gesture, history: history, flow: flow, holdResponse: gate
+            ) { _, live, controller in
+                await waitFor { !StubURLProtocol.capturedBodies.isEmpty }
+                if early {
+                    gesture.up?()
+                    await waitFor { !live.held }
+                    gate.signal()
+                } else {
+                    await waitFor { live.job == nil && controller.responseStore.actionCompleted }
+                    XCTAssertNil(flow.actionDetail)
+                    XCTAssertFalse(flow.answerPanelVisible)
+                    gesture.up?()
+                }
+                await waitFor { !live.active }
+                XCTAssertEqual(flow.wing, .actionCompleted)
+                XCTAssertEqual(flow.actionDetail?.label, "+ Quokka")
+                XCTAssertFalse(flow.answerPanelVisible)
+                XCTAssertTrue(controller.responseStore.liveCards.isEmpty)
+                XCTAssertEqual(history.rows.map(\.responseMarkdown), ["✓ Vocab + Quokka"])
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+            }
+        }
+    }
+
     /// Build 1732: "добавь whytap в vocab" got instructions and a copy card.
     /// The Agent adds it itself; the island's Vocab editor and the next
     /// dictation's request see it.
@@ -5275,7 +5428,9 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_vocab_add", ["terms": ["whytap"]], id: "v"),
             final("Добавил whytap в Vocab.")
         ])
-        XCTAssertEqual(result.finalText, "Vocab + whytap\n\nДобавил whytap в Vocab.")
+        XCTAssertNil(result.finalText)
+        XCTAssertEqual(result.actionDetail?.line, "Vocab + whytap")
+        XCTAssertTrue(result.events.contains(.actionCompleted))
         XCTAssertTrue(result.labels.contains("Vocab + whytap"), "\(result.labels)")
         XCTAssertEqual(VocabularyCache(defaults: e.defaults).terms, ["whytap"])
         XCTAssertEqual(editor.terms, ["whytap"], "an open island editor reloads it")
@@ -5286,9 +5441,8 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     /// Direct Anthropic at low effort: the model still calls the whytap tool,
-    /// the change is saved and shown, and its short plain-text reply after
-    /// the tool is the answer, not a failed turn.
-    func testLowEffortOnAnthropicStillRunsTheWhytapToolAndKeepsAPlainReply() async throws {
+    /// a redundant plain-text reply uses the same saved detail as finish_answer.
+    func testLowEffortOnAnthropicStillRunsTheWhytapToolAndShowsTheSavedWord() async throws {
         let e = try env()
         try e.keys.save("anthropic-key", account: ProviderAccount.anthropicKeychainAccount)
         let result = try await turn(e, "добавь whytap в vocab", [
@@ -5296,7 +5450,9 @@ final class NativeAgentAppControlTests: XCTestCase {
                 "input": ["operation": "whytap_vocab_add", "arguments": json(["terms": ["whytap"]])]]]],
             ["stop_reason": "end_turn", "content": [["type": "text", "text": "Добавил whytap в Vocab."]]]
         ], options: AgentRunOptions(model: "claude-sonnet-5-5", allowActions: true, bypassMode: true, openCodeProvider: .anthropic))
-        XCTAssertEqual(result.finalText, "Vocab + whytap\n\nДобавил whytap в Vocab.")
+        XCTAssertNil(result.finalText)
+        XCTAssertEqual(result.actionDetail?.line, "Vocab + whytap")
+        XCTAssertTrue(result.events.contains(.actionCompleted))
         XCTAssertEqual(e.vocabulary.terms, ["whytap"])
         XCTAssertEqual(result.bodies.count, 2)
         for body in result.bodies {
@@ -5352,9 +5508,10 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_vocab_add", ["terms": ["__init__", "&amp;"]], id: "v"),
             final("Добавил.")
         ])
-        let text = try XCTUnwrap(result.finalText)
-        XCTAssertEqual(text, "Vocab + \\_\\_init\\_\\_, \\&amp;\n\nДобавил.")
-        let line = String(text.split(separator: "\n").first ?? "")
+        XCTAssertNil(result.finalText)
+        let text = try XCTUnwrap(result.actionDetail?.history)
+        XCTAssertEqual(text, "✓ Vocab + \\_\\_init\\_\\_, \\&amp;")
+        let line = String(text.dropFirst(2))
         XCTAssertEqual(String(MarkdownAttributedRun.parseInline(line).characters), "Vocab + __init__, &amp;")
         XCTAssertEqual(result.labels.last { $0.hasPrefix("Vocab") }, "Vocab + __init__, &amp;", "the step label is plain text")
     }
@@ -5404,7 +5561,9 @@ final class NativeAgentAppControlTests: XCTestCase {
             app("whytap_filler_add", ["terms": ["ну"]], id: "f"),
             final("Добавил «ну» в Filler.")
         ])
-        XCTAssertEqual(result.finalText, "Filler + ну\n\nДобавил «ну» в Filler.")
+        XCTAssertNil(result.finalText)
+        XCTAssertEqual(result.actionDetail, .init(tool: .filler, line: "Filler + ну", label: "+ ну"))
+        XCTAssertTrue(result.events.contains(.actionCompleted))
         XCTAssertTrue(result.labels.contains("Filler + ну"), "\(result.labels)")
         XCTAssertEqual(FillerTermsStore(defaults: e.defaults).terms(), ["ну"])
         XCTAssertEqual(editor.terms, ["ну"], "an open Filler editor reloads it")

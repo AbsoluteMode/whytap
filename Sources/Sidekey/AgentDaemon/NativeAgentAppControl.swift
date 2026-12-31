@@ -219,7 +219,10 @@ enum NativeAgentAppControl {
            data.removeValue(forKey: "names") != nil {
             return .init(text: encode(.success(.object(data))))
         }
-        return .init(text: encode(response), change: change, actionSucceeded: presented || change != nil)
+        let detail = change.flatMap {
+            AgentActionDetail.saved(tool.operation, line: $0, data: response.data, expected: arguments["expected"])
+        }
+        return .init(text: encode(response), change: change, actionDetail: detail, actionSucceeded: presented || change != nil)
     }
 
     static func encode(_ response: AppControlResponse) -> String {

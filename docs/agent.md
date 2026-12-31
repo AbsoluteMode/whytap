@@ -453,6 +453,11 @@ on Edge. It disappears after 1.6 seconds. History keeps the check beside your
 request. Ask to see the result as well and the Agent shows the answer.
 Questions, requests for permission and errors still appear beside Edge.
 
+For a simple change like “Add Quokka to Vocab”, Edge shows the Vocab
+icon, **+ Quokka** and one check once Whytap saves the word. History keeps
+the change. If the word already exists or only part of a request succeeds,
+the Agent can explain the result beside Edge.
+
 When you ask to add a Case key, the form itself is the result. Enter the
 name and value in Case and choose **Add Key**. For several keys, the project
 stays open. Click **+ Key in General** (or your project's name) for the next

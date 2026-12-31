@@ -37,6 +37,7 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var approvalFeedback: ApprovalFeedback?
     private var feedbackTask: Task<Void, Never>?
     private(set) var actionCompleted = false
+    private(set) var actionDetail: AgentActionDetail?
     private var declinedAction = false
     private var answeredPermission: PermissionPrompt?
     var displayedPermission: PermissionPrompt? { answeredPermission ?? pendingPermission }
@@ -103,6 +104,7 @@ final class AskResponseStore: ObservableObject {
         // disappear after a flicker of "thinking..." with no failure surfaced.
         var didFireError = false
         var pendingAction = false
+        var pendingDetail: AgentActionDetail?
         var startResponse = onFirstResponse
         var pendingTurnID: String?
         for await event in stream {
@@ -163,6 +165,8 @@ final class AskResponseStore: ObservableObject {
                 // Only surfaced at `done` as a fallback if no finalAnswer landed.
                 status = .thinking
                 narrationBuffer += text
+            case .actionDetail(let detail):
+                pendingDetail = detail
             case .actionCompleted:
                 clearPreview()
                 // Codex exec can send several candidate messages. Only the last is final.
@@ -229,6 +233,7 @@ final class AskResponseStore: ObservableObject {
                 if !didFireError {
                     actionCompleted = pendingAction && !declinedAction && pendingPermission == nil
                         && pendingFinalAnswer.isEmpty && streamingText.isEmpty && blocks.isEmpty && sources.isEmpty
+                    actionDetail = actionCompleted ? pendingDetail : nil
                     if actionCompleted {
                         clearApprovalFeedback()
                         narrationBuffer = ""
@@ -541,6 +546,7 @@ final class AskResponseStore: ObservableObject {
         // the published head.
         denyAllPending()
         actionCompleted = false
+        actionDetail = nil
         declinedAction = false
         status = .ready
         summary = ""

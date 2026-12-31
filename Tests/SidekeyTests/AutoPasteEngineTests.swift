@@ -10,6 +10,204 @@ final class AutoPasteEngineTests: XCTestCase {
     private static let cmd: CGKeyCode = 0x37  // kVK_Command
     private static let v: CGKeyCode = 0x09    // kVK_ANSI_V
 
+    // MARK: - First Drop to Edit
+
+    @MainActor
+    private final class Draft {
+        var focus: Bool? = true
+        var window = 1
+        var element = 1
+        var content = ""
+        var caret: Int? = 0
+        var hasRole = true
+        var hasCount = true
+        var probes = 0
+        var reads = 0
+        var checks = 0
+
+        func field(missingCount: Bool = false) -> DropEditTarget.Field {
+            .init(selection: { self.caret.map { NSRange(location: $0, length: 0) } },
+                  count: { !missingCount && self.hasCount ? self.content.utf16.count : nil },
+                  text: { range in
+                      self.reads += 1
+                      return (self.content as NSString).substring(with: range)
+                  }, select: { _ in XCTFail("Preflight must never select"); return false },
+                  bounds: { _ in nil }, focused: { self.focus == true }, readFocus: { self.focus })
+        }
+
+        var anchor: DropEditPreflight.Anchor {
+            let originalWindow = window
+            let originalElement = element
+            return .init(focused: {
+                self.checks += 1
+                return self.focus == true && self.window == originalWindow && self.element == originalElement
+            }, empty: { self.hasCount && self.content.isEmpty && (self.caret ?? 0) == 0 }, editor: {
+                self.probes += 1
+                return self.hasRole ? self.field() : nil
+            })
+        }
+
+        func capture(_ recipient: AutoPasteEngine.RememberedTarget,
+                     missingCount: Bool = false, missingFocus: Bool = false) -> DropEditPreflight {
+            let attempt = DropEditPreflight(recipient: recipient, text: "test 💬", continuation: nil, trace: .init())
+            if hasRole {
+                var initial = field(missingCount: missingCount)
+                if missingFocus { initial.readFocus = { nil } }
+                initial.anchor = anchor
+                attempt.capture(initial)
+            } else {
+                attempt.prepare(anchor)
+                attempt.capture(nil)
+            }
+            return attempt
+        }
+    }
+
+    func testEditRecoversAtSettleOnceAndChecksTheActualPaste() async throws {
+        for miss in ["none", "role", "selection", "count", "focus"] {
+            let env = makeRestoreEnv()
+            env.published = true
+            let engine = env.makeEngine()
+            let draft = Draft()
+            draft.hasRole = miss != "role"
+            if miss == "selection" { draft.caret = nil }
+            let attempt = draft.capture(Self.targetA, missingCount: miss == "count", missingFocus: miss == "focus")
+            XCTAssertEqual(attempt.target == nil, miss != "none", miss)
+            XCTAssertEqual(attempt.needsRecheck, miss != "none", miss)
+            env.onAsyncSleep = { draft.hasRole = true; draft.caret = 0 }
+            let result = await engine.pasteWithOutcome("test 💬", to: Self.targetA) { target in
+                XCTAssertTrue(env.postedEvents.isEmpty)
+                XCTAssertEqual(env.asyncSleepCalls, [40])
+                attempt.beforePaste(to: target)
+            }
+            env.onAsyncSleep = nil
+            XCTAssertTrue(result.pasted, miss)
+            XCTAssertEqual(env.postedEvents.map(\.keyCode), [Self.cmd, Self.v, Self.v, Self.cmd])
+            XCTAssertEqual(env.vDownAtMs, 52)
+            XCTAssertEqual(draft.reads, 0)
+            attempt.beforePaste(to: Self.targetA)
+            XCTAssertEqual(draft.probes, miss == "none" ? 0 : 1)
+            if miss == "none" { XCTAssertEqual(draft.checks, 0) }
+            let target = try XCTUnwrap(attempt.target)
+            XCTAssertFalse(target.matches())
+            draft.content = "lost 💬"
+            draft.caret = draft.content.utf16.count
+            XCTAssertEqual(target.check(), .content)
+            draft.content = try XCTUnwrap(env.pastedText)
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            session.offer(target) {
+                .init(route: DirectLLMRoute(endpoint: .openAI(apiKey: "test"), model: "test"))
+            }
+            for _ in 0..<100 where !session.offersEdit { try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertTrue(session.offersEdit, miss)
+            session.begin(recipient: Self.targetA, at: .now)
+            let claimed = await session.claim()
+            XCTAssertEqual(claimed?.target.text, draft.content)
+            draft.focus = false
+            XCTAssertFalse(target.matches())
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testEditNeverRebindsOrRetriesAnUnprovedEmptyField() {
+        let unbound = DropEditPreflight(recipient: Self.targetA, text: "test", continuation: nil, trace: .init())
+        unbound.capture(nil)
+        unbound.beforePaste(to: Self.targetA)
+        XCTAssertNil(unbound.target)
+        let unfocused = Draft()
+        unfocused.focus = false
+        let rejected = unfocused.capture(Self.targetA)
+        unfocused.focus = true
+        rejected.beforePaste(to: Self.targetA)
+        XCTAssertNil(rejected.target)
+        XCTAssertEqual(unfocused.checks, 0)
+        for change in ["otherApp", "otherField", "otherWindow", "lostFocus", "typed", "moved",
+                       "missing", "unknownCount", "stillMissingRole", "initialText", "initialUnknown"] {
+            let draft = Draft()
+            draft.hasRole = false
+            if change == "initialText" { draft.content = "x" }
+            if change == "initialUnknown" { draft.hasCount = false }
+            let attempt = draft.capture(Self.targetA)
+            draft.hasRole = true
+            switch change {
+            case "otherField": draft.element += 1
+            case "otherWindow": draft.window += 1
+            case "lostFocus": draft.focus = false
+            case "typed": draft.content = "x"
+            case "moved": draft.caret = 1
+            case "missing": draft.caret = nil
+            case "unknownCount": draft.hasCount = false
+            case "stillMissingRole": draft.hasRole = false
+            case "initialText": draft.content = ""
+            case "initialUnknown": draft.hasCount = true
+            default: break
+            }
+            attempt.beforePaste(to: change == "otherApp" ? Self.targetB : Self.targetA)
+            XCTAssertNil(attempt.target, change)
+            XCTAssertFalse(attempt.needsRecheck, change)
+            XCTAssertEqual(draft.reads, 0)
+        }
+    }
+
+    func testEditPreflightIsSkippedOnRefusalRestorationFlushOrCancellation() async {
+        for event in ["writeFailed", "reactivated", "flushed", "cancelled", "edit"] {
+            let env = makeRestoreEnv()
+            let engine = env.makeEngine()
+            if event == "writeFailed" { env.pasteboardWriteSucceeds = false }
+            if event == "reactivated" { env.frontmost = Self.targetB; env.frontmostAfterActivate = Self.targetA }
+            if event == "flushed" { env.onAsyncSleep = { [weak engine] in engine?.flushPendingRestore() } }
+            if event == "cancelled" { env.onAsyncSleep = { withUnsafeCurrentTask { $0?.cancel() } } }
+            let selection = AutoPasteEngine.EditSelection(prepare: { false }, isCurrent: { false })
+            let task = Task { @MainActor in
+                await engine.pasteWithOutcome("sample", to: Self.targetA, editSelection: event == "edit" ? selection : nil) { _ in
+                    XCTFail("Unexpected preflight: \(event)")
+                }
+            }
+            let outcome = await task.value
+            env.onAsyncSleep = nil
+            XCTAssertEqual(outcome.pasted, event == "reactivated", event)
+            if event == "cancelled" { XCTAssertTrue(env.postedEvents.isEmpty) }
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testEditPreflightCancellationStopsOnlyUntilVDown() async {
+        for eventsBeforeCancellation in 0...2 {
+            let env = makeRestoreEnv()
+            let engine = env.makeEngine()
+            env.onSleep = { [unowned env] _ in
+                if env.postedEvents.count == eventsBeforeCancellation {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            }
+            let outcome = await Task { @MainActor in
+                await engine.pasteWithOutcome("sample", to: Self.targetA) { _ in
+                    if eventsBeforeCancellation == 0 { withUnsafeCurrentTask { $0?.cancel() } }
+                }
+            }.value
+            XCTAssertEqual(outcome.pasted, eventsBeforeCancellation == 2)
+            XCTAssertNil(outcome.refusal)
+            let sequences = [[], [Self.cmd, Self.cmd], [Self.cmd, Self.v, Self.v, Self.cmd]]
+            XCTAssertEqual(env.postedEvents.map(\.keyCode), sequences[eventsBeforeCancellation])
+            await engine.waitForPendingRestore()
+            XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+        }
+    }
+
+    func testEditPreflightCannotBypassPostingChecks() async {
+        for focusChange in [true, false] {
+            let env = makeRestoreEnv()
+            let engine = env.makeEngine()
+            let result = await engine.pasteWithOutcome("sample", to: Self.targetA) { _ in
+                if focusChange { env.frontmost = Self.targetB } else { env.userCopies("new") }
+            }
+            XCTAssertFalse(result.pasted)
+            XCTAssertEqual(result.refusal, focusChange ? .targetNotInFront : .clipboardChanged)
+            XCTAssertTrue(env.postedEvents.isEmpty)
+        }
+    }
+
     // MARK: - Happy path
 
     func testPasteHappyPathReturnsTrueAndPostsCmdVSequence() async {

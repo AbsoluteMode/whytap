@@ -1586,6 +1586,44 @@ Case secrets manager:
   The broker's decrypted vault cache outlives the panel's idle lock. WHY:
   docs/decisions/2026-10-19-case-secrets-broker.md
 
+Lumi chat (Ask Whytap → Lumi in Agent settings):
+  LumiController owns a per-Mac switch, off by default and independent of
+  Agent shortcuts. Only sending a message starts a reply. Enabling Lumi
+  restores the conversation without subscribing to Calendar or Tasks.
+
+  LumiConversation owns up to 500 separate local messages. Only visible
+  messages in the key chat window become read. Drafts survive closing the
+  panel. A failed send restores the draft and quote unless the user has
+  edited either one. A new draft automatically follows the completed answer
+  unless the user explicitly selected a message. Only completed exchanges
+  on the same model route can enter later requests.
+
+  LumiResponder splits one model response at explicit standalone delimiters
+  outside code fences. LumiController publishes the resulting messages in
+  order as a batch, each linked to the question. Later requests treat them
+  as one turn. An explicit Reply can target a specific part. Only the first
+  unread reply outside chat requests a neutral Notify card. Its internal
+  UUID opens the first part. Reading Notify leaves chat state alone.
+  Opening the chat, locking, or turning off Lumi retracts outstanding
+  Lumi cards. Turning off Lumi also cancels active replies.
+
+  EdgeLumiPlacement is a transient command after Search with unread messages,
+  otherwise after saved commands. The open fan keeps its current layout.
+  LumiPanel is a nonactivating window reserved with EdgePopupCoordinator.
+  During a quiet chat, LumiOrb replaces the Edge light. Its center is clear.
+  The close hint is 8 pt above the left side of the chat. Escape is local
+  and pauses the existing Agent answer interceptor while the chat is open.
+  The shared shader packaging script copies Resources/Lumi.png even when
+  Metal compilation is unavailable.
+
+  LumiResponder makes a separate text-only NativeAgentModel request using
+  only the current native Agent route. It uses no AgentController session,
+  external actions, selection, microphone or implicit connector tools.
+  LumiSignals handles supported follow-ups to archived local calendar and
+  task messages on demand. The question retains the local source before the
+  read starts, including on cancellation. No source text goes to the model.
+  See docs/decisions/2026-12-30-lumi.md and docs/privacy.md.
+
 Edge tools and command surfaces:
   EdgeFanWindow exposes a moving window of up to five tool identities.
   EdgeFanLayout measures labels and shortcuts and keeps the add control

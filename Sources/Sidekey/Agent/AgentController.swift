@@ -558,10 +558,10 @@ final class AgentController: ObservableObject {
                                                recordingShortcut: flags.3, pinned: pin != nil,
                                                searchingEdge: search, editing: editing)
         }
-        escapeCloseLifecycleCancellable = Publishers.CombineLatest(
-            islandAgentFlow.$answerControlsActive, answerOwnsEscape
+        escapeCloseLifecycleCancellable = Publishers.CombineLatest3(
+            islandAgentFlow.$answerControlsActive, answerOwnsEscape, escapeInteractionState.$lumiChatOpen
         )
-            .map { answerVisible, ownsEscape in answerVisible && ownsEscape }
+            .map { answerVisible, ownsEscape, chatOpen in answerVisible && ownsEscape && !chatOpen }
             .removeDuplicates()
             .sink { [weak self] shouldOwnEscape in
                 guard let self else { return }

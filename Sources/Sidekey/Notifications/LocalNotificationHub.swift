@@ -20,6 +20,7 @@ final class LocalNotificationHub: ObservableObject {
     var isHistoryEmpty: Bool { history.isEmpty && caseEntries.isEmpty }
     var unreadCount: Int { history.filter { !$0.read }.count + caseEntries.filter { !$0.read }.count }
     var openMeeting: ((UUID) -> Void)?
+    var openLumi: ((UUID) -> Void)?
     var openDropHistory: ((Int64) -> Void)?
     var setInputLanguage: ((String) -> Void)?
     private var currentTaskBanner: TaskStatusNotifications.Banner?
@@ -118,7 +119,8 @@ final class LocalNotificationHub: ObservableObject {
             if banner.isCurrent() { banner.open() }
             return
         }
-        if let id = event.meetingID { openMeeting?(id) }
+        if let id = event.lumiMessageID { openLumi?(id) }
+        else if let id = event.meetingID { openMeeting?(id) }
         else if let id = event.dropHistoryID { openDropHistory?(id) }
         else if let code = event.inputLanguageCode { setInputLanguage?(code) }
         else if let link = event.link { openLink(link) }

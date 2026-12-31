@@ -11,6 +11,7 @@ struct NotifyHoverPanel: View {
     let showsBackButton: Bool
     @Environment(\.islandEdgeStyle) private var edge
     @State private var showsSources: Bool
+    @State private var lumiEnabled = LumiController.shared.enabled
     private struct Removal: Identifiable { let id: String }
     @State private var pendingRemoval: Removal?
     @FocusState private var focusedEvent: String?
@@ -124,6 +125,7 @@ struct NotifyHoverPanel: View {
         .task(id: hub.caseEntries.first?.id) { if !showsSources { hub.markCaseRead() } }
         .task(id: hub.history.first?.id) { if !showsSources { await hub.markRead() } }
         .onChange(of: showsSources) { _, value in if !value { Task { await hub.markRead() } } }
+        .onReceive(LumiController.shared.$enabled) { lumiEnabled = $0 }
         .confirmRemoval("Remove this notification source?",
                         message: "Its script will stop. Notification history and script files will be kept.",
                         action: "Remove source", item: $pendingRemoval) { supervisor.remove(id: $0.id) }
@@ -211,6 +213,8 @@ struct NotifyHoverPanel: View {
                 Button { hub.activate(event) } label: { historyRowLabel(event) }
                     .buttonStyle(ConfirmationButtonStyle(focused: focusedEvent == event.id, radius: 14))
                     .focused($focusedEvent, equals: event.id)
+            } else if event.lumiMessageID != nil && !lumiEnabled {
+                historyRowLabel(event).opacity(0.6)
             } else if event.canActivate || colorScheme == .dark {
                 Button { hub.activate(event) } label: { historyRowLabel(event) }
                     .buttonStyle(IslandActionButtonStyle(radius: 10, ink: IslandInk.color))
@@ -234,8 +238,12 @@ struct NotifyHoverPanel: View {
     }
     private func historyRowLabel(_ event: LocalNotificationEvent) -> some View {
         HStack(spacing: 8) {
-            NotificationSourceIcon(glyph: IslandNotificationPill.resolvedGlyph(for: event),
-                                   tint: IslandNotificationPill.resolvedTint(for: event), size: 22)
+            if event.lumiMessageID != nil {
+                LumiOrb().frame(width: 22, height: 22)
+            } else {
+                NotificationSourceIcon(glyph: IslandNotificationPill.resolvedGlyph(for: event),
+                                       tint: IslandNotificationPill.resolvedTint(for: event), size: 22)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                 if !event.body.isEmpty {

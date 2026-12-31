@@ -108,6 +108,12 @@ enum HotkeyReference {
                 prefix: nil,
                 contents: [.text("Esc")]
             ),
+            HelpHotkeyRowSpec(title: "Lumi — close", detail: "Close the chat and keep the draft.",
+                              iconName: "escape", prefix: nil, contents: [.text("Esc")]),
+            HelpHotkeyRowSpec(title: "Lumi — send", detail: "Send the message in the chat.",
+                              iconName: "arrow.up.circle", prefix: nil, contents: [.text("Return")]),
+            HelpHotkeyRowSpec(title: "Lumi — new line", detail: "Start a new line in your message.",
+                              iconName: "return", prefix: nil, contents: [.text(HotkeyGlyph.shift), .text("Return")]),
             // Case Approve prompt: physical shortcuts (any layout), taken only
             // while a prompt is on screen, after 300 ms without key presses. One row
             // per answer so the caps never read as a chord.

@@ -53,6 +53,33 @@ may differ from your speech provider and receives the list even if speech
 recognition runs on your Mac. Whytap omits the list when it is empty.
 Ordinary Fast dictation makes no request to a text model.
 
+## Lumi
+
+Lumi is off by default. Turn it on in the Agent settings under Ask Whytap.
+Lumi replies when you send a message. It does not monitor calendar or task
+changes. A short follow-up to an old calendar or task message can recheck
+its source locally using existing access. Calendar checks cover local entries
+and enabled, visible Apple calendars you already allow Whytap to read.
+They do not refresh Google or Microsoft accounts or request new permissions.
+
+Lumi keeps the latest 500 chat messages, including any older event or
+task titles, source references, model route identifiers, reply links and read
+times, in Application Support under the app's bundle ID in
+`Lumi/conversation.json`. This is a private local file, without additional
+app-level encryption. It is outside Whytap backup and sync. Drafts live in
+memory until quit. Notify stores only a neutral message and local message ID.
+Turning off Lumi keeps history. To remove it, quit Whytap and delete
+the chat file. Clear the Lumi group in Notify separately.
+
+Sending a normal chat message sends its text and up to ten recent turns
+(8,000 characters of context) on that same model route to your selected
+native Agent provider or server. Multiple parts of a reply count as one
+turn. If you type private details they are part of that message.
+Automatic context stops at local alerts, local replies, failed or cancelled
+questions and provider changes. No tools, screen contents or selected text
+are attached. The chat panel requests macOS capture protection. Avoid opening
+sensitive conversations during a screen share.
+
 ## What stays on the device
 
 The local macOS log records Drop mode changes with a timestamp, the previous

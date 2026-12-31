@@ -4,26 +4,29 @@ import Foundation
 /// the lookup changes. The field editor keeps the text and caret as typed.
 enum EdgeToolSearch {
     struct Results: Equatable {
-        let tools: [HoverTool]
+        let commands: [EdgeFanTarget]
+        var tools: [HoverTool] { commands.compactMap(\.toolValue) }
         let shotQuery: String
     }
 
     private static let catalog = HoverTool.allCases.map(Entry.init)
+    private static let withLumi = catalog + [Entry(lumi: "Lumi")]
 
-    static func results(for query: String) -> Results? {
+    static func results(for query: String, includesLumi: Bool = false) -> Results? {
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace).compactMap(Term.init)
         guard !terms.isEmpty else { return nil }
 
         // "ввода" and "вывода" differ by a single letter. Only suggest
         // typos when no tool explains the whole query in either layout.
-        let literal = search(terms, allowTypos: false)
-        return literal.tools.isEmpty ? search(terms, allowTypos: true) : literal
+        let entries = includesLumi ? withLumi : catalog
+        let literal = search(terms, in: entries, allowTypos: false)
+        return literal.commands.isEmpty ? search(terms, in: entries, allowTypos: true) : literal
     }
 
-    private static func search(_ terms: [Term], allowTypos: Bool) -> Results {
-        var matches: [(tool: HoverTool, rank: Int)] = []
+    private static func search(_ terms: [Term], in entries: [Entry], allowTypos: Bool) -> Results {
+        var matches: [(target: EdgeFanTarget, rank: Int)] = []
         var shotQuery = ""
-        for entry in catalog {
+        for entry in entries {
             var rank = 0
             var words: [String] = []
             for term in terms {
@@ -32,11 +35,11 @@ enum EdgeToolSearch {
                 words.append(hit.text)
             }
             guard words.count == terms.count else { continue }
-            if entry.tool == .screenshot { shotQuery = words.joined(separator: " ") }
-            matches.append((entry.tool, rank))
+            if entry.target == .tool(.screenshot) { shotQuery = words.joined(separator: " ") }
+            matches.append((entry.target, rank))
         }
         // Stable ties keep the catalog's order, including shared aliases.
-        return Results(tools: matches.sorted { $0.rank < $1.rank }.map(\.tool), shotQuery: shotQuery)
+        return Results(commands: matches.sorted { $0.rank < $1.rank }.map(\.target), shotQuery: shotQuery)
     }
 
     // Map before folding diacritics (й and и are different keys) and
@@ -66,17 +69,24 @@ enum EdgeToolSearch {
     }
 
     private struct Entry {
-        let tool: HoverTool
+        let target: EdgeFanTarget
         let title: [String]
         let aliases: [String]
         let details: [String]
 
         init(_ tool: HoverTool) {
-            self.tool = tool
+            target = .tool(tool)
             let info = HoverToolRegistry.info(for: tool)
             title = IslandHoverToolSearch.tokens(info.title)
             aliases = IslandHoverToolSearch.tokens(IslandHoverToolSearch.searchAliases(for: tool))
             details = IslandHoverToolSearch.tokens(info.description)
+        }
+
+        init(lumi: String) {
+            target = .lumi
+            title = IslandHoverToolSearch.tokens(lumi)
+            aliases = IslandHoverToolSearch.tokens("chat assistant messages люми чат ассистент")
+            details = []
         }
 
         func bestMatch(_ word: Term, allowTypos: Bool) -> (rank: Int, text: String)? {

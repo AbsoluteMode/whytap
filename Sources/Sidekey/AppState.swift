@@ -116,6 +116,7 @@ final class AppState: ObservableObject {
     var caseEditorBusy = false
     // The Edge field owns Escape while it is active. Its text stays in the fan.
     @Published var edgeSearchActive = false
+    @Published var lumiChatOpen = false
     @Published var editEscapeActive = false
 
     /// The Edge ring and Escape handler share one decision.
@@ -129,7 +130,7 @@ final class AppState: ObservableObject {
     var canCloseAnswerWithEscape: Bool {
         Self.canCloseAnswerWithEscape(phase: phase, screenshot: screenshotActive,
                                       approval: caseApprovalActive, recordingShortcut: hotkeyRecordingActive,
-                                      pinned: casePin != nil, searchingEdge: edgeSearchActive, editing: editEscapeActive)
+                                      pinned: casePin != nil, searchingEdge: edgeSearchActive || lumiChatOpen, editing: editEscapeActive)
     }
 
     func acceptCaseDraft(_ request: CaseKeyDraftPresenter.Request) -> Bool {

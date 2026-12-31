@@ -97,7 +97,7 @@ enum SettingsPage: Hashable {
     private var aliases: String {
         switch self {
         case .feature(.drop): return "drop voice dictation fast smart edit auto stop speech диктовка голос распознавание"
-        case .feature(.agent): return "agent connectors computer use chat помощник агент"
+        case .feature(.agent): return "agent lumi assistant люми ассистент connectors computer use chat помощник агент"
         case .feature(.googleSearch): return "voice search web гугл поиск"
         case .feature(.meetings): return "record transcript summary call протокол запись встреча встречи"
         case .feature(.translateSubtitles): return "translate text перевод переводчик"

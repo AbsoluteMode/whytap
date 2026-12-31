@@ -137,7 +137,9 @@ struct IslandNotificationPill: View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
 
         return HStack(spacing: Self.contentSpacing) {
-            if !isTask {
+            if event.lumiMessageID != nil {
+                LumiOrb().frame(width: Self.iconSize, height: Self.iconSize)
+            } else if !isTask {
                 NotificationSourceIcon(glyph: Self.resolvedGlyph(for: event), tint: Self.resolvedTint(for: event), size: Self.iconSize)
             }
             VStack(alignment: .leading, spacing: 0) {

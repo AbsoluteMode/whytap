@@ -9,45 +9,51 @@ struct EdgeFanSearch: Equatable {
     private(set) var query = ""
     private(set) var results: EdgeToolSearch.Results?
     var matches: [HoverTool]? { results?.tools }
-    private(set) var selected: HoverTool?
+    private(set) var selectedTarget: EdgeFanTarget?
+    var selected: HoverTool? { selectedTarget?.toolValue }
 
-    mutating func setQuery(_ value: String, recording: Bool = false) {
+    mutating func setQuery(_ value: String, recording: Bool = false, includesLumi: Bool = false) {
         query = value
-        results = EdgeToolSearch.results(for: value).map {
-            EdgeToolSearch.Results(tools: EdgeFanWindow.available($0.tools, recording: recording), shotQuery: $0.shotQuery)
+        results = EdgeToolSearch.results(for: value, includesLumi: includesLumi).map { matches in
+            let commands = matches.commands.filter { !recording || $0 != .tool(.meetingRecord) }
+            return EdgeToolSearch.Results(commands: commands, shotQuery: matches.shotQuery)
         }
-        selected = matches?.first { !$0.isComingSoon }
+        selectedTarget = results?.commands.first(where: \.selectable)
     }
 
     mutating func select(_ tool: HoverTool) {
-        if matches?.contains(tool) == true && !tool.isComingSoon { selected = tool }
+        selectTarget(.tool(tool))
+    }
+
+    mutating func selectTarget(_ target: EdgeFanTarget) {
+        if results?.commands.contains(target) == true && target.selectable { selectedTarget = target }
     }
 
     mutating func step(_ delta: Int, in window: EdgeFanWindow) -> Int {
-        let choices = window.allTools.filter { !$0.isComingSoon }
+        let choices = window.allCommands.filter(\.selectable)
         guard !choices.isEmpty else { return window.offset }
-        if let selected, let current = choices.firstIndex(of: selected),
+        if let selectedTarget, let current = choices.firstIndex(of: selectedTarget),
            let index = IslandHoverToolSearch.nextSelection(current: current, direction: delta, count: choices.count) {
-            self.selected = choices[index]
+            self.selectedTarget = choices[index]
         } else {
             // With no query, the first arrow starts on the page already
             // under the user's eyes, including after scrolling with a mouse.
-            let page = window.tools.filter(choices.contains)
-            selected = delta > 0 ? (page.first ?? choices.first) : (page.last ?? choices.last)
+            let page = window.commands.filter(choices.contains)
+            selectedTarget = delta > 0 ? (page.first ?? choices.first) : (page.last ?? choices.last)
         }
-        guard let selected else { return window.offset }
-        let offset = window.offsetRevealing(selected)
+        guard let selectedTarget else { return window.offset }
+        let offset = window.offsetRevealing(selectedTarget)
         if matches == nil { savedOffset = offset }
         return offset
     }
 
     mutating func scrolled(to offset: Int, in window: EdgeFanWindow) {
         if matches == nil { savedOffset = offset }
-        let page = window.tools(at: offset)
-        if let selected, page.contains(selected) { return }
-        guard let matches else { selected = nil; return }
-        let visible = page.filter { matches.contains($0) && !$0.isComingSoon }
-        selected = offset > window.offset ? visible.first : visible.last
+        let page = window.commands(at: offset)
+        if let selectedTarget, page.contains(selectedTarget) { return }
+        guard let results else { selectedTarget = nil; return }
+        let visible = page.filter { results.commands.contains($0) && $0.selectable }
+        selectedTarget = offset > window.offset ? visible.first : visible.last
     }
 }
 

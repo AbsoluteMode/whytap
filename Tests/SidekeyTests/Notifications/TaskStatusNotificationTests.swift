@@ -44,7 +44,7 @@ final class TaskStatusNotificationTests: XCTestCase {
     func testLegacyTaskHistoryShowsEnglishLabelsWithoutChangingMessages() {
         let text = "В работе → На приёмке"
         func event(_ source: String) -> LocalNotificationEvent {
-            LocalNotificationEvent(id: "fixture", source: source, sourceName: "Tasks",
+            LocalNotificationEvent(id: "fixture", source: source, sourceName: "To Do",
                 title: "Запись", body: text, link: nil, timestamp: Date())
         }
         let task = event(TaskStatusNotifications.sourceID)
@@ -80,7 +80,7 @@ final class TaskStatusNotificationTests: XCTestCase {
         XCTAssertEqual(first.title, "Подсветка Edit")
         XCTAssertEqual(first.body, "In progress → Ready for review")
         XCTAssertEqual(first.source, TaskStatusNotifications.sourceID)
-        XCTAssertEqual(first.sourceName, "Tasks")
+        XCTAssertEqual(first.sourceName, "To Do")
         XCTAssertEqual(arrivals, [.none, .none])
         sounds.setSound(.glass, for: TaskStatusNotifications.sourceID)
         try change(model, id, "ready_to_check · другие инструкции")
@@ -92,7 +92,7 @@ final class TaskStatusNotificationTests: XCTestCase {
         XCTAssertEqual(hub.deadline, deadline)
         XCTAssertEqual(hub.history.map(\.body), ["Ready for review → Needs your action", "In progress → Ready for review", ""])
         XCTAssertEqual(Set(hub.history.map(\.id)).count, 3)
-        XCTAssertEqual(NotifyHistoryGroup.grouped(hub.history).map(\.name), ["Tasks", "Other"])
+        XCTAssertEqual(NotifyHistoryGroup.grouped(hub.history).map(\.name), ["To Do", "Other"])
         let duplicate = await hub.receive(first)
         XCTAssertFalse(duplicate)
         XCTAssertEqual(arrivals, [.none, .none, .glass])

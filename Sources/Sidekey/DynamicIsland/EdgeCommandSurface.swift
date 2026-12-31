@@ -1,36 +1,89 @@
 import SwiftUI
 
-/// Let the preview follow the row until its lower edge reaches the visible
-/// host. A long preview fades into the plate like an overflowing History item.
+/// Both transparent margins belong to the command host. Search them in
+/// screen coordinates so a preview follows the row as companions move.
+struct EdgePreviewContext {
+    let compact: CGRect
+    let area: CGRect
+
+    static func offset(opensRight: Bool, compactWidth: CGFloat) -> CGFloat {
+        opensRight ? compactWidth + 8 : -(HistoryHoverPreviewPolicy.bubbleWidth + 8)
+    }
+
+    func frame(rowTop: CGFloat, height: CGFloat, opensRight: Bool, avoiding obstacles: [CGRect]) -> CGRect? {
+        let range = EdgeCommandLayout.previewRange(compact: compact, in: area)
+        let width = HistoryHoverPreviewPolicy.bubbleWidth
+        var best: CGRect?
+        // Prefer a full preview on the usual side. If neither side fits,
+        // use the tallest clear span and retain the existing overflow fade.
+        for right in [opensRight, !opensRight] {
+            let x = compact.minX + Self.offset(opensRight: right, compactWidth: compact.width)
+            guard x >= area.minX, x + width <= area.maxX else { continue }
+            // Include the 6 pt slide on entry. The drawer is 8 pt away.
+            let blocked = obstacles.filter { !$0.isEmpty && $0.maxX > x - 6 && $0.minX < x + width + 6 }
+                .sorted { $0.maxY > $1.maxY }
+            var start = range.lowerBound
+            var candidate: CGRect?
+            var distance = CGFloat.infinity
+            func consider(until end: CGFloat) {
+                let visible = min(height, end - start)
+                guard visible > 0 else { return }
+                let top = EdgePreviewPlacement.top(row: rowTop, height: visible, in: start...end)
+                if let current = candidate, current.height > visible
+                    || (current.height == visible && distance <= abs(top - rowTop)) { return }
+                distance = abs(top - rowTop)
+                candidate = CGRect(x: x, y: compact.maxY - top - visible, width: width, height: visible)
+            }
+            for obstacle in blocked {
+                consider(until: min(range.upperBound, compact.maxY - obstacle.maxY - 8))
+                start = max(start, compact.maxY - obstacle.minY + 8)
+                if start >= range.upperBound { break }
+            }
+            consider(until: range.upperBound)
+            if let candidate, candidate.height > (best?.height ?? 0) { best = candidate }
+            if best?.height == height { break }
+        }
+        return best
+    }
+}
+
 struct EdgePreviewPlacement: ViewModifier {
     let rowTop: CGFloat
-    let range: ClosedRange<CGFloat>?
+    let opensRight: Bool
+    let compactWidth: CGFloat
+    let context: () -> EdgePreviewContext?
     @State private var height: CGFloat = 0
+    @State private var obstacles = EdgePopupCoordinator.shared.previewObstacles
 
-    static func top(row: CGFloat, height: CGFloat, in range: ClosedRange<CGFloat>) -> CGFloat {
+    nonisolated static func top(row: CGFloat, height: CGFloat, in range: ClosedRange<CGFloat>) -> CGFloat {
         max(range.lowerBound, min(row, range.upperBound - height))
     }
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if let range {
-            let available = range.upperBound - range.lowerBound
-            let overflow = height > available
+        if let context = context() {
+            let frame = context.frame(rowTop: rowTop, height: height, opensRight: opensRight, avoiding: obstacles)
+            let visible = frame?.height ?? 0
             content
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                .frame(height: overflow ? available : nil, alignment: .top)
+                .frame(height: visible, alignment: .top)
                 .mask {
-                    if overflow {
+                    if height > visible {
                         LinearGradient(stops: [.init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                                        startPoint: .top, endPoint: .bottom)
                     } else {
                         Color.black
                     }
                 }
-                .offset(y: Self.top(row: rowTop, height: height, in: range))
+                .offset(x: (frame?.minX ?? context.compact.minX) - context.compact.minX,
+                        y: context.compact.maxY - (frame?.maxY ?? context.compact.maxY))
+                // Never animate the preview through another window.
+                .animation(nil, value: frame)
+                .onReceive(EdgePopupCoordinator.shared.$previewObstacles) { if obstacles != $0 { obstacles = $0 } }
         } else {
-            content.offset(y: rowTop)
+            content.offset(x: EdgePreviewContext.offset(opensRight: opensRight, compactWidth: compactWidth),
+                           y: rowTop)
         }
     }
 }

@@ -22,12 +22,20 @@ enum EdgeTranslationLayout {
 
     static func frame(for mode: Mode, proposed: CGRect, in area: CGRect, anchor: EdgeAnchor,
                       other: CGRect?, restored: Bool = false, occupied: [CGRect] = []) -> CGRect {
-        // The controller already reconciled this manual frame with the
-        // available displays. Attached surfaces move around it.
-        if restored { return proposed }
         let margin = mode == .subtitles ? SubtitleOverlayFrame.margin : 0
-        let ring = anchor.inputLayout(in: area).ring
+        let minimum = mode == .text ? CGSize(width: 360, height: editorSize.height)
+            : CGSize(width: SubtitleOverlayFrame.minimumSize.width,
+                     height: min(SubtitleOverlayFrame.minimumSize.height, proposed.height))
         let gap = EdgeInputLayout.gap
+        let barriers = occupied.map { $0.insetBy(dx: margin - gap, dy: margin - gap) }
+        if restored {
+            // A saved frame may have fallen back to another display.
+            if other?.intersects(proposed) != true && !occupied.contains(where: proposed.intersects) {
+                return proposed
+            }
+            return fit(proposed, in: area, other: other, minimum: minimum, barriers: barriers)
+        }
+        let ring = anchor.inputLayout(in: area).ring
         var bounds = area.insetBy(dx: 10 - margin, dy: 10 - margin)
         let inset = EdgeInputLayout.margin + EdgeInputLayout.diameter + gap - 10
         let vertical = !anchor.side.horizontal
@@ -37,9 +45,6 @@ enum EdgeTranslationLayout {
         case .bottom: bounds.origin.y += inset; bounds.size.height -= inset
         case .top:    bounds.size.height -= inset
         }
-        let minimum = mode == .text ? CGSize(width: 360, height: editorSize.height)
-            : CGSize(width: SubtitleOverlayFrame.minimumSize.width,
-                     height: min(SubtitleOverlayFrame.minimumSize.height, proposed.height))
         if bounds.width < minimum.width || bounds.height < minimum.height { bounds = area }
         let size = CGSize(width: min(proposed.width, bounds.width), height: min(proposed.height, bounds.height))
         var ideal = CGRect(x: ring.midX - size.width / 2, y: ring.midY - size.height / 2,
@@ -50,7 +55,6 @@ enum EdgeTranslationLayout {
             ideal.origin.y = anchor.side == .bottom ? bounds.minY : bounds.maxY - size.height
         }
 
-        let barriers = occupied.map { $0.insetBy(dx: margin - gap, dy: margin - gap) }
         return fit(ideal, in: bounds, other: other, minimum: minimum, barriers: barriers)
     }
 
@@ -124,6 +128,17 @@ final class EdgeTranslationPanels {
     private weak var captions: NSPanel?
     private let ring: EdgeTranslationRing
     private let popups: EdgePopupCoordinator
+    private struct Placement {
+        var preferred: CGRect
+        var screen: CGRect
+        var manual: Bool
+    }
+    private var placements: [Mode: Placement] = [:]
+    private var first: Mode = .text
+    private(set) var isReflowing = false
+    var screenForFrame: (CGRect) -> CGRect? = { _ in nil }
+    var isTrackingCaptions: () -> Bool = { false }
+    var didReflow: () -> Void = {}
 
     init(ring: EdgeTranslationRing? = nil, popups: EdgePopupCoordinator? = nil) {
         self.ring = ring ?? .shared
@@ -133,12 +148,22 @@ final class EdgeTranslationPanels {
     func frame(for mode: Mode, proposed: CGRect, opening: Bool, screen: CGRect,
                other: CGRect?, restored: Bool) -> CGRect {
         if opening && mode == .text { manualText = false }
+        let manual = restored || (mode == .text && manualText)
+        // Never promote a temporary displacement or a narrower viewport to
+        // the user's placement. A second pass can always start from here.
+        let preferred = EdgeTranslationLayout.frame(for: mode, proposed: proposed, in: screen,
+                                                    anchor: anchor, other: nil, restored: manual)
+        placements[mode] = Placement(preferred: preferred, screen: screen, manual: manual)
         return EdgeTranslationLayout.frame(for: mode, proposed: proposed, in: screen, anchor: anchor,
-            other: other, restored: restored || (mode == .text && manualText),
+            other: other, restored: manual,
             occupied: popups.commandFrames)
     }
 
     func willShow(_ panel: NSPanel, mode: Mode, opening: Bool) {
+        if text == nil && captions == nil {
+            first = mode
+            popups.reflowTranslations = { [weak self] in self?.reflow(avoiding: $0) ?? [] }
+        }
         if mode == .text { text = panel } else { captions = panel }
         sync()
         // The text field and its targets fill the window up to the edge.
@@ -165,20 +190,105 @@ final class EdgeTranslationPanels {
     func hidden(_ panel: NSPanel, mode: Mode) {
         panel.contentView?.layer?.removeAnimation(forKey: "edgeTranslationEntrance")
         if mode == .text { text = nil } else { captions = nil }
+        placements[mode] = nil
+        first = text != nil ? .text : .subtitles
+        if text == nil && captions == nil { popups.reflowTranslations = nil }
         sync()
     }
 
     func moved(_ panel: NSPanel, mode: Mode, manual: Bool = false) {
-        guard panel === text || panel === captions else { return }
-        if manual && mode == .text { manualText = true }
+        guard !isReflowing, panel === text || panel === captions else { return }
+        if manual {
+            if mode == .text { manualText = true }
+            if let screen = screenForFrame(panel.frame) ?? placements[mode]?.screen {
+                placements[mode] = Placement(preferred: panel.frame, screen: screen, manual: true)
+            }
+        }
         sync()
     }
 
     private func sync() {
         let command: HoverTool? = text != nil ? .translate : (captions != nil ? .subtitles : nil)
         ring.update(owner: self, command: command)
-        let margin = SubtitleOverlayFrame.margin
-        let frames = [text?.frame, captions?.frame.insetBy(dx: margin, dy: margin)].compactMap { $0 }
         popups.reserveTranslation(frames)
+    }
+
+    private var frames: [CGRect] {
+        let margin = SubtitleOverlayFrame.margin
+        return [text.flatMap { $0.alphaValue > 0 ? $0.frame : nil },
+                captions.flatMap { $0.alphaValue > 0 ? $0.frame.insetBy(dx: margin, dy: margin) : nil }]
+            .compactMap { $0 }
+    }
+
+    /// A command, attachment or menu may arrive after either panel. Resolve
+    /// both against the same snapshot before publishing their new surfaces.
+    private func reflow(avoiding blocked: [CGRect]) -> [CGRect] {
+        guard !isReflowing else { return frames }
+        isReflowing = true
+        defer { isReflowing = false }
+        let registered: [(Mode, NSPanel?)] = [(.text, text), (.subtitles, captions)]
+        let windows: [(Mode, NSPanel)] = registered.compactMap { mode, panel in
+            panel.map { (mode, $0) }
+        }
+        let tracking = isTrackingCaptions()
+        func fixed(_ mode: Mode, _ panel: NSPanel) -> Bool {
+            panel.inLiveResize || (mode == .subtitles && tracking) || placements[mode] == nil
+        }
+        func priority(_ mode: Mode, _ panel: NSPanel) -> Int {
+            if fixed(mode, panel) { return 4 }
+            if placements[mode]?.manual == true { return 3 }
+            if panel.isKeyWindow, let preferred = placements[mode]?.preferred,
+               blocked.contains(where: preferred.intersects) { return 2 }
+            return first == mode ? 1 : 0
+        }
+        let ordered = windows.sorted { priority($0.0, $0.1) > priority($1.0, $1.1) }
+        func plan(_ order: [(Mode, NSPanel)]) -> [Mode: CGRect] {
+            var result: [Mode: CGRect] = [:]
+            for (mode, panel) in order {
+                guard !fixed(mode, panel), let placement = placements[mode] else {
+                    result[mode] = panel.frame
+                    continue
+                }
+                let area = placement.screen
+                let obstacles = blocked.filter { $0.intersects(area) }
+                let other = result.values.first
+                let preferred = placement.preferred
+                let target = EdgeTranslationLayout.frame(for: mode, proposed: preferred, in: area,
+                    anchor: anchor, other: other, restored: true, occupied: obstacles)
+                let all = obstacles + Array(result.values)
+                // fit() prefers a full gap and can run out of rooms. Try
+                // tight placement before deferring a panel on tiny displays.
+                if area.contains(target), !all.contains(where: target.intersects) {
+                    result[mode] = target
+                } else {
+                    let minimum = CGRect(origin: preferred.origin, size: panel.minSize)
+                    result[mode] = EdgePopupLayout.freeFrame(near: preferred, in: area, avoiding: all)
+                        ?? EdgePopupLayout.freeFrame(near: minimum, in: area, avoiding: all)
+                }
+            }
+            return result
+        }
+        var targets = plan(ordered)
+        if targets.count < ordered.count, ordered.count == 2,
+           !ordered.contains(where: { fixed($0.0, $0.1) }) {
+            let alternative = plan(Array(ordered.reversed()))
+            if alternative.count > targets.count { targets = alternative }
+        }
+        var changed = false
+        for (mode, panel) in windows {
+            if let frame = targets[mode], panel.frame != frame {
+                panel.setFrame(frame, display: panel.isVisible, animate: false)
+                changed = true
+            }
+            let deferred = targets[mode] == nil
+            if deferred != (panel.alphaValue == 0) {
+                if deferred && panel.isKeyWindow { panel.resignKey() }
+                panel.ignoresMouseEvents = deferred
+                panel.alphaValue = deferred ? 0 : 1
+                changed = true
+            }
+        }
+        if changed { didReflow() }
+        return frames
     }
 }

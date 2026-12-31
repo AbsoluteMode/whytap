@@ -61,6 +61,24 @@ final class EdgeSurfaceTests: XCTestCase {
         XCTAssertNil(status.secondLight)
     }
 
+    func testComputerUseChangesOnlyTheWorkingLight() throws {
+        var status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false, computerUse: true)
+        XCTAssertEqual(status.light, .idle)
+        status.agentWorking = true
+        XCTAssertEqual(status.light, .computerUse)
+        XCTAssertTrue(status.light.travels)
+        XCTAssertEqual(status.restingLabel, "Open Settings, Computer Use")
+        status.voice = .agentVoice
+        XCTAssertEqual(status.light, .idle)
+        XCTAssertEqual(status.activity, .agentVoice)
+        status.voice = nil
+        status.hasRequest = true
+        XCTAssertEqual(status.light, .waiting)
+        status.hasRequest = false
+        status.computerUse = false
+        XCTAssertEqual(status.light, .working)
+    }
+
     func testNativeArrivalStaysInsideItsWindowWithNoMovementAtTheChosenEdge() {
         for side in sides {
             for size in [CGSize(width: 310, height: 36), CGSize(width: 910, height: 716)] {

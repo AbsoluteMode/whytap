@@ -2122,7 +2122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .drawer(.tasks) where TodoFloatingController.shared.panel != nil:
             let floating = TodoFloatingController.shared
             guard floating.reveal(), let panel = floating.panel, panel.isVisible,
-                  !panel.isMiniaturized else { return .unconfirmed }
+                  panel.alphaValue > 0, !panel.isMiniaturized else { return .unconfirmed }
             return .shown
         case .edge, .drawer:
             registerIslandHotkeyActivity()

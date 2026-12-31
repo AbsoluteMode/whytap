@@ -6,8 +6,14 @@ summary: A request for an action alone can finish without opening the answer pan
 status: confirmed
 tags: [agent, island, actions]
 canonical_for: [agent-action-completion]
-verified_at: 2026-12-27
+verified_at: 2026-12-30
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-30 the user asked for the check to appear consistently when the Agent simply completed the requested task.
+    confirmed_at: 2026-12-30
+  - type: repository
+    reference: Sources/Sidekey/Agent/AgentController.swift
+    confirmed_at: 2026-12-30
   - type: user-confirmed
     reference: On 2026-12-27 after testing Live, the user replaced the earlier standalone check with optional checklists. Only meaningful results should open a card.
     confirmed_at: 2026-12-27
@@ -40,8 +46,14 @@ related: [2026-10-22-native-agent.md, 2026-12-15-interactive-harness.md, 2026-12
 When the clipboard or an opened item is the whole result, another panel
 gets in the way. The model decides whether the user also asked for an
 answer. Whytap checks the tool outcome independently. The receipt remains
-in History. The Orb and the requested checklist can show progress without
-a separate check, tool narration or a completion message.
+in History. The checklist change on December 27 removed both requests
+for the standalone check. A successful action could then leave Edge blank.
+
+Show the check once after a verified action with no other result. If the
+microphone is still open, start the timer after release. A new request or
+cancellation clears the pending check. A previous reply keeps its close
+button and the new check uses the passive readout beside it. A task with
+a checklist already shows completion on its own rows.
 
 The native route uses a dedicated empty finish_answer status. Interactive
 CLI sessions require the full final signal and matching tool results in

@@ -10,6 +10,8 @@ struct EdgeFanStatus: Equatable {
     var drawerActivity: VoiceOrbMode? = nil
     /// The Agent has a task and the voice key is up. It needs no ring.
     var agentWorking = false
+    var computerUse = false
+    var composing = false
     var closesAnswer = false
     var showsAnswerEscape = false
     var hasRequest = false
@@ -22,13 +24,18 @@ struct EdgeFanStatus: Equatable {
 
     // The text composer owns the ring and its keyboard. A live readout
     // can yield the same space to tools without changing the underlying turn.
-    var acceptsTools: Bool { voice != .agentTextInputActive && voice != .googleTextInputActive }
+    var acceptsTools: Bool {
+        // Drop may own the ring while the text editor still owns focus.
+        !composing && voice != .agentTextInputActive && voice != .googleTextInputActive
+    }
     var working: Bool { agentWorking || drawerActivity != nil || (voice != nil && acceptsTools) }
 
     // WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
     // A question needs the user before the Agent's work can go on.
     private var task: EdgeLightState? {
-        hasRequest ? .waiting : agentWorking && voice == nil ? .working : nil
+        if hasRequest { return .waiting }
+        guard agentWorking, voice == nil else { return nil }
+        return computerUse ? .computerUse : .working
     }
 
     /// A meeting never leaves the light. Whatever else is going on takes
@@ -44,10 +51,17 @@ struct EdgeFanStatus: Equatable {
     var showsFullRing: Bool { drawerOpen || command != nil || voice != nil }
     var showsDropStrip: Bool { !indicatorOnly && (voice == .dropVoice || voice == .dropProcessing) }
 
+    /// The answer host can move before the fan receives this presentation.
+    /// Resolve the same displaced strip from the incoming status on that pass.
+    func dropSlot(at edge: EdgeAnchor, in area: CGRect, avoiding obstacles: [CGRect]) -> CGRect? {
+        guard showsDropStrip else { return nil }
+        return edge.inputLayout(in: area).displacedDropSlot(avoiding: obstacles)
+    }
+
     var unfoldsOrb: Bool { voice?.isActive ?? agentWorking }
 
     var restingLabel: String {
-        ["Open Settings", recording ? "meeting recording" : nil, agentWorking ? "Agent working" : nil]
+        ["Open Settings", recording ? "meeting recording" : nil, agentWorking ? (computerUse ? "Computer Use" : "Agent working") : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -60,7 +74,11 @@ struct EdgeFanStatus: Equatable {
     }
 }
 
-enum EdgeLightState: Equatable { case idle, waiting, working, recording, paused }
+enum EdgeLightState: Equatable {
+    case idle, waiting, working, computerUse, recording, paused
+
+    var travels: Bool { self == .working || self == .computerUse }
+}
 
 @MainActor
 final class EdgeFanModel: ObservableObject {
@@ -117,6 +135,11 @@ final class EdgeFanModel: ObservableObject {
         status.closesAnswer && !expanded && !dragging && !status.showsFullRing && !status.indicatorOnly
     }
 
+    var allowsOnboardingHint: Bool {
+        !expanded && !dragging && !status.showsFullRing && !status.closesAnswer &&
+            !status.agentWorking && !status.indicatorOnly && editLegend == nil
+    }
+
     var editLegend: (hint: EdgeEditHint, frame: CGRect)? {
         guard !expanded, !status.showsFullRing, !status.closesAnswer, !status.hasRequest, !status.recording,
               let hint = status.editHint else { return nil }
@@ -131,6 +154,7 @@ final class EdgeFanPanel: NSPanel {
     private let model = EdgeFanModel()
     private var slots: AnyCancellable?
     private var shotObservation: AnyCancellable?
+    private var hintObservation: AnyCancellable?
     private var preparingShot = false
     private var deferredPresentation: (anchor: EdgeAnchor, visible: CGRect, status: EdgeFanStatus)?
     private let store: HoverLayoutStore
@@ -164,9 +188,9 @@ final class EdgeFanPanel: NSPanel {
     private var lastSearchPointer: CGPoint?
     var onAction: (EdgeFanTarget) -> Void = { _ in }
     var onLayoutChange: () -> Void = {}
-    var translationFrames: [CGRect] = [] {
+    var dropObstacles: [CGRect] = [] {
         didSet {
-            guard translationFrames != oldValue, model.status.showsDropStrip else { return }
+            guard dropObstacles != oldValue, model.status.showsDropStrip else { return }
             updateLayout(for: currentAnchor, status: model.status)
         }
     }
@@ -176,6 +200,10 @@ final class EdgeFanPanel: NSPanel {
     var currentSearch: EdgeFanSearch? { model.search }
     var menuBounds: CGRect { convertToScreen(model.layout.menuBounds) }
     var editHintBounds: CGRect? { model.editLegend.map { convertToScreen($0.frame) } }
+    var onboardingHintBounds: CGRect? {
+        guard placement.showsOnboardingHint, model.allowsOnboardingHint else { return nil }
+        return convertToScreen(OnboardingEdgeHint.frame(in: model.layout))
+    }
     var dragAnchor: EdgeAnchor? { dragging ? currentAnchor : nil }
 
     init(flow: IslandAgentFlowStore, store: HoverLayoutStore? = nil, appState: AppState? = nil,
@@ -236,6 +264,9 @@ final class EdgeFanPanel: NSPanel {
                 self.present(anchor: pending.anchor, visible: pending.visible, status: pending.status)
             }
         }
+        hintObservation = self.placement.$showsOnboardingHint.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.onLayoutChange() }
         slots = self.store.objectWillChange
             .merge(with: HotkeyPreferences.shared.objectWillChange)
             .receive(on: DispatchQueue.main)
@@ -261,7 +292,7 @@ final class EdgeFanPanel: NSPanel {
                              in: workArea, mode: status.dropMode,
                              bindings: keys.configuration.edgeBindings(unavailable: keys.unavailableToolShortcuts),
                              offset: offset, search: model.search,
-                             dropAvoiding: status.showsDropStrip ? translationFrames : [])
+                             dropAvoiding: status.showsDropStrip ? dropObstacles : [])
     }
 
     private func updateLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int? = nil) {
@@ -301,7 +332,8 @@ final class EdgeFanPanel: NSPanel {
            model.status.closesTranslation || status.closesTranslation {
             cancelToolPress()
         }
-        if status.voice != model.status.voice || status.closesAnswer != model.status.closesAnswer
+        if status.voice != model.status.voice || status.composing != model.status.composing
+            || status.closesAnswer != model.status.closesAnswer
             || status.drawerOpen != model.status.drawerOpen || status.hasRequest != model.status.hasRequest
             || (!status.permitsHover && model.expanded && !openedByShortcut) {
             // Keep a query and selection across listening → processing →
@@ -576,7 +608,13 @@ final class EdgeFanPanel: NSPanel {
         lastSearchPointer = point
         // Hover alone must not take keyboard focus from a Drop target
         // or consume Escape. A deliberate shortcut or loupe still searches.
-        if !model.status.working || fromShortcut { beginSearch(keepOpen: fromShortcut) }
+        if !model.status.working || fromShortcut {
+            beginSearch(keepOpen: fromShortcut)
+        } else {
+            // Without a search field the frame stays put, but the buttons
+            // now occupy space previously available to answers and Notify.
+            onLayoutChange()
+        }
         orderFrontRegardless()
         _ = route(point)
     }
@@ -913,8 +951,7 @@ struct EdgeFanView: View {
                     .position(x: legend.frame.midX, y: model.layout.size.height - legend.frame.midY)
                     .transition(EdgeEditLegend.transition(from: side, reduced: reduceMotion))
             }
-            if !model.expanded && !model.dragging && !model.status.showsFullRing && !model.status.closesAnswer
-                && !model.status.agentWorking && model.editLegend == nil {
+            if model.allowsOnboardingHint {
                 OnboardingEdgeHint(placement: placement, layout: model.layout)
             }
             control(.orb)
@@ -1324,7 +1361,7 @@ private struct EdgeLightStroke: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if state == .working && !reduceMotion {
+        if state.travels && !reduceMotion {
             TimelineView(.animation(minimumInterval: 1 / 30)) { context in
                 let time = context.date.timeIntervalSinceReferenceDate
                 stroke(shift: time.truncatingRemainder(dividingBy: Self.period) / Self.period)
@@ -1339,19 +1376,23 @@ private struct EdgeLightStroke: View {
         case .idle: [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
         case .waiting: [Color(red: 0.45, green: 0.86, blue: 1), .white, Color(red: 0.69, green: 0.55, blue: 1)]
         case .working:
-            // Two rounds of the Agent orb's palette, so a full shift is seamless.
-            [Color(red: 0.55, green: 0.36, blue: 1), Color(red: 0.97, green: 0.60, blue: 0.85),
-             Color(red: 0.55, green: 0.36, blue: 1), Color(red: 0.97, green: 0.60, blue: 0.85),
-             Color(red: 0.55, green: 0.36, blue: 1)]
+            travelingColors(Color(red: 0.55, green: 0.36, blue: 1), Color(red: 0.97, green: 0.60, blue: 0.85))
+        case .computerUse:
+            travelingColors(Color(red: 0.08, green: 0.36, blue: 1), Color(red: 0.29, green: 0.81, blue: 1))
         case .recording: [Color(red: 1, green: 0.39, blue: 0.32), .red, Color(red: 1, green: 0.25, blue: 0.36)]
         case .paused: [.orange, .yellow, .orange]
         }
     }
 
+    private func travelingColors(_ first: Color, _ second: Color) -> [Color] {
+        // Two rounds keep a full shift seamless.
+        [first, second, first, second, first]
+    }
+
     private func stroke(shift: Double) -> some View {
         // Each light runs its whole gradient inside its own part.
-        let from = start + (end - start) * (state == .working ? shift - 1 : 0)
-        let to = start + (end - start) * (state == .working ? shift + 1 : 1)
+        let from = start + (end - start) * (state.travels ? shift - 1 : 0)
+        let to = start + (end - start) * (state.travels ? shift + 1 : 1)
         return Capsule(style: .circular)
             .strokeBorder(LinearGradient(
                 colors: colors,

@@ -217,6 +217,10 @@ final class ActiveToolAccessTests: XCTestCase {
             flow.liveHoldChanged(false)
             try await settle()
             glows("released")
+            state.agentUsingMac = true
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.light, .computerUse)
+            XCTAssertEqual(presentation?.fan?.showsFullRing, false)
             state.agentPhase = .transcribing
             flow.agentPhaseChanged(.transcribing, liveVoice: true)
             try await settle()
@@ -226,7 +230,8 @@ final class ActiveToolAccessTests: XCTestCase {
             state.updateMeetingRecordingState(audioLevel: 0.4, duration: 12, paused: false)
             try await settle()
             XCTAssertEqual(presentation?.fan?.light, .recording)
-            XCTAssertEqual(presentation?.fan?.secondLight, .working)
+            XCTAssertEqual(presentation?.fan?.secondLight, .computerUse)
+            state.agentUsingMac = false
             state.updateMeetingRecordingState(audioLevel: 0, duration: 12, paused: true)
             try await settle()
             XCTAssertEqual(presentation?.fan?.light, .paused)
@@ -259,8 +264,30 @@ final class ActiveToolAccessTests: XCTestCase {
             XCTAssertEqual(presentation?.fan?.closesAnswer, true)
             XCTAssertEqual(presentation?.fan?.showsFullRing, false, "Edge rests beside the answer and its ×")
             XCTAssertEqual(presentation?.fan?.light, .idle)
+
+            // A follow-up action must not silently disappear behind a saved reply.
+            work()
+            response.reset(keepingLiveCards: true)
+            await response.consume(AsyncStream { stream in
+                stream.yield(.started(turnId: "copy", requestId: "copy", sessionId: "live"))
+                stream.yield(.actionCompleted)
+                stream.yield(.done(sources: []))
+                stream.finish()
+            })
+            response.saveLiveAnswer(session: "live", closing: [])
+            state.agentPhase = .idle
+            flow.agentPhaseChanged(.idle)
+            flow.refreshFromResponseStore()
+            flow.showActionCompletion()
+            try await settle()
+            XCTAssertEqual(presentation?.fan?.closesAnswer, true)
+            XCTAssertEqual(presentation?.feedback.actionCompleted, true)
+            XCTAssertNotNil(presentation?.feedback.size)
+            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertEqual(flow.wing, .answerControls)
             response.reset()
             flow.refreshFromResponseStore()
+            XCTAssertFalse(flow.showsActionCompletion)
             try await settle()
         }
     }

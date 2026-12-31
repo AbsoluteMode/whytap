@@ -6,7 +6,7 @@ summary: A standalone command can show an existing panel locally and report its 
 status: observed
 tags: [agent, edge, navigation, case, settings]
 canonical_for: [agent-panel-navigation]
-verified_at: 2026-12-26
+verified_at: 2026-12-30
 sources:
   - type: repository
     reference: Sources/Sidekey/Agent/AgentPanelRequest.swift
@@ -64,8 +64,9 @@ editor when busy. An unconfirmed result ends the turn without a retry.
 
 ## Consequences
 
-A successful reply describes the visible panel only. It grants no access
-to the data displayed there. This candidate awaits local acceptance.
+A check confirms only that Whytap showed the requested panel. It grants
+no access to the data displayed there. A busy, declined, unavailable or
+unconfirmed request keeps its explanation.
 
 ## Supersedes
 

@@ -1990,7 +1990,9 @@ Edge placement:
   EdgeFanStatus.voice empty so the ring folds into the light. light and
   secondLight choose what the strip shows: a meeting always has the first
   place and shares it in halves with a question or the Agent's work.
-  EdgeFanStatus.activity gives the open ring the same work.
+  AgentLiveSession.usingMac drives AppState.agentUsingMac. Only an executing
+  task with Computer Use active turns the working strip blue. The open ring
+  keeps its usual colors.
   WHY: .project-docs/decisions/2026-12-30-edge-light-priorities.md
   Voice activity owns the ring during dictation.
   EdgeCloseLabel draws the close glyph and optional Esc key for the Edge
@@ -2084,22 +2086,27 @@ Edge placement:
   stronger pulse. Edge keeps the passive indicator at the input ring's
   center and excludes it from button dispatch. Reduce Motion keeps
   the static render path.
-  EdgePopupLayout centers measured cards on the light or ring and chooses
-  the nearest free position around the fan, active answer and drawer. Only
-  active input reserves the transcript strip. EdgeCommandLayout and replies
-  avoid detached translation panels. EdgePopupCoordinator first reserves
-  the host's occupied frames and visible translation windows. In order,
-  it places Case approval, meeting prompt, Type Helper, file import, Case
-  history, Secure Input and Copied. It finds room using each measured
-  size, allowing for expansion where requested. Only the visible frame
-  joins the occupied set. Window padding stays outside that frame.
-  Each controller retains its own deadline, focus, input and lifetime.
-  follow(nil) detaches the host and clears its feedback. Open panels
-  still occupy space for Notify. Before the first host frame or after a
-  display change, the coordinator uses the current anchor and ignores
-  stale host geometry. It publishes an empty layout only once the host,
-  registered panels and translation frames are all absent. A translation
-  resize arranges companions only if the host did not already call follow.
+  EdgePopupCoordinator shares screen-space reservations across the host,
+  translation windows, requests, readouts, detached tasks and row previews.
+  The host uses a stable snapshot of the original translation frames. A
+  temporary displacement cannot feed back into pointer routing. The fan
+  publishes its full menu on hover even during a recording. The answer
+  uses the incoming Drop slot on the first pass and reserves its outer ×.
+  The host also reports attachments, the Edit legend and onboarding hint.
+  The coordinator fits each request beside the existing windows when
+  possible. The order is Case approval, meeting prompt, Type Helper,
+  Adaptive Dictation, file import, Case history, Secure Input and Copied.
+  EdgePopupLayout.freeFrame tries normal spacing, then tighter clearances.
+  When a request or the host cannot fit beside a translation, the translation
+  windows move or resize around the confirmed frames. Saved user positions
+  stay separate. The meeting Stop control gets room before the readouts.
+  Actual Notify, timer and mode frames feed the detached list, the subtitles
+  return button and finally the previews in History, Tasks and Calendar.
+  A preview can switch sides or clip to the available height. If a secondary
+  surface cannot fit even at minimum size, it waits for space without closing
+  its underlying session. Each controller still owns its input and lifetime.
+  follow(nil) releases the host and its feedback. Registered panels still
+  occupy space for Notify. Display changes discard stale host geometry.
   IslandScreenCache rebuilds its descriptors before announcing a change.
   On hardware or placement changes the host publishes fresh hit zones
   synchronously before companion observers reposition their windows.
@@ -2130,10 +2137,10 @@ Edge placement:
   The visible Edge ticker owns its measurement.
   The hidden row no longer mounts a second ticker or controls input focus.
   IslandAgentFlowStore.dropFace carries the current take independently
-  of the answer wing. If Translate or Subtitles already occupy the transcript strip, Drop
-  fits its viewport around their visible frames and keeps the ring and
-  editor still. The fan, popups and subtitle shortcut share that position
-  through recording and processing.
+  of the answer wing. Drop fits its viewport around the visible composer,
+  its attachment previews, Translate and Subtitles. The ring and focused
+  editor stay still. The fan, popups and subtitle shortcut reserve the
+  editor and the full transcript separately through recording and processing.
   The original host moves with the measured answer
   and only visible surfaces participate in pointer routing.
   EdgeEditLegend uses the verified Drop edit offer and actual Drop binding.
@@ -2187,14 +2194,16 @@ Idle dimming:
 Update flow (download-on-action):
   SPUUpdater (hourly, automaticallyDownloadsUpdates = FALSE) + custom
   IslandUpdateUserDriver: no Sparkle windows, everything in the island.
-  Scheduled check -> Update chip with ✕ (Not now) -> download on click
-  with a CALayer spinner (IslandUpdateSpinner; SwiftUI .repeatForever would
-  freeze during main-thread stalls) -> requested install + relaunch while idle
-  -> "Updated" indicator for 5s on the next launch (JustUpdatedIndicator,
-  one-shot marker), and the What's New window when the new version has
-  something for the person (below). A meeting recording, dictation or agent activity defers the
-  app-initiated relaunch into Ready with Restart / Later; returning to idle alone
-  never restarts it. Ready-stage Later replies .skip, cancelling the current
+  An available update appears as a 32 pt Liquid Glass button above the Edge light.
+  Hover or keyboard focus reveals × (Not now) without opening the tools.
+  Activating the arrow starts the download and replaces it in place with a
+  passive CALayer spinner (IslandUpdateSpinner) that keeps rotating during
+  main-thread stalls. When idle, Whytap installs the requested update and
+  relaunches. The next launch shows "Updated" for 5s (JustUpdatedIndicator,
+  one-shot marker) and What's New when applicable (below).
+  A meeting recording, dictation or agent activity defers the app-initiated
+  relaunch into Ready with Restart / Later. Returning to idle alone never
+  restarts it. Ready-stage Later replies .skip, cancelling the current
   installation without permanently skipping the version. The user approved
   applying a prepared, already downloaded update on ordinary application quit,
   unless Later cancelled it. Restored downloads use the same Ready actions and
@@ -2202,11 +2211,11 @@ Update flow (download-on-action):
   crashes, process kills or power loss. A final Sparkle delegate guard rechecks
   activity before an app-initiated relaunch. Feed = GitHub Releases
   (`BuildConfig.appcastURL`).
-  ✕ only hides the Update pill until the next launch: Sparkle records no
+  × hides the download button until the next launch. Sparkle records no
   skipped version and the driver keeps its held reply. The Settings footer
   shows Update (or Updating… / Restart) beside the version whenever an update
-  is known this session, also after ✕ or a Later; its click is the pill's own
-  action, a hidden update returning as the downloading pill. WHY:
+  is known this session, including after Not now or Later. Starting a hidden
+  update from Settings brings back the circle with its spinner. WHY:
   .project-docs/decisions/2026-11-21-settings-update-button.md
   What's New: `Resources/WhatsNew.json` (bundled, never fetched) lists, per
   public version, up to five things a person will notice. The first launch of
@@ -2220,9 +2229,10 @@ Update flow (download-on-action):
   the Settings footer reopens the list. The release script refuses a prod
   version without its entry (`scripts/whats-new.py check`). WHY:
   .project-docs/decisions/2026-11-24-whats-new-window.md
-  The Edge capsule and corner ✕ are independent native buttons. They use
-  measured NSWindow down/up dispatch for first mouse with the drawer open
-  or closed. The disc takes precedence in the overlap. Both actions have
+  The primary action and × are independent native buttons. They use measured
+  NSWindow down/up dispatch for first mouse with the drawer open or closed.
+  The gap between the download and close buttons passes clicks through.
+  On the Restart capsule, Later owns the overlap. Both actions have
   independent keyboard, accessibility, hover, press and focus feedback.
   Restart uses the controller's current activity check. Later stays available
   while Restart is disabled. EdgeMeetingControlPanel handles Stop separately
@@ -3084,8 +3094,12 @@ Agents get a resolved setup-guide path on every turn.
 Guide: docs/customization/notifications.md. WHY:
 .project-docs/decisions/2026-10-19-script-notifications.md
 
-Tasks opens a compact inline hover list with Return-to-add, click-to-complete/reopen
-and a History mode with completion date/time. TodoHoverModel saves immediately.
+To Do keeps the stable tool ID tasks. Return adds a title, the circle toggles
+completion and History shows completion time. TodoHoverModel saves immediately.
+WindowServer can pick the window behind Edge before its mouse monitor runs.
+EdgeTasksPointerPanel covers just the visible To Do drawer beneath the host
+and forwards missed presses directly to IslandPanel in window coordinates.
+The gaps and the space reserved for previews stay available to other apps.
 Edge and the floating panel each keep a stable scroll binding. They transfer
 the visible task ID on detachment and return. Offscreen status updates preserve
 the offset within a row. Edge caps the height reported by Tasks at the drawer
@@ -3224,28 +3238,18 @@ WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
 Tasks is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
 those and reopens closed ancestors. The island and detached panel share
-a monochrome list. Each row shows the task title above the status and project.
-The folder button opens project selection. Plain titles can use both lines.
-TodoCompactStatus maps recognized labels
-to English in the list, editor, previews and notifications. The saved status
-retains the original text when the user leaves the editor unchanged. TodoTaskPreview.reviewCaption
-keeps the check available in hover previews. The full instruction appears on expansion. Only the existing completion action
-changes task state. Clicking a title opens the
-task in place (TodoHoverModel.opened, one at a time, closed again on every
-opening) with the full instruction, indented steps and actions below them.
-Hover previews are read-only. Add Subtask, Status and Rename work inline.
+a monochrome list. TodoHoverModel.listRows presents only top-level titles.
+The title opens an inline rename field. Hover shows the full title if truncated.
+Projects, steps, status and connector data stay in the archive and are
+accessible to existing integrations.
 `todo set/done/reopen`, `add --parent/
 --status/--json` and whytap_todo_update edit every field. WhytapCaseKit's
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
 WHY: .project-docs/decisions/2026-11-03-todo-tree.md
-Tasks project names live in optional `projects` in the same v1 archive.
-An optional task `project` scopes both lists in TodoHoverModel. TodoFilterButton
-uses a native NSMenu for project and active status. The status predicate
-uses TodoCompactStatus on roots only, leaving their steps attached.
-The compact snapshot covers every active status in the selected project.
-A counter clears the status filter and prioritizes its group, while the
-chevron restores the filter. Filtering does not write to the archive.
+Project names live in optional `projects` in the same v1 archive.
+The separate compact strip uses status groups. Selecting one prioritizes
+its items without changing saved task order.
 TodoTree keeps one project per branch, including completed steps. Title matching is
 local to a project and parent. Source references still match across projects
 so a connector refresh finds a task after a move. Empty projects survive
@@ -3256,17 +3260,11 @@ for plain tasks): source, from, link (https only), ref, summary and a history of
 at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
 first history line); the same source and ref is never added twice, also after
 the task was closed. `todo log` / whytap_todo_log append a history line; a full
-history refuses it (a longer thread is another task). The closed row shows the
-completion control, title and short status. The island previews additional
-details after a short dwell. The detached list uses a native tooltip.
-Both keep the row geometry and the open task unchanged. The project,
-source and sender appear as text in the preview and in the open task.
-The opened task shows summary, history, a plus for adding a step
-and an optional source link. The row and its context menu omit Ask agent in all
-builds. TodoAgentContext.shared rejects attachments and leaves the Agent
+history refuses it (a longer thread is another task). The list omits these details.
+TodoAgentContext.shared rejects attachments and leaves the Agent
 composer closed. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
-Checking services in Tasks (Settings → Features → Tasks → Connectors,
+Checking services in To Do (Settings → Features → To Do → Connectors,
 TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
 the interval (5/15/30/60 minutes), the Claude Code model and the chosen
 integrations with a plain-words rule each (UserDefaults `todo.connectors.*`).
@@ -3534,9 +3532,11 @@ Confirmation requires a clean exit and a new zero-byte regular file at that
 path. Agent errors never offer to replay the command. A standalone error
 has one rounded border inside the answer panel. The message wraps and
 scrolls under the fixed title only when it exceeds the available height.
-AskResponseStore waits for done, then AgentController saves
-✓ in History. The standalone check described above is a legacy presentation.
-Current Agent turns finish quietly. A receipt alone opens no card or wing.
+AskResponseStore waits for done. AgentController saves ✓ in History
+and requests one 1.6-second check on Edge. If voice input is still open,
+the check waits for release. Cancelling or starting a new turn clears it.
+A retained reply keeps its close button and the check uses EdgeFeedback.
+A checklist shows its own completed steps. A receipt alone opens no card.
 WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
 NativeAgentAnswerArtifacts also turns ordinary final HTTP(S) links and returned
 absolute/tilde paths into the same keyboard-action cards if the model omits
@@ -4575,8 +4575,8 @@ Details: `docs/hotkey.md` and
    cache (`LegacyLocalModelCleanup`, WHY:
    .project-docs/decisions/2026-10-18-legacy-model-cleanup.md). There is no
    paid gate anywhere.
-4. **Sparkle never shows a window.** Scheduled checks only show the island
-   pill; nothing downloads before the user clicks. Requested downloads may
+4. **Sparkle never shows a window.** Scheduled checks show the Edge download
+   button. A download requires explicit user action. Requested downloads may
    install and relaunch while idle. Active meeting recording, dictation or
    agent work or translation defers app-initiated relaunch; becoming idle alone does not restart
    it. Ready-stage "Later" cancels the current installation via .skip. A prepared

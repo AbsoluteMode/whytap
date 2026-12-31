@@ -10,11 +10,11 @@ final class IslandToolScreensTests: XCTestCase {
     func testTasksKeepsTheSameShortcutsAndSearchAliases() {
         XCTAssertEqual(AppFeature.todo.rawValue, "todo")
         XCTAssertEqual(AppFeature.todo.islandTool?.rawValue, "tasks")
-        XCTAssertEqual(FeatureCatalog.info(for: .todo).name, "Tasks")
-        XCTAssertEqual(FeatureVideo.todo.featureTitle, "Tasks")
-        for query in ["Tasks", "To-do", "todo", "задачи"] {
+        XCTAssertEqual(FeatureCatalog.info(for: .todo).name, "To Do")
+        XCTAssertEqual(FeatureVideo.todo.featureTitle, "To Do")
+        for query in ["To Do", "Tasks", "To-do", "todo", "задачи"] {
             XCTAssertEqual(IslandHoverToolSearch.results(for: query).first, .tasks, query)
-            XCTAssertEqual(IslandHoverToolSearch.resultLabel(for: .tasks, query: query).title, "Tasks", query)
+            XCTAssertEqual(IslandHoverToolSearch.resultLabel(for: .tasks, query: query).title, "To Do", query)
         }
     }
 
@@ -30,7 +30,7 @@ final class IslandToolScreensTests: XCTestCase {
         XCTAssertEqual(SettingsPage.subtitles.tools, [.subtitles])
         XCTAssertTrue(FeatureEdgeAccess.groupHint
             .hasPrefix("Show or hide them"))
-        XCTAssertEqual(FeatureHotkey.tool(.tasks).label, "Open Tasks")
+        XCTAssertEqual(FeatureHotkey.tool(.tasks).label, "Open To Do")
         XCTAssertEqual(FeatureHotkey.tool(.caseVault).label, "Open Case")
     }
 

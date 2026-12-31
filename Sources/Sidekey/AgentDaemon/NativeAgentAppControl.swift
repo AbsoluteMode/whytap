@@ -275,11 +275,11 @@ enum NativeAgentAppControl {
             }
             switch (added.count, updated.count) {
             case (0, 0): return nil
-            case (1, 0): return "Tasks + \(added[0])"
-            case (_, 0): return "Tasks + \(added.count) added"
-            case (0, 1): return "Tasks: \(updated[0].title) — " + (updated[0].status ?? "no status")
-            case (0, _): return "Tasks: \(updated.count) updated"
-            default: return "Tasks + \(added.count) added, \(updated.count) updated"
+            case (1, 0): return "To Do + \(added[0])"
+            case (_, 0): return "To Do + \(added.count) added"
+            case (0, 1): return "To Do: \(updated[0].title) — " + (updated[0].status ?? "no status")
+            case (0, _): return "To Do: \(updated.count) updated"
+            default: return "To Do + \(added.count) added, \(updated.count) updated"
             }
         case "toolbox_set":
             guard object["changed"] == .bool(true), let title = object["title"]?.string else { return nil }
@@ -302,7 +302,7 @@ enum NativeAgentAppControl {
             return list + (removing ? " − " : " + ") + (changed.count <= 3 ? changed.joined(separator: ", ") : "\(changed.count) terms")
         case "todo_update":
             guard let task = object["task"]?.object, let title = task["title"]?.string else { return nil }
-            return "Tasks: \(title)" + (task["completed"] == .bool(true) ? " ✓" : "")
+            return "To Do: \(title)" + (task["completed"] == .bool(true) ? " ✓" : "")
         default:
             return nil // meeting_open shows a note; it changes nothing.
         }
@@ -357,8 +357,8 @@ enum NativeAgentAppControl {
         case "hotkey_set": return "Changing a hotkey"
         case "vocab_add", "vocab_remove": return "Updating Vocab"
         case "filler_add", "filler_remove": return "Updating Filler"
-        case "todo_list": return "Reading Tasks"
-        case "todo_add", "todo_update", "todo_log": return "Updating Tasks"
+        case "todo_list": return "Reading To Do"
+        case "todo_add", "todo_update", "todo_log": return "Updating To Do"
         case "meetings_search": return "Searching meetings"
         case "meeting_open": return "Opening a meeting"
         default: return "Reading a meeting"

@@ -558,7 +558,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         e.planner.refreshFromDisk()
         XCTAssertEqual(e.planner.archive.tasks.map(\.node.title), ["Купить молоко"])
         XCTAssertNil(e.planner.archive.tasks.first?.node.status)
-        XCTAssertEqual(result.finalText, "Tasks + Купить молоко\n\nДобавил.")
+        XCTAssertEqual(result.finalText, "To Do + Купить молоко\n\nДобавил.")
     }
 
     // Regression (build queue ticket 368): todo_add reuses an active task with
@@ -580,8 +580,8 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertEqual(e.planner.archive.tasks.first?.node.id, original.id)
         XCTAssertEqual(e.planner.archive.tasks.first?.node.status, "ready")
         XCTAssertTrue(result.toolResults().first?.contains("\"result\":\"existing\"") == true)
-        XCTAssertTrue(result.labels.contains("Tasks: Review agent — ready"), "\(result.labels)")
-        XCTAssertEqual(result.finalText, "Tasks: Review agent — ready\n\nRecorded.")
+        XCTAssertTrue(result.labels.contains("To Do: Review agent — ready"), "\(result.labels)")
+        XCTAssertEqual(result.finalText, "To Do: Review agent — ready\n\nRecorded.")
     }
 
     func testRepeatedIdenticalTodoAddStaysQuiet() async throws {
@@ -597,7 +597,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         ])
         e.planner.refreshFromDisk()
         XCTAssertEqual(e.planner.archive.tasks.count, 2)
-        XCTAssertFalse(result.labels.contains { $0.hasPrefix("Tasks") }, "\(result.labels)")
+        XCTAssertFalse(result.labels.contains { $0.hasPrefix("To Do") }, "\(result.labels)")
         XCTAssertEqual(result.finalText, "Already there.", "A retry that changes nothing adds no line")
     }
 
@@ -610,7 +610,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 ["title": "Send it", "status": NSNull(), "children": NSNull()]]], id: "t"),
             final("Done.")
         ])
-        XCTAssertEqual(result.finalText, "Tasks + 1 added, 1 updated\n\nDone.")
+        XCTAssertEqual(result.finalText, "To Do + 1 added, 1 updated\n\nDone.")
     }
 
     func testClearingStatusAndKeepingParentUseEmptyStringAndNull() async throws {
@@ -628,7 +628,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertNil(node.status)
         XCTAssertNil(node.parentID)
         XCTAssertTrue(node.completed)
-        XCTAssertEqual(result.finalText, "Tasks: Отчёт ✓\n\nСделано.")
+        XCTAssertEqual(result.finalText, "To Do: Отчёт ✓\n\nСделано.")
     }
 
     func testListModelsAnswersFromTheAppCatalogWithoutAChange() async throws {
@@ -1735,7 +1735,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertNil(mic.output)
             XCTAssertEqual(launches, 1)
             XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
-            XCTAssertEqual(flow.wing, .hidden)
+            XCTAssertEqual(flow.wing, .actionCompleted)
         }
     }
 
@@ -1957,7 +1957,33 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    func testHeldActionFinishesInBackgroundAndOnlyChecksRemainingWorkOnRelease() async throws {
+    func testQuietSecondHoldDoesNotRepeatThePreviousCheck() async throws {
+        let gesture = LiveGestureFixture()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+        let objects = AgentWorkspace(ports: .init(feature: { _, _, _ in
+            .init(data: ["visible": .bool(true)], performed: true)
+        }))
+        let script = [app("whytap_show", ["feature": "settings"], id: "show"),
+                      call("finish_answer", ["status": "done", "answer": "", "insert_text": "",
+                                             "actions": [], "sources": []], id: "done")]
+        try await withLiveConversation("Show settings", objects: objects, script: script,
+            input: .hold, gesture: gesture, flow: flow) { mic, live, controller in
+            await waitFor { controller.responseStore.actionCompleted && live.job == nil }
+            gesture.up?()
+            await waitFor { !live.active }
+            XCTAssertEqual(flow.wing, .actionCompleted)
+            gesture.snapshot()
+            gesture.down?()
+            await waitFor { mic.output != nil }
+            XCTAssertFalse(flow.showsActionCompletion)
+            gesture.up?()
+            await waitFor { !live.active }
+            XCTAssertEqual(flow.wing, .hidden)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+        }
+    }
+
+    func testActionCheckAppearsAfterBothReleaseAndVerifiedCompletion() async throws {
         for early in [true, false] {
             var actions = 0
             let objects = AgentWorkspace(ports: .init(feature: { _, command, _ in
@@ -1997,7 +2023,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 XCTAssertEqual(last.components(separatedBy: "Покажи настройки").count, 2)
                 XCTAssertTrue(controller.responseStore.actionCompleted)
                 XCTAssertFalse(flow.answerPanelVisible)
-                XCTAssertEqual(flow.wing, .hidden)
+                XCTAssertEqual(flow.wing, .actionCompleted)
             }
         }
     }
@@ -2288,7 +2314,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 await waitFor { attempts > 0 && live.phase == .listening }
                 XCTAssertEqual(attempts, 1)
                 XCTAssertEqual(store.actionCompleted, confirmed)
-                XCTAssertNotEqual(flow.wing, .actionCompleted)
+                XCTAssertEqual(flow.wing == .actionCompleted, confirmed)
                 if confirmed {
                     XCTAssertTrue(store.streamingText.isEmpty)
                     XCTAssertTrue(store.liveCards.isEmpty)
@@ -2300,7 +2326,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
-    func testTypedLiveActionFinishesQuietlyButPreservesRequestedText() async throws {
+    func testTypedLiveActionShowsCheckButPreservesRequestedText() async throws {
         let done = call("finish_answer", ["status": "done", "answer": "", "insert_text": "",
                                           "actions": [], "sources": []], id: "ok")
         for (reply, check) in [(done, true), (final("Готово."), true), (final("Done!"), true), (final("✓"), true),
@@ -2324,7 +2350,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 let store = controller.responseStore
                 XCTAssertEqual(store.actionCompleted, check)
                 XCTAssertEqual(store.streamingText, check ? "" : "Готово. Настройки открыты.")
-                XCTAssertNotEqual(flow.wing, .actionCompleted)
+                XCTAssertEqual(flow.wing == .actionCompleted, check)
                 XCTAssertNil(store.errorMessage)
                 XCTAssertEqual(actions, 1)
             }
@@ -3193,6 +3219,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             screen: page.display.screen(), automatic: true, input: .releaseAfterPhrase, gesture: gesture) { mic, live, controller in
             await waitFor { page.display.sink != nil }
             XCTAssertEqual(AppState.shared.agentPhase, .executing)
+            XCTAssertTrue(AppState.shared.agentUsingMac)
             XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
             XCTAssertNil(mic.output)
             try await page.display.send(page.display.frame(0.2))
@@ -3202,6 +3229,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(page.display.stops, 1)
             XCTAssertEqual(AppState.shared.agentPhase, .idle)
             XCTAssertFalse(live.usingMac)
+            XCTAssertFalse(AppState.shared.agentUsingMac)
             mic.next = "А как называлась вкладка?"
             gesture.snapshot()
             gesture.down?()
@@ -4418,9 +4446,12 @@ final class NativeAgentAppControlTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: directory) }
             let history = ChatStackStore(store: try SQLiteHistoryStore(path: directory.appendingPathComponent("history.sqlite").path))
             let gesture = LiveGestureFixture()
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), agentProviderBrand: { nil })
+            let send = call("source_send", ["tool": tool.id, "arguments": payload], id: "ask")
+            let plan = call("task_steps", ["steps": [["title": "Send the message", "state": "active"]]], id: "plan")
             try await withLiveConversation("Напиши Лене в Telegram, когда она подключится", objects: AgentWorkspace(ports: .init()),
-                script: [call("source_send", ["tool": tool.id, "arguments": payload], id: "ask")], input: .releaseAfterPhrase,
-                sources: catalog, bypassMode: bypass, gesture: gesture, history: history) { _, live, controller in
+                script: [bypass ? together(plan, send) : send], input: .releaseAfterPhrase,
+                sources: catalog, bypassMode: bypass, gesture: gesture, history: history, flow: flow) { _, live, controller in
                 let store = controller.responseStore
                 if !bypass {
                     await waitFor { store.actionablePermission != nil }
@@ -4434,6 +4465,8 @@ final class NativeAgentAppControlTests: XCTestCase {
                 XCTAssertNil(store.pendingPermission)
                 XCTAssertEqual(sent, [try MCPValue.decode(Data(payload.utf8))], "bypass \(bypass)")
                 XCTAssertTrue(store.actionCompleted)
+                XCTAssertEqual(flow.wing == .actionCompleted, !bypass, "A visible plan has its own check")
+                XCTAssertEqual(store.taskSteps.map(\.state), bypass ? [.done] : [])
                 XCTAssertEqual(history.rows.map(\.status), [.done], "bypass \(bypass)")
                 XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
                 let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)

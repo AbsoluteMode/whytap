@@ -6,7 +6,13 @@ import Combine
 /// rebuilt or made key when a different popup appears.
 @MainActor
 final class EdgePopupCoordinator {
-    static let shared = EdgePopupCoordinator()
+    static let shared: EdgePopupCoordinator = {
+        let coordinator = EdgePopupCoordinator()
+        let notifications = IslandNotificationPanel.shared
+        coordinator.feedbackFrames = notifications.occupiedFrames
+        notifications.onOccupiedFramesChange = { [weak coordinator] in coordinator?.reserveFeedback($0) }
+        return coordinator
+    }()
     enum Request: CaseIterable {
         case approval, meeting, replacement, adaptive, fileDrop, caseHistory, inputBlocker, copied
 
@@ -26,22 +32,60 @@ final class EdgePopupCoordinator {
     }
 
     private var entries: [Request: Entry] = [:]
+    // A controller can order its window in after asking for a position.
+    // Defer its content, not its lifetime or its decision, on a full screen.
+    private var deferred: [Request: (hidden: Bool, ignoresMouse: Bool)] = [:]
+
+    private func setDeferred(_ value: Bool, for request: Request, panel: NSPanel) {
+        if value {
+            guard deferred[request] == nil else { return }
+            deferred[request] = (panel.contentView?.isHidden ?? false, panel.ignoresMouseEvents)
+            panel.contentView?.isHidden = true
+            panel.ignoresMouseEvents = true
+        } else if let state = deferred.removeValue(forKey: request) {
+            panel.contentView?.isHidden = state.hidden
+            panel.ignoresMouseEvents = state.ignoresMouse
+        }
+    }
+
     private var layout: EdgePopupLayout?
     private var followRevision: UInt = 0
     private var hostScreen: IslandScreenDescriptor?
+    // Keep the host's inputs stable across a pass. Feeding the result of a
+    // temporary displacement back to currentLayout() would move hit targets
+    // independently of the window or bounce the panels between two positions.
+    private(set) var hostObstacles: [CGRect] = []
     private(set) var translationFrames: [CGRect] = []
-    /// Captions can sit anywhere. Let their return button yield to an
-    /// expanded menu, voice strip or prompt without moving those surfaces.
+    var reflowTranslations: (([CGRect]) -> [CGRect])?
+    var reflowTasks: (([CGRect]) -> CGRect?)?
+    private var feedbackFrames: [CGRect] = []
+    private var arrow: CGRect?
+    private var fixed: [CGRect] = []
+    private var boundary: CGRect?
+    private var arranging = false
+    private var updatingAccessories = false
     @Published private(set) var subtitleObstacles: [CGRect] = []
+    @Published private(set) var previewObstacles: [CGRect] = []
     var onTranslationChange: (() -> Void)?
+
     var commandFrames: [CGRect] {
         guard let layout, screen() == hostScreen else { return [] }
-        guard layout.voice, !layout.expanded else { return layout.occupied }
-        return layout.occupied + [layout.voiceFrame(in: screen().visibleFrame)]
+        var frames = layout.occupied
+        if layout.expanded {
+            frames.append(layout.expandedBounds ?? layout.anchor.fanFrame(in: screen().visibleFrame))
+        } else if layout.voice {
+            frames.append(layout.voiceFrame(in: screen().visibleFrame))
+        }
+        return frames
     }
 
     func reserveTranslation(_ frames: [CGRect]) {
-        guard translationFrames != frames else { return }
+        guard !arranging else { return }
+        if hostObstacles == frames && translationFrames == frames {
+            if reflowTranslations != nil { arrange() }
+            return
+        }
+        hostObstacles = frames
         translationFrames = frames
         // Moving the command host may synchronously call follow(), which
         // already placed every companion around the new translation frames.
@@ -75,6 +119,10 @@ final class EdgePopupCoordinator {
     /// and a hover label grows from the same icon even beside a large command.
     func position(_ panel: NSPanel, for request: Request, size: CGSize,
                   padding: CGFloat = 0, expandedSize: CGSize? = nil) {
+        if entries[request]?.panel !== panel {
+            if let old = entries[request]?.panel { setDeferred(false, for: request, panel: old) }
+            deferred[request] = nil
+        }
         entries[request] = Entry(panel: panel, size: size,
                                  reservedSize: expandedSize ?? size, padding: padding)
         arrange()
@@ -82,46 +130,122 @@ final class EdgePopupCoordinator {
 
     func remove(_ panel: NSPanel, for request: Request) {
         guard entries[request]?.panel === panel else { return }
+        setDeferred(false, for: request, panel: panel)
         entries[request] = nil
         arrange()
     }
 
+    /// Timer, Notify and mode can change without the host changing. Update
+    /// only the surfaces that follow them, never the notification itself.
+    func reserveFeedback(_ frames: [CGRect]) {
+        guard feedbackFrames != frames else { return }
+        feedbackFrames = frames
+        refreshTasks()
+    }
+
+    func reserveSubtitleArrow(_ frame: CGRect?) {
+        guard arrow != frame else { return }
+        arrow = frame
+        refreshTasks()
+    }
+
+    func refreshTasks() {
+        guard !arranging, !updatingAccessories else { return }
+        updatingAccessories = true
+        defer { updatingAccessories = false }
+        var obstacles = fixed + feedbackFrames
+        var all = obstacles + translationFrames
+        if let boundary { all.append(boundary) }
+        if let task = reflowTasks?(all) {
+            obstacles.append(task)
+            all.append(task)
+        }
+        // The arrow controller knows its own caption rectangle. It publishes
+        // its final position synchronously, before we place row previews.
+        let next = translationFrames.isEmpty ? [] : obstacles
+        if subtitleObstacles != next { subtitleObstacles = next }
+        if let arrow { all.append(arrow) }
+        if previewObstacles != all { previewObstacles = all }
+    }
+
     private func arrange() {
+        guard !arranging else { return }
+        arranging = true
+        defer {
+            arranging = false
+            refreshTasks()
+        }
         let display = screen()
-        // A prompt may precede the first host frame, or outlive a hidden
-        // host. Use the current display, keeping only live reservations.
         let host = hostScreen == display ? layout : nil
-        guard host != nil || !entries.isEmpty || !translationFrames.isEmpty else {
-            if !subtitleObstacles.isEmpty { subtitleObstacles = [] }
-            publish(nil, EdgeFeedback())
-            return
-        }
-        var layout = host ?? EdgePopupLayout(anchor: display.edge)
         let area = display.visibleFrame
-        var obstacles: [CGRect] = []
-        if !translationFrames.isEmpty {
-            obstacles = layout.occupied
-            if let menu = layout.expandedBounds { obstacles.append(menu) }
-            if layout.voice && !layout.expanded {
-                obstacles.append(layout.voiceFrame(in: area))
-            }
-        }
-        layout.occupied += translationFrames
+        var cluster = host ?? EdgePopupLayout(anchor: display.edge)
+        fixed = commandFrames
+        boundary = host == nil || cluster.expanded ? nil : cluster.boundary(in: area)
+
+        // Preserve a manually positioned window if the request fits beside it.
+        // If it cannot fit, reserve the request first and let translations
+        // reflow around its actual frame. This also handles a late resize.
         for request in Request.allCases {
             guard let entry = entries[request], let panel = entry.panel else { continue }
-            let slot = layout.place(entry.reservedSize, in: area, kind: request.kind)
-            let visible = CGRect(x: layout.anchor.opensRight ? slot.minX : slot.maxX - entry.size.width,
+            var required = cluster
+            func choose(_ size: CGSize) -> CGRect? {
+                var preferred = required
+                preferred.occupied += hostObstacles
+                let target = preferred.place(size, in: area, kind: request.kind)
+                if area.contains(target), !preferred.obstacles(in: area).contains(where: target.intersects) {
+                    return target
+                }
+                let slot = required.place(size, in: area, kind: request.kind)
+                guard area.contains(slot), !required.obstacles(in: area).contains(where: slot.intersects) else {
+                    return nil
+                }
+                return slot
+            }
+            var candidate = choose(entry.reservedSize)
+            if host != nil, feedback.elapsed != nil, let slot = candidate {
+                var trial = cluster
+                trial.occupied.append(slot)
+                let timer = trial.place(EdgeRecordingReadout.size, in: area, kind: .status)
+                if trial.obstacles(in: area).contains(where: timer.intersects) {
+                    required.occupied.append(cluster.place(EdgeRecordingReadout.size, in: area, kind: .status))
+                    candidate = choose(entry.reservedSize)
+                }
+            }
+            if candidate == nil, entry.size != entry.reservedSize { candidate = choose(entry.size) }
+            guard let slot = candidate else {
+                setDeferred(true, for: request, panel: panel)
+                continue
+            }
+            setDeferred(false, for: request, panel: panel)
+            let visible = CGRect(x: cluster.anchor.opensRight ? slot.minX : slot.maxX - entry.size.width,
                                  y: slot.minY + ((slot.height - entry.size.height) / 2).rounded(),
                                  width: entry.size.width, height: entry.size.height)
             let frame = visible.insetBy(dx: -entry.padding, dy: -entry.padding)
             if panel.frame != frame { panel.setFrame(frame, display: true, animate: false) }
             // AppKit may snap a fractional slot to the window's backing grid.
-            // The next panel must avoid the actual surface, excluding shadows.
             let surface = panel.frame.insetBy(dx: entry.padding, dy: entry.padding)
-            layout.occupied.append(surface)
-            if !translationFrames.isEmpty { obstacles.append(surface) }
+            cluster.occupied.append(surface)
+            fixed.append(surface)
         }
-        if subtitleObstacles != obstacles { subtitleObstacles = obstacles }
-        publish(layout, host == nil ? EdgeFeedback() : feedback)
+        if let reflowTranslations {
+            var barriers = cluster.obstacles(in: area)
+            // Stop must remain reachable even if a resized caption covers
+            // the whole display. Leave it in place if it already fits.
+            if host != nil, feedback.elapsed != nil {
+                var preferred = cluster
+                preferred.occupied += hostObstacles
+                let size = EdgeRecordingReadout.size
+                let proposed = preferred.place(size, in: area, kind: .status)
+                barriers.append(preferred.obstacles(in: area).contains(where: proposed.intersects)
+                    ? cluster.place(size, in: area, kind: .status) : proposed)
+            }
+            translationFrames = reflowTranslations(barriers)
+        }
+        cluster.occupied += translationFrames
+        if host == nil && entries.isEmpty && translationFrames.isEmpty {
+            publish(nil, EdgeFeedback())
+        } else {
+            publish(cluster, host == nil ? EdgeFeedback() : feedback)
+        }
     }
 }

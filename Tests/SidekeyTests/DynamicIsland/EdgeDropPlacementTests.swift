@@ -4,6 +4,91 @@ import XCTest
 
 @MainActor
 final class EdgeDropPlacementTests: XCTestCase {
+    func testDropBesideAgentPreservesTheEditorThroughInsertion() throws {
+        let suite = "edge-drop-composer-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let area = CGRect(x: -20000, y: -20000, width: 1440, height: 900)
+        let edge = EdgeAnchor(side: .left, fraction: 0.84)
+        let input = edge.inputLayout(in: area)
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        dropCleanupBrand: { nil }, agentProviderBrand: { nil })
+        flow.agentPhaseChanged(.textInputActive)
+        let fan = EdgeFanPanel(flow: flow, store: HoverLayoutStore(defaults: defaults), appState: AppState())
+        let composer = IslandAgentComposerPanel()
+        defer { composer.close(); fan.hideFan(); fan.close() }
+        let typing = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, voice: .agentTextInputActive)
+        fan.present(anchor: edge, visible: area, status: typing)
+        composer.onLayoutChange = { [weak composer] in fan.dropObstacles = composer?.occupiedFrames ?? [] }
+        composer.show(frame: input.composer, ring: input.ring, visibleArea: area,
+                      submitFiles: { _, _ in XCTFail("Unexpected submission") },
+                      submit: { _ in XCTFail("Unexpected submission") }, cancel: {})
+        let editor = composer.composerTextViewForTesting
+        XCTAssertTrue(composer.makeFirstResponder(editor))
+        editor.string = "Meet today"
+        let selection = NSRange(location: 5, length: 5)
+        editor.setSelectedRange(selection)
+        let target = try XCTUnwrap(DropLocalEditor(focusedIn: composer, isPresented: { $0.isVisible }))
+        let field = composer.frame
+        XCTAssertEqual(fan.dropObstacles, [field])
+        var slot: CGRect?
+        for phase in [AppPhase.recording, .transcribing, .verifying, .finishing, .inserting] {
+            flow.dropPhaseChanged(phase)
+            let mode = IslandState.from(phase: phase, agentPhase: .textInputActive)
+                .orbMode(phase: phase, agentPhase: .textInputActive)
+            fan.present(anchor: edge, visible: area, status: EdgeFanStatus(
+                permitsHover: true, recording: false, dimmed: false, voice: mode, composing: true))
+            for shortcut in [false, true] {
+                fan.openFan(at: edge.orbCenter(in: area), fromShortcut: shortcut)
+                XCTAssertFalse(fan.isExpanded)
+            }
+            let placed = try XCTUnwrap(fan.currentLayout.dropSlot)
+            if let slot { XCTAssertEqual(placed, slot) }
+            slot = placed
+            XCTAssertFalse(placed.intersects(field))
+            XCTAssertEqual(flow.wing, .composing)
+            XCTAssertEqual(composer.frame, field)
+            XCTAssertTrue(composer.firstResponder === editor)
+            XCTAssertEqual(editor.selectedRange(), selection)
+            XCTAssertFalse(fan.canBecomeKey)
+        }
+        XCTAssertTrue(target.insert("tomorrow"))
+        XCTAssertEqual(editor.string, "Meet tomorrow")
+        flow.dropPhaseChanged(.idle)
+        fan.present(anchor: edge, visible: area, status: typing)
+        XCTAssertNil(fan.currentLayout.dropSlot)
+        composer.hide()
+        XCTAssertTrue(fan.dropObstacles.isEmpty)
+    }
+
+    func testDropAndNotificationClearTheComposerAndPreviewsOnEveryEdge() throws {
+        let area = CGRect(x: -1280.5, y: 32.5, width: 1280, height: 720)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            for fraction: CGFloat in [0, 0.5, 0.84, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let input = edge.inputLayout(in: area)
+                let field = AgentAttachmentStrip.adjustedField(input.composer, in: area)
+                let previews = AgentAttachmentStrip.placement(width: field.width, field: field,
+                                                              ring: input.ring, in: area)
+                for occupied in [[input.composer], [field, previews]] {
+                    let fan = EdgeFanLayout(anchor: edge, slots: [], in: area, dropAvoiding: occupied)
+                    let slot = try XCTUnwrap(fan.dropSlot)
+                    let cluster = EdgePopupLayout(anchor: edge, voice: true, occupied: occupied, dropSlot: slot)
+                    let notice = cluster.place(CGSize(width: 248, height: 52), in: area)
+                    XCTAssertTrue(area.contains(slot))
+                    XCTAssertTrue(fan.frame.contains(slot))
+                    XCTAssertFalse(slot.intersects(input.ring))
+                    XCTAssertFalse(occupied.contains(where: slot.intersects))
+                    XCTAssertFalse((occupied + [slot, input.ring]).contains(where: notice.intersects))
+                    for width: CGFloat in [118, 360] {
+                        let strip = fan.input.strip(width: width).offsetBy(dx: fan.frame.minX, dy: fan.frame.minY)
+                        XCTAssertTrue(slot.contains(strip))
+                    }
+                }
+            }
+        }
+    }
+
     func testBothOpeningOrdersReserveTheActualReadoutAtEveryEdge() {
         for size in [CGSize(width: 1440, height: 900), CGSize(width: 800, height: 560),
                      CGSize(width: 540, height: 600)] {
@@ -96,8 +181,8 @@ final class EdgeDropPlacementTests: XCTestCase {
                                         dropCleanupBrand: { nil }, agentProviderBrand: { nil })
         let fan = EdgeFanPanel(flow: flow, store: HoverLayoutStore(defaults: defaults), appState: AppState())
         defer { fan.hideFan(); fan.close() }
-        fan.translationFrames = EdgePopupCoordinator.shared.translationFrames
-        XCTAssertEqual(fan.translationFrames, [palette])
+        fan.dropObstacles = EdgePopupCoordinator.shared.translationFrames
+        XCTAssertEqual(fan.dropObstacles, [palette])
         let rest = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, command: .translate)
         fan.present(anchor: edge, visible: area, status: rest)
         let initial = fan.currentLayout
@@ -117,9 +202,9 @@ final class EdgeDropPlacementTests: XCTestCase {
             XCTAssertTrue(controller.textPanel.firstResponder === editor)
             XCTAssertEqual(editor.selectedRange(), selection)
         }
-        fan.translationFrames = []
+        fan.dropObstacles = []
         XCTAssertNil(fan.currentLayout.dropSlot)
-        fan.translationFrames = [palette]
+        fan.dropObstacles = [palette]
         XCTAssertEqual(fan.currentLayout.dropSlot, slot)
         XCTAssertEqual(flow.dropFace.wing, .hidden)
         XCTAssertTrue(target.insert("tomorrow"))

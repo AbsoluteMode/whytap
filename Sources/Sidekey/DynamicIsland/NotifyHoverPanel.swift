@@ -85,7 +85,7 @@ struct NotifyHoverPanel: View {
                                                    tint: Color(hexCSS: TaskStatusNotifications.tint))
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Tasks").font(.system(size: 11, weight: .semibold))
+                                Text("To Do").font(.system(size: 11, weight: .semibold))
                                 Text("Status changes while collapsed").font(.system(size: 9)).foregroundStyle(secondaryInk)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             Toggle("Enable task status notifications", isOn: $taskNotifications.enabled)

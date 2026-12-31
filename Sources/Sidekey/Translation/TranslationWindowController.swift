@@ -31,7 +31,8 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     let subtitles: LiveSubtitleModel
     let presentation = Presentation()
     let subtitlePresentation = Presentation(mode: .subtitles)
-    let edgePanels = EdgeTranslationPanels()
+    let edgePanels: EdgeTranslationPanels
+    private let popups: EdgePopupCoordinator
     // A copy drag and a press on Stop belong to different windows.
     let hitTargets = SubtitleOverlayHitTargets()
     let subtitleHitTargets = SubtitleOverlayHitTargets()
@@ -83,9 +84,11 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
 
     init(textModel: TextTranslationModel? = nil, subtitleModel: LiveSubtitleModel? = nil,
          defaults: UserDefaults = .standard,
-         pasteboard: NSPasteboard = .general,
+         pasteboard: NSPasteboard = .general, popups: EdgePopupCoordinator? = nil,
          openSettings: @escaping (AIFeature) -> Void,
          activityChanged: @escaping (Bool) -> Void) {
+        self.popups = popups ?? .shared
+        edgePanels = EdgeTranslationPanels(popups: popups)
         copier = TranslationView.makeCopier(pasteboard: pasteboard)
         text = textModel ?? TextTranslationModel()
         subtitles = subtitleModel ?? LiveSubtitleModel()
@@ -98,8 +101,9 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         preferences = TranslationPreferences(defaults: defaults).bind(text: text, subtitles: subtitles)
         configure(.text, openSettings: openSettings)
         configure(.subtitles, openSettings: openSettings)
-        // Only the text palette still uses this legacy autosave name.
-        textPanel.setFrameAutosaveName("WhytapTranslationCompact")
+        // Read the previous width once. Registering an autosave name
+        // would persist every temporary displacement by another panel.
+        textPanel.setFrameUsingName("WhytapTranslationCompact")
         adoptTextWidth(restoredFrame: textPanel.frame)
         textPanel.delegate = self
         subtitlePanel.delegate = self
@@ -127,10 +131,20 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         scroll.$anchor.map { $0 != nil }.removeDuplicates()
             .sink { [weak self] reading in self?.updateSubtitleReturn(reading: reading) }
             .store(in: &preferences)
-        EdgePopupCoordinator.shared.$subtitleObstacles
+        self.popups.$subtitleObstacles
             .sink { [weak self] frames in self?.updateSubtitleReturn(obstacles: frames) }
             .store(in: &preferences)
         edgePanels.onDismiss = { [weak self] mode in self?.dismiss(mode) }
+        edgePanels.screenForFrame = { [weak self] frame in
+            guard let self else { return nil }
+            return SubtitleOverlayFrame.screen(for: frame, among: self.screens) ?? self.islandScreen()
+        }
+        edgePanels.isTrackingCaptions = { [weak self] in self?.frameTracker.isTracking == true }
+        edgePanels.didReflow = { [weak self] in
+            guard let self else { return }
+            self.fittedTextFrame = self.textPanel.frame
+            self.updateSubtitleReturn()
+        }
         for name in [IslandScreenResolver.selectionDidChangeNotification, NSApplication.didChangeScreenParametersNotification] {
             NotificationCenter.default.publisher(for: name)
                 .receive(on: DispatchQueue.main)
@@ -185,7 +199,8 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         edgePanels.willShow(panel, mode: mode, opening: opening)
         switch mode {
         case .text:
-            textPanel.makeKeyAndOrderFront(nil)
+            if textPanel.alphaValue > 0 { textPanel.makeKeyAndOrderFront(nil) }
+            else { textPanel.orderFrontRegardless() }
             presentation.inputEditor?.updateInsertionPointStateAndRestartTimer(true)
             installOutsideClickMonitors()
         case .subtitles:
@@ -206,12 +221,17 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     /// the gap or enlarges the resize margin.
     private func updateSubtitleReturn(reading: Bool? = nil, obstacles: [CGRect]? = nil, opening: Bool = false) {
         guard opening || subtitlePanel.isVisible else { return }
+        guard subtitlePanel.alphaValue > 0 else {
+            returnPanel?.detach()
+            popups.reserveSubtitleArrow(nil)
+            return
+        }
         let frame = subtitlePanel.frame
         let island = islandScreen()
         let visible = SubtitleOverlayFrame.screen(for: frame, among: screens) ?? island
-        var occupied = obstacles ?? EdgePopupCoordinator.shared.subtitleObstacles
+        var occupied = obstacles ?? popups.subtitleObstacles
         occupied.append(subtitlePresentation.edge.inputLayout(in: island).ring)
-        if textPanel.isVisible { occupied.append(textPanel.frame) }
+        if textPanel.isVisible, textPanel.alphaValue > 0 { occupied.append(textPanel.frame) }
         let outside = SubtitleReturnLayout.outside(panel: frame, visible: visible, occupied: occupied)
         let hitFrame = outside ?? SubtitleReturnLayout.inside(panel: frame)
         if hitFrame != returnHitFrame {
@@ -224,6 +244,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         }
         guard !opening, let outside, reading ?? !scroll.isFollowing else {
             if returnPanel?.parent != nil { returnPanel?.detach() }
+            popups.reserveSubtitleArrow(nil)
             return
         }
         let button = returnPanel ?? SubtitleReturnPanel(scroll: scroll)
@@ -231,6 +252,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         if button.frame != outside { button.setFrame(outside, display: true) }
         if button.parent == nil { subtitlePanel.addChildWindow(button, ordered: .above) }
         if !button.isVisible { button.orderFrontRegardless() }
+        popups.reserveSubtitleArrow(button.isVisible ? button.frame : nil)
     }
 
     /// Mount the native editor before AppKit can dispatch the first keystroke.
@@ -247,7 +269,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     /// A move or resize by the user is the overlay's place from now on.
     private func rememberSubtitleFrame(_ frame: NSRect) {
         SubtitleOverlayFrame.save(frame, among: displays(), to: defaults)
-        edgePanels.moved(subtitlePanel, mode: .subtitles)
+        edgePanels.moved(subtitlePanel, mode: .subtitles, manual: true)
     }
 
     /// The second press only closes the window owned by this shortcut.
@@ -302,8 +324,9 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
             minimum.height = min(minimum.height, proposed.height)
         }
         let screen = saved == nil ? islandScreen() : SubtitleOverlayFrame.screen(for: proposed, among: screens) ?? islandScreen()
+        let avoidEditor = avoidingText && (saved == nil || edgePanels.manualText || textPanel.inLiveResize)
         let frame = edgePanels.frame(for: .subtitles, proposed: proposed, opening: true, screen: screen,
-                                     other: avoidingText && textPanel.isVisible ? textPanel.frame : nil,
+                                     other: avoidEditor && textPanel.isVisible ? textPanel.frame : nil,
                                      restored: saved != nil)
         subtitlePanel.minSize = minimum
         subtitlePanel.setFrame(frame, display: subtitlePanel.isVisible)
@@ -348,6 +371,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowDidChangeScreen(_ notification: Notification) {
+        guard !edgePanels.isReflowing else { return }
         updateSubtitleReturn()
         if notification.object as? NSWindow === textPanel { fitTextPalette() }
     }
@@ -406,6 +430,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
             removeOutsideClickMonitors()
         case .subtitles:
             returnPanel?.detach()
+            popups.reserveSubtitleArrow(nil)
             subtitleHitTargets.cancelPress()
             frameTracker.isEnabled = false
         }
@@ -461,26 +486,42 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) {
+        guard !edgePanels.isReflowing else { return }
         updateSubtitleReturn()
+        if notification.object as? NSWindow === subtitlePanel, frameTracker.isTracking {
+            edgePanels.moved(subtitlePanel, mode: .subtitles)
+        }
         guard !applyingLayout, notification.object as? NSWindow === textPanel,
               textPanel.isVisible, !textPanel.inLiveResize, textPanel.frame != fittedTextFrame else { return }
+        preferredTextCenter = NSPoint(x: textPanel.frame.midX, y: textPanel.frame.midY)
         edgePanels.moved(textPanel, mode: .text, manual: true)
     }
 
     /// A user's resize of the text palette is its new width.
     func windowDidResize(_ notification: Notification) {
+        guard !edgePanels.isReflowing else { return }
         updateSubtitleReturn()
-        guard !applyingLayout, notification.object as? NSWindow === textPanel else { return }
+        if notification.object as? NSWindow === subtitlePanel, frameTracker.isTracking {
+            edgePanels.moved(subtitlePanel, mode: .subtitles)
+        }
+        guard !applyingLayout, notification.object as? NSWindow === textPanel,
+              textPanel.frame != fittedTextFrame else { return }
         rememberTextWidth(textPanel.frame.width)
-        if textPanel.isVisible { edgePanels.moved(textPanel, mode: .text) }
+        if textPanel.isVisible {
+            preferredTextCenter = NSPoint(x: textPanel.frame.midX, y: textPanel.frame.midY)
+            edgePanels.moved(textPanel, mode: .text, manual: true)
+        }
     }
 
     func windowDidEndLiveResize(_ notification: Notification) {
         if notification.object as? NSWindow === subtitlePanel {
             if !frameTracker.isTracking { rememberSubtitleFrame(subtitlePanel.frame) }
-        } else if pendingTextFit {
-            pendingTextFit = false
-            fitTextPalette()
+        } else {
+            if pendingTextFit {
+                pendingTextFit = false
+                fitTextPalette()
+            }
+            edgePanels.moved(textPanel, mode: .text)
         }
     }
 
@@ -548,7 +589,7 @@ final class TranslationPanel: NSPanel {
     var hitTargets: SubtitleOverlayHitTargets?
     var frameTracker: SubtitleOverlayFrameTracker?
     var scroll: SubtitleCaptionScroll?
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { alphaValue > 0 }
 
     // The overlay's buttons take their click here, where it always arrives,
     // not through the first-mouse bridge that can drop it. The rest of the

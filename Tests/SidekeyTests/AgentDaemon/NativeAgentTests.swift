@@ -256,16 +256,35 @@ final class NativeAgentTests: XCTestCase {
                        "Another language sentence made card descriptions come out in Russian or German")
     }
 
-    func testSystemPromptRequestsCompactMarkdownAndSourceCards() {
-        let prompt = NativeAgentProvider.systemPrompt
-        for rule in ["Markdown in a ~320pt panel", "One fact: one plain sentence",
-                     "conclusion\n  on the first line", "3 or more items", "at most 3 columns",
-                     "8 data rows", "numbered list", "fenced code blocks", "> [!NOTE]", "> [!WARNING]",
-                     "No headings, nested lists, emoji, HTML or Sources section", "finish_answer.sources",
-                     "about 12 lines", "| Тариф | В месяц | При годовой |"] {
+    func testAnswerGuidancePrioritizesInformationOverLengthAndFormat() throws {
+        let guidance = AgentAnswerMarkdownPrompt.guidance
+        XCTAssertTrue(NativeAgentProvider.systemPrompt.contains(guidance))
+        let text = guidance.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        for rule in ["Lead with the answer", "Include the requested detail",
+                     "understand, decide or do differently", "Keep material uncertainty and failures",
+                     "only if it helps comparison", "number steps", "> [!WARNING]"] {
+            XCTAssertTrue(text.contains(rule), rule)
+        }
+
+        // The model also sees the field description. Neither should suggest padding a simple answer.
+        let parameters = try XCTUnwrap(NativeAgentFinalAnswer.definition["parameters"] as? [String: Any])
+        let fields = try XCTUnwrap(parameters["properties"] as? [String: Any])
+        let answer = try XCTUnwrap(fields["answer"] as? [String: Any])
+        let description = try XCTUnwrap(answer["description"] as? String)
+        let combined = NativeAgentProvider.systemPrompt + description
+        for obsolete in ["12 lines", "1-3 sentences", "3 or more items", "| Тариф |"] {
+            XCTAssertFalse(combined.contains(obsolete), obsolete)
+        }
+    }
+
+    func testAgentDistinguishesActingFromOfferingACard() {
+        let prompt = NativeAgentProvider.systemPrompt.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        for rule in ["most direct authorized tool", "verify each step", "A card is not execution",
+                     "Never repeat an uncertain action", "continue the task without repeating completed steps",
+                     "verified action-only success", "finish_answer.sources", "path action to open it",
+                     "Whytap URL in a copy action", "clipboard-only work"] {
             XCTAssertTrue(prompt.contains(rule), rule)
         }
-        XCTAssertFalse(prompt.contains("usually 1–2 short sentences"))
     }
 
     func testFinishAnswerSchemaMatchesExistingWireContract() throws {

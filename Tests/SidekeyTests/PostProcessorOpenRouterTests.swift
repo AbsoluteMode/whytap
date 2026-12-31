@@ -133,7 +133,8 @@ final class PostProcessorOpenRouterTests: XCTestCase {
             XCTAssertEqual(client.lastMessages.last?.content, ordinary.last?.content)
             let prompt = try XCTUnwrap(client.lastMessages.first?.content)
             XCTAssertTrue(prompt.contains("Qwen4 («квен четыре»)"))
-            XCTAssertTrue(prompt.contains("Пример сохранения цитаты и самопоправки"))
+            XCTAssertTrue(prompt.contains("Дословная цитата важнее нормализации"))
+            XCTAssertTrue(prompt.contains("в понедельник один"))
             XCTAssertTrue(prompt.contains(PostProcessor.passMarker))
             XCTAssertTrue(prompt.hasSuffix(try XCTUnwrap(SmartFormattingProfile.commonMark.instructions)))
         }

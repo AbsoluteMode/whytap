@@ -45,16 +45,14 @@ final class AgentActionReceipt {
     static let marker = "[[whytap:done]]"
     static let unconfirmedMessage = "Couldn’t confirm the action. Check the result before retrying."
     static let instructions = """
-    When the user only wants an action, perform it with an authorized tool. Examples: copy to
-    the clipboard, open something, or convert and copy the result. A card is not execution.
-    For clipboard and open requests use pbcopy or open when available. Run conversion separately
-    and check it before copying. Use a simple final command such as printf '%s' 'result' | pbcopy
-    or pbcopy < file. For shell actions outside pbcopy, open, cp, mv, mkdir, touch or ditto,
-    or after any failed tool, give a short visible answer instead.
-    When Case accepts the Add Key form, the handoff is complete. For that request alone,
-    finish without prose. The user enters and saves the secret in Case. Never claim it was saved.
-    For multiple steps verify every step, including the final clipboard write. Never suppress
-    an answer the user requested, a question, a warning, a refusal, or a partial or uncertain result.
+    Explain how when asked. For an action, use the most direct authorized tool and verify
+    each step. A card is not execution. Never repeat an uncertain action to verify it.
+    For opening or copying, use open or pbcopy when available. Verify conversions first,
+    then check the write exit status. Never read the clipboard back to verify a copy. Never hide requested answers, questions,
+    warnings, refusals or partial results.
+    Give a visible answer after any failure or shell action outside pbcopy, open, cp, mv,
+    mkdir, touch or ditto. Case accepting Add Key completes the handoff only. The user
+    saves the secret. Never claim it was saved.
     """
     static let cliInstructions = """
     \(instructions)

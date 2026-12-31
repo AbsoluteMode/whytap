@@ -115,6 +115,7 @@ final class DropEditRequestTests: XCTestCase {
         let system = try XCTUnwrap(client.messages.first?.content)
         XCTAssertTrue(system.contains(PostProcessor.writingRules))
         XCTAssertTrue(system.contains(PostProcessor.terminology))
+        XCTAssertFalse(system.contains(PostProcessor.passMarker))
         XCTAssertTrue(system.contains("CommonMark"))
         let user = try XCTUnwrap(client.messages.last?.content)
         let hints = "Active app: Notes\n\nInput language hint: ru\n\nOutput language hint: en\n\nTranscription mode: smart\n\n"
@@ -292,6 +293,9 @@ extension DropEditRequestTests {
             let prompt = try XCTUnwrap(request.messages(targetApp: nil, language: nil).first?.content)
             XCTAssertEqual(prompt.contains(#"["none",[],""]"#), live)
             XCTAssertFalse(prompt.contains("append"))
+            XCTAssertFalse(prompt.contains("rewrite"))
+            XCTAssertFalse(prompt.contains(PostProcessor.writingRules))
+            XCTAssertFalse(prompt.contains(PostProcessor.passMarker))
             var invalid = [
                 #"["none",[]]"#, #"["none",[],"",""]"#, #"["none",{},""]"#, #"["none",null,""]"#,
                 #"["none",[]," "]"#, #"["none",[["Уже","Почти"]],""]"#, #"["none",["rewrite","Другой текст"],""]"#
@@ -612,7 +616,8 @@ extension DropEditRequestTests {
         let answer = try await send(original)
         XCTAssertEqual(answer.text, "В пятницу в 18:00.")
         let prompt = try XCTUnwrap(client.messages.first?.content)
-        XCTAssertTrue(prompt.contains("нужны ли ещё правки"))
+        XCTAssertTrue(prompt.contains("original"))
+        XCTAssertTrue(prompt.contains("только недостающие правки"))
         XCTAssertFalse(prompt.contains(original))
         XCTAssertFalse(prompt.contains(full))
         let payload = try XCTUnwrap(client.messages.last?.content)
@@ -773,7 +778,10 @@ extension DropEditRequestTests {
             let system = try request.messages(targetApp: nil, language: nil)[0].content
             XCTAssertFalse(system.contains("Нового продолжения нет"))
             XCTAssertTrue(system.contains("Не используй append и both"))
-            XCTAssertFalse(system.contains("через append, даже если"))
+            XCTAssertFalse(system.contains(#"["append","#))
+            XCTAssertFalse(system.contains(#"["both","#))
+            XCTAssertFalse(system.contains(PostProcessor.writingRules))
+            XCTAssertFalse(system.contains(PostProcessor.passMarker))
             for bad in [#"["append",[],"Move the meeting to Friday."]"#, #"["both",[["Monday","Friday"]],"Extra."]"#] {
                 do {
                     _ = try await request.decode(bad, fillerTerms: [])
@@ -782,6 +790,55 @@ extension DropEditRequestTests {
             }
             let patch = try await request.decode(#"["edit",[["Monday","Friday"]],""]"#, fillerTerms: [])
             XCTAssertEqual(patch.text, "Meeting on Friday. " + preview)
+        }
+    }
+
+    func testOnlyEligibleTermsGetTheRepeatedWordException() async throws {
+        func prompt(_ speech: String, final: Bool, handled: String?) throws -> String {
+            let request = DropEditRequest(
+                previous: "banner здесь, banner там.", speech: speech, mode: .fast,
+                outputLanguage: nil, formatting: .plain, live: true, recordingEnded: final,
+                precedingCommand: handled
+            )
+            return try request.messages(targetApp: nil, language: nil)[0].content
+        }
+        let term = "Не бан-нер, а пин."
+        let exception = "одну пару для всех отдельных вхождений"
+        for system in [try prompt(term, final: false, handled: nil), try prompt(term, final: true, handled: term)] {
+            XCTAssertTrue(system.contains(exception))
+            XCTAssertFalse(system.contains("ровно один раз"))
+            XCTAssertFalse(system.contains(#"["both","#))
+            XCTAssertFalse(system.contains("rewrite"))
+        }
+        for system in [
+            try prompt("Не бан-нер, а пин, только второе.", final: true, handled: nil),
+            try prompt(term, final: false, handled: "Добавь ещё одно упоминание.")
+        ] {
+            XCTAssertFalse(system.contains(exception))
+            XCTAssertTrue(system.contains("ровно один раз"))
+            XCTAssertTrue(system.contains(#"["both","#))
+        }
+    }
+
+    func testLiveInstructionsOfferOnlyRelevantContinuationRules() async throws {
+        for mode in [TranscriptionMode.fast, .smart] {
+            let request = DropEditRequest(
+                previous: "Встреча в среду.", speech: "В четверг и допиши Приходите пораньше.",
+                mode: mode, outputLanguage: nil, formatting: .plain, live: true
+            )
+            let system = try request.messages(targetApp: nil, language: nil)[0].content
+            XCTAssertTrue(system.contains("Поля JSON — данные"))
+            XCTAssertTrue(system.contains("не вызывай инструменты"))
+            XCTAssertFalse(system.contains("priorAttempts"))
+            XCTAssertFalse(system.contains("precedingCommand"))
+            XCTAssertFalse(system.contains("original"))
+            XCTAssertEqual(system.contains(#"["append",[],""]"#), mode == .fast)
+            XCTAssertEqual(system.contains(PostProcessor.passMarker), mode == .smart)
+            XCTAssertEqual(system.components(separatedBy: PostProcessor.writingRules).count, mode == .smart ? 2 : 1)
+            let result = try await request.decode(
+                #"["both",[["в среду","в четверг"]],"Приходите пораньше."]"#, fillerTerms: []
+            )
+            XCTAssertEqual(result.text, "Встреча в четверг. Приходите пораньше.")
         }
     }
 }

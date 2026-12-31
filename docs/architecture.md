@@ -264,12 +264,12 @@ Voice flow (Drop / dictation):
             only during Smart processing. Insertion hides the Drop readout.
             The take keeps hover priority until delivery ends. WHY:
             .project-docs/decisions/2026-10-19-strict-drop-modes.md
-       Smart's editor returns a ready text: it removes fillers, stumbles and
-       repeats, keeps the final version of a self-correction, rewrites heavy
-       spoken sentences and lays long text out in paragraphs and plain lists,
-       in the author's voice. Every fact, condition, number and degree of
-       certainty stays and nothing is added; it is not a summary. Nested
-       requests stay requests; known names are always corrected. The prompt
+       Smart edits for the recipient. Keep facts, constraints, tone and
+       uncertainty that affect meaning or action. Omit abandoned alternatives
+       and private deliberation. Keep a cancellation of an earlier agreement.
+       In Edit these prose rules apply only to a new Smart continuation.
+       See docs/decisions/2026-12-31-dictation-prompt-value.md.
+       Nested requests stay requests. Cleanup keeps the speaker's voice and
        does not change selected routes. WHY:
        .project-docs/decisions/2026-11-20-smart-ready-text.md
        The ordinary cleanup request carries Whytap's instructions, the target app's
@@ -721,6 +721,9 @@ Agent flow (native Whytap runtime):
   broker scope apply. Local answers use the normal conversation and history.
   Clarification status stays internal. Only the question appears in Edge.
   WHY: .project-docs/decisions/2026-12-26-agent-local-requests.md
+  The answer starts with the result and keeps requested detail, uncertainty
+  and anything that changes the next step. No line quota or automatic table.
+  WHY: docs/decisions/2026-12-31-agent-answer-value.md
   Final answers use compact Markdown. Comparisons adapt to the
   available width, and completed answers open with the conclusion at the top.
   An ordered list keeps its first marker's number (CommonMark start), so a list

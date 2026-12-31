@@ -13,7 +13,7 @@ final class EdgeModeReadoutTests: XCTestCase {
             let start = EdgeStatusSlide(side: side, progress: 0).offset
             XCTAssertEqual(EdgeStatusSlide(side: side, progress: 1).offset, .zero)
             XCTAssertEqual(side.horizontal ? start.width : start.height, 0)
-            XCTAssertEqual(side.horizontal ? start.height : start.width, side == .top || side == .left ? -18 : 18)
+            XCTAssertEqual(side.horizontal ? start.height : start.width, side == .top || side == .left ? -12 : 12)
             for fraction: CGFloat in [0, 0.1, 0.47, 0.5, 0.95, 1] {
                 let edge = EdgeAnchor(side: side, fraction: fraction)
                 let input = edge.inputLayout(in: work)
@@ -24,6 +24,10 @@ final class EdgeModeReadoutTests: XCTestCase {
                     let host = EdgeStatusSlide.panelFrame(for: frame, from: side)
                     XCTAssertTrue(host.contains(frame))
                     XCTAssertTrue(host.contains(frame.offsetBy(dx: start.width, dy: -start.height)))
+                    if !voice {
+                        let path = EdgeFeedbackPanel.travelFrame(for: frame, from: side)
+                        XCTAssertFalse(path.intersects(layout.boundary(in: work, hitZone: false)))
+                    }
                     XCTAssertEqual(host.midX, frame.midX)
                     XCTAssertEqual(host.midY, frame.midY)
                     if voice {

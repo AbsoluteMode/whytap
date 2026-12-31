@@ -51,6 +51,13 @@ struct EdgeFanStatus: Equatable {
     var showsFullRing: Bool { drawerOpen || command != nil || voice != nil }
     var showsDropStrip: Bool { !indicatorOnly && (voice == .dropVoice || voice == .dropProcessing) }
 
+    /// An editor has a fixed width. Only live speech needs space to grow.
+    /// A Drop into that editor owns a second, possibly displaced, slot.
+    func popupSlot(at edge: EdgeAnchor, in area: CGRect, editor: CGRect?, dropSlot: CGRect?) -> CGRect? {
+        guard voice == .agentTextInputActive || voice == .googleTextInputActive else { return dropSlot }
+        return editor ?? edge.inputLayout(in: area).composer
+    }
+
     /// The answer host can move before the fan receives this presentation.
     /// Resolve the same displaced strip from the incoming status on that pass.
     func dropSlot(at edge: EdgeAnchor, in area: CGRect, avoiding obstacles: [CGRect]) -> CGRect? {
@@ -199,6 +206,7 @@ final class EdgeFanPanel: NSPanel {
     var currentLayout: EdgeFanLayout { model.layout }
     var currentSearch: EdgeFanSearch? { model.search }
     var menuBounds: CGRect { convertToScreen(model.layout.menuBounds) }
+    var surfaceBounds: CGRect { convertToScreen(model.layout.surfaceBounds) }
     var editHintBounds: CGRect? { model.editLegend.map { convertToScreen($0.frame) } }
     var onboardingHintBounds: CGRect? {
         guard placement.showsOnboardingHint, model.allowsOnboardingHint else { return nil }

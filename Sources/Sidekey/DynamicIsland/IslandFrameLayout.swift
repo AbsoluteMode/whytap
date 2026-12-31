@@ -328,6 +328,6 @@ enum IslandFrameLayout {
         let layout = companions ?? EdgePopupLayout(anchor: screen.edge)
         let pill = layout.place(CGSize(width: ceil(pillWidth), height: IslandNotificationPill.pillHeight),
                                 in: screen.visibleFrame)
-        return IslandNotificationPill.panelFrame(around: pill, side: screen.edge.side)
+        return IslandNotificationPill.panelFrame(around: pill, side: layout.anchor.side)
     }
 }

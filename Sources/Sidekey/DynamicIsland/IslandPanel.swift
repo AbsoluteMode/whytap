@@ -519,14 +519,18 @@ final class IslandPanel: NSPanel {
             return
         }
         let fan = edgeFan?.isVisible == true ? edgeFan : nil
-        var cluster = EdgePopupLayout(anchor: fan?.currentAnchor ?? EdgeFanPreferences.shared.edge,
+        let anchor = fan?.currentAnchor ?? EdgeFanPreferences.shared.edge
+        let composer = agentComposerPanel.occupiedFrames
+        let slot = presentation.fan?.popupSlot(at: anchor, in: IslandScreenResolver.currentDescriptor().visibleFrame,
+                                               editor: composer.first, dropSlot: fan?.currentLayout.dropSlot)
+        var cluster = EdgePopupLayout(anchor: anchor,
                                       expanded: fan?.isExpanded == true,
                                       voice: presentation.fan?.voice != nil,
                                       answerRing: presentation.displayedFan?.showsFullRing == true,
                                       indicatorVoice: presentation.indicator?.voice != nil,
                                       answerClose: presentation.fan?.closesAnswer == true,
-                                      expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil,
-                                      dropSlot: fan?.currentLayout.dropSlot)
+                                      expandedBounds: fan?.isExpanded == true ? fan?.surfaceBounds : nil,
+                                      dropSlot: slot)
         if presentation.showsIsland {
             let layout = currentLayout()
             let row = presentation.row(in: layout.compactFrame)
@@ -542,7 +546,7 @@ final class IslandPanel: NSPanel {
                 cluster.occupied.append(hoverPanelHitZone(layout: layout).drawerFrame)
             }
         }
-        cluster.occupied += agentComposerPanel.occupiedFrames
+        cluster.occupied += composer
         if let hint = fan?.onboardingHintBounds { cluster.occupied.append(hint) }
         if let hint = fan?.editHintBounds { cluster.occupied.append(hint) }
         EdgePopupCoordinator.shared.follow(cluster, feedback: presentation.feedback)
@@ -1805,12 +1809,15 @@ final class IslandPanel: NSPanel {
             let screen = IslandScreenResolver.currentDescriptor()
             // apply() can precede fan.present(). Resolve the slot for this
             // presentation so the reply never sees the preceding take's strip.
-            let slot = edgePresentation?.displayedFan?.dropSlot(at: layout.edge, in: screen.visibleFrame,
-                                                                avoiding: dropObstacles)
-            let answer = layout.edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true,
+            let edge = edgeFan?.dragAnchor ?? layout.edge
+            let fan = edgePresentation?.displayedFan
+            let drop = fan?.dropSlot(at: edge, in: screen.visibleFrame, avoiding: dropObstacles)
+            let slot = fan?.popupSlot(at: edge, in: screen.visibleFrame,
+                                      editor: agentComposerPanel.occupiedFrames.first, dropSlot: drop)
+            let answer = edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true,
                                           voice: edgePresentation?.fan?.voice != nil,
-                                          expandedBounds: edgeFan?.menuBounds,
-                                          occupied: EdgePopupCoordinator.shared.hostObstacles,
+                                          expandedBounds: edgeFan?.surfaceBounds,
+                                          occupied: dropObstacles,
                                           dropSlot: slot)
             targetFrame.origin.x = answer.maxX + IslandFrameLayout.rightAgentZoneWidth - targetFrame.width
             targetFrame.origin.y = answer.maxY + layout.compactHeight + IslandFrameLayout.agentWingGap - targetFrame.height

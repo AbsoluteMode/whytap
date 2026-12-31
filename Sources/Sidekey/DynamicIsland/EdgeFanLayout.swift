@@ -227,10 +227,14 @@ struct EdgeFanLayout: Equatable {
     static let closeSize = CGSize(width: 38, height: 44)
     static let closeRadius: CGFloat = 13
     private static let columnStep: CGFloat = 42
+    private static let nearInset = EdgeInputLayout.diameter + EdgeInputLayout.gap
+    private static let firstRow = nearInset + buttonHeight / 2
 
     private static func columnInset(fromAxis delta: CGFloat) -> CGFloat {
         let steps = delta / columnStep
-        return max(16, 68 - 7 * steps * steps)
+        // The open tool ring is flush, unlike the voice ring. Keep the
+        // centre card (or the two straddling the axis) a gap from its rim.
+        return max(16, nearInset - 7 * max(0, steps * steps - 0.25))
     }
 
     /// Keep a vertically dragged card on the same curve as its neighbours.
@@ -261,6 +265,7 @@ struct EdgeFanLayout: Equatable {
     let motionGroup: [EdgeFanTarget: Int]
     let targets: [EdgeFanTarget]
     private(set) var menuBounds = CGRect.zero
+    private(set) var surfaceBounds = CGRect.zero
 
     @MainActor
     init(anchor: EdgeAnchor, slots: [HoverTool], recording: Bool = false, in area: CGRect? = nil,
@@ -378,7 +383,8 @@ struct EdgeFanLayout: Equatable {
                 var start = mirrored ? left + span : left
                 for (i, length) in zip(indices, lengths) {
                     let center = start + (mirrored ? -length : length) / 2
-                    let depth = 81 + rowOffset + line * Self.rowStep - min(8, abs(center - axis) / 16).rounded()
+                    let distance = max(0, abs(center - axis) - length / 2 - Self.gap / 2)
+                    let depth = Self.firstRow + rowOffset + line * Self.rowStep - min(8, distance / 16).rounded()
                     let y = anchor.side == .top ? size.height - depth : depth
                     frames[cards[i]] = CGRect(x: (center - widths[i] / 2).rounded(), y: y - Self.buttonHeight / 2,
                                               width: widths[i], height: Self.buttonHeight)
@@ -390,7 +396,7 @@ struct EdgeFanLayout: Equatable {
                 for i in indices {
                     let y = (center + half - CGFloat(i - first) * Self.columnStep).rounded()
                     let inset = line == 0 ? Self.columnInset(fromAxis: y - axis).rounded()
-                                          : 68 + line * columnWidth
+                                          : Self.nearInset + line * columnWidth
                     let x = anchor.side == .left ? inset : size.width - inset - widths[i]
                     frames[cards[i]] = CGRect(x: x, y: y - Self.buttonHeight / 2,
                                               width: widths[i], height: Self.buttonHeight)
@@ -405,7 +411,8 @@ struct EdgeFanLayout: Equatable {
                 ? (anchor.opensRight ? axis + 36 : axis - 36 - searchWidth)
                 : axis - searchWidth / 2
             let x = min(size.width - searchWidth - Self.margin, max(Self.margin, start))
-            let y = top ? size.height - (stackedSearch ? 74 : 24) : 123 + CGFloat(lines - 1) * Self.rowStep
+            let y = top ? size.height - (stackedSearch ? Self.firstRow : 24)
+                        : Self.firstRow + CGFloat(lines) * Self.rowStep
             frames[.search] = CGRect(x: x.rounded(), y: y - Self.buttonHeight / 2,
                                      width: searchWidth, height: Self.buttonHeight)
             cards.insert(.search, at: 0)
@@ -425,19 +432,26 @@ struct EdgeFanLayout: Equatable {
             let halfHeight = ceil(Self.buttonHeight * Self.magnification / 2)
             if horizontal {
                 let left = max(Self.margin, min(size.width - rowWidth - Self.margin, axis - rowWidth / 2))
-                let depth = 81 + rowOffset + CGFloat(lines - 1) * Self.rowStep + halfHeight
+                let depth = Self.firstRow + rowOffset + CGFloat(lines - 1) * Self.rowStep + halfHeight
                 hull = CGRect(x: left, y: anchor.side == .top ? size.height - depth : 0,
                               width: rowWidth, height: depth)
             } else if let field = frames[.search] {
-                let depth = 68 + CGFloat(lines) * columnWidth - Self.gap
+                let depth = Self.nearInset + CGFloat(lines) * columnWidth - Self.gap
                 let height = CGFloat(count - 1) * Self.columnStep + 2 * halfHeight
                 hull = CGRect(x: anchor.side == .left ? 0 : size.width - depth,
                               y: field.midY + halfHeight - height, width: depth, height: height)
             }
         }
         if let emptyResult { hull = hull.union(emptyResult) }
-        menuBounds = hull.union(rect(.orb, open: true)).union(rect(.search, open: true, magnified: true))
-            .insetBy(dx: -10, dy: -10).intersection(bounds)
+        // Keep the magnified cards and the stable search envelope reserved.
+        // The pointer can also cross a transparent border around them, but
+        // a popup must not add its own gutter on top of that border.
+        surfaceBounds = hull.union(rect(.orb, open: true)).union(rect(.search, open: true, magnified: true))
+            .intersection(bounds)
+        // Preserve the side menu's former hover reach as the buttons move
+        // closer. This space keeps the menu open but never takes a click.
+        let hover = Self.gap + (horizontal ? 0 : EdgeInputLayout.margin)
+        menuBounds = surfaceBounds.insetBy(dx: -hover, dy: -Self.gap).intersection(bounds)
     }
 
     // The trigger and voice input stay anchored to the screen boundary.
@@ -684,7 +698,7 @@ struct EdgePopupLayout: Equatable {
     enum Kind { case answer, request, notification, status }
 
     func place(_ size: CGSize, in area: CGRect, avoiding notification: CGRect? = nil,
-               kind: Kind = .notification) -> CGRect {
+               kind: Kind = .notification, iconWidth: CGFloat? = nil) -> CGRect {
         let origin = anchor.orbCenter(in: area)
         let side = anchor.side
         let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
@@ -702,13 +716,20 @@ struct EdgePopupLayout: Equatable {
         let y = origin.y + (side.horizontal ? inward * (distance + EdgeInputLayout.gap + size.height / 2) : 0)
         var base = CGRect(x: x - size.width / 2, y: y - size.height / 2,
                           width: size.width, height: size.height)
+        // Secure Input expands along a horizontal edge. The resting icon,
+        // not the centre of its hidden explanation, belongs on the axis.
+        if side.horizontal, let iconWidth {
+            base.origin.x += (anchor.opensRight ? 1 : -1) * max(0, size.width - iconWidth) / 2
+        }
         if hasInput {
             blocked.append(input.ring)
             blocked.append(voiceFrame(in: area))
             if side.horizontal && (kind == .status || kind == .notification) {
                 // Compact feedback and Notify can share the input ring's row.
                 base.origin.y = input.ring.midY - size.height / 2
-                let right = kind == .status ? anchor.opensRight : !anchor.opensRight
+                // The Secure Input icon occupies the end facing the ring.
+                // Its hidden explanation must extend away from that end.
+                let right = kind == .status || iconWidth != nil ? anchor.opensRight : !anchor.opensRight
                 base.origin.x = right ? input.ring.maxX + EdgeInputLayout.gap
                                       : input.ring.minX - EdgeInputLayout.gap - size.width
             }

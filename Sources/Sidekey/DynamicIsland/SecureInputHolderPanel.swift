@@ -118,6 +118,9 @@ struct SecureInputHolderView: View {
                 CubicKeyframe(1, duration: 0.055)
                 CubicKeyframe(0, duration: 0.055)
             }
+            .frame(height: model.height)
+            .frame(height: model.pillHeight, alignment: model.edgeSide == .top ? .top :
+                model.edgeSide == .bottom ? .bottom : .center)
     }
 
     @ViewBuilder
@@ -227,7 +230,16 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
     }
 
     static func availableWidth(on screen: IslandScreenDescriptor) -> CGFloat {
-        max(islandHeight(on: screen), min(340, screen.visibleFrame.width - 20))
+        let edge = screen.edge
+        let height = islandHeight(on: screen)
+        let area = screen.visibleFrame
+        var available = area.width - 20
+        if edge.side.horizontal {
+            let x = edge.orbCenter(in: area).x
+            let along = edge.opensRight ? area.maxX - x : x - area.minX
+            available = min(available, along + height / 2 - 10)
+        }
+        return max(height, min(340, available))
     }
 
     // MARK: SecureInputHolderPresenting
@@ -296,6 +308,6 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
         model.pillHeight = layout.size.height
         model.wrapWidth = layout.wrapWidth
         EdgePopupCoordinator.shared.position(self, for: .inputBlocker,
-            size: layout.size, expandedSize: expanded.size)
+            size: layout.size, expandedSize: expanded.size, iconWidth: height)
     }
 }

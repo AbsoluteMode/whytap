@@ -456,12 +456,14 @@ struct OnboardingEdgeHint: View {
         let light = layout.rect(.orb, open: false)
         let x = light.midX
         let y = layout.size.height - light.midY
+        let distance = EdgeFanLayout.lightWidth / 2 + EdgeInputLayout.gap
         switch layout.anchor.side {
-        case .left: return CGPoint(x: x + 52, y: y)
-        case .right: return CGPoint(x: x - 52, y: y)
+        case .left: return CGPoint(x: x + distance + size.width / 2, y: y)
+        case .right: return CGPoint(x: x - distance - size.width / 2, y: y)
         case .top, .bottom:
             let safeX = max(40, min(layout.size.width - 40, x))
-            return CGPoint(x: safeX, y: y + (layout.anchor.side == .top ? 34 : -34))
+            let dy = distance + size.height / 2
+            return CGPoint(x: safeX, y: y + (layout.anchor.side == .top ? dy : -dy))
         }
     }
 

@@ -28,6 +28,7 @@ final class EdgePopupCoordinator {
         weak var panel: NSPanel?
         let size: CGSize
         let reservedSize: CGSize
+        let iconWidth: CGFloat?
         let padding: CGFloat
     }
 
@@ -118,13 +119,13 @@ final class EdgePopupCoordinator {
     /// Only the painted surface occupies space. Shadow margins stay transparent
     /// and a hover label grows from the same icon even beside a large command.
     func position(_ panel: NSPanel, for request: Request, size: CGSize,
-                  padding: CGFloat = 0, expandedSize: CGSize? = nil) {
+                  padding: CGFloat = 0, expandedSize: CGSize? = nil, iconWidth: CGFloat? = nil) {
         if entries[request]?.panel !== panel {
             if let old = entries[request]?.panel { setDeferred(false, for: request, panel: old) }
             deferred[request] = nil
         }
-        entries[request] = Entry(panel: panel, size: size,
-                                 reservedSize: expandedSize ?? size, padding: padding)
+        entries[request] = Entry(panel: panel, size: size, reservedSize: expandedSize ?? size,
+                                 iconWidth: iconWidth, padding: padding)
         arrange()
     }
 
@@ -191,11 +192,11 @@ final class EdgePopupCoordinator {
             func choose(_ size: CGSize) -> CGRect? {
                 var preferred = required
                 preferred.occupied += hostObstacles
-                let target = preferred.place(size, in: area, kind: request.kind)
+                let target = preferred.place(size, in: area, kind: request.kind, iconWidth: entry.iconWidth)
                 if area.contains(target), !preferred.obstacles(in: area).contains(where: target.intersects) {
                     return target
                 }
-                let slot = required.place(size, in: area, kind: request.kind)
+                let slot = required.place(size, in: area, kind: request.kind, iconWidth: entry.iconWidth)
                 guard area.contains(slot), !required.obstacles(in: area).contains(where: slot.intersects) else {
                     return nil
                 }
@@ -217,8 +218,13 @@ final class EdgePopupCoordinator {
                 continue
             }
             setDeferred(false, for: request, panel: panel)
+            let y: CGFloat = switch cluster.anchor.side {
+            case .top: slot.maxY - entry.size.height
+            case .bottom: slot.minY
+            case .left, .right: slot.minY + ((slot.height - entry.size.height) / 2).rounded()
+            }
             let visible = CGRect(x: cluster.anchor.opensRight ? slot.minX : slot.maxX - entry.size.width,
-                                 y: slot.minY + ((slot.height - entry.size.height) / 2).rounded(),
+                                 y: y,
                                  width: entry.size.width, height: entry.size.height)
             let frame = visible.insetBy(dx: -entry.padding, dy: -entry.padding)
             if panel.frame != frame { panel.setFrame(frame, display: true, animate: false) }

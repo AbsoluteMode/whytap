@@ -409,7 +409,9 @@ final class IslandNotificationPanel: NSPanel {
     @objc private func reposition() {
         defer { publishOccupiedFrames() }
         let screen = IslandScreenResolver.currentDescriptor()
-        if host.rootView.edgeSide != screen.edge.side { host.rootView.edgeSide = screen.edge.side }
+        // While dragging, the saved side still describes the previous edge.
+        let side = companions?.anchor.side ?? screen.edge.side
+        if host.rootView.edgeSide != side { host.rootView.edgeSide = side }
         let placement = companions.map { EdgeReadoutPlacement(feedback, layout: $0, area: screen.visibleFrame) }
         let proposed = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: pillWidth, companions: placement?.reserved)
         let target = placement.flatMap { $0.fitting(proposed, in: screen.visibleFrame, avoiding: nil) }
@@ -432,7 +434,7 @@ final class IslandNotificationPanel: NSPanel {
         if isEnabled, feedbackPanel == nil {
             let panel = EdgeFeedbackPanel(protected: protected)
             panel.onDismiss = { [weak self] in self?.publishOccupiedFrames() }
-            if feedback.mode == nil { panel.prepareModeReadout(from: screen.edge.side) }
+            if feedback.mode == nil { panel.prepareModeReadout(from: side) }
             feedbackPanel = panel
         }
         guard isEnabled, let placement else {
@@ -453,7 +455,6 @@ final class IslandNotificationPanel: NSPanel {
         } else if meetingPanel?.isVisible == true {
             meetingPanel?.dismiss()
         }
-        let side = placement.reserved.anchor.side
         if let status = placement.status(in: screen.visibleFrame, avoiding: notification),
            let frame = placement.fitting(status, in: screen.visibleFrame, avoiding: notification) {
             let path = EdgeFeedbackPanel.travelFrame(for: frame, from: side)

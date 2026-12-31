@@ -135,7 +135,8 @@ private struct EdgeModeAccent: ViewModifier {
 /// Move the contents within a fixed, click-through panel. Its final bounds
 /// are reserved from the first frame; the window never chases the animation.
 struct EdgeStatusSlide: ViewModifier, Animatable {
-    private static let travel: CGFloat = 18
+    // Longer travel would cross the light and suppress the slide entirely.
+    private static let travel = EdgeInputLayout.gap
     let side: IslandPosition
     var progress: CGFloat
 

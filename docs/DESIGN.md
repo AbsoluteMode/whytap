@@ -262,9 +262,22 @@ each reply. The separate chip that closes all replies stays by the light.
 Allow room for the ×, open tools, other windows and the screen corners.
 Keep a manually positioned translation panel where the user left it.
 
+The first controls in the fan measure from the flush tool ring. A popup
+beside them clears their hover size. Keep the extra pointer corridor for
+crossing gaps outside that measurement. Fast and Smart slide at most 12 pt
+so the transition clears the light. During a drag, Notify and an open
+answer follow the current side before the new position is saved.
+
+Center the Secure Input icon on the light. At the top or bottom, expand
+its explanation toward the side with more room. A wrapped label grows
+inward while the icon stays under the pointer.
+
 A 12 pt gap separates the active ring and the input capsule. Agent text has
 a 248 × 36 pt field with a centered line, a matching placeholder and
-horizontal scrolling. Live speech grows inward up to 360 pt wide and leaves
+horizontal scrolling. Reserve only the field and its visible attachments
+while typing. Leave 6 pt between the attachment strip and the field and
+12 pt of clearance at the ring, including the remove control.
+Live speech grows inward up to 360 pt wide and leaves
 12 pt after the text. Side anchors stack cards above and below the voice
 line. At the top and bottom the timer and Notify can sit on opposite
 sides of the orb. The transcript and larger cards extend toward the

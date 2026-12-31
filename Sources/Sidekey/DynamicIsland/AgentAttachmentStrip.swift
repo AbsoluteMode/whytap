@@ -49,12 +49,16 @@ final class AgentAttachmentStrip: NSPanel {
         let start = field.minX + 13
         // At the top, the strip and the ring share a line.
         if y < ring.maxY, y + height > ring.minY {
-            let before = ring.minX - gap - left
-            let after = right - ring.maxX - gap
-            if start + width <= ring.minX - gap || (start < ring.midX && before >= min(width, after)) {
-                right = ring.minX - gap
+            // The 6 pt gap above the field is internal to the composer.
+            // At the ring leave the same space as the field itself. The
+            // last tile's remove button reaches one point inside its frame.
+            let clearance = EdgeInputLayout.gap - AgentAttachmentTile.inset
+            let before = ring.minX - clearance - left
+            let after = right - ring.maxX - clearance
+            if start + width <= ring.minX - clearance || (start < ring.midX && before >= min(width, after)) {
+                right = ring.minX - clearance
             } else {
-                left = ring.maxX + gap
+                left = ring.maxX + clearance
             }
         }
         let w = min(width, max(0, right - left))
@@ -148,7 +152,8 @@ final class AgentAttachmentTile: NSButton {
     private var preview: NSImage?
     private var message: String?
     private var spinner: NSProgressIndicator?
-    private var face: CGRect { CGRect(x: 1, y: 1, width: bounds.width - 12, height: 44) }
+    static let inset: CGFloat = 1
+    private var face: CGRect { CGRect(x: Self.inset, y: 1, width: bounds.width - 12, height: 44) }
     private var button: CGRect { CGRect(x: face.maxX - 12, y: face.midY - 11, width: 22, height: 22) }
     var showsRemove: Bool { hovered || keyboardFocused }
     var hasError: Bool { message != nil }

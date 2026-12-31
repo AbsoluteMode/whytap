@@ -469,8 +469,13 @@ Edit after Drop:
   A field refusal, unanswered request or final wait leaves the last
   verified draft in History. Save the remaining speech separately when its
   prefix matches, including after an acknowledgement. Link the notice to
-  the exact remaining row. A revised prefix leaves only the verified draft
-  available for review. A History failure keeps the text for a save-only Retry.
+  the exact remaining row. For append-only speech, History can also match
+  a complete sentence with changes to punctuation after whole words.
+  This comparison never authorizes a write. A changed word leaves only
+  the verified draft available for review. The existing notice reports
+  the last confirmed addition and any known remainder by word count.
+  Either failed History insert keeps the take for a save-only Retry.
+  WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
   DropEditSession carries up to three short final transcripts into the
   next verified offer as priorAttempts. A final wait or unchanged verdict
   can renew the offer without a paste. DropEditRequest encodes earlier

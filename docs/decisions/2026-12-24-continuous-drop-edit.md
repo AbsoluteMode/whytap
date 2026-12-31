@@ -156,3 +156,16 @@ available while the same focused field temporarily omits its selection.
 The exact draft and length must still match. A visible offer alone cannot
 establish that permission. Every request, write and rollback still needs
 the full field check, including the selection.
+
+On 2026-12-30 a rejected final response exposed a gap in partial Edit
+recovery. The Drop history card shows the confirmed text. Its raw transcript
+can contain more speech, which the card does not display. A revised
+recognizer prefix can still have new words, so the final instructions
+must avoid claiming that none remain. Keep the same strict append gate.
+
+After confirmed appends only, let History identify a following sentence
+when the earlier whole words agree except for case and trailing punctuation
+on alphabetic words. Keep this evidence local to recovery. A changed word,
+number or symbol cannot qualify. Neither the notice nor its archive contains
+dictated text. Save the verified draft first and reuse its row ID if saving
+the remainder needs a retry. Recovery never sends a model request or pastes.

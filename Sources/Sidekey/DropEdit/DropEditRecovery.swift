@@ -11,6 +11,29 @@ enum DropEditRecovery {
 
     static let historyFailureMessage = "Couldn’t save to History"
 
+    /// Only counts and a local row ID may reach the notification archive.
+    static func partialNotice(historyID: Int64?, added: Int?, remaining: Int?) -> LocalNotificationEvent {
+        func words(_ count: Int) -> String { count == 1 ? "1 word" : "\(count) words" }
+        let last = added.flatMap { $0 > 0 ? "Last insertion added \(words($0)). " : nil } ?? ""
+        var title = "Edit incomplete"
+        let saved: String
+        let compact: String
+        if let remaining {
+            let rest = remaining > 0 ? words(remaining) : "speech"
+            if historyID != nil, remaining > 0 { title += " · \(rest) left" }
+            saved = "Review the remaining \(rest) in History → Drop."
+            compact = last.isEmpty ? "Open remaining speech in History" : last + "Open History"
+        } else {
+            saved = "Review the last verified draft in History → Drop."
+            compact = last + "Review saved draft"
+        }
+        return LocalNotificationEvent(
+            id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
+            title: title, body: historyID == nil ? "Check your draft before continuing." : last + saved,
+            link: nil, timestamp: Date(), dropHistoryID: historyID, compactBody: historyID == nil ? nil : compact
+        )
+    }
+
     static func unavailableNotice() -> LocalNotificationEvent {
         LocalNotificationEvent(
             id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",

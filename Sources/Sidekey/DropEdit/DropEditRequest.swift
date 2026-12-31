@@ -188,14 +188,23 @@ struct DropEditRequest {
             и затем передумал в пользу четверга, замени пятницу на четверг.
             """)
             if precedingCommand != nil, !correctionOnly {
-                sections.append("""
-                Если автор просит намеренно повторить уже добавленное, передай повтор через edit
-                с точной цитатой из previous. Дословно продиктованное продолжение можно вернуть
-                через append, даже если на стыке фраз совпали слова.
-                """)
-                sections.append(appendSource == nil
-                    ? "Нового продолжения нет. Верни none, wait или edit. Для исправления дополнения используй edit."
-                    : "При append и both учитывай только новые слова после precedingCommand. Не добавляй их дважды.")
+                if appendSource != nil {
+                    sections.append("""
+                    Если автор просит намеренно повторить уже добавленное, передай повтор через edit
+                    с точной цитатой из previous. Дословно продиктованное продолжение можно вернуть
+                    через append, даже если на стыке фраз совпали слова.
+                    При append и both учитывай только новые слова после precedingCommand. Не добавляй их дважды.
+                    """)
+                } else {
+                    // A revised prefix and an unchanged transcript both lack a safe append
+                    // source. A revision can still contain a complete new instruction.
+                    sections.append("""
+                    Верни только edit, none или wait. Не используй append и both.
+                    Распознавание могло измениться. Сверь всю speech с precedingCommand и previous.
+                    Если осталась однозначная правка, верни ["edit",[["точная цитата из previous","замена"]],""].
+                    Не вставляй текст команды. При неясной границе продолжения верни ["wait",[],""].
+                    """)
+                }
             }
         } else if live {
             sections.append("""

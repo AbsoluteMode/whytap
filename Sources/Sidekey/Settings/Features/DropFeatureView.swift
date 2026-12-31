@@ -71,8 +71,8 @@ struct DropFeatureView: View {
                         selection.follow(.words)
                     }
                 }
-                SettingsDisclosure(title: "Edit a dictation", detail: edit ? "On" : nil) { editRow }
-                SettingsDisclosure(title: "Recording options") { audioSettings }
+                editRow
+                audioSettings
                 issues.configuredModels
             }
         }

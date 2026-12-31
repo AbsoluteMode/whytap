@@ -531,7 +531,8 @@ final class AutoPasteEngine {
         _ text: String,
         formatting: SmartFormattingProfile = .plain,
         to boundTarget: RememberedTarget?,
-        editSelection: EditSelection? = nil
+        editSelection: EditSelection? = nil,
+        beforePaste: ((RememberedTarget) -> Void)? = nil
     ) async -> PasteOutcome {
         guard !text.isEmpty else {
             return finish(PasteOutcome(pasted: false, refusal: nil, target: nil))
@@ -570,6 +571,7 @@ final class AutoPasteEngine {
         operationRefusal = nil
         operationPostedUnicode = false
         let pasted = await pasteHoldingTurn(text, formatting: formatting, target: boundTarget, generation: generation, editSelection: editSelection)
+        { recipient in beforePaste?(recipient) }
         // Retry may repeat a complete take only before the first post.
         // WHY: docs/decisions/2026-12-17-clipboard-and-drop-retry.md
         let outcome = finish(PasteOutcome(
@@ -590,7 +592,8 @@ final class AutoPasteEngine {
         formatting: SmartFormattingProfile,
         target: RememberedTarget?,
         generation: Int,
-        editSelection: EditSelection?
+        editSelection: EditSelection?,
+        beforePaste: (RememberedTarget) -> Void
     ) async -> Bool {
         guard flushGeneration == generation else {
             logEmit(.error, "autopaste_failed step=paste reason=retired_by_flush")
@@ -750,6 +753,14 @@ final class AutoPasteEngine {
         let settleMs = shortWait ? Self.publishedTextSettleMs : Self.postWriteSettleMs
         await asyncSleepMs(UInt64(settleMs))
 
+        // Only an ordinary Drop that stayed in place can recover its Edit
+        // anchor. All paste checks still run after this synchronous read.
+        if editSelection == nil, alreadyFrontmost, let target,
+           frontmostBeforeSettle?.pid == target.pid, !Task.isCancelled,
+           flushGeneration == generation, self.claim === claim {
+            beforePaste(target)
+        }
+
         // Step 9: the posting boundary. The settle above lets the world
         // move: the app may be quitting (the clipboard was given back),
         // the clipboard may hold something newer, or the target may have
@@ -855,6 +866,10 @@ final class AutoPasteEngine {
     /// V-down the paste is delivered and the sequence completes.
     /// WHY: .project-docs/decisions/2026-11-27-drop-paste-restore-on-read.md
     private func postDropCmdV(recipient: RememberedTarget?, claim: ClipboardClaim, field: ReturnedField?) -> Bool {
+        guard !Task.isCancelled else {
+            giveBack(claim, after: "failure")
+            return false
+        }
         postEvent(Self.commandKeyCode, true, [])
         sleepUs(Self.keyEventGapUs)
         let fieldReady = field.map { checkReturnedField($0, target: recipient) } ?? true
@@ -872,7 +887,7 @@ final class AutoPasteEngine {
         let frontLast = frontmostAppInfo()?.pid
         let sameApp = recipient.map { frontFirst == $0.pid && frontLast == $0.pid } ?? true
         let keyboardReady = sameApp && (recipient.map { canReceiveDropKeys($0.pid) } ?? true)
-        guard keyboardReady, fieldReady, owned else {
+        guard keyboardReady, fieldReady, owned, !Task.isCancelled else {
             postEvent(Self.commandKeyCode, false, [])
             if self.claim !== claim {
                 logEmit(.error, "autopaste_failed step=paste reason=clipboard_given_back")

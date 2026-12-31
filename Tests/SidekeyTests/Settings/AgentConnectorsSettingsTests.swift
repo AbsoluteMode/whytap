@@ -30,6 +30,22 @@ final class AgentConnectorsSettingsTests: XCTestCase {
         XCTAssertTrue(SourceRow.sendingNote.contains("even in Bypass mode"))
     }
 
+    func testWorkspaceShowsCheckAgainOnlyBeforeFirstSuccessfulDiscovery() throws {
+        let controller = SourcesController(enabled: false)
+        for service in [ConnectorService.gmail, .googleCalendar] {
+            var record = SourceRecord(id: service.rawValue, name: service.title, kind: .custom,
+                                      transport: .http(url: try XCTUnwrap(service.endpoint).absoluteString), service: service)
+            let row = SourceRow(controller: controller, record: record, status: .notChecked)
+            XCTAssertTrue(row.statusText.contains("Check again"))
+            for dark in [false, true] {
+                try render(MacCard { row }, name: "retry-" + service.rawValue, width: 420, dark: dark, minimumHeight: 50)
+            }
+            record.neverConnected = false
+            XCTAssertEqual(SourceRow(controller: controller, record: record, status: .notChecked).statusText,
+                           SourceStatus.notChecked.text)
+        }
+    }
+
     func testReviewExplainsTheSpecificKindOfAccess() {
         let local = AgentConnectorReviewSheet.warning(for: .stdio(command: "fixture", arguments: [], directory: nil))
         let remote = AgentConnectorReviewSheet.warning(for: .http(url: "https://example.com/mcp"))

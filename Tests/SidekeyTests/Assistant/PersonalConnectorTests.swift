@@ -44,7 +44,15 @@ final class PersonalConnectorTests: XCTestCase {
             let result: [String: Any]
             switch rpc["method"]?.string {
             case "initialize": result = ["protocolVersion": "2025-06-18", "capabilities": [:]]
-            case "server/discover": result = ["capabilities": [:]]
+            case "server/discover":
+                let meta = rpc["params"]?["_meta"]
+                guard meta?["io.modelcontextprotocol/protocolVersion"] == .string("2026-07-28"),
+                      meta?["io.modelcontextprotocol/clientCapabilities"]?["elicitation"]?["form"] == .object([:]) else {
+                    let error: [String: Any] = ["code": -32602, "message": "Missing Workspace client metadata"]
+                    return (200, ["Content-Type": "application/json"],
+                            try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": id, "error": error]))
+                }
+                result = ["capabilities": [:]]
             case "tools/list": result = ["tools": tools]
             default: result = ["resultType": "complete", "content": [["type": "text", "text": text]]]
             }
@@ -125,6 +133,47 @@ final class PersonalConnectorTests: XCTestCase {
         await controller.remove(record.id)
         XCTAssertTrue(box.with { $0.isEmpty })
         XCTAssertNil(controller.agentCatalog())
+    }
+
+    func testCheckAgainRestoresGmailToolsFromSavedSignInWithoutReadingMail() async throws {
+        let controller = fixture()
+        // Previous builds saved OAuth before the first server/discover was rejected.
+        let endpoint = try XCTUnwrap(ConnectorService.gmail.endpoint)
+        let saved = SourceRecord(id: "gmail", name: "Gmail", kind: .custom,
+                                 transport: .http(url: endpoint.absoluteString), service: .gmail)
+        let token = ConnectorOAuthToken(accessToken: "fixture-access", refreshToken: "fixture-refresh",
+                                        expiresAt: nil, clientID: "desktop", clientSecret: "fixture")
+        try ConnectorCredentials(keys: keys).save(token, id: saved.id, service: .gmail)
+        try FileManager.default.createDirectory(at: controller.fileURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try JSONEncoder().encode([saved]).write(to: controller.fileURL)
+        controller.signIn = { _, _ in
+            XCTFail("Check again must reuse the saved sign-in")
+            throw ConnectorOAuthError.denied
+        }
+        serve([["name": "search_threads"], ["name": "get_message"],
+               ["name": "unknown", "annotations": ["readOnlyHint": true]],
+               ["name": "send_message", "inputSchema": ["type": "object", "properties": [
+                   "subject": ["type": "string"], "body": ["type": "string"],
+                   "to": ["type": "array", "items": ["type": "string"]]]]]])
+        controller.loadIfNeeded()
+        XCTAssertEqual(controller.statuses[saved.id], .notChecked)
+        XCTAssertNil(controller.agentCatalog())
+        XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
+
+        await controller.check(saved.id)
+        let source = try await finishCheck(controller)
+        XCTAssertEqual(source.access, .readOnly)
+        XCTAssertTrue(source.supportsSending, "The service offers sending but the user has not enabled it")
+        let catalog = try XCTUnwrap(controller.agentCatalog())
+        XCTAssertEqual(catalog.tools.map(\.tool), ["search_threads", "get_message"])
+        XCTAssertTrue(catalog.sends.isEmpty)
+        let requests = StubURLProtocol.capturedRequests
+        XCTAssertEqual(requests.compactMap { $0.value(forHTTPHeaderField: "Mcp-Method") }, ["server/discover", "tools/list"])
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertTrue(requests.allSatisfy {
+            $0.url == endpoint && $0.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-access"
+        })
     }
 
     func testWorkspaceHTTPUsesStatelessHeadersAndMasksSecrets() async throws {

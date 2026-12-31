@@ -33,14 +33,10 @@ struct MonitorFeatureView: View {
             dashboards
             if isEmpty {
                 promptCard
-                SettingsDisclosure(title: "See an example") {
-                    DashboardPractice()
-                }
+                DashboardPractice()
             } else {
                 shortcutGroup
-                SettingsDisclosure(title: "Create another dashboard") {
-                    promptCard
-                }
+                promptCard
                 Text("To remove a dashboard, open Dash and click × on its row. "
                      + "Stop its collector separately if it should stop running.")
                     .font(.system(size: 11.5))
@@ -100,7 +96,8 @@ struct MonitorFeatureView: View {
     }
 
     private var promptCard: some View {
-        CodingAgentPromptCard(title: "Create a Dash", text: Self.promptText,
+        CodingAgentPromptCard(title: isEmpty ? "Create a Dash" : "Create another dashboard",
+                              text: Self.promptText,
                               prompt: CodingAgentPrompt.monitor(root: store.root),
                               copy: environment.copyText)
     }

@@ -8,10 +8,12 @@ struct ProviderMenu: View {
     let feature: AIFeature
     let choice: ProviderChoice
     var width: CGFloat? = nil
+    var loadOnInteraction = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         MacMenu(title: choice.label, minWidth: width ?? 90, maxWidth: width ?? 160,
-                showsFeedback: feature == .agent || feature.mode == .llm) {
+                showsFeedback: true, onFocus: { if loadOnInteraction { requestProviders() } }) {
             Button {
                 viewModel.selectProvider(nil, for: feature)
             } label: {
@@ -34,13 +36,26 @@ struct ProviderMenu: View {
                 Button("Couldn't load providers · Retry") {
                     Task { await viewModel.loadProviders(for: feature, force: true) }
                 }
+            case nil where loadOnInteraction:
+                Button("Load providers") { requestProviders() }
             case .loading, nil:
                 Text("Loading providers…")
             }
         }
         .help("OpenRouter provider")
         .accessibilityLabel("OpenRouter provider for \(feature.title), \(choice.label)")
-        .task(id: choice.model) { await viewModel.loadProviders(for: feature) }
+        // Showing all per-feature controls must not start requests for every saved route.
+        .task(id: choice.model) {
+            if !loadOnInteraction { await viewModel.loadProviders(for: feature) }
+        }
+        .onHover { inside in
+            if inside && loadOnInteraction { requestProviders() }
+        }
+    }
+
+    private func requestProviders() {
+        guard isEnabled else { return }
+        Task { await viewModel.loadProviders(for: feature) }
     }
 
     @ViewBuilder

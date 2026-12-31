@@ -119,13 +119,13 @@ struct LayoutSwitchSettings: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 18) {
             if controller.isEnabled, controller.state != .needsKeyboardControl, let problem = Self.problem(controller.state, writing: controller.corrections.writing != nil) {
                 MacCard {
                     MacRow(title: problem.title, subtitle: problem.detail) { EmptyView() }
                 }
             }
-            SettingsDisclosure(title: "Languages & shortcuts") {
+            SettingsSection(title: "Languages & shortcuts") {
                 MacCard {
                     if let single = controller.singleLanguage, controller.state != .needsLayouts {
                         MacRow(title: LayoutSwitchController.languageName(single),
@@ -161,10 +161,8 @@ struct LayoutSwitchSettings: View {
                     }
                 }
             }
-            SettingsDisclosure(title: "Word exceptions") {
-                wordLists
-            }
-            SettingsDisclosure(title: "What is checked?") {
+            wordLists
+            SettingsSection(title: "What is checked?") {
                 MacCard {
                     MacRow(title: "English and Russian spelling and punctuation",
                            subtitle: "Whytap checks words on this Mac. It skips terminals, code editors, password managers and password fields.") {
@@ -190,9 +188,10 @@ struct LayoutSwitchSettings: View {
 
     private var wordLists: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if controller.singleLanguage == nil || !controller.always.isEmpty {
+            let showsAlways = controller.singleLanguage == nil || !controller.always.isEmpty
+            if showsAlways {
                 MacGroupTitle(title: "Always replace")
-                    .padding(.top, 18)
+                    .accessibilityAddTraits(.isHeader)
                 SwitchWordList(words: controller.always, placeholder: "ддь", example: "ддь → llm",
                                hint: "With automatic layout switching on, always retype this word in the other layout.",
                                counterpart: controller.counterpart(of:),
@@ -200,7 +199,8 @@ struct LayoutSwitchSettings: View {
             }
 
             MacGroupTitle(title: "Never replace")
-                .padding(.top, 18)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, showsAlways ? 18 : 0)
             if let suggestion = controller.suggestion {
                 MacCard {
                     MacRow(title: "You took “\(suggestion.typed)” → “\(suggestion.converted)” back twice",

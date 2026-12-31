@@ -160,9 +160,10 @@ struct FeatureScreens: View {
                     ScreenshotProtectionRow(privacyPreferences: context.environment.capturePrivacy,
                                             screenshotProtectionChanged: context.environment.applyCapturePrivacy)
                 }
-                SettingsDisclosure(title: "How to hide private details") {
+                SettingsSection(title: "How to hide private details") {
                     Text("Select the area first. Use Redact to cover private details before copying the screenshot.")
                         .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
+                        .padding(.horizontal, 6)
                 }
             }
         // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md

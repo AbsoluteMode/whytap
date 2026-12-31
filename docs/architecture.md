@@ -2316,10 +2316,10 @@ tools on Chat Completions (adapter version 2; WHY:
 .project-docs/decisions/2026-11-22-openai-agent-probe-responses.md). The LLM row remembers
 the selected default alongside a snapshot of provider accounts and models.
 An external change invalidates the snapshot. Without a saved default,
-the LLM row uses a majority or shows "Mixed" with Advanced collapsed.
+the LLM row uses a majority or shows "Mixed".
 Speech keeps the existing behavior. It shows the model most speech
-features follow, "N custom", "N not set", or "Mixed" (Advanced opens);
-re-picking asks before replacing custom models. Edit participates in the
+features follow, "N custom", "N not set", or "Mixed". Per-feature controls
+are visible below the shared rows. Choosing the shared model again asks before replacing custom models. Edit participates in the
 shared LLM choice and can keep its own model. app-control get_state has a
 read-only `shared`; set_model stays per feature. WHY:
 .project-docs/decisions/2026-11-22-shared-model-rows.md
@@ -2593,8 +2593,11 @@ drag onto the nearest edge with EdgeAnchor.nearest. Only the side and
 fraction are saved on mouse-up. Escape cancels the move.
 
 FeatureScreenHeader offers bundled videos on demand. FeatureSwitchCard
-writes a real capability switch. SettingsDisclosure keeps secondary editors
-out of the initial reading order. The Agent,
+writes a real capability switch. SettingsSection labels related controls
+with a static heading. Editors and examples appear directly on each page.
+WHY: .project-docs/decisions/2026-12-30-visible-settings.md
+
+The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):
 the switch (FeatureSwitchModel) writes the same flag as Other and the island
 through FeaturesEnvironment.setAgent/setMeetings/setGoogle. Turning on

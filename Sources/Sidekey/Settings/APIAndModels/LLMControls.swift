@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The LLM card edits the default. Only an expanded Advanced row passes
+/// The LLM card edits the default. An Advanced row passes
 /// a feature, offering explicit overrides and a way back to inheritance.
 // WHY: docs/decisions/2026-12-24-llm-priority.md
 @MainActor

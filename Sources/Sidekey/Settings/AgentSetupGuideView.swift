@@ -113,50 +113,37 @@ struct AgentSetupGuideContent {
 struct AgentSetupGuideView: View {
     let content: AgentSetupGuideContent
     @ObservedObject var checklist: AgentSetupChecklistViewModel
-    @State private var expanded = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            if expanded {
-                ForEach(content.steps, id: \.id) { step in
-                    stepRow(step)
-                }
+            ForEach(content.steps, id: \.id) { step in
+                stepRow(step)
             }
         }
-        .padding(.bottom, expanded ? 6 : 0)
+        .padding(.bottom, 6)
         .onAppear { checklist.start() }
         .onDisappear { checklist.stop() }
     }
 
     private var header: some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.16)) { expanded.toggle() }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
+        HStack(spacing: 8) {
+            Text("Set up \(content.providerName)")
+                .font(.system(size: 13))
+                .foregroundStyle(MacSettingsTheme.text)
+            Spacer(minLength: 8)
+            if checklist.snapshot.allSatisfied {
+                MacPill(text: "Ready — press Connect", tone: .green, showsDot: true)
+            } else {
+                Text("\(checklist.snapshot.satisfiedCount) of \(content.steps.count) done")
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(MacSettingsTheme.text3)
-                    .rotationEffect(.degrees(expanded ? 90 : 0))
-                Text("Set up \(content.providerName)")
-                    .font(.system(size: 13))
-                    .foregroundStyle(MacSettingsTheme.text)
-                Spacer(minLength: 8)
-                if checklist.snapshot.allSatisfied {
-                    MacPill(text: "Ready — press Connect", tone: .green, showsDot: true)
-                } else {
-                    Text("\(checklist.snapshot.satisfiedCount) of \(content.steps.count) done")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(MacSettingsTheme.text3)
-                }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .frame(minHeight: 42)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Setup guide for \(content.providerName)")
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .frame(minHeight: 42)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func stepRow(_ step: AgentSetupGuideStep) -> some View {

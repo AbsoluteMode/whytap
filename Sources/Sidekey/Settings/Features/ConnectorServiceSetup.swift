@@ -114,7 +114,6 @@ struct ConnectorServiceLogin: View {
     let service: ConnectorService
     @Binding var pending: Task<Void, Never>?
     var browser: ConnectorBrowser = .system
-    @State var details = false
     let connect: @MainActor (String?, String) async throws -> Void
     let close: () -> Void
 
@@ -184,7 +183,7 @@ struct ConnectorServiceLogin: View {
                             Text("Use the Client ID from Basic Information. Don’t enter a token or secret.")
                                 .foregroundStyle(MacSettingsTheme.red)
                         }
-                        if details { slackDetails }
+                        slackDetails
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -216,7 +215,6 @@ struct ConnectorServiceLogin: View {
             MacButton(title: copier.copied ? "Copied" : "Copy manifest") { copier.copy(Self.slackManifest) }
             setupLink("Create Slack app ↗")
             Spacer()
-            MacButton(title: details ? "Hide details" : "Details", style: .ghost) { details.toggle() }
         }
     }
 

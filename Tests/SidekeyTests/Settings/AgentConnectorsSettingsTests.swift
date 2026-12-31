@@ -180,10 +180,6 @@ final class AgentConnectorsSettingsTests: XCTestCase {
                 }
                 try render(sheet, name: "sheet-" + name, width: 600, dark: dark)
             }
-            let slackDetails = ConnectorServiceLogin(service: .slack, pending: .constant(nil), details: true) { _, _ in
-                XCTFail("Preview must not authorize Slack")
-            } close: {}
-            try render(slackDetails, name: "slack-details", width: 560, dark: dark)
             try render(ConnectorServicePicker { _ in XCTFail("Selecting a service requires a click") },
                        name: "services", width: 560, dark: dark)
             try render(ConnectorServicePicker(connecting: .gmail) { _ in XCTFail("Busy") }.disabled(true),

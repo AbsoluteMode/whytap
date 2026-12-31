@@ -201,6 +201,13 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertFalse(try row(.speech, vm).isMixed)
     }
 
+    func testUnavailableModelReasonsOnInlineSpeechRows() {
+        let planner = SharedModelPlanner(reach: { _, _, _ in .notListed }, route: { _ in nil })
+        let choice = FeatureRoute(account: .soniox, model: "missing")
+        XCTAssertEqual(planner.plan(choice, for: .dropFast).skipReason, "Soniox doesn't offer missing here")
+        XCTAssertEqual(planner.plan(choice, for: .meetings).skipReason, "Soniox has no recorded-audio model")
+    }
+
     func test_speech_provider_without_a_usable_recorded_model_says_which_feature_missed_out() async throws {
         let env = try makeEnv(keyed: [.soniox])
         env.checks.store(.failed(reason: "answered 403"),
@@ -356,6 +363,29 @@ final class SharedModelRowsTests: XCTestCase {
     /// The top of Models in three states: nothing set, both rows filled, and
     /// an Advanced override ("· 1 custom"). Written to
     /// `WHYTAP_MODEL_METADATA_RENDER_DIR` when set; always compared by bytes.
+    func testVisibleOverridesDoNotQueryEveryOpenRouterRouteOrProbeAModel() async throws {
+        struct SharedOnly: OpenRouterEndpointsFetching {
+            func endpoints(model: String, apiKey: String) async throws -> [OpenRouterEndpoint] {
+                XCTAssertEqual(model, "test/shared", "Per-feature metadata waits for its menu")
+                return []
+            }
+        }
+        let env = try makeEnv(snapshots: [.openRouter: fresh([llm("test/shared"), llm("test/custom")])],
+                              keyed: [.openRouter])
+        for feature in SharedModelKind.llm.features {
+            let model = feature == .translation ? "test/custom" : "test/shared"
+            env.routing.setRoute(FeatureRoute(account: .openRouter, model: model), for: feature)
+        }
+        let vm = APIAndModelsViewModel(routing: env.routing, keys: env.keys, catalogs: env.catalogs, checks: env.checks,
+                                       keyStatuses: env.keyStatuses, keyChecker: AlwaysValid(), probe: env.probe,
+                                       endpoints: SharedOnly(), inputLanguage: { nil })
+        let before = env.routing.state
+        _ = try await render(vm, name: "inline-custom", focus: .translation)
+        XCTAssertNil(vm.providerLists["test/custom"])
+        XCTAssertTrue(env.probe.calls.isEmpty)
+        XCTAssertEqual(env.routing.state, before)
+    }
+
     func test_openrouter_speed_discovery_does_not_require_opening_advanced() async throws {
         struct PriorityEndpoints: OpenRouterEndpointsFetching {
             func endpoints(model: String, apiKey: String) async throws -> [OpenRouterEndpoint] {
@@ -394,9 +424,9 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertNotEqual(auto, priority)
         vm.llmSettings.setEnabled(false, for: .dropSmartCleanup, route: shared)
         vm.llmSettings.setEffort("low", for: .dropSmartCleanup, route: shared)
-        let advanced = try await render(vm, name: "shared-advanced", expanded: "Drop Smart")
+        let advanced = try await render(vm, name: "shared-advanced", focus: .dropSmart)
         XCTAssertNotEqual(advanced, priority)
-        _ = try await render(vm, name: "shared-inherited", expanded: "Meetings")
+        _ = try await render(vm, name: "shared-inherited", focus: .meetings)
         _ = try await render(vm, name: "shared-speed-dark", width: 580, dark: true)
         XCTAssertEqual(env.probe.calls.count, 1)
         await vm.select(model: "gpt-5.5", account: .openAI, for: .translation)
@@ -406,7 +436,7 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertFalse(vm.llmSettings.isEnabled(for: .dropSmartCleanup, route: shared))
         XCTAssertTrue(vm.llmSettings.isEnabled(for: .meetingNotes, route: shared))
         XCTAssertEqual(vm.currentRoute(for: .dropSmartCleanup), shared)
-        _ = try await render(vm, name: "feature-model-custom", expanded: "Translation")
+        _ = try await render(vm, name: "feature-model-custom", focus: .translation)
     }
 
     func test_one_feature_can_change_provider_without_inheriting_options_or_moving_other_routes() async throws {
@@ -428,7 +458,7 @@ final class SharedModelRowsTests: XCTestCase {
         settings.setEffort("high", for: .meetingNotes, route: custom, catalogs: vm.llmCatalogs)
         XCTAssertEqual(vm.currentRoute(for: .dropSmartCleanup), openAI)
         XCTAssertFalse(settings.isEnabled(for: .dropSmartCleanup, route: openAI))
-        _ = try await render(vm, name: "mixed-provider-options", expanded: "Meetings")
+        _ = try await render(vm, name: "mixed-provider-options", focus: .meetings)
         await vm.select(model: openAI.model, account: .openAI, for: .meetingNotes)
         XCTAssertEqual(vm.currentRoute(for: .meetingNotes), openAI)
         XCTAssertTrue(settings.isEnabled(for: .meetingNotes, route: openAI))
@@ -538,13 +568,13 @@ final class SharedModelRowsTests: XCTestCase {
     }
 
     private func render(_ vm: APIAndModelsViewModel, name: String, width: CGFloat = 720, dark: Bool = false,
-                        expanded: String? = nil) async throws -> Data {
-        let view = APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: expanded)
+                        focus: AIFeature? = nil) async throws -> Data {
+        let view = APIAndModelsView(viewModel: vm, focusedFeature: .constant(focus))
             .background(MacSettingsTheme.bgContent)
             .environment(\.colorScheme, dark ? .dark : .light)
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let size = NSSize(width: width, height: expanded == nil ? 480 : 1020)
+        let size = NSSize(width: width, height: focus == nil ? 480 : 1020)
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height),
                               styleMask: .borderless, backing: .buffered, defer: true)

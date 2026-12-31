@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/DynamicIsland/EdgePositionTests.swift
     confirmed_at: 2026-12-28
-related: [2026-11-24-settings-around-features.md, 2026-11-26-notifications-in-notify.md, 2026-12-30-settings-integrations.md]
+related: [2026-11-24-settings-around-features.md, 2026-11-26-notifications-in-notify.md, 2026-12-30-settings-integrations.md, 2026-12-30-visible-settings.md]
 ---
 
 ## Decision

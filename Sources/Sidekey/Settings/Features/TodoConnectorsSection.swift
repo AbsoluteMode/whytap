@@ -131,8 +131,6 @@ final class TodoConnectorsModel: ObservableObject {
 struct TodoConnectorsSection: View {
     @ObservedObject var model: TodoConnectorsModel
     var copyText: (String) -> Void = FeaturesEnvironment.copyToClipboard
-    @State private var showsOthers = false
-    @FocusState private var othersFocused: Bool
 
     static let switchTitle = "Check my services"
     static let switchSubtitle = "Claude Code or Codex checks the services you enable and adds items that need your attention to To Do. It only reads those services."
@@ -196,8 +194,9 @@ struct TodoConnectorsSection: View {
         } else if model.integrations.isEmpty {
             note("\(model.harnessName) has no services yet.")
         } else {
-            if model.checkable.isEmpty { note("None of them can be checked right now.") }
-            ForEach(Array(model.checkable.enumerated()), id: \.element.id) { index, integration in
+            let checkable = model.checkable
+            let others = model.others
+            ForEach(Array(checkable.enumerated()), id: \.element.id) { index, integration in
                 if index > 0 { MacRowSeparator() }
                 TodoConnectorRow(integration: integration, subtitle: TodoConnectorsModel.subtitle(integration),
                                  isOn: store.isOn(integration.name), canSwitch: true,
@@ -209,16 +208,20 @@ struct TodoConnectorsSection: View {
                                                set: { store.setRule($0, for: integration.name) }),
                                  set: { store.set($0, for: integration.name) })
             }
-            if !model.others.isEmpty {
-                if !model.checkable.isEmpty { MacRowSeparator() }
-                othersToggle
-                if showsOthers {
-                    ForEach(model.others) { integration in
-                        MacRowSeparator()
-                        TodoConnectorRow(integration: integration,
-                                         subtitle: "\(integration.originLabel) · \(model.reason(integration))",
-                                         isOn: false, canSwitch: false, rule: .constant(""), set: { _ in })
-                    }
+            if !others.isEmpty {
+                if !checkable.isEmpty { MacRowSeparator() }
+                Text(Self.othersLine(others.count))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(MacSettingsTheme.text2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(others) { integration in
+                    MacRowSeparator()
+                    TodoConnectorRow(integration: integration,
+                                     subtitle: "\(integration.originLabel) · \(model.reason(integration))",
+                                     isOn: false, canSwitch: false, rule: .constant(""), set: { _ in })
                 }
             }
         }
@@ -235,28 +238,7 @@ struct TodoConnectorsSection: View {
     }
 
     static func othersLine(_ count: Int) -> String {
-        count == 1 ? "1 more can’t be checked" : "\(count) more can’t be checked"
-    }
-
-    private var othersToggle: some View {
-        Button { showsOthers.toggle() } label: {
-            HStack(spacing: 8) {
-                Text(Self.othersLine(model.others.count))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                Spacer(minLength: 8)
-                Text(showsOthers ? "Hide" : "Show")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.accent)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(MacButtonInteractionStyle(focused: othersFocused))
-        .focused($othersFocused)
-        .accessibilityLabel(Self.othersLine(model.others.count))
-        .accessibilityHint(showsOthers ? "Hide them" : "Show them")
+        count == 1 ? "1 service can’t be checked" : "\(count) services can’t be checked"
     }
 
     private var checking: some View {

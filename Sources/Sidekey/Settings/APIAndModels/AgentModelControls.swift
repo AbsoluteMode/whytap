@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Both Agent setup screens edit the dedicated native route. Merely
-/// expanding Advanced never activates a saved model or probes its key.
+/// visiting Advanced never activates a saved model or probes its key.
 // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
 struct AgentModelControls: View {
@@ -41,7 +41,8 @@ struct AgentModelControls: View {
             }
             if let choice = row.provider {
                 field("Provider") {
-                    ProviderMenu(viewModel: models, feature: .agent, choice: choice, width: Self.controlWidth)
+                    ProviderMenu(viewModel: models, feature: .agent, choice: choice, width: Self.controlWidth,
+                                 loadOnInteraction: inAdvanced)
                 }
             }
             let levels = settings.nativeEfforts

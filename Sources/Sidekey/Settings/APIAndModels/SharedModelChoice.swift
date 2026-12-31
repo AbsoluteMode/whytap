@@ -130,8 +130,8 @@ struct SharedModelPlanner {
         case .typed:
             return taken(choice.model)
         default:
-            let what = feature.mode == .recorded ? "no recorded-audio model" : "doesn't offer \(choice.model) here"
-            return SharedPlanItem(feature: feature, route: nil, skipReason: "\(provider) has \(what)")
+            let what = feature.mode == .recorded ? "has no recorded-audio model" : "doesn't offer \(choice.model) here"
+            return SharedPlanItem(feature: feature, route: nil, skipReason: "\(provider) \(what)")
         }
     }
 

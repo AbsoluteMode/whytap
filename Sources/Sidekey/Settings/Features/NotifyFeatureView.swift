@@ -27,11 +27,12 @@ struct NotifyFeatureView: View {
             FeatureEdgeAccess(.feature(.notify), context: context)
             sources
             shortcutGroup
-            SettingsDisclosure(title: supervisor.sources.isEmpty ? "Add a source" : "Add another source") { promptCard }
-            SettingsDisclosure(title: "How alerts work") {
+            promptCard
+            SettingsSection(title: "How alerts work") {
                 Text("Use the speaker to choose a sound or mute a source. Turning a source off keeps its setup and history.")
                     .font(.system(size: 13)).foregroundStyle(MacSettingsTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 6)
             }
         }
     }
@@ -54,7 +55,8 @@ struct NotifyFeatureView: View {
     }
 
     private var promptCard: some View {
-        CodingAgentPromptCard(title: "Add your own", text: Self.promptText,
+        CodingAgentPromptCard(title: supervisor.sources.isEmpty ? "Add a source" : "Add another source",
+                              text: Self.promptText,
                               prompt: CodingAgentPrompt.notify(root: environment.notifyRoot),
                               copy: environment.copyText)
     }

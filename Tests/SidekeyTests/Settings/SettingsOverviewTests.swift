@@ -43,6 +43,18 @@ final class SettingsOverviewTests: XCTestCase {
         XCTAssertEqual(selection.page, .feature(.hover))
     }
 
+    func testSearchOpensInlineGroupsWithoutAnExtraNavigationStep() throws {
+        let selection = SettingsWindowSelection()
+        for (query, target) in [("Advanced", SettingsPage.tab(.apiAndModels)), ("Saved replacements", .words),
+                                ("Answer shortcuts", .feature(.agent)), ("Recording shortcut", .feature(.meetings)),
+                                ("Word exceptions", .feature(.layoutSwitch)), ("Замены", .words)] {
+            selection.query = query
+            selection.visit(try XCTUnwrap(SettingsPage.results(query).first, query))
+            XCTAssertEqual(selection.page, target, query)
+            XCTAssertTrue(selection.query.isEmpty)
+        }
+    }
+
     func testSearchAndNestedBackNavigationDoNotRunActions() {
         XCTAssertTrue(SettingsPage.results("   ").isEmpty)
         XCTAssertEqual(SettingsPage.results("OUTPUT language").first, .outputLanguage)

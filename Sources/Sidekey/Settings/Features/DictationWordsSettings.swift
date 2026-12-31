@@ -41,6 +41,8 @@ struct DictationWordsSettings: View {
                     .padding(14)
                 }
             }
+            // Even the maximum number of rules leaves both editors near the top.
+            SavedReplacements(store: environment.replacements)
         }
         .task { await vocabulary.loadIfNeeded() }
     }
@@ -63,45 +65,64 @@ struct DictationWordsSettings: View {
     }
 }
 
-/// Observe accepted suggestions only while the editor is visible.
 // WHY: .project-docs/decisions/2026-12-28-adaptive-dictation.md
 @MainActor
 struct AdaptiveWordsSettings: View {
     private let adaptive: AdaptiveDictation
-    private let store: DropReplacementStore
     @State private var enabled: Bool
-    @State private var replacements: [DropReplacement]
 
     init(environment: FeaturesEnvironment) {
         adaptive = environment.adaptive
-        store = environment.replacements
-        _enabled = State(initialValue: environment.adaptive.isEnabled)
-        _replacements = State(initialValue: environment.replacements.replacements())
+        _enabled = State(initialValue: adaptive.isEnabled)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            MacCard {
-                MacRow(title: "Adaptive Dictation", subtitle: "Whytap checks repeated edits in the field you dictated into. "
-                       + "It works on this Mac and asks before saving words, replacements or fillers.") {
-                    MacSwitch(isOn: Binding(get: { enabled }, set: {
-                        enabled = $0
-                        adaptive.setEnabled($0)
-                    }), size: .compact, label: "Adaptive Dictation")
-                }
+        MacCard {
+            MacRow(title: "Adaptive Dictation", subtitle: "Whytap checks repeated edits in the field you dictated into. "
+                   + "It works on this Mac and asks before saving words, replacements or fillers.") {
+                MacSwitch(isOn: Binding(get: { enabled }, set: {
+                    enabled = $0
+                    adaptive.setEnabled($0)
+                }), size: .compact, label: "Adaptive Dictation")
             }
+        }
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in reload() }
+    }
+
+    private func reload() {
+        if enabled != adaptive.isEnabled { enabled = adaptive.isEnabled }
+    }
+}
+
+struct SavedReplacements: View {
+    let store: DropReplacementStore
+    @State private var replacements: [DropReplacement]
+
+    init(store: DropReplacementStore) {
+        self.store = store
+        _replacements = State(initialValue: store.replacements())
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
             if !replacements.isEmpty {
-                SettingsDisclosure(title: "Saved replacements", detail: "\(replacements.count)") {
+                SettingsSection(title: "Saved replacements", detail: "\(replacements.count)") {
                     MacCard {
-                        ForEach(replacements.reversed(), id: \.heard) { rule in
-                            if rule != replacements.last { MacRowSeparator() }
-                            MacRow(title: "\(rule.heard) → \(rule.wanted)") {
-                                MacButton(title: "Remove") {
-                                    store.remove(heard: rule.heard)
-                                    reload()
+                        LazyVStack(spacing: 0) {
+                            ForEach(replacements.reversed(), id: \.heard) { rule in
+                                MacRow(title: "\(rule.heard) → \(rule.wanted)") {
+                                    MacButton(title: "Remove") {
+                                        store.remove(heard: rule.heard)
+                                        reload()
+                                    }
+                                    .fixedSize()
+                                    .accessibilityLabel("Stop replacing \(rule.heard) with \(rule.wanted)")
                                 }
-                                .fixedSize()
-                                .accessibilityLabel("Stop replacing \(rule.heard) with \(rule.wanted)")
+                                .padding(.vertical, 2)
+                                .overlay(alignment: .top) {
+                                    if rule != replacements.last { MacRowSeparator().offset(y: -2) }
+                                }
                             }
                         }
                     }
@@ -113,8 +134,6 @@ struct AdaptiveWordsSettings: View {
     }
 
     private func reload() {
-        let value = adaptive.isEnabled
-        if enabled != value { enabled = value }
         let rules = store.replacements()
         if rules != replacements { replacements = rules }
     }

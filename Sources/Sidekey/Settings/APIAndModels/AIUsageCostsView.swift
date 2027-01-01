@@ -34,8 +34,9 @@ struct AIUsageTotal {
     var incomplete: Bool { unpricedCount > 0 }
     var detail: String? {
         let unpriced = incomplete ? "\(unpricedCount) unpriced \(unpricedCount == 1 ? "call" : "calls")" : nil
-        let parts = [estimated ? "Estimated" : nil, unpriced].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        guard let unpriced else { return estimated ? "Estimated" : nil }
+        guard matching.contains(where: { $0.amount != nil }) else { return unpriced }
+        return (estimated ? "Estimated subtotal" : "Subtotal") + " · " + unpriced
     }
     var text: String {
         guard !matching.isEmpty else { return "—" }

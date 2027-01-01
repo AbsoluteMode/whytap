@@ -949,6 +949,9 @@ line underneath says Estimated and/or the number of unpriced calls. Both USD
 and credits retain separate amount/status groups in feature rows, Total and
 model details. Fully priced reported amounts have no status line; wholly
 unpriced usage says USD/Credits unavailable with its excluded-call count.
+When a currency has both priced and unpriced calls, the status line says
+Subtotal or Estimated subtotal followed by the excluded count. This makes
+the scope of the amount visible even on the Total row.
 This keeps the existing one-table layout and makes incomplete data readable
 without a tooltip. Numeric accounting and recorded history are unchanged.
 No controls or animations are added; existing hover, focus, pin and Escape

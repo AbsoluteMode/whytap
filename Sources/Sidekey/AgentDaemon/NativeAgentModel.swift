@@ -351,15 +351,8 @@ struct NativeAgentModel {
             }
             let usage = response["usage"] as? [String: Any]
             responseUsage = usage
-            // OpenRouter reports its charge; Anthropic reports tokens, priced as an estimate.
-            let cost: Double?, basis: AIUsageBasis
-            switch options.openCodeProvider {
-            case .openRouter: cost = AIUsageNumber.nonnegative(usage?["cost"]); basis = .reported
-            case .anthropic: cost = AnthropicUsagePrices.cost(model: model, usage: usage); basis = .estimated
-            case .openAI, .server: cost = nil; basis = .unavailable
-            }
-            usageSink(.init(context: .init(feature: .agent, account: options.openCodeProvider.account, model: model),
-                                        currency: .usd, amount: cost, basis: cost == nil ? .unavailable : basis))
+            let context = AIUsageContext(feature: .agent, account: options.openCodeProvider.account, model: model)
+            usageSink(.modelResponse(context: context, response: response))
             if options.openCodeProvider.usesChatCompletions,
                let error = NativeAgentHTTP.openRouterError(in: response) { throw error }
             let result = try accept(response)

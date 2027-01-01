@@ -15,6 +15,19 @@ final class AnthropicUsagePricesTests: XCTestCase {
             "cache_creation": ["ephemeral_5m_input_tokens": 2000, "ephemeral_1h_input_tokens": 1000],
         ]
         XCTAssertEqual(try XCTUnwrap(cost("claude-opus-5-5", usage)), 0.034, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(cost("claude-opus-5-6", usage)), 0.034, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(cost("claude-sonnet-5-6", usage)), 0.017, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(cost("claude-fable-5-2", usage)), 0.066, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(cost("claude-mythos-5-2", usage)), 0.066, accuracy: 1e-12)
+
+        var withTools = usage
+        withTools["service_tier"] = "standard"
+        withTools["server_tool_use"] = ["web_search_requests": 2, "web_fetch_requests": 1]
+        withTools["inference_geo"] = "global"
+        XCTAssertEqual(try XCTUnwrap(cost("claude-opus-5-6", withTools)), 0.054, accuracy: 1e-12)
+        withTools["inference_geo"] = "us"
+        // Only the token charges have the US premium. Searches stay $0.01 each.
+        XCTAssertEqual(try XCTUnwrap(cost("claude-opus-5-6", withTools)), 0.0574, accuracy: 1e-12)
     }
 
     func testCacheWritesWithoutBreakdownCountAsFiveMinuteWrites() throws {
@@ -30,7 +43,7 @@ final class AnthropicUsagePricesTests: XCTestCase {
         XCTAssertEqual(AnthropicUsagePrices.rates(model: "Claude-Haiku-4-5", promptTokens: 0)?.output, 5)
         XCTAssertEqual(AnthropicUsagePrices.rates(model: "claude-3-5-haiku-latest", promptTokens: 0)?.input, 0.80)
         XCTAssertNil(AnthropicUsagePrices.rates(model: "claude-opus-55", promptTokens: 0))
-        XCTAssertNil(AnthropicUsagePrices.rates(model: "claude-opus-5-6", promptTokens: 0),
+        XCTAssertNil(AnthropicUsagePrices.rates(model: "claude-opus-5-99", promptTokens: 0),
                      "An unreleased variant is unknown, not priced as claude-opus-5")
         XCTAssertNil(AnthropicUsagePrices.rates(model: "claude-sonnet-5-5-preview", promptTokens: 0))
         XCTAssertNil(AnthropicUsagePrices.rates(model: "claude-sonnet-4-5-2025092", promptTokens: 0))
@@ -73,7 +86,12 @@ final class AnthropicUsagePricesTests: XCTestCase {
                            "cache_creation": ["ephemeral_5m_input_tokens": 60, "ephemeral_1h_input_tokens": 30]]))
         XCTAssertNil(with(["cache_creation": "5m"]))
         XCTAssertNil(with(["speed": 1]))
+        XCTAssertNil(with(["service_tier": "priority"]))
+        XCTAssertNil(with(["service_tier": "batch"]))
+        XCTAssertNil(with(["server_tool_use": ["web_search_requests": 1.5]]))
+        XCTAssertNil(with(["server_tool_use": "unknown"]))
         XCTAssertNil(with(["inference_geo": 1]))
+        XCTAssertNil(with(["inference_geo": "unknown"]))
         XCTAssertNil(cost("claude-opus-5-5", ["input_tokens": NSNull(), "output_tokens": 1]))
         // Whole numbers decoded as doubles and JSON nulls for optional fields stay usable.
         XCTAssertEqual(try XCTUnwrap(with(["input_tokens": 10.0, "cache_read_input_tokens": NSNull(),

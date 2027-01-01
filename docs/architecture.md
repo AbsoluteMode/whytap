@@ -953,8 +953,10 @@ Agent flow (native Whytap runtime):
   "Continue" message). A finish_answer beside an Anthropic search whose result
   has not arrived gets a tool result asking to wait. When finish_answer has no
   source links, up to five provider citations (then results) become link cards.
-  Anthropic's estimate adds $0.01 per usage.server_tool_use.web_search_requests;
-  OpenRouter's reported cost includes search; OpenAI stays unpriced.
+  Anthropic counts usage.server_tool_use.web_search_requests. OpenAI counts
+  search actions in the current response output. Each adds $0.01 per search.
+  OpenRouter already includes search in its reported cost.
+  WHY: docs/decisions/2027-01-01-agent-provider-costs.md
   WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
   Tools cover bounded file reads/list/search, HTTPS fetch, requested screenshot,
   structured finish_answer completion and the unified Whytap plugin. The existing action preference
@@ -2318,14 +2320,20 @@ reveals its models. One Price column
 retains explicit USD and ElevenLabs credit units, both when mixed. Each visit
 starts at This month; matching neutral From/To controls open a dismissing native
 calendar. No permanent bottom explanation or sticky text-segment highlight.
-For LLM Chat Completions, group confirmed Standard and Priority responses
-separately under each feature. OpenRouter reports the inclusive cost. OpenAI
-text estimates use the returned tier, model, input and output usage and cache
-details. The same rate table supplies the supported Priority model IDs.
+Chat Completions and Agent Responses group confirmed Standard and Priority
+replies separately under each feature. Agent records each processed provider
+reply, including tool continuations. OpenRouter reports the inclusive cost.
+OpenAI estimates use the returned tier, served model, input and output usage,
+cache reads, writes by lifetime and search actions. The same rate table
+supplies the supported Priority model IDs. Compatible servers can report
+usage.cost_usd or usage.cost with usage.currency set to USD. Deepgram Nova-3
+estimates use audio duration, request mode, language and enabled options.
+When any calls lack a price, show the known subtotal and the excluded count.
+WHY: docs/decisions/2027-01-01-agent-provider-costs.md
 WHY: docs/decisions/2026-12-24-llm-tier-costs.md
 Direct Anthropic text/Agent calls
 estimate USD from response usage tokens with published per-model rates
-(AnthropicUsagePrices, marked ≈); unknown models, fast mode or missing usage stay
+(AnthropicUsagePrices, marked Estimated); unknown models, fast mode or missing usage stay
 unavailable. WHY: .project-docs/decisions/2026-10-27-anthropic-token-costs.md
 Soniox reads exact request cost_usd from
 usage logs by random client reference and historical model; missing/delayed API

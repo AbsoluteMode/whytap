@@ -149,4 +149,10 @@ final class DeepgramBYOKSession: BYOKUpstreamSession, @unchecked Sendable {
         continuation?.finish()
         transport.cancel(reason: "client closed")
     }
+
+    func usageSnapshot() async -> BYOKUsageSnapshot? {
+        // Only a final Metadata acknowledgement confirms the complete
+        // stream. A refused or broken connection cannot price all sent bytes.
+        BYOKUsageSnapshot(acceptedAudioBytes: nil, failed: !commandInput.confirmed)
+    }
 }

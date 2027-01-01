@@ -34,7 +34,11 @@ struct AIUsageMeteredAdapter: BYOKTranscriptionAdapter {
     var record: (AIUsageEvent) -> Void = AIUsageRecorder.record
     func open(language: String?, terms: [String]) async throws -> BYOKUpstreamSession {
         let upstream = try await adapter.open(language: language, terms: terms)
-        return AIUsageMeteredSession(upstream: upstream, context: context, record: record)
+        var deepgram: DeepgramSpeechRate?
+        if context.account == .deepgram {
+            deepgram = DeepgramSpeechRate(try? DeepgramRealtimeURL.make(model: context.model, language: language, terms: terms))
+        }
+        return AIUsageMeteredSession(upstream: upstream, context: context, deepgram: deepgram, record: record)
     }
 }
 
@@ -46,8 +50,10 @@ final class AIUsageMeteredSession: BYOKUpstreamSession {
     private let started = Date()
     private var bytes = 0
     private var recorded = false
-    init(upstream: BYOKUpstreamSession, context: AIUsageContext, record: @escaping (AIUsageEvent) -> Void) {
-        self.upstream = upstream; self.context = context; self.record = record
+    private let deepgram: DeepgramSpeechRate?
+    init(upstream: BYOKUpstreamSession, context: AIUsageContext, deepgram: DeepgramSpeechRate? = nil,
+         record: @escaping (AIUsageEvent) -> Void) {
+        self.upstream = upstream; self.context = context; self.deepgram = deepgram; self.record = record
     }
     var commandInputConfirmed: Bool { upstream.commandInputConfirmed }
     var events: AsyncStream<BYOKStreamEvent> { upstream.events }
@@ -67,7 +73,7 @@ final class AIUsageMeteredSession: BYOKUpstreamSession {
         if let count, count > 0 {
             let snapshot = await upstream.usageSnapshot()
             let seconds = Double(snapshot?.acceptedAudioBytes ?? count) / 32_000
-            var event = AIUsageEvent.speech(context, seconds: seconds, at: started)
+            var event = AIUsageEvent.speech(context, seconds: seconds, at: started, deepgram: deepgram)
             if snapshot?.failed == true {
                 event = AIUsageEvent(createdAt: started, context: context, currency: context.currency,
                                      amount: nil, basis: .unavailable, audioSeconds: seconds)

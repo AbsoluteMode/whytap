@@ -277,6 +277,30 @@ final class ProviderBatchFeatureRoutingTests: XCTestCase {
         .forDrop(take: take, resolver: resolver, session: session, usageSink: { _ in })
     }
 
+    func testServerBatchRecordsOnlyExplicitUSDOnceEvenOnUnreadableText() async throws {
+        let take = DropTake()
+        let server = routing.addServer(name: "STT", baseURL: "https://stt.example")
+        let route = FeatureRoute(account: .server(server.id), model: "whisper-large-v3")
+        take.begin(mode: .smart, route: route, routing: routing)
+        var usage: [AIUsageEvent] = []
+        let batch = ProviderBatchTranscriber.forDrop(take: take, resolver: resolver, session: session,
+                                                      usageSink: { usage.append($0) })
+        StubURLProtocol.handler = { _ in (200, [:], Self.json(["text": "Ok", "usage": ["cost_usd": "0.013"]])) }
+        _ = try await batch.transcribe(audio: pcm, language: nil)
+        StubURLProtocol.handler = { _ in (200, [:], Self.json(["text": "Ok", "usage": ["cost": 42]])) }
+        _ = try await batch.transcribe(audio: pcm, language: nil)
+        StubURLProtocol.handler = { _ in (200, [:], Self.json(["usage": ["cost_usd": 0.011]])) }
+        do {
+            _ = try await batch.transcribe(audio: pcm, language: nil)
+            XCTFail("Expected missing text")
+        } catch ProviderBatchTranscriptionError.malformedResponse {}
+        XCTAssertEqual(try XCTUnwrap(usage.first?.amount), 0.013, accuracy: 1e-12)
+        XCTAssertNil(usage.dropFirst().first?.amount)
+        XCTAssertEqual(try XCTUnwrap(usage.last?.amount), 0.011, accuracy: 1e-12)
+        XCTAssertEqual(usage.map(\.basis), [.reported, .unavailable, .reported])
+        XCTAssertTrue(usage.allSatisfy { $0.context.account == route.account && $0.audioSeconds > 0 })
+    }
+
     func testBatchCannotFollowALaterTakeOrEditedServerURL() async throws {
         let take = DropTake()
         let server = routing.addServer(name: "STT", baseURL: "https://first.example")

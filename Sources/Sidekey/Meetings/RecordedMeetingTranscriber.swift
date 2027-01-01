@@ -127,20 +127,23 @@ struct RecordedMeetingTranscriber: MeetingRecordedTranscribing {
             throw Self.failure(provider: route.providerName, status: status, refusal: refusal)
         }
 
-        let result: SonioxMeetingTranscriber.Result
+        // A processed upload still counts if its transcript cannot be decoded.
         let usageID: String
         switch route {
         case .elevenLabs:
-            result = try Self.decodeElevenLabs(data)
             usageID = http?.value(forHTTPHeaderField: "request-id")
                 .flatMap { !$0.isEmpty && $0.count <= 256 ? "elevenlabs:\($0)" : nil } ?? UUID().uuidString
         case .deepgram:
-            result = try Self.decodeDeepgram(data)
             usageID = UUID().uuidString
         }
         usageSink(.speech(.init(feature: .meetings, account: route.account, model: route.model),
                           seconds: Double(pcmBytes) / Double(MeetingAudioUpload.bytesPerSecond),
-                          id: usageID, at: startedAt))
+                          id: usageID, at: startedAt, deepgram: DeepgramSpeechRate(request.url)))
+        let result: SonioxMeetingTranscriber.Result
+        switch route {
+        case .elevenLabs: result = try Self.decodeElevenLabs(data)
+        case .deepgram: result = try Self.decodeDeepgram(data)
+        }
         let elapsed = started.duration(to: .now).components
         os_log("recorded meeting transcription provider=%{public}@ audio_bytes=%{public}llu ms=%{public}lld segments=%{public}d",
                log: Self.log, type: .info, route.providerName, pcmBytes,
